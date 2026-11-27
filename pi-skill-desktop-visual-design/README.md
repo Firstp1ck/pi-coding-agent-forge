@@ -36,6 +36,14 @@ The skill reads existing theme sources and UI code before proposing changes. Exi
 pi install npm:@firstpick/pi-skill-desktop-visual-design
 ```
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-desktop-visual-design
+```
+
+Keep the checkout available. The user-level link works across projects. Start OMP in your UI project and ask it to restyle a component, as in the example above.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for runtime inputs, compatibility, configuration, and limitations.
