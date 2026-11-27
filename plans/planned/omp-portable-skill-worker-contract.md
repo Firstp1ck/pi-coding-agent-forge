@@ -18,4 +18,4 @@ Screenshots must show actual OMP terminal execution. A shared capture harness is
 
 ## Handoff
 
-Commit only owned implementation paths. Return package identity, task identity, base and result commit, exact files changed, every command and exit code, evidence absolute paths, omissions, assumptions, risks and integration notes in your unique handoff. Return the actual commit and handoff location in the final answer. Stop and report if the package needs nonmechanical compatibility design, broader ownership or an unapproved interface/security decision.
+Commit only package implementation paths. Never force-add ignored handoff or evidence files; they stay local and the parent collects them separately. Return package identity, task identity, base and result commit, exact files changed, every command and exit code, evidence absolute paths, omissions, assumptions, risks and integration notes in your unique handoff. Return the actual commit and handoff location in the final answer. Stop and report if the package needs nonmechanical compatibility design, broader ownership or an unapproved interface/security decision.

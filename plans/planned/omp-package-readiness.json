@@ -824,14 +824,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-acceptance-tester-implementation-v1",
       "commit": "ea26a3a5",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-acceptance-tester/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-acceptance-tester/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-acceptance-tester-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -844,7 +857,9 @@
         "packaging": "passed-worker-final-version",
         "markdownDiff": "passed-parent",
         "screenshots": "captured-and-visually-inspected",
-        "modelCompliance": "not-claimed"
+        "modelCompliance": "not-claimed",
+        "review": "passed-with-small-doc-fixes-revalidated",
+        "finalPackageTree": "matches-provenance"
       },
       "integratedDocsCorrection": "d0e2ef0d"
     },
@@ -856,14 +871,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-architecture-review-implementation-v1",
       "commit": "027eb4af",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-architecture-review/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-architecture-review/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-architecture-review-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -877,7 +905,9 @@
         "packaging": "passed-worker-final-version",
         "markdownDiff": "passed-parent",
         "screenshots": "captured-and-visually-inspected",
-        "modelCompliance": "not-claimed"
+        "modelCompliance": "not-claimed",
+        "review": "passed-with-small-doc-fixes-revalidated",
+        "finalPackageTree": "matches-provenance"
       }
     },
     {
@@ -888,14 +918,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-backup-manager-implementation-v1",
       "commit": "99ab9917",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-backup-manager/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-backup-manager/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-backup-manager-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -909,7 +952,9 @@
         "packaging": "passed-worker-final-version",
         "markdownDiff": "passed-parent",
         "screenshots": "captured-and-visually-inspected",
-        "modelCompliance": "not-claimed"
+        "modelCompliance": "not-claimed",
+        "review": "passed-with-small-doc-fixes-revalidated",
+        "finalPackageTree": "matches-provenance"
       }
     },
     {
@@ -920,14 +965,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bug-reporter-implementation-v1",
       "commit": "69fc06cf",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-bug-reporter/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-bug-reporter/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-1-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-bug-reporter-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -941,7 +999,9 @@
         "packaging": "passed-worker-final-version",
         "markdownDiff": "passed-parent",
         "screenshots": "captured-and-visually-inspected",
-        "modelCompliance": "not-claimed"
+        "modelCompliance": "not-claimed",
+        "review": "passed-with-small-doc-fixes-revalidated",
+        "finalPackageTree": "matches-provenance"
       }
     },
     {
@@ -952,11 +1012,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-quality-implementation-v1",
+      "commit": "9630fdbb",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-code-quality/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-code-quality/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerCommit": "566282bcf5ae2f0ead9c8b63e2d359e6612903f3",
+      "workerRequestId": "omp-code-quality-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "handoff": "handoffs/omp/pi-skill-code-quality.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-code-security",
@@ -966,19 +1043,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "integrated-awaiting-screenshot-and-review",
-      "workerTaskId": null,
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-security-implementation-v1",
       "commit": "2b816692",
-      "screenshots": [],
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-code-security/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-code-security/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerCommit": "cf56e145032aa66449f8c0f1f878f366b5dfdf9c",
       "handoff": "handoffs/omp/pi-skill-code-security.md",
       "checks": {
-        "ompSkillDelivery": "passed-worker",
-        "packaging": "passed-worker-final-version",
-        "screenshots": "pending",
-        "review": "pending"
-      }
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      },
+      "workerRequestId": "omp-code-security-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra"
     },
     {
       "path": "pi-skill-competitor-analysis",
@@ -988,14 +1074,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-competitor-analysis-implementation-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "d77f05cf",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-competitor-analysis/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-competitor-analysis/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-competitor-analysis-implementation-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-terra"
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "17f53b35ff4cebe186c7f67ff2cc8021122b2cd8",
+      "handoff": "handoffs/omp/pi-skill-competitor-analysis.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-deep-research",
@@ -1005,11 +1105,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-deep-research-implementation-v1",
+      "commit": "54f3c485",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-deep-research/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-deep-research/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerCommit": "03a3069db8d6e1e27773a33cc188b37c5cedc5b4",
+      "workerRequestId": "omp-deep-research-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "handoff": "handoffs/omp/pi-skill-deep-research.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-deployment-automation",
@@ -1019,11 +1136,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-deployment-automation-implementation-v1",
+      "commit": "76e51dd1",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-deployment-automation/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-deployment-automation/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerCommit": "fdea3ac01f65dba6ccb2516fc25fac7ff7527a36",
+      "workerRequestId": "omp-deployment-automation-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "handoff": "handoffs/omp/pi-skill-deployment-automation.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-design-patterns",
@@ -1033,11 +1167,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-design-patterns-implementation-v1",
+      "commit": "37bc29dd",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-design-patterns/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-design-patterns/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerCommit": "a3f1a746f266fa780bbc1b07e8fc03e8153c7930",
+      "workerRequestId": "omp-design-patterns-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "handoff": "handoffs/omp/pi-skill-design-patterns.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-desktop-visual-design",
@@ -1047,11 +1198,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-desktop-visual-design-implementation-v1",
+      "commit": "fece2e4c",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-desktop-visual-design/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-desktop-visual-design/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerCommit": "46b3e42d5c82a9669538c2e0b52ab23fb1ec0cd1",
+      "workerRequestId": "omp-desktop-visual-design-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "handoff": "handoffs/omp/pi-skill-desktop-visual-design.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-seven-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-final-integrated",
+        "packageSuite": "passed-worker-where-present",
+        "screenshots": "captured-final-package-tree-matches",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-dolt-database-version-control",
@@ -1061,11 +1229,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "integrated-awaiting-screenshot-and-review",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-dolt-db-implementation-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-dolt-db-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "b0694fdb"
     },
     {
       "path": "pi-skill-explainer-video",
@@ -1075,11 +1247,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-explainer-video-implementation-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-explainer-video-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra"
     },
     {
       "path": "pi-skill-feature-development-workflow",
@@ -1594,7 +1769,7 @@
         "pi-skill-bug-reporter"
       ],
       "target": "d0e2ef0d",
-      "status": "review-running",
+      "status": "verified-local",
       "checks": "reports/omp-readiness/waves/portable-1/",
       "reviewers": [
         {
@@ -1602,13 +1777,66 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-portable-wave1-neon-review-r1",
-          "status": "running"
+          "status": "completed"
         },
         {
           "model": "gpt-6.1-sol",
           "provider": "codex",
           "round": 1,
           "requestId": "omp-portable-wave1-sol-review-r1",
+          "status": "completed"
+        }
+      ],
+      "findings": [
+        {
+          "id": "portable-1-neon-1",
+          "criterion": 8,
+          "severity": "low",
+          "summary": "Missing canonical OMP commands in bug-reporter TECHNICAL and fresh-session step in backup-manager",
+          "disposition": "accepted",
+          "fixCommit": "1be800bb",
+          "verification": "Commands added, fresh session step added; final screenshot capture succeeds and package trees match"
+        },
+        {
+          "id": "portable-1-neon-2",
+          "criterion": 10,
+          "severity": "low",
+          "summary": "Acceptance packaging command targets empty isolated workspace rather than package",
+          "disposition": "accepted",
+          "fixCommit": "1be800bb",
+          "verification": "npm pack --dry-run --ignore-scripts /absolute/package succeeds from fresh empty workspace"
+        }
+      ],
+      "fixCommit": "1be800bb",
+      "verification": "Both low documentation findings independently checked and fixed; absolute npm pack argument passes from empty workspace; affected screenshots recaptured and final package trees match"
+    },
+    {
+      "id": "portable-2",
+      "packages": [
+        "pi-skill-code-security",
+        "pi-skill-code-quality",
+        "pi-skill-competitor-analysis",
+        "pi-skill-deep-research",
+        "pi-skill-design-patterns",
+        "pi-skill-deployment-automation",
+        "pi-skill-desktop-visual-design"
+      ],
+      "target": "539c52f4",
+      "status": "review-running",
+      "checks": "reports/omp-readiness/waves/portable-2/",
+      "reviewers": [
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-portable-wave2-neon-review-r1",
+          "status": "running"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-portable-wave2-sol-review-r1",
           "status": "running"
         }
       ],
