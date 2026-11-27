@@ -42,7 +42,7 @@ For OMP, link a local checkout of this package:
 omp plugin link /path/to/pi-skill-backup-manager
 ```
 
-Then ask OMP to review your backup plan using read-only checks, such as the request above. Approve any restore or other mutating action separately.
+Start a fresh OMP session, then ask it to review your backup plan using read-only checks, such as the request above. Approve any restore or other mutating action separately.
 
 ## Technical details
 

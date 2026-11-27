@@ -21,7 +21,7 @@ In an isolated home and workspace, link the package and inspect the actual deliv
 ```bash
 omp plugin link /path/to/pi-skill-acceptance-tester
 omp read skill://acceptance-tester
-npm pack --dry-run
+npm pack --dry-run /path/to/pi-skill-acceptance-tester
 ```
 
 Check for the gate-setting section and incomplete/no-go guidance. This verifies delivery, not model compliance.
