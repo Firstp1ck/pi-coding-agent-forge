@@ -124,7 +124,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-sol-v1",
       "commit": "9cc35646",
       "screenshots": [
@@ -796,7 +796,7 @@
         "themes"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-sol-v1",
       "commit": "f5e2047f",
       "screenshots": [
@@ -1062,14 +1062,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "accepted-fix-awaiting-final-evidence-and-round2",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-quality-implementation-v1",
       "commit": "9630fdbb",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-code-quality/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-code-quality/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "566282bcf5ae2f0ead9c8b63e2d359e6612903f3",
       "workerRequestId": "omp-code-quality-implementation-v1",
       "workerProvider": "codex",
@@ -1093,14 +1118,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-security-implementation-v1",
       "commit": "2b816692",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-code-security/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-code-security/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "cf56e145032aa66449f8c0f1f878f366b5dfdf9c",
       "handoff": "handoffs/omp/pi-skill-code-security.md",
       "checks": {
@@ -1124,14 +1174,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-competitor-analysis-implementation-v1",
       "commit": "d77f05cf",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-competitor-analysis/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-competitor-analysis/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerRequestId": "omp-competitor-analysis-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -1155,14 +1230,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-deep-research-implementation-v1",
       "commit": "54f3c485",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-deep-research/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-deep-research/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "03a3069db8d6e1e27773a33cc188b37c5cedc5b4",
       "workerRequestId": "omp-deep-research-implementation-v1",
       "workerProvider": "codex",
@@ -1186,14 +1286,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-deployment-automation-implementation-v1",
       "commit": "76e51dd1",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-deployment-automation/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-deployment-automation/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "fdea3ac01f65dba6ccb2516fc25fac7ff7527a36",
       "workerRequestId": "omp-deployment-automation-implementation-v1",
       "workerProvider": "codex",
@@ -1217,14 +1342,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-design-patterns-implementation-v1",
       "commit": "37bc29dd",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-design-patterns/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-design-patterns/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "a3f1a746f266fa780bbc1b07e8fc03e8153c7930",
       "workerRequestId": "omp-design-patterns-implementation-v1",
       "workerProvider": "codex",
@@ -1248,14 +1398,39 @@
         "skills"
       ],
       "applicable": true,
-      "status": "accepted-doc-fix-awaiting-final-evidence-and-round2",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-desktop-visual-design-implementation-v1",
       "commit": "fece2e4c",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-desktop-visual-design/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-desktop-visual-design/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "Neon",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 1,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md"
+        },
+        {
+          "reviewer": "Neon",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md"
+        },
+        {
+          "reviewer": "Sol",
+          "round": 2,
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md"
+        }
+      ],
       "workerCommit": "46b3e42d5c82a9669538c2e0b52ab23fb1ec0cd1",
       "workerRequestId": "omp-desktop-visual-design-implementation-v1",
       "workerProvider": "codex",
@@ -1900,7 +2075,7 @@
         "pi-skill-desktop-visual-design"
       ],
       "target": "539c52f4",
-      "status": "round2-running",
+      "status": "verified-local",
       "checks": "reports/omp-readiness/waves/portable-2/",
       "reviewers": [
         {
@@ -1935,8 +2110,10 @@
           "provider": "codex",
           "round": 2,
           "requestId": "omp-portable-wave2-sol-review-r2",
-          "status": "running",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-sol-review-r2"
+          "status": "completed",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-sol-review-r2",
+          "report": "handoffs/omp/reviews/portable-2-sol-r2.md",
+          "findings": 0
         }
       ],
       "findings": [
@@ -1961,7 +2138,8 @@
         }
       ],
       "fixCommit": "4d813c03",
-      "finalChecks": "reports/omp-readiness/waves/portable-2-final/"
+      "finalChecks": "reports/omp-readiness/waves/portable-2-final/",
+      "verification": "Both fresh round2 reviews confirm fixes with no findings. Real linked/direct/import scanner checks and negative regression pass; final combined delivery, Pi discovery, package output and all14PNGs audited."
     },
     {
       "id": "runtime-foundation-1",
@@ -1985,6 +2163,14 @@
           "requestId": "omp-runtime-foundation-neon-review-r1",
           "status": "running",
           "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-neon-review-r1"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-runtime-foundation-sol-review-r1",
+          "status": "running",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-sol-review-r1"
         }
       ],
       "findings": []
@@ -1998,5 +2184,6 @@
     "scope": "judgment-heavy implementation workers for this goal; mechanical work remains Terra; reviewers unchanged",
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
-  "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json"
+  "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
+  "latestEvidenceAudit": "reports/omp-readiness/evidence-audit.json"
 }

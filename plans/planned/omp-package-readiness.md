@@ -77,6 +77,9 @@ Inspect each worker's diff and evidence before accepting it. Integrate only task
 - Runtime foundation unit1 groups utilities, themes and conditional prompts for Neon/Sol review against `8b517762`; Neon round1 is running and Sol is queued. Current consumer migrations are a recorded intermediate dependency state.
 - Portable wave2 Neon round2 returned no findings and independently verified both fixes, direct/linked/import scanner behavior, final packaging and provenance. Sol round2 remains running. Feature-development-workflow package implementation launched in its own worktree on approved Sol high.
 - Native OMP19.2.1 registry audit identified source-level collisions in btw, setup-skills, stats and todo-progress, in addition to the runtime-confirmed tools collision. Evidence is `reports/omp-readiness/baseline/command-collisions.json`; package workers must verify actual dispatch before changing their OMP names. Static scanning excludes dynamic registration and is not final integration proof.
+- Portable wave2 is locally verified after both round2 reviews returned no findings. Sol independently repeated linked/direct/import behavior and confirmed the regression fails with the parent scanner and passes with the fix. All seven package statuses now record their complete Neon/Sol reviews. Eleven packages have completed their current local acceptance and review requirements.
+- Both runtime foundation reviewers are running, with Sol round1 launched under `omp-runtime-foundation-sol-review-r1`.
+- Aggregate evidence audit found17 package screenshot directories and50 valid PNGs. Current package trees/versions and every recorded artifact digest match. Audit saved at `reports/omp-readiness/evidence-audit.json`. This checks provenance, not additional runtime behavior or whole-repository completion.
 - Canonical machine-readable status: `plans/planned/omp-package-readiness.json`.
 - Final report: `reports/omp-readiness/index.html`.
 
