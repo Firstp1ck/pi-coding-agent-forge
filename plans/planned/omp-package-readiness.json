@@ -2399,7 +2399,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "8b517762",
-      "status": "awaiting-round2",
+      "status": "fix-recheck-running",
       "checks": [
         "reports/omp-readiness/waves/foundation-parent/",
         "reports/omp-readiness/waves/conditional-parent/",
@@ -2425,6 +2425,22 @@
           "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-sol-review-r1",
           "report": "handoffs/omp/reviews/runtime-foundation-sol-r1.md",
           "findings": 0
+        },
+        {
+          "round": 2,
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "status": "running",
+          "requestId": "omp-runtime-selectors-sol-review-r1-foundation-r2",
+          "report": "handoffs/omp/reviews/runtime-foundation-sol-r2.md"
+        },
+        {
+          "round": 2,
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "status": "running",
+          "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2",
+          "report": "handoffs/omp/reviews/runtime-foundation-neon-r2.md"
         }
       ],
       "findings": [
@@ -2586,7 +2602,8 @@
       "checks": [
         "reports/omp-readiness/waves/prompts-combined/"
       ],
-      "reviewers": []
+      "reviewers": [],
+      "verification": "Combined4promptbundles +frontend/html catalogs pass8actualOMP/Pi complete-body checks;representative packagecommand perbundle;individual exhaustive expansion/interactivechecks retained inpackageevidence."
     },
     {
       "id": "portable-skills-5",
