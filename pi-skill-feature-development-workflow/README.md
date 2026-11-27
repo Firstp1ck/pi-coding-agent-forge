@@ -8,7 +8,7 @@ Guide a new capability from a clear idea through implementation, review, and a v
 - A feature touches several parts of a project.
 - You want planning and review to match the size of the change.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - What users should be able to do
 - Important rules and things that should not change
@@ -37,6 +37,16 @@ pi install npm:@firstpick/pi-skill-feature-development-workflow
 ```
 
 Restart Pi if the skill does not appear in your current session.
+
+### OMP from a local checkout
+
+With OMP installed, link this package from your local checkout:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-feature-development-workflow
+```
+
+The link is user-level and works across projects. Keep the checkout available at that path. Start a fresh OMP session in the project you want to change, then try the project-label request above. The portable workflow applies in OMP; its Pi adapter describes Pi-specific mechanics. Complex work still requires the mandated worker and review outcomes.
 
 ## Technical details
 
