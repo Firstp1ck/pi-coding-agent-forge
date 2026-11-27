@@ -1,13 +1,13 @@
 # Development guide: PR Writing
 
-Contributor-only implementation, testing, and maintenance information.
+Contributor-only implementation, API, architecture, testing, and maintenance information.
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
 ## Layout
 
-- `skills/pr-writing/SKILL.md`: the rules agents load.
-- `skills/pr-writing/references/examples.md`: annotated excerpts with links to the source PRs.
+- `skills/pr-writing/SKILL.md`: title format, body size, standard and optional sections, attribution, voice, and the final checklist agents load.
+- `skills/pr-writing/references/examples.md`: short annotated excerpts from merged PRs, with links to the source PRs. Agents can read these for a model to follow.
 
 ## Refreshing the research
 
@@ -29,4 +29,23 @@ In the dotfiles setup the skill is linked from `~/.dotfiles/.pi/agent/skills/pr-
 
 ## Testing
 
-There is nothing to run. Check a change by asking an agent to write a PR for a small known diff and confirming that the title states the outcome, the body size matches the diff, and Verification includes base-fails evidence or an explicit "Not checked" line.
+There is no automated package test suite and no runtime dependency. Preserve the skill policy and reference examples byte-for-byte when changing host compatibility documentation. The existing `pi.skills` entry serves both Pi and OMP 19.2.1. Ship the entire `skills` directory and all three guide documents.
+
+Run verification through `t3-build` with a disposable HOME, XDG directories, workspace, an environment allowlist, and NVMe-backed TMPDIR. Never load live credentials, settings, sessions, or memory. In that isolated environment:
+
+```bash
+omp --version
+omp plugin link /absolute/path/to/pi-skill-pr-writing
+omp read skill://pr-writing
+omp read skill://pr-writing/references/examples.md
+pi install /absolute/path/to/pi-skill-pr-writing
+printf '%s\n' '{"type":"get_commands","id":"pr-writing-discovery"}' | pi --mode rpc --no-session
+npm pack --dry-run --json --ignore-scripts /absolute/path/to/pi-skill-pr-writing
+npm pack --json --ignore-scripts /absolute/path/to/pi-skill-pr-writing
+```
+
+Require OMP 19.2.1. Compare each complete delivered body against its source bytes, and assert two independent policy passages, such as collecting real verification evidence and checking attribution requirements. Verify the reference read returns the complete annotated examples. Repeat the skill read from another isolated project to confirm the user-level link works across projects. Pi's RPC response must list `skill:pr-writing` with source `skill`.
+
+Inspect the real archive, not only the dry-run list. Require `README.md`, `TECHNICAL.md`, `DEVELOPMENT.md`, `LICENSE`, `package.json`, the skill policy, and its annotated examples. Compare every archive member byte-for-byte against the final source. Check relative Markdown links, balanced fences, and `git diff --check -- pi-skill-pr-writing`.
+
+Capture actual OMP PTY bytes and replay them through pinned xterm.js 6.0.0 with headless Chromium for screenshot evidence. Keep raw bytes, commands, exit codes, source and package-tree hashes, and artifact SHA-256 hashes with the PNGs. Inspect the rendered instruction passages. Delivery and command discovery do not prove model compliance. A separate manual writing assessment can ask an agent to draft text for a known diff, but requires an explicitly configured provider and is outside credential-free delivery checks.

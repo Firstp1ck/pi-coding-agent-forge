@@ -10,12 +10,27 @@ Advanced user reference for the sources, rules, compatibility, and limits of the
 pi install npm:@firstpick/pi-skill-pr-writing
 ```
 
-## What the skill contains
+## Using the skill
 
-- `skills/pr-writing/SKILL.md` holds the rules: title format, how to size the body, the four standard sections, optional sections, agent attribution, voice, and a final checklist.
-- `skills/pr-writing/references/examples.md` holds short, annotated excerpts from merged PRs. Agents read it when they want a model to follow.
+In Pi, start a fresh session after installation and invoke `/skill:pr-writing`, or ask your agent to use `pr-writing`. Share the diff, the base branch, the repository's PR template, and the verification results you have.
 
-The skill is guidance only. Loading it changes no files and runs no commands.
+In OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-pr-writing
+omp read skill://pr-writing
+omp read skill://pr-writing/references/examples.md
+```
+
+OMP stores this link at user level, so the skill is available across projects. Keep the source checkout available at the linked path. Start a fresh OMP session after linking or updating the package. In that session, ask the agent to use `pr-writing` for a specific branch and base, with the checks you actually ran. The bundled annotated examples are available through the second read command.
+
+The read commands display local instructions and examples without a provider or network call. Drafting text in an agent session uses that host's configured provider and may send the context you share to it. Review private diffs and logs before sharing them. The skill is guidance only. Loading it changes no repository files and runs no PR operations.
+
+## Updating and troubleshooting
+
+Update your linked checkout, keep it in place, and start a fresh OMP session. If you move it, run `omp plugin link` again with the new absolute path. If the skill is missing, confirm that the linked checkout exists and use `omp read skill://pr-writing` to check delivery. A successful link alone does not prove the instructions can be read.
+
+If the examples cannot be read, check that you linked the whole package with its bundled resources. Contributor packaging checks are in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Where the rules come from
 
@@ -50,7 +65,7 @@ Agent: Proposes the title "test(desktop): two-account callback test uses two dis
 
 ## Compatibility
 
-Portable Agent Skills-style skill. It works in Pi, Claude Code, Codex, and anything else that reads `SKILL.md` folders. No runtime, network access, or toolchain is needed.
+Portable Agent Skills-style instructions. Delivery is verified with Pi 1.6.0 and OMP 19.2.1 on Linux. OMP uses the existing Pi skill manifest without a separate adapter. Other hosts that read `SKILL.md` folders can use the instructions, including Claude Code and Codex. The instructions require no additional package dependencies or executable tools. Reading them proves delivery, not that a model follows the guidance.
 
 ## Limits
 
