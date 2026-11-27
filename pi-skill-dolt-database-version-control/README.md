@@ -42,7 +42,7 @@ For OMP 19.2.1, link a local checkout:
 omp plugin link /path/to/pi-skill-dolt-database-version-control
 ```
 
-Keep the checkout available. The user-level link works across projects. Then ask OMP to evaluate a Dolt staging workflow, as in the example above.
+Keep the checkout available. The user-level link works across projects. Start a fresh OMP session, then ask it to evaluate a Dolt staging workflow, as in the example above.
 
 ## Technical details
 

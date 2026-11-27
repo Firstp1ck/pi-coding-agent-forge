@@ -47,7 +47,7 @@ For OMP 19.2.1, link a local checkout instead:
 omp plugin link /path/to/pi-skill-explainer-video
 ```
 
-Keep the checkout available; the user-level link works across projects. In OMP, ask for a walkthrough such as the quantity-change example above, sharing the product context and desired result.
+Keep the checkout available; the user-level link works across projects. Start a fresh OMP session, then ask for a walkthrough such as the quantity-change example above, sharing the product context and desired result.
 
 ## Technical details
 
