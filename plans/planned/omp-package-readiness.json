@@ -1330,11 +1330,12 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-feature-workflow-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerModel": "gpt-6.1-sol high"
     },
     {
       "path": "pi-skill-frontend-design",
@@ -1710,14 +1711,26 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "8b517762",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-utils/01-scope-menu.png",
+        "reports/omp-readiness/screenshots/pi-utils/02-unsaved-selection.png",
+        "reports/omp-readiness/screenshots/pi-utils/03-saved-consumer.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-utils-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "e0194078c14a5f7a70a6a46dbdce073f006a0332",
+      "handoff": "handoffs/omp/pi-utils.md",
+      "verification": {
+        "parentChecks": "reports/omp-readiness/waves/foundation-parent/",
+        "result": "seven Pi suites, real OMP native widget/scoped persistence checks and packaging passed",
+        "capture": "actual copied consumer scope/draft/save behavior; utility and artifact hashes independently matched",
+        "dependency": "optional OMP peers19.2.1 verified on npm; pi-utils0.3.3 not yet published; consumer migrations must require^0.3.3"
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
@@ -1912,8 +1925,10 @@
           "provider": "antigravity",
           "round": 2,
           "requestId": "omp-portable-wave2-neon-review-r2",
-          "status": "running",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-neon-review-r2"
+          "status": "completed",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-neon-review-r2",
+          "report": "handoffs/omp/reviews/portable-2-neon-r2.md",
+          "findings": 0
         },
         {
           "model": "gpt-6.1-sol",
@@ -1947,6 +1962,32 @@
       ],
       "fixCommit": "4d813c03",
       "finalChecks": "reports/omp-readiness/waves/portable-2-final/"
+    },
+    {
+      "id": "runtime-foundation-1",
+      "packages": [
+        "pi-utils",
+        "pi-package-themes-bundle",
+        "pi-extension-conditional-system-prompts"
+      ],
+      "target": "8b517762",
+      "status": "round1-running",
+      "checks": [
+        "reports/omp-readiness/waves/foundation-parent/",
+        "reports/omp-readiness/waves/conditional-parent/",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/"
+      ],
+      "reviewers": [
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-runtime-foundation-neon-review-r1",
+          "status": "running",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-neon-review-r1"
+        }
+      ],
+      "findings": []
     }
   ],
   "implementationModelDecision": {
@@ -1956,5 +1997,6 @@
     "reasoningEffort": "high",
     "scope": "judgment-heavy implementation workers for this goal; mechanical work remains Terra; reviewers unchanged",
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
-  }
+  },
+  "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json"
 }
