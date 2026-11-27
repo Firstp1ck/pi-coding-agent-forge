@@ -1,0 +1,29 @@
+# OMP utility verification
+
+These contributor tools verify local shared utilities without installing them into live Pi or OMP state. They require Python 3, Node.js, npm, OMP 19.2.1, an existing Pi dependency tree, and the host build launcher. Scratch files use the launcher's NVMe-backed `TMPDIR`. No provider credentials are copied.
+
+Run from the repository root:
+
+```bash
+t3-build python dev/omp/verify-utils.py \
+  --pi-node-modules /path/to/existing/node_modules \
+  --out reports/omp-readiness/screenshots/pi-utils/checks
+
+t3-build python dev/omp/capture-utils.py \
+  --out reports/omp-readiness/screenshots/pi-utils
+```
+
+The first command runs Pi regression tests and actual OMP bundled-widget behavior tests in temporary dependency graphs. It also records the original consumer load error and checks package contents. The second command captures an interactive copy of `pi-extension-tools`, with its shared-command import changed to the OMP entry and its command renamed `/fixture-tools`. OMP owns built-in `/tools`, so the original name would show the host's tool inspector. The actual consumer implementation saves the selection; a separate observer verifies active tools and branch data. OMP retains its ambient `report_issue` tool in addition to the configured `read` selection. All changes stay in the temporary graph.
+
+Each captured frame contains cumulative, unmodified PTY output at a recorded interaction point. Render the frames with the same xterm.js 6.0.0 method used by the readiness screenshots:
+
+```bash
+t3-build node dev/omp/render-terminal.mjs \
+  reports/omp-readiness/screenshots/pi-utils \
+  /path/to/extracted/xterm-package \
+  /path/to/existing/playwright
+```
+
+The renderer checks xterm's package version and uses headless `/usr/bin/chromium`. An optional fourth argument selects another Chromium executable. It writes PNGs, extracted terminal text, renderer arguments and artifact hashes beside the raw captures. No terminal rows are synthesized. The required xterm archive is `@xterm/xterm@6.0.0`; neither script installs permanent dependencies or modifies shared `node_modules`.
+
+Verification logs include commands, exit codes and isolated paths. Failed runs retain their terminal bytes and error information. Scripts enforce time limits and stop the OMP process group on failure. Temporary graphs remain available for inspection; they can be removed after the parent accepts the evidence. No publishing, CI dispatch or live configuration changes are performed.
