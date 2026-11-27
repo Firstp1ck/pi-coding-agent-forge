@@ -1,0 +1,21 @@
+# Portable skill package worker contract
+
+This contract implements `omp-package-readiness.md` for one assigned instruction-only package. The task message names the package. It does not authorize delegation or changes to any other package.
+
+## Scope
+
+Read `AGENTS.md`, the canonical plan, assigned package manifest and documents. These packages already deliver portable skill instructions in OMP; this is mechanical documentation and verification, not a skill redesign. Preserve the Pi installation path, package name, instructions, safety controls and user changes. Add OMP local linking and practical first use in README, detailed compatibility in TECHNICAL, and contributor verification in DEVELOPMENT. Bump the patch version for publishable changes. Do not add new dependencies or unnecessary tests for unchanged instructions. Read `/home/firstpick/.codex/skills/code-quality/SKILL.md` before editing any code or configuration.
+
+Own only `<package>/**`, `handoffs/omp/<package>.md`, and ignored `reports/omp-readiness/screenshots/<package>/` in your assigned tool-created worktree. Other packages, shared plans, root docs and lockfiles are forbidden. Do not spawn children, use live host config/auth/sessions, open foreground windows, push, publish or dispatch CI.
+
+## Required verification
+
+After edits, run actual installed `/home/firstpick/.local/bin/omp` 19.2.1 with isolated HOME, XDG config and working directory. Keep inherited auth/provider variables out of the process. Use scratch under the launcher's NVMe TMPDIR, never hardcoded `/tmp`. Link the package and run `omp read skill://<actual-frontmatter-name>`. Assert two independently selected important instruction passages appear in delivered stdout. Save exact commands, stdout/stderr and exit codes. This proves delivery, not model compliance; describe that limit accurately.
+
+Run the existing package suite when present, the final-version packaging dry-run, Markdown whitespace and relative-link checks. All build/test/check/packaging/install commands must run through `~/.local/bin/t3-build`. Do not bypass it after a failure. No live model credentials or network provider calls are required for skill delivery.
+
+Screenshots must show actual OMP terminal execution. A shared capture harness is pending because both Opus routes hit quota. Preserve raw runtime output and a precise capture recipe; the parent will capture real terminal PNGs on the integrated tree. Explicitly leave the screenshot gate pending if you cannot capture one. Do not fabricate a UI or screenshot of a summary card and do not mark full readiness complete.
+
+## Handoff
+
+Commit only owned implementation paths. Return package identity, task identity, base and result commit, exact files changed, every command and exit code, evidence absolute paths, omissions, assumptions, risks and integration notes in your unique handoff. Return the actual commit and handoff location in the final answer. Stop and report if the package needs nonmechanical compatibility design, broader ownership or an unapproved interface/security decision.
