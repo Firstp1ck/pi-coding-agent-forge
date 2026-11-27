@@ -1,35 +1,36 @@
-# Theme bundle for Pi
+# Theme bundle for Pi and OMP
 
-Adds a collection of familiar color themes to Pi.
+Choose from sixteen light and dark terminal palettes for your coding agent.
 
 ## What you can do
 
-- Adds several familiar light and dark color themes.
-- Works with Pi’s built-in theme selector.
-- Includes Catppuccin, Dracula, Tokyo Night, Nord, and more.
-- Requires no extra tools or configuration.
+- Switch between Catppuccin, Dracula, Tokyo Night, Nord, and other familiar palettes.
+- Use light palettes such as Solarized Light and Rosé Pine Dawn.
+- Try the custom Matrix and Crimson Noir palettes.
+- Select themes through Pi or OMP's built-in `/settings` menu.
 
 ## Install
 
-Install it through Pi:
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-themes-bundle
 ```
 
-Restart Pi if the package does not appear in your current session.
+For OMP 19.2.1, install the palettes into its default custom-theme directory:
+
+```bash
+npx --package=@firstpick/pi-themes-bundle firstpick-omp-themes "$HOME/.omp/agent/themes"
+```
+
+The OMP installer requires Node.js 18 or later. If you use an OMP profile or a custom agent directory, pass that agent directory's `themes` subdirectory instead. Existing different files are never overwritten.
 
 ## How to use it
 
-Install the bundle, restart Pi if needed, then run `/settings` and choose a theme. You can switch themes again at any time.
+Restart your agent after installing, run `/settings`, and choose a theme. Pi uses names such as `tokyo-night`. OMP uses `firstpick-tokyo-night` so the bundle's palettes remain distinct from OMP's built-in themes.
 
-## Example
-
-```text
-/settings
-Theme: tokyo-night
-```
+OMP's plugin installer does not discover theme-only packages in 19.2.1. Use the palette installer above; `omp plugin install` or `omp plugin link` alone does not install these themes.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-themes-bundle/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for the full theme list, installation locations, updates, compatibility, and troubleshooting.

@@ -1,18 +1,10 @@
-# Technical reference: Theme bundle for Pi
+# Technical reference: Theme bundle for Pi and OMP
 
-Advanced user setup, configuration, compatibility, security, and troubleshooting information.
-
-[Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
-
-Firstpick's custom theme bundle for the Pi coding agent.
-
-## What it does
-
-- Adds sixteen custom themes to Pi's theme discovery.
-- Packages themes through `pi.themes: ["./themes"]` for npm installation.
-- Includes dark and light terminal palettes based on Catppuccin, Dracula, Tokyo Night, Gruvbox, Nord, Rosé Pine, One Dark, Solarized, and Everforest, plus Matrix-inspired and dark crimson custom palettes.
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
 ## Included themes
+
+Pi uses the names below. OMP uses the same names with `firstpick-` at the start.
 
 - `catppuccin-latte`
 - `catppuccin-mocha`
@@ -31,41 +23,36 @@ Firstpick's custom theme bundle for the Pi coding agent.
 - `tokyo-night`
 - `tokyo-night-storm`
 
-## Install
+## Pi installation and configuration
 
 ```bash
 pi install npm:@firstpick/pi-themes-bundle
 ```
 
-For local testing from this repository root:
+Restart Pi or use `/reload`, then select a palette in `/settings`. You can also set `"theme": "tokyo-night"` in `~/.pi/agent/settings.json`.
+
+The original Pi palettes are unchanged. They retain compatibility with Pi 1.2's strict theme requirements and were checked against Pi 1.6.0. Catppuccin Mocha and Matrix retain their background images in the updated Pi WebUI. Update WebUI together with this bundle to retain those backgrounds; the terminal palettes do not depend on WebUI.
+
+## OMP installation and configuration
+
+OMP 19.2.1 requires a separate palette installation. Its plugin installer does not discover this bundle's themes.
 
 ```bash
-pi install ./pi-package-themes-bundle
+npx --package=@firstpick/pi-themes-bundle firstpick-omp-themes "$HOME/.omp/agent/themes"
 ```
 
-## Configuration
+`firstpick-omp-themes <directory>` installs all sixteen palettes and prints the destination, number of new files, and available theme names. It requires Node.js 18 or later. Pass the directory explicitly; `--help` prints usage without installing. For a profile or a custom `PI_CODING_AGENT_DIR`, use that agent directory's `themes` subdirectory. No settings, authentication files, or sessions are changed.
 
-No required configuration.
+Restart OMP and choose, for example, `firstpick-catppuccin-latte` in `/settings`. The prefix avoids collisions with built-in themes, which OMP selects ahead of custom themes with the same name. OMP palettes use the bundle's existing colors for its additional input modes and status line. They also provide foreground and background hints for light and dark palettes. Terminal-default text and the unpainted screen retain your terminal settings; choose a matching terminal background when using a light palette.
 
-Select a theme in `/settings` or set it in `~/.pi/agent/settings.json`:
+## Updates and removal
 
-```json
-{
-  "theme": "tokyo-night"
-}
-```
+Running the OMP installer again leaves identical files alone. If a destination file differs, installation stops before copying any files. Back up and move the named conflicting file outside the themes directory, then rerun the installer. This also applies when a future bundle release changes a palette; review and preserve your own edits first. An I/O error or a concurrent file creation during copying can leave a partial installation. Fix the error and rerun the installer safely.
 
-This bundle adds themes only; it registers no commands or model tools.
+OMP palettes are independent copies. Updating or removing an npm plugin does not update or remove them. To remove them, select another theme, then move the sixteen `firstpick-*.json` files installed by this bundle out of the selected themes directory. Keep backups for rollback. Pi users can remove the package with `pi remove npm:@firstpick/pi-themes-bundle`.
 
-## Compatibility
+## Privacy and troubleshooting
 
-The bundled palettes work with Pi 1.2's stricter theme validation. After updating a local copy, run `/reload` or restart Pi to rediscover the themes.
+The palettes contain no executable agent extensions, commands, or model tools. The OMP installer only reads its bundled palettes and writes the directory you supply. Downloading through npm uses your normal registry connection.
 
-Catppuccin Mocha and Matrix keep their background images in the updated Pi WebUI. Update WebUI together with this bundle to retain those backgrounds; the terminal palettes do not depend on WebUI.
-
-## Example view
-
-```text
-/settings
-Theme: tokyo-night
-```
+If a theme is missing in OMP, confirm that the installer reported sixteen themes, that you used the active profile's directory, and that you searched for the `firstpick-` name after restarting. Do not copy Pi's palettes directly into OMP: they lack colors OMP requires. If installation reports a conflict, preserve the existing file before moving it aside. For an older bundle, use its saved palette files to roll back.
