@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-conditional-system-prompts",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Conditionally append platform and enabled-tool system prompts in Pi and OMP.",
   "type": "module",
   "license": "MIT",
@@ -27,6 +27,9 @@
     "test:omp": "python3 tests/omp-runtime.py",
     "check": "node --experimental-strip-types --check conditional-system-prompts.ts",
     "smoke": "node --experimental-strip-types --input-type=module -e \"import('./conditional-system-prompts.ts')\""
+  },
+  "dependencies": {
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

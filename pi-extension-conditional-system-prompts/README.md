@@ -34,7 +34,7 @@ There is no normal command to learn. The extension adds matching guidance before
 
 The Windows prompt requires `APPEND_WINDOWS.md` in your host's configured agent directory; it is not bundled with this package. Delegation guidance requires the `subagent-governance` skill to be enabled and readable. Pi also requires that skill's Pi execution adapter. OMP requires skill commands to remain enabled.
 
-Missing governance produces system guidance requiring delegation to stop. This is an instruction to the model, not a tool-call blocker.
+When you also use OMP's `/firstpick-skills` selector in the interactive terminal, keep governance enabled in its effective global, model or session selection. Missing or excluded governance produces system guidance requiring delegation to stop. This is an instruction to the model, not a tool-call blocker.
 
 ## Technical details
 

@@ -27,6 +27,8 @@ Pi governance validation decodes XML location text and checks that both the adve
 
 OMP governance validation checks the skill file returned by the loaded command catalog. Its bridge requires `read` of `skill://subagent-governance` and keeps native `task` documentation authoritative for runtime mechanics. It does not load Pi-specific mechanics. References required by the portable skill must also be readable when the model follows it.
 
+In TUI mode, an extension-source `firstpick-skills` command marks the coinstalled selector. The handler reads shared defaults and the latest `webui-skills-config` branch entry through the canonical pi-utils resource-management functions, including legacy exclusions and version-2 inheritance. It checks policy directly rather than relying on another hook's prompt edits, so extension order does not determine governance availability. OMP governance checks can return a promise; Pi retains its synchronous validation path. Profile-read failures produce stop guidance. Other modes and installations without that selector retain native availability checks.
+
 Missing, unreadable or empty governance files append a configuration-error instruction requiring delegation to stop. This is model-visible policy, not runtime tool-call enforcement. Availability checks do not validate policy semantics or pre-read every referenced document.
 
 Existing system-prompt text is retained. Sessions without a delegation tool receive no governance addition.
@@ -60,4 +62,4 @@ For screenshots, replay the preserved PTY bytes through xterm.js 6.0.0 and captu
 
 ## Dependencies and packaging
 
-There are no first-party dependencies to raise. The Pi peer dependency remains unchanged, and OMP supplies compatibility imports at load time. The npm archive includes the extension, license and all three documentation layers; tests stay in the repository.
+The shared scope resolver comes from `@firstpick/pi-utils`, with minimum range `^0.3.3`. Publish that utility version before publishing this dependent package; neither publication is authorized by local readiness work. The Pi peer dependency remains unchanged, and OMP supplies compatibility imports at load time. The npm archive includes the extension, license and all three documentation layers; tests stay in the repository.

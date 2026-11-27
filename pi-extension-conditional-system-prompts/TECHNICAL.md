@@ -27,6 +27,10 @@ Windows guidance applies on Windows. Delegation guidance applies when Pi's `suba
 
 In OMP, keep `skills.enableSkillCommands` enabled, its default. The extension uses the loaded governance skill's command to verify its file. Disabling skill commands produces stop-delegation guidance even if the skill remains otherwise available. OMP uses the portable governance instructions and its own delegation mechanics; it does not require Pi's execution adapter or `pi-subagents` skill.
 
+When `pi-extension-setup-skills` is also loaded, OMP interactive TUI sessions check its effective `/firstpick-skills` selection. A session choice overrides the exact model profile, which overrides the global default. Legacy session exclusions remain respected. Disabled governance or unreadable profile settings produces stop-delegation guidance regardless of extension load order.
+
+The shared defaults normally live at `~/.pi/webui/settings.json`; `PI_WEBUI_SETTINGS_FILE` selects another file. This package only reads them. OMP print, JSON, RPC and ACP modes do not activate that selector's enforcement, so this extension checks native governance availability in those modes. Saved profiles alone do not impose restrictions when the selector is absent.
+
 ## What is loaded
 
 | Situation | Added guidance |

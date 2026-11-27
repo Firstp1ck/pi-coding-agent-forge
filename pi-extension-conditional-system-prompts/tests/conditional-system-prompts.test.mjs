@@ -22,8 +22,8 @@ function createHarness(dependencies = {}, { activeTools = [], commands = [] } = 
 	});
 	assert.equal(typeof beforeAgentStart, "function", "before_agent_start handler is registered");
 	return {
-		runOmp(systemPrompt = ["BASE"]) {
-			return beforeAgentStart({ systemPrompt });
+		runOmp(systemPrompt = ["BASE"], context) {
+			return beforeAgentStart({ systemPrompt }, context);
 		},
 		run(systemPrompt = "BASE", selectedTools) {
 			return beforeAgentStart({
@@ -86,7 +86,7 @@ test("uses active Pi tools when prompt options are absent", () => {
 	assert.equal(createHarness({}, { activeTools: ["subagent"] }).run("BASE", []), undefined);
 });
 
-test("OMP task routing resolves the loaded governance skill and preserves prompt blocks", () => {
+test("OMP task routing resolves the loaded governance skill and preserves prompt blocks", async () => {
 	const agentDir = createAgentDir();
 	try {
 		const skillPath = join(agentDir, "SKILL.md");
@@ -96,7 +96,7 @@ test("OMP task routing resolves the loaded governance skill and preserves prompt
 			commands: [{ name: "skill:subagent-governance", source: "skill", path: skillPath }],
 		});
 		const blocks = ["STATIC HEAD", "<project-context>\nCWD: /work/a\n</project-context>", "<memories>\nTurn-specific memory\n</memories>"];
-		const result = harness.runOmp(blocks);
+		const result = await harness.runOmp(blocks);
 		assert.ok(Array.isArray(result.systemPrompt), "OMP retains its block-valued contract");
 		assert.deepEqual(result.systemPrompt.slice(0, 3), blocks, "static and volatile blocks stay byte-identical");
 		assert.equal(result.systemPrompt.length, 4);
@@ -116,19 +116,71 @@ test("OMP with no task tool adds no governance instructions or file checks", () 
 	assert.equal(createHarness({}, { activeTools: [] }).runOmp(), undefined);
 });
 
-test("OMP task turns fail closed for missing, unreadable, empty or non-skill governance entries", () => {
+test("OMP governance follows active TUI skill scopes without applying profiles to other modes", async () => {
+	const agentDir = createAgentDir();
+	const previous = process.env.PI_WEBUI_SETTINGS_FILE;
+	const settings = join(agentDir, "settings.json");
+	process.env.PI_WEBUI_SETTINGS_FILE = settings;
+	try {
+		const skillPath = join(agentDir, "SKILL.md");
+		writeFileSync(skillPath, "# Governance\nRequire a task contract.\n");
+		const native = { name: "skill:subagent-governance", source: "skill", path: skillPath };
+		const selector = { name: "firstpick-skills", source: "extension" };
+		let branch = [];
+		const context = { mode: "tui", model: { provider: "fixture", id: "model" }, sessionManager: { getBranch: () => branch } };
+		const harness = createHarness({}, { activeTools: ["task"], commands: [native, selector] });
+		const save = (enabledSkills, modelSelection) => writeFileSync(settings, JSON.stringify({ resourceDefaults: {
+			skills: { enabledSkills }, modelProfiles: modelSelection === undefined ? [] : [{
+				provider: "fixture", modelId: "model", skills: { enabledSkills: modelSelection },
+			}],
+		} }));
+		const check = async (enabled, ctx = context, target = harness) => {
+			const result = await target.runOmp(["BASE"], ctx);
+			assert.match(result.systemPrompt[1], enabled ? /^Before deciding between/ : /^Configuration error:/);
+		};
+		save([]);
+		await check(false);
+		for (const mode of ["rpc", "acp", "print", "json"]) await check(true, { ...context, mode });
+		await check(true, context, createHarness({}, { activeTools: ["task"], commands: [native] }));
+		await check(true, context, createHarness({}, { activeTools: ["task"], commands: [native, { ...selector, source: "prompt" }] }));
+		save(["subagent-governance"]);
+		await check(true);
+		save(["subagent-governance"], []);
+		await check(false);
+		save([], ["subagent-governance"]);
+		await check(true);
+		branch = [{ type: "custom", customType: "webui-skills-config", data: { enabledSkills: [] } }];
+		await check(false);
+		branch.push({ type: "custom", customType: "webui-skills-config", data: { version: 2, mode: "inherit" } });
+		await check(true);
+		branch = [{ type: "custom", customType: "webui-skills-config", data: { disabledSkills: ["subagent-governance"] } }];
+		await check(false);
+		save([]);
+		branch = [{ type: "custom", customType: "webui-skills-config", data: { disabledSkills: [] } }];
+		await check(true);
+		writeFileSync(settings, "invalid JSON");
+		await check(false);
+		await check(true, { ...context, mode: "rpc" });
+	} finally {
+		if (previous === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
+		else process.env.PI_WEBUI_SETTINGS_FILE = previous;
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("OMP task turns fail closed for missing, unreadable, empty or non-skill governance entries", async () => {
 	const agentDir = createAgentDir();
 	try {
 		const skillPath = join(agentDir, "SKILL.md");
 		const skill = { name: "skill:subagent-governance", source: "skill", path: skillPath };
 		for (const commands of [[], [skill], [{ ...skill, path: agentDir }], [{ ...skill, source: "prompt" }]]) {
-			const result = createHarness({}, { activeTools: ["task"], commands }).runOmp();
+			const result = await createHarness({}, { activeTools: ["task"], commands }).runOmp();
 			assert.deepEqual(result.systemPrompt.slice(0, 1), ["BASE"]);
 			assert.match(result.systemPrompt[1], /Configuration error:.*subagent-governance/);
 			assert.match(result.systemPrompt[1], /Stop delegation until the skill configuration is restored/);
 		}
 		writeFileSync(skillPath, " \n");
-		assert.match(createHarness({}, { activeTools: ["task"], commands: [skill] }).runOmp().systemPrompt[1], /Configuration error:/);
+		assert.match((await createHarness({}, { activeTools: ["task"], commands: [skill] }).runOmp()).systemPrompt[1], /Configuration error:/);
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });
 	}
@@ -189,15 +241,14 @@ test("caches the Windows prompt for the lifetime of an extension instance", () =
 	}
 });
 
-test("OMP also appends the configured Windows policy before its missing-governance error", () => {
+test("OMP also appends the configured Windows policy before its missing-governance error", async () => {
 	const agentDir = createAgentDir();
 	try {
 		writePrompt(agentDir, "APPEND_WINDOWS.md", "OMP WINDOWS POLICY");
-		withAgentDir(agentDir, () => withPlatform("win32", () => {
-			const result = createHarness({}, { activeTools: ["task"] }).runOmp(["BASE", "SECOND"]);
-			assert.deepEqual(result.systemPrompt.slice(0, 2), ["BASE", "SECOND"]);
-			assert.match(result.systemPrompt[2], /^OMP WINDOWS POLICY\n\nConfiguration error:/);
-		}));
+		const result = await withAgentDir(agentDir, () => withPlatform("win32", () =>
+			createHarness({}, { activeTools: ["task"] }).runOmp(["BASE", "SECOND"])));
+		assert.deepEqual(result.systemPrompt.slice(0, 2), ["BASE", "SECOND"]);
+		assert.match(result.systemPrompt[2], /^OMP WINDOWS POLICY\n\nConfiguration error:/);
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });
 	}
