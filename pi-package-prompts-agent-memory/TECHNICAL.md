@@ -44,6 +44,6 @@ omp plugin link ./pi-package-prompts-agent-memory
 omp plugin list
 ```
 
-Start a fresh OMP session, then enter a command such as `/memory-search-context deployment preferences`. Text after the command supplies its scope or topic. Linking uses the local checkout, so keep it available at the same path. If the commands do not appear, check the link with `omp plugin list` and restart the session.
+The link is user-level and available across projects. Start a fresh OMP session, then enter a command such as `/memory-search-context deployment preferences`. Text after the command supplies its scope or topic. Linking uses the local checkout, so keep it available at the same path. If the commands do not appear, check the link with `omp plugin list` and restart the session.
 
 The templates refer to the shared Pi memory paths under `~/.pi/agent/`. Commands that save or prune memory operate on those files when invoked in OMP.
