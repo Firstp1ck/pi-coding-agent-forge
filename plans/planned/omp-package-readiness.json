@@ -139,11 +139,12 @@
       "handoff": "handoffs/omp/pi-extension-conditional-system-prompts.md",
       "verification": {
         "tests": "11 passed, parent rerun",
-        "omp": "actual provider prompt and active-tool assertions: valid governance, no delegation, missing governance",
+        "omp": "actual multi-system-message provider assertions pass;valid/missing guidance is a separate trailing block,original head/project context retained",
         "pi": "worker real Pi loopback prompt delivery and import/type checks passed",
-        "screenshot": "actual OMP PTY; parent inspected; source/package-tree hashes match integrated source",
+        "screenshot": "recaptured after block fix;parent inspected;current package tree and artifact digests recorded",
         "limits": "scripted provider delivery, no model compliance; Windows simulated only; OMP skill commands required"
-      }
+      },
+      "fixCommit": "3de9cd11"
     },
     {
       "path": "pi-extension-cursor-composer",
@@ -2166,7 +2167,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "8b517762",
-      "status": "round1-fixes-verified-parent",
+      "status": "awaiting-round2",
       "checks": [
         "reports/omp-readiness/waves/foundation-parent/",
         "reports/omp-readiness/waves/conditional-parent/",
@@ -2202,7 +2203,8 @@
           "disposition": "accepted",
           "summary": "OMP prompt blocks flattened into a string, losing static/volatile boundaries",
           "evidence": "reports/omp-readiness/findings/prompt-blocks/",
-          "validation": "block regression fails before fix;11 tests pass after;real OMP provider retains distinct trailing appendix;Pi unchanged"
+          "validation": "block regression fails before fix;11 tests pass after;real OMP provider retains distinct trailing appendix;Pi unchanged",
+          "fixCommit": "3de9cd11"
         },
         {
           "id": "foundation-neon-2",
@@ -2211,13 +2213,16 @@
           "disposition": "accepted",
           "summary": "Reused utility verifier output can accept stale passing OMP result when test handler is skipped",
           "evidence": "reports/omp-readiness/findings/stale-utils/",
-          "validation": "actual OMP with omitted test handler and poisoned prior result passes before, fails after;normal Pi and native OMP utility checks pass"
+          "validation": "actual OMP with omitted test handler and poisoned prior result passes before, fails after;normal Pi and native OMP utility checks pass",
+          "fixCommit": "3de9cd11"
         }
       ],
       "finalChecks": [
         "reports/omp-readiness/waves/conditional-blocks-parent/",
         "reports/omp-readiness/waves/foundation-blocks-parent/"
-      ]
+      ],
+      "fixCommit": "3de9cd11",
+      "verification": "Parent confirmed both findings and fixed at3de9cd11;11 tests, syntax/import, actual OMP multi-block requests, normal utility suites and negative stale-result fault injection pass. Conditional screenshots recaptured and inspected; prior artifacts archived."
     },
     {
       "id": "portable-3",
