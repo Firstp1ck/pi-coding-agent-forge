@@ -1,4 +1,4 @@
-# Development guide: Skills for Pi
+# Development guide: Skills for Pi and OMP
 
 Contributor-only implementation, testing, and maintenance information.
 
@@ -35,3 +35,38 @@ Run `npm test` from this package after changing discovery, command ownership, so
 T3 cases add exact ownership, external-default refresh, explicit invocation, legacy disabled pins, runtime growth, CLI restrictions, installed-skill expansion, repeated starts, stale model/branch/session/shutdown work and TUI timing preservation. Full-discovery tests isolate both home and agent directories. `tests/t3-preflight-regression.mjs` creates complete SDK sessions and exercises actual input, prompt, model-switch and serializer paths across concurrent denied input, allowed steering and model changes. It registers the installed SDK's deterministic faux provider and checks structured skill sections against the prompt replayed from the provider's transcript. A profile-read gate controls the races, and network guards reject external calls. The fixture is verified with matching `@earendil-works/pi-ai`, `pi-agent-core`, `pi-coding-agent`, and `pi-tui` modules at 1.6.0; keep those modules aligned when repeating the check.
 
 `tests/t3-tools-integration.test.ts` loads the skills and tools package entrypoints in both orders with isolated legacy T3 launch arguments and settings. It verifies ownership binding before session callbacks, independent skill filtering, denied explicit skill invocations, native T3 tool access and real codemode loadout filtering. The fixture registers inert tools and makes no MCP or provider requests. The skills runtime needed no additional behavior change for the native tool exception.
+
+## OMP entry and policy boundary
+
+The `pi` manifest still loads `index.ts`. The `omp` manifest loads only `omp.ts`; OMP chooses `pkg.omp || pkg.pi` rather than merging them. This package has no other bundled skill, prompt or theme resources. Both host entrypoints and `omp-skills.ts` are shipped. The OMP entry imports the explicit `@firstpick/pi-utils/omp/scoped-resource-command` selector and requires utility version 0.3.3. Keep Pi UI imports out of this entry's runtime graph.
+
+`omp-skills.ts` uses the public OMP 19.2.1 `getActiveSkills()` snapshot for native admitted skills, including `hide`, namespaced identity and plugin containment metadata. OMP's `getCommands()` supplies `path`, not Pi's `sourceInfo.path`; command metadata fills missing catalog entries. No Pi JSON discovery/settings writer is used in OMP. The native session owns discovery, URI resolution, skill body expansion and references. The extension never replaces `session.skills` or the process-global snapshot.
+
+The extension registers `firstpick-skills` in every mode. Registration alone does not indicate enforcement. `session_start` activates policy only for `ctx.mode === "tui"`; each handler checks both that flag and the live mode. Shutdown clears activation. RPC, ACP, JSON and print modes remain native. Pi's exact-PID T3 marker is neither read nor interpreted by the OMP entry.
+
+Global/model resolution, branch precedence, legacy disabled-name pins, locking and unavailable-name preservation use the existing shared resource manager. OMP policy reads are queued, generation-checked and tied to session/model/branch/cwd. Failed reads retain only a matching last-good policy. The prompt handler preserves the array of OMP system-prompt blocks and replaces only `<skills>` sections. The context handler rewrites native `skill-notice` and `skillful-notice` messages to the current selection without altering historical user-invoked skill bodies. The input handler uses OMP's `handled` result shape and covers initial and inline skill tokens. `tool_call` blocks disabled native `read` paths and URI/reference reads; canonical paths cover filesystem symlinks. The OMP entry uses the native reader's path expansion, literal-preferring selector splitting and path-list parser before checking each target, so tilde/file/at-prefix aliases and line selectors cannot bypass skill checks. Native readers still enforce their own containment and plugin substitution rules for allowed calls.
+
+Other extensions that infer governance availability must distinguish native-loaded skills from this extension's selected skills. For OMP, apply scoped selection only in TUI mode when the extension-source `firstpick-skills` command exists. Its mere presence in RPC or print does not activate policy. Use the native loaded snapshot when skill commands are disabled. This package cannot make `getCommands()` omit profile-disabled native skills; callers must resolve the applicable profile themselves. Integration must verify both extension load orders.
+
+## OMP verification
+
+Run all verification through the host's `t3-build` launcher. These scripts create a disposable HOME, XDG directories and workspace under the launcher's `TMPDIR`. They never modify shared `node_modules` or live user settings.
+
+```bash
+t3-build python pi-extension-setup-skills/tests/verify-isolated.py \
+  --pi-node-modules /path/to/existing/node_modules \
+  --out reports/omp-readiness/screenshots/pi-extension-setup-skills/checks
+
+t3-build python pi-extension-setup-skills/tests/omp-runtime.py \
+  --out reports/omp-readiness/screenshots/pi-extension-setup-skills
+
+t3-build node dev/omp/render-terminal.mjs \
+  reports/omp-readiness/screenshots/pi-extension-setup-skills \
+  /path/to/extracted/xterm-6.0.0-package /path/to/playwright
+```
+
+The isolated Pi graph copies the installed dependencies, selects the SDK's matching nested AI package, and substitutes the local utility 0.3.3. It runs the original Pi discovery, prompt filtering, T3 tools integration and real-Core preflight regressions alongside the OMP policy suite, then builds an npm archive and checks its contents. The preflight runner now respects `TMPDIR` rather than creating files in `/tmp`.
+
+`tests/omp-policy.test.ts` checks OMP path metadata, scope precedence, explicit-empty/inherit/legacy behavior, runtime growth, manual-only skills, unavailable-name retention, prompt and native notice filtering, command denial, read denial, symlinks, reference access, read-failure recovery and inactive RPC mode. Its host-event double isolates deterministic failure injection; it is supplemented by the real OMP fixture.
+
+`tests/omp-runtime.py` links the actual OMP manifest and a fixture skill package, alongside local/native-excluded skills. It drives the native `/skills` command and distinct profile selector, exercises search/toggle/save/cancel, checks actual persisted state and resumed sessions, and records provider-visible selected instructions and allowed/blocked reads, including native path aliases, line selectors and multi-path reads. A local scripted SSE provider receives real request bodies and issues native read calls. Native `--no-skills` and disabled slash-command settings are checked separately. No live model or credentials are used. These checks prove instruction delivery and host behavior, not model compliance or sandboxing through other tools. Raw PTY bytes, inputs, commands, exit codes, source hashes and rendered PNGs remain under the requested ignored evidence directory.

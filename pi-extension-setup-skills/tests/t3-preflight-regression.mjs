@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
@@ -12,7 +13,7 @@ const { DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, cr
 const { fauxProvider, fauxAssistantMessage } = await import("@earendil-works/pi-ai/providers/faux");
 const { getCurrentSystemPrompt } = await import("@earendil-works/pi-ai");
 const { buildSystemPromptSections } = await import(join(dist, "core/system-prompt.js"));
-const root = await fs.mkdtemp("/tmp/pi-t3-preflight-regression-");
+const root = await fs.mkdtemp(join(tmpdir(), "pi-t3-preflight-regression-"));
 const originalRead = fs.readFile;
 const savedEnvironment = { ...process.env };
 const savedNetwork = { fetch: globalThis.fetch, connect: net.Socket.prototype.connect,
