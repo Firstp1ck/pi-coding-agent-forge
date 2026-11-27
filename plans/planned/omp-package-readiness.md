@@ -48,6 +48,9 @@ Inspect each worker's diff and evidence before accepting it. Integrate only task
 ## Progress and evidence
 
 - 2026-11-27: baseline clean on `main`; installed OMP 19.2.1. 96 top-level packages inventoried. Implementation and review provider models discovered. Existing `omp.md` lists five vendored packages.
+- Inventory total: 101 package directories, 100 applicable. The excluded scaffold has no implemented entry point; other host-specific patches and private fixtures are outside this package inventory.
+- First wave launched in separate tool-created worktrees: `pi-utils` plus `dev/omp/` foundation, `pi-package-themes-bundle`, and `pi-package-prompts-agent-memory`. Exact task identities are in the JSON ledger. No package implementation is accepted yet.
+- Claude Opus task `omp-utils-implementation-v1` ended immediately with the weekly usage limit resetting November 29. Same Opus slot restarted on Antigravity as `omp-utils-implementation-antigravity-v1`. No reviewer substitution occurred.
 - Canonical machine-readable status: `plans/planned/omp-package-readiness.json`.
 - Final report: `reports/omp-readiness/index.html`.
 

@@ -646,11 +646,14 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-prompts-agent-memory-implementation-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-prompts-agent-memory-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra"
     },
     {
       "path": "pi-package-prompts-code-workflows",
@@ -760,11 +763,14 @@
         "themes"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-themes-implementation-v1",
+      "workerProvider": "antigravity",
+      "workerModel": "claude-opus-5-5"
     },
     {
       "path": "pi-package-webui",
@@ -1366,11 +1372,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-antigravity-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-utils-implementation-antigravity-v1",
+      "workerProvider": "antigravity",
+      "workerModel": "claude-opus-5-5"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
@@ -1445,6 +1454,16 @@
       "commit": null,
       "screenshots": [],
       "reviews": []
+    }
+  ],
+  "failedAttempts": [
+    {
+      "package": "pi-utils",
+      "requestId": "omp-utils-implementation-v1",
+      "provider": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "reason": "Weekly usage limit; run ended before implementation",
+      "replacement": "omp-utils-implementation-antigravity-v1"
     }
   ]
 }
