@@ -2204,5 +2204,19 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/evidence-audit.json"
+  "latestEvidenceAudit": "reports/omp-readiness/evidence-audit.json",
+  "integrationChecksPending": [
+    {
+      "id": "governance-scoped-skills",
+      "status": "needs verification",
+      "source": "setup-skills implementation worker API investigation",
+      "scope": [
+        "pi-extension-setup-skills",
+        "pi-extension-conditional-system-prompts"
+      ],
+      "hypothesis": "OMP command metadata retains a governance skill disabled by shared scoped selection, so conditional prompts may incorrectly call it enabled. Verify actual coinstalled behavior and both extension orders after selector integration.",
+      "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
+      "ownership": "parent verifies and fixes confirmed cross-package integration defect; worker owns only setup-skills"
+    }
+  ]
 }
