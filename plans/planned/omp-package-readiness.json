@@ -776,14 +776,15 @@
         "themes"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "worker-provider-blocked-awaiting-model-approval",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerRequestId": "omp-themes-implementation-v1",
       "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5"
+      "workerModel": "claude-opus-5-5",
+      "blocker": "Antigravity Opus third-party quota reached; Claude Opus weekly limit"
     },
     {
       "path": "pi-package-webui",
@@ -823,14 +824,29 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-acceptance-tester-implementation-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "ea26a3a5",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-acceptance-tester/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-acceptance-tester/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-acceptance-tester-implementation-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-terra"
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "8852a400f2fdaf77a084c496b3bbe01733ea6d7c",
+      "handoff": "handoffs/omp/pi-skill-acceptance-tester.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-four-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-worker-final-version",
+        "markdownDiff": "passed-parent",
+        "screenshots": "captured-and-visually-inspected",
+        "modelCompliance": "not-claimed"
+      },
+      "integratedDocsCorrection": "d0e2ef0d"
     },
     {
       "path": "pi-skill-architecture-review",
@@ -840,11 +856,29 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-architecture-review-implementation-v1",
+      "commit": "027eb4af",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-architecture-review/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-architecture-review/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerRequestId": "omp-architecture-review-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "6805bb958538c0fc28405a57b8c9c95ac5617965",
+      "integratedDocsCorrection": "d0e2ef0d",
+      "handoff": "handoffs/omp/pi-skill-architecture-review.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-four-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-worker-final-version",
+        "markdownDiff": "passed-parent",
+        "screenshots": "captured-and-visually-inspected",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-backup-manager",
@@ -854,11 +888,29 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-backup-manager-implementation-v1",
+      "commit": "99ab9917",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-backup-manager/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-backup-manager/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerRequestId": "omp-backup-manager-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "3d6bb90e180db9ef78fcbf0c052ba325394cfd39",
+      "integratedDocsCorrection": "d0e2ef0d",
+      "handoff": "handoffs/omp/pi-skill-backup-manager.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-four-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-worker-final-version",
+        "markdownDiff": "passed-parent",
+        "screenshots": "captured-and-visually-inspected",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-bug-reporter",
@@ -868,11 +920,29 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bug-reporter-implementation-v1",
+      "commit": "69fc06cf",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-bug-reporter/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-bug-reporter/02-delivery-end.png"
+      ],
+      "reviews": [],
+      "workerRequestId": "omp-bug-reporter-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "22da65a29d955144e005f27a81fbb258ad7843bd",
+      "integratedDocsCorrection": "d0e2ef0d",
+      "handoff": "handoffs/omp/pi-skill-bug-reporter.md",
+      "checks": {
+        "ompSkillDelivery": "passed-final-integrated",
+        "ompCombined": "passed-four-skills-together",
+        "piRegression": "passed-real-get_commands",
+        "packaging": "passed-worker-final-version",
+        "markdownDiff": "passed-parent",
+        "screenshots": "captured-and-visually-inspected",
+        "modelCompliance": "not-claimed"
+      }
     },
     {
       "path": "pi-skill-code-quality",
@@ -896,11 +966,19 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "integrated-awaiting-screenshot-and-review",
       "workerTaskId": null,
-      "commit": null,
+      "commit": "2b816692",
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerCommit": "cf56e145032aa66449f8c0f1f878f366b5dfdf9c",
+      "handoff": "handoffs/omp/pi-skill-code-security.md",
+      "checks": {
+        "ompSkillDelivery": "passed-worker",
+        "packaging": "passed-worker-final-version",
+        "screenshots": "pending",
+        "review": "pending"
+      }
     },
     {
       "path": "pi-skill-competitor-analysis",
@@ -910,11 +988,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-competitor-analysis-implementation-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-competitor-analysis-implementation-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-terra"
     },
     {
       "path": "pi-skill-deep-research",
@@ -1388,14 +1469,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "worker-provider-blocked-awaiting-model-approval",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-antigravity-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerRequestId": "omp-utils-implementation-antigravity-v1",
       "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5"
+      "workerModel": "claude-opus-5-5",
+      "blocker": "Antigravity Opus third-party quota reached; Claude Opus weekly limit"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
@@ -1501,5 +1583,36 @@
     "exportCount": 28,
     "missingExportTargets": [],
     "checkedAt": "2026-11-27T23:26:00+01:00"
-  }
+  },
+  "waves": [
+    {
+      "id": "portable-1",
+      "packages": [
+        "pi-skill-acceptance-tester",
+        "pi-skill-architecture-review",
+        "pi-skill-backup-manager",
+        "pi-skill-bug-reporter"
+      ],
+      "target": "d0e2ef0d",
+      "status": "review-running",
+      "checks": "reports/omp-readiness/waves/portable-1/",
+      "reviewers": [
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-portable-wave1-neon-review-r1",
+          "status": "running"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-portable-wave1-sol-review-r1",
+          "status": "running"
+        }
+      ],
+      "findings": []
+    }
+  ]
 }
