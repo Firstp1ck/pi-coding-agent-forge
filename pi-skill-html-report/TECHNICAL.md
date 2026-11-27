@@ -4,7 +4,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-Portable Pi/Agent Skill package for creating polished, self-contained HTML reports that explain complex or multi-step material.
+Portable Pi/OMP Agent Skill package for creating polished, self-contained HTML reports that explain complex or multi-step material.
 
 The visual system reproduces the approved dark technical report style:
 
@@ -30,10 +30,37 @@ Install the published package with:
 pi install npm:@firstpick/pi-skill-html-report
 ```
 
-For local package development, `pi install <absolute-path-to-package>` remains available. Installing either form changes the active Pi runtime configuration and should be intentional.
+Start a fresh Pi session after installation if the skill is not visible.
 
-## Dependencies
+### OMP 19.2.1
 
-- Generated reports: modern browser only.
-- Validator/tests: Python 3.10+ standard library.
-- No npm runtime dependencies and no required CDN.
+Link a trusted local copy of the package using its absolute path:
+
+```bash
+omp plugin link /path/to/pi-skill-html-report
+omp read skill://html-report
+```
+
+The first command creates a user-level plugin link available across projects. OMP 19.2.1 does not restrict this link to the current project, even with its project-scope option. Keep the linked checkout available at the same path. Moving or deleting it breaks access to the skill and its bundled resources.
+
+Start a fresh OMP session after linking or changing the checkout. The second command displays the instructions without using a model. In the new session, request an HTML report by name, give the source notes and audience, and choose an output filename. The README has a complete example.
+
+The package uses the same instructions and resources in both hosts. OMP reads the existing Pi skill declaration; no separate adapter or host-specific report policy is needed.
+
+## Requirements and limits
+
+- Generated reports need a modern browser and no build step.
+- Optional report validation needs Python 3.10+ and its standard library.
+- No npm runtime dependencies or required CDN.
+- Compatibility checks cover Linux, Pi 1.6.0 and OMP 19.2.1. Other platforms and host versions have not been verified here.
+- Local instruction delivery and validator checks do not establish that a model follows the instructions or that a generated report is factually correct.
+
+## Privacy and sharing
+
+Use source material you are allowed to share. Remove secrets, personal data, and private logs before distributing a report. External scripts, fonts, images, and styles need your approval because opening a report can contact their servers. The default report should work locally with embedded content.
+
+## Troubleshooting
+
+If OMP cannot read `skill://html-report`, check that the link points to the package root, that the checkout still exists, and that you started a fresh session. Re-run the link command with the current absolute path after moving a checkout.
+
+If report validation fails, correct the reported structure, missing assets, unresolved placeholders, or accessibility issues. Keep all essential content readable without JavaScript and in print. Validation checks structure; review evidence and inspect the rendered report separately.
