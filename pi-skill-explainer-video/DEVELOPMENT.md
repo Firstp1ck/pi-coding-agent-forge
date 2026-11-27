@@ -43,6 +43,10 @@ Clip limits cap a clip at 80 s. Episode format removes the maximum step count wh
 
 Warnings are advice: 3–5 steps, captions over 10 words, bold lead over 4 words, missing full stop, jargon and filler words (lists in `storyboard.mjs`), static steps, missing outro, total over 45 s. `allowTerms` suppresses jargon warnings per storyboard.
 
+## OMP delivery verification
+
+With an isolated HOME, XDG configuration and working directory, link the checkout using `omp plugin link /path/to/pi-skill-explainer-video`, then run `omp read skill://explainer-video`. Check that the delivered instructions include the episode brief and command safety guidance. This verifies instruction delivery, not model compliance.
+
 ## Tests
 
 ```bash
