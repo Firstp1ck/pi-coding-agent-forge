@@ -46,6 +46,27 @@ From the repository root, also run:
 git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'
 ```
 
+## OMP and Pi delivery verification
+
+Preserve `SKILL.md`, `references/expected-behavior.md`, the `pi.skills` declaration, and the complete published file list. Compare both instruction files byte-for-byte with the accepted baseline and record their SHA-256 hashes. This compatibility work changes installation guidance only.
+
+Run verification through `t3-build` on hosts that provide it. Use fresh HOME, XDG configuration, cache and data directories, and a disposable working directory under the launcher's NVMe `TMPDIR`. Give child processes an environment allowlist with only those paths and basic executable, locale and terminal settings. Do not copy live auth, provider settings, sessions, or memory.
+
+With the installed OMP 19.2.1 binary in that isolated environment, run:
+
+```bash
+omp --version
+omp plugin link /absolute/path/to/npm-packages/pi-skill-frontend-design
+omp read skill://frontend-design
+omp read skill://frontend-design/references/expected-behavior.md
+```
+
+Assert that both complete source documents appear in the delivered output. Also choose important passages independently of the contract test, including the boundaries on consequential product decisions and uncertain payments. Repeat the reads from a second disposable project to verify the link's cross-project scope. Retain command arguments, exit codes, stdout, stderr, source hashes, package tree identity, and the final-version dry-run file list. Confirm the reference is packaged and no runtime dependencies were introduced.
+
+For Pi regression coverage, install the local package into a separate fresh home. Run Pi with `--mode rpc --no-session`, send a `get_commands` request, and assert that the response contains the skill command `skill:frontend-design` from the installed package. Run any repository routing fixtures that cover this skill, plus the existing package suite and Markdown link, fence and whitespace checks.
+
+Capture actual OMP link and read commands in a PTY. Keep the raw bytes and render them with the repository's pinned xterm.js 6.0.0 renderer in headless Chromium. Inspect the resulting PNGs and record their hashes. Delivery and discovery evidence does not establish live model compliance, browser interaction, or completion of a frontend task.
+
 ## Release maintenance
 
 Use the repository's npm release workflow after the package tests and dry-run tarball check pass. Publication is a separate external action and requires explicit approval. Keep the package name, install command, root catalog entry, and repository directory metadata in sync when renaming the package.

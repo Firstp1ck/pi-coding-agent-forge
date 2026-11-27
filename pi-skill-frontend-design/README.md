@@ -35,15 +35,28 @@ For an open-ended concept, the skill can choose a subject and state its assumpti
 
 Review generated work before release. Use test data for destructive or paid actions; a frontend control is not a substitute for server-side authorization or payment safeguards.
 
-The package contains instructions only. It does not add executable scripts or dependencies. Screenshot capture, browser testing, and code changes still depend on the tools available in your Pi session.
+The package contains instructions only. It does not add executable scripts or dependencies. Screenshot capture, browser testing, and code changes still depend on the tools available in your Pi or OMP session.
 
 ## Install
+
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-skill-frontend-design
 ```
 
 Pi can load the skill automatically for matching frontend work. You can also invoke it directly with `/skill:frontend-design` when skill commands are enabled.
+
+For OMP 19.2.1, use a local checkout containing `pi-skill-frontend-design`:
+
+```bash
+omp plugin link /absolute/path/to/npm-packages/pi-skill-frontend-design
+omp read skill://frontend-design
+```
+
+Replace the path with your checkout location. The first command links the package for your OMP user across projects. Keep that checkout available while using the link. The second displays the skill instructions so you can check discovery without a model call.
+
+Start a fresh OMP session in your frontend project with `omp`. With skill commands enabled, try `/skill:frontend-design Redesign our cinema seat-selection flow. Keep the existing booking service and prices.` Share the existing code and constraints before implementation, and ask the agent to read the expected-behavior reference before coding.
 
 ## Source and license
 

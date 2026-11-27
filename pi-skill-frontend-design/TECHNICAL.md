@@ -14,6 +14,24 @@ To load it explicitly, enable skill commands in Pi and use:
 /skill:frontend-design <your brief>
 ```
 
+## OMP local installation and first use
+
+OMP 19.2.1 loads the same skill and its expected-behavior reference through the package's existing Pi resource declaration. No separate OMP instructions or runtime dependencies are needed.
+
+From a local checkout, run:
+
+```bash
+omp plugin link /absolute/path/to/npm-packages/pi-skill-frontend-design
+omp read skill://frontend-design
+omp read skill://frontend-design/references/expected-behavior.md
+```
+
+Use an absolute path to the package directory. OMP stores this link at user level, so the skill is available across projects for that user. `--scope project` does not make this link project-only in OMP 19.2.1. Keep the checkout at the linked location; moving or deleting it breaks access. After moving it, run the link command again with the new location.
+
+Start a fresh session with `omp` from the project you want to edit after linking or updating the checkout. With skill commands enabled, use `/skill:frontend-design <your brief>` and supply the current interface, required behavior, and fixed business rules. The agent should read the expected-behavior reference before implementation. Automatic selection still depends on the model.
+
+If discovery fails, confirm the checkout exists, rerun the link command with its absolute path, and repeat both read commands. A missing reference makes the installation incomplete even if the main skill loads. Reading both documents verifies instruction and resource delivery; it does not prove model compliance or the behavior of a generated frontend.
+
 ## Inputs
 
 The skill works best with:
@@ -65,6 +83,7 @@ If a result is wrong, describe the user action, what happened, and what should h
 ## Compatibility
 
 - Pi packages that support the `pi.skills` manifest.
+- OMP 19.2.1 through a user-level local package link, with the same instructions and reference.
 - Other Agent Skills-compatible tools that can load a directory containing `SKILL.md`.
 - Frontend work in any framework or in plain HTML and CSS.
 
