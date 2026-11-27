@@ -12,6 +12,10 @@ A Pi skill for tasks involving defects, regressions, failed tests, unexpected be
 pi install npm:@firstpick/pi-skill-bug-reporter
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can load the skill from a locally linked checkout. Start a new session after linking if it is not visible. Ask for the bug-reporter skill and provide reproduction details; instruction delivery does not guarantee the model follows every instruction.
+
 ## Configuration
 
 No required configuration.
