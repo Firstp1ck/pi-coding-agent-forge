@@ -39,7 +39,7 @@ Restart Pi if the skill does not appear in your current session.
 For OMP, link a local checkout of this package:
 
 ```bash
-omp install /path/to/pi-skill-backup-manager
+omp plugin link /path/to/pi-skill-backup-manager
 ```
 
 Then ask OMP to review your backup plan using read-only checks, such as the request above. Approve any restore or other mutating action separately.

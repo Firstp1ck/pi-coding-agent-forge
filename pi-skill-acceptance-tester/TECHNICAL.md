@@ -12,7 +12,7 @@ pi install npm:@firstpick/pi-skill-acceptance-tester
 
 ## OMP compatibility
 
-OMP 19.2.1 can link a local package checkout with `omp plugin link /path/to/pi-skill-acceptance-tester --scope project`. Run this in the project where you want the skill available. `omp read skill://acceptance-tester` displays the instructions OMP delivers. Delivery does not establish that a model follows them; assess the resulting review against your gates and evidence. Pi installation remains available as shown above.
+OMP 19.2.1 can link a local package checkout with `omp plugin link /path/to/pi-skill-acceptance-tester`. The link is stored in your OMP user configuration and is available across projects. Keep the checkout at that path. `omp read skill://acceptance-tester` displays the instructions OMP delivers. Delivery does not establish that a model follows them; assess the resulting review against your gates and evidence. Pi installation remains available as shown above.
 
 ## Defining the assessed state
 

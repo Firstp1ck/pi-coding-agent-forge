@@ -12,4 +12,4 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## OMP verification
 
-In an isolated home and working directory, link this package with `omp install /absolute/path/to/pi-skill-backup-manager`, then run `omp read skill://backup-manager`. Check that the delivered instructions include restore testing and the backup health report. This checks instruction delivery, not model compliance. Do not run the backup or restore examples as part of this check.
+In an isolated home and working directory, link this package with `omp plugin link /absolute/path/to/pi-skill-backup-manager`, then run `omp read skill://backup-manager`. Check that the delivered instructions include restore testing and the backup health report. This checks instruction delivery, not model compliance. Do not run the backup or restore examples as part of this check.

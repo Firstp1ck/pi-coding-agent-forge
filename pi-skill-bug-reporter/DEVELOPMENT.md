@@ -12,4 +12,4 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Verify OMP delivery
 
-In an isolated home and workspace, run `omp install /path/to/pi-skill-bug-reporter` and `omp read skill://bug-reporter`. Check the delivered text for the report template and severity classification. This checks delivery without publishing an issue or calling a model.
+In an isolated home and workspace, run `omp plugin link /path/to/pi-skill-bug-reporter` and `omp read skill://bug-reporter`. Check the delivered text for the report template and severity classification. This checks delivery without publishing an issue or calling a model.

@@ -19,7 +19,7 @@ The skill uses canonical project inputs and actual roles rather than fixed works
 In an isolated home and workspace, link the package and inspect the actual delivered instructions:
 
 ```bash
-omp plugin link /path/to/pi-skill-acceptance-tester --scope project
+omp plugin link /path/to/pi-skill-acceptance-tester
 omp read skill://acceptance-tester
 npm pack --dry-run
 ```

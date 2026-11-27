@@ -36,7 +36,7 @@ pi install npm:@firstpick/pi-skill-bug-reporter
 
 Restart Pi if the skill does not appear in your current session.
 
-For OMP, link a local checkout with `omp install /path/to/pi-skill-bug-reporter`. Then ask OMP to use the bug-reporter skill with the details in the example above.
+For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-bug-reporter`. Then ask OMP to use the bug-reporter skill with the details in the example above.
 
 ## Technical details
 
