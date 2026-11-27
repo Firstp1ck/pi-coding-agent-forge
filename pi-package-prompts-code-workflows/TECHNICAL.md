@@ -18,7 +18,7 @@ No required configuration. After installation, type `/` to autocomplete the prom
 
 ## Command reference
 
-All commands accept optional trailing context. Commands with no placeholders use their fixed instructions; `/sum-issue` does not insert trailing text.
+Commands accept trailing context through their argument placeholders. `/sum-issue` has fixed instructions without placeholders: OMP appends supplied context after them, while Pi keeps only the fixed instructions.
 
 | Pi command | OMP command | Use |
 | --- | --- | --- |
