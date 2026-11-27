@@ -38,6 +38,14 @@ pi install npm:@firstpick/pi-skill-deep-research
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-deep-research
+```
+
+Keep the checkout available. The user-level link works across projects. Start OMP and ask it to investigate a specific scientific claim, including the population and outcome you care about.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
