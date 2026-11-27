@@ -12,6 +12,16 @@ A Pi skill for tasks involving choosing patterns, designing traits/interfaces/co
 pi install npm:@firstpick/pi-skill-design-patterns
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can load the same skill from a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-design-patterns
+```
+
+This creates a user-level link available across projects. Keep the checkout in place for the link to work. Ask OMP to compare design options and provide the relevant code and constraints. Instruction delivery does not guarantee that a model follows every instruction.
+
 ## Storage and optional integrations
 
 Pattern decisions may be appended to the host workspace’s `MEMORY.md`. Ask for report-only recommendations when you do not want persistent notes.
