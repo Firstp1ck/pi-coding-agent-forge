@@ -1,0 +1,1450 @@
+{
+  "baseline": "54ed2bac",
+  "ompVersion": "19.2.1",
+  "packages": [
+    {
+      "path": "pi-extension-anthropic-auth-recovery",
+      "name": "@firstpick/pi-extension-anthropic-auth-recovery",
+      "baselineVersion": "0.3.1",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-archwiki-local",
+      "name": "@firstpick/pi-extension-archwiki-local",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-aur-review",
+      "name": "@firstpick/pi-extension-aur-review",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-bang-command-autocomplete",
+      "name": "@firstpick/pi-extension-bang-command-autocomplete",
+      "baselineVersion": "0.2.3",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-brave-search",
+      "name": "@firstpick/pi-extension-brave-search",
+      "baselineVersion": "0.2.4",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-btw",
+      "name": "@firstpick/pi-extension-btw",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-cd",
+      "name": "@firstpick/pi-extension-cd",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-codex-fast-mode",
+      "name": "@firstpick/pi-extension-codex-fast-mode",
+      "baselineVersion": "0.1.2",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-conditional-system-prompts",
+      "name": "@firstpick/pi-extension-conditional-system-prompts",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-cursor-composer",
+      "name": "@firstpick/pi-extension-cursor-composer",
+      "baselineVersion": "0.2.0",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-docx",
+      "name": "@firstpick/pi-extension-docx",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-feature-system-prompt",
+      "name": "@firstpick/pi-extension-feature-system-prompt",
+      "baselineVersion": "0.1.7",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-fish-user-bash",
+      "name": "@firstpick/pi-extension-fish-user-bash",
+      "baselineVersion": "0.2.4",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-git-footer-status",
+      "name": "@firstpick/pi-extension-git-footer-status",
+      "baselineVersion": "0.5.5",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-git-guided-workflow",
+      "name": "@firstpick/pi-extension-git-guided-workflow",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-grill-me",
+      "name": "@firstpick/pi-extension-grill-me",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-gui-testing",
+      "name": "@firstpick/pi-extension-gui-testing",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": false,
+      "status": "excluded-unimplemented-scaffold",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-hyprland-wiki-local",
+      "name": "@firstpick/pi-extension-hyprland-wiki-local",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-image-generation",
+      "name": "@firstpick/pi-extension-image-generation",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-model-research",
+      "name": "@firstpick/pi-extension-model-research",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-nixos-wiki-local",
+      "name": "@firstpick/pi-extension-nixos-wiki-local",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-notes",
+      "name": "@firstpick/pi-extension-notes",
+      "baselineVersion": "0.2.4",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-plan-executor",
+      "name": "@firstpick/pi-extension-plan-executor",
+      "baselineVersion": "0.2.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-plan-mode-toggle",
+      "name": "@firstpick/pi-extension-plan-mode-toggle",
+      "baselineVersion": "0.2.1",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-quickshell-wiki-local",
+      "name": "@firstpick/pi-extension-quickshell-wiki-local",
+      "baselineVersion": "0.2.1",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-raspberrypi-wiki-local",
+      "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-release-aur",
+      "name": "@firstpick/pi-extension-release-aur",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "baselineVersion": "0.5.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-reverse-last",
+      "name": "@firstpick/pi-extension-reverse-last",
+      "baselineVersion": "0.2.2",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-review",
+      "name": "@firstpick/pi-extension-review",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-safety-guard",
+      "name": "@firstpick/pi-extension-safety-guard",
+      "baselineVersion": "0.3.3",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-setup-skills",
+      "name": "@firstpick/pi-extension-setup-skills",
+      "baselineVersion": "0.3.0",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-stats",
+      "name": "@firstpick/pi-extension-stats",
+      "baselineVersion": "0.3.4",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-subagent-minimum-fanout",
+      "name": "@firstpick/pi-extension-subagent-minimum-fanout",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-tech-news",
+      "name": "@firstpick/pi-extension-tech-news",
+      "baselineVersion": "0.2.2",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-todo-progress",
+      "name": "@firstpick/pi-extension-todo-progress",
+      "baselineVersion": "0.3.4",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-tools",
+      "name": "@firstpick/pi-extension-tools",
+      "baselineVersion": "0.2.7",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-upgrade-extensions",
+      "name": "@firstpick/pi-extension-upgrade-extensions",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-wiki-tools",
+      "name": "@firstpick/pi-extension-wiki-tools",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-workbook",
+      "name": "@firstpick/pi-extension-workbook",
+      "baselineVersion": "0.1.7",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "baselineVersion": "0.2.0",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-learnings",
+      "name": "@firstpick/pi-package-learnings",
+      "baselineVersion": "0.1.7",
+      "capabilities": [
+        "extensions",
+        "skills",
+        "prompts"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-natural-conversation",
+      "name": "@firstpick/pi-package-natural-conversation",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-prompts-agent-memory",
+      "name": "@firstpick/pi-prompts-agent-memory",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "prompts"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "prompts"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-prompts-git-pr",
+      "name": "@firstpick/pi-prompts-git-pr",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "prompts"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-prompts-release-docs",
+      "name": "@firstpick/pi-prompts-release-docs",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "prompts"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-qt-webui",
+      "name": "@firstpick/pi-package-qt-webui",
+      "baselineVersion": "0.2.1",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-questionnaire",
+      "name": "@firstpick/pi-package-questionnaire",
+      "baselineVersion": "0.1.1",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-remote-webui",
+      "name": "@firstpick/pi-package-remote-webui",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle",
+      "name": "@firstpick/pi-package-skill-lifecycle",
+      "baselineVersion": "0.1.7",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-themes-bundle",
+      "name": "@firstpick/pi-themes-bundle",
+      "baselineVersion": "0.1.7",
+      "capabilities": [
+        "themes"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-webui",
+      "name": "@firstpick/pi-package-webui",
+      "baselineVersion": "0.11.3",
+      "capabilities": [
+        "image",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-acceptance-tester",
+      "name": "@firstpick/pi-skill-acceptance-tester",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-architecture-review",
+      "name": "@firstpick/pi-skill-architecture-review",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-backup-manager",
+      "name": "@firstpick/pi-skill-backup-manager",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-bug-reporter",
+      "name": "@firstpick/pi-skill-bug-reporter",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-code-quality",
+      "name": "@firstpick/pi-skill-code-quality",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-code-security",
+      "name": "@firstpick/pi-skill-code-security",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-competitor-analysis",
+      "name": "@firstpick/pi-skill-competitor-analysis",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-deep-research",
+      "name": "@firstpick/pi-skill-deep-research",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-deployment-automation",
+      "name": "@firstpick/pi-skill-deployment-automation",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-design-patterns",
+      "name": "@firstpick/pi-skill-design-patterns",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-desktop-visual-design",
+      "name": "@firstpick/pi-skill-desktop-visual-design",
+      "baselineVersion": "0.1.1",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-dolt-database-version-control",
+      "name": "@firstpick/pi-skill-dolt-database-version-control",
+      "baselineVersion": "0.1.4",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-explainer-video",
+      "name": "@firstpick/pi-skill-explainer-video",
+      "baselineVersion": "0.2.0",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-feature-development-workflow",
+      "name": "@firstpick/pi-skill-feature-development-workflow",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-frontend-design",
+      "name": "@firstpick/pi-skill-frontend-design",
+      "baselineVersion": "0.1.1",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-html-report",
+      "name": "@firstpick/pi-skill-html-report",
+      "baselineVersion": "0.1.3",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-lab-qc-presentation-theme",
+      "name": "@firstpick/pi-skill-lab-qc-presentation-theme",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-network-diagnostics",
+      "name": "@firstpick/pi-skill-network-diagnostics",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-paper-summarizer",
+      "name": "@firstpick/pi-skill-paper-summarizer",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-patch-md",
+      "name": "@firstpick/pi-skill-patch-md",
+      "baselineVersion": "0.1.6",
+      "capabilities": [
+        "skills",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-performance-optimizer",
+      "name": "@firstpick/pi-skill-performance-optimizer",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-pr-writing",
+      "name": "@firstpick/pi-skill-pr-writing",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-project-readme",
+      "name": "@firstpick/pi-skill-project-readme",
+      "baselineVersion": "0.1.2",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-refactoring-advisor",
+      "name": "@firstpick/pi-skill-refactoring-advisor",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-repo-explorer",
+      "name": "@firstpick/pi-skill-repo-explorer",
+      "baselineVersion": "0.2.2",
+      "capabilities": [
+        "skills",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-requirements-engineering",
+      "name": "@firstpick/pi-skill-requirements-engineering",
+      "baselineVersion": "0.1.1",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-research-orchestration",
+      "name": "@firstpick/pi-skill-research-orchestration",
+      "baselineVersion": "0.1.8",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-rust-rewrite",
+      "name": "@firstpick/pi-skill-rust-rewrite",
+      "baselineVersion": "0.2.0",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-sailfishos",
+      "name": "@firstpick/pi-skill-sailfishos",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-server-audit",
+      "name": "@firstpick/pi-skill-server-audit",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-shoo-auth",
+      "name": "@firstpick/pi-skill-shoo-auth",
+      "baselineVersion": "0.1.4",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-spec-vs-impl-checker",
+      "name": "@firstpick/pi-skill-spec-vs-impl-checker",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-stop-slop",
+      "name": "@firstpick/pi-skill-stop-slop",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-subagent-governance",
+      "name": "@firstpick/pi-skill-subagent-governance",
+      "baselineVersion": "0.1.4",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-tauri-django-react",
+      "name": "@firstpick/pi-skill-tauri-django-react",
+      "baselineVersion": "0.2.3",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-tech-debt-tracker",
+      "name": "@firstpick/pi-skill-tech-debt-tracker",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-tech-deep-dive",
+      "name": "@firstpick/pi-skill-tech-deep-dive",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-test-plan-generator",
+      "name": "@firstpick/pi-skill-test-plan-generator",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-unslop",
+      "name": "@firstpick/pi-skill-unslop",
+      "baselineVersion": "0.1.2",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-skill-vulnerability-scanner",
+      "name": "@firstpick/pi-skill-vulnerability-scanner",
+      "baselineVersion": "0.1.5",
+      "capabilities": [
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "baselineVersion": "0.3.2",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
+      "name": "@firstpick/pi-extension-memory-helper",
+      "baselineVersion": "0.1.9",
+      "capabilities": [
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
+      "name": "@firstpick/pi-skill-skill-bank-manager",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "extensions",
+        "skills"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
+      "name": "@firstpick/pi-skill-skill-creator",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
+      "name": "@firstpick/pi-skill-skill-evaluator",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
+      "name": "@firstpick/pi-skill-skill-refinement-loop",
+      "baselineVersion": "0.1.0",
+      "capabilities": [
+        "skills",
+        "extensions"
+      ],
+      "applicable": true,
+      "status": "pending",
+      "workerTaskId": null,
+      "commit": null,
+      "screenshots": [],
+      "reviews": []
+    }
+  ]
+}

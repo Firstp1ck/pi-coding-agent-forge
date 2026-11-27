@@ -1,0 +1,56 @@
+# OMP package readiness
+
+## Outcome and classification
+
+Make every implemented, applicable package in this repository usable with OMP 19.2.1 while preserving Pi support. This is complex work: 96 top-level packages, five vendored packages, shared runtime dependencies, different extension APIs, and screenshot acceptance evidence.
+
+The user requires one implementation subagent per package and Neon plus Sol as reviewers. The parent is the sole integration owner. No new goal is created. Integration branch: `feat/omp-package-readiness`, baseline `54ed2bac`.
+
+## Scope and acceptance
+
+- Inventory every top-level package and the five vendored lifecycle packages. Each applicable package gets its own isolated implementation worker, even if it only needs documentation and verification.
+- Exclude private infrastructure, test fixtures and runtime patches for named hosts. `pi-extension-gui-testing` is an unfinished scaffold, to be verified and recorded rather than inventing its unrelated planned feature.
+- Preserve existing Pi entry points, commands, safety controls and storage compatibility. Add OMP-specific entry points only when the hosts cannot share implementation. Do not disable advertised functionality merely to pass loading.
+- Run real OMP in an isolated home and workspace. Do not change live Pi/OMP configuration, use live sessions, publish packages, dispatch CI or push branches.
+- Every applicable package requires one or more PNG screenshots of actual OMP execution under `reports/omp-readiness/screenshots/<package>/`. Preserve raw terminal capture and command/results beside screenshots. A fabricated UI, static success card, registration-only claim or image of source code is insufficient.
+- Skills require visible instruction delivery; prompts require expanded text; tools require a meaningful fixture operation; themes require rendered OMP UI; interactive features require their actual interaction. Credential-backed or destructive operations use documented safe fixtures and stop before real external effects. Disclose any unverified live-provider behavior.
+- Shared libraries use a real OMP consumer demonstration and focused library tests. All package checks, meaningful Pi regression checks, packaging and first-party minimum dependency checks must pass where applicable.
+- README/TECHNICAL/DEVELOPMENT retain their repository-defined audiences. Changed behavior and compatibility are documented in the same package change. Raise first-party dependency minimums and package versions when required; no publishing is authorized.
+- Two fresh read-only reviews of each integrated implementation wave: Gemini Neon high on Antigravity and GPT Sol high on Codex. At most two rounds per wave, with round two limited to accepted round-one fixes. The parent verifies every finding and records accepted/rejected/deferred dispositions.
+- Final integration checks cover all applicable packages together, duplicate commands, resource discovery and Pi regressions. Completion requires screenshots, review dispositions, current `omp.md`, a self-contained report and archived plan.
+
+## Architecture and dependency order
+
+1. Foundation: `pi-utils` worker establishes the smallest shared host compatibility support and reproducible headless terminal screenshot tooling. Parent checks the tools against real OMP. Independent prompt/skill packages may proceed without waiting for shared runtime changes.
+2. Migrate packages in bounded waves, maximum three active children plus parent. Each implementation child owns exactly one package. Different packages use separate tool-created worktrees. Children cannot delegate.
+3. Integrate completed package commits in dependency order. Foundation consumers start from the integrated foundation revision. Parent alone updates repository-wide docs, inventory, review ledger and report.
+4. Neon and Sol review integrated waves. Resolve confirmed findings, rerun affected checks and retain screenshots matching the final candidate.
+5. Run combined resource and regression verification, write the report, and move this plan to `plans/archive/` only after all acceptance gates pass.
+
+## Worker boundaries and handoffs
+
+Workers may change their assigned package, and only expressly assigned shared foundation tooling. They must not edit other packages, root lockfiles, repository-wide documents or the canonical plan. Worker-owned evidence and handoffs live in unique paths. Each handoff records package, task identity, baseline/result commit, exact changed files, commands and exit codes, screenshots, omissions, assumptions, remaining risks and integration guidance.
+
+Foundation exception: the `pi-utils` worker also owns `dev/omp/` for common verification tooling. Its public additions must remain narrowly scoped to current consumers; importing Pi-only modules from an OMP entry point is forbidden.
+
+## Integration and rollback
+
+Inspect each worker's diff and evidence before accepting it. Integrate only task-owned commits on this branch. Resolve shared dependency ranges centrally after the corresponding versions are established. No data migration or live installation is planned. Rollback is reverting task commits, without resetting or overwriting unrelated work. Screenshot artifacts are local and ignored under `reports/`.
+
+## Risks and decisions
+
+- Initial `omp.md` is historical evidence, not proof that the final tree works.
+- TUI and event APIs differ; require behavior checks instead of broad import rewriting.
+- Web UI packages may depend on Pi RPC behavior. They remain in scope and need explicit OMP adapters where necessary.
+- No visible desktop windows may be opened. Capture real PTY output and render with a terminal emulator headlessly, or use an existing headless capture mechanism. Do not mislabel rendered log summaries as live terminal screenshots.
+- Claude usage was reported at its limit earlier in the thread. Follow the authorized Opus provider fallback on an actual provider limit; preserve the failed attempt and replacement identities.
+
+## Progress and evidence
+
+- 2026-11-27: baseline clean on `main`; installed OMP 19.2.1. 96 top-level packages inventoried. Implementation and review provider models discovered. Existing `omp.md` lists five vendored packages.
+- Canonical machine-readable status: `plans/planned/omp-package-readiness.json`.
+- Final report: `reports/omp-readiness/index.html`.
+
+## Review ledger
+
+No implementation reviews have run yet.
