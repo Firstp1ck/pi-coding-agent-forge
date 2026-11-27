@@ -11,15 +11,20 @@ import {
 	subagentGovernanceIsAvailable,
 } from "../conditional-system-prompts.ts";
 
-function createHarness(dependencies = {}) {
+function createHarness(dependencies = {}, { activeTools = [], commands = [] } = {}) {
 	let beforeAgentStart;
 	createConditionalSystemPrompts({ validateSubagentGovernance: () => true, ...dependencies })({
+		getActiveTools: () => activeTools,
+		getCommands: () => commands,
 		on(name, handler) {
 			if (name === "before_agent_start") beforeAgentStart = handler;
 		},
 	});
 	assert.equal(typeof beforeAgentStart, "function", "before_agent_start handler is registered");
 	return {
+		runOmp(systemPrompt = ["BASE"]) {
+			return beforeAgentStart({ systemPrompt });
+		},
 		run(systemPrompt = "BASE", selectedTools) {
 			return beforeAgentStart({
 				systemPrompt,
@@ -73,6 +78,56 @@ test("routes the governance skill bridge only when selected tools include subage
 	assert.match(SUBAGENT_GOVERNANCE_SKILL_BRIDGE, /do not silently weaken governance/);
 });
 
+test("uses active Pi tools when prompt options are absent", () => {
+	assert.deepEqual(createHarness({}, { activeTools: ["subagent"] }).run("BASE"), {
+		systemPrompt: `BASE\n\n${SUBAGENT_GOVERNANCE_SKILL_BRIDGE}`,
+	});
+	assert.equal(createHarness().run("BASE"), undefined);
+	assert.equal(createHarness({}, { activeTools: ["subagent"] }).run("BASE", []), undefined);
+});
+
+test("OMP task routing resolves the loaded governance skill and preserves prompt blocks", () => {
+	const agentDir = createAgentDir();
+	try {
+		const skillPath = join(agentDir, "SKILL.md");
+		writeFileSync(skillPath, "# Portable governance\nRequire a task contract before delegation.\n");
+		const harness = createHarness({}, {
+			activeTools: ["read", "task"],
+			commands: [{ name: "skill:subagent-governance", source: "skill", path: skillPath }],
+		});
+		const result = harness.runOmp(["BASE", "EARLIER"]);
+		assert.ok(result.systemPrompt.startsWith("BASE\n\nEARLIER\n\n"));
+		assert.match(result.systemPrompt, /read.*skill:\/\/subagent-governance/);
+		assert.match(result.systemPrompt, /native `task` tool/);
+		assert.doesNotMatch(result.systemPrompt, /pi-subagents|PI-EXECUTION-ADAPTER/);
+		assert.match(result.systemPrompt, /stop delegation and report the configuration error/);
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("OMP with no task tool adds no governance instructions or file checks", () => {
+	assert.equal(createHarness({}, { activeTools: ["read"] }).runOmp(), undefined);
+	assert.equal(createHarness({}, { activeTools: [] }).runOmp(), undefined);
+});
+
+test("OMP task turns fail closed for missing, unreadable, empty or non-skill governance entries", () => {
+	const agentDir = createAgentDir();
+	try {
+		const skillPath = join(agentDir, "SKILL.md");
+		const skill = { name: "skill:subagent-governance", source: "skill", path: skillPath };
+		for (const commands of [[], [skill], [{ ...skill, path: agentDir }], [{ ...skill, source: "prompt" }]]) {
+			const result = createHarness({}, { activeTools: ["task"], commands }).runOmp();
+			assert.match(result.systemPrompt, /Configuration error:.*subagent-governance/);
+			assert.match(result.systemPrompt, /Stop delegation until the skill configuration is restored/);
+		}
+		writeFileSync(skillPath, " \n");
+		assert.match(createHarness({}, { activeTools: ["task"], commands: [skill] }).runOmp().systemPrompt, /Configuration error:/);
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
 test("injects a model-visible configuration error when governance is unavailable", () => {
 	const harness = createHarness({ validateSubagentGovernance: () => false });
 	assert.deepEqual(harness.run("BASE", ["subagent"]), {
@@ -122,6 +177,19 @@ test("caches the Windows prompt for the lifetime of an extension instance", () =
 			assert.deepEqual(harness.run("BASE", ["read"]), { systemPrompt: "BASE\n\nFIRST WINDOWS POLICY" });
 			writePrompt(agentDir, "APPEND_WINDOWS.md", "SECOND WINDOWS POLICY");
 			assert.deepEqual(harness.run("BASE", ["read"]), { systemPrompt: "BASE\n\nFIRST WINDOWS POLICY" });
+		}));
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("OMP also appends the configured Windows policy before its missing-governance error", () => {
+	const agentDir = createAgentDir();
+	try {
+		writePrompt(agentDir, "APPEND_WINDOWS.md", "OMP WINDOWS POLICY");
+		withAgentDir(agentDir, () => withPlatform("win32", () => {
+			const result = createHarness({}, { activeTools: ["task"] }).runOmp(["BASE", "SECOND"]);
+			assert.match(result.systemPrompt, /^BASE\n\nSECOND\n\nOMP WINDOWS POLICY\n\nConfiguration error:/);
 		}));
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });

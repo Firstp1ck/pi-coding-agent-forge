@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { getAgentDir, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 export const SUBAGENT_GOVERNANCE_SKILL_NAME = "subagent-governance";
 
@@ -12,6 +12,33 @@ export const SUBAGENT_GOVERNANCE_SKILL_BRIDGE = [
 
 export const SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR =
 	"Configuration error: the enabled `subagent-governance` skill or its Pi execution adapter is unavailable or unreadable. Stop delegation until the skill configuration is restored.";
+
+export const OMP_SUBAGENT_GOVERNANCE_SKILL_BRIDGE = [
+	"Before deciding between direct and delegated work, launching or replacing children, accepting integration, or dispositioning reviewer findings, use read to load and follow the enabled `subagent-governance` skill at `skill://subagent-governance`.",
+	"Use OMP's native `task` tool and its runtime documentation for delegation mechanics; the skill governs admissibility.",
+	"If the governance skill or a required reference is unavailable or unreadable, stop delegation and report the configuration error; do not silently weaken governance.",
+].join(" ");
+
+export const OMP_SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR =
+	"Configuration error: the enabled `subagent-governance` skill is unavailable or unreadable. Enable its skill command and restore readable governance files. Stop delegation until the skill configuration is restored.";
+
+interface SkillCommand {
+	name: string;
+	source: string;
+	path?: string;
+}
+
+// OMP 19.2.1 supplies prompt blocks and no systemPromptOptions. Pi supplies a string.
+interface ConditionalPromptEvent {
+	systemPrompt: string | string[];
+	systemPromptOptions?: { selectedTools?: string[] };
+}
+
+interface ConditionalPromptsAPI {
+	on(event: "before_agent_start", handler: (event: ConditionalPromptEvent) => { systemPrompt: string } | undefined): unknown;
+	getActiveTools(): string[];
+	getCommands(): SkillCommand[];
+}
 
 function decodeXmlText(value: string): string {
 	return value
@@ -46,6 +73,18 @@ export function subagentGovernanceIsAvailable(systemPrompt: string): boolean {
 	}
 }
 
+function ompSubagentGovernanceIsAvailable(commands: SkillCommand[]): boolean {
+	// Resolve the loaded skill, rather than guessing paths from the URI-only OMP prompt.
+	const skill = commands.find((command) => command.source === "skill"
+		&& command.name === `skill:${SUBAGENT_GOVERNANCE_SKILL_NAME}`);
+	if (!skill?.path) return false;
+	try {
+		return readFileSync(skill.path, "utf8").trim().length > 0;
+	} catch {
+		return false;
+	}
+}
+
 export type SubagentGovernanceValidator = (systemPrompt: string) => boolean;
 
 export interface ConditionalSystemPromptsDependencies {
@@ -53,7 +92,7 @@ export interface ConditionalSystemPromptsDependencies {
 }
 
 export function createConditionalSystemPrompts(dependencies: ConditionalSystemPromptsDependencies = {}) {
-	return (pi: ExtensionAPI) => {
+	return (pi: ConditionalPromptsAPI) => {
 		const cache = new Map<string, string>();
 		const validateSubagentGovernance = dependencies.validateSubagentGovernance ?? subagentGovernanceIsAvailable;
 		const loadPrompt = (fileName: string): string => {
@@ -67,22 +106,33 @@ export function createConditionalSystemPrompts(dependencies: ConditionalSystemPr
 
 		pi.on("before_agent_start", (event) => {
 			const prompts: string[] = [];
+			const isOmp = Array.isArray(event.systemPrompt);
+			const systemPrompt = typeof event.systemPrompt === "string"
+				? event.systemPrompt
+				: event.systemPrompt.join("\n\n");
 
 			if (process.platform === "win32") {
 				prompts.push(loadPrompt("APPEND_WINDOWS.md"));
 			}
 
-			if (event.systemPromptOptions.selectedTools?.includes("subagent")) {
-				prompts.push(validateSubagentGovernance(event.systemPrompt)
-					? SUBAGENT_GOVERNANCE_SKILL_BRIDGE
-					: SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR);
+			const selectedTools = event.systemPromptOptions?.selectedTools ?? pi.getActiveTools();
+			if (selectedTools.includes(isOmp ? "task" : "subagent")) {
+				if (isOmp) {
+					prompts.push(ompSubagentGovernanceIsAvailable(pi.getCommands())
+						? OMP_SUBAGENT_GOVERNANCE_SKILL_BRIDGE
+						: OMP_SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR);
+				} else {
+					prompts.push(validateSubagentGovernance(systemPrompt)
+						? SUBAGENT_GOVERNANCE_SKILL_BRIDGE
+						: SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR);
+				}
 			}
 
 			const conditionalPrompt = prompts.filter(Boolean).join("\n\n");
 			if (!conditionalPrompt) return;
 
 			return {
-				systemPrompt: `${event.systemPrompt}\n\n${conditionalPrompt}`,
+				systemPrompt: `${systemPrompt}\n\n${conditionalPrompt}`,
 			};
 		});
 	};
