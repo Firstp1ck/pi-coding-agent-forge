@@ -12,6 +12,16 @@ A Pi skill for code security reviews, leaked secret checks, dependency risk, uns
 pi install npm:@firstpick/pi-skill-code-security
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can load the skill from a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-code-security
+```
+
+This is a user-level link available across projects. Keep the checkout at that path available. Read the loaded instructions with `omp read skill://code-security`. Delivery of instructions does not guarantee that a model follows them.
+
 ## Safe review mode
 
 Secret scans can expose matching values in terminal or model output. Redact findings, avoid copying credentials into chat/logs, and rotate confirmed leaks through the owning service.
