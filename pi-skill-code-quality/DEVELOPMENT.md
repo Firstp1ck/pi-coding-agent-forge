@@ -154,6 +154,10 @@ All metric and contributor rows have a 1,000-row JSON cap with total, reported, 
 
 No combined quality score exists. Pattern, clone, and callable measurements remain separate. A combined verbosity proxy is unavailable until a complete compatible AST/clone line universe exists.
 
+## OMP delivery verification
+
+With OMP 19.2.1, use an isolated HOME, XDG configuration and working directory, link the checkout with `omp plugin link /path/to/pi-skill-code-quality`, then run `omp read skill://code-quality`. Check the delivered instructions include the permanent-code scope and the review-only exception. This verifies delivery, not model compliance.
+
 ## Tests and maintenance checks
 
 Run the package suite from the repository root:

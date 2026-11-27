@@ -4,6 +4,10 @@ Advanced user commands, optional tools, compatibility, privacy, and troubleshoot
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
+## OMP compatibility
+
+OMP 19.2.1 can load this skill from a local checkout with `omp plugin link /path/to/pi-skill-code-quality`. The link is stored at user level and works across projects. Keep the checkout available while using the link. The instructions guide the agent but do not guarantee model compliance. The optional scanner requirements and platform limits below still apply.
+
 ## Always-applied writing behavior
 
 When enabled, code-quality instructs Pi to apply its writing practices whenever it creates or edits code in permanent files. This includes one-line fixes, tests, scripts, notebook code, configuration-as-code and retained code examples. Permanent means intended to survive the task, whether tracked by Git or not. A scratch prototype enters this scope when it is saved for ongoing use.

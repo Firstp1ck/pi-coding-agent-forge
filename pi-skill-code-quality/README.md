@@ -40,6 +40,14 @@ pi install npm:@firstpick/pi-skill-code-quality
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-code-quality
+```
+
+Keep the checkout available; the user-level link works across projects. Start OMP in your project and ask it to improve code within a specific scope, like the example above.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for activation, scope, scanner options, optional tools, compatibility, privacy and limitations.
