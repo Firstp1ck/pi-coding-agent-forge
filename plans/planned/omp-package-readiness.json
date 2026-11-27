@@ -124,15 +124,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "worker-provider-blocked-awaiting-model-approval",
+      "status": "pending-approved-sol-retry",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerRequestId": "omp-conditional-prompts-implementation-v1",
       "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5",
-      "blocker": "Antigravity third-party quota reached; Claude Opus already weekly quota-blocked"
+      "workerModel": "claude-opus-5-5"
     },
     {
       "path": "pi-extension-cursor-composer",
@@ -776,15 +775,14 @@
         "themes"
       ],
       "applicable": true,
-      "status": "worker-provider-blocked-awaiting-model-approval",
-      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-v1",
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerRequestId": "omp-themes-implementation-v1",
-      "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5",
-      "blocker": "Antigravity Opus third-party quota reached; Claude Opus weekly limit"
+      "workerRequestId": "omp-themes-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-package-webui",
@@ -861,7 +859,8 @@
         "review": "passed-with-small-doc-fixes-revalidated",
         "finalPackageTree": "matches-provenance"
       },
-      "integratedDocsCorrection": "d0e2ef0d"
+      "integratedDocsCorrection": "d0e2ef0d",
+      "acceptedFixCommit": "1be800bb"
     },
     {
       "path": "pi-skill-architecture-review",
@@ -908,7 +907,8 @@
         "modelCompliance": "not-claimed",
         "review": "passed-with-small-doc-fixes-revalidated",
         "finalPackageTree": "matches-provenance"
-      }
+      },
+      "acceptedFixCommit": "1be800bb"
     },
     {
       "path": "pi-skill-backup-manager",
@@ -955,7 +955,8 @@
         "modelCompliance": "not-claimed",
         "review": "passed-with-small-doc-fixes-revalidated",
         "finalPackageTree": "matches-provenance"
-      }
+      },
+      "acceptedFixCommit": "1be800bb"
     },
     {
       "path": "pi-skill-bug-reporter",
@@ -1002,7 +1003,8 @@
         "modelCompliance": "not-claimed",
         "review": "passed-with-small-doc-fixes-revalidated",
         "finalPackageTree": "matches-provenance"
-      }
+      },
+      "acceptedFixCommit": "1be800bb"
     },
     {
       "path": "pi-skill-code-quality",
@@ -1229,15 +1231,19 @@
         "skills"
       ],
       "applicable": true,
-      "status": "integrated-awaiting-screenshot-and-review",
+      "status": "screenshots-verified-awaiting-wave-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-dolt-db-implementation-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "92b96ed3",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-dolt-database-version-control/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-dolt-database-version-control/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-dolt-db-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
-      "workerCommit": "b0694fdb"
+      "workerCommit": "b0694fdb",
+      "handoff": "handoffs/omp/pi-skill-dolt-database-version-control.md"
     },
     {
       "path": "pi-skill-explainer-video",
@@ -1247,14 +1253,26 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-awaiting-wave-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-explainer-video-implementation-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "5c1b36ba",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-explainer-video/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-explainer-video/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-explainer-video-implementation-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-terra"
+      "workerModel": "gpt-6.1-terra",
+      "workerCommit": "ef129686",
+      "checks": {
+        "packageSuite": "80 passed, 0 failed, 0 skipped",
+        "exampleValidation": "passed-worker",
+        "ompSkillDelivery": "passed-worker",
+        "packaging": "passed-worker",
+        "screenshots": "pending"
+      },
+      "handoff": "handoffs/omp/pi-skill-explainer-video.md"
     },
     {
       "path": "pi-skill-feature-development-workflow",
@@ -1644,15 +1662,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "worker-provider-blocked-awaiting-model-approval",
-      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-antigravity-v1",
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerRequestId": "omp-utils-implementation-antigravity-v1",
-      "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5",
-      "blocker": "Antigravity Opus third-party quota reached; Claude Opus weekly limit"
+      "workerRequestId": "omp-utils-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
@@ -1837,10 +1854,20 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-portable-wave2-sol-review-r1",
-          "status": "running"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-sol-r1.md",
+          "findings": 0
         }
       ],
       "findings": []
     }
-  ]
+  ],
+  "implementationModelDecision": {
+    "approvedBy": "user",
+    "model": "gpt-6.1-sol",
+    "provider": "codex",
+    "reasoningEffort": "high",
+    "scope": "judgment-heavy implementation workers for this goal; mechanical work remains Terra; reviewers unchanged",
+    "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
+  }
 }
