@@ -51,6 +51,9 @@ Inspect each worker's diff and evidence before accepting it. Integrate only task
 - Inventory total: 101 package directories, 100 applicable. The excluded scaffold has no implemented entry point; other host-specific patches and private fixtures are outside this package inventory.
 - First wave launched in separate tool-created worktrees: `pi-utils` plus `dev/omp/` foundation, `pi-package-themes-bundle`, and `pi-package-prompts-agent-memory`. Exact task identities are in the JSON ledger. No package implementation is accepted yet.
 - Claude Opus task `omp-utils-implementation-v1` ended immediately with the weekly usage limit resetting November 29. Same Opus slot restarted on Antigravity as `omp-utils-implementation-antigravity-v1`. No reviewer substitution occurred.
+- Memory prompt docs inspected and provisionally integrated at `bde58ec3`; final version 0.1.6 passes Markdown diff and package dry-run checks. Worker omitted command expansion, arguments, Pi regression and screenshots, so readiness remains unverified. Parent will run those checks with the common harness before acceptance.
+- `pi-extension-conditional-system-prompts` was launched on Antigravity Opus and ended on third-party quota. Claude is also quota-blocked. User clarification is pending on allowing Sol implementation workers; no unauthorized implementation-model substitution has been made. Mechanical portable-skill work continues on Terra, starting with `pi-skill-acceptance-tester`.
+- npm registry checked: published utility 0.3.2, Web UI 0.11.3, questionnaire 0.1.1, patch-md 0.1.6. Published pi-utils 0.3.2 archive inspected: all 28 exported targets exist. The first inspection probe expected array-shaped npm JSON and failed; corrected probe accepts the observed object shape and passed. No repository defect was inferred from the probe error.
 - Canonical machine-readable status: `plans/planned/omp-package-readiness.json`.
 - Final report: `reports/omp-readiness/index.html`.
 
