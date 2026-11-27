@@ -124,9 +124,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "screenshots-verified-integration-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-sol-v1",
-      "commit": "9cc35646",
+      "commit": "7ef3dfac",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-extension-conditional-system-prompts/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-extension-conditional-system-prompts/02-delivery-end.png"
@@ -138,13 +138,16 @@
       "workerCommit": "cec8b02bf360737fd2a5d10c5f5ca8209eafd0c2",
       "handoff": "handoffs/omp/pi-extension-conditional-system-prompts.md",
       "verification": {
-        "tests": "11 passed, parent rerun",
+        "tests": "12 passed,including new scope regression;pre-fix regression fails",
         "omp": "actual multi-system-message provider assertions pass;valid/missing guidance is a separate trailing block,original head/project context retained",
         "pi": "worker real Pi loopback prompt delivery and import/type checks passed",
         "screenshot": "recaptured after block fix;parent inspected;current package tree and artifact digests recorded",
-        "limits": "scripted provider delivery, no model compliance; Windows simulated only; OMP skill commands required"
+        "limits": "scripted provider delivery, no model compliance; Windows simulated only; OMP skill commands required",
+        "minimumDependency": "pi-utils^0.3.3,not yet published",
+        "ompScopedIntegration": "20actualOMP cases pass on explicitpreintegration selector snapshot,committedselector rerun pending"
       },
-      "fixCommit": "3de9cd11"
+      "fixCommit": "3de9cd11",
+      "integrationFixCommit": "7ef3dfac"
     },
     {
       "path": "pi-extension-cursor-composer",
@@ -685,14 +688,25 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-prompts-agent-memory-implementation-v1",
       "commit": "bde58ec3",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-prompts-agent-memory/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-package-prompts-agent-memory/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-sol-r1.md"
+        },
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-prompts-agent-memory-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -737,11 +751,14 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-git-pr-prompts-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-git-pr-prompts-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-package-prompts-release-docs",
@@ -823,7 +840,7 @@
         "themes"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-sol-v1",
       "commit": "f5e2047f",
       "screenshots": [
@@ -845,7 +862,20 @@
         "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-tokyo-night.png",
         "reports/omp-readiness/screenshots/pi-package-themes-bundle/settings.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/runtime-foundation-neon-r1.md",
+          "scope": "No package findings;conditional-prompt and verifier fixes tracked separately"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/runtime-foundation-sol-r1.md",
+          "scope": "No package findings;conditional-prompt and verifier fixes tracked separately"
+        }
+      ],
       "workerRequestId": "omp-themes-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -1481,14 +1511,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-dolt-db-implementation-v1",
       "commit": "92b96ed3",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-dolt-database-version-control/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-dolt-database-version-control/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-sol-r1.md"
+        },
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-dolt-db-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -1504,14 +1545,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-explainer-video-implementation-v1",
       "commit": "5c1b36ba",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-explainer-video/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-explainer-video/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-sol-r1.md"
+        },
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-explainer-video-implementation-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
@@ -1534,14 +1586,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-feature-workflow-implementation-sol-v1",
       "commit": "36837739",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-feature-development-workflow/01-delivery-start.png",
         "reports/omp-readiness/screenshots/pi-skill-feature-development-workflow/02-delivery-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-sol-r1.md"
+        },
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/portable-3-neon-r1.md"
+        }
+      ],
       "workerModel": "gpt-6.1-sol high",
       "workerCommit": "f12b9b985bbac5761c90aaa6e9173aa7dfdab275",
       "handoff": "handoffs/omp/pi-skill-feature-development-workflow.md",
@@ -1926,7 +1989,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-sol-v1",
       "commit": "8b517762",
       "screenshots": [
@@ -1934,7 +1997,20 @@
         "reports/omp-readiness/screenshots/pi-utils/02-unsaved-selection.png",
         "reports/omp-readiness/screenshots/pi-utils/03-saved-consumer.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "model": "gemini-4-neon",
+          "round": 1,
+          "report": "handoffs/omp/reviews/runtime-foundation-neon-r1.md",
+          "scope": "No package findings;conditional-prompt and verifier fixes tracked separately"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "round": 1,
+          "report": "handoffs/omp/reviews/runtime-foundation-sol-r1.md",
+          "scope": "No package findings;conditional-prompt and verifier fixes tracked separately"
+        }
+      ],
       "workerRequestId": "omp-utils-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -2255,7 +2331,7 @@
         "pi-package-prompts-agent-memory"
       ],
       "target": "36837739",
-      "status": "round1-running",
+      "status": "verified-local",
       "checks": [
         "reports/omp-readiness/waves/portable-3-final/",
         "reports/omp-readiness/waves/memory-prompts-combined/",
@@ -2276,8 +2352,10 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-portable-wave3-neon-review-r1",
-          "status": "running",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave3-neon-review-r1"
+          "status": "completed",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave3-neon-review-r1",
+          "report": "handoffs/omp/reviews/portable-3-neon-r1.md",
+          "findings": 3
         }
       ],
       "findings": [
@@ -2289,7 +2367,44 @@
           "disposition": "accepted",
           "fixCommit": "727edf08",
           "validation": "Parent confirmed both README and TECHNICAL omissions;fresh-session step added;both delivery captures/PNGs refreshed and inspected;package dry runs pass"
+        },
+        {
+          "id": "portable-3-neon-1",
+          "criterion": 10,
+          "severity": "low",
+          "disposition": "accepted",
+          "summary": "Dolt fresh-session omission,duplicate of Sol finding",
+          "fixCommit": "727edf08",
+          "validation": "Parent source check and recaptured current instruction delivery/packaging pass"
+        },
+        {
+          "id": "portable-3-neon-2",
+          "criterion": 10,
+          "severity": "low",
+          "disposition": "accepted",
+          "summary": "Explainer fresh-session omission,duplicate of Sol finding",
+          "fixCommit": "727edf08",
+          "validation": "Parent source check and recaptured current instruction delivery/packaging pass"
+        },
+        {
+          "id": "portable-3-neon-3",
+          "criterion": 10,
+          "severity": "low",
+          "disposition": "accepted",
+          "summary": "Memory prompt documentation omits user-level cross-project link scope",
+          "fixCommit": "d285e0c0",
+          "validation": "Parent confirmed omission and added scope to both user docs;actual12OMP/Pi complete-body checks repeated with three coinstalled skills;currentPNG/packageTree hashes refreshed;pack log retained"
         }
+      ],
+      "finalChecks": [
+        "reports/omp-readiness/waves/portable-3-current/",
+        "reports/omp-readiness/waves/memory-prompts-combined/"
+      ],
+      "verification": "Both independent round1 reviews found only low documentation gaps;parent confirmed/fixed/rechecked.97tests pass in Sol run;Neon observed unchanged shared-TMPDIR explainer test flake and isolated rerun passes. Full instruction/reference delivery,Pi discovery,12actual prompt expansions,linked renderer/assembler and inspected currentPNG evidence pass.",
+      "limitations": [
+        "No model compliance or live providers",
+        "Linux only",
+        "Explainer parallel test can race on shared TMPDIR;unchanged from baseline;isolated render suite passes"
       ]
     }
   ],
@@ -2306,7 +2421,7 @@
   "integrationChecksPending": [
     {
       "id": "governance-scoped-skills",
-      "status": "worker-reproduced-parent-verification-pending",
+      "status": "fix-verified-on-snapshot-awaiting-committed-selector",
       "source": "setup-skills implementation worker API investigation",
       "scope": [
         "pi-extension-setup-skills",
@@ -2316,7 +2431,10 @@
       "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
       "ownership": "Parent repeats reproduction after setup-skills integration,then fixes confirmed cross-package issue;worker owns only setup-skills",
       "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser.",
-      "workerEvidence": "Six actual OMP requests in both extension orders:loaded/profile-disabled still gets bridge while selector removes governance;loaded/enabled gets bridge+listing;native-disabled gets configuration error"
+      "workerEvidence": "Six actual OMP requests in both extension orders:loaded/profile-disabled still gets bridge while selector removes governance;loaded/enabled gets bridge+listing;native-disabled gets configuration error",
+      "fixCommit": "7ef3dfac",
+      "evidence": "reports/omp-readiness/findings/governance-scoped-skills/",
+      "verification": "Parent actual6-case pre-fix reproduction and failing unit regression confirmed defect. Fixed12tests and20actualOMP global/model/session/legacy/native cases pass in both orders against explicitworker snapshot. Repeat after committed setup-skills integration remains required."
     }
   ],
   "promptBaselineEvidence": {

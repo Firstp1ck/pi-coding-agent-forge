@@ -12,7 +12,7 @@ Worker context for the repository-wide [readiness plan](omp-package-readiness.md
 
 ## Shared selectors
 
-`pi-utils` 0.3.3 is integrated at `8b517762`, with parent Pi and real OMP behavior checks passing. Both foundation round-one reviews are complete; accepted fixes await round-two verification. Its [contributor contract](../../pi-utils/DEVELOPMENT.md) is authoritative for exported factories and callback shapes.
+`pi-utils` 0.3.3 is integrated at `8b517762`, with parent Pi and real OMP behavior checks passing. Both foundation round-one reviews are complete. Utility and themes have no package findings and are verified locally; conditional-prompt and verifier fixes await their scoped recheck. Its [contributor contract](../../pi-utils/DEVELOPMENT.md) is authoritative for exported factories and callback shapes.
 
 - Keep pure helper imports. OMP UI consumers use the explicit `@firstpick/pi-utils/omp/scoped-resource-command` or corresponding `/omp/tui-*-selector` subpath. Pi retains existing UI imports.
 - Current direct shared scoped-selector consumers are `pi-extension-tools` and `pi-extension-setup-skills`. Tools is integrated at `8b12d907` with its OMP entry and `^0.3.3` minimum; parent reran all66 tests and both-host discovery. Its independent review remains pending. Setup-skills is still in its isolated worker.
@@ -46,7 +46,7 @@ Review units use one fresh Neon high and one fresh Sol high run, maximum two rou
 
 ## Pending selector integration
 
-The setup-skills worker reports that its OMP enforcement activates only after TUI `session_start` and clears on shutdown. Command metadata exists in other modes too, so registration alone does not prove active enforcement. Parent must reproduce shared-profile governance availability in both extension orders after integration. OMP `/skills` opens its registry installer; native-excluded skills need host configuration or extension enable controls and restart/reload.
+The setup-skills worker reports that its OMP enforcement activates only after TUI `session_start` and clears on shutdown. Command metadata exists in other modes too, so registration alone does not prove active enforcement. Parent reproduced the mismatch in both orders and fixed conditional prompts at `7ef3dfac`, version0.1.5 with utility minimum `^0.3.3`. Twelve tests and twenty actual OMP scope cases pass against a recorded selector source snapshot. Repeat after committed selector integration remains required. OMP `/skills` opens its registry installer; native-excluded skills need host configuration or extension enable controls and restart/reload.
 
 ## Remaining prompt bundles
 
