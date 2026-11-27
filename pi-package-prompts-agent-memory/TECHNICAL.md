@@ -37,6 +37,13 @@ No repository-local Pi extensions, tools, skills, or other prompt packages are r
 
 ## Oh My Pi compatibility
 
-OMP 19.2.1 discovers these templates as slash commands when you link the package. Run `omp plugin list` to check the link, then start a fresh session.
+OMP 19.2.1 discovers these templates as slash commands. From the repository root, link the local checkout:
+
+```bash
+omp plugin link ./pi-package-prompts-agent-memory
+omp plugin list
+```
+
+Start a fresh OMP session, then enter a command such as `/memory-search-context deployment preferences`. Text after the command supplies its scope or topic. Linking uses the local checkout, so keep it available at the same path. If the commands do not appear, check the link with `omp plugin list` and restart the session.
 
 The templates refer to the shared Pi memory paths under `~/.pi/agent/`. Commands that save or prune memory operate on those files when invoked in OMP.

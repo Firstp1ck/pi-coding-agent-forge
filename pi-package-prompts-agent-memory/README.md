@@ -29,7 +29,7 @@ These commands use your existing Pi memory files under `~/.pi/agent/`, including
 
 ## How to use it
 
-Run `/update-memory` when you want Pi to review and tidy durable memory. Confirm that the proposed notes are accurate and do not contain secrets before keeping them.
+In a new Pi or OMP session, run `/update-memory` when you want the agent to review and tidy durable memory. Confirm that the proposed notes are accurate and do not contain secrets before keeping them.
 
 - `/update-memory` — promote durable, general facts from daily memory into long-term memory.
 - `/memory-summarize` — summarize recent daily memory into a concise context brief.
