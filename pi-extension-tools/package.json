@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-tools",
-  "version": "0.2.7",
-  "description": "Interactive active-tool manager for Pi.",
+  "version": "0.2.8",
+  "description": "Interactive scoped tool choices for Pi and OMP.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-tools#readme",
   "repository": {
@@ -23,21 +23,37 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.3.2"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "scripts": {
     "test": "bun test"
   },
   "files": [
     "index.ts",
+    "omp.ts",
     "src",
     "images",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "omp": {
+    "image": "https://unpkg.com/@firstpick/pi-extension-tools/images/tools_v0.1.2.png",
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  }
 }

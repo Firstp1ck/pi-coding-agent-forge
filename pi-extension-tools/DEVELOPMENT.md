@@ -1,4 +1,4 @@
-# Development guide: Tools for Pi
+# Development guide: Tools for Pi and OMP
 
 Contributor-only implementation, testing, and maintenance information.
 
@@ -41,3 +41,23 @@ bun test
 `tests/enforcement.test.ts` covers MCP reactivation, late registration, repeated requests, blocked calls, unavailable selected tools, lazy activation, empty selections, scope precedence and inheritance, settings-read failures, non-TUI modes, shutdown, and transcript preservation. Tests use temporary settings files and do not connect to MCP servers.
 
 T3 cases also cover ownership markers, prompt refresh, unchanged lazy selections, repeated starts, exact-model and branch precedence, unrestricted runtime activation, stale async model/branch/session/shutdown work and unchanged TUI refresh timing. Native-tool regressions cover both namespace forms, empty selections, late declarations, request history, allowed calls, provider-held inactive tools and denied lookalikes. Cross-package tests in the skills package exercise both extension load orders with the real native codemode loadout implementation. `tests/t3-resource-profiles-compat.test.mjs` covers legacy launch restrictions, native discovery catalogs, non-enumerable context methods and lazy getters. The npm files list includes `src` so the compatibility module ships with the existing package.
+
+## OMP adapter
+
+`index.ts` preserves the Pi entry, `/tools`, its UI import and legacy T3 initializer. `omp.ts` uses `@firstpick/pi-utils/omp/scoped-resource-command`, registers `/firstpick-tools` and never loads Pi's UI or T3 compatibility module. The package's `omp` manifest repeats the image and complete extension list because OMP chooses `pkg.omp || pkg.pi` without merging resource fields. There are no bundled prompts, skills or themes.
+
+`src/tools-extension.ts` owns resolution and enforcement for both entries. Await tool activation because OMP's `setActiveTools` returns a promise. Pi still uses `context_with_system` removal deltas; OMP uses `context` plus `before_provider_request`. OMP snapshots the loop's tool array before context transformation, so pruning live tools alone cannot remove every captured declaration. `src/omp-tool-payload.ts` filters named OpenAI Chat/Responses, Anthropic and Google function declarations, including Google request/config wrappers. It leaves messages, historical tool calls, schemas and unnamed provider-native directives intact. This does not cover arbitrary transport formats or OMP transports that bypass `onPayload`.
+
+OMP 19.2.1 has no extension-facing `model_select` event. Track the last successfully applied model key and recompute before the next prompt when it changes. Retain the previous policy on a defaults-read failure and retry on the next prompt. A session switch recomputes from the new branch. Unchanged prompts only prune tools; they never reactivate provider-held inactive selections.
+
+The ambient exception requires both a known OMP special-tool name and built-in provenance. It preserves `report_issue`, `resolve`, `reject` and `propose` without forcing them active or exempting extension lookalikes. OMP itself decides when these tools appear. Pi and T3 exceptions remain unchanged.
+
+## OMP verification and release order
+
+Run `bun test` in an isolated graph containing this package, local pi-utils 0.3.3 and the Pi peer packages. `tests/omp.test.ts` covers OMP naming/provenance, asynchronous activation, last-good policy, unavailable names, held-inactive tools, request declarations and ambient exceptions. The existing Pi and T3 suites remain required.
+
+Real-host checks use a disposable HOME, XDG directories, workspace and shared settings file. Copy both local packages to NVMe scratch and link dependencies there. Do not edit shared `node_modules`. Through an actual OMP PTY, test draft cancellation, search/toggle/save, global and exact-model defaults, model-switch timing, empty/session precedence, inheritance, unavailable-name retention and settings-read failure. Inspect session JSONL and shared settings, then use a scripted loopback provider to inspect sent schemas and attempt both an excluded and an allowed deterministic fixture tool. The excluded implementation must not run. Retain raw bytes and replay meaningful frames with pinned xterm.js and headless Chromium.
+
+The baseline Pi entry fails to load in OMP because the shared Pi selector imports unavailable Pi UI components; retain that negative case. Also verify package-manifest loading, required packed files, document links and fences. Run builds, installs, tests and packaging through `t3-build` where available. No live credentials, provider inference or live settings are needed.
+
+Version 0.2.8 requires pi-utils `^0.3.3`. That utility is not yet published at the time of local verification. Publish pi-utils first when publication is separately authorized. No publication is part of this compatibility change.
