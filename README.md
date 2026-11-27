@@ -14,6 +14,19 @@ pi install npm:@firstpick/<package-name>
 
 Open a package below for its exact install command and a short usage guide.
 
+## Use this checkout with OMP
+
+Pi and Oh My Pi maintain separate package links. Linking a package in Pi does not make it available in OMP. From this repository root, link each package that documents OMP support. For example:
+
+```bash
+omp plugin link "$PWD/pi-skill-acceptance-tester"
+omp read skill://acceptance-tester
+```
+
+The second command displays the installed skill instructions. Start a fresh OMP session to use the skill in a conversation. OMP 19.2.1 stores this link for your user, so it works across projects. Keep the checkout at the linked path.
+
+OMP support is being added package by package. Follow each package's README for its supported commands and limitations. The [theme bundle](pi-package-themes-bundle/README.md) requires an explicit palette installation; linking it alone does not install OMP themes. The [original compatibility probe](omp.md) records the migration's starting point and is historical evidence.
+
 ## Find what you need
 
 ### Packages

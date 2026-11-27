@@ -1,4 +1,6 @@
-# Package readiness for oh-my-pi
+# OMP compatibility baseline
+
+This is the original November 27, 2026 compatibility probe. Its tables preserve the starting results and do not describe the current migration branch. Package fixes, versions and verification have advanced since this probe. See the [checkout installation guide](README.md#use-this-checkout-with-omp) and each package's README for current usage and limitations.
 
 Tested 96 top-level packages with the installed Linux standalone build of OMP 19.2.1 on 2026-11-27. The checkout was at `2cb90ceb` with local edits. Five vendored packages were also linked and tested individually. The four prompt bundles were retested after the compatibility edits described below. [OMP upstream](https://github.com/can1357/oh-my-pi/tree/v19.2.1)
 
