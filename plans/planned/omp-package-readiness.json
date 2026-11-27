@@ -471,11 +471,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-setup-skills-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerModel": "gpt-6.1-sol high",
+      "prerequisite": "pi-utils0.3.3 at8b517762; parent checks and Sol foundation round1 pass; Neon running",
+      "ompCommand": "firstpick-skills"
     },
     {
       "path": "pi-extension-small-modal-reliability",
@@ -559,11 +562,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tools-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerModel": "gpt-6.1-sol high",
+      "prerequisite": "pi-utils0.3.3 at8b517762; parent checks and Sol foundation round1 pass; Neon running",
+      "ompCommand": "firstpick-tools"
     },
     {
       "path": "pi-extension-upgrade-extensions",
@@ -1505,12 +1511,23 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-awaiting-wave-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-feature-workflow-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "36837739",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-feature-development-workflow/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-feature-development-workflow/02-delivery-end.png"
+      ],
       "reviews": [],
-      "workerModel": "gpt-6.1-sol high"
+      "workerModel": "gpt-6.1-sol high",
+      "workerCommit": "f12b9b985bbac5761c90aaa6e9173aa7dfdab275",
+      "handoff": "handoffs/omp/pi-skill-feature-development-workflow.md",
+      "verification": {
+        "worker": "12 tests, routing, both complete instruction bodies, cross-project OMP link and packaging passed",
+        "parent": "current package tree and both instruction hashes match; two PNGs visually inspected; parent recorded four artifact hashes",
+        "combined": "reports/omp-readiness/waves/portable-3-final/ includes actual OMP delivery, Pi RPC discovery, unchanged policy and packaging",
+        "limits": "delivery only, no model compliance/native delegation execution"
+      }
     },
     {
       "path": "pi-skill-frontend-design",
@@ -2169,8 +2186,10 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-runtime-foundation-sol-review-r1",
-          "status": "running",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-sol-review-r1"
+          "status": "completed",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-sol-review-r1",
+          "report": "handoffs/omp/reviews/runtime-foundation-sol-r1.md",
+          "findings": 0
         }
       ],
       "findings": []
