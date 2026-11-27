@@ -2275,5 +2275,14 @@
       "ownership": "parent verifies and fixes confirmed cross-package integration defect; worker owns only setup-skills",
       "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser."
     }
-  ]
+  ],
+  "promptBaselineEvidence": {
+    "path": "reports/omp-readiness/baseline/prompts/",
+    "checks": 46,
+    "matching": 45,
+    "confirmedMismatch": "OMP /review resolves native headless review request rather than code-workflows template",
+    "argumentOracle": "$ARGUMENTS, $@ and positional $1/$2; initial incomplete oracle retained separately",
+    "limits": "scripted loopback delivery in print mode; interactive collision and final package readiness remain worker gates",
+    "workerContract": "plans/planned/omp-prompt-worker-contract.md"
+  }
 }

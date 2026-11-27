@@ -47,3 +47,7 @@ Review units use one fresh Neon high and one fresh Sol high run, maximum two rou
 ## Pending selector integration
 
 The setup-skills worker reports that its OMP enforcement activates only after TUI `session_start` and clears on shutdown. Command metadata exists in other modes too, so registration alone does not prove active enforcement. Parent must reproduce shared-profile governance availability in both extension orders after integration. OMP `/skills` opens its registry installer; native-excluded skills need host configuration or extension enable controls and restart/reload.
+
+## Remaining prompt bundles
+
+Parent baseline provider probes cover all commands in code-workflows, Git/PR and release/docs: 45 of 46 Pi/OMP full-body comparisons pass. OMP `/review` dispatches the native review request. The package worker must preserve Pi `/review` and expose OMP `/firstpick-review`, verifying interactive dispatch and full expanded content. Other names remain unchanged absent a demonstrated collision. Positional `$@`, `$1` and `$2` substitution is part of the verification oracle. See the [prompt worker contract](omp-prompt-worker-contract.md).
