@@ -19,7 +19,7 @@ Worker context for the repository-wide [readiness plan](omp-package-readiness.md
 - Back is `undefined`, Close is `null`, and `[]` is an intentional empty saved selection. Draft edits never persist. Keep explicit save, search/bulk scope, unavailable-name preservation and locked settings writes.
 - Global/model resource defaults deliberately remain the shared Pi/WebUI settings file. `PI_WEBUI_SETTINGS_FILE` isolates it. Agent path helpers retain Pi defaults and honor `PI_CODING_AGENT_DIR`; they do not discover OMP profiles or convert JSON settings into YAML.
 - The copied real-consumer demonstration saved only `read`; OMP retained its ambient `report_issue` tool by host design. Do not remove host safety behavior to make a tool-list assertion pass.
-- Optional OMP peer packages at version19.2.1 were verified on npm. The new pi-utils0.3.3 is not published. Local fixtures may link it; release ordering must publish the utility before dependent consumers when publication is separately authorized.
+- Optional OMP peer packages at version 19.2.1 were verified on npm. The new pi-utils 0.3.3 is not published. Local fixtures may link it; release ordering must publish the utility before dependent consumers when publication is separately authorized.
 
 ## Command ownership
 
@@ -29,7 +29,7 @@ The native registry also contains `/btw`, `/skills`, `/stats` and `/goal`, colli
 
 ## Other integrated host differences
 
-- Themes preserve all sixteen Pi files. OMP does not discover plugin theme resources in19.2.1 and prioritizes built-in names. The bundle ships sixteen `firstpick-` variants and an explicit destination-based installer. See its [technical reference](../../pi-package-themes-bundle/TECHNICAL.md). Plugin link alone is insufficient.
+- Themes preserve all sixteen Pi files. OMP does not discover plugin theme resources in 19.2.1 and prioritizes built-in names. The bundle ships sixteen `firstpick-` variants and an explicit destination-based installer. See its [technical reference](../../pi-package-themes-bundle/TECHNICAL.md). Plugin link alone is insufficient.
 - Conditional prompts handle OMP's array-valued `systemPrompt`, absent Pi prompt options, and native `task`. Loaded governance skill metadata is obtained through skill commands. Disabled/missing/unreadable governance yields stop-delegation guidance. This is instruction routing, not tool-call enforcement. Pi's subagent adapter and Windows ordering remain separate. See the package [contributor guide](../../pi-extension-conditional-system-prompts/DEVELOPMENT.md).
 - Portable skills prove complete instruction delivery and resource access, not model compliance. Optional bundled executables must also work through OMP's reported symlink path. The code-quality scanner needed canonical entrypoint paths; its regression and actual linked snapshot now pass.
 - All six memory prompts were verified at a scripted loopback provider in both hosts with complete expanded bodies and multiword arguments. No memory operation or model compliance was tested.
@@ -40,6 +40,6 @@ Each package has one isolated implementation worker. Parent owns integration, sh
 
 Run checks through `t3-build`, with disposable HOME/XDG/workspace and an environment allowlist. Never load live auth, sessions, settings or memory. Use NVMe scratch. Never open foreground windows, publish, push or dispatch hosted CI.
 
-Real OMP PTY captures are replayed through pinned xterm.js6.0.0 in headless Chromium. Retain raw bytes, commands, source hashes, assertions, exit codes and PNG hashes. Show actual operations or instruction delivery. Registration cards and generated success screens are insufficient. The reusable renderer is [dev/omp/render-terminal.mjs](../../dev/omp/render-terminal.mjs); its input contract is documented in [dev/omp/README.md](../../dev/omp/README.md). Existing parent-only portable capture helpers are under `/home/firstpick/npm-packages/reports/omp-readiness/tooling/`; adapt copies to the worker's own evidence directory.
+Real OMP PTY captures are replayed through pinned xterm.js 6.0.0 in headless Chromium. Retain raw bytes, commands, source hashes, assertions, exit codes and PNG hashes. Show actual operations or instruction delivery. Registration cards and generated success screens are insufficient. The reusable renderer is [dev/omp/render-terminal.mjs](../../dev/omp/render-terminal.mjs); its input contract is documented in [dev/omp/README.md](../../dev/omp/README.md). Existing parent-only portable capture helpers are under `/home/firstpick/npm-packages/reports/omp-readiness/tooling/`; adapt copies to the worker's own evidence directory.
 
-Review units use one fresh Neon high and one fresh Sol high run, maximum two rounds. Round2 only checks accepted round1 fixes and their regressions. The parent verifies findings before fixing them. Keep unverified, preexisting and platform-limited observations distinct from confirmed regressions.
+Review units use one fresh Neon high and one fresh Sol high run, maximum two rounds. Round 2 only checks accepted round 1 fixes and their regressions. The parent verifies findings before fixing them. Keep unverified, preexisting and platform-limited observations distinct from confirmed regressions.
