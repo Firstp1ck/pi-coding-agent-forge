@@ -124,14 +124,26 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-awaiting-wave-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "9cc35646",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-conditional-system-prompts/01-delivery-start.png",
+        "reports/omp-readiness/screenshots/pi-extension-conditional-system-prompts/02-delivery-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-conditional-prompts-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "cec8b02bf360737fd2a5d10c5f5ca8209eafd0c2",
+      "handoff": "handoffs/omp/pi-extension-conditional-system-prompts.md",
+      "verification": {
+        "tests": "11 passed, parent rerun",
+        "omp": "actual provider prompt and active-tool assertions: valid governance, no delegation, missing governance",
+        "pi": "worker real Pi loopback prompt delivery and import/type checks passed",
+        "screenshot": "actual OMP PTY; parent inspected; source/package-tree hashes match integrated source",
+        "limits": "scripted provider delivery, no model compliance; Windows simulated only; OMP skill commands required"
+      }
     },
     {
       "path": "pi-extension-cursor-composer",
@@ -1902,6 +1914,14 @@
           "requestId": "omp-portable-wave2-neon-review-r2",
           "status": "running",
           "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-neon-review-r2"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 2,
+          "requestId": "omp-portable-wave2-sol-review-r2",
+          "status": "running",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-sol-review-r2"
         }
       ],
       "findings": [
