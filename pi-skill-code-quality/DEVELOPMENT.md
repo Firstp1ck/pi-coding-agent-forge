@@ -158,6 +158,8 @@ No combined quality score exists. Pattern, clone, and callable measurements rema
 
 With OMP 19.2.1, use an isolated HOME, XDG configuration and working directory, link the checkout with `omp plugin link /path/to/pi-skill-code-quality`, then run `omp read skill://code-quality`. Check the delivered instructions include the permanent-code scope and the review-only exception. This verifies delivery, not model compliance.
 
+Also invoke the scanner through the linked installed skill path. Its CLI entry check compares canonical filesystem paths because OMP exposes package symlinks while Node normally resolves module URLs to their targets. The CLI regression test runs a real child process through a directory link, checks snapshot stdout and a saved report, and verifies invalid arguments return exit code 2.
+
 ## Tests and maintenance checks
 
 Run the package suite from the repository root:

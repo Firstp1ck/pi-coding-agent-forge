@@ -6,4 +6,4 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Verification
 
-Run `npm test` in this package. For OMP delivery, link the checkout in an isolated home and run `omp read skill://desktop-visual-design`; inspect the delivered instructions. This checks delivery, not model compliance.
+Run `npm test` in this package. For OMP 19.2.1 delivery, use an isolated HOME, XDG configuration and working directory. Run `omp plugin link /path/to/pi-skill-desktop-visual-design`, then `omp read skill://desktop-visual-design` and inspect the delivered instructions. This checks delivery, not model compliance.

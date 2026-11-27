@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { constants as fsConstants, promises as fs } from "node:fs";
+import { constants as fsConstants, promises as fs, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectGitInputs, getCollectionRootForOutput, getFrozenEntries, snapshotReportProjection } from "./lib/capture.mjs";
@@ -417,7 +417,17 @@ export async function runCli(arguments_, { cwd = process.cwd(), stdout = process
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+function isCliEntryPoint() {
+  if (!process.argv[1]) return false;
+  try {
+    // OMP reports linked skill paths while Node normally resolves the module to its source.
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isCliEntryPoint()) {
   const exitCode = await runCli(process.argv.slice(2));
   process.exitCode = exitCode;
 }
