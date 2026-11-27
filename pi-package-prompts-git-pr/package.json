@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-git-pr",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Reusable Pi prompt templates for commits, pull requests, and PR review workflows.",
   "scripts": {
     "test": "node tests/git-staged-msg.test.mjs"
@@ -30,6 +30,8 @@
   "files": [
     "commands",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }

@@ -1,13 +1,13 @@
-# Prompts Git PR for Pi
+# Git and PR prompts for Pi and OMP
 
-Adds ready-made prompts for commits, pull requests, and PR reviews.
+Prepare commit messages, pull request drafts, and reviews with reusable prompts in Pi or Oh My Pi (OMP).
 
 ## What you can do
 
-- Generates commit messages from staged changes.
-- Creates branch names and short, plain-language pull-request descriptions.
-- Reviews pull requests without editing them.
-- Can help apply valid review suggestions safely.
+- Generate commit messages and branch names from staged changes.
+- Write and update short, plain-language pull request drafts.
+- Review branches and pull requests without editing code.
+- Apply valid review suggestions and record accepted and rejected items.
 
 ## Install
 
@@ -19,26 +19,34 @@ pi install npm:@firstpick/pi-prompts-git-pr
 
 Restart Pi if the package does not appear in your current session.
 
-With Oh My Pi (OMP), link this checkout from the repository root and start a new OMP session.
+For OMP, link an existing checkout of this package:
 
 ```bash
-omp plugin link ./pi-package-prompts-git-pr
+omp plugin link /path/to/npm-packages/pi-package-prompts-git-pr
 ```
+
+The OMP link applies to your user account, across projects. Keep the checkout at that path for as long as you use the link, and start a fresh OMP session after linking.
 
 ## How to use it
 
-Stage or prepare the relevant Git changes, then choose a prompt such as `/git-staged-msg`, `/pr`, or `/pr-review-branch`. Review generated text before committing or publishing it.
+Start Pi or OMP in your Git repository. Stage the changes you want a commit message for, then run `/git-staged-msg en auto`. It asks the agent to save a short and a long message under `dev/COMMIT` at the repository root. Review those files before committing.
 
-- `/check-pr` — audit PR commits by author/branch/URL and identify risks.
-- `/git-staged-msg` — generate short and long conventional commit messages from staged changes.
-- `/git-branch-name` — generate a `type/feature-name` PR branch name from staged changes.
-- `/pr` — write a concise PR description from the current branch diff and save it under `dev/PR`.
-- `/pr-review-branch` — run a non-editing PR-style review against the base branch.
-- `/pr-review-implement` — safely implement valid PR review suggestions.
-- `/pr-update` — append new branch changes to an existing PR draft.
+- `/check-pr`: audit PR commits by author/branch/URL and identify risks.
+- `/git-staged-msg`: generate short and long conventional commit messages from staged changes.
+- `/git-branch-name`: generate a `type/feature-name` PR branch name from staged changes.
+- `/pr`: write a concise PR description from the current branch diff and save it under `dev/PR`.
+- `/pr-review-branch`: run a non-editing PR-style review against the base branch.
+- `/pr-review-implement`: safely implement valid PR review suggestions.
+- `/pr-update`: append new branch changes to an existing PR draft.
 
 Run `/pr` on your feature branch, then review the saved draft before posting it. It explains the reason for the change, what changed, and what was verified without forcing a report-style layout. Required repository templates still take precedence. Use `/pr de` for German.
 
+## Before you start
+
+These prompts guide an agent that can read your repository and write files. `/pr-review-implement` asks it to change code. Check the selected command and follow your host's tool permissions. The package does not add a sandbox or enforce the prompt's instructions.
+
+Prompt content and repository material the agent reads may reach your configured model provider. `/pr` saves a local draft and instructs the agent not to publish it; review the draft and any proposed actions before sharing it.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-git-pr/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
