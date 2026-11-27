@@ -13,6 +13,7 @@ parser.add_argument('--out', type=Path, required=True)
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[2]
 args.out.mkdir(parents=True, exist_ok=True)
+(args.out / 'omp-result.json').unlink(missing_ok=True)
 scratch = Path(tempfile.mkdtemp(prefix='omp-utils-'))
 work = scratch / 'work'
 home = scratch / 'home'

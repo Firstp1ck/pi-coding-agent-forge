@@ -12,7 +12,7 @@ Worker context for the repository-wide [readiness plan](omp-package-readiness.md
 
 ## Shared selectors
 
-`pi-utils` 0.3.3 is integrated at `8b517762`, with parent Pi and real OMP behavior checks passing. Foundation Neon/Sol review is pending. Its [contributor contract](../../pi-utils/DEVELOPMENT.md) is authoritative for exported factories and callback shapes.
+`pi-utils` 0.3.3 is integrated at `8b517762`, with parent Pi and real OMP behavior checks passing. Both foundation round-one reviews are complete; accepted fixes await round-two verification. Its [contributor contract](../../pi-utils/DEVELOPMENT.md) is authoritative for exported factories and callback shapes.
 
 - Keep pure helper imports. OMP UI consumers use the explicit `@firstpick/pi-utils/omp/scoped-resource-command` or corresponding `/omp/tui-*-selector` subpath. Pi retains existing UI imports.
 - Current direct shared scoped-selector consumers are `pi-extension-tools` and `pi-extension-setup-skills`. Each needs its own package worker, OMP entry, dependency minimum `^0.3.3`, version bump and behavior proof.
@@ -30,7 +30,7 @@ The native registry also contains `/btw`, `/skills`, `/stats` and `/goal`, colli
 ## Other integrated host differences
 
 - Themes preserve all sixteen Pi files. OMP does not discover plugin theme resources in 19.2.1 and prioritizes built-in names. The bundle ships sixteen `firstpick-` variants and an explicit destination-based installer. See its [technical reference](../../pi-package-themes-bundle/TECHNICAL.md). Plugin link alone is insufficient.
-- Conditional prompts handle OMP's array-valued `systemPrompt`, absent Pi prompt options, and native `task`. Loaded governance skill metadata is obtained through skill commands. Disabled/missing/unreadable governance yields stop-delegation guidance. This is instruction routing, not tool-call enforcement. Pi's subagent adapter and Windows ordering remain separate. See the package [contributor guide](../../pi-extension-conditional-system-prompts/DEVELOPMENT.md).
+- Conditional prompts retain OMP's original `systemPrompt` array blocks and append a separate conditional block, absent Pi prompt options, and native `task`. Loaded governance skill metadata is obtained through skill commands. Disabled/missing/unreadable governance yields stop-delegation guidance. This is instruction routing, not tool-call enforcement. Pi's subagent adapter and Windows ordering remain separate. See the package [contributor guide](../../pi-extension-conditional-system-prompts/DEVELOPMENT.md).
 - Portable skills prove complete instruction delivery and resource access, not model compliance. Optional bundled executables must also work through OMP's reported symlink path. The code-quality scanner needed canonical entrypoint paths; its regression and actual linked snapshot now pass.
 - All six memory prompts were verified at a scripted loopback provider in both hosts with complete expanded bodies and multiword arguments. No memory operation or model compliance was tested.
 
@@ -43,3 +43,7 @@ Run checks through `t3-build`, with disposable HOME/XDG/workspace and an environ
 Real OMP PTY captures are replayed through pinned xterm.js 6.0.0 in headless Chromium. Retain raw bytes, commands, source hashes, assertions, exit codes and PNG hashes. Show actual operations or instruction delivery. Registration cards and generated success screens are insufficient. The reusable renderer is [dev/omp/render-terminal.mjs](../../dev/omp/render-terminal.mjs); its input contract is documented in [dev/omp/README.md](../../dev/omp/README.md). Existing parent-only portable capture helpers are under `/home/firstpick/npm-packages/reports/omp-readiness/tooling/`; adapt copies to the worker's own evidence directory.
 
 Review units use one fresh Neon high and one fresh Sol high run, maximum two rounds. Round 2 only checks accepted round 1 fixes and their regressions. The parent verifies findings before fixing them. Keep unverified, preexisting and platform-limited observations distinct from confirmed regressions.
+
+## Pending selector integration
+
+The setup-skills worker reports that its OMP enforcement activates only after TUI `session_start` and clears on shutdown. Command metadata exists in other modes too, so registration alone does not prove active enforcement. Parent must reproduce shared-profile governance availability in both extension orders after integration. OMP `/skills` opens its registry installer; native-excluded skills need host configuration or extension enable controls and restart/reload.

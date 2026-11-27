@@ -35,7 +35,7 @@ interface ConditionalPromptEvent {
 }
 
 interface ConditionalPromptsAPI {
-	on(event: "before_agent_start", handler: (event: ConditionalPromptEvent) => { systemPrompt: string } | undefined): unknown;
+	on(event: "before_agent_start", handler: (event: ConditionalPromptEvent) => { systemPrompt: string | string[] } | undefined): unknown;
 	getActiveTools(): string[];
 	getCommands(): SkillCommand[];
 }
@@ -132,7 +132,10 @@ export function createConditionalSystemPrompts(dependencies: ConditionalSystemPr
 			if (!conditionalPrompt) return;
 
 			return {
-				systemPrompt: `${systemPrompt}\n\n${conditionalPrompt}`,
+				// OMP uses block boundaries to keep volatile context outside its static prompt cache.
+				systemPrompt: Array.isArray(event.systemPrompt)
+					? [...event.systemPrompt, conditionalPrompt]
+					: `${systemPrompt}\n\n${conditionalPrompt}`,
 			};
 		});
 	};

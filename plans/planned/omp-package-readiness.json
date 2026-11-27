@@ -667,7 +667,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-prompts-agent-memory-implementation-v1",
       "commit": "bde58ec3",
       "screenshots": [
@@ -1460,7 +1460,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-dolt-db-implementation-v1",
       "commit": "92b96ed3",
       "screenshots": [
@@ -1482,7 +1482,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-explainer-video-implementation-v1",
       "commit": "5c1b36ba",
       "screenshots": [
@@ -1511,7 +1511,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-awaiting-wave-review",
+      "status": "screenshots-verified-review-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-feature-workflow-implementation-sol-v1",
       "commit": "36837739",
       "screenshots": [
@@ -2166,7 +2166,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "8b517762",
-      "status": "round1-running",
+      "status": "round1-fixes-verified-parent",
       "checks": [
         "reports/omp-readiness/waves/foundation-parent/",
         "reports/omp-readiness/waves/conditional-parent/",
@@ -2178,8 +2178,10 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-runtime-foundation-neon-review-r1",
-          "status": "running",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-neon-review-r1"
+          "status": "completed",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-neon-review-r1",
+          "report": "handoffs/omp/reviews/runtime-foundation-neon-r1.md",
+          "findings": 2
         },
         {
           "model": "gpt-6.1-sol",
@@ -2190,6 +2192,55 @@
           "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-runtime-foundation-sol-review-r1",
           "report": "handoffs/omp/reviews/runtime-foundation-sol-r1.md",
           "findings": 0
+        }
+      ],
+      "findings": [
+        {
+          "id": "foundation-neon-1",
+          "criterion": 1,
+          "severity": "blocking",
+          "disposition": "accepted",
+          "summary": "OMP prompt blocks flattened into a string, losing static/volatile boundaries",
+          "evidence": "reports/omp-readiness/findings/prompt-blocks/",
+          "validation": "block regression fails before fix;11 tests pass after;real OMP provider retains distinct trailing appendix;Pi unchanged"
+        },
+        {
+          "id": "foundation-neon-2",
+          "criterion": 3,
+          "severity": "non-blocking",
+          "disposition": "accepted",
+          "summary": "Reused utility verifier output can accept stale passing OMP result when test handler is skipped",
+          "evidence": "reports/omp-readiness/findings/stale-utils/",
+          "validation": "actual OMP with omitted test handler and poisoned prior result passes before, fails after;normal Pi and native OMP utility checks pass"
+        }
+      ],
+      "finalChecks": [
+        "reports/omp-readiness/waves/conditional-blocks-parent/",
+        "reports/omp-readiness/waves/foundation-blocks-parent/"
+      ]
+    },
+    {
+      "id": "portable-3",
+      "packages": [
+        "pi-skill-dolt-database-version-control",
+        "pi-skill-explainer-video",
+        "pi-skill-feature-development-workflow",
+        "pi-package-prompts-agent-memory"
+      ],
+      "target": "36837739",
+      "status": "round1-running",
+      "checks": [
+        "reports/omp-readiness/waves/portable-3-final/",
+        "reports/omp-readiness/waves/memory-prompts-combined/",
+        "reports/omp-readiness/waves/portable-3-linked-render/"
+      ],
+      "reviewers": [
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-portable-wave3-sol-review-r1",
+          "status": "running"
         }
       ],
       "findings": []
@@ -2216,7 +2267,8 @@
       ],
       "hypothesis": "OMP command metadata retains a governance skill disabled by shared scoped selection, so conditional prompts may incorrectly call it enabled. Verify actual coinstalled behavior and both extension orders after selector integration.",
       "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
-      "ownership": "parent verifies and fixes confirmed cross-package integration defect; worker owns only setup-skills"
+      "ownership": "parent verifies and fixes confirmed cross-package integration defect; worker owns only setup-skills",
+      "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser."
     }
   ]
 }

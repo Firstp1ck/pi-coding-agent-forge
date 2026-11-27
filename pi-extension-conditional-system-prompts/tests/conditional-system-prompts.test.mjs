@@ -95,12 +95,17 @@ test("OMP task routing resolves the loaded governance skill and preserves prompt
 			activeTools: ["read", "task"],
 			commands: [{ name: "skill:subagent-governance", source: "skill", path: skillPath }],
 		});
-		const result = harness.runOmp(["BASE", "EARLIER"]);
-		assert.ok(result.systemPrompt.startsWith("BASE\n\nEARLIER\n\n"));
-		assert.match(result.systemPrompt, /read.*skill:\/\/subagent-governance/);
-		assert.match(result.systemPrompt, /native `task` tool/);
-		assert.doesNotMatch(result.systemPrompt, /pi-subagents|PI-EXECUTION-ADAPTER/);
-		assert.match(result.systemPrompt, /stop delegation and report the configuration error/);
+		const blocks = ["STATIC HEAD", "<project-context>\nCWD: /work/a\n</project-context>", "<memories>\nTurn-specific memory\n</memories>"];
+		const result = harness.runOmp(blocks);
+		assert.ok(Array.isArray(result.systemPrompt), "OMP retains its block-valued contract");
+		assert.deepEqual(result.systemPrompt.slice(0, 3), blocks, "static and volatile blocks stay byte-identical");
+		assert.equal(result.systemPrompt.length, 4);
+		assert.equal(blocks.length, 3, "the event's original blocks are not mutated");
+		const appendix = result.systemPrompt[3];
+		assert.match(appendix, /read.*skill:\/\/subagent-governance/);
+		assert.match(appendix, /native `task` tool/);
+		assert.doesNotMatch(appendix, /pi-subagents|PI-EXECUTION-ADAPTER/);
+		assert.match(appendix, /stop delegation and report the configuration error/);
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });
 	}
@@ -118,11 +123,12 @@ test("OMP task turns fail closed for missing, unreadable, empty or non-skill gov
 		const skill = { name: "skill:subagent-governance", source: "skill", path: skillPath };
 		for (const commands of [[], [skill], [{ ...skill, path: agentDir }], [{ ...skill, source: "prompt" }]]) {
 			const result = createHarness({}, { activeTools: ["task"], commands }).runOmp();
-			assert.match(result.systemPrompt, /Configuration error:.*subagent-governance/);
-			assert.match(result.systemPrompt, /Stop delegation until the skill configuration is restored/);
+			assert.deepEqual(result.systemPrompt.slice(0, 1), ["BASE"]);
+			assert.match(result.systemPrompt[1], /Configuration error:.*subagent-governance/);
+			assert.match(result.systemPrompt[1], /Stop delegation until the skill configuration is restored/);
 		}
 		writeFileSync(skillPath, " \n");
-		assert.match(createHarness({}, { activeTools: ["task"], commands: [skill] }).runOmp().systemPrompt, /Configuration error:/);
+		assert.match(createHarness({}, { activeTools: ["task"], commands: [skill] }).runOmp().systemPrompt[1], /Configuration error:/);
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });
 	}
@@ -189,7 +195,8 @@ test("OMP also appends the configured Windows policy before its missing-governan
 		writePrompt(agentDir, "APPEND_WINDOWS.md", "OMP WINDOWS POLICY");
 		withAgentDir(agentDir, () => withPlatform("win32", () => {
 			const result = createHarness({}, { activeTools: ["task"] }).runOmp(["BASE", "SECOND"]);
-			assert.match(result.systemPrompt, /^BASE\n\nSECOND\n\nOMP WINDOWS POLICY\n\nConfiguration error:/);
+			assert.deepEqual(result.systemPrompt.slice(0, 2), ["BASE", "SECOND"]);
+			assert.match(result.systemPrompt[2], /^OMP WINDOWS POLICY\n\nConfiguration error:/);
 		}));
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });

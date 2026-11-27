@@ -76,6 +76,7 @@ try:
         model = {"providers": {"fixture": {"baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
                   "apiKey": "local-fixture-only", "api": "openai-completions",
                   "models": [{"id": "fixture", "name": "Local scripted fixture", "reasoning": False,
+                              "compat": {"supportsMultipleSystemMessages": True},
                               "input": ["text"], "cost": {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
                               "contextWindow": 128000, "maxTokens": 1024}]}}}
         (agent / "models.yml").write_text(json.dumps(model))
@@ -148,6 +149,9 @@ for scenario, expected in [("valid-governance", "Before deciding between"),
     assert ("task" in names) == (scenario != "no-delegation"), names
     if expected:
         assert expected in system, f"{scenario}: expected {expected!r} in actual provider system prompt"
+        blocks = [m["content"] for m in request["messages"] if m["role"] in ("system", "developer")]
+        assert len(blocks) > 1, f"{scenario}: original prompt blocks were collapsed"
+        assert blocks[-1].startswith(expected), f"{scenario}: conditional appendix must be a separate trailing block"
     else:
         assert "Before deciding between" not in system and "Configuration error:" not in system
 print("PASS: all real OMP provider requests contain the expected conditional prompt and active tools.")

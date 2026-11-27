@@ -15,7 +15,7 @@ The `before_agent_start` handler supports these versioned contracts:
 | Pi 1.6.0 | `systemPrompt: string`, with `systemPromptOptions.selectedTools` | `subagent` | XML `<available_skills>` entries with `<name>` and `<location>` |
 | OMP 19.2.1 | `systemPrompt: string[]`, without `systemPromptOptions` | `task` | `getCommands()` entries with `source: "skill"`, `name: "skill:subagent-governance"` and `path` |
 
-When selected tools are absent, the handler queries `getActiveTools()` during the turn. An explicitly empty Pi selection remains authoritative. Prompt shape selects the host contract; this is intentionally scoped to the checked versions. OMP prompt blocks are joined with blank lines, preserving their order and contents. Both hosts accept the returned string as the replacement system prompt.
+When selected tools are absent, the handler queries `getActiveTools()` during the turn. An explicitly empty Pi selection remains authoritative. Prompt shape selects the host contract; this is intentionally scoped to the checked versions. OMP retains every original prompt block byte-for-byte and appends one conditional block. This preserves the host's static-head and volatile-context cache boundary. Pi retains string concatenation.
 
 OMP's system prompt advertises `skill://` locations rather than local paths. The extension resolves its enabled skill through the host's command catalog instead of guessing a filesystem path or rediscovering disabled skills. Skill commands must be enabled. Missing command metadata fails closed.
 
