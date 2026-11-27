@@ -124,14 +124,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending-approved-sol-retry",
-      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-v1",
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerRequestId": "omp-conditional-prompts-implementation-v1",
-      "workerProvider": "antigravity",
-      "workerModel": "claude-opus-5-5"
+      "workerRequestId": "omp-conditional-prompts-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-extension-cursor-composer",
@@ -1014,7 +1014,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "accepted-fix-awaiting-final-evidence-and-round2",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-quality-implementation-v1",
       "commit": "9630fdbb",
       "screenshots": [
@@ -1200,7 +1200,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-running",
+      "status": "accepted-doc-fix-awaiting-final-evidence-and-round2",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-desktop-visual-design-implementation-v1",
       "commit": "fece2e4c",
       "screenshots": [
@@ -1839,7 +1839,7 @@
         "pi-skill-desktop-visual-design"
       ],
       "target": "539c52f4",
-      "status": "review-running",
+      "status": "accepted-fixes-validated-awaiting-round2",
       "checks": "reports/omp-readiness/waves/portable-2/",
       "reviewers": [
         {
@@ -1847,7 +1847,8 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-portable-wave2-neon-review-r1",
-          "status": "running"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-2-neon-r1.md"
         },
         {
           "model": "gpt-6.1-sol",
@@ -1859,7 +1860,29 @@
           "findings": 0
         }
       ],
-      "findings": []
+      "findings": [
+        {
+          "id": "portable-2-neon-1",
+          "criterion": 1,
+          "severity": "blocking",
+          "summary": "Scanner symlink entrypoint guard silently skipped CLI through OMP installed path",
+          "disposition": "accepted",
+          "evidence": "reports/omp-readiness/findings/scanner-symlink/",
+          "fix": "canonical entrypoint comparison, real child-process symlink regression",
+          "validation": "base fails; fixed regression and real OMP-linked normal/invalid operations pass; full suite82 pass/8 Windows-only skip"
+        },
+        {
+          "id": "portable-2-neon-2",
+          "criterion": 10,
+          "severity": "minor",
+          "summary": "Desktop contributor guide omits explicit link command and isolation requirements",
+          "disposition": "accepted",
+          "fix": "Added exact OMP19.2.1 command and HOME/XDG/workspace instructions",
+          "validation": "five package tests and final Markdown whitespace, fence and local-link checks passed"
+        }
+      ],
+      "fixCommit": "4d813c03",
+      "finalChecks": "reports/omp-readiness/waves/portable-2-final/"
     }
   ],
   "implementationModelDecision": {
