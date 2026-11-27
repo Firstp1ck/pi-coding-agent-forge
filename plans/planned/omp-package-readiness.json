@@ -784,14 +784,41 @@
         "themes"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-awaiting-wave-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-themes-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "f5e2047f",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-catppuccin-latte.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-catppuccin-mocha.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-crimson-noir.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-dracula.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-everforest-dark.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-gruvbox-dark.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-gruvbox-light.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-matrix.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-nord.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-one-dark.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-rose-pine-dawn.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-rose-pine.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-solarized-dark.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-solarized-light.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-tokyo-night-storm.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/firstpick-tokyo-night.png",
+        "reports/omp-readiness/screenshots/pi-package-themes-bundle/settings.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-themes-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "f563e01199906dfd2292b45562682dcd1763e02f",
+      "handoff": "handoffs/omp/pi-package-themes-bundle.md",
+      "verification": {
+        "tests": "5 pass, parent rerun",
+        "omp": "16 native validator checks, actual discovery/load/switch and17 rendered terminal PNGs",
+        "pi": "16 original palettes unchanged; native validator and discovery pass",
+        "sourceProvenance": "all43 package file hashes match integrated source",
+        "limitations": "Linux only; no model request; explicit palette install required; not published"
+      }
     },
     {
       "path": "pi-package-webui",
@@ -1848,7 +1875,7 @@
         "pi-skill-desktop-visual-design"
       ],
       "target": "539c52f4",
-      "status": "accepted-fixes-validated-awaiting-round2",
+      "status": "round2-running",
       "checks": "reports/omp-readiness/waves/portable-2/",
       "reviewers": [
         {
@@ -1867,6 +1894,14 @@
           "status": "completed",
           "report": "handoffs/omp/reviews/portable-2-sol-r1.md",
           "findings": 0
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 2,
+          "requestId": "omp-portable-wave2-neon-review-r2",
+          "status": "running",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave2-neon-review-r2"
         }
       ],
       "findings": [
