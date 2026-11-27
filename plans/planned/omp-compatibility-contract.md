@@ -15,7 +15,7 @@ Worker context for the repository-wide [readiness plan](omp-package-readiness.md
 `pi-utils` 0.3.3 is integrated at `8b517762`, with parent Pi and real OMP behavior checks passing. Both foundation round-one reviews are complete; accepted fixes await round-two verification. Its [contributor contract](../../pi-utils/DEVELOPMENT.md) is authoritative for exported factories and callback shapes.
 
 - Keep pure helper imports. OMP UI consumers use the explicit `@firstpick/pi-utils/omp/scoped-resource-command` or corresponding `/omp/tui-*-selector` subpath. Pi retains existing UI imports.
-- Current direct shared scoped-selector consumers are `pi-extension-tools` and `pi-extension-setup-skills`. Each needs its own package worker, OMP entry, dependency minimum `^0.3.3`, version bump and behavior proof.
+- Current direct shared scoped-selector consumers are `pi-extension-tools` and `pi-extension-setup-skills`. Tools is integrated at `8b12d907` with its OMP entry and `^0.3.3` minimum; parent reran all66 tests and both-host discovery. Its independent review remains pending. Setup-skills is still in its isolated worker.
 - Back is `undefined`, Close is `null`, and `[]` is an intentional empty saved selection. Draft edits never persist. Keep explicit save, search/bulk scope, unavailable-name preservation and locked settings writes.
 - Global/model resource defaults deliberately remain the shared Pi/WebUI settings file. `PI_WEBUI_SETTINGS_FILE` isolates it. Agent path helpers retain Pi defaults and honor `PI_CODING_AGENT_DIR`; they do not discover OMP profiles or convert JSON settings into YAML.
 - The copied real-consumer demonstration saved only `read`; OMP retained its ambient `report_issue` tool by host design. Do not remove host safety behavior to make a tool-list assertion pass.
@@ -23,7 +23,7 @@ Worker context for the repository-wide [readiness plan](omp-package-readiness.md
 
 ## Command ownership
 
-OMP's built-in `/tools` wins over extension registration, confirmed by actual interaction and loader logs. The tools worker should provide a distinct OMP command while preserving Pi's `/tools`.
+OMP's built-in `/tools` wins over extension registration, confirmed by actual interaction and loader logs. Tools now provides OMP `/firstpick-tools` while preserving Pi's `/tools`.
 
 The native registry also contains `/btw`, `/skills`, `/stats` and `/goal`, colliding with static registrations in this repository. Source evidence is `reports/omp-readiness/baseline/command-collisions.json`. Workers must verify actual dispatch before changing names. Prefer `firstpick-` names where a separate OMP name is needed. Dynamic registrations and native file-based commands require runtime discovery; the static audit is incomplete.
 
@@ -51,3 +51,5 @@ The setup-skills worker reports that its OMP enforcement activates only after TU
 ## Remaining prompt bundles
 
 Parent baseline provider probes cover all commands in code-workflows, Git/PR and release/docs: 45 of 46 Pi/OMP full-body comparisons pass. OMP `/review` dispatches the native review request. The package worker must preserve Pi `/review` and expose OMP `/firstpick-review`, verifying interactive dispatch and full expanded content. Other names remain unchanged absent a demonstrated collision. Positional `$@`, `$1` and `$2` substitution is part of the verification oracle. See the [prompt worker contract](omp-prompt-worker-contract.md).
+
+Tools retains native OMP ambient tools by built-in provenance. Model changes apply by the next prompt because OMP has no extension-facing model-change event. The package prunes active tools, filters supported provider declaration payloads and blocks excluded direct calls; arbitrary transports bypassing the payload hook cannot promise declaration filtering. Existing Pi/T3 behavior remains covered.

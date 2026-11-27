@@ -563,14 +563,31 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tools-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "8b12d907",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-tools/01-session-draft.png",
+        "reports/omp-readiness/screenshots/pi-extension-tools/02-model-chooser.png",
+        "reports/omp-readiness/screenshots/pi-extension-tools/03-model-saved.png",
+        "reports/omp-readiness/screenshots/pi-extension-tools/04-real-tool-boundary.png",
+        "reports/omp-readiness/screenshots/pi-extension-tools/05-persistence-and-inherit.png"
+      ],
       "reviews": [],
       "workerModel": "gpt-6.1-sol high",
       "prerequisite": "pi-utils0.3.3 at8b517762; parent checks and Sol foundation round1 pass; Neon running",
-      "ompCommand": "firstpick-tools"
+      "ompCommand": "firstpick-tools",
+      "workerCommit": "02612a285e9013b15d6dcb4642cc0f1dfcb75945",
+      "handoff": "handoffs/omp/pi-extension-tools.md",
+      "verification": {
+        "tests": "66 passed,147 assertions,parent rerun",
+        "runtime": "real OMP manifest and Pi command discovery,parent rerun;worker actual UI,9state snapshots,3tool-cycle payloads,excluded implementation blocked and allowed executes once",
+        "utility": "parent dev/omp/verify-utils.py passes after consumer integration",
+        "provenance": "16 consumer files,50utility files,10artifacts,9fixtures match current source/hashes;parent inspected representative terminal PNGs",
+        "minimumDependency": "pi-utils^0.3.3,not yet published;publication not authorized",
+        "limits": "Linux only;model-profile changes apply before next prompt;scripted provider,not live inference"
+      },
+      "workerRequestId": "omp-tools-implementation-sol-v1"
     },
     {
       "path": "pi-extension-upgrade-extensions",
@@ -703,11 +720,14 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-workflow-prompts-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-code-workflow-prompts-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-package-prompts-git-pr",
@@ -1473,7 +1493,8 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-terra",
       "workerCommit": "b0694fdb",
-      "handoff": "handoffs/omp/pi-skill-dolt-database-version-control.md"
+      "handoff": "handoffs/omp/pi-skill-dolt-database-version-control.md",
+      "documentationFixCommit": "727edf08"
     },
     {
       "path": "pi-skill-explainer-video",
@@ -1502,7 +1523,8 @@
         "packaging": "passed-worker",
         "screenshots": "pending"
       },
-      "handoff": "handoffs/omp/pi-skill-explainer-video.md"
+      "handoff": "handoffs/omp/pi-skill-explainer-video.md",
+      "documentationFixCommit": "727edf08"
     },
     {
       "path": "pi-skill-feature-development-workflow",
@@ -2245,10 +2267,30 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-portable-wave3-sol-review-r1",
-          "status": "running"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-3-sol-r1.md",
+          "findings": 1
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-portable-wave3-neon-review-r1",
+          "status": "running",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable-wave3-neon-review-r1"
         }
       ],
-      "findings": []
+      "findings": [
+        {
+          "id": "portable-3-sol-1",
+          "criterion": 10,
+          "severity": "minor",
+          "summary": "Dolt and explainer-video omit fresh OMP session after linking",
+          "disposition": "accepted",
+          "fixCommit": "727edf08",
+          "validation": "Parent confirmed both README and TECHNICAL omissions;fresh-session step added;both delivery captures/PNGs refreshed and inspected;package dry runs pass"
+        }
+      ]
     }
   ],
   "implementationModelDecision": {
@@ -2264,7 +2306,7 @@
   "integrationChecksPending": [
     {
       "id": "governance-scoped-skills",
-      "status": "needs verification",
+      "status": "worker-reproduced-parent-verification-pending",
       "source": "setup-skills implementation worker API investigation",
       "scope": [
         "pi-extension-setup-skills",
@@ -2272,8 +2314,9 @@
       ],
       "hypothesis": "OMP command metadata retains a governance skill disabled by shared scoped selection, so conditional prompts may incorrectly call it enabled. Verify actual coinstalled behavior and both extension orders after selector integration.",
       "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
-      "ownership": "parent verifies and fixes confirmed cross-package integration defect; worker owns only setup-skills",
-      "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser."
+      "ownership": "Parent repeats reproduction after setup-skills integration,then fixes confirmed cross-package issue;worker owns only setup-skills",
+      "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser.",
+      "workerEvidence": "Six actual OMP requests in both extension orders:loaded/profile-disabled still gets bridge while selector removes governance;loaded/enabled gets bridge+listing;native-disabled gets configuration error"
     }
   ],
   "promptBaselineEvidence": {
