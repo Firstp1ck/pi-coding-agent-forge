@@ -12,6 +12,10 @@ A portable Agent Skill / Pi package for researching, evaluating, and applying [D
 pi install npm:@firstpick/pi-skill-dolt-database-version-control
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can load this skill from a local checkout using `omp plugin link /path/to/pi-skill-dolt-database-version-control`. The link is user-level and works across projects; keep the checkout available. Use `omp read skill://dolt-database-version-control` to check instruction delivery. This does not verify that a model follows the instructions.
+
 ## Configuration
 
 No required configuration.
