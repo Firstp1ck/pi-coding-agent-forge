@@ -13,3 +13,15 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 ## Portable guidance contract
 
 The skill uses canonical project inputs and actual roles rather than fixed workspace paths or host agent names. Preserve read-only review boundaries, task authorization, current evidence, and existing user changes. Relative documentation links must resolve in the published archive. Static structure checks do not establish model compliance; evaluate realistic tasks when changing decision rules.
+
+## OMP delivery verification
+
+In an isolated home and workspace, link the package and inspect the actual delivered instructions:
+
+```bash
+omp plugin link /path/to/pi-skill-acceptance-tester --scope project
+omp read skill://acceptance-tester
+npm pack --dry-run
+```
+
+Check for the gate-setting section and incomplete/no-go guidance. This verifies delivery, not model compliance.

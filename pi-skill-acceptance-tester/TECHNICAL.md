@@ -10,6 +10,10 @@ Advanced user inputs, evidence, compatibility, and limitations.
 pi install npm:@firstpick/pi-skill-acceptance-tester
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can link a local package checkout with `omp plugin link /path/to/pi-skill-acceptance-tester --scope project`. Run this in the project where you want the skill available. `omp read skill://acceptance-tester` displays the instructions OMP delivers. Delivery does not establish that a model follows them; assess the resulting review against your gates and evidence. Pi installation remains available as shown above.
+
 ## Defining the assessed state
 
 Provide the target revision or worktree, the agreed completion criteria, and required environment or rollout conditions. Existing project gates remain binding. When criteria or access are missing, the assessment identifies exactly which conclusion cannot be reached.
