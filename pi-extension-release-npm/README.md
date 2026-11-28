@@ -40,6 +40,8 @@ Use `/release-npm-setup` to configure npm authentication before publishing. Chec
 
 During a run, `Ctrl+O` or `/release-toggle` shows or hides the progress window. Use `/release-abort` to stop work and `/release-npm-logs` to open a saved run log. The technical reference also explains the standalone terminal workflow.
 
+In OMP, cancelling setup also stops its npm helper. After a session change, the output and abort commands report when no release is active.
+
 ## Before you start
 
 You need Node.js, npm, an installed Chromium-based browser, and Bash for the shell entry points. Publish only packages and lifecycle scripts you trust. Planning runs release hooks in temporary workspaces and may download missing bundled dependencies with dependency scripts disabled.

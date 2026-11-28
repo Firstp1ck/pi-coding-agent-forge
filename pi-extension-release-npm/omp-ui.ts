@@ -55,8 +55,8 @@ export async function pickPackages<T>(ctx: ExtensionCommandContext, owned: Abort
         if (config.checks && ["ctrl+a", "ctrl+x"].includes(key.id)) {
           enabled.set(new Set(key.id === "ctrl+a" ? config.targets.map((_, i) => i) : [])); return true;
         }
-        if (!config.checks && key.id.toLowerCase() === "a") {
-          enabled.set(new Set(enabled().size === config.targets.length ? [] : config.targets.map((_, i) => i))); return true;
+        if (!config.checks && ["a", "shift+a"].includes(key.id.toLowerCase())) {
+          enabled.set(new Set(enabled().size === config.targets.length ? [] : config.targets.map((_, i) => i))); message.set(""); return true;
         }
         if (key.id === "home" || key.id === "end") {
           selected.set(key.id === "home" ? "0" : String(Math.max(0, items().length - 1))); return true;

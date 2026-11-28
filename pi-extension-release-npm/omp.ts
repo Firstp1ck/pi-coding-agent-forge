@@ -28,7 +28,7 @@ export default function ompReleaseNpm(omp: ExtensionAPI) {
 
   const adapted = new Proxy(omp, { get(target, key) {
     if (key === "sendUserMessage") return (...args: Parameters<ExtensionAPI["sendUserMessage"]>) => {
-      if (!operation?.signal.aborted) target.sendUserMessage(...args);
+      if (operation && !operation.signal.aborted) target.sendUserMessage(...args);
     };
     if (key !== "registerCommand") return Reflect.get(target, key);
     return (name: string, command: any) => target.registerCommand(name, { ...command,
@@ -42,7 +42,7 @@ export default function ompReleaseNpm(omp: ExtensionAPI) {
           ctx.ui.notify("A release operation is already open. Finish or cancel it, or use /release-abort.", "warning"); return;
         }
         if (!control) { invalidate(); operation = new AbortController(); }
-        const owned = operation?.signal ?? new AbortController().signal;
+        const owned = control && !task ? new AbortController().signal : operation?.signal ?? new AbortController().signal;
         current = ctx;
         const active = () => !owned.aborted;
         const dialog = async <T,>(run: () => Promise<T>): Promise<T> => {

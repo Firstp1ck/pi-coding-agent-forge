@@ -72,3 +72,42 @@ await test('shutdown settles a reserved command even if OMP cancels its deferred
   assert.equal(f.panels.length,0);
  }finally{clearTimeout(timeout);await deferred()}
 });
+
+import { existsSync as requireExists } from 'node:fs';
+
+for (const boundary of ['session_clear','session_shutdown']) await test(`native ${boundary} reclaims resistant setup helper and descendants before delayed writes`, { skip: process.platform !== 'linux' }, async()=>{
+ const temporary=await mkdtemp(path.join(os.tmpdir(),'release-setup-cleanup-'));
+ const pidFile=path.join(temporary,'pids.json'),late=path.join(temporary,'late'),calls=path.join(temporary,'calls');
+ const worker=path.join(temporary,'worker.cjs'),helper=path.join(temporary,'helper.cjs');
+ await writeFile(worker,`const fs=require('node:fs');process.on('SIGTERM',()=>{});setTimeout(()=>fs.writeFileSync(${JSON.stringify(late+'-child')},'late child write'),1500);setInterval(()=>{},1000);process.send('ready');`);
+ await writeFile(helper,`const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(calls)},JSON.stringify(process.argv.slice(2))+'\\n');process.on('SIGTERM',()=>{});const child=require('node:child_process').fork(${JSON.stringify(worker)},[],{stdio:['ignore','ignore','ignore','ipc']});child.once('message',()=>fs.writeFileSync(${JSON.stringify(pidFile)},JSON.stringify([process.pid,child.pid])));setTimeout(()=>fs.writeFileSync(${JSON.stringify(late)},'late helper write'),1500);setInterval(()=>{},1000);`);
+ const previous=process.env.npm_execpath;process.env.npm_execpath=helper;let pids=[];
+ const alive=async pid=>{try{return (await readFile(`/proc/${pid}/stat`,'utf8')).split(' ')[2]!=='Z'}catch(error){if(error.code==='ENOENT')return false;throw error}};
+ try {
+  const f=context(temporary);f.ctx.ui.input=async()=> 'fixture_only_token';register(f.api);
+  await f.commands.get('release-npm-setup').handler('',f.ctx);
+  await until(()=>requireExists(pidFile));pids=JSON.parse(await readFile(pidFile,'utf8'));
+  const started=Date.now();await f.events.get(boundary)({},f.ctx);
+  const deadline=Date.now()+1800;while((await Promise.all(pids.map(alive))).some(Boolean)&&Date.now()<deadline)await new Promise(r=>setTimeout(r,10));
+  assert.deepEqual(await Promise.all(pids.map(alive)),[false,false],'cancelled setup processes must be reclaimed');
+  assert.ok(Date.now()-started<1900,'cleanup must fit native shutdown cap');
+  await new Promise(r=>setTimeout(r,1700));
+  await assert.rejects(readFile(late),{code:'ENOENT'});await assert.rejects(readFile(late+'-child'),{code:'ENOENT'});
+  const entries=(await readFile(calls,'utf8')).trim().split('\n').map(JSON.parse);assert.deepEqual(entries,[['config','set','//registry.npmjs.org/:_authToken','fixture_only_token']]);
+ } finally {for(const pid of pids){try{process.kill(pid,'SIGKILL')}catch{}}if(previous===undefined)delete process.env.npm_execpath;else process.env.npm_execpath=previous;await rm(temporary,{recursive:true,force:true})}
+});
+
+await test('native Shift+A toggles all publish targets and clears the empty-selection warning',async()=>{
+ const f=context();const pending=pickPackages(f.ctx,new AbortController().signal,{title:'Publish',targets:['a','b'],label:x=>x});const panel=f.panels[0];
+ key(panel,'enter');assert.match(panel.subtitle(),/Nothing selected/);key(panel,'shift+a');assert.match(panel.title(),/2\/2/);assert.doesNotMatch(panel.subtitle(),/Nothing selected/);
+ key(panel,'shift+a');assert.match(panel.title(),/0\/2/);key(panel,'a');key(panel,'enter');assert.deepEqual(await pending,['a','b']);
+});
+for(const boundary of ['session_tree','session_clear','session_switch','session_branch','session_shutdown']) await test(`native idle controls report their state after ${boundary}`,async()=>{
+ const temporary=await mkdtemp(path.join(os.tmpdir(),'release-idle-control-'));
+ try{
+  const f=context(temporary);let completed=0;f.ctx.setTimeout=callback=>setTimeout(async()=>{try{await callback()}finally{completed++}},0);f.ctx.ui.input=async()=>undefined;register(f.api);
+  await f.commands.get('release-npm-setup').handler('',f.ctx);await until(()=>completed===1);await f.events.get(boundary)({},f.ctx);
+  await f.commands.get('release-toggle').handler('',f.ctx);await until(()=>completed===2);assert.equal(f.notices.at(-1),'No active release output to toggle.');
+  await f.commands.get('release-abort').handler('',f.ctx);await until(()=>completed===3);assert.equal(f.notices.at(-1),'No active release process to abort.');
+ }finally{await rm(temporary,{recursive:true,force:true})}
+});

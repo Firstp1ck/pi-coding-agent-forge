@@ -123,8 +123,7 @@ async function runNpmCommand(cwd: string, args: string[], node?: string, signal?
           cwd,
           stdio: ["ignore", "pipe", "pipe"],
           windowsHide: true,
-          signal,
-          timeout: signal ? 120_000 : undefined,
+          detached: Boolean(signal) && process.platform !== "win32",
           ...(candidate.options || {}),
         });
       } catch (error) {
@@ -134,15 +133,34 @@ async function runNpmCommand(cwd: string, args: string[], node?: string, signal?
 
       let output = "";
       let settled = false;
+      let stopping: string | undefined;
+      let spawnFailure: unknown;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      // A spawned npm helper can outlive its direct parent. Retain the owned group
+      // identity after the leader exits so cancellation also reclaims descendants.
+      const ownedTree = { pid: child.pid, kill: (value: NodeJS.Signals) => child.kill(value) };
+      const stop = (reason: string) => {
+        if (settled || stopping) return;
+        stopping = reason;
+        terminateProcessTree(ownedTree, "SIGTERM");
+        // OMP gives shutdown handlers two seconds; leave time for pipe closure.
+        killTimer = setTimeout(() => terminateProcessTree(ownedTree, "SIGKILL"), 750);
+      };
+      const onAbort = () => stop("ABORT_ERR");
       const settle = (value: CommandResult) => {
         if (settled) return;
         settled = true;
+        clearTimeout(deadline);
+        clearTimeout(killTimer);
+        signal?.removeEventListener("abort", onAbort);
         resolve(value);
       };
 
       child.stdout.on("data", (d) => { output += String(d); });
       child.stderr.on("data", (d) => { output += String(d); });
       child.on("error", (error) => {
+        if (signal) { spawnFailure = error; return; }
         const code = spawnErrorCode(error);
         if (code === "ENOENT") {
           settle({ ok: false, output: "ENOENT", errorCode: code });
@@ -150,7 +168,20 @@ async function runNpmCommand(cwd: string, args: string[], node?: string, signal?
         }
         settle({ ok: false, output: `${output}${spawnErrorOutput(candidate.command, error)}\n`, errorCode: code });
       });
-      child.on("close", (code) => settle({ ok: code === 0, output }));
+      child.on("close", (code) => {
+        if (stopping) {
+          terminateProcessTree(ownedTree, "SIGKILL");
+          settle({ ok: false, output: `${output}npm helper ${stopping === "ABORT_ERR" ? "cancelled" : "timed out"}.\n`, errorCode: stopping });
+        } else if (spawnFailure) {
+          const errorCode = spawnErrorCode(spawnFailure);
+          settle({ ok: false, output: errorCode === "ENOENT" ? "ENOENT" : `${output}${spawnErrorOutput(candidate.command, spawnFailure)}\n`, errorCode });
+        } else settle({ ok: code === 0, output });
+      });
+      if (signal) {
+        signal.addEventListener("abort", onAbort, { once: true });
+        deadline = setTimeout(() => stop("ETIMEDOUT"), 120_000);
+        if (signal.aborted) onAbort();
+      }
     });
 
     if (result.ok) return result;
@@ -164,13 +195,6 @@ async function runNpmCommand(cwd: string, args: string[], node?: string, signal?
   return { ok: false, output: failedSpawnAttempts.length ? failedSpawnAttempts.join("\n") : "npm executable not found in PATH" };
 }
 
-async function runNpmConfigSetToken(cwd: string, token: string): Promise<CommandResult> {
-  return await runNpmCommand(cwd, ["config", "set", "//registry.npmjs.org/:_authToken", token]);
-}
-
-async function verifyNpmAuth(cwd: string): Promise<CommandResult> {
-  return await runNpmCommand(cwd, ["whoami"]);
-}
 
 function redactTokenLikeOutput(output: string): string {
   return output.replace(/npm_[A-Za-z0-9_=-]+/g, "npm_[redacted]").trim();

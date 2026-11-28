@@ -160,3 +160,5 @@ Nothing can unpublish a package automatically. A cancellation during upload may 
 - No space left on device: check free space where workspace scratch and the npm cache live. Avoid setting `XDG_CACHE_HOME` to a small tmpfs. A normal failure removes its scratch automatically; inspect abandoned directories only after confirming no release is active.
 - Report root mismatch: use `--root` for the original workspace. Reports cannot be transplanted to another checkout.
 - Abort: inspect final outcomes and retained logs before retrying; previously verified publications remain published.
+
+In OMP, session changes and `/release-abort` cancel an in-progress token setup and stop its npm helper and child processes before setup finishes. Shutdown waits for cleanup. Idle `/release-toggle` and `/release-abort` commands report that there is no active release, including after a session change. Pi keeps its existing setup behavior.
