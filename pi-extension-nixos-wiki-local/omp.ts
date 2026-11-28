@@ -33,6 +33,9 @@ export default function nixosWikiOmp(pi: ExtensionAPI) {
   nixosWikiExtension(pi as unknown as Parameters<typeof nixosWikiExtension>[0], {
     skillIsLoaded: (ctx) => nixosSkillIsLoaded(pi, ctx as unknown as ExtensionContext),
     // Native abort discards staged messages and its toast. Keep setup guidance visible.
-    setMissingDocsWarning: (warning, ctx) => ctx.ui.setWidget("nixoswiki-missing-docs", warning ? [warning] : undefined),
+    setMissingDocsWarning: (warning, ctx) => {
+      if (ctx.hasUI) ctx.ui.setWidget("nixoswiki-missing-docs", warning ? [warning] : undefined);
+      else if (warning) process.stderr.write(`${warning}\n`);
+    },
   });
 }

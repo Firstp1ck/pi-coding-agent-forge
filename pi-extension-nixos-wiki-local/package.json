@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-nixos-wiki-local",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Local NixOS/Nix documentation search and retrieval tools for Pi and OMP backed by minimal sparse clones of official repositories.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-nixos-wiki-local#readme",
@@ -30,7 +30,8 @@
   "scripts": {
     "test:mock": "bun tests/mocktest.ts",
     "test:prompt": "bun tests/prompttest.ts",
-    "test:setup": "bun tests/setuptest.ts"
+    "test:setup": "bun tests/setuptest.ts",
+    "test:native": "node --experimental-strip-types --test tests/native.test.mjs"
   },
   "dependencies": {
     "@firstpick/pi-utils": "^0.3.3"

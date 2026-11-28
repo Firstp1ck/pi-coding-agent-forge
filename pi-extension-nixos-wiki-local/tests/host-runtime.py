@@ -30,6 +30,9 @@ parser.add_argument('--missing', action='store_true')
 args = parser.parse_args()
 # Fail closed before starting any provider if the namespace has an external interface.
 assert sorted(name for _, name in socket.if_nameindex()) == ['lo'], 'Use a private loopback-only net namespace'
+host_binary = shutil.which(args.host)
+if host_binary is None:
+    raise RuntimeError(f'Required fixture host is not on PATH: {args.host}')
 package = Path(__file__).resolve().parents[1]
 root = package.parent
 out = args.out.resolve()
@@ -45,7 +48,7 @@ shutil.copytree(root / 'pi-utils', work / 'pi-utils', ignore=shutil.ignore_patte
 modules = work / 'node_modules'
 (modules / '@firstpick').mkdir(parents=True)
 (modules / '@firstpick/pi-utils').symlink_to(work / 'pi-utils')
-pi_modules = Path('/home/firstpick/npm-packages/node_modules')
+pi_modules = root / 'node_modules'
 for name in ['typebox', '@earendil-works', '@mariozechner', '@sinclair']:
     if (pi_modules / name).exists():
         (modules / name).symlink_to(pi_modules / name)
@@ -57,7 +60,7 @@ env = {'HOME': str(home), 'PATH': os.environ['PATH'], 'TMPDIR': os.environ['TMPD
        'XDG_CONFIG_HOME': str(home / '.config'), 'XDG_DATA_HOME': str(home / '.local/share'),
        'XDG_CACHE_HOME': str(home / '.cache'), 'PI_CODING_AGENT_DIR': str(agent),
        'PI_WEBUI_SETTINGS_FILE': str(profiles), 'OMP_SKIP_SETUP': '1', 'PI_OFFLINE': '1',
-       'PI_TELEMETRY': '0', 'PYTHONDONTWRITEBYTECODE': '1', 'TERM': 'xterm-256color',
+       'PI_TELEMETRY': '0', 'AWS_EC2_METADATA_DISABLED': 'true', 'PYTHONDONTWRITEBYTECODE': '1', 'TERM': 'xterm-256color',
        'COLORTERM': 'truecolor', 'LANG': 'C.UTF-8', 'NIXOSWIKI_DOCS_PATH': str(corpus),
        'WIKI_EVENTS': str(out / 'events.jsonl'), 'GIT_CONFIG_GLOBAL': str(home / '.gitconfig'),
        'GIT_CONFIG_NOSYSTEM': '1', 'GIT_TERMINAL_PROMPT': '0', 'GIT_ALLOW_PROTOCOL': 'file'}
@@ -233,11 +236,11 @@ export default function(pi) {
 }
 ''')
 if args.host == 'omp':
-    run(['/home/firstpick/.local/bin/omp', '--version'])
-    command = ['/home/firstpick/.local/bin/omp', '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none']
+    run([host_binary, '--version'])
+    command = [host_binary, '--offline', '--no-lsp', '--no-title', '--no-context-files', '--no-rules', '--motion', 'none']
 else:
-    run(['/home/firstpick/.npm-global/bin/pi', '--version'])
-    command = ['/home/firstpick/.npm-global/bin/pi', '--offline', '--no-mcp', '--no-prompt-templates', '--no-themes', '--no-context-files', '--approve']
+    run([host_binary, '--version'])
+    command = [host_binary, '--offline', '--no-mcp', '--no-prompt-templates', '--no-themes', '--no-context-files', '--approve']
     if not args.no_skills:
         command += ['--skill', str(source / 'skills/nixos-local')]
 if args.no_skills:
@@ -250,9 +253,9 @@ if args.host == 'omp':
     shutil.copyfile(before, observer_package / 'before.ts')
     (observer_package / 'package.json').write_text(json.dumps({'name': 'aaa-before', 'version': '1.0.0', 'omp': {'extensions': ['./before.ts']}}))
     if args.selector:
-        run(['/home/firstpick/.local/bin/omp', 'plugin', 'link', str(work / 'pi-extension-setup-skills')])
-    run(['/home/firstpick/.local/bin/omp', 'plugin', 'link', str(observer_package)])
-    run(['/home/firstpick/.local/bin/omp', 'plugin', 'link', str(source)])
+        run([host_binary, 'plugin', 'link', str(work / 'pi-extension-setup-skills')])
+    run([host_binary, 'plugin', 'link', str(observer_package)])
+    run([host_binary, 'plugin', 'link', str(source)])
 else:
     command += ['-e', str(before), '-e', str(source / 'index.ts')]
 allowed_tools = 'read' if args.host == 'omp' else 'read,nixoswiki_search,nixoswiki_read,nixoswiki_sections,nixoswiki_extract,nixoswiki_related,nixoswiki_smoke_test'

@@ -45,7 +45,7 @@ The optional `nixos-local` skill can activate local routing for a session. OMP r
 
 Setup clones shallow sparse checkouts and excludes common binary files. Existing repositories receive `git pull --ff-only`. An existing non-Git path is reported and left in place. Failed setup does not remove partial checkouts; inspect the reported Git error before retrying. Do not place unrelated repositories at the configured paths.
 
-Missing or empty corpora produce a setup warning and abort local Nix-related lookup. Run the status command to check the path and page count. The smoke command expects representative upstream pages, so a small custom corpus may be searchable while failing smoke checks. Sparse sources omit some generated command and option references. Verify missing or stale details against official online documentation.
+Missing or empty corpora produce a setup warning and abort local Nix-related lookup. OMP print and JSON modes write setup guidance to standard error; JSON output remains separate. Interactive and RPC sessions keep their native warning display. Run the status command to check the path and page count. The smoke command expects representative upstream pages, so a small custom corpus may be searchable while failing smoke checks. Sparse sources omit some generated command and option references. Verify missing or stale details against official online documentation.
 
 Retrieval reads local documentation. If your agent uses a remote model, retrieved excerpts and local citation paths may be sent to that provider. Routing is guidance, not a guarantee of model behavior. The package does not run Nix diagnostics or system mutations automatically.
 
