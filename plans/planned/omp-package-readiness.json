@@ -793,7 +793,7 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "round1-finding-verification-running",
+        "status": "round1-fix-required",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
         "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
         "reviews": [
@@ -810,6 +810,14 @@
             "status": "running",
             "request": "omp-plan-model-scope-host-neon-review-r1-pi",
             "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md"
+          }
+        ],
+        "findings": [
+          {
+            "id": "SOL-R1-BUG-001",
+            "disposition": "accepted",
+            "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-parent-r1/parent-confirmation.json",
+            "summary": "Parent reproduced unmatched explicit CLI scope broadening in exact compiled candidate. Fix awaits Neon R1 completion."
           }
         ]
       }
@@ -3122,15 +3130,20 @@
       "workerCommit": "90c5a7ec",
       "handoff": "handoffs/omp/pi-skill-spec-vs-impl-checker.md",
       "verification": {
-        "summary": "Parent source/artifact/6 archive-byte checks and protected baseline bytes pass; actual OMP instruction screenshot inspected. Worker20 operations retained, no package test suite."
+        "summary": "Current doc fix reverified through20 actual source/archive commands, six byte-exact archive files and both inspected fresh OMP PTY PNGs. No package test suite.",
+        "evidence": "reports/omp-readiness/screenshots/pi-skill-spec-vs-impl-checker/provenance.json"
       },
       "reviewFindings": [
         {
           "id": "NEON-R1-packaging-location",
           "disposition": "accepted",
-          "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending."
+          "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending.",
+          "fixStatus": "fixed;20 actual source/archive OMP/Pi commands, corrected packaging working-directory regression and both fresh PTY PNG inspections pass",
+          "evidence": "reports/omp-readiness/findings/portable-8-spec-doc-fix/result.json",
+          "round2": "queued"
         }
-      ]
+      ],
+      "fixCommit": "eb3b4472"
     },
     {
       "path": "pi-skill-stop-slop",
@@ -3167,11 +3180,16 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-subagent-governance-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "authorizedTestException": "Mechanical addition of TECHNICAL.md and DEVELOPMENT.md to exact expected files list only, preserving policy and routing assertions."
     },
     {
       "path": "pi-skill-tauri-django-react",
