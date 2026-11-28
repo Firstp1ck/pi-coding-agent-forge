@@ -298,3 +298,22 @@ test("branch-restored Ultrafast remains a preference when the model is unsupport
   harness.handlers.get("session_tree")!({}, harness.context);
   assert.equal(harness.statusUpdates.at(-1)?.value, "on");
 });
+
+for (const lifecycle of ["session_switch", "session_branch"]) {
+  test(`${lifecycle} restores the active branch, including legacy snapshots and empty sessions`, async () => {
+    const harness = createHarness();
+    await harness.commands.get("fast-mode").handler("ultrafast", harness.context);
+    const restore = harness.handlers.get(lifecycle);
+    assert.ok(restore, `${lifecycle} must restore state`);
+    for (const [data, status] of [[{ enabled: true }, "on"], [{ enabled: false }, "off"],
+      [{ mode: "ultrafast", enabled: true }, "ultrafast"]] as const) {
+      harness.entries.splice(0, harness.entries.length, { type: "custom", customType: FAST_MODE_STATE_ENTRY_TYPE, data });
+      restore({}, harness.context);
+      assert.equal(harness.statusUpdates.at(-1)?.value, status);
+    }
+    harness.entries.length = 0;
+    restore({}, harness.context);
+    assert.equal(harness.statusUpdates.at(-1)?.value, "off");
+    assert.equal(harness.appendCalls.length, 1, "restoration must not write a new snapshot");
+  });
+}

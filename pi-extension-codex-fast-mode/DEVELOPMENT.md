@@ -1,4 +1,4 @@
-# Development guide: Codex Fast Mode for Pi
+# Development guide: Codex Fast Mode for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -26,7 +26,7 @@ All mutations reject a busy session or pending messages before modifying state. 
 
 Session entries keep custom type `codex-fast-mode` and write `{ mode, enabled: mode !== "normal" }`. The compatibility boolean lets older versions safely interpret either enabled mode as Fast. New versions read legacy boolean-only entries as Fast/Normal. A valid explicit mode is authoritative; invalid explicit modes are ignored rather than falling back to a conflicting boolean.
 
-`session_start` and `session_tree` reconstruct the latest valid snapshot from `ctx.sessionManager.getBranch()`, not abandoned branches. An empty branch defaults to Normal. A restored Ultrafast preference can remain selected on an unsupported model without rewriting its requests.
+`session_start`, `session_tree`, `session_switch`, and `session_branch` reconstruct the latest valid snapshot from `ctx.sessionManager.getBranch()`, not abandoned branches. An empty branch defaults to Normal. A restored Ultrafast preference can remain selected on an unsupported model without rewriting its requests.
 
 ## Status and WebUI contract
 
@@ -35,6 +35,28 @@ The `codex-fast-mode` status key retains `on` for Fast and `off` for Normal, add
 The WebUI companion normalizes these values to `normal | fast | ultrafast`, preserves legacy boolean writes, and waits for the exact desired mode. An enabled boolean cannot confirm a Fast/Ultrafast transition. Browser disable-off-first handling applies to either enabled tier.
 
 The package publishes README, technical reference, and development guide so relative navigation works after npm installation. Package publication remains a separate release action.
+
+## OMP host contract
+
+Both manifest entries load the same `index.ts`. Imports from Pi are type-only; there are no runtime host imports or new runtime dependencies. Optional host peers avoid requiring Pi when installing for OMP. The archive includes all three guides and the license.
+
+OMP 19.2.1 emits `session_switch` after new/resumed sessions and `session_branch` after native branch creation. Those paths do not imply `session_tree`, so all four lifecycle events restore from the current branch. Pi's existing tree restoration remains in place. Restoring state never appends a snapshot.
+
+The host checks require Python 3.14 or newer for standard-library Zstandard request decoding, the installed host binaries, and the repository terminal renderer. No fixture dependency is added to the published package.
+
+`tests/host-check.py` runs a real host PTY in an allowlisted disposable HOME/XDG/work directory on NVMe storage. `tests/host-observer.ts` wraps the unchanged extension's registrations to record status, native command dispatch, and actual serialized provider payloads. It freezes the incoming payload with an existing tier and a nested marker, checks the effective host replacement, and compares the resulting body with the request received by a scripted loopback Responses server. Synthetic provider settings point only to loopback and contain a fabricated token, never live credentials. The server returns fixed synthetic responses without performing inference.
+
+The host check exercises Normal/Fast/Ultrafast, exact model/provider isolation, model switches, busy refusal, invalid arguments, persisted snapshots, native new/switch/branch/tree operations, and legacy booleans. It retains full PTY bytes, session records, inputs/outputs, arguments, environment, exit codes, and hashes. PNGs replay those bytes through the repository's pinned xterm renderer. Manifest linking is checked separately in a fresh isolated host.
+
+Run source and extracted-archive checks from the repository root through the host build launcher:
+
+```bash
+~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host omp --out /absolute/evidence/omp-source
+~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host pi --out /absolute/evidence/pi-source
+~/.local/bin/t3-build python pi-extension-codex-fast-mode/tests/host-check.py --host omp --package /absolute/extracted/package --out /absolute/evidence/omp-archive
+```
+
+The fixture script and renderer are contributor tools, not runtime package resources. The final archive is inspected and run outside the checkout. No test proves model compliance, real subscription eligibility, or upstream tier acceptance.
 
 ## Development checks
 

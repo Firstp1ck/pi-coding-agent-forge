@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-codex-fast-mode",
-  "version": "0.1.2",
-  "description": "Session-scoped Codex subscription Fast and Ultrafast modes for Pi requests.",
+  "version": "0.1.3",
+  "description": "Session-scoped Codex subscription Fast and Ultrafast modes for Pi and OMP requests.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-codex-fast-mode#readme",
@@ -29,7 +29,8 @@
     "smoke": "node --experimental-strip-types --input-type=module -e \"import('./index.ts')\""
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
@@ -40,5 +41,18 @@
   ],
   "engines": {
     "node": ">=22.19.0"
+  },
+  "omp": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
   }
 }
