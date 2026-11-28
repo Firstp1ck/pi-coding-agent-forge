@@ -1947,8 +1947,8 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-starting",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
