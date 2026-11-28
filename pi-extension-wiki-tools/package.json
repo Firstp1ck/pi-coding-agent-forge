@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-wiki-tools",
-  "version": "0.1.6",
-  "description": "Pi tools and skill for scaffolding local wiki extension packages from repository templates.",
+  "version": "0.1.7",
+  "description": "Pi and OMP tools and skill for scaffolding local wiki extension packages from repository templates.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-wiki-tools#readme",
   "repository": {
@@ -27,17 +27,41 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
     "skills",
     "templates",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "tests"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  }
 }

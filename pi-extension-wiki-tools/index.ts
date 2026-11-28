@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { jsonToolResult, pathExists, slugify as slugifyText, titleCaseFromSlug, tokenizeArgs } from "@firstpick/pi-utils";
+import { jsonToolResult } from "@firstpick/pi-utils/tool-result";
+import { pathExists } from "@firstpick/pi-utils/paths";
+import { slugify as slugifyText, titleCaseFromSlug } from "@firstpick/pi-utils/text";
+import { tokenizeArgs } from "@firstpick/pi-utils/cli";
 import { Type } from "typebox";
 
 const EXTENSION_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -301,6 +304,12 @@ async function validatePackage(targetDir: string, cwd: string) {
       checks.push({ name: "package.json parses", ok: true, detail: packageJson.name ?? "missing name" });
       checks.push({ name: "pi extension entry", ok: Array.isArray(packageJson.pi?.extensions) && packageJson.pi.extensions.includes("./index.ts"), detail: "pi.extensions includes ./index.ts" });
       checks.push({ name: "pi skills entry", ok: Array.isArray(packageJson.pi?.skills) && packageJson.pi.skills.includes("./skills"), detail: "pi.skills includes ./skills" });
+      if (packageJson.omp) {
+        const entries = packageJson.omp.extensions;
+        const validEntries = Array.isArray(entries) && entries.length > 0 && entries.every((entry: unknown) => typeof entry === "string");
+        checks.push({ name: "omp extension entries", ok: validEntries && (await Promise.all(entries.map((entry: string) => pathExists(path.resolve(resolved, entry))))).every(Boolean), detail: "declared native extension files exist" });
+        checks.push({ name: "omp skills entry", ok: Array.isArray(packageJson.omp.skills) && packageJson.omp.skills.includes("./skills"), detail: "omp.skills includes ./skills" });
+      }
     } catch (error) {
       checks.push({ name: "package.json parses", ok: false, detail: error instanceof Error ? error.message : String(error) });
     }

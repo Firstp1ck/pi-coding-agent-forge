@@ -1,0 +1,28 @@
+import { getActiveSkills, type ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+import { localWikiStart, registerLocalWikiTools, wikiSkillName } from "./index.ts";
+
+export default function localWikiOmpExtension(omp: ExtensionAPI) {
+  const skillLoaded = () => getActiveSkills().some((skill) => skill.name === wikiSkillName && !skill.hide);
+  omp.on("input", async (event, ctx) => {
+    if (event.source === "extension") return;
+    const text = event.text.trimStart();
+    // Native input hooks precede command dispatch, including setup and shell escapes.
+    if (text.startsWith("/") || text.startsWith("!") || /^\$\$?(?:\s|$)/.test(text)) return;
+    const result = await localWikiStart(event.text, skillLoaded(), { ui: ctx.ui, abort() {} });
+    if (!result?.message) return;
+    omp.sendMessage(result.message, { triggerTurn: false });
+    if (!ctx.hasUI) process.stderr.write(`${result.message.content}\n`);
+    return { handled: true };
+  });
+  omp.on("before_agent_start", async (event, ctx) => {
+    if (("messageType" in event && event.messageType === "custom") || event.reason === "revive") return;
+    const result = await localWikiStart(event.prompt ?? "", skillLoaded(), ctx);
+    if (!result) return;
+    if (result.message) {
+      if (ctx.hasUI) ctx.ui.setWidget("{{extensionId}}-wiki-local-missing-docs", [result.message.content]);
+      else process.stderr.write(`${result.message.content}\n`);
+    } else if (ctx.hasUI) ctx.ui.setWidget("{{extensionId}}-wiki-local-missing-docs", undefined);
+    return { ...(result.message ? { message: result.message } : {}), systemPrompt: [...event.systemPrompt, result.guidance] };
+  });
+  registerLocalWikiTools(omp as unknown as Parameters<typeof registerLocalWikiTools>[0]);
+}

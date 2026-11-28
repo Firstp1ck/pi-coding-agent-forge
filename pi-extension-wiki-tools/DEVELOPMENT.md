@@ -17,9 +17,31 @@ The package registers the `wiki-tools` skill plus four model tools:
 - `update_wiki` previews or applies template refreshes and defaults to dry-run.
 - `validate_wiki` checks required package files, Pi metadata, bundled skill files, and unreplaced placeholders.
 
+The command parser also accepts `--query-expansions-code`, `--search-stop-words-code`, and `--term-weights-code`, corresponding to the tool keys `queryExpansionsCode`, `searchStopWordsCode`, and `termWeightsCode`. These are TypeScript fragments embedded in the generated configuration. They are trusted integrator inputs, not sandboxed data. `--apply` sets `dryRun: false`; `--dry-run` sets it true. `--agent-review` and `--no-agent-review` set `agentReview`; `--yes` skips interactive confirmation. JSON commands accept the same camelCase fields. No parser policy changed in the OMP adapter.
+
+Validation checks native extension files and skill metadata when an `omp` manifest is present; Pi-only generated packages retain their existing checks and result structure.
+
 Generated tool names use the `<extensionId>_wiki_*` convention, including search, extract, and smoke-test tools.
 
 ## Additional implementation details
+
+`index.ts` remains the Pi entry and owns the shared four commands/tools. `omp.ts` uses native OMP select/input and the same leading tool execute arguments, adding exclusive native tool scheduling. All utility imports use pure subpaths. The package manifest repeats extensions and skills under `omp`, since OMP does not merge the Pi resource list.
+
+The bundled template exports `localWikiStart` and `registerLocalWikiTools` from its Pi entry. Its additive native entry uses the host-admitted skill catalog, preserves static system-prompt blocks by appending one array entry, and handles missing-docs input before inference while allowing setup/slash/shell dispatch. Search, formats, scoring, tool results, local citations, and the queued review policy are shared unchanged. Template skill and reference files are copied in full.
+
+The lockfile records the unpublished utility as the local sibling snapshot. Do not publish this package before `@firstpick/pi-utils@0.3.3` is available. This is local-graph verification, not a fresh npm registry installation.
+
+## Contributor verification
+
+Run checks only with disposable HOME/XDG/agent/workspace/cache paths through `t3-build`:
+
+```bash
+t3-build env -i PATH=/usr/bin:/bin HOME=/private/home TMPDIR=/private/tmp PYTHONDONTWRITEBYTECODE=1 python3 -B tests/verify-isolated.py --out /private/evidence
+```
+
+The isolated runner copies source and the sibling utility, reuses an installed Pi dependency tree read-only, and runs `npm test` without installing dependencies. `tests/host-runtime.py` requires an outer `unshare -Urn` and brings up only loopback. It exercises actual fixed Pi/OMP hosts and a scripted provider under a fixed request budget. Use `--host omp|pi --out /private/evidence`, optionally `--archive /private/package.tgz`. It retains failures, request/tool bodies and raw PTY frames. Render retained frames with the repository's pinned xterm.js 6.0.0 headless renderer. Scripted responses prove dispatch and instruction delivery, not model compliance.
+
+Pack outside the checkout with `npm pack --ignore-scripts --pack-destination /private/archive --json`. Compare every archive member against source, including all template, skill and reference bytes. A full native TypeScript check additionally requires the matching upstream dependency graph; missing upstream dependencies must remain an explicit gap.
 
 ```txt
 pi-extension-example-wiki-local/
