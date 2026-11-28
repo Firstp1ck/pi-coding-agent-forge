@@ -70,6 +70,8 @@ This checks fixture structure and coverage, not a model's routing decisions. Amb
 
 The npm archive must include all three guides, every referenced skill resource, the visual example, contract tests, report fixtures, and the routing fixture required by those tests. Keep the package free of runtime dependencies.
 
+From the package root:
+
 ```bash
 npm pack --dry-run --json --ignore-scripts
 npm pack --json --ignore-scripts --pack-destination <scratch-directory>
