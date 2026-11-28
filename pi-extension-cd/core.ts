@@ -400,7 +400,7 @@ function resolveTarget(rawArgs: string, cwd: string, store: CdStore): { targetPa
   return { suggestions };
 }
 
-export type CreateTargetSession = (source: string | undefined, cwd: string) => Promise<string>;
+export type CreateTargetSession = (source: string | undefined, cwd: string, activeLeafId: string | null) => Promise<string>;
 export type SwitchTargetSession = (
   ctx: ExtensionCommandContext,
   file: string,
@@ -445,6 +445,7 @@ async function changeDirectory(
   setStore: (store: CdStore) => void,
   createTargetSession: CreateTargetSession,
   switchTargetSession: SwitchTargetSession,
+  onDirectoryCommitted: (cwd: string) => void,
 ): Promise<void> {
   await ctx.waitForIdle();
 
@@ -469,7 +470,7 @@ async function changeDirectory(
     if (!persistedSource && ctx.sessionManager.buildSessionContext().messages.length > 0) {
       throw new Error("Current conversation is not persisted; refusing to discard it");
     }
-    targetSessionPath = await createTargetSession(persistedSource, normalizedTarget);
+    targetSessionPath = await createTargetSession(persistedSource, normalizedTarget, ctx.sessionManager.getLeafId());
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     ctx.ui.notify(`cd: failed to create target session: ${message}`, "error");
@@ -478,6 +479,7 @@ async function changeDirectory(
 
   try {
     const result = await switchTargetSession(ctx, targetSessionPath, ui => {
+      onDirectoryCommitted(normalizedTarget);
       setStore(recordVisit(getStore(), normalizedTarget));
       ui.notify(`cd → ${formatPath(normalizedTarget)}`, "info");
       ui.setStatus(STATUS_KEY, `cwd ${formatPath(normalizedTarget)}`);
@@ -521,11 +523,14 @@ export function registerCd(pi: ExtensionAPI, createTargetSession: CreateTargetSe
     store = readStore(storePath);
   };
 
-  pi.on("session_start", (_event, ctx) => {
-    currentCwd = canonicalPath(ctx.cwd);
+  const syncSession = (cwd: string, ui: Pick<ExtensionCommandContext["ui"], "setStatus">) => {
+    currentCwd = canonicalPath(cwd);
     refreshStore();
-    ctx.ui.setStatus(STATUS_KEY, `cwd ${formatPath(currentCwd)}`);
-  });
+    ui.setStatus(STATUS_KEY, `cwd ${formatPath(currentCwd)}`);
+  };
+  const onDirectoryCommitted = (cwd: string) => { currentCwd = cwd; };
+
+  pi.on("session_start", (_event, ctx) => syncSession(ctx.cwd, ctx.ui));
 
   pi.registerCommand("cd", {
     description: "Change working directory with ranked history and aliases",
@@ -592,7 +597,7 @@ export function registerCd(pi: ExtensionAPI, createTargetSession: CreateTargetSe
       if (trimmed === "--list") {
         const suggestions = buildSuggestions(currentCwd, store);
         const selected = await selectTarget(ctx, suggestions, "/cd aliases and history");
-        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession);
+        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession, onDirectoryCommitted);
         return;
       }
 
@@ -631,19 +636,22 @@ export function registerCd(pi: ExtensionAPI, createTargetSession: CreateTargetSe
 
       if (!trimmed) {
         const selected = await selectTarget(ctx, buildSuggestions(currentCwd, store), "Change directory");
-        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession);
+        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession, onDirectoryCommitted);
         return;
       }
 
-      const resolved = resolveTarget(words.length === 1 ? words[0] : trimmed, currentCwd, store);
+      const literal = resolveTarget(trimmed, currentCwd, store);
+      const resolved = literal.targetPath || words.length !== 1 || words[0] === trimmed
+        ? literal
+        : resolveTarget(words[0], currentCwd, store);
       if (resolved.targetPath) {
-        await changeDirectory(ctx, resolved.targetPath, () => store, setStore, createTargetSession, switchTargetSession);
+        await changeDirectory(ctx, resolved.targetPath, () => store, setStore, createTargetSession, switchTargetSession, onDirectoryCommitted);
         return;
       }
 
       if (ctx.hasUI && resolved.suggestions.length > 0) {
         const selected = await selectTarget(ctx, resolved.suggestions, `No exact directory for '${trimmed}'. Pick one:`);
-        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession);
+        if (selected) await changeDirectory(ctx, selected.targetPath, () => store, setStore, createTargetSession, switchTargetSession, onDirectoryCommitted);
         return;
       }
       ctx.ui.notify(`cd: no directory or alias matched '${trimmed}'`, "error");
@@ -657,4 +665,5 @@ export function registerCd(pi: ExtensionAPI, createTargetSession: CreateTargetSe
       ctx.ui.notify(`Reloaded /cd store (${Object.keys(store.aliases).length} aliases, ${store.history.length} history entries)`, "info");
     },
   });
+  return syncSession;
 }

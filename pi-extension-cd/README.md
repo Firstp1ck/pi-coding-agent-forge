@@ -28,6 +28,8 @@ Run `/cd` to open the picker. Choose a folder and press Enter, or press Escape t
 /cd-refresh
 ```
 
+If you select an earlier conversation branch with `/tree`, `/cd` keeps that selection.
+
 Use `/cd --list` to browse saved suggestions, `/cd --remove app` to remove an alias, and `/cd --status` to find the local store.
 
 ## Before you start

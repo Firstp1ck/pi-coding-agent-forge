@@ -4,9 +4,12 @@ import { SessionManager, type ExtensionAPI } from "@earendil-works/pi-coding-age
 import { registerCd } from "./core.ts";
 
 export default function cdHistoryExtension(pi: ExtensionAPI) {
-  registerCd(pi, async (source, cwd) => {
+  registerCd(pi, async (source, cwd, activeLeafId) => {
     if (source) {
       const session = await SessionManager.forkFrom(source, cwd);
+      // Pi also reloads the physical tail when forking. Its public blank
+      // branch summary persists an earlier selection, including the root.
+      if (session.getLeafId() !== activeLeafId) session.branchWithSummary(activeLeafId, "", undefined, true);
       const file = session.getSessionFile();
       if (!file) throw new Error("Unable to persist the conversation fork");
       return file;

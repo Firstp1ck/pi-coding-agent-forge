@@ -69,12 +69,13 @@ class Terminal:
                     os.write(self.master, b'\x1b[1;1R')
 
     def until(self, text, start=0):
-        deadline = time.monotonic() + 25
+        deadline = time.monotonic() + (60 if text == "CD_PACKAGE_FIXTURE_READY" else 25)
         while text.encode() not in self.raw[start:]:
             if self.process.poll() is not None or time.monotonic() > deadline:
                 raise RuntimeError(self.label + ' did not display ' + text)
             self.drain()
-        self.drain(0.3)
+        # The fixture event can precede the host's final startup paint.
+        self.drain(1.5 if text == "CD_PACKAGE_FIXTURE_READY" else 0.3)
 
     def send(self, text):
         start = len(self.raw)
@@ -91,7 +92,10 @@ class Terminal:
         error = None
         try:
             self.send('/fixture-exit')
-            self.process.wait(timeout=10)
+            deadline = time.monotonic() + 10
+            while self.process.poll() is None and time.monotonic() < deadline:
+                self.drain(0.1)
+            self.process.wait(timeout=1)
             self.drain(0.2)
             if self.process.returncode != 0:
                 raise RuntimeError('OMP exited ' + str(self.process.returncode))
@@ -111,8 +115,10 @@ class Terminal:
 def setup(label,server,home=None,session_path=None,launch_cwd=None):
  base=SCRATCH/label;base.mkdir()
  home=home or base/'home';home.mkdir(exist_ok=True)
- source,target=base/'source',base/'target directory'
- source.mkdir();target.mkdir()
+ source,target=base/'source',base/'target parent/deep/target directory'
+ source.mkdir();target.mkdir(parents=True)
+ (source/'only-source').mkdir();(target/'only-target').mkdir()
+ for name in ["O'Brien", "team's docs", 'dir\\back', 'literal"quote']:(source/name).mkdir()
  (source/'marker.txt').write_text('SOURCE_DIRECTORY_MARKER\n')
  (target/'marker.txt').write_text('TARGET_DIRECTORY_MARKER\n')
  agent=home/('.omp/agent' if a.host=='omp' else '.pi/agent');agent.mkdir(parents=True,exist_ok=True)
@@ -123,7 +129,7 @@ def setup(label,server,home=None,session_path=None,launch_cwd=None):
  extension=base/'fixture.ts'
  entry=a.package.resolve()/('omp.ts' if a.host=='omp' else 'index.ts')
  extension.write_text(FIXTURE.replace('HOST_SDK','@oh-my-pi/pi-coding-agent' if a.host=='omp' else '@earendil-works/pi-coding-agent'))
- env={'HOME':str(home),'XDG_CONFIG_HOME':str(home/'.config'),'XDG_CACHE_HOME':str(home/'.cache'),'XDG_DATA_HOME':str(home/'.local/share'),'PATH':'/usr/bin:/bin','TMPDIR':os.environ['TMPDIR'],'TERM':'xterm-256color','COLORTERM':'truecolor','LANG':'C.UTF-8','OMP_SKIP_SETUP':'1','PI_SKIP_VERSION_CHECK':'1','PI_CD_HISTORY_STORE_PATH':str(home/'history.json'),'EVIDENCE':str(OUT),'PYTHONDONTWRITEBYTECODE':'1','RUN_LABEL':label}
+ env={'HOME':str(home),'XDG_CONFIG_HOME':str(home/'.config'),'XDG_CACHE_HOME':str(home/'.cache'),'XDG_DATA_HOME':str(home/'.local/share'),'PATH':'/usr/bin:/bin','TMPDIR':os.environ['TMPDIR'],'TERM':'xterm-256color','COLORTERM':'truecolor','LANG':'C.UTF-8','OMP_SKIP_SETUP':'1','PI_SKIP_VERSION_CHECK':'1','PI_CD_HISTORY_STORE_PATH':str(home/'history.json'),'EVIDENCE':str(OUT),'PYTHONDONTWRITEBYTECODE':'1','RUN_LABEL':label,'FIXTURE_HOST':a.host,'PI_CODING_AGENT_DIR':str(agent)}
  flags=['--no-extensions','--no-skills','--no-context-files','--model','fixture/local-model','-e',str(entry),'-e',str(extension)]
  if a.host=='omp':flags+=['--offline','--no-rules','--no-lsp','--no-title','--motion','none']
  if session_path:flags+=['--session',session_path]
@@ -133,13 +139,30 @@ def command(t,text,expected=None):
  start=len(t.raw)
  # Escape dismisses fuzzy autocomplete before submitting the exact command.
  t.actions.append({'input':text,'dismissCompletions':True})
- os.write(t.master,text.encode());t.drain(.35);os.write(t.master,b'\x1b');t.drain(.4);os.write(t.master,b'\r')
+ os.write(t.master,text.encode());t.drain(.8);os.write(t.master,b'\x1b');t.drain(1.2);os.write(t.master,b'\r')
  if expected:
-  if a.host=='pi' and expected=='cd →':
-   t.until('\x1b]0;π - '+('source' if text.endswith('../source') else 'target directory'),start)
+  if expected.startswith('evidence:'):
+   deadline=time.monotonic()+25
+   while True:
+    try:
+     json.loads((OUT/(expected.split(':',1)[1]+'.json')).read_text());break
+    except (FileNotFoundError,json.JSONDecodeError):
+     if time.monotonic()>deadline:raise RuntimeError('Missing complete fixture evidence '+expected)
+     t.drain(.1)
+   t.drain(.3)
+  elif a.host=='pi' and expected=='cd →':
+   t.until('\x1b]0;π - ',start)
+   t.drain(.5)
   else:t.until(expected,start)
  else:t.drain(.6)
  return start
+
+def completion(t,text,expected,frame):
+ start=len(t.raw)
+ t.actions.append({'typeWithoutDispatch':text,'expectCompletion':expected})
+ os.write(t.master,text.encode());t.until(expected,start)
+ t.frame(frame)
+ os.write(t.master,b'\x1b');t.drain(1.2);os.write(t.master,b'\x15');t.drain(.3)
 
 def read_json(name):return json.loads((OUT/(name+'.json')).read_text())
 
@@ -157,10 +180,14 @@ try:
   if not a.stock_control:
    assert empty['header']['cwd']==str(target) and empty['messages']==[]
    CHECKS.append({'case':'public persisted empty target','ok':True})
-   command(t,'/cd ../source','cd →')
+   command(t,'/cd '+os.path.relpath(source,target),'cd →')
   command(t,'ORIGINAL_MAIN_TRANSCRIPT_MARKER','SCRIPTED_ACK ORIGINAL_MAIN_TRANSCRIPT_MARKER')
-  if a.host=='omp' and not a.stock_control:
-   command(t,'/fixture-branch','BRANCH_READY')
+  if not a.stock_control:
+   command(t,'/fixture-branch','evidence:branch')
+   branch=read_json('branch');ids=read_json('branch-ids')
+   assert branch['liveLeaf']==ids['active'] and branch['leaf']==ids['abandoned']
+   assert 'ACTIVE_BRANCH_MARKER' in json.dumps(branch['liveBranch'])
+   assert 'DISCARDED_BRANCH_MARKER' not in json.dumps(branch['liveBranch'])
   command(t,'/cd --add project "'+str(target)+'"','Added /cd project')
   command(t,'/cd-refresh','Reloaded /cd store')
   history_before=json.loads((home/'history.json').read_text())
@@ -179,19 +206,29 @@ try:
   command(t,'/cd project','cd cancelled:' if a.stock_control else 'cd →')
   assert hashlib.sha256(Path(before_fork['file']).read_bytes()).hexdigest()==before_fork['sha256']
   (OUT/'source-after-fork.jsonl').write_bytes(Path(before_fork['file']).read_bytes())
+  if not a.stock_control:
+   completion(t,'/cd only-','only-target','04-immediate-target-completion')
+   completion(t,'/cd --add child only-','only-target','05-add-target-completion')
+   completion(t,'/cd ','..','06-target-parent-completion')
   command(t,'/fixture-state fork','SAVED fork')
   active=read_json('fork')
   assert active['cwd']==str(source if a.stock_control else target)
   assert 'ORIGINAL_MAIN_TRANSCRIPT_MARKER' in json.dumps(active['messages'])
-  if a.host=='omp' and not a.stock_control:
+  if not a.stock_control:
+   assert active['messages']==[entry['message'] for entry in before_fork['liveBranch'] if entry['type']=='message']
    assert 'ACTIVE_BRANCH_MARKER' in json.dumps(active['messages'])
+   assert 'ACTIVE_ASSISTANT_BRANCH_MARKER' in json.dumps(active['messages'])
+   assert 'ABANDONED_ASSISTANT_BRANCH_MARKER' not in json.dumps(active['messages'])
    assert 'DISCARDED_BRANCH_MARKER' not in json.dumps(active['messages'])
-   assert Path(active['artifacts'],'cd-fixture.txt').read_text()=='SESSION_RESOURCE_MARKER'
+   if a.host=='omp':assert Path(active['artifacts'],'cd-fixture.txt').read_text()=='SESSION_RESOURCE_MARKER'
   t.frame('01-fork-and-cwd')
   first=len(REQUESTS)
   command(t,'FIXTURE_READ','FIXTURE_READ_RESULT:')
   delivered=json.dumps(REQUESTS[first:])
   assert 'ORIGINAL_MAIN_TRANSCRIPT_MARKER' in delivered
+  if not a.stock_control:
+   assert 'ACTIVE_BRANCH_MARKER' in delivered and 'ACTIVE_ASSISTANT_BRANCH_MARKER' in delivered
+   assert 'DISCARDED_BRANCH_MARKER' not in delivered and 'ABANDONED_ASSISTANT_BRANCH_MARKER' not in delivered
   assert ('SOURCE_DIRECTORY_MARKER' if a.stock_control else 'TARGET_DIRECTORY_MARKER') in delivered
   assert ('TARGET_DIRECTORY_MARKER' if a.stock_control else 'SOURCE_DIRECTORY_MARKER') not in delivered
   t.frame('02-real-relative-read')
@@ -200,9 +237,14 @@ try:
   assert 'FIXTURE_READ' in json.dumps(after['messages'])
   CHECKS.append({'case':'stock rejection control' if a.stock_control else 'fork, target built-in read, retained context, append and disk reopen','ok':True})
   if not a.stock_control:
+   command(t,'/fixture-external '+before_fork['file'],'evidence:external-'+hashlib.sha256(before_fork['file'].encode()).hexdigest()[:12])
+   completion(t,'/cd only-','only-source','07-external-source-completion')
+   command(t,'/fixture-external '+after['file'],'evidence:external-'+hashlib.sha256(after['file'].encode()).hexdigest()[:12])
+   completion(t,'/cd only-','only-target','08-external-target-completion')
+   CHECKS.append({'case':'earlier assistant branch via navigateTree; immediate and native external completion/status sync','ok':True})
    command(t,'/cd .','Already in')
    command(t,'/cd zzz-no-such-directory','no directory or alias matched')
-   command(t,'/cd ../source','cd →')
+   command(t,'/cd '+os.path.relpath(source,target),'cd →')
    before=json.loads((home/'history.json').read_text())
    command(t,'/cd')
    t.frame('03-ranked-picker')
@@ -225,6 +267,38 @@ try:
    assert read_json('restarted')['cwd']==str(target)
    CHECKS.append({'case':'history and alias across process restart','ok':True})
   finally:t2.finish()
+  literal,lit_source,lit_target,_=setup('literal',server)
+  try:
+   literal.until('CD_PACKAGE_FIXTURE_READY')
+   for index,name in enumerate(["O'Brien", "team's docs", 'dir\\back', 'literal"quote']):
+    command(literal,'/cd '+name,'cd →')
+    command(literal,'/fixture-state literal-'+str(index),'SAVED literal-'+str(index))
+    assert read_json('literal-'+str(index))['cwd']==str(lit_source/name)
+    command(literal,'/cd '+str(lit_source),'cd →')
+   command(literal,'/cd "'+str(lit_source/"team's docs")+'"','cd →')
+   command(literal,'/fixture-state literal-quoted','SAVED literal-quoted')
+   assert read_json('literal-quoted')['cwd']==str(lit_source/"team's docs")
+   CHECKS.append({'case':'literal apostrophe, spaces, backslash, quote and quoted fallback','ok':True})
+  finally:literal.finish()
+  root,root_source,root_target,_=setup('root',server)
+  try:
+   root.until('CD_PACKAGE_FIXTURE_READY')
+   command(root,'ORIGINAL_MAIN_TRANSCRIPT_MARKER','SCRIPTED_ACK ORIGINAL_MAIN_TRANSCRIPT_MARKER')
+   command(root,'/fixture-root','evidence:root-live')
+   state=read_json('root-live');assert state['liveLeaf'] is None and state['liveBranch']==[]
+   source_hash=state['sha256']
+   command(root,'/cd '+str(root_target),'cd →')
+   command(root,'/fixture-state root-fork','SAVED root-fork')
+   state=read_json('root-fork');assert state['messages']==[] and state['cwd']==str(root_target)
+   assert hashlib.sha256(Path(read_json('root-live')['file']).read_bytes()).hexdigest()==source_hash
+   if a.host=='omp':assert Path(state['artifacts'],'cd-fixture.txt').read_text()=='SESSION_RESOURCE_MARKER'
+   first=len(REQUESTS)
+   command(root,'ROOT_BRANCH_NEXT_REQUEST','SCRIPTED_ACK ROOT_BRANCH_NEXT_REQUEST')
+   assert 'ORIGINAL_MAIN_TRANSCRIPT_MARKER' not in json.dumps(REQUESTS[first:])
+   assert 'ROOT_NAVIGATION_USER' not in json.dumps(REQUESTS[first:]) and 'ROOT_NAVIGATION_ASSISTANT' not in json.dumps(REQUESTS[first:])
+   root.frame('09-root-fork-no-resurrection')
+   CHECKS.append({'case':'null root selection durable empty context, resources and source bytes; next real provider request','ok':True})
+  finally:root.finish()
   reopened,_,_,_=setup('reopen',server,home,after['file'],target)
   try:
    reopened.until('CD_PACKAGE_FIXTURE_READY')
@@ -232,6 +306,7 @@ try:
    state=read_json('reopened')
    assert state['file']==after['file'] and state['cwd']==str(target)
    assert 'ORIGINAL_MAIN_TRANSCRIPT_MARKER' in json.dumps(state['messages'])
+   assert state['messages']==after['messages']
    assert 'FIXTURE_READ' in json.dumps(state['messages'])
    command(reopened,'APPEND_AFTER_PROCESS_REOPEN','SCRIPTED_ACK APPEND_AFTER_PROCESS_REOPEN')
    command(reopened,'/fixture-state reopened-appended','SAVED reopened-appended')

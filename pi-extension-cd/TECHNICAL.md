@@ -7,7 +7,7 @@
 | Command | Result |
 | --- | --- |
 | `/cd` | Open ranked suggestions. Enter selects, Escape cancels. |
-| `/cd <dir-or-alias>` | Switch to an existing directory, preserving the conversation in a new session. Quote a path containing spaces. |
+| `/cd <dir-or-alias>` | Switch to an existing directory, preserving the conversation in a new session. Paths are tried literally first, including apostrophes, quotes, and backslashes. A single quoted argument is decoded if the literal path does not exist. |
 | `/cd ..`, `/cd ~`, `/cd .` | Select parent, home, or the current directory. The last records a visit without switching. |
 | `/cd --add <name> [dir]` | Save an alias. A relative path is resolved against the active session directory; omitting it uses that directory. |
 | `/cd --remove <name>` | Remove an alias. `--rm` is equivalent. |
@@ -19,7 +19,7 @@
 
 Aliases use letters, numbers, dots, underscores, and dashes, start with a letter or number, and have at most 64 characters. Alias names cannot contain spaces; their target paths can. Command options and the special path names cannot be aliases.
 
-Exact matches rank ahead of partial and fuzzy matches. Without a query, aliases rank above ordinary child folders. Frequently visited and recent directories rank higher in history. The picker shows up to 24 suggestions; it considers up to 300 sorted child directories and retains at most 200 valid history locations. Missing directories are filtered when the store reloads.
+Exact matches rank ahead of partial and fuzzy matches. Without a query, aliases rank above ordinary child folders. Frequently visited and recent directories rank higher in history. The picker shows up to 24 suggestions; it considers up to 300 sorted child directories and retains at most 200 valid history locations. Missing directories are filtered when the store reloads. After a successful switch, completions use the new directory immediately. Native OMP session switches also refresh completions and the directory status.
 
 ## Configuration and storage
 
@@ -40,7 +40,7 @@ The shared utility minimum is `@firstpick/pi-utils` 0.3.3. Publication of this p
 
 ## Session behavior and privacy
 
-Switching forks a persisted conversation into the target directory and activates it. An initially empty session becomes a persisted empty target session. Source-session content is preserved. OMP's native fork also copies session artifacts and retains the active conversation branch.
+Switching forks a persisted conversation into the target directory and activates it. An initially empty session becomes a persisted empty target session. Source-session content is preserved. The selected live conversation branch is retained in both hosts, including an earlier `/tree` selection or an empty root. Abandoned turns stay outside the active context. OMP's native fork also copies session artifacts.
 
 A cancelled or failed switch reports its outcome and does not record a target visit or report success. A target session created before cancellation may remain on disk; the original remains active. A failed fork reports an error instead of starting a conversation without your existing context.
 
