@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
+import { Type, type Static, type TSchema } from "typebox";
 import { commandExists, createLocalWikiEngine, jsonToolResult, pathExists, runCommand } from "@firstpick/pi-utils";
 
 const DOCS_PATH = "/usr/share/doc/arch-wiki/html/en";
@@ -64,7 +64,7 @@ async function executeSetup() {
   if (await wiki.available()) {
     const current = await wiki.status();
     const update = await packageUpdateAvailable();
-    if (!update) return { ok: true, message: `arch-wiki-docs is installed and no update is reported by pacman (${current.archWikiDocsPackage ?? "package version unknown"}).`, details: current };
+    if (!update) return { ok: true, message: `arch-wiki-docs is installed and no update is reported by pacman (${(current as { archWikiDocsPackage?: string }).archWikiDocsPackage ?? "package version unknown"}).`, details: current };
     const result = await installOrUpdatePackage();
     return { ok: result.ok, message: result.ok ? `Updated arch-wiki-docs. Previous pending update: ${update}` : `arch-wiki-docs has an available update (${update}), but automatic update is not possible. Run: ${INSTALL_COMMAND}`, details: { update, result, status: await wiki.status() } };
   }
@@ -107,14 +107,44 @@ async function executeSmokeTest(params: { maxSearchResults?: number } = {}) {
   return { ok: checks.every((check) => check.ok), status, checks };
 }
 
+export async function archWikiRouting(prompt: string, skillLoaded: boolean, ctx: { ui: { notify(message: string, type: "warning"): void }; abort(): void }) {
+  if (!skillLoaded && !ARCH_LINUX_PROMPT_RE.test(prompt)) return;
+  if (!await wiki.available()) {
+    const warning = `${MISSING_DOCS_MESSAGE}. Aborting ArchWiki-local troubleshooting until the docs are installed. You can also run /archwiki-local-setup.`;
+    ctx.ui.notify(warning, "warning");
+    ctx.abort();
+    return { message: { customType: "archwiki-local-missing-docs", content: warning, display: true }, guidance: `ArchWiki-local setup required: ${warning} Do not continue with ArchWiki-local troubleshooting until the user installs arch-wiki-docs.` };
+  }
+  return { guidance: "Arch/Arch-based local documentation routing: This user prompt appears related to Arch Linux, an Arch-based distro, or Linux troubleshooting that commonly maps to ArchWiki. Use archwiki_search before web sources, then archwiki_extract for focused sections. If the distro is EndeavourOS or CachyOS, prioritize that distro context after local ArchWiki; otherwise detect the distro with read-only evidence before assuming vanilla Arch behavior. Cite local ArchWiki paths separately from observed system evidence. Prefer read-only diagnostics and ask before destructive changes." };
+}
+
 export default function archWikiLocalExtension(pi: ExtensionAPI) {
   pi.on?.("before_agent_start", async (event, ctx) => {
     if ("messageType" in event && event.messageType === "custom") return;
     const skillLoaded = event.systemPromptOptions.skills?.some((skill) => skill.name === "arch-linux-local") ?? false;
-    if (!skillLoaded && !ARCH_LINUX_PROMPT_RE.test(event.prompt ?? "")) return;
-    if (!await wiki.available()) { const warning = `${MISSING_DOCS_MESSAGE}. Aborting ArchWiki-local troubleshooting until the docs are installed. You can also run /archwiki-local-setup.`; ctx.ui.notify(warning, "warning"); ctx.abort(); return { message: { customType: "archwiki-local-missing-docs", content: warning, display: true }, systemPrompt: `${event.systemPrompt}\n\nArchWiki-local setup required: ${warning} Do not continue with ArchWiki-local troubleshooting until the user installs arch-wiki-docs.` }; }
-    return { systemPrompt: `${event.systemPrompt}\n\nArch/Arch-based local documentation routing: This user prompt appears related to Arch Linux, an Arch-based distro, or Linux troubleshooting that commonly maps to ArchWiki. Use archwiki_search before web sources, then archwiki_extract for focused sections. If the distro is EndeavourOS or CachyOS, prioritize that distro context after local ArchWiki; otherwise detect the distro with read-only evidence before assuming vanilla Arch behavior. Cite local ArchWiki paths separately from observed system evidence. Prefer read-only diagnostics and ask before destructive changes.` };
+    const result = await archWikiRouting(event.prompt ?? "", skillLoaded, ctx);
+    if (result) return { ...(result.message ? { message: result.message } : {}), systemPrompt: `${event.systemPrompt}\n\n${result.guidance}` };
   });
+  registerArchWikiTools(pi);
+}
+
+interface ArchWikiHost {
+  registerCommand(name: string, command: {
+    description: string;
+    handler(args: string, ctx: { ui: { notify(message: string, type: "info" | "warning"): void } }): Promise<void>;
+  }): void;
+  registerTool<T extends TSchema>(tool: {
+    name: string;
+    label: string;
+    description: string;
+    promptSnippet: string;
+    promptGuidelines: string[];
+    parameters: T;
+    execute(id: string, params: Static<T>): Promise<ReturnType<typeof jsonToolResult>>;
+  }): void;
+}
+
+export function registerArchWikiTools(pi: ArchWikiHost) {
   pi.registerCommand("archwiki-status", { description: "Show local ArchWiki docs path, page count, package version, and cache freshness", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info") });
   pi.registerCommand("archwiki-local-setup", { description: "Install the local ArchWiki documentation package (arch-wiki-docs) when possible", handler: async (_args, ctx) => { const result = await executeSetup(); ctx.ui.notify(result.message, result.ok ? "info" : "warning"); } });
   pi.registerCommand("archwiki-smoke-test", { description: "Run compact local ArchWiki parser/search/extract smoke tests", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await executeSmokeTest(), null, 2), "info") });

@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-archwiki-local",
-  "version": "0.1.9",
-  "description": "Local ArchWiki search and retrieval tools for Pi using the installed arch-wiki-docs package.",
+  "version": "0.1.10",
+  "description": "Local ArchWiki search and retrieval tools for Pi and OMP using the installed arch-wiki-docs package.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-archwiki-local#readme",
   "repository": {
@@ -27,20 +27,43 @@
   },
   "scripts": {
     "docs:generate": "node scripts/generate-query-expansions-doc.mjs",
-    "prepack": "npm run docs:generate"
+    "prepack": "npm run docs:generate",
+    "test": "node --experimental-strip-types --test tests/routing.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
     "skills",
     "references",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "scripts",
+    "tests"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  }
 }

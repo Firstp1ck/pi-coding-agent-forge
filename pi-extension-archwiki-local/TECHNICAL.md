@@ -1,4 +1,4 @@
-# Technical reference: Archwiki Local for Pi
+# Technical reference: ArchWiki Local for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
@@ -49,3 +49,23 @@ The skill is for Arch Linux and Arch-based distributions, not only vanilla Arch.
 ## Notes
 
 If `/usr/share/doc/arch-wiki/html/en/` is missing or empty, ArchWiki-local prompts/tools warn that `arch-wiki-docs` is required and stop instead of falling back silently.
+
+## Host compatibility and installation
+
+Linux verification covers Pi 1.6.0 and OMP 19.2.1. Both hosts expose the same lookup tools, commands and packaged Arch troubleshooting skill. The corpus is the installed English HTML documentation at the fixed path above; there is no alternate-corpus setting. `pacman` is needed for automatic setup and package-version reporting, but existing HTML can be read without it.
+
+Pi uses `pi install npm:@firstpick/pi-extension-archwiki-local`. For OMP, prepare a local checkout with its dependencies, then run `omp plugin link /absolute/path/to/pi-extension-archwiki-local`. The link applies at user level across projects. Keep that directory and its dependencies available and start a fresh OMP session after linking or updating. Linking does not install the ArchWiki corpus.
+
+The package requires `@firstpick/pi-utils` at least 0.3.3. That version is currently a local, unpublished prerequisite. A fresh registry installation is not verified until it is published.
+
+## Routing and privacy
+
+Arch/Linux topics trigger local-first guidance even when the packaged skill is disabled. A loaded Arch skill also enables that guidance. In OMP, the active TUI skill selector and its session or model settings determine whether that loaded skill is enabled. Native host exclusions remain in effect. The selector does not apply its shared profiles in print, RPC or ACP modes. Unrelated prompts without an enabled Arch skill are unchanged; Pi custom-message continuations are unchanged.
+
+Lookup reads local HTML and writes the cache above. It does not download documentation or send it to a separate search service. Tool results become part of your agent conversation and may be sent to your selected model provider. Setup may change system packages through `pacman`; it does not prompt for a sudo password and reports a manual command when automatic installation is unavailable.
+
+## Updates and troubleshooting
+
+Restart the agent after changing a linked checkout. After a corpus update, run `/archwiki-status` and `/archwiki-smoke-test`; cache freshness tracks source changes automatically. A missing or empty corpus produces an explicit setup warning. Check that `arch-wiki-docs` supplies English HTML at the documented path. A smoke check can fail against an incomplete or differently organized corpus even when individual pages are readable.
+
+Verification uses synthetic HTML, a scripted local provider and package-manager doubles. It establishes host dispatch and local retrieval behavior, not real system installation or model compliance. Other platforms and host versions have not been verified.
