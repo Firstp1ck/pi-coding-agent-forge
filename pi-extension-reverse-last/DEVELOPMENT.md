@@ -10,7 +10,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 OMP's `tool_call` runs during argument preparation, before the batch is scheduled. `tool_execution_start` is an asynchronous notification and cannot guarantee a pre-mutation snapshot. Do not move capture into either event. A real two-write fixture with a delayed observer demonstrates both gaps.
 
-The OMP entry re-registers write/edit metadata using inspection-only `WriteTool` and `EditTool` instances. Their live model callbacks and session settings select the native schema, grammar, approval targets, and edit mode. Never execute these inspection instances. The execution handler snapshots the native targets and delegates with same-tool `ctx.invokeTool`, which invokes the actual session-owned built-in and preserves its tool context and cancellation.
+The OMP entry re-registers write/edit metadata only for built-ins present in `pi.getAllTools()` at session start, checking `sourceInfo.source === "builtin"`. CLI tool exclusions and disabled edit mode must not create wrappers without native delegation. Inspection-only `WriteTool` and `EditTool` instances supply the metadata. Their live model callbacks and session settings select the native schema, grammar, approval targets, and edit mode. Never execute these inspection instances. The execution handler snapshots the native targets and delegates with same-tool `ctx.invokeTool`, which invokes the actual session-owned built-in and preserves its tool context and cancellation.
 
 Native approval targets include rename destinations. Internal URL keys are resolved through `InternalUrlRouter` with the caller's session and artifact mapping. Only file-backed actions become file snapshots. Plain filesystem targets must be absolute approval keys; virtual keys must never be passed to filesystem readers.
 
@@ -21,6 +21,8 @@ Captured write/edit handlers and `reverse_last` use OMP's `concurrency: "exclusi
 The existing JSON format remains `{ stack: UndoOperation[] }`. Each operation has `id`, `toolName`, `timestamp`, and `files`. Each file has `absPath`, `previousExists`, and optional `previousContent`. Do not introduce another backup encoding without a separate migration decision.
 
 Reload state on session start, switch, and branch. Discard pending capture on identity changes, and reject selection or queued restoration when its session changed. Native dialogs receive a session-lifetime abort signal; recheck it after the chooser settles and before mutation. Filesystem restoration is synchronous and checks tool cancellation before it starts.
+
+The OMP adapter permits selection only when `ctx.mode === "tui"`. RPC can report `hasUI: true` while its custom terminal UI is unavailable, so the shared command uses its one-step default there. Pi keeps its existing terminal-input capability check.
 
 Existing non-transactional restore and external-edit limitations remain. Pi's pre-execution event capture retains its existing scheduling limitations for operations touching the same file in a parallel batch.
 

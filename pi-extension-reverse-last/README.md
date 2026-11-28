@@ -23,6 +23,8 @@ After the agent changes a text file, run `/reverse-last`. Select the operations 
 
 Run `/reverse-last 2` to undo the two most recent captured operations. An operation can include several files.
 
+In OMP RPC mode, `/reverse-last` without a count undoes one operation.
+
 ## Before you start
 
 Undo replaces the current file with its captured contents. Later manual changes can be lost. This is not a backup system.

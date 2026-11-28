@@ -39,7 +39,12 @@ export default function reverseLastOmp(pi: any) {
     },
     installCapture(run) {
       pi.on("session_start", () => {
+        const nativeTools = new Set(pi.getAllTools()
+          .filter((tool: any) => tool.sourceInfo?.source === "builtin")
+          .map((tool: any) => tool.name));
         for (const name of ["write", "edit"] as const) {
+          // A wrapper cannot delegate to a built-in excluded by this session.
+          if (!nativeTools.has(name)) continue;
           // The inspection instances supply native metadata only. invokeTool runs the
           // real session-owned built-in, including its approvals and edit bookkeeping.
           pi.registerTool({
@@ -96,6 +101,9 @@ export default function reverseLastOmp(pi: any) {
           });
         }
       });
+    },
+    canSelect(ctx) {
+      return ctx.mode === "tui";
     },
     async select(ctx, operations) {
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime.signal]) : lifetime.signal;

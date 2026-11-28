@@ -26,6 +26,7 @@ export type NativeAdapter = {
   installCapture(run: (name: "write" | "edit", id: string, paths: string[], ctx: any,
     execute: () => Promise<any>, signal?: AbortSignal) => Promise<any>): void;
   select(ctx: any, operations: { id: string; label: string }[]): Promise<string[] | null | undefined>;
+  canSelect(ctx: any): boolean;
   assertActive(ctx: any): void;
 };
 
@@ -394,7 +395,7 @@ export default function reverseLastExtension(pi: ExtensionAPI, native?: NativeAd
 
       const trimmed = args.trim();
 
-      if (!trimmed && ctx.hasUI && (native || ctx.ui.onTerminalInput)) {
+      if (!trimmed && ctx.hasUI && (native ? native.canSelect(ctx) : ctx.ui.onTerminalInput)) {
         const candidates = getSelectionCandidates(ctx);
         if (candidates.length === 0) {
           ctx.ui.notify("Nothing to undo in this session yet.", "info");

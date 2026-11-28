@@ -10,7 +10,7 @@ With no count, an interactive session opens a chooser. It first shows operations
 
 In Pi, use Up/Down or j/k to move, Space to toggle, a to select all or none, Enter to apply, and Escape or Ctrl+C to cancel.
 
-In OMP, use the native chooser to search and select rows. Enter toggles, Ctrl+A selects all, Ctrl+X clears the selection, Ctrl+S applies, and Escape or Ctrl+C cancels. The chooser's enabled rows are the operations selected for restoration.
+In OMP's terminal UI, use the native chooser to search and select rows. Enter toggles, Ctrl+A selects all, Ctrl+X clears the selection, Ctrl+S applies, and Escape or Ctrl+C cancels. The chooser's enabled rows are the operations selected for restoration. OMP RPC mode uses the one-operation default without a chooser.
 
 The agent can also call `reverse_last`. Its optional count is an integer from 1 through 20 and defaults to one. Successful operations with no resulting file change do not add history.
 
@@ -27,6 +27,8 @@ History includes absolute filenames and previous text contents without encryptio
 The native port targets OMP 19.2.1. Pi retains its own entry and chooser. OMP requires a local `@firstpick/pi-utils` 0.3.3 until that version is published. Other host versions and platforms require their own verification.
 
 OMP captures native text-file write/edit operations across the host's edit modes, including multi-file edits and move destinations. File-backed `local://` targets resolve within their owning session. Virtual URL actions, such as replies or settings commands, do not become text-file undo entries.
+
+OMP's tool selection and disabled edit mode remain in effect. This extension captures only the native write and edit tools admitted by the session; it does not enable excluded tools.
 
 OMP preserves UTF-8 text, including BOM, CRLF, and final-newline bytes. It refuses to snapshot existing files that are not valid UTF-8. Binary containers, archive entries, and database rows are not supported undo targets. Pi retains its existing text-snapshot behavior; use separate turns when successive Pi operations touch the same file.
 
