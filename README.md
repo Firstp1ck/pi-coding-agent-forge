@@ -53,7 +53,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 
 - **[Anthropic Auth Recovery for Pi](pi-extension-anthropic-auth-recovery/README.md)** — Helps you recover from a narrow class of Anthropic compatibility errors without changing anything automatically.
 - **[ArchWiki Local for Pi and OMP](pi-extension-archwiki-local/README.md)** — Searches your local ArchWiki copy before reaching for the public web.
-- **[AUR Review for Pi](pi-extension-aur-review/README.md)** — Adds a careful review checkpoint before AUR-related Git changes move forward.
+- **[Manual Git Review for Pi and OMP](pi-extension-aur-review/README.md)** — Records your approval or requested changes for an exact working-tree or staged Git snapshot.
 - **[Bang Command Autocomplete for Pi](pi-extension-bang-command-autocomplete/README.md)** — Suggests shell commands when you type `!` or `!!` in Pi.
 - **[Brave Search for Pi](pi-extension-brave-search/README.md)** — Lets Pi search the current web through the Brave Search API.
 - **[BTW for Pi](pi-extension-btw/README.md)** — Ask a quick side question without derailing the main conversation.

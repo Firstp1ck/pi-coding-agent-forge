@@ -133,16 +133,51 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "802b5b97",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/summary.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/approval.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/record-refused.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-pi-current/approved.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/source-omp-deadline2/deadline.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-aur-review-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reviewedCommit": "802b5b97",
+          "reviewedTree": "682b49676d7f7312e2ecb279e255857bacfac241"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "not-started-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "reason": "Original slot remains unfilled while quota blocks capacity. No immediate retry or Pi route."
+        }
+      ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
       "workerRequestId": "omp-aur-review-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "918488a5"
+      "workerBase": "918488a5",
+      "workerCommit": "17fd2a888b33ac997e4544ec6c017f37d4d18f8b",
+      "version": "0.1.4",
+      "packageTree": "682b49676d7f7312e2ecb279e255857bacfac241",
+      "handoff": "handoffs/omp/pi-extension-aur-review.md",
+      "reviewContract": "plans/planned/omp-manual-git-review-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/aur-review-parent/audit.json",
+        "summary": "Parent39tests per source/archive,checks,15-member pack,684 original artifact hashes and fresh actual archive OMP/Pi workflows pass. Five native PNGs inspected. Worker4flows,2manifest links and real2minute timeout audited. Parent fixture-only PATH correction preserved original records; broad compiler/browser/registry remain unverified."
+      }
     },
     {
       "path": "pi-extension-bang-command-autocomplete",
@@ -6586,7 +6621,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-918488a5/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-802b5b97/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6737,7 +6772,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-918488a5/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-802b5b97/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
