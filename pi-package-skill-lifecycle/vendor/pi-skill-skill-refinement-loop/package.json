@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-refinement-loop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Skill refinement workflow and planning tool for turning Pi skill failures into PATCH.md proposals.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop#readme",
@@ -30,7 +30,7 @@
     "test:mock": "bun tests/mocktest.ts"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.1.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
@@ -41,6 +41,8 @@
     "skills",
     "tests",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }

@@ -69,6 +69,28 @@ await assert.rejects(
   () => tool.execute("2", { skill: "repo-explorer", failure: "same", outputPath }, undefined, undefined, ctx),
   /Refusing to overwrite existing proposal/,
 );
+assert.equal(await readFile(memoryFile, "utf8"), memory, "A refused proposal must not append memory claiming it was created");
+
+const concurrentPath = path.join(tempRoot, "concurrent.md");
+const batch = await Promise.allSettled(["winner-a", "winner-b"].map((failure) => tool.execute(
+  failure, { skill: "repo-explorer", failure, outputPath: concurrentPath }, undefined, undefined, ctx,
+)));
+assert.equal(batch.filter((r) => r.status === "fulfilled").length, 1);
+assert.equal(batch.filter((r) => r.status === "rejected").length, 1);
+const concurrentProposal = await readFile(concurrentPath, "utf8");
+const winner = ["winner-a", "winner-b"].find((f) => concurrentProposal.includes(`Failure/correction: ${f}`))!;
+assert.ok(winner);
+const afterBatch = await readFile(memoryFile, "utf8");
+assert.ok(afterBatch.startsWith(memory));
+assert.equal((afterBatch.match(/- Failure\/correction: winner-/g) ?? []).length, 1);
+assert.ok(afterBatch.includes(`- Failure/correction: ${winner}`));
+
+const skipped = await tool.execute("skip", { skill: "repo-explorer", failure: "No memory", outputPath: path.join(tempRoot, "skip.md"), writeMemory: false }, undefined, undefined, ctx);
+assert.equal(skipped.details.memoryUpdated, false);
+assert.equal(await readFile(memoryFile, "utf8"), afterBatch);
+await tool.execute("overwrite", { skill: "repo-explorer", failure: "Explicit replacement", outputPath, overwrite: true, writeMemory: false }, undefined, undefined, ctx);
+assert.match(await readFile(outputPath, "utf8"), /Failure\/correction: Explicit replacement/);
+assert.equal(await readFile(memoryFile, "utf8"), afterBatch);
 
 const dryRunOutput = path.join(tempRoot, "dry-run.md");
 const dryRun = await tool.execute(
@@ -87,6 +109,8 @@ assert.equal(dryRun.details.dryRun, true);
 assert.equal(dryRun.details.memoryUpdated, false);
 assert.match(dryRun.content[0].text, /dry-run: memory not written/);
 await assert.rejects(() => readFile(dryRunOutput, "utf8"));
+assert.equal(await readFile(memoryFile, "utf8"), afterBatch);
+await assert.rejects(() => tool.execute("invalid", { skill: "  ", failure: "Invalid skill" }, undefined, undefined, ctx), /skill must be a non-empty string/);
 
 await rm(tempRoot, { recursive: true, force: true });
 console.log("skill refinement loop mock tests passed");
