@@ -2114,10 +2114,13 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "launch-pending",
+          "status": "running",
           "request": "omp-tech-news-sol-review-r1",
           "provider": "codex",
-          "model": "gpt-6.1-sol"
+          "model": "gpt-6.1-sol",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-sol-review-r1",
+          "reviewedCommit": "22269ed5",
+          "reviewedTree": "dd5f9da0f6e4983065cb3fa719d372fce3bbd813"
         },
         {
           "reviewer": "neon",
@@ -6801,7 +6804,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d415f749/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-6b21b08f/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6952,7 +6955,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d415f749/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-6b21b08f/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",

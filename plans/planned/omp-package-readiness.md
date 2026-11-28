@@ -326,3 +326,9 @@ Git Footer's status-hook follow-up runs two actual stock OMP processes to exit0,
 ### Next unit: Tech News
 
 The all-100 resume now starts one isolated Tech News implementation under the existing provider-workflow contract, based on `7f269a21`. The ledger owns its run identity. Feed/auth requests, saves and source/archive Pi/OMP behavior require private fixtures; parent integration and both independent review slots follow implementation. The preceding acceptance snapshot remains unchanged and is historical while this unit runs. Other pending packages and host prerequisites remain open.
+
+### Tech News integration and original review gate
+
+Tech News0.2.3 is integrated at `22269ed5`, tree `dd5f9da0f6e4983065cb3fa719d372fce3bbd813`. Parent57source/archive tests,14source/515artifact hashes,9archive members and two fresh packaged Pi/OMP flows pass. Eight scripted provider and58intercepted feed requests verify exact notes, repeated-save display suppression and native tree cancellation. All six nominated PTY frames were inspected. Original SolR1 is running; NeonR1 remains unstarted at the existing Antigravity quota. Neither parent verification nor implementation counts as independent acceptance. Six unchanged Pi type errors and the baseline nonempty security-fallback formatter defect remain explicit.
+
+The new `waves/current-acceptance-6b21b08f` snapshot declares all100applicable packages and validates71evidence sets/490frames. The ledger retains65accepted versions,61current clean accepted sources,18pending packages and the other review/host gates. Strict audit exits1on exactly the same four unrelated dirty skills; no package acceptance count increased. The prior snapshot is retained. Full current coinstallation, missing reviews, stock prerequisites, utility publication and registry installation remain open.
