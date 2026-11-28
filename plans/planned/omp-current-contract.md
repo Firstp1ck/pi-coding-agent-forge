@@ -16,7 +16,7 @@ Quickshell and Todo original Neon attempts are terminal quota failures without q
 
 Writer remains unchanged and host-blocked. Learnings0.1.9 at2c909d42 passed both bounded R2 slots and parent acceptance. Real timers, user archives and stock-host prerequisites remain outside that acceptance.
 
-Tech News is the next isolated implementation unit under the existing provider-workflow contract. It does not require the held model-scope host candidate. One Sol high worker owns only its package and ignored handoff/evidence; all feed and auth transports must use private fixtures. Parent integration and both original review slots remain separate. The 19 remaining packages count above describes the preceding snapshot.
+Tech News is running as the next isolated implementation unit under the existing provider-workflow contract. It does not require the held model-scope host candidate. One Sol high worker owns only its package and ignored handoff/evidence; all feed and auth transports must use private fixtures. Parent integration and both original review slots remain separate. The 19 remaining packages count above describes the preceding snapshot.
 
 ## Allowed subagent providers
 

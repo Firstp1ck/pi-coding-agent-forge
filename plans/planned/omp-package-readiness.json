@@ -2099,8 +2099,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-launch-pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -2108,8 +2108,9 @@
       "workerRequestId": "omp-tech-news-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "b1c9104e",
-      "workerScope": "Existing provider workflow contract, Tech News section; one isolated writer; stock OMP native delivery and private intercepted feed/auth fixtures only."
+      "workerBase": "7f269a21",
+      "workerScope": "Existing provider workflow contract, Tech News section; one isolated writer; stock OMP native delivery and private intercepted feed/auth fixtures only.",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1"
     },
     {
       "path": "pi-extension-todo-progress",
