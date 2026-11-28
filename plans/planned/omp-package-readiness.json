@@ -1849,14 +1849,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-todo-progress-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-sol-review-r1",
           "report": "handoffs/omp/reviews/todo-progress-sol-r1.md",
           "reviewedCommit": "e5760c2a",
-          "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe"
+          "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe",
+          "findings": 0,
+          "verification": "Parent read full report and rechecked pinned tree. Independent85tests,five extra lifecycle checks,four fresh actual OMP/Pi flows and all hashes/exact archive pass. Neon remains incomplete."
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -2086,7 +2088,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-natural-conversation-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2096,7 +2098,16 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "122ccae0",
-      "handoff": "handoffs/omp/pi-package-natural-conversation.md"
+      "handoff": "handoffs/omp/pi-package-natural-conversation.md",
+      "blockerEvidence": "reports/omp-readiness/screenshots/pi-package-natural-conversation/",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/natural-conversation-parent/audit.json",
+        "summary": "Worker stopped unchanged. Parent read handoff,audited222bundle member bytes and raw restoration/task-veto crash records. Runtime probes not independently rerun; no package readiness or acceptance capture claim."
+      },
+      "hostBlockers": [
+        "Tool-name restore loses native command mounts; original command exits127.",
+        "Native task renderer crashes after supported tool_call denial."
+      ]
     },
     {
       "path": "pi-package-prompts-agent-memory",
