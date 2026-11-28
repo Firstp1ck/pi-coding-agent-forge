@@ -2331,15 +2331,32 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-requirements-engineering-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "4aea6bba",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/01-source-version.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/02-source-skill.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/03-source-evidence-rules.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/04-archive-change-rules.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/05-archive-domain-modeling.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/05-archive-examples.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/05-archive-glossary.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/05-archive-records.png",
+        "reports/omp-readiness/screenshots/pi-skill-requirements-engineering/05-archive-working-documents.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-requirements-engineering-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skill-worker-contract.md"
+      "workerContract": "plans/planned/omp-portable-skill-worker-contract.md",
+      "workerCommit": "a2b0c1a1",
+      "handoff": "handoffs/omp/pi-skill-requirements-engineering.md",
+      "verification": {
+        "summary": "Parent verified17source/122artifact hashes, inspected actual archive approval-policy PNG, and reran all6source tests and packaging. Worker source/archive complete skill and5reference deliveries, cross-project link and Pi discovery pass. Nine inspected genuine PTY frames retained.",
+        "checks": "reports/omp-readiness/waves/requirements-parent/commands.json",
+        "limits": "Source-only suite deliberately documented; archive ships all user resources but no source scenario suite. Instruction delivery only, no stakeholder/model compliance or live evaluation."
+      }
     },
     {
       "path": "pi-skill-research-orchestration",
@@ -2349,11 +2366,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-research-orchestration-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-research-orchestration-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-portable-skill-worker-contract.md"
     },
     {
       "path": "pi-skill-rust-rewrite",
@@ -3628,7 +3649,8 @@
       "target": "aef28143",
       "packages": [
         "pi-skill-refactoring-advisor",
-        "pi-skill-repo-explorer"
+        "pi-skill-repo-explorer",
+        "pi-skill-requirements-engineering"
       ],
       "status": "collecting-packages",
       "reviewers": [],
@@ -3720,15 +3742,15 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-37-evidence-audit.json",
-    "revision": "51e135b9",
-    "packages": 37,
-    "pngs": 239,
+    "path": "reports/omp-readiness/waves/current-38-evidence-audit.json",
+    "revision": "c0c70507",
+    "packages": 38,
+    "pngs": 243,
     "errors": 0,
     "status": "partial",
-    "reviewedPackages": 32,
+    "reviewedPackages": 34,
     "applicablePackages": 100,
-    "scope": "Current artifact integrity only; five integrated packages await required reviews, CD remains host-blocked and applicable, remaining ports incomplete."
+    "scope": "Integrity audit before requirements-engineering integration; its9PNGs and hashes separately verified. Full inventory/reviews incomplete."
   },
   "integrationChecksPending": [
     {
@@ -3789,22 +3811,27 @@
     }
   ],
   "currentCoInstallationEvidence": {
-    "scope": "37 integrated packages,26 packaged skills,governance fixture and16themes; actual checkout links and existing dependencies. Full100 incomplete.",
-    "evidence": "reports/omp-readiness/waves/current-37-checkout-links/",
-    "commandsAndOutput": "reports/omp-readiness/waves/current-37-checkout-links.log",
-    "revision": "51e135b9",
+    "scope": "38 integrated packages,27 packaged skills,governance fixture and16themes; two actual TUI profile cases. Requirements-engineering added afterward and awaits next wave check.",
+    "evidence": "reports/omp-readiness/waves/current-38-checkout-links/",
+    "commandsAndOutput": "reports/omp-readiness/waves/current-38-checkout-links.log",
+    "revision": "c0c70507",
     "cases": 2,
     "status": "passed",
     "checks": [
-      "All37links and native commands, DOCX7/workbook8tools discovered",
-      "Complete firstpick-review expansion and26packaged skills",
-      "Theme switch and enabled/disabled governance profile behavior",
-      "Both owned isolated OMP processes exit0"
+      "All38links and native commands, repo-explorer/DOCX/workbook tools discovered",
+      "Complete firstpick-review body and27packaged skills",
+      "Theme switch and enabled/disabled governance profiles",
+      "Both owned OMP processes exit0"
     ]
   },
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
-    "liveInference": false
+    "liveInference": false,
+    "controlPlaneExports": {
+      "evidence": "reports/omp-readiness/baseline/pending-controlplane-exports/",
+      "scope": "Actual installedOMP19.2.1 SDK/AI namespace types from isolated no-inference RPC startup. ModelRuntime and createEventBus undefined; createAgentSession and createExtensionRuntime present. No functional-compatibility claim.",
+      "limitations": "TUI namespace probe failed to load, retained as failure; initial combined probe also lacked a selected fixture model. Separate successful SDK/AI probes establish only their own results."
+    }
   }
 }
