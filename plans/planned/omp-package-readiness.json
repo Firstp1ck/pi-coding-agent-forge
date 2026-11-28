@@ -4154,7 +4154,7 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-fast-gallery-sol-review-r1",
-          "status": "running",
+          "status": "changes-requested",
           "report": "handoffs/omp/reviews/gallery-sol-r1.md"
         },
         {
@@ -4166,7 +4166,18 @@
           "report": "handoffs/omp/reviews/gallery-neon-r1.md"
         }
       ],
-      "checks": "reports/omp-readiness/waves/gallery-index/"
+      "checks": "reports/omp-readiness/waves/gallery-index/",
+      "findings": [
+        {
+          "id": "GALLERY-SOL-001",
+          "reviewer": "sol",
+          "round": 1,
+          "disposition": "accepted",
+          "reason": "Parent independently reproduced Complete: 1 of 2 with a saved complete audit and newer inventory. An isolated coverage-equality candidate correctly marks it incomplete.",
+          "evidence": "reports/omp-readiness/findings/gallery-completion/results.json",
+          "fixStatus": "candidate-only; integrate after Neon round one returns, then bounded round-two checks"
+        }
+      ]
     }
   ],
   "implementationModelDecision": {
@@ -4179,10 +4190,10 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-44-evidence-audit.json",
-    "revision": "c37aed81",
-    "packages": 44,
-    "pngCount": 355,
+    "evidence": "reports/omp-readiness/waves/current-45-evidence-audit.json",
+    "revision": "60760438",
+    "packages": 45,
+    "pngCount": 361,
     "errors": 0,
     "reviewedLocal": 40,
     "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
@@ -4191,7 +4202,7 @@
     {
       "id": "full-applicable-inventory",
       "status": "pending-remaining-ports-and-reviews",
-      "requiredEvidence": "All100applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on final tree. Current40subset does not satisfy this gate."
+      "requiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate."
     }
   ],
   "promptBaselineEvidence": {
