@@ -29,39 +29,47 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-archwiki-implementation-sol-v1",
-      "commit": "e26d23f9",
+      "commit": "995f5035",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/01-native-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/02-native-status.png",
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/03-native-setup-double.png",
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/04-native-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/05-native-missing-corpus.png",
-        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/06-native-setup-timeout.png"
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/round-one-fixes/detail_skills_on.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/round-one-fixes/detail_no_skills.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-arch-nix-wiki-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/archwiki-sol-r1.md",
           "reviewedCommit": "e26d23f9",
-          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2"
+          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2",
+          "verification": "Parent read full report; original report retained. Confirmed accepted findings, failing-before native tests, actual before/after hosts and bounded fixes are recorded in reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "changes-requested-parent-verification-pending",
+          "status": "changes-requested-parent-confirmed",
           "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/archwiki-neon-r1.md",
           "reviewedCommit": "e26d23f9",
-          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2"
+          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2",
+          "verification": "Parent read full report; original report retained. Confirmed accepted findings, failing-before native tests, actual before/after hosts and bounded fixes are recorded in reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/archwiki-neon-r2.md",
+          "reviewedCommit": "995f5035",
+          "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -69,13 +77,14 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerCommit": "b3bd70da887656427ea608f5619a52ea51a73b86",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "handoff": "handoffs/omp/pi-extension-archwiki-local.md",
-      "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
+      "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1 and Antigravity NeonR1running."
-      }
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-archwiki-local/round-one-fixes/verification.json",
+        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 ready; Neon R2 awaits provider quota recovery."
+      },
+      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
     },
     {
       "path": "pi-extension-aur-review",
@@ -864,26 +873,28 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-hyprland-wiki-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/hyprland-wiki-sol-r2.md",
           "reviewedCommit": "ec7d8d16",
-          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41"
+          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+          "verification": "Parent read full report. Nine source/archive tests each, seven fresh archive host cases and all 855 hashes pass. Eighth fresh case reached expected warning but shutdown timed out and remains incomplete. Original parent 16 host cases audited separately."
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "provider-quota-incomplete",
           "request": "omp-hyprland-wiki-neon-review-r2-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r2-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
           "reviewedCommit": "ec7d8d16",
-          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41"
+          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+          "verification": "Run ended at Antigravity individual quota, reset reported in 1h55m19s at 2026-11-28T12:30:58Z. No completed report/verdict; partial execution is not acceptance. Pi routing and model substitution are forbidden for this slot."
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -896,7 +907,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/verification.json",
-        "summary": "Four accepted R1 findings fixed in ec7d8d16. Nine source/archive tests, five Pi custom-start tests and eight source/archive actual OMP cases pass. Thirteen archive members match source; 633 historical artifacts preserved. Parent inspected three current archive PTY frames. Both bounded R2 slots running."
+        "summary": "Four accepted fixes verified by parent and Sol R2. Neon R2 ended at provider quota without a verdict. Readiness remains pending; original artifacts and all failed attempts retained."
       },
       "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json"
     },
@@ -944,70 +955,46 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-nixos-wiki-implementation-sol-v1",
-      "commit": "c8938eec",
+      "commit": "22832e91",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/00-setup-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/01-local-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/02-status-and-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/03-unrelated.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/04-six-tools-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/05-cache-refresh.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/06-update-existing.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/00-setup-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/01-local-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/02-status-and-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/03-unrelated.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/04-six-tools-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/05-cache-refresh.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/06-update-existing.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/00-setup-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/01-local-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/02-status-and-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/03-unrelated.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/04-six-tools-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/05-cache-refresh.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/06-update-existing.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/00-setup-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/01-local-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/02-status-and-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/03-unrelated.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/04-six-tools-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/05-cache-refresh.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/06-update-existing.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/00-setup-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/01-local-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/02-status-and-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/03-unrelated.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/04-six-tools-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/05-cache-refresh.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/06-update-existing.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/01-missing-corpus.png",
-        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/02-recovered-lookup.png"
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/round-one-fixes/source-omp/04-six-tools-lookup.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-arch-nix-wiki-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/nixos-wiki-sol-r1.md",
           "reviewedCommit": "c8938eec",
-          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b"
+          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b",
+          "verification": "Parent read full report; original report retained. Confirmed accepted findings, failing-before native tests, actual before/after hosts and bounded fixes are recorded in reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "changes-requested-parent-verification-pending",
+          "status": "changes-requested-parent-confirmed",
           "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/nixos-wiki-neon-r1.md",
           "reviewedCommit": "c8938eec",
-          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b"
+          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b",
+          "verification": "Parent read full report; original report retained. Confirmed accepted findings, failing-before native tests, actual before/after hosts and bounded fixes are recorded in reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/nixos-wiki-neon-r2.md",
+          "reviewedCommit": "22832e91",
+          "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -1015,13 +1002,14 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerCommit": "cf7c387aa6adbb82fbcfba6ddb53304fe36ccff9",
-      "version": "0.1.9",
+      "version": "0.1.10",
       "handoff": "handoffs/omp/pi-extension-nixos-wiki-local.md",
-      "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
+      "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1 and Antigravity NeonR1running."
-      }
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/round-one-fixes/verification.json",
+        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 ready; Neon R2 awaits provider quota recovery."
+      },
+      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
     },
     {
       "path": "pi-extension-notes",
@@ -4522,6 +4510,12 @@
       "model": "claude-opus-5-5",
       "reason": "Third-party quota reached; approximately five hours to reset",
       "replacement": null
+    },
+    {
+      "request": "omp-hyprland-wiki-neon-review-r2-antigravity",
+      "provider": "antigravity",
+      "model": "gemini-4-neon",
+      "reason": "Individual quota reached; reset in 1h55m19s reported at 2026-11-28T12:30:58Z. No completed verdict. Slot incomplete, no Pi retry or model substitution."
     }
   ],
   "publishedFirstPartyVersions": {
@@ -5798,7 +5792,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-hyprland-fixes-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-arch-nix-fixes-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5885,7 +5879,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-hyprland-fixes/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-arch-nix-fixes/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5899,13 +5893,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-65-hyprland-fixes-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-65-arch-nix-fixes-evidence-audit.json",
     "coverage": 65,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 493,
+    "acceptedScreenshots": 453,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-65-hyprland-fixes/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-65-arch-nix-fixes/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
