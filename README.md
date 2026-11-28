@@ -73,7 +73,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Model Research for Pi](pi-extension-model-research/README.md)** — Compare any two model names with configured research workers, exchange evidence-linked reviews, and create an uninstalled skill draft with task-by-task model choices in Pi TUI or T3 Code.
 - **[NixOS Wiki Local for Pi and OMP](pi-extension-nixos-wiki-local/README.md)** — Searches local NixOS and Nix documentation before using the public web.
 - **[Notes for Pi](pi-extension-notes/README.md)** — Keep small local notes inside Pi and optionally use selected notes as operating rules.
-- **[Plan Executor for Pi](pi-extension-plan-executor/README.md)** — Works through a PLAN.md checklist and keeps going until the plan is complete or needs your input.
+- **[Plan Executor for Pi and OMP](pi-extension-plan-executor/README.md)** — Continues a PLAN.md checklist until completion, explicit stop or a bounded idle limit.
 - **[Plan Mode Toggle for Pi](pi-extension-plan-mode-toggle/README.md)** — Adds a planning mode for thinking through a change before code is written.
 - **[Quickshell Docs Local for Pi](pi-extension-quickshell-wiki-local/README.md)** lets Pi search the newest published Quickshell guides and API alongside core Qt references, with local citations and the `quickshell-local` skill.
 - **[Raspberry Pi Wiki Local for Pi and OMP](pi-extension-raspberrypi-wiki-local/README.md)** — Searches a local Raspberry Pi documentation collection.

@@ -133,27 +133,30 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "round1-fix-verification-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-implementation-sol-v1",
-      "commit": "802b5b97",
+      "commit": "675de9ee",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/summary.png",
-        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/approval.png",
-        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-omp-current/record-refused.png",
-        "reports/omp-readiness/screenshots/pi-extension-aur-review/archive-pi-current/approved.png",
-        "reports/omp-readiness/screenshots/pi-extension-aur-review/source-omp-deadline2/deadline.png"
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/round-one-clock-fix/01-summary.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/round-one-clock-fix/02-approval.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/round-one-clock-fix/03-record-refused.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/round-one-clock-fix/04-pi-approved.png",
+        "reports/omp-readiness/screenshots/pi-extension-aur-review/round-one-clock-fix/05-clock-refused.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-aur-review-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reviewedCommit": "802b5b97",
-          "reviewedTree": "682b49676d7f7312e2ecb279e255857bacfac241"
+          "reviewedTree": "682b49676d7f7312e2ecb279e255857bacfac241",
+          "report": "handoffs/omp/reviews/aur-review-sol-r1.md",
+          "finding": "SOL-R1-001",
+          "disposition": "Parent accepted after separate-process fail-before and actual OMP clock reproduction. Bounded fix675de9ee is under verification; R2 required."
         },
         {
           "reviewer": "neon",
@@ -162,6 +165,18 @@
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "reason": "Original slot remains unfilled while quota blocks capacity. No immediate retry or Pi route."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-aur-review-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-sol-review-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reviewedCommit": "675de9ee",
+          "reviewedTree": "be0c2ff18bc2de474f9b0cd69f40908b0bff96d4",
+          "scope": "AcceptedSOL-R1-001 and fix regressions only; no third round."
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -170,14 +185,26 @@
       "workerModel": "gpt-6.1-sol",
       "workerBase": "918488a5",
       "workerCommit": "17fd2a888b33ac997e4544ec6c017f37d4d18f8b",
-      "version": "0.1.4",
-      "packageTree": "682b49676d7f7312e2ecb279e255857bacfac241",
+      "version": "0.1.5",
+      "packageTree": "be0c2ff18bc2de474f9b0cd69f40908b0bff96d4",
       "handoff": "handoffs/omp/pi-extension-aur-review.md",
       "reviewContract": "plans/planned/omp-manual-git-review-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/aur-review-parent/audit.json",
-        "summary": "Parent39tests per source/archive,checks,15-member pack,684 original artifact hashes and fresh actual archive OMP/Pi workflows pass. Five native PNGs inspected. Worker4flows,2manifest links and real2minute timeout audited. Parent fixture-only PATH correction preserved original records; broad compiler/browser/registry remain unverified."
-      }
+        "summary": "Parent39tests per source/archive,checks,15-member pack,684 original artifact hashes and fresh actual archive OMP/Pi workflows pass. Five native PNGs inspected. Worker4flows,2manifest links and real2minute timeout audited. Parent fixture-only PATH correction preserved original records; broad compiler/browser/registry remain unverified.",
+        "roundOneFix": {
+          "evidence": "reports/omp-readiness/findings/aur-review-clock-r1-fix/result.json",
+          "disposition": "accepted-and-fixed",
+          "testsPerForm": 41,
+          "currentArtifactHashes": 813,
+          "freshActualBefore": "approved",
+          "freshActualAfter": "pending",
+          "freshArchivePiOmpRequestsEach": 3,
+          "finalScreenshotsInspected": 5,
+          "independentR2": "running"
+        }
+      },
+      "roundTwoContract": "plans/planned/omp-manual-git-review-r2-contract.md"
     },
     {
       "path": "pi-extension-bang-command-autocomplete",
@@ -1223,16 +1250,53 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "aa58096e",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/01-active-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/02-complete.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/03-plan-preview.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/04-stopped.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/05-refused-plans.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/06-idle-limit.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/07-plan-picker.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-plan-executor-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reviewedCommit": "aa58096e",
+          "reviewedTree": "36fde54693a0b739e2939305378d4fbf0bbc5ffb"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "not-started-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "reason": "Required original slot unfilled at quota; no immediate retry or Pi route."
+        }
+      ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
       "workerRequestId": "omp-plan-executor-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "918488a5"
+      "workerBase": "918488a5",
+      "workerCommit": "1dc793f3b68519b955bd2988b7e310e54eb6d7d3",
+      "version": "0.2.4",
+      "packageTree": "36fde54693a0b739e2939305378d4fbf0bbc5ffb",
+      "handoff": "handoffs/omp/pi-extension-plan-executor.md",
+      "reviewContract": "plans/planned/omp-plan-executor-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/plan-executor-parent/audit.json",
+        "summary": "Parent17tests source/archive,8exact archive members,11source/1488artifact hashes,36audited cases/101requests and4fresh actual host flows pass. Independent checklist/marker bytes,clear,linked completion,idle limit and Pi completion verified;7PNGs inspected. Native compiler and early overwritten-log gaps explicit."
+      }
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -6621,7 +6685,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-802b5b97/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-675de9ee/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6772,7 +6836,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-802b5b97/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-675de9ee/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
