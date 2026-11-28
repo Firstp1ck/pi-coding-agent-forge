@@ -25,7 +25,7 @@ Use `/memory-helper-status` to verify paths and timezone before writing. There i
 | `/skill-memory-add <skill> :: <note>` | Append a non-secret skill note; `<skill> <note>` also works for single-word names |
 | `/skill-memory-read <skill>` | Read one skill's memory, returning the last 20,000 characters when needed |
 | `/skill-memory-search <query>` | Search skill memory; at most ten hits |
-| `/skill-memory-list` | List up to 100 skill files with sizes, entry counts and latest timestamp |
+| `/skill-memory-list` | List up to 100 skill files with sizes and entry counts |
 
 Skill names accept `repo-explorer`, `@Repo_Explorer`, or `/skill:Repo_Explorer`. Spaces and underscores become hyphens, names become lowercase and are limited to 64 characters. Names containing `/`, `\` or `..` are rejected; callers cannot supply a file path. Search covers only this configured store, not installed skill instructions.
 
