@@ -2006,6 +2006,30 @@
           "reviewedTree": "8167e10d0e4bcf8a7a3898c5922415cfad0d2a6b",
           "request": "omp-upgrade-extensions-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-neon-review-r1-antigravity"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-upgrade-extensions-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-sol-review-r2",
+          "report": "handoffs/omp/reviews/upgrade-extensions-sol-r2.md",
+          "reviewedCommit": "1023fd32",
+          "reviewedTree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "request": "omp-upgrade-extensions-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-neon-review-r2-antigravity",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r2.md",
+          "reviewedCommit": "1023fd32",
+          "reviewedTree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424"
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
@@ -2108,7 +2132,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
       "commit": "1287d91f",
       "screenshots": [
@@ -2157,19 +2181,22 @@
           "report": "handoffs/omp/reviews/wiki-tools-sol-r2.md",
           "reviewedCommit": "1287d91f",
           "reviewedTree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
-          "verification": "Parent read completed child thread and full report; exact reviewed tree unchanged. Independent source/archive9tests and7actual OMP probes pass; no eligible unresolved finding. Neon R2 remains running."
+          "verification": "Completed thread and full report read. Exact package tree remains unchanged; parent raw-event/hash audit at waves/wiki-tools-r2-acceptance passes. Reviewer harness failures remain separate from passing checks.",
+          "reportSha256": "a892d25cc68a4e7a9532c3bba0b65cab42b8ca6487cbb6f67131515ec033bcd1"
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "pass",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "request": "omp-wiki-tools-neon-review-r2-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-neon-review-r2-antigravity",
           "report": "handoffs/omp/reviews/wiki-tools-neon-r2.md",
           "reviewedCommit": "1287d91f",
-          "reviewedTree": "a90435dcf800ed39dcf8059cecd6cca67ebee917"
+          "reviewedTree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
+          "reportSha256": "19531af17e4feb5144c4624628a89889cf0f4f055a68f4bb84e68f32cda232ad",
+          "verification": "Completed thread and full report read. Exact package tree remains unchanged; parent raw-event/hash audit at waves/wiki-tools-r2-acceptance passes. Reviewer harness failures remain separate from passing checks."
         }
       ],
       "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
@@ -2183,10 +2210,10 @@
       "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
       "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
-      "integration": "Five parent-confirmed R1 fixes frozen at1287d91f. Sol and Antigravity Neon bounded R2 are running against the unchanged package tree; acceptance remains pending.",
+      "integration": "Five accepted R1 findings fixed at1287d91f; both bounded R2 reports pass and parent audited identities, all hashes, archive bytes and raw reviewer failure records. Accepted for the recorded Linux synthetic scope.",
       "verification": {
         "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
-        "summary": "Five new tests fail before with four originals passing;9source/archive tests,Pi typechecks,Bun builds,19archive members,23source/753artifact hashes pass. Four full source/archive OMP/Pi flows pass180requests plus7native boundary cases. All6nominated PNGs inspected. Original524artifact map retained; shutdown-timeout attempt separate. Both bounded R2 slots required."
+        "summary": "All five accepted R1 findings resolved. Both bounded independent R2 reports pass. Parent acceptance audits23source/753artifact hashes,19archive members and raw reviewer cancellation/widget records; no extra host rerun. Legacy root archive/count/flow metadata normalized with prior snapshot retained. Full native typecheck,minimum Node22.18,registry installs and non-Linux remain unverified."
       },
       "version": "0.1.8",
       "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md",
@@ -2194,45 +2221,50 @@
         {
           "id": "SOL-R1-BUG-001 / NEON-R1-1",
           "disposition": "accepted",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-round-two",
           "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
           "reason": "Scoped selection ignored; actual parent replay plus new regression fails before.",
-          "fixCommit": "1287d91f"
+          "fixCommit": "1287d91f",
+          "verification": "Both bounded R2 slots and parent acceptance audit resolve this finding; no eligible remaining regression."
         },
         {
           "id": "NEON-R1-2",
           "disposition": "accepted",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-round-two",
           "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
           "reason": "Late native dialog response writes after a session transition; callable boundary regression confirms source mismatch.",
-          "fixCommit": "1287d91f"
+          "fixCommit": "1287d91f",
+          "verification": "Both bounded R2 slots and parent acceptance audit resolve this finding; no eligible remaining regression."
         },
         {
           "id": "NEON-R1-3",
           "disposition": "accepted",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-round-two",
           "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
           "reason": "Empty/directory/escape native entries falsely validate; new generated-package check confirms.",
-          "fixCommit": "1287d91f"
+          "fixCommit": "1287d91f",
+          "verification": "Both bounded R2 slots and parent acceptance audit resolve this finding; no eligible remaining regression."
         },
         {
           "id": "NEON-R1-4",
           "disposition": "accepted",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-round-two",
           "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
           "reason": "Successful usable local Git setup keeps old warning; new real local-Git regression confirms.",
-          "fixCommit": "1287d91f"
+          "fixCommit": "1287d91f",
+          "verification": "Both bounded R2 slots and parent acceptance audit resolve this finding; no eligible remaining regression."
         },
         {
           "id": "NEON-R1-5",
           "disposition": "accepted",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-round-two",
           "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
           "reason": "Archive includes tests with maintainer-specific paths; manifest/archive inspection confirms.",
-          "fixCommit": "1287d91f"
+          "fixCommit": "1287d91f",
+          "verification": "Both bounded R2 slots and parent acceptance audit resolve this finding; no eligible remaining regression."
         }
       ],
-      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json"
+      "reviewDisposition": "reports/omp-readiness/waves/wiki-tools-r2-acceptance/audit.json"
     },
     {
       "path": "pi-extension-workbook",
