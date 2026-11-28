@@ -867,7 +867,9 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-small-model-reliability-worker-contract.md",
+      "preflightEvidence": "reports/omp-readiness/baseline/recovery-reliability-apis/"
     },
     {
       "path": "pi-extension-stats",
@@ -4458,6 +4460,11 @@
       "pi-extension-anthropic-auth-recovery",
       "pi-extension-small-modal-reliability"
     ],
-    "scope": "Actual installed OMP RPC registration only; no prompt, inference, dialogs, patch launch or package operation."
+    "scope": "Actual installed OMP RPC registration only; no prompt, inference, dialogs, patch launch or package operation.",
+    "nativeMethods": {
+      "evidence": "reports/omp-readiness/baseline/recovery-reliability-apis/",
+      "scope": "Actual OMP startup method presence only, no auth resolution or inference. Registry complete/getProvider undefined; isUsingSubscription/getApiKey functions. Bash sourceInfo is builtin <builtin:bash>.",
+      "next": "Reliability requires a bounded exact-model adapter; recovery must resolve its Pi-only repair-target boundary before implementation."
+    }
   }
 }
