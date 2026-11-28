@@ -8,6 +8,16 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 Prompt-based routing skips `before_agent_start` events with `messageType: "custom"` before inspecting prompt text or reading documentation status. User events and legacy events without `messageType` retain normal routing. The repository's `tests/pi-wiki-start-compat.test.mjs` covers this boundary for all five local-wiki extensions.
 
+## Native OMP adapter
+
+`omp.ts` registers the shared six tools and three commands from `index.ts`. OMP 19.2.1 supplies a system-prompt array. The adapter retains every block and appends one routing-policy block; Pi keeps its string return contract. `getActiveSkills()` supplies admitted skills, and hidden entries cannot trigger routing. Interactive selector defaults and branch pins use the existing resource-management helpers from local `pi-utils` 0.3.3. Corrupt defaults fail closed only for skill triggers. Topic detection remains independent. Custom and revival starts carrying `messageType: "custom"` return before corpus or skill access.
+
+Unlike some sibling wiki packages, missing Quickshell documentation does not abort the turn. Routing explains setup, forbids claiming local evidence and offers online sources only with the user's agreement. Legacy guides remain readable with their coverage warning. Warnings and command results use stderr without a UI, keeping JSON stdout parseable. Commands register before any corpus checks, so native slash dispatch remains available with missing documentation.
+
+Setup invokes `python3` directly using the shipped helper path, including under compiled OMP. It never assumes that `process.execPath` is Node. Its existing 31-minute timeout and output cap remain unchanged.
+
+`tests/omp.test.ts` checks prompt preservation, catalog visibility, selector pins, unreadable profiles, non-TUI boundaries, custom starts and missing/legacy routing. `tests/corpus.mjs` supplies independent synthetic guide/API/Qt passages for the unchanged corpus evaluation. These fixtures are not a mirror or a claim of upstream coverage.
+
 ## Scope and sources
 
 Version 0.2 replaces guide-only setup with published-site acquisition. The ArchWiki and Hyprland packages remain the model for local-first search, bounded extraction and citations. No shared wiki engine or sibling package is changed.
@@ -46,11 +56,12 @@ npm test
 npm run test:corpus -- /path/to/documentation-base
 tsc --noEmit --allowImportingTsExtensions --module nodenext --target es2022 --skipLibCheck index.ts snapshot.ts
 bun build index.ts --target=node --packages=external --outfile=/tmp/quickshell-index-check.js
-npm install --package-lock-only --ignore-scripts --legacy-peer-deps
 npm pack --dry-run --json
 ```
 
-The full corpus must first be downloaded to `/path/to/documentation-base.offline`. Contributor tests require Bun and Python; runtime setup needs Python 3.10 or newer, while retrieval runs in Pi. Lockfile-only installation skips scripts and avoids resolving a second Pi installation for host-provided peers.
+The full corpus must first be downloaded to `/path/to/documentation-base.offline`. For offline synthetic evaluation, run `node tests/corpus.mjs /private/scratch/docs`, then `npm run test:corpus -- /private/scratch/docs`. Contributor tests require Bun and Python; runtime setup needs Python 3.10 or newer. Resolve the local unpublished `pi-utils` 0.3.3 dependency from a prepared local package, not a fresh registry install. Publication must wait for that dependency to be published.
+
+On Firstpick Linux hosts, run build, test, package and fixture commands through `/home/firstpick/.local/bin/t3-build` before an allowlisted private environment. Keep HOME, XDG, agent directories, workspace, corpus, caches and temporary files on NVMe. Actual host verification uses a loopback-only provider in a private user/network namespace, with implicit providers and update checks disabled. Never run upstream setup as part of these fixtures.
 
 Direct helper verification:
 
