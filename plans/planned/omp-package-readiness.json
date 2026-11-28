@@ -666,12 +666,19 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
+      "workerRequestId": "omp-cursor-composer-implementation-sol-v1",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
+      "packageTree": "07d024e1725a9fa7627db70d01fec0b3130c985f",
+      "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum."
     },
     {
       "path": "pi-extension-docx",
@@ -3405,12 +3412,21 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-remote-webui-worker-contract.md"
+      "workerContract": "plans/planned/omp-remote-webui-worker-contract.md",
+      "workerRequestId": "omp-remote-webui-implementation-sol-v1",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
+      "packageTree": "b39542debcde079d6f0906f46eeecb6f3b73b5ba",
+      "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
+      "fixtureClarification": "Private namespace-only RFC5737 /32 dummy interface permitted for real address/QR verification; no host interface, veth, bridge/NAT/default route, sudo or module loading. Retain loopback failure and label controlled fallback if unavailable.",
+      "fixtureAvailability": "Worker reports CONFIG_DUMMY=m with dummy unloaded and no matching installed running-kernel module tree. No dummy creation/module loading attempted; real loopback binding checks plus explicitly labeled controlled network/QR fixture; live LAN URL/QR gate remains unverified."
     },
     {
       "path": "pi-package-skill-lifecycle",
@@ -5843,12 +5859,12 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-implementation-sol-v1",
-      "commit": "8c52a3f8",
+      "commit": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/source-omp/03-explicit-fixture-installation.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/source-omp/04-static-alias-and-root-refusals.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/archive-omp/03-explicit-fixture-installation.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/archive-omp/04-static-alias-and-root-refusals.png"
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/source-omp/03-explicit-fixture-installation.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/source-omp/04-static-alias-and-root-refusals.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/archive-omp/03-explicit-fixture-installation.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/archive-omp/04-static-alias-and-root-refusals.png"
       ],
       "reviews": [
         {
@@ -5876,13 +5892,13 @@
           "reviewedTree": "93d6bdffb5527bd3097a728d22cd4192a0f70569",
           "report": "handoffs/omp/reviews/skill-creator-neon-r1.md",
           "executedModel": "gemini-4-neon-high",
-          "disposition": "All four findings accepted; parent candidate addresses recorded cases, but R2 partial actual-host evidence confirms NEON-R1-001 still unresolved for a relative link beneath an aliased parent. N004 remains contributor portability, not a demonstrated credential leak.",
+          "disposition": "All four findings accepted. Parent corrected the remaining relative-link case at c333d8ca and verified source/archive plus actual host behavior. Required independent R2 attempts remain failed/incomplete. N004 is contributor portability, not a demonstrated credential leak.",
           "findings": [
             {
               "id": "NEON-R1-001",
               "disposition": "accepted",
               "reason": "Fresh parent reproductions write through static dangling output/root symlinks into host-discovered locations; reviewer actual-host restart catalogs corroborate activation.",
-              "resolution": "unresolved per retained R2 actual-host reproduction; no third round"
+              "resolution": "Parent correction verified at c333d8ca; independent review incomplete, no third round or acceptance"
             },
             {
               "id": "NEON-R1-002",
@@ -5952,18 +5968,21 @@
       "handoff": "handoffs/omp/lifecycle-skill-creator.md",
       "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required.",
       "workerCommit": "22e759312899a7dae56f0689810f758412b7e3d4",
-      "version": "0.1.2",
-      "packageTree": "ba9669100ae8975a20cea0c6d4cbc1445628e5a1",
+      "version": "0.1.3",
+      "packageTree": "af0b20b91ba7ebce6a9aaa3f33a39084087ee6b5",
       "reviewContract": "plans/planned/omp-skill-creator-r2-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/verification.json",
-        "summary": "Parent candidate21tests per form,6fail-before,146fresh requests,nine baseline tree comparisons,22archive members,4PNG pass; independent R2 partial evidence confirms NEON-R1-001 unresolved. Sol failed provider cyber review; Neon quota failed. No acceptance or R3."
+        "evidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json",
+        "summary": "Parent correction: 23 tests per form; new regression fails before; 150 actual host requests; nine complete baseline trees; 22 archive members; eight protected files; four inspected PNGs; Pi strict typecheck pass. Required R2 attempts remain failed/incomplete; no R3 or acceptance."
       },
-      "unresolvedFindings": [
+      "unresolvedFindings": [],
+      "parentCorrectedFindings": [
         {
           "id": "NEON-R1-001",
-          "disposition": "accepted-unresolved",
-          "evidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json"
+          "disposition": "parent-correction-verified-independent-review-incomplete",
+          "commit": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
+          "beforeEvidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json",
+          "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json"
         }
       ]
     },
@@ -7500,7 +7519,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7601,15 +7620,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/evidence-audit.json",
     "coverage": 77,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 529,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "f4abe481d4940d77cc7e32b08333b0b06d59fc68",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/index-check.json",
+    "snapshotRevision": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7654,7 +7673,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
