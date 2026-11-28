@@ -1675,7 +1675,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "accepted-review-findings-fix-pending",
+      "status": "accepted-review-findings-fix-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-implementation-sol-v1",
       "commit": "2b9a8251",
       "screenshots": [
@@ -1734,7 +1734,10 @@
         "evidence": "reports/omp-readiness/waves/release-aur-parent/audit.json",
         "summary": "10tests per form,19source/842worker artifact hashes,15archive members,6protected resources,Pi tsc,2fresh archive host workflows;7meaningful nominated frames inspected"
       },
-      "fixContract": "plans/planned/omp-release-aur-r1-fix-contract.md"
+      "fixContract": "plans/planned/omp-release-aur-r1-fix-contract.md",
+      "fixTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-r1-fixes-sol-v1",
+      "fixRequestId": "omp-release-aur-r1-fixes-sol-v1",
+      "fixBase": "12c03477"
     },
     {
       "path": "pi-extension-release-npm",
@@ -6923,7 +6926,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-refresh-c3565cb3/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-current-72-release-npm/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7024,15 +7027,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/gallery-refresh-c3565cb3/evidence-audit.json",
-    "coverage": 71,
+    "evidence": "reports/omp-readiness/waves/gallery-current-72-release-npm/evidence-audit.json",
+    "coverage": 72,
     "applicable": 100,
     "verifiedLocal": 60,
-    "acceptedScreenshots": 495,
+    "acceptedScreenshots": 504,
     "reviewed": 60,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "c3565cb3ffb96a191f316e652db1131f052c8d88",
-    "artifactChecks": "reports/omp-readiness/waves/gallery-refresh-c3565cb3/index-check.json",
+    "snapshotRevision": "12c0347713426bc7760285243575987f7a5679fb",
+    "artifactChecks": "reports/omp-readiness/waves/gallery-current-72-release-npm/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7077,7 +7080,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-refresh-c3565cb3/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-current-72-release-npm/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
