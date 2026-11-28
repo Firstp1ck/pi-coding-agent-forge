@@ -18,7 +18,16 @@ Restart or reload Pi afterward. Remove it with:
 pi remove npm:@firstpick/pi-package-questionnaire
 ```
 
-For OMP, install and remove with:
+For OMP, link a local checkout:
+
+```bash
+omp plugin link /absolute/path/to/pi-package-questionnaire
+omp read skill://questionnaire
+```
+
+The link is user-level and applies across projects. Keep the checkout at its linked path and start a fresh OMP session after linking or updating it. The read command checks instruction delivery without asking questions or contacting a model. Pi installation is independent.
+
+After the compatible version is published, registry installation and removal use:
 
 ```bash
 omp plugin install npm:@firstpick/pi-package-questionnaire

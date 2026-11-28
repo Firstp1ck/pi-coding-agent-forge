@@ -19,13 +19,13 @@ pi install npm:@firstpick/pi-package-questionnaire
 
 Restart Pi if the package does not appear in your current session.
 
-For OMP 19.2.1:
+For OMP 19.2.1, link your local checkout:
 
 ```bash
-omp plugin install npm:@firstpick/pi-package-questionnaire
+omp plugin link /absolute/path/to/pi-package-questionnaire
 ```
 
-Start a fresh OMP session after installation.
+The link is user-level and works across projects. Keep the checkout available at its linked path and start a fresh OMP session.
 
 ## How to use it
 
