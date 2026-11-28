@@ -914,6 +914,19 @@
             "scope": "Accepted BUG-001 and fix regressions only; interrupted Neon slot remains incomplete.",
             "verification": "Parent checked both114-item frozen hash audits, both failing pre-fix cases,16 passing focused tests,1 rebinding test and7 compiled RPC admitted-ID/mutation cases. No scoped findings.",
             "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-sol-r2-DVDJ3iqX"
+          },
+          {
+            "reviewer": "neon",
+            "round": 1,
+            "attempt": 2,
+            "status": "running",
+            "request": "omp-plan-model-scope-host-neon-review-r1-antigravity",
+            "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-plan-model-scope-host-neon-review-r1-antigravity",
+            "provider": "antigravity",
+            "model": "gemini-4-neon",
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md",
+            "replacesInterruptedRequest": "omp-plan-model-scope-host-neon-review-r1-pi",
+            "scope": "Original unfilled Neon round1 slot, parent-approved bounded recovery on final frozen candidate; no added round or package adoption."
           }
         ],
         "findings": [
@@ -3584,7 +3597,8 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/tech-deep-dive-parent/audit.json",
         "summary": "Parent verified 6 source hashes,69 artifact hashes,6 archive members,2 baseline-protected files and26 successful worker commands. Fresh integrated isolated OMP link/read and Markdown checks pass; both actual PTY frames inspected. Independent Neon/Sol wave reviews pending; no model-compliance claim."
-      }
+      },
+      "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
     },
     {
       "path": "pi-skill-test-plan-generator",
@@ -3612,7 +3626,8 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/test-plan-generator-parent/audit.json",
         "summary": "Package-only diff inspected; protected policy and LICENSE,6 source/117 artifact hashes and6 archive members checked;26 worker commands and fresh isolated parent OMP link/read pass. Both terminal frames inspected. Wave Neon/Sol reviews pending, no package test suite or execution/model-compliance claim."
-      }
+      },
+      "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
     },
     {
       "path": "pi-skill-unslop",
@@ -3622,15 +3637,28 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-unslop-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "e07d00ed",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-unslop/source-delivery-top.png",
+        "reports/omp-readiness/screenshots/pi-skill-unslop/source-delivery-bottom.png",
+        "reports/omp-readiness/screenshots/pi-skill-unslop/archive-delivery-top.png",
+        "reports/omp-readiness/screenshots/pi-skill-unslop/archive-delivery-bottom.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-unslop-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "8f5f69941708855e069e9af9f5879bb686daa9b3",
+      "version": "0.1.3",
+      "handoff": "handoffs/omp/pi-skill-unslop.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/unslop-parent/audit.json",
+        "summary": "Parent checked6source,6renderer and184full artifact hashes,6archive members,19worker commands,4complete reads and4Pi discoveries; baseline policy/license and fresh integrated OMP link/read pass. Four PNGs inspected; failed harness/render attempts retained. Independent wave reviews pending."
+      },
+      "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
     },
     {
       "path": "pi-skill-vulnerability-scanner",
@@ -3640,15 +3668,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-vulnerability-scanner-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "609040ce",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-vulnerability-scanner/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-vulnerability-scanner/02-skill-middle.png",
+        "reports/omp-readiness/screenshots/pi-skill-vulnerability-scanner/03-skill-end.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-vulnerability-scanner-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "1c652d196de91abd054254742954366d930373cc",
+      "version": "0.1.6",
+      "handoff": "handoffs/omp/pi-skill-vulnerability-scanner.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/vulnerability-scanner-parent/audit.json",
+        "summary": "Parent checked6source/81artifact hashes,6archive members,2baseline-protected files,31successful worker commands and fresh integrated OMP link/read. Three actual PNGs inspected. No operational scan,model-compliance or security-assurance claim. Independent wave reviews pending."
+      },
+      "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
     },
     {
       "path": "pi-utils",
