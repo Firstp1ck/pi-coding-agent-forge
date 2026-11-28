@@ -866,7 +866,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -874,7 +874,16 @@
       "workerContract": "plans/planned/omp-guided-git-worker-contract.md",
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
+      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable",
+      "hostPrerequisite": {
+        "disposition": "accepted-existing-stock-host-blocker",
+        "summary": "Full required scoped model selection cannot be implemented on the unchanged stock host with the verified public active-session accessor absent. Registry/settings-only enumeration is not equivalent.",
+        "evidence": "reports/omp-readiness/waves/scoped-model-prerequisites-b25c33eb/audit.json",
+        "resolution": "Supported public active-session scope or explicit approved candidate-host adoption; do not broaden model selection or replace installed host.",
+        "execution": "Prior actual-host accessor observation audited and current stock binary hash rechecked; no new host run or inference.",
+        "omissions": "No implementation, version bump, package acceptance suite, runtime/archive port or review performed."
+      },
+      "packageTree": "e61db350e07c4e8344718d4d6da9e0ceec76b385"
     },
     {
       "path": "pi-extension-grill-me",
@@ -1092,7 +1101,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -1100,7 +1109,16 @@
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
+      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable",
+      "hostPrerequisite": {
+        "disposition": "accepted-existing-stock-host-blocker",
+        "summary": "Full required scoped model selection cannot be implemented on the unchanged stock host with the verified public active-session accessor absent. Registry/settings-only enumeration is not equivalent.",
+        "evidence": "reports/omp-readiness/waves/scoped-model-prerequisites-b25c33eb/audit.json",
+        "resolution": "Supported public active-session scope or explicit approved candidate-host adoption; do not broaden model selection or replace installed host.",
+        "execution": "Prior actual-host accessor observation audited and current stock binary hash rechecked; no new host run or inference.",
+        "omissions": "No implementation, version bump, package acceptance suite, runtime/archive port or review performed."
+      },
+      "packageTree": "30734d5dfa95eb3876ae43020e5879de6301ad0b"
     },
     {
       "path": "pi-extension-nixos-wiki-local",
@@ -5510,7 +5528,20 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
+      "sourceBaseline": {
+        "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
+        "status": "existing-suite-passed",
+        "sourceHashes": 5,
+        "scope": "Fresh isolated source baseline, loopback-only namespaces, private state and current local utils0.3.3. Source unchanged.",
+        "omissions": [
+          "OMP native port/runtime behavior",
+          "Pi actual-host behavior",
+          "archives",
+          "independent reviews",
+          "parent bundle integration"
+        ]
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
@@ -5526,7 +5557,20 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
+      "sourceBaseline": {
+        "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
+        "status": "existing-suite-passed",
+        "sourceHashes": 8,
+        "scope": "Fresh isolated source baseline, loopback-only namespaces, private state and current local utils0.3.3. Source unchanged.",
+        "omissions": [
+          "OMP native port/runtime behavior",
+          "Pi actual-host behavior",
+          "archives",
+          "independent reviews",
+          "parent bundle integration"
+        ]
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
@@ -5542,7 +5586,20 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
+      "sourceBaseline": {
+        "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
+        "status": "existing-suite-passed",
+        "sourceHashes": 18,
+        "scope": "Fresh isolated source baseline, loopback-only namespaces, private state and current local utils0.3.3. Source unchanged.",
+        "omissions": [
+          "OMP native port/runtime behavior",
+          "Pi actual-host behavior",
+          "archives",
+          "independent reviews",
+          "parent bundle integration"
+        ]
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
@@ -5558,7 +5615,20 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
+      "sourceBaseline": {
+        "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
+        "status": "existing-suite-passed",
+        "sourceHashes": 11,
+        "scope": "Fresh isolated source baseline, loopback-only namespaces, private state and current local utils0.3.3. Source unchanged.",
+        "omissions": [
+          "OMP native port/runtime behavior",
+          "Pi actual-host behavior",
+          "archives",
+          "independent reviews",
+          "parent bundle integration"
+        ]
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -5574,7 +5644,20 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
+      "sourceBaseline": {
+        "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
+        "status": "existing-suite-passed",
+        "sourceHashes": 6,
+        "scope": "Fresh isolated source baseline, loopback-only namespaces, private state and current local utils0.3.3. Source unchanged.",
+        "omissions": [
+          "OMP native port/runtime behavior",
+          "Pi actual-host behavior",
+          "archives",
+          "independent reviews",
+          "parent bundle integration"
+        ]
+      }
     }
   ],
   "failedAttempts": [
