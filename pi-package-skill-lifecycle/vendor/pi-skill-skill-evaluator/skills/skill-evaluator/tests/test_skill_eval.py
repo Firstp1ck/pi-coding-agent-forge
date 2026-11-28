@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,58 @@ def write_valid_skill(root: Path, name: str = "example-skill") -> Path:
 
 
 class SkillEvaluatorTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("bun"), "Bun is required for the extension subprocess regression")
+    def test_extension_all_defaults_to_callers_project(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            home.mkdir()
+            agent = root / "agent"
+            agent.mkdir()
+            project = root / "project"
+            path = write_valid_skill(project / ".agents" / "skills", "project-only")
+            test = path.parent / "tests" / "test_skill_contract.py"
+            test.write_text('raise RuntimeError("skipTests must never execute this file")\n')
+            env = {**os.environ, "HOME": str(home)}
+            result = subprocess.run(
+                ["bun", str(SKILL_DIR.parents[1] / "tests" / "extension-contract.ts"), str(project), str(agent)],
+                env=env, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_skip_tests_never_imports_target_code(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            home.mkdir()
+            path = write_valid_skill(root / "skills")
+            marker = root / "executed"
+            (path.parent / "tests" / "test_skill_contract.py").write_text(
+                f'from pathlib import Path\nPath({str(marker)!r}).write_text("executed")\nraise RuntimeError("must not run")\n'
+            )
+            report = json.loads(run_cli(["run", path, "--skip-tests", "--format", "json"], home=home).stdout)
+            self.assertEqual(report["summary"]["failed"], 0)
+            self.assertIn("tests.skipped", [w["check"] for w in report["skills"][0]["warnings"]])
+            self.assertFalse(marker.exists())
+
+    def test_selected_failure_and_timeout_are_blocking(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            home = root / "home"
+            home.mkdir()
+            path = write_valid_skill(root / "skills")
+            test = path.parent / "tests" / "test_skill_contract.py"
+            test.write_text('import unittest\nclass Fixture(unittest.TestCase):\n def test_failure(self):\n  self.fail("expected fixture failure")\n')
+            result = run_cli(["run", path, "--format", "json"], home=home, check=False)
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["skills"][0]["info"]["test_exit_code"], 1)
+            self.assertIn("tests.run", [f["check"] for f in report["skills"][0]["failures"]])
+            test.write_text('import time\ntime.sleep(3)\n')
+            result = run_cli(["run", path, "--format", "json", "--test-timeout", "1"], home=home, check=False)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("tests.timeout", [f["check"] for f in json.loads(result.stdout)["skills"][0]["failures"]])
+
     def test_package_registers_skill_and_native_tools_extension(self):
         package_json = json.loads((SKILL_DIR.parents[1] / "package.json").read_text(encoding="utf-8"))
         extension_path = SKILL_DIR.parents[1] / "extensions" / "skill-evaluator.ts"

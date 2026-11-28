@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-evaluator",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Reusable Pi skill evaluation harness for validating skill structure, routing quality, safety boundaries, referenced scripts, and bundled tests.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator#readme",
@@ -46,7 +46,10 @@
     "skills/skill-evaluator/references",
     "skills/skill-evaluator/scripts",
     "skills/skill-evaluator/tests/*.py",
+    "tests/*.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }
