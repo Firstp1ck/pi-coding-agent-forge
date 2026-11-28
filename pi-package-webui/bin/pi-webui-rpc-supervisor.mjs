@@ -40,7 +40,7 @@ const EMPTY_IDLE_GRACE_MS = 1_500;
 const CHILD_STOP_GRACE_MS = 3_000;
 const CHILD_STDIN_WRITE_TIMEOUT_MS = 2_000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const READ_ONLY_RPC_COMMANDS = new Set(["get_state", "get_messages", "get_session_stats", "get_available_models", "get_commands"]);
+const READ_ONLY_RPC_COMMANDS = new Set(["get_state", "get_messages", "get_session_stats", "get_available_models", "get_commands", "get_available_commands"]);
 
 function requestIdForErrorFrame(frame) {
   return typeof frame?.requestId === "string" && REQUEST_ID_PATTERN.test(frame.requestId) ? frame.requestId : undefined;

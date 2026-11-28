@@ -1,6 +1,6 @@
 # Pi Web UI
 
-Run Pi in a local browser with multi-session tabs, streaming output, model controls, file uploads, Git workflows, and optional companion features.
+Run Pi or OMP in a local browser with multi-session tabs, streaming output, model controls, file uploads, Git workflows, and optional companion features.
 
 [![npm version](https://img.shields.io/npm/v/%40firstpick%2Fpi-package-webui?color=cb3837&logo=npm)](https://www.npmjs.com/package/@firstpick/pi-package-webui)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -19,6 +19,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | --- | --- |
 | **Sessions and workspaces** | Start a No Project conversation in its own folder, run several isolated Pi sessions, resume prior work in a new terminal without replacing the current one, switch projects, save unfinished No Project conversations as browser drafts, preserve per-tab drafts, add another tab directly from the tab strip, and create branch worktrees. Organize the compact sidebar into Inbox, Working, and Settled. |
 | **Live agent work** | Follow streaming Markdown with syntax highlighting for code blocks, grouped consecutive thinking, tool output, queues, todo progress, managed agent runs, and direct agent-to-agent conversations without leaving the browser. |
+| **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
 | **Models and controls** | Change models and thinking effort, check Codex CLI subscription usage, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
 | **Git workflows** | Inspect changes, switch branches, review diffs, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
@@ -59,6 +60,22 @@ Check the server at any time with:
 /webui-status
 /webui-status detailed
 ```
+
+### Use OMP
+
+Install the package with OMP's plugin manager, then restart OMP:
+
+```bash
+omp plugin install @firstpick/pi-package-webui
+```
+
+Run `/webui-start --no-open`, then open its printed address. Starting from OMP selects OMP automatically. For the standalone launcher, use:
+
+```bash
+pi-webui --agent omp --cwd /path/to/project
+```
+
+Keep Node.js on PATH. OMP needs its own models and credentials configured. Its sessions stay separate from Pi sessions. Web UI resource defaults remain shared, so changing Global or Model defaults affects both backends. Pi installation updates, credential management and native settings are available through their respective host CLIs. See the [OMP compatibility reference](TECHNICAL.md#omp-backend) for limitations.
 
 ### Choose your desktop layout
 

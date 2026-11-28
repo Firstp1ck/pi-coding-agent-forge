@@ -4,6 +4,33 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Pi and OMP boundary
+
+`--agent pi|omp` is explicit and defaults to Pi. `lib/agent-backend.mjs` validates selection, chooses the state root and constructs OMP RPC arguments. `--pi` remains the executable override. Pi retains its canonical runtime validation, curated discovery and launcher migration. OMP bypasses Pi runtime pointers and leaves resource admission to OMP, adding only the browser helper and summary extension. The OMP manifest replaces the Pi manifest, so both extension resources are listed explicitly.
+
+`lib/server/rpc-transports.mjs` adapts current caller commands before the existing admission gate in direct and supervised clients. OMP uses `get_available_commands` instead of `get_commands`, `get_branch_messages` instead of `get_fork_messages`, and emits `session_settled` instead of `agent_settled`. Completed non-agent `prompt_result` events also settle local extension commands. Native frames remain unchanged in the supervisor's retained stream; the Web UI client normalizes the events it consumes. Pending dialog ownership, admission ordering and supervisor handoff remain in their existing owners.
+
+`lib/webui-helper-core.mjs` is host-neutral. The original `webui-rpc-helper.mjs` entry supplies the Pi runtime and preserves its private queue adapter and user-bash integration. `omp-webui-rpc-helper.mjs` supplies OMP-admitted skills, read-path resolution, native session listing and prompt-block handling. It imports no Pi runtime. `lib/omp-resources.mjs` filters only current skill catalogs and supported provider tool declaration fields. Native-excluded roots are never rediscovered. Disabled skill commands and reads are blocked, including URI and resolved path aliases. Historical explicit skill bodies remain conversation history. A failed policy read handles new input without inference, blocks tool execution, and aborts provider dispatch while removing declaration catalogs. OMP logs hook exceptions and continues, so throwing alone cannot enforce this boundary.
+
+OMP `setActiveTools` is asynchronous. The helper awaits it, preserves host-owned safety tools by provenance, refreshes on session changes and before provider requests, and filters schemas captured earlier by OMP. Native `task`/`eval` cannot enforce Pi reviewer slot contracts and are refused when a reviewer policy is configured or unavailable. OMP queue editing and unsupported session mutations fail before any Pi SDK write. OMP session files are never opened with Pi's migrating `SessionManager`.
+
+`session-summary-core.ts` owns the shared summary behavior. Pi injects `completeSimple` and its TUI renderer; OMP injects its native completion function and `session_settled` event. Node subprocesses launched by the extension use Node on PATH when `process.execPath` is the compiled OMP CLI.
+
+OMP retains extension dialog continuations across native session resets. The Web UI cancels them before a new session and admits responses only for a pending ID in the selected tab. A response for a retired or other tab's request receives HTTP 409 before it reaches OMP. The real-host probe checks both paths.
+
+### Real-host verification
+
+Run from the repository root through the host build launcher. The real-host probe requires OMP 19.2.1, Chromium and the package's Playwright dependency. It creates an allowlisted environment, disposable HOME/XDG directories and linked fixture resources. Its scripted provider binds only to loopback and performs no inference. The executable override records actual native OMP frames without changing them.
+
+```bash
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised
+t3-build npm run check --prefix pi-package-webui
+t3-build npm pack ./pi-package-webui --pack-destination /absolute/artifacts
+```
+
+Use a short NVMe `TMPDIR` for supervisor probes because Unix socket paths are bounded. Evidence includes exact commands and allowlisted environments, native RPC frames, scripted provider bodies, browser screenshots, fixture content assertions, server output and statuses. Verify the archived files byte-for-byte against the candidate source. The probe checks native command/prompt/skill discovery, native exclusions, streaming/settlement, tool results, model and effort request fields, resource controls, dialogs/refusal/cancel, persistence/resume, workspace changes and restart. Fake-host suites remain Pi regression evidence, not proof of OMP behavior. External auth, inference, real updates and non-Linux platforms are not exercised by the probe.
+
 ## Compact interaction controls
 
 `focused-composer-controls.mjs` projects effective model/effort and busy submission state. `app.js` retains draft, attachment, request-ID and dispatch ownership. Busy normal submissions remain prompt requests with `streamingBehavior`; the UI does not replace that path with direct steer/follow-up calls. Classic controls remain in their original DOM homes.

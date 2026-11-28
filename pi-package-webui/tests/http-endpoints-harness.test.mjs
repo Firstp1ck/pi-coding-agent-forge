@@ -139,8 +139,8 @@ function runGitFixture(args, cwd, message) {
   return result.stdout.trim();
 }
 
-const cwd = await mkdtemp(path.join(tmpdir(), "pi-webui-http-harness-"));
-const harnessSideEffectsRoot = await mkdtemp(path.join(tmpdir(), "pi-webui-http-harness-side-effects-"));
+const cwd = await mkdtemp(path.join(tmpdir(), "wh-"));
+const harnessSideEffectsRoot = await mkdtemp(path.join(tmpdir(), "wh-side-"));
 const coordinationHome = await mkdtemp(path.join(tmpdir(), "pi-webui-http-coordination-"));
 const settingsFile = path.join(harnessSideEffectsRoot, "webui-settings.json");
 const workflowPolicyAgentDir = path.join(harnessSideEffectsRoot, "agent");

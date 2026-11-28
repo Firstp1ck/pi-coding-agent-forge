@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const temp = await mkdtemp(path.join(tmpdir(), "pi-webui-native-lifecycle-"));
+const temp = await mkdtemp(path.join(tmpdir(), "webui-lifecycle-"));
 const prefix = path.join(temp, "prefix");
 const windows = process.platform === "win32";
 const bin = windows ? prefix : path.join(prefix, "bin");
