@@ -288,6 +288,13 @@
           "round": 1,
           "status": "parent-confirmed-findings",
           "report": "handoffs/omp/reviews/cd-neon-r1.md"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "report": "handoffs/omp/reviews/cd-sol-r2.md"
         }
       ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -3114,7 +3121,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-spec-checker-implementation-sol-v1",
       "commit": "a6237897",
       "screenshots": [
@@ -3146,7 +3153,7 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-spec-checker-neon-review-r2-pi",
           "report": "handoffs/omp/reviews/portable-8-neon-r2.md"
         }
@@ -3168,7 +3175,7 @@
           "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending.",
           "fixStatus": "fixed;20 actual source/archive OMP/Pi commands, corrected packaging working-directory regression and both fresh PTY PNG inspections pass",
           "evidence": "reports/omp-readiness/findings/portable-8-spec-doc-fix/result.json",
-          "round2": "Sol passed; Neon running"
+          "round2": "Sol and Neon passed with independent literal command, archive, hash and PNG verification"
         }
       ],
       "fixCommit": "eb3b4472"
@@ -3188,7 +3195,15 @@
         "reports/omp-readiness/screenshots/pi-skill-stop-slop/01-omp-evaluation.png",
         "reports/omp-readiness/screenshots/pi-skill-stop-slop/02-linked-cli.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-stop-slop-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -3217,7 +3232,15 @@
         "reports/omp-readiness/screenshots/pi-skill-subagent-governance/archive-skill.png",
         "reports/omp-readiness/screenshots/pi-skill-subagent-governance/archive-retry-reference.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -3253,7 +3276,15 @@
         "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-scaffold.png",
         "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-validate.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -4643,11 +4674,19 @@
         "pi-skill-subagent-governance",
         "pi-skill-tauri-django-react"
       ],
-      "target": "8061da23",
-      "status": "round-1-queued",
+      "target": "55d240ad",
+      "status": "round-1-sol-running-neon-queued",
       "contract": "plans/planned/omp-portable-wave9-review-contract.md",
       "checks": "reports/omp-readiness/waves/current-53-checkout-links/",
-      "reviewers": []
+      "reviewers": [
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "status": "running"
+        }
+      ]
     }
   ],
   "implementationModelDecision": {
