@@ -52,14 +52,15 @@ await test('checkpoints retain hook output, unpacked artifacts, sibling/external
   const destination = restored(temporary, 1);
   assert.equal(await store.restore(handle, destination), undefined);
   await missing(path.join(destination.workspace, 'packages/a/removed-before-upload'));
-  assert.equal(await fs.readFile(path.join(destination.workspace, 'packages/a/generated/run'), 'utf8'), '#!/bin/sh\nprintf hook-output\n');
-  assert.equal(await fs.readFile(path.join(destination.workspace, 'packages/b/sibling-hook-output'), 'utf8'), 'sibling after prepare');
-  assert.deepEqual(await fs.readFile(path.join(destination.workspace, 'unpacked/package/dist/index.js')), Buffer.from([0, 1, 255, 17]));
-  assert.deepEqual(await fs.readdir(path.join(destination.workspace, 'empty-hook-directory')), []);
+  // Reading the restored file can update atime on relatime filesystems.
   const actual = await fs.lstat(path.join(destination.workspace, 'packages/a/generated/run'));
   assert.equal(actual.mode & 0o7777, expected.mode & 0o7777);
   assert.equal(actual.atimeMs, expected.atimeMs);
   assert.equal(actual.mtimeMs, expected.mtimeMs);
+  assert.equal(await fs.readFile(path.join(destination.workspace, 'packages/a/generated/run'), 'utf8'), '#!/bin/sh\nprintf hook-output\n');
+  assert.equal(await fs.readFile(path.join(destination.workspace, 'packages/b/sibling-hook-output'), 'utf8'), 'sibling after prepare');
+  assert.deepEqual(await fs.readFile(path.join(destination.workspace, 'unpacked/package/dist/index.js')), Buffer.from([0, 1, 255, 17]));
+  assert.deepEqual(await fs.readdir(path.join(destination.workspace, 'empty-hook-directory')), []);
   assert.equal((await fs.lstat(path.join(destination.workspace, 'packages/a/generated'))).mode & 0o7777, 0o750);
   assert.equal(await fs.readFile(path.join(destination.external, '0/generated'), 'utf8'), 'external after prepack');
   const externalInfo = await fs.lstat(path.join(destination.external, '0/generated'));
