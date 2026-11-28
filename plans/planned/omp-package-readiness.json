@@ -76,7 +76,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed-with-minor-finding",
           "request": "omp-bang-autocomplete-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/bang-autocomplete-neon-r1.md"
         }
@@ -92,7 +92,15 @@
         "summary": "Parent34regression checks,527hashes and nativecompletion/persistence/filedelegation PNG inspection pass; worker8actual Pi/OMP source/archive/restart/history scenarios retained.",
         "limits": "Linux only; no static typecheck; utils0.3.3 unpublished.",
         "coinstallation": "reports/omp-readiness/waves/current-47-checkout-links-final/"
-      }
+      },
+      "reviewFindings": [
+        {
+          "id": "NEON-R1-aborted-suggestions",
+          "disposition": "accepted",
+          "evidence": "Parent regression returns !git instead of null before fix; both adapter entry guards return null after fix,37 assertions pass.",
+          "fix": "two AbortSignal guards; round2 required"
+        }
+      ]
     },
     {
       "path": "pi-extension-brave-search",
@@ -245,9 +253,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running-candidate-host",
+      "status": "candidate-host-package-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
-      "commit": null,
+      "commit": "44b36c55",
       "screenshots": [],
       "reviews": [],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -260,7 +268,7 @@
         "host": "OMP19.2.1",
         "summary": "Public interactive ctx.switchSession(path) rejects different recorded cwd without host onCwdChange, absent from extension-facing signature. Empty and awaited persisted forks cancelled; next real read remains at source. Same-cwd control succeeds.",
         "evidence": "reports/omp-readiness/findings/cd-native-cwd/",
-        "parentDisposition": "Confirmed installed-host reproduction and traced matching controller/session source; package unchanged and not ready. Supported host API or upstream fix required.",
+        "parentDisposition": "Package candidate integrated and parent checks pass against reviewed private host; unchanged installed OMP remains blocked.",
         "checks": 5,
         "screenshots": 4,
         "packageAcceptance": "incomplete",
@@ -292,7 +300,18 @@
         "next": "Resume original CD worker against explicit built candidate; installed-host acceptance remains blocked and global replacement requires separate approval."
       },
       "workerResumeRequest": "omp-cd-implementation-sol-resume-source-host-v1",
-      "workerResumeTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Athread-send%3Aomp-cd-implementation-sol-resume-source-host-v1"
+      "workerResumeTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Athread-send%3Aomp-cd-implementation-sol-resume-source-host-v1",
+      "workerCommit": "a47561f3",
+      "verification": {
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-cd/candidate-implementation/",
+        "parent": "7 tests,11 source hashes,227 artifact hashes,8 archive members and native link/list/doctor pass; target-relative read PNG inspected.",
+        "installedHostAcceptance": "blocked; stock19.2.1 reproduces cancellation and source read",
+        "candidateScreenshots": [
+          "archive-omp/01-fork-and-cwd.png",
+          "archive-omp/02-real-relative-read.png",
+          "archive-omp/03-ranked-picker.png"
+        ]
+      }
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -695,7 +714,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-plan-mode-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -703,7 +722,16 @@
       "workerContract": "plans/planned/omp-plan-mode-worker-contract.md",
       "workerRequestId": "omp-plan-mode-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "handoff": "handoffs/omp/pi-extension-plan-mode-toggle.md",
+      "blocker": {
+        "summary": "Public extension model queries ignore native active session scope; no equivalent supported accessor including CLI scope/unmatched settings.",
+        "evidence": "reports/omp-readiness/findings/plan-mode-native-model-scope/",
+        "parentDisposition": "Confirmed facade registry-only source and63 assertion reproduction; package unchanged; native session-scope accessor required.",
+        "packageAcceptance": "incomplete",
+        "checks": 63,
+        "screenshots": 4
+      }
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -2899,11 +2927,16 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "worker-complete-integration-pending",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-server-audit-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-server-audit-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "62099fde",
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-shoo-auth",
