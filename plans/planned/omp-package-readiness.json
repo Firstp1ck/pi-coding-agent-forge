@@ -666,19 +666,61 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/01-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/03-setup-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/04-scope-confirmed.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/05-no-intent.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/06-tool-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/08-aborted.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/09-failure.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/05b-declined-tool.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/05c-tool-confirmation.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/06-tool-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/07-provider-result.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-cursor-composer-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-sol-review-r1",
+          "reviewedCommit": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
+          "reviewedTree": "71520e4381444e894a1066623d45be3b0b26df58",
+          "report": "handoffs/omp/reviews/cursor-composer-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "unstarted-quota-blocked",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "disposition": "Required original slot remains incomplete at recorded provider quota; no launch, substitution or extra review pass."
+        }
+      ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
       "workerRequestId": "omp-cursor-composer-implementation-sol-v1",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "07d024e1725a9fa7627db70d01fec0b3130c985f",
-      "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum."
+      "packageTree": "71520e4381444e894a1066623d45be3b0b26df58",
+      "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
+      "workerCommit": "65a285754646113238ac09e647970fcb5b974fac",
+      "version": "0.2.1",
+      "handoff": "handoffs/omp/pi-extension-cursor-composer.md",
+      "reviewContract": "plans/planned/omp-cursor-composer-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/cursor-composer-parent/audit.json",
+        "oracle": "reports/omp-readiness/waves/cursor-composer-parent/oracle.json",
+        "summary": "22 tests each source/archive; 20 source hashes and 20,819 original worker artifact hashes; 19 exact archive members; fresh OMP/Pi packaged workflows, six requests and exact workspace/model/usage/state plus SDK cancellation/disposal. Eleven genuine OMP PNGs inspected. Two parent checker errors retained. Real SDK, full native compilation, registry and independent acceptance unverified."
+      }
     },
     {
       "path": "pi-extension-docx",
@@ -7519,7 +7561,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7620,15 +7662,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/evidence-audit.json",
-    "coverage": 77,
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/evidence-audit.json",
+    "coverage": 78,
     "applicable": 100,
     "verifiedLocal": 65,
-    "acceptedScreenshots": 529,
+    "acceptedScreenshots": 540,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/index-check.json",
+    "snapshotRevision": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7673,7 +7715,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-parent-correction-c333d8ca/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
