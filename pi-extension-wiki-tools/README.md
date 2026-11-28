@@ -42,6 +42,8 @@ Keep that directory and start a fresh OMP session. Links are user-level and avai
 
 Creation refuses to overwrite an existing target by default, and updates start as a preview. Format choices, unattended creation, review controls, and update options are in the technical reference.
 
+In OMP, changing sessions cancels an open creation dialog. Reopen `/wiki-create` in the destination session to continue.
+
 ## Before you start
 
 Use Node.js 22.18 or newer for package tooling. The generated package reads a local documentation folder. Creation does not fetch a repository. Its setup command can clone or update the configured repository when you explicitly run it. Queued agent review can propose further work; use `--yes --no-agent-review` for unattended scaffolding without that follow-up.

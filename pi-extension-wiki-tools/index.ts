@@ -306,8 +306,19 @@ async function validatePackage(targetDir: string, cwd: string) {
       checks.push({ name: "pi skills entry", ok: Array.isArray(packageJson.pi?.skills) && packageJson.pi.skills.includes("./skills"), detail: "pi.skills includes ./skills" });
       if (packageJson.omp) {
         const entries = packageJson.omp.extensions;
-        const validEntries = Array.isArray(entries) && entries.length > 0 && entries.every((entry: unknown) => typeof entry === "string");
-        checks.push({ name: "omp extension entries", ok: validEntries && (await Promise.all(entries.map((entry: string) => pathExists(path.resolve(resolved, entry))))).every(Boolean), detail: "declared native extension files exist" });
+        const contained = (base: string, file: string) => {
+          const relative = path.relative(base, file);
+          return relative !== "" && relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+        };
+        const validEntries = Array.isArray(entries) && entries.length > 0 && (await Promise.all(entries.map(async (entry: unknown) => {
+          if (typeof entry !== "string" || !entry.trim()) return false;
+          const file = path.resolve(resolved, entry);
+          if (!contained(resolved, file)) return false;
+          try {
+            return (await fs.stat(file)).isFile() && contained(await fs.realpath(resolved), await fs.realpath(file));
+          } catch { return false; }
+        }))).every(Boolean);
+        checks.push({ name: "omp extension entries", ok: validEntries, detail: "declared native extension entries are files inside the package" });
         checks.push({ name: "omp skills entry", ok: Array.isArray(packageJson.omp.skills) && packageJson.omp.skills.includes("./skills"), detail: "omp.skills includes ./skills" });
       }
     } catch (error) {
@@ -409,12 +420,13 @@ function formatCommandResult(payload: unknown): string {
   return JSON.stringify(payload, null, 2);
 }
 
-async function completeInteractiveSpec(spec: WikiCommandSpec, ctx: any): Promise<WikiCommandSpec | undefined> {
+async function completeInteractiveSpec(spec: WikiCommandSpec, ctx: any, signal?: AbortSignal): Promise<WikiCommandSpec | undefined> {
+  if (signal?.aborted) return undefined;
   if (!ctx.hasUI) return spec;
   const next: WikiCommandSpec = { ...spec };
   if (!next.topicName && !next.repoUrl) {
-    const value = await ctx.ui.input("Wiki source", "Repository URL or topic name");
-    if (!value?.trim()) return undefined;
+    const value = await ctx.ui.input("Wiki source", "Repository URL or topic name", signal ? { signal } : undefined);
+    if (signal?.aborted || !value?.trim()) return undefined;
     if (looksLikeUrl(value.trim())) next.repoUrl = value.trim();
     next.topicName = value.trim();
   }
@@ -436,8 +448,8 @@ async function completeInteractiveSpec(spec: WikiCommandSpec, ctx: any): Promise
     "Dry-run only",
     "Create without agent review",
     "Cancel",
-  ]);
-  if (!choice || choice === "Cancel") return undefined;
+  ], signal ? { signal } : undefined);
+  if (signal?.aborted || !choice || choice === "Cancel") return undefined;
   if (choice === "Dry-run only") next.dryRun = true;
   if (choice === "Create + queue agent review") next.agentReview = true;
   if (choice === "Create without agent review") next.agentReview = false;
@@ -448,7 +460,7 @@ function makeAgentReviewPrompt(result: any, validation: any): string {
   return `Audit and finish the local wiki package created by /wiki-create.\n\nTarget: ${result.targetDir}\nPackage: ${result.packageName}\nSkill: ${result.skillName}\nExtension id: ${result.extensionId}\n\nCreation result:\n\`\`\`json\n${JSON.stringify(result, null, 2)}\n\`\`\`\n\nInitial validation:\n\`\`\`json\n${JSON.stringify(validation, null, 2)}\n\`\`\`\n\nActively inspect and finish the package, not just report success. Do the following:\n- Verify structure, package metadata, registered commands/tools, and template placeholders.\n- Tailor README.md, references/evaluation.md, skills/*/SKILL.md, CONFIG.promptDetection, CONFIG.queryExpansions, CONFIG.searchStopwords, CONFIG.termWeights, file extensions, doc format, diagnostics, and safety language to the specific documentation corpus. Derive stopwords/downweights from this wiki's own corpus and realistic searches; do not cargo-cult values from another wiki.\n- Check the upstream repo shape when repoUrl is configured; use official/current source evidence before changing corpus assumptions.\n- Evaluate accuracy, effectiveness, and token output using representative status/search/sections/extract/read/related/smoke-test calls; keep outputs bounded with compact search, maxChars, and maxSections defaults.\n- Run validation and practical package checks such as validate_wiki, the generated smoke-test command/tool, npm install --package-lock-only --ignore-scripts, npm pack --dry-run, and a lightweight registration/build check when practical.\n- Do not clone very large repos or perform destructive changes without asking.\n- Save concise findings and any remaining caveats.\n\nThis follow-up exists because /wiki-create intentionally scaffolds first, then asks the agent to critically tune and verify the result.`;
 }
 
-export default function wikiToolsExtension(pi: ExtensionAPI) {
+export default function wikiToolsExtension(pi: ExtensionAPI, getCreateSignal?: () => AbortSignal | undefined) {
   pi.registerCommand("wiki-templates", {
     description: "List available local wiki package templates",
     handler: async (_args, ctx) => {
@@ -463,9 +475,10 @@ export default function wikiToolsExtension(pi: ExtensionAPI) {
     description: "Interactively create a local wiki extension package, then queue an agent review/tuning pass. Usage: /wiki-create <repo-url-or-topic> [--repo-url URL] [--target-dir DIR] [--doc-format markdown|asciidoc|html] [--dry-run] [--overwrite] [--yes] [--no-agent-review]",
     handler: async (args, ctx) => {
       try {
+        const signal = getCreateSignal?.();
         const parsed = parseWikiCommandArgs(args);
-        const spec = parsed.yes ? parsed : await completeInteractiveSpec(parsed, ctx);
-        if (!spec) {
+        const spec = parsed.yes ? parsed : await completeInteractiveSpec(parsed, ctx, signal);
+        if (!spec || signal?.aborted) {
           ctx.ui.notify("wiki-create cancelled", "info");
           return;
         }
@@ -474,7 +487,7 @@ export default function wikiToolsExtension(pi: ExtensionAPI) {
         ctx.ui.notify(formatCommandResult({ ...result, validation }), validation?.ok === false ? "warning" : "info");
 
         const shouldReview = !result.dryRun && spec.agentReview !== false && (spec.agentReview === true || !spec.yes);
-        if (shouldReview) {
+        if (shouldReview && !signal?.aborted) {
           const prompt = makeAgentReviewPrompt(result, validation);
           if ((ctx as any).isIdle?.() === false) pi.sendUserMessage(prompt, { deliverAs: "followUp" });
           else pi.sendUserMessage(prompt);

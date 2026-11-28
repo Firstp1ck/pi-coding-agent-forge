@@ -14,6 +14,8 @@ Use `omp plugin link /absolute/path/to/pi-extension-wiki-tools` for a local chec
 
 Generated packages keep both host entries and their skill resources. Link the generated folder with `omp plugin link /absolute/generated/folder` or install it with `pi install /absolute/generated/folder`, then start a fresh session. Existing generated packages need an explicit template update to gain OMP support. Preview first and preserve customizations before applying.
 
+Generated OMP packages require `@firstpick/pi-utils` 0.3.3 or newer. When `/firstpick-skills` is active in the terminal, its global, model and branch selections control skill-triggered wiki guidance. Disabling that skill leaves unrelated prompts alone; explicit topic requests can still use the local docs.
+
 ## Registered commands
 
 - `/wiki-templates` — lists available template directories.
@@ -62,6 +64,8 @@ Each generated package includes wiki-specific setup, status, and smoke-test comm
 `create_wiki` and `/wiki-create` refuse to write into an existing target unless `overwrite: true` / `--overwrite` is set. `/wiki-create` is safe by default in interactive UI mode because it previews before writing. `update_wiki` defaults to `dryRun: true`; use the dry-run plan before overwriting customized package files.
 
 Dry runs create no output directory and queue no review. Unattended `--yes` creates without a review unless `--agent-review` is also supplied. Interactive creation offers create with review, dry run, create without review, and cancel. Cancellation writes nothing.
+
+OMP cancels a pending creation dialog on session changes, tree navigation, clearing or shutdown. A late answer cannot create a package or queue a review in another session. Only one creation dialog can be open at a time. This does not roll back files from a creation that already started writing.
 
 An update without `--apply` is a preview. Applying without `--overwrite` adds missing files and skips existing ones. Use `--apply --overwrite` only after reviewing the plan and backing up custom files. There is no automatic rollback.
 

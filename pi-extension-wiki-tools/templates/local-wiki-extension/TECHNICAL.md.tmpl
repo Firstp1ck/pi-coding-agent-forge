@@ -6,6 +6,8 @@
 
 This generated package supports Pi and OMP 19.2.1. Linux verification uses Pi 1.6.0; other platforms are unverified. Package tooling requires Node.js 22.18 or newer. Git is needed only for setup with a configured repository.
 
+The shared utility requirement is `@firstpick/pi-utils` 0.3.3 or newer. That version is currently unpublished; local verification does not establish a fresh registry installation.
+
 Local documentation path: `{{docsPath}}`.
 
 Configured upstream repository: `{{repoUrl}}`. An empty value means you supply the local folder yourself. Creation never downloads it automatically. Run `{{setupCommand}}` explicitly to check the folder or clone/update the configured repository. Setup reports progress and counts matching files.
@@ -21,6 +23,8 @@ The generated parser format is `{{docFormat}}`, with file pattern `{{fileExtensi
 | `/{{extensionId}}_wiki-smoke-test [sample-size]` | Check sampled page titles, headings and local links |
 
 The `{{skillName}}` skill provides topic guidance. Topic prompts use local search first. Guidance delivery does not guarantee model compliance.
+
+With OMP's terminal `/firstpick-skills` selector active, global, model and branch choices control skill-triggered guidance. A disabled skill leaves unrelated prompts alone. Explicit topic requests still use local documentation. After setup succeeds with readable pages, the missing-docs warning clears; an empty checkout keeps the warning.
 
 ## Local lookup and storage
 

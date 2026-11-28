@@ -739,7 +739,7 @@ export default function localWikiExtension(pi: ExtensionAPI) {
   registerLocalWikiTools(pi);
 }
 
-export function registerLocalWikiTools(pi: ExtensionAPI) {
+export function registerLocalWikiTools(pi: ExtensionAPI, onSetupComplete?: (available: boolean) => void) {
   pi.registerCommand(`${CONFIG.extensionId}_wiki-status`, {
     description: `Show local ${CONFIG.displayName} docs path, page count, and cache freshness`,
     handler: async (_args, ctx) => {
@@ -756,6 +756,7 @@ export function registerLocalWikiTools(pi: ExtensionAPI) {
       try {
         const result = await executeSetup(progress);
         ctx.ui.notify(result.message, result.ok ? "info" : "warning");
+        if (onSetupComplete) onSetupComplete(result.ok && await corpusAvailable());
       } finally {
         ctx.ui.setStatus?.(`${CONFIG.extensionId}-wiki-setup`, "");
       }
