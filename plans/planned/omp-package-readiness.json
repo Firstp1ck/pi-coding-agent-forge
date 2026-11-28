@@ -3180,16 +3180,27 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-subagent-governance-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "d6745527",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-subagent-governance/source-skill.png",
+        "reports/omp-readiness/screenshots/pi-skill-subagent-governance/source-retry-reference.png",
+        "reports/omp-readiness/screenshots/pi-skill-subagent-governance/archive-skill.png",
+        "reports/omp-readiness/screenshots/pi-skill-subagent-governance/archive-retry-reference.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
-      "authorizedTestException": "Mechanical addition of TECHNICAL.md and DEVELOPMENT.md to exact expected files list only, preserving policy and routing assertions."
+      "authorizedTestException": "Mechanical addition of TECHNICAL.md and DEVELOPMENT.md to exact expected files list only, preserving policy and routing assertions.",
+      "workerCommit": "e3b284c2",
+      "handoff": "handoffs/omp/pi-skill-subagent-governance.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/subagent-governance-parent/audit.json",
+        "summary": "Parent11source/95artifact/11archive bytes and protected baseline exception checks pass;17existing tests rerun and two archive PTY screenshots inspected. Worker full skill/three references source/archive two-workspace delivery and Pi discovery retained."
+      }
     },
     {
       "path": "pi-skill-tauri-django-react",
@@ -3199,11 +3210,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tauri-django-react-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-tech-debt-tracker",
