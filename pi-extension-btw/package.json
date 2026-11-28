@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-btw",
-  "version": "0.1.6",
-  "description": "Ephemeral /btw side-question overlay command for Pi TUI and WebUI.",
+  "version": "0.1.7",
+  "description": "Continuous side-question overlay for Pi and OMP, with explicit context transfer.",
   "license": "MIT",
   "type": "module",
   "scripts": {
@@ -27,20 +27,53 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-ai": "^19.2.1",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-tui": "^19.2.1"
   },
   "files": [
     "index.ts",
+    "core.ts",
+    "pi-overlay.ts",
+    "omp.ts",
     "side-thread.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ],
   "engines": {
     "node": ">=22.19.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-ai": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
+      "optional": true
+    }
   }
 }

@@ -4,6 +4,7 @@ import {
   buildSideQuestionMessages,
   commitSideQuestion,
   cancelSideThread,
+  abortSideThreadRuns,
   createSideThread,
   enqueueSideThreadRun,
 } from "../side-thread.ts";
@@ -92,4 +93,23 @@ test("session shutdown aborts active work and prevents queued work from starting
   await assert.rejects(active, /abort/i);
   await assert.rejects(queued, /abort/i);
   assert.deepEqual(events, ["active:start"]);
+});
+
+
+test("closing a running overlay drops queued work and permits a later retry", async () => {
+  const sideThread = createSideThread();
+  const events = [];
+  const active = enqueueSideThreadRun(sideThread, async signal => {
+    events.push("active");
+    await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+    throw new Error("aborted");
+  });
+  const queued = enqueueSideThreadRun(sideThread, async () => events.push("queued"));
+  await Promise.resolve();
+  abortSideThreadRuns(sideThread);
+  await assert.rejects(active, /abort/i);
+  await assert.rejects(queued, /abort/i);
+  await enqueueSideThreadRun(sideThread, async () => events.push("retry"));
+  assert.deepEqual(events, ["active", "retry"]);
+  assert.equal(sideThread.cancelled, false);
 });

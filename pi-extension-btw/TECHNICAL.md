@@ -1,10 +1,10 @@
-# Technical reference: Btw for Pi
+# Technical reference: BTW for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
-[Back to the human-friendly README](README.md)
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
-Ephemeral side questions and transcript-based status summaries for Pi.
+Ephemeral side questions and transcript-based status summaries for Pi and OMP.
 
 ## What it does
 
@@ -19,6 +19,22 @@ Ephemeral side questions and transcript-based status summaries for Pi.
 ```bash
 pi install npm:@firstpick/pi-extension-btw
 ```
+
+## Hosts and requirements
+
+Verified on Linux with Pi 1.6.0 and OMP 19.2.1. Pi requires Node.js 22.19.0 or newer. Both hosts need a selected model and provider authentication configured through the host. This package has no separate settings, credentials, or persistent side-thread storage. Closing the host discards the side history.
+
+OMP installation uses `omp plugin install npm:@firstpick/pi-extension-btw`. For a local checkout, use `omp plugin link /absolute/path/to/pi-extension-btw`, keep that checkout available, and start a new session. Linking creates a user-level link, including when project scope is requested.
+
+OMP provides its own `/btw`. This package leaves it in place and uses these names:
+
+| Pi | OMP | Purpose |
+| --- | --- | --- |
+| `/btw <question>` | `/firstpick-btw <question>` | Continuous isolated side conversation |
+| `/btw-status` | `/firstpick-btw-status` | Fresh transcript-based status |
+| `/btw-transfer` | `/firstpick-btw-transfer` | Explicit context transfer |
+
+The command descriptions below apply to both hosts using their respective names. OMP support covers the native terminal only. Browser integration needs a compatible browser companion and is not verified by Pi Web UI support.
 
 ## Commands
 
@@ -42,9 +58,19 @@ Every invocation starts a fresh side request and snapshots the current main-sess
 
 Both commands require a selected model and valid provider authentication.
 
+### Explicit transfers
+
+In Pi Web UI, choose **Transfer Context** on the answer card. The existing full or summary transfer selection continues to work.
+
+In OMP, close the overlay, then run `/firstpick-btw-transfer full` to copy the latest completed side question and answer into the main transcript. Use `/firstpick-btw-transfer summary` for a concise summary instead. Summary transfer makes one additional tool-free provider request. A cancelled or failed answer never replaces the latest completed side answer. Status checks do not replace it either.
+
+An idle transfer adds context without starting a model turn. A transfer during an active turn reaches the main agent through its steering queue. Read-only side and status requests never start a main-session turn.
+
 ## Display behavior
 
-In the TUI, `/btw` and `/btw-status` use the same centered BTW overlay and stream the answer as it is generated. Status requests appear as **Current session, goal, and todo status** under a `/btw session status` title rather than displaying the internal model prompt.
+In Pi TUI, `/btw` and `/btw-status` use the same centered BTW overlay and stream the answer as it is generated. Status requests appear as **Current session, goal, and todo status** under a `/btw session status` title rather than displaying the internal model prompt.
+
+OMP uses a native overlay with the same status label, streaming updates, scrolling, and dismissal behavior.
 
 TUI keys while the overlay is open:
 
@@ -64,3 +90,12 @@ Repeated questions submitted from the card stay in the persistent `/btw` side th
 `/btw` and `/btw-status` make separate requests to your selected model provider. The request includes main-session transcript context, so do not use these commands when that context should not be sent to the provider. Provider token usage and charges still apply; `/btw-status` may resend the current transcript each time you invoke it.
 
 These requests have no tool access. They cannot inspect files, run commands, or verify state outside the transcript, so a status summary can only report evidence already present in the conversation. Answers remain outside the main transcript unless you explicitly transfer relevant context.
+
+## Troubleshooting
+
+- If OMP opens its own side question, use `/firstpick-btw` for this package.
+- If a command is missing after installation or linking, start a new host session and check its extension-loading errors.
+- If no model is selected, select one through the host first. Authentication and provider errors come from the selected host registry; configure access there.
+- Closing a streaming overlay cancels that request. Ask again to retry; incomplete answers do not enter side history.
+- Status reflects only the current active branch. It cannot prove that a command completed or a file exists unless that evidence is in the transcript.
+- There is no saved side-thread history to migrate or restore after restart. Explicitly transferred context remains in the main host session under that host's normal persistence rules.
