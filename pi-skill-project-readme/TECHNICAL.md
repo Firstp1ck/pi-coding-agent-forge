@@ -4,7 +4,7 @@ Advanced user setup, usage, compatibility, safety, and troubleshooting informati
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-This portable Pi skill helps create, harmonize, audit, or update project READMEs, with optional advanced user and contributor companions that need separate approval. It adapts its guidance to repository evidence, local documentation rules, project type, and the primary reader instead of forcing every available section.
+This portable skill helps create, harmonize, audit, or update project READMEs, with optional advanced user and contributor companions that need separate approval. It adapts its guidance to repository evidence, local documentation rules, project type, and the primary reader instead of forcing every available section.
 
 ## Install or enable
 
@@ -15,6 +15,24 @@ pi install npm:@firstpick/pi-skill-project-readme
 ```
 
 Restart Pi if the skill does not appear in the current session. The package has no npm runtime dependencies.
+
+### OMP local checkout
+
+OMP 19.2.1 can discover the same portable skill from a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-project-readme
+```
+
+This creates a user-level link, not a project-only installation. It makes the skill available across projects, so keep the checkout at that path. Start a fresh OMP session in your target repository after linking. Ask OMP to review or update that repository's README using the examples below.
+
+To check instruction access without calling a model:
+
+```bash
+omp read skill://project-readme
+```
+
+The link and instruction read do not approve README edits, companion creation, installation in another host, or publication. The same evidence, review-only, visual, and separate companion-approval rules apply in both hosts. References bundled with the skill remain available through the linked checkout.
 
 ## Requests and inputs
 
@@ -77,13 +95,16 @@ Always review a proposed README before accepting broad restructuring, especially
 
 ## Compatibility and limitations
 
-- Designed as a portable Agent Skills-style skill and packaged for Pi.
+- Packaged for Pi and verified for local linking and complete instruction/reference access in OMP 19.2.1 on Linux.
+- Host verification covers delivery and resource discovery, not whether a model follows the instructions.
 - Requires a readable project or supplied project evidence; it cannot verify inaccessible behavior.
 - Does not create trustworthy badges, commands, compatibility claims, licenses, screenshots, or feature descriptions without evidence.
 - Does not replace repository-local security, contribution, API, or documentation policies.
 - Creating or reviewing this package does not install it, enable it, publish it, or modify other repositories.
 
 ## Troubleshooting
+
+- **OMP cannot find the skill:** check that the linked checkout still exists, rerun the link command if it moved, and start a fresh session. The link applies across projects.
 
 - **The result contains unresolved placeholders or gaps:** provide the requested project evidence, or explicitly approve omission where the section is optional.
 - **A visual section is blocked:** provide verified image paths or captures, identify the common features, or explicitly opt out.
