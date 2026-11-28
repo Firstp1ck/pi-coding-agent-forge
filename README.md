@@ -52,7 +52,7 @@ Packages bundle larger features, prompt collections, themes, or related tools.
 Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 
 - **[Anthropic Auth Recovery for Pi](pi-extension-anthropic-auth-recovery/README.md)** — Helps you recover from a narrow class of Anthropic compatibility errors without changing anything automatically.
-- **[ArchWiki Local for Pi](pi-extension-archwiki-local/README.md)** — Lets Pi search your local ArchWiki copy before reaching for the public web.
+- **[ArchWiki Local for Pi and OMP](pi-extension-archwiki-local/README.md)** — Searches your local ArchWiki copy before reaching for the public web.
 - **[AUR Review for Pi](pi-extension-aur-review/README.md)** — Adds a careful review checkpoint before AUR-related Git changes move forward.
 - **[Bang Command Autocomplete for Pi](pi-extension-bang-command-autocomplete/README.md)** — Suggests shell commands when you type `!` or `!!` in Pi.
 - **[Brave Search for Pi](pi-extension-brave-search/README.md)** — Lets Pi search the current web through the Brave Search API.
@@ -71,7 +71,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Hyprland Wiki Local for Pi and OMP](pi-extension-hyprland-wiki-local/README.md)** — Searches a local copy of the official Hyprland Wiki first.
 - **[Image generation for Pi](pi-extension-image-generation/README.md)** lets you configure OpenRouter image defaults and privacy, choose a model, confirm the prompt, and save the image locally.
 - **[Model Research for Pi](pi-extension-model-research/README.md)** — Compare any two model names with configured research workers, exchange evidence-linked reviews, and create an uninstalled skill draft with task-by-task model choices in Pi TUI or T3 Code.
-- **[NixOS Wiki Local for Pi](pi-extension-nixos-wiki-local/README.md)** — Lets Pi search local NixOS and Nix documentation before using the public web.
+- **[NixOS Wiki Local for Pi and OMP](pi-extension-nixos-wiki-local/README.md)** — Searches local NixOS and Nix documentation before using the public web.
 - **[Notes for Pi](pi-extension-notes/README.md)** — Keep small local notes inside Pi and optionally use selected notes as operating rules.
 - **[Plan Executor for Pi](pi-extension-plan-executor/README.md)** — Works through a PLAN.md checklist and keeps going until the plan is complete or needs your input.
 - **[Plan Mode Toggle for Pi](pi-extension-plan-mode-toggle/README.md)** — Adds a planning mode for thinking through a change before code is written.

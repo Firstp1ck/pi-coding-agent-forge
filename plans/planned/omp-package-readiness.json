@@ -27,15 +27,30 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-archwiki-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "e26d23f9",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/01-native-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/02-native-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/03-native-setup-double.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/04-native-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/05-native-missing-corpus.png",
+        "reports/omp-readiness/screenshots/pi-extension-archwiki-local/06-native-setup-timeout.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-archwiki-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "b3bd70da887656427ea608f5619a52ea51a73b86",
+      "version": "0.1.10",
+      "handoff": "handoffs/omp/pi-extension-archwiki-local.md",
+      "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
+        "summary": "Parent source/archive suites,reproducible archive,protected baseline resources,all current source/artifact hashes and Pi custom-start suite pass. Lookup/refusal/setup frames inspected. Combined loading and independent reviews pending."
+      }
     },
     {
       "path": "pi-extension-aur-review",
@@ -830,6 +845,18 @@
           "report": "handoffs/omp/reviews/hyprland-wiki-sol-r1.md",
           "reviewedCommit": "fbe55038",
           "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-hyprland-wiki-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r1-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/hyprland-wiki-neon-r1.md",
+          "reviewedCommit": "fbe55038",
+          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -842,7 +869,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/hyprland-wiki-parent/audit.json",
-        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
+        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Fresh SolR1 and Antigravity NeonR1running."
       }
     },
     {
@@ -887,15 +914,61 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-nixos-wiki-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "c8938eec",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/00-setup-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/01-local-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/02-status-and-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/03-unrelated.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/04-six-tools-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/05-cache-refresh.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-source/06-update-existing.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/00-setup-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/01-local-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/02-status-and-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/03-unrelated.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/04-six-tools-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/05-cache-refresh.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-archive/06-update-existing.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/00-setup-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/01-local-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/02-status-and-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/03-unrelated.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/04-six-tools-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/05-cache-refresh.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-no-skills/06-update-existing.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/00-setup-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/01-local-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/02-status-and-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/03-unrelated.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/04-six-tools-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/05-cache-refresh.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-ignored/06-update-existing.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/00-setup-progress.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/01-local-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/02-status-and-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/03-unrelated.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/04-six-tools-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/05-cache-refresh.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-selector/06-update-existing.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/01-missing-corpus.png",
+        "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/02-recovered-lookup.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-nixos-wiki-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "cf7c387aa6adbb82fbcfba6ddb53304fe36ccff9",
+      "version": "0.1.9",
+      "handoff": "handoffs/omp/pi-extension-nixos-wiki-local.md",
+      "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
+        "summary": "Parent source/archive suites,reproducible archive,protected baseline resources,all current source/artifact hashes and Pi custom-start suite pass. Lookup/refusal/setup frames inspected. Combined loading and independent reviews pending."
+      }
     },
     {
       "path": "pi-extension-notes",
