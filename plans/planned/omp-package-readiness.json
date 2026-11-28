@@ -27,12 +27,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-archwiki-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
+      "workerRequestId": "omp-archwiki-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-extension-aur-review",
@@ -597,12 +600,13 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-feature-system-prompt-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-feature-system-prompt-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
-          "report": "handoffs/omp/reviews/feature-system-prompt-sol-r1.md"
+          "report": "handoffs/omp/reviews/feature-system-prompt-sol-r1.md",
+          "verification": "Parent read full report:28tests/checks/pack/protected policy and five fresh actual source/archive/RPC/selector host flows pass;no introduced findings."
         },
         {
           "reviewer": "neon",
@@ -625,7 +629,7 @@
       "reviewContract": "plans/planned/omp-feature-prompt-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/feature-prompt-parent/audit.json",
-        "summary": "Parent fresh28tests/check/smoke/protected-policy/export/pack checks pass;11source/369artifact hashes,eight archive members and baseline policy source match;three current native PNGs inspected. SolR1running,NeonR1awaits slot."
+        "summary": "Parent fresh28tests/check/smoke/protected-policy/export/pack checks pass;11source/369artifact hashes,eight archive members and baseline policy source match;three current native PNGs inspected. SolR1passed;Antigravity NeonR1running."
       }
     },
     {
@@ -765,12 +769,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
+      "workerRequestId": "omp-hyprland-wiki-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-extension-image-generation",
@@ -1355,12 +1362,12 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-fixes-pending",
+      "status": "review-limit-reached-parent-fix-verified",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-implementation-sol-v1",
       "commit": "6dab2f24",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/source-native-context/native-detail.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/archive-native-context/native-detail.png"
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/source-native-context/native-detail.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/archive-native-context/native-detail.png"
       ],
       "reviews": [
         {
@@ -1392,17 +1399,22 @@
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/stats-sol-r2.md",
-          "verification": "H-001/H-002/H-004 pass; H-003 remains unresolved for two complete fenced examples in one physical AGENTS file. Parent confirmed before2versus1,after1 on actual installed OMP and new failing-before regression. Parent finishing bounded correction; no third review round."
+          "verification": "H-001,H-002 and H-004 pass. Sol retained changes-requested for H-003 fenced examples. Parent independently reproduced and corrected fenced and unfenced balanced examples after R2;the report is not a final-tree pass.",
+          "reviewedCommit": "848ef16be59381daa3dbf327c0cebcd8f51dd882",
+          "reviewedTree": "e11c630955b6ba6ebd9615886c5e11ed4bb12525"
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-stats-neon-review-r2-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-neon-review-r2-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/stats-neon-r2.md"
+          "report": "handoffs/omp/reviews/stats-neon-r2.md",
+          "verification": "Neon passed the bounded reviewed target,while recording consecutive balanced file examples as a limitation. Parent confirmed that case is part of accepted H-003 and corrected it. Neon did not review the final8479b6ce tree.",
+          "reviewedCommit": "848ef16be59381daa3dbf327c0cebcd8f51dd882",
+          "reviewedTree": "e11c630955b6ba6ebd9615886c5e11ed4bb12525"
         }
       ],
       "workerContract": "plans/planned/omp-telemetry-worker-contract.md",
@@ -1418,15 +1430,16 @@
       "handoff": "handoffs/omp/pi-extension-stats.md",
       "reviewContract": "plans/planned/omp-stats-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/verification.json",
-        "summary": "Parent corrected remaining H-003 after final SolR2 report.25tests,Pi/sharedtsc,nine archive bytes,actual source/archive fenced-context count1 with zero requests;2currentPNGinspected.743artifact hashes preserve earlier695. NeonR2pending;no third review round."
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/verification.json",
+        "summary": "Parent verified the remaining H-003 fenced and unfenced balanced-example cases.25 tests,Pi/shared tsc,nine archive members,and actual source/archive context counts pass;two current PNGs inspected.791 artifact hashes retain all743 earlier digests. Both R2 reports retain their original verdicts at848ef16b;no third round. Final independent acceptance remains pending."
       },
       "reviewVerification": {
         "solRound1": "Parent read report:actual session_tree transition leaves stale native panel because both lifecycle registrations omit event. Independent parent reproduction pending.",
         "neonRound1": "Parent read report:four hypotheses on lifecycle,unsaved calibration,context examples and views case. No source fixes requested until independent confirmation.",
         "parentConfirmation": "Parent independently confirmed all four findings. Fix848ef16b passes24tests,actual tree/unsaved/context/uppercase before-after probes,four source/archive host arithmetic and calibration cases,Pi/shared tsc and nine archive bytes. Current provenance preserves585 historical artifacts and all695digests. Four fresh native host frames plus tree result inspected. Bounded R2 pending.",
         "solRound2": "Parent read full report. Accepted H-003 remains partly unresolved for fenced examples; independent actual OMP parent before2/after1 confirmed. Current correction under verification; no third review round.",
-        "solRound2Correction": "Parent independently reproduced reviewer input:one actual file counted2before,1after. f02031e8 excludes fenced examples before parsing native wrappers;new regression fails before and passes after across backtick/tilde/indented fences and multiple real wrappers. Actual source/archive runs and fresh captures pass. Earlier lifecycle/calibration regressions remain independently verified;no third review round."
+        "solRound2Correction": "Parent independently reproduced reviewer input:one actual file counted2before,1after. f02031e8 excludes fenced examples before parsing native wrappers;new regression fails before and passes after across backtick/tilde/indented fences and multiple real wrappers. Actual source/archive runs and fresh captures pass. Earlier lifecycle/calibration regressions remain independently verified;no third review round.",
+        "parentFinalDisposition": "Both R2 rounds are complete. H-001,H-002,H-004 are independently verified. Parent accepted the remaining fenced and unfenced H-003 cases,confirmed actual before2/after1,and verified8479b6ce with25tests,source/archive probes,Pi/shared tsc,nine archive bytes and791 artifact hashes. Final independent acceptance remains pending at the two-round limit;no third review was started."
       },
       "findings": [
         {
@@ -1436,7 +1449,7 @@
           "before": "before-tree/omp-source/probe-summary.json",
           "after": "after-tree/omp-source/probe-summary.json",
           "fixCommit": "848ef16b",
-          "resolution": "Fixed; independent bounded round-two verification pending."
+          "resolution": "Fixed in848ef16b;independently verified by both bounded round-two reports."
         },
         {
           "id": "H-002",
@@ -1444,16 +1457,17 @@
           "verification": "Parent actual --no-session runs exit0. Before switches source ID and drops branch7->2 without probe. After same source ID,branch7,no switch,warning;one original request only.",
           "evidence": "no-session-before-after.json",
           "fixCommit": "848ef16b",
-          "resolution": "Fixed; independent bounded round-two verification pending."
+          "resolution": "Fixed in848ef16b;independently verified by both bounded round-two reports."
         },
         {
           "id": "H-003",
           "disposition": "accepted",
           "verification": "Parent new native-context regression fails before (5 vs2) and passes after. Actual native fixture with literal inline tag has one AGENTS.md context resource after fix.",
           "evidence": "display-after/payloads.jsonl",
-          "fixCommit": "f02031e8",
-          "resolution": "Remaining final-round mismatch corrected in f02031e8; parent independently revalidated reviewer input on actual source/archive and25tests. No third review round.",
-          "roundTwoCorrection": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/verification.json"
+          "fixCommit": "8479b6ce",
+          "resolution": "Parent corrected both remaining R2 examples and verified the final source/archive tree. Independent final-tree acceptance remains pending;original R2 verdicts are preserved.",
+          "roundTwoCorrection": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/verification.json",
+          "roundTwoBalancedCorrection": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/verification.json"
         },
         {
           "id": "H-004",
@@ -1461,10 +1475,11 @@
           "verification": "Parent traced case-sensitive dispatch and read recorded uppercase usage warning; fresh installed OMP uppercase command now awaits Stats views chooser, Escape exits;host exit0 withzero requests.",
           "evidence": "display-after/summary.json",
           "fixCommit": "848ef16b",
-          "resolution": "Fixed; independent bounded round-two verification pending."
+          "resolution": "Fixed in848ef16b;independently verified by both bounded round-two reports."
         }
       ],
-      "fixCommit": "f02031e8"
+      "fixCommit": "8479b6ce",
+      "packageTree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb"
     },
     {
       "path": "pi-extension-subagent-minimum-fanout",

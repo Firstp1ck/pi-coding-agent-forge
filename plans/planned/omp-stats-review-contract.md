@@ -25,3 +25,12 @@ Round two reports only an unresolved accepted finding, a regression caused by th
 ## Parent correction after the final Sol report
 
 Sol round two reproduced H-003 with two complete fenced XML examples in one real AGENTS.md. Parent independently confirmed the count2 versus expected1 and corrected the existing finding in `f02031e8` (0.3.7, tree `3c0cc8c525dc11cef2384cfef4733d32374c5015`). Native inventory now excludes fenced Markdown before finding wrappers. The new regression fails on 0.3.6;25 tests pass after, preserving multiple actual files. Actual source/archive OMP cases report exactly one file with zero requests;Pi/shared tsc and nine archive bytes pass. Evidence is `screenshots/pi-extension-stats/round-two-context-fix/verification.json` under the readiness root, with earlier743 current/historical artifact digests preserved in top provenance. Both current PNGs were inspected. This is parent revalidation of an unresolved accepted finding, not a third review round; the original Sol report remains changes-requested at its reviewed revision.
+
+
+## Parent disposition of the completed round-two reports
+
+Both reports reviewed 848ef16b. Sol retained changes-requested for fenced examples. Neon passed that target but reproduced consecutive unfenced balanced examples as a limitation. The parent confirmed both examples are part of accepted H-003. The final correction is 8479b6ce, version 0.3.7, tree 880ba146f480f7f71a48cdfa781c33d14aafd5eb. It consumes balanced nested file examples inside their enclosing file, after excluding Markdown fences. Unescaped arbitrary malformed markup remains best-effort context attribution, as documented.
+
+The focused regression fails before and passes after. All 25 tests, Pi/shared TypeScript checks, nine archive members and real source/archive OMP context probes pass. Each host reports one physical AGENTS.md and zero provider requests. Both new terminal PNGs were inspected. Current provenance hashes 791 artifacts and preserves all 743 earlier digests. Evidence is `reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/verification.json`. The first finalization attempt failed because its after-host proof copy was missing; the failure is retained and the unchanged finalizer passed after copying that proof.
+
+No third review was started. Original reviewer verdicts remain attached to the reviewed revision. Final independent acceptance is pending at the review limit; parent checks do not represent a new independent review.
