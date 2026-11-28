@@ -1,10 +1,10 @@
-# Cursor Composer for Pi
+# Cursor Composer for Pi and OMP
 
-Connects Cursor Composer 2.5 to Pi as both a model provider and an explicitly requested coding agent.
+Connects Cursor Composer 2.5 to Pi and OMP as both a model provider and an explicitly requested coding agent.
 
 ## What you can do
 
-- Adds Cursor Composer 2.5 as a model option in Pi.
+- Adds Cursor Composer 2.5 as a model option in Pi and OMP.
 - Lets you explicitly send a coding task to a Cursor agent.
 - Provides setup, sign-in, connection, and model-status commands.
 - Keeps Cursor delegation opt-in rather than automatic.
@@ -41,4 +41,16 @@ Run `/cursor-composer-setup` inside Pi and follow the sign-in or API-key prompt.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-cursor-composer/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+
+## OMP
+
+OMP 19.2.1 can load the native adapter. Link a retained local copy with its dependencies installed:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-cursor-composer
+```
+
+Start a fresh OMP session. Use `/cursor-composer-status`, choose `cursor-composer/composer-2.5` in `/model`, or send an explicit task with `/cursor-composer --plan <request>`. Cursor tasks can execute commands and edit files; the delegated tool asks for confirmation by default.
+
+Authentication files and the optional Pi scoped-model setup keep their existing Pi locations. OMP model selection uses OMP's own controls. See [compatibility and storage](TECHNICAL.md#omp-compatibility-and-storage) before setup.

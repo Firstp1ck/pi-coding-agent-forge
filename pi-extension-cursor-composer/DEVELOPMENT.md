@@ -140,3 +140,17 @@ export CURSOR_COMPOSER_REQUIRE_CONFIRMATION=false
 ```
 
 Use that only if you accept unattended Cursor SDK tool execution.
+
+## Native OMP adapter
+
+`index.ts` supplies Pi primitives to `core.ts`; `omp.ts` supplies native OMP streaming, schema and JSX rendering. The shared runner retains SDK 1.2.0, request fields, result shape, auth precedence and Pi storage. OMP uses the environment variable name `CURSOR_API_KEY` for registration; Pi keeps `$CURSOR_API_KEY`.
+
+`context-shared.ts` owns conversation serialization, truncation, deterministic recovery IDs and the ephemeral recovery tool. `context.ts` replays Pi's normalized system deltas. `omp-context.ts` accepts OMP's ordered system-prompt array and joins original blocks with a blank line without trimming or rewriting their internal bytes. No executable host tool declarations enter the Cursor SDK request. Tool recovery remains limited to the current provider run's historical output.
+
+Native tools declare `concurrency: "exclusive"`. Lifecycle controllers cover `session_start`, `session_switch`, `session_branch`, `session_tree`, `session_clear` and `session_shutdown`; host abort signals are combined with that lifecycle signal. Dialogs check cancellation both before opening and after settlement. The runner checks cancellation before loading/creating/sending and disposes a created agent in `finally`.
+
+Run `npm test` through the host build launcher in a private dependency graph. The normalized Pi cases remain, with additional native block/override regressions. The package archive includes all runtime adapters, three guides and the contributor scripts/tests; live `smoke:cursor`, `benchmark:cursor` and `check:upstream` are intentionally excluded from offline port verification.
+
+For deterministic native integration, construct a private `@cursor/sdk` fixture module that records `Agent.create`, `send`, stream events, usage, cancellation and disposal; never patch installed dependencies or provision the real SDK. Run actual OMP/Pi with isolated HOME/XDG/agent/TMPDIR in a loopback-only Linux network namespace, disabled implicit providers/update checks, an external timeout and a fixed request budget. Verify actual plugin linking, native dispatch, model selection, streamed results, explicit tasks, refusal and final unpacked archive bytes separately. Preserve failed attempts and raw PTY output before rendering through xterm.js 6.0.0 with headless Chromium.
+
+The utility minimum is `^0.3.3`; it is unpublished at verification time. The lock entry intentionally has no fabricated registry integrity or URL for that version. Fixture verification uses the repository's exact local utility package. Publication and fresh registry installation must wait for that dependency; do not replace the SDK pin or silently use an ancestor package.
