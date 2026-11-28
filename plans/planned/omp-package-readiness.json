@@ -2958,7 +2958,7 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-portable-wave6-neon-review-r1",
-          "status": "launching",
+          "status": "running",
           "report": "handoffs/omp/reviews/portable-6-neon-r1.md"
         }
       ],
@@ -2982,12 +2982,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-after-patch-fix-audit.json",
+    "path": "reports/omp-readiness/waves/current-32-evidence-audit.json",
     "packages": 32,
     "pngs": 133,
     "errors": [],
-    "scope": "Current clean package trees, versions, recorded source/artifact hashes and PNG signatures. Runtime assertions and review findings require their recorded independent evidence.",
-    "status": "partial:32of100;26reviewed-local"
+    "scope": "Current clean package trees, versions, recorded source/artifact hashes and PNG signatures; runtime assertions and independent reviews remain separate.",
+    "status": "partial:32of100 evidence,27verified-local"
   },
   "integrationChecksPending": [
     {
@@ -3006,6 +3006,11 @@
       "fixCommit": "7ef3dfac",
       "evidence": "reports/omp-readiness/findings/governance-scoped-skills/",
       "verification": "Parent pre-fix6cases confirmed. Fix7ef3dfac with12tests,20actual cases oncommittedselector inbothorders,and2additionalall3realmanifestlinkedcases pass. No actualtaskcall/modelcompliance tested."
+    },
+    {
+      "path": "reports/omp-readiness/waves/current-32-coinstallation/",
+      "status": "passed-current-subset",
+      "scope": "Actual32committed packages linked together,23packaged skills plus governance fixture,16themes,patched approval tool discovery,full firstpick-review expansion,enabled/disabled profile governance cases. Full100 integration remains pending."
     }
   ],
   "promptBaselineEvidence": {
