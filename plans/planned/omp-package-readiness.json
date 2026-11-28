@@ -69,9 +69,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-bang-autocomplete-sol-review-r1",
           "report": "handoffs/omp/reviews/bang-autocomplete-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-bang-autocomplete-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/bang-autocomplete-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-bang-autocomplete-implementation-sol-v1",
@@ -95,7 +102,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-brave-search-implementation-sol-v1",
       "commit": "e66ad306",
       "screenshots": [
@@ -136,7 +143,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed-with-minor-documentation-finding-fixed",
           "request": "omp-brave-search-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/brave-search-neon-r1.md"
         }
@@ -151,7 +158,9 @@
         "evidence": "reports/omp-readiness/waves/brave-search-parent/audit.json",
         "summary": "Parent12tests,syntax,176hashes and native result/error PNG inspection pass; five worker host scenarios retained.",
         "limits": "Linux synthetic responses; pi-utils0.3.3 unpublished; no live Brave/inference.",
-        "coinstallation": "reports/omp-readiness/waves/current-46-checkout-links/"
+        "coinstallation": "reports/omp-readiness/waves/current-46-checkout-links/",
+        "documentationFix": "reports/omp-readiness/findings/brave-search-agent-dir-warning/verification.json",
+        "reviewDisposition": "Both round1 slots completed without product defects. Parent accepts evidence-capture and documentation fixes after exact rechecks; runtime code remains unchanged."
       },
       "findings": [
         {
@@ -162,6 +171,15 @@
           "reason": "Parent inspected canonical Pi error text and confirmed it ends at Working without the429error. Repeated previous completion marker satisfies the wait prematurely. Product results are correct; this affects evidence only.",
           "evidence": "reports/omp-readiness/findings/brave-search-pi-capture/",
           "fixStatus": "Fixed; parent fresh Pi archive run and completed error PNG pass. Original captures preserved; artifact hashes refreshed and checked."
+        },
+        {
+          "id": "NEON-R1-01",
+          "round": 1,
+          "reviewer": "neon",
+          "disposition": "accepted",
+          "reason": "Parent traced OMP getAgentDir/config/model/session paths and reviewed the exact private model-not-found reproduction. PI_CODING_AGENT_DIR redirects host agent state; plugin root is separate and the warning avoids claiming all plugin links move.",
+          "evidence": "reports/omp-readiness/findings/brave-search-agent-dir-warning/verification.json",
+          "fixStatus": "Fixed in8a189776; parent Markdown check, unchanged-runtime/source hash checks, final10-member archive byte comparison and196artifact hashes pass. Documentation-only fix, no new runtime run claimed."
         }
       ]
     },
@@ -677,12 +695,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-plan-mode-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-plan-mode-worker-contract.md"
+      "workerContract": "plans/planned/omp-plan-mode-worker-contract.md",
+      "workerRequestId": "omp-plan-mode-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
