@@ -2252,13 +2252,22 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-small-model-reliability-worker-contract.md",
-      "preflightEvidence": "reports/omp-readiness/baseline/recovery-reliability-apis/"
+      "preflightEvidence": "reports/omp-readiness/baseline/recovery-reliability-apis/",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
+      "workerRequestId": "omp-small-model-reliability-implementation-sol-v1",
+      "workerBase": "6a46edb606555ac13cbc71cd718a448686ce147a",
+      "packageTree": "d817bc57dbb956719a4f80eebfa03089d20746f6",
+      "version": "0.1.8",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerOutcome": "running-required-native-approval-receipt-preflight",
+      "handoff": "handoffs/omp/pi-extension-small-modal-reliability.md"
     },
     {
       "path": "pi-extension-stats",
@@ -3098,7 +3107,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "required-preflight-incomplete",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -3111,18 +3120,24 @@
       "workerBase": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "packageTree": "a5d49f929fd98057631c91e09f90380d8443fe5f",
       "version": "0.2.0",
-      "workerOutcome": "running-mandatory-native-subprocess-preflight",
+      "workerOutcome": "terminal-diagnostic-only; package unchanged; effective-target containment unestablished",
       "handoff": "handoffs/omp/pi-extension-workflows.md",
       "workerScope": "Isolated package-only port preserving sandbox, explicit native subprocess policy, trust result, snapshots/receipts/budgets/replay/schedules/worktrees and Pi behavior; actual compiled OMP preflight before extraction. No ambient permission broadening, children or shared/live edits. Parent integration and original Sol/Neon reviews required.",
       "preflightObservation": {
-        "status": "denied-path-wrapper-check-passed; permitted-delegation-checks-pending",
+        "status": "bounded-wrapper-checks-pass; full-containment-preflight-incomplete",
         "evidence": "reports/omp-readiness/waves/workflows-preflight-parent/observations.json",
         "summary": "Unchanged root policy guard blocks outside-root native edit, but event-time atime shows native preview has already read it. Matched OMP write and Pi edit controls do not read before guard; all bytes unchanged.",
-        "verification": "Parent audited three raw host cases/six scripted requests, unchanged baseline guard, literal files and owned process absence; no parent host rerun. Final frozen handoff and supported wrapper check pending.",
-        "resolutionBoundary": "Existing public admitted-native-tool wrapper/delegation pattern may be investigated without changed grammar/transport/approval/policy. No verified workaround or terminal absence conclusion yet.",
+        "verification": "Parent verified 84 unchanged source files in two checkouts and baseline, 1109 artifact/7 host records, literal native edit/snapshot/refusal results, seven requests, 126 synthetic tokens, event-time outside atime and absent owned processes. Actual host runs audited, not rerun.",
+        "resolutionBoundary": "Public wrapper removes the demonstrated pre-guard read and preserves tested native declaration/snapshots; complete effective recovered/virtual target containment remains unestablished. Distinct from exact-target human approval; no public API impossibility conclusion.",
         "wrapperEvidence": "reports/omp-readiness/waves/workflows-preflight-parent/wrapper-observation.json",
-        "wrapperVerification": "Parent independently compared complete provider edit declarations (exact stock match), audited unchanged event-time atime across startup/guard/refusal/shutdown, unchanged literal sentinel and no wrapper execution or surviving process. Other native modes, permitted delegation and snapshot/stream bookkeeping are not yet verified."
-      }
+        "wrapperVerification": "Tested admitted native edits, stale-tag refusal, fresh snapshots and outside refusal before wrapper execute pass. No tool_execution_update events or full-mode containment acceptance.",
+        "finalAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
+        "metadataCorrection": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight/wrapper-native-calls/bounded-correction.json"
+      },
+      "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
+      "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
+      "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
+      "remainingPrerequisite": "Establish effective native filesystem-root containment and discovery/policy enforcement through supported boundaries before implementing the runner; public API impossibility is not established."
     },
     {
       "path": "pi-package-learnings",
@@ -7692,7 +7707,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7793,15 +7808,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 547,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "2043b314f466083424a8c18d7999bb8c5484af9a",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/index-check.json",
+    "snapshotRevision": "6a46edb606555ac13cbc71cd718a448686ce147a",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7846,7 +7861,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
