@@ -64,14 +64,15 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "assigned",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/archwiki-neon-r2.md",
           "reviewedCommit": "995f5035",
           "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
-          "attempt": 1
+          "attempt": 1,
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1"
         },
         {
           "reviewer": "sol",
@@ -901,9 +902,9 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "assigned",
+          "status": "running",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
-          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
@@ -1022,14 +1023,15 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "assigned",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/nixos-wiki-neon-r2.md",
           "reviewedCommit": "22832e91",
           "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
-          "attempt": 1
+          "attempt": 1,
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1"
         },
         {
           "reviewer": "sol",
@@ -1974,11 +1976,40 @@
         "skills"
       ],
       "applicable": true,
-      "status": "parent-integration-checks",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
       "commit": "bcaba454",
-      "screenshots": [],
-      "reviews": [],
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/01-native-create-choice.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/02-created-and-validated.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/generated-source-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/01-native-create-choice.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/02-created-and-validated.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/generated-archive-lookup.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "assigned",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-wiki-tools-sol-review-r1",
+          "report": "handoffs/omp/reviews/wiki-tools-sol-r1.md",
+          "reviewedCommit": "bcaba454",
+          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending-slot",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/wiki-tools-neon-r1.md",
+          "reviewedCommit": "bcaba454",
+          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c"
+        }
+      ],
       "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
       "workerRequestId": "omp-wiki-tools-implementation-sol-v1",
       "workerProvider": "codex",
@@ -1990,12 +2021,14 @@
       "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
       "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
-      "integration": "Cherry-picked after user resume; affected and cross-package checks in progress. Independent reviews not yet started.",
+      "integration": "Integrated at bcaba454. Source/archive parent checks and both actual 70-package combined profiles pass, with each Wiki Tools command/tool registered exactly once. Independent reviews pending.",
       "verification": {
-        "summary": "Parent verified 16 package-only changed paths, 23 committed source hashes, 524 artifact hashes and all 22 archive members. Read full handoff and inspected native create and generated archive lookup PNGs. Four recorded worker flows total 180 loopback requests and 76 tool calls; parent did not rerun hosts or tests.",
-        "limits": "Full native typecheck and fresh registry installation remain unverified; utility 0.3.3 is unpublished. Candidate is excluded from current readiness/gallery coverage."
+        "evidence": "reports/omp-readiness/waves/wiki-tools-parent/result.json",
+        "summary": "Parent source/archive4tests each, two Pi compiler checks, two Bun builds, exact22-member archive,23source/524artifact hashes and two fresh archive OMP/Pi flows pass with90requests38toolcalls. Worker180requests76calls remain separately retained.",
+        "limits": "Linux scripted loopback scope; full native typecheck, fresh registry installation and model compliance remain unverified."
       },
-      "version": "0.1.7"
+      "version": "0.1.7",
+      "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md"
     },
     {
       "path": "pi-extension-workbook",
@@ -6087,7 +6120,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-69-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-70-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
