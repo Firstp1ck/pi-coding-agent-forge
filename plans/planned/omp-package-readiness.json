@@ -2096,14 +2096,15 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-learnings-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-learnings-sol-review-r1",
           "report": "handoffs/omp/reviews/learnings-sol-r1.md",
           "reviewedCommit": "a731b345",
-          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d"
+          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d",
+          "verification": "Parent read the full report and reviewer audit and verified the unchanged package tree. No findings. Reviewer passed 14 source/archive tests per form, independent literal-byte checks, fresh OMP/Pi flows and actual stale-Apply cancellation after tree navigation. All 22 source, 463 artifact and 19 archive hashes match. Neon remains incomplete; no broader acceptance."
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -6028,8 +6029,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "draining-in-flight-work",
     "pendingRequests": [
-      "omp-wiki-tools-implementation-sol-v1",
-      "omp-learnings-sol-review-r1"
+      "omp-wiki-tools-implementation-sol-v1"
     ],
     "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned."
   },
