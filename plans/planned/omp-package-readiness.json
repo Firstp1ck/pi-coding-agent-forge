@@ -1108,7 +1108,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-changes-requested",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-implementation-sol-v1",
       "commit": "b39d3dbf",
       "screenshots": [
@@ -1142,22 +1142,24 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-reverse-last-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
-          "report": "handoffs/omp/reviews/reverse-last-sol-r2.md"
+          "report": "handoffs/omp/reviews/reverse-last-sol-r2.md",
+          "verification": "Parent read full report; accepted fixes independently rechecked on actual source/archive OMP; no unresolved findings or regressions."
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-reverse-last-neon-review-r2-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-neon-review-r2-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/reverse-last-neon-r2.md"
+          "report": "handoffs/omp/reviews/reverse-last-neon-r2.md",
+          "verification": "Parent read full report; accepted fixes independently rechecked on actual source/archive OMP; no unresolved findings or regressions."
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
@@ -1184,7 +1186,7 @@
           "disposition": "accepted",
           "summary": "Disabled native edit is advertised as dead wrapper. Parent paired installed-host runs confirm native omission versus wrapper error,unchanged original bytes.",
           "evidence": "reports/omp-readiness/findings/reverse-last-native-disabled-edit/parent-confirmation.json",
-          "resolution": "Fixed;bounded round-two reviews pending.",
+          "resolution": "Fixed in 5bed0e1e and independently verified by both bounded round-two reviews.",
           "fixCommit": "5bed0e1e"
         },
         {
@@ -1192,7 +1194,7 @@
           "disposition": "accepted",
           "summary": "Same Sol defect also reintroduces write/edit excluded by --tools. Source trace shows unconditional essential wrappers;paired native before matrix independently verifies scope.",
           "evidence": "reports/omp-readiness/findings/reverse-last-round-one-fixes/before/scope-matrix/",
-          "resolution": "Fixed;bounded round-two reviews pending.",
+          "resolution": "Fixed in 5bed0e1e and independently verified by both bounded round-two reviews.",
           "fixCommit": "5bed0e1e"
         },
         {
@@ -1200,14 +1202,15 @@
           "disposition": "accepted",
           "summary": "OMP RPC hasUI true but no TUI chooser;bare command incorrectly cancels. Parent actual RPC confirms file remains,explicit1 restores.",
           "evidence": "reports/omp-readiness/findings/reverse-last-round-one-fixes/before/rpc-cmd-probe/rpc-cmd-result.json",
-          "resolution": "Fixed;bounded round-two reviews pending.",
+          "resolution": "Fixed in 5bed0e1e and independently verified by both bounded round-two reviews.",
           "fixCommit": "5bed0e1e"
         }
       ],
       "fixCommit": "5bed0e1e",
       "reviewVerification": {
         "roundOneFixes": "Parent confirmed both defects and committed5bed0e1e.40 real source/archive host cases,ten source/archive stock parity comparisons,both RPC one-step checks and eight archive bytes pass. Historical2137 artifacts unchanged;new four PNGs inspected. Bounded R2 pending.",
-        "fixEvidence": "reports/omp-readiness/screenshots/pi-extension-reverse-last/round-one-fixes/verification.json"
+        "fixEvidence": "reports/omp-readiness/screenshots/pi-extension-reverse-last/round-one-fixes/verification.json",
+        "roundTwo": "Both Sol and Antigravity Neon pass. Parent read full reports and accepts for Linux OMP19.2.1/Pi1.6.0; unchanged pre-existing Pi RPC picker limitation recorded. No registry or all100 acceptance."
       }
     },
     {
@@ -1314,26 +1317,26 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-fixes-pending",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-implementation-sol-v1",
       "commit": "6dab2f24",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/01-host-stats.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/02-dashboard-partial.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/03-native-detail.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/03b-native-resources.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/04-chooser.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/04b-chosen-model-view.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/04c-model-comparison-all.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-source/05-isolated-calibration.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/01-host-stats.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/02-dashboard-partial.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/03-native-detail.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/03b-native-resources.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/04-chooser.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/04b-chosen-model-view.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/04c-model-comparison-all.png",
-        "reports/omp-readiness/screenshots/pi-extension-stats/host-accepted/omp-archive/05-isolated-calibration.png"
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/01-host-stats.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/02-dashboard-partial.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/03-native-detail.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/03b-native-resources.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/04-chooser.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/04b-chosen-model-view.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/04c-model-comparison-all.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-archive/05-isolated-calibration.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/01-host-stats.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/02-dashboard-partial.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/03-native-detail.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/03b-native-resources.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/04-chooser.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/04b-chosen-model-view.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/04c-model-comparison-all.png",
+        "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/host-current/omp-source/05-isolated-calibration.png"
       ],
       "reviews": [
         {
@@ -1366,17 +1369,54 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerCommit": "731d3e595b27a25b7977a6b97eeca718c67a21ed",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "handoff": "handoffs/omp/pi-extension-stats.md",
       "reviewContract": "plans/planned/omp-stats-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/stats-parent/independent-audit.json",
-        "summary": "Parent23tests,11source/585artifact/nine archive checks,four recorded arithmetic/provider cases pass. Dashboard/detail/chooser/calibration PNGs inspected. Independent reviews pending;browser not executed."
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-stats/round-one-fixes/verification.json",
+        "summary": "Current0.3.6 evidence frozen;24tests,four fresh source/archive cases,nine archive bytes,11source/695artifact hashes,sixteen native PNGs. Both bounded R2 slots pending."
       },
       "reviewVerification": {
         "solRound1": "Parent read report:actual session_tree transition leaves stale native panel because both lifecycle registrations omit event. Independent parent reproduction pending.",
-        "neonRound1": "Parent read report:four hypotheses on lifecycle,unsaved calibration,context examples and views case. No source fixes requested until independent confirmation."
-      }
+        "neonRound1": "Parent read report:four hypotheses on lifecycle,unsaved calibration,context examples and views case. No source fixes requested until independent confirmation.",
+        "parentConfirmation": "Parent independently confirmed all four findings. Fix848ef16b passes24tests,actual tree/unsaved/context/uppercase before-after probes,four source/archive host arithmetic and calibration cases,Pi/shared tsc and nine archive bytes. Current provenance preserves585 historical artifacts and all695digests. Four fresh native host frames plus tree result inspected. Bounded R2 pending."
+      },
+      "findings": [
+        {
+          "id": "H-001/SOL-BUG-001",
+          "disposition": "accepted",
+          "verification": "Parent actual installed OMP navigateTree runs both exit0; before panel settles only after Escape, after panel settles before manual dismissal. Both native and shared lifecycle lists omitted session_tree.",
+          "before": "before-tree/omp-source/probe-summary.json",
+          "after": "after-tree/omp-source/probe-summary.json",
+          "fixCommit": "848ef16b",
+          "resolution": "Fixed; independent bounded round-two verification pending."
+        },
+        {
+          "id": "H-002",
+          "disposition": "accepted",
+          "verification": "Parent actual --no-session runs exit0. Before switches source ID and drops branch7->2 without probe. After same source ID,branch7,no switch,warning;one original request only.",
+          "evidence": "no-session-before-after.json",
+          "fixCommit": "848ef16b",
+          "resolution": "Fixed; independent bounded round-two verification pending."
+        },
+        {
+          "id": "H-003",
+          "disposition": "accepted",
+          "verification": "Parent new native-context regression fails before (5 vs2) and passes after. Actual native fixture with literal inline tag has one AGENTS.md context resource after fix.",
+          "evidence": "display-after/payloads.jsonl",
+          "fixCommit": "848ef16b",
+          "resolution": "Fixed; independent bounded round-two verification pending."
+        },
+        {
+          "id": "H-004",
+          "disposition": "accepted",
+          "verification": "Parent traced case-sensitive dispatch and read recorded uppercase usage warning; fresh installed OMP uppercase command now awaits Stats views chooser, Escape exits;host exit0 withzero requests.",
+          "evidence": "display-after/summary.json",
+          "fixCommit": "848ef16b",
+          "resolution": "Fixed; independent bounded round-two verification pending."
+        }
+      ],
+      "fixCommit": "848ef16b"
     },
     {
       "path": "pi-extension-subagent-minimum-fanout",
@@ -5500,7 +5540,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-60-reviewed-51-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-61-reviewed-55-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
