@@ -1358,6 +1358,26 @@
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/stats-sol-r1.md"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-stats-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-sol-review-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/stats-sol-r2.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "request": "omp-stats-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-neon-review-r2-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/stats-neon-r2.md"
         }
       ],
       "workerContract": "plans/planned/omp-telemetry-worker-contract.md",
