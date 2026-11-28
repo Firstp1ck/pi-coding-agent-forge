@@ -86,11 +86,11 @@
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/03-configured.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/04-search-results.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/05-search-error.png",
-        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/01-setup-confirm.png",
-        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/02-setup-location.png",
-        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/03-configured.png",
-        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/04-search-results.png",
-        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/05-search-error.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive-corrected/pi-archive/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive-corrected/pi-archive/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive-corrected/pi-archive/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive-corrected/pi-archive/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive-corrected/pi-archive/05-search-error.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/01-setup-confirm.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/02-setup-location.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/03-configured.png",
@@ -106,7 +106,7 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-brave-search-sol-review-r1",
           "report": "handoffs/omp/reviews/brave-search-sol-r1.md"
         },
@@ -129,7 +129,18 @@
         "summary": "Parent12tests,syntax,176hashes and native result/error PNG inspection pass; five worker host scenarios retained.",
         "limits": "Linux synthetic responses; pi-utils0.3.3 unpublished; no live Brave/inference.",
         "coinstallation": "reports/omp-readiness/waves/current-46-checkout-links/"
-      }
+      },
+      "findings": [
+        {
+          "id": "BRAVE-SOL-BUG001",
+          "round": 1,
+          "reviewer": "sol",
+          "disposition": "accepted",
+          "reason": "Parent inspected canonical Pi error text and confirmed it ends at Working without the429error. Repeated previous completion marker satisfies the wait prematurely. Product results are correct; this affects evidence only.",
+          "evidence": "reports/omp-readiness/findings/brave-search-pi-capture/",
+          "fixStatus": "Fixed; parent fresh Pi archive run and completed error PNG pass. Original captures preserved; artifact hashes refreshed and checked."
+        }
+      ]
     },
     {
       "path": "pi-extension-btw",
@@ -193,7 +204,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-capability",
+      "status": "implementation-running-candidate-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -202,7 +213,7 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerContract": "plans/planned/omp-cd-worker-contract.md",
-      "workerNote": "Completed stop-contract handoff, no package edits/commit; package remains applicable and incomplete.",
+      "workerNote": "Same original isolated Sol worker resumes package implementation against verified source-built candidate. Stock installed-host acceptance remains blocked.",
       "handoff": "handoffs/omp/pi-extension-cd.md",
       "blocker": {
         "host": "OMP19.2.1",
@@ -238,7 +249,9 @@
         ],
         "sourceBuildEvidence": "reports/omp-readiness/findings/cd-host-candidate/source-build/",
         "next": "Resume original CD worker against explicit built candidate; installed-host acceptance remains blocked and global replacement requires separate approval."
-      }
+      },
+      "workerResumeRequest": "omp-cd-implementation-sol-resume-source-host-v1",
+      "workerResumeTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Athread-send%3Aomp-cd-implementation-sol-resume-source-host-v1"
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -4392,7 +4405,8 @@
     "applicable": 100,
     "verifiedLocal": 45,
     "acceptedScreenshots": 386,
-    "reviewStatus": "round-2-sol-neon-passed"
+    "reviewStatus": "round-2-sol-neon-passed",
+    "evidenceRefreshPending": "Brave Pi accepted frames corrected; regenerate gallery after current review."
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
