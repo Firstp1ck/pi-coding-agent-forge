@@ -4863,10 +4863,10 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-54-notes-evidence-audit.json",
-    "packages": 54,
+    "artifact": "reports/omp-readiness/waves/current-55-tech-debt-evidence-audit.json",
+    "packages": 55,
     "applicable": 100,
-    "screenshots": 420,
+    "screenshots": 422,
     "verifiedLocal": 50,
     "errors": []
   },
@@ -4938,7 +4938,7 @@
       "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-54-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-55-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -4952,13 +4952,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-54-notes-evidence-audit.json",
-    "coverage": 53,
+    "evidence": "reports/omp-readiness/waves/current-55-tech-debt-evidence-audit.json",
+    "coverage": 55,
     "applicable": 100,
     "verifiedLocal": 50,
-    "acceptedScreenshots": 410,
+    "acceptedScreenshots": 422,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-54-reviewed-50/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-55-reviewed-50/",
     "reviewed": 50
   },
   "remainingRuntimeRegistrationPreflight": {
