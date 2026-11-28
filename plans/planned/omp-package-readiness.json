@@ -3627,15 +3627,15 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-34-evidence-audit.json",
-    "revision": "a0741154",
-    "packages": 34,
-    "pngs": 165,
+    "path": "reports/omp-readiness/waves/current-37-evidence-audit.json",
+    "revision": "51e135b9",
+    "packages": 37,
+    "pngs": 239,
     "errors": 0,
     "status": "partial",
     "reviewedPackages": 32,
     "applicablePackages": 100,
-    "scope": "Integrity audit only; WebUI/BTW review pending, CD blocked by native cwd API and remains applicable. Full100 acceptance incomplete."
+    "scope": "Current artifact integrity only; five integrated packages await required reviews, CD remains host-blocked and applicable, remaining ports incomplete."
   },
   "integrationChecksPending": [
     {
@@ -3688,20 +3688,25 @@
       "id": "current-35-checkout-coinstallation",
       "evidence": "reports/omp-readiness/waves/current-35-checkout-links/",
       "summary": "Actual35 checkout links, all packaged skill metadata, native selectors/BTW/WebUI/PATCH commands,16themes, complete prompt alias and enabled/disabled governance profiles pass in two isolated OMP sessions. Existing checkout dependencies; no fresh-clone or publication claim."
+    },
+    {
+      "id": "current-37-checkout-coinstallation",
+      "evidence": "reports/omp-readiness/waves/current-37-checkout-links/",
+      "summary": "Both actual OMP sessions pass;37linked packages,26packaged skills,16themes,DOCX/workbook tool discovery,prompt alias,governance profiles. Existing checkout dependencies."
     }
   ],
   "currentCoInstallationEvidence": {
-    "scope": "34integrated packages,23packaged skills,governance fixture and16themes; two actual TUI cases. Full100 incomplete. Actual checkout links use existing local dependency graph, no synthesized node_modules.",
-    "evidence": "reports/omp-readiness/waves/current-34-checkout-links/",
-    "commandsAndOutput": "reports/omp-readiness/waves/current-34-checkout-links.log",
-    "revision": "e4c1311d",
+    "scope": "37 integrated packages,26 packaged skills,governance fixture and16themes; actual checkout links and existing dependencies. Full100 incomplete.",
+    "evidence": "reports/omp-readiness/waves/current-37-checkout-links/",
+    "commandsAndOutput": "reports/omp-readiness/waves/current-37-checkout-links.log",
+    "revision": "51e135b9",
     "cases": 2,
     "status": "passed",
     "checks": [
-      "All34links, nativecommands including firstpick-btw andwebui-start/summary",
-      "Current loaded catalogs,theme selection andcompletefirstpick-reviewbody",
-      "Enabledgovernancebridge andprofile-disabledconfigurationerror",
-      "Exactownedfixturecleanup,0daemonsremaining"
+      "All37links and native commands, DOCX7/workbook8tools discovered",
+      "Complete firstpick-review expansion and26packaged skills",
+      "Theme switch and enabled/disabled governance profile behavior",
+      "Both owned isolated OMP processes exit0"
     ]
   },
   "remainingImportPreflight": {
