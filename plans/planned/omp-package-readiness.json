@@ -3970,15 +3970,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-40-post-workbook-audit.json",
-    "revision": "685deee0",
-    "packages": 40,
-    "pngs": 260,
+    "evidence": "reports/omp-readiness/waves/current-42-evidence-audit.json",
+    "revision": "afe3a69b",
+    "packages": 42,
+    "pngCount": 338,
     "errors": 0,
-    "status": "partial",
-    "reviewedPackages": 35,
-    "applicablePackages": 100,
-    "scope": "Current clean package trees and artifact integrity. Five integrated packages await independent acceptance. Workbook0.1.9 both accepted fixes and native recapture pass, Neon round2running/Solrequired. CD remains applicable and host-blocked."
+    "scope": "Partial100-package inventory;35reviewed-local; currentclean-source/artifact integrity only."
   },
   "integrationChecksPending": [
     {
@@ -4049,18 +4046,12 @@
     }
   ],
   "currentCoInstallationEvidence": {
-    "scope": "38 integrated packages,27 packaged skills,governance fixture and16themes; two actual TUI profile cases. Requirements-engineering added afterward and awaits next wave check.",
-    "evidence": "reports/omp-readiness/waves/current-38-checkout-links/",
-    "commandsAndOutput": "reports/omp-readiness/waves/current-38-checkout-links.log",
-    "revision": "c0c70507",
+    "scope": "42 actual checkout links,30packaged skills,governance fixture,16themes;twoactualOMP TUI profilecases.",
+    "evidence": "reports/omp-readiness/waves/current-42-checkout-links/",
+    "revision": "afe3a69b",
     "cases": 2,
     "status": "passed",
-    "checks": [
-      "All38links and native commands, repo-explorer/DOCX/workbook tools discovered",
-      "Complete firstpick-review body and27packaged skills",
-      "Theme switch and enabled/disabled governance profiles",
-      "Both owned OMP processes exit0"
-    ]
+    "limits": "Existingcheckoutdependencies, nofreshinstall orpublicationclaim."
   },
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
