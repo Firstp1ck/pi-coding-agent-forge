@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-hyprland-wiki-local",
-  "version": "0.1.9",
-  "description": "Local Hyprland Wiki search and retrieval tools for Pi backed by a cloned official hyprland-wiki repository.",
+  "version": "0.1.10",
+  "description": "Local Hyprland Wiki search and retrieval tools for Pi and OMP backed by the official hyprland-wiki repository.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-hyprland-wiki-local#readme",
   "repository": {
@@ -27,17 +27,41 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
     "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --loader ./tests/omp-loader.mjs --test tests/routing.test.mjs"
   },
   "files": [
     "index.ts",
+    "omp.ts",
+    "tests",
     "skills",
     "references",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }
