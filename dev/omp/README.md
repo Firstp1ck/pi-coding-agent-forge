@@ -2,9 +2,9 @@
 
 ## Readiness checkpoint, 28 November 2026
 
-Work stopped at the user's request after all in-flight tasks finished, then resumed on a new user instruction. The saved audit covers 70 of 100 applicable packages, with 487 current screenshots and 57 completed review pairs. This is partial readiness, not release approval.
+The all-100 goal is active. The ledger records 63 locally accepted package versions. A fresh strict audit validates evidence for 67 packages and 480 screenshots, but exits 1 because four skill packages have concurrent uncommitted changes. The older 70-package/487-screenshot/57-review-pair gallery is a historical snapshot. This is partial readiness, not release approval.
 
-Writer remains unchanged because stock OMP lacks the required workspace-trust decision. Learnings passed Sol review; its Neon review remains incomplete. Wiki Tools 0.1.7 is integrated and passes parent source/archive and combined-loading checks, with independent reviews pending. Its original candidate `ea3d6d78` and evidence remain preserved separately. Utility 0.3.3 remains unpublished, and fresh dependent registry installs are unverified.
+Learnings 0.1.9, Wiki Tools 0.1.8 and Upgrade Extensions 0.1.11 have passed both bounded fix reviews and parent acceptance. Original unfilled Antigravity Neon round-one slots for Quickshell, Raspberry Pi Wiki and Todo Progress are running. Writer remains unchanged because stock OMP lacks its required workspace-trust decision. Utility 0.3.3 remains unpublished, and fresh dependent registry installs are unverified. The [interim declarations](../../reports/omp-readiness/waves/resume-all100-d71682d6/readiness-declarations.md) list the current status of every applicable package.
 
 See the [current contract](../../plans/planned/omp-current-contract.md) and [package ledger](../../plans/planned/omp-package-readiness.json) for current work, remaining host blockers, review gaps and candidate integration status.
 

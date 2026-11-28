@@ -1362,12 +1362,16 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending-provider-quota",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/quickshell-wiki-neon-r1.md",
           "reviewedCommit": "ac7d809f",
-          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73"
+          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+          "request": "omp-quickshell-wiki-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-quickshell-wiki-neon-review-r1-antigravity",
+          "attempt": 1,
+          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
         },
         {
           "reviewer": "sol",
@@ -1427,12 +1431,16 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending-provider-quota",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/raspberrypi-wiki-neon-r1.md",
           "reviewedCommit": "eb734837",
-          "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df"
+          "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df",
+          "request": "omp-raspberrypi-wiki-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-raspberrypi-wiki-neon-review-r1-antigravity",
+          "attempt": 1,
+          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
         },
         {
           "reviewer": "sol",
@@ -1889,12 +1897,16 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending-provider-quota",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/todo-progress-neon-r1.md",
           "reviewedCommit": "e5760c2a",
-          "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe"
+          "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe",
+          "request": "omp-todo-progress-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-todo-progress-neon-review-r1-antigravity",
+          "attempt": 1,
+          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
         },
         {
           "reviewer": "sol",
@@ -6415,7 +6427,9 @@
     "stoppedAt": "2026-11-28T15:10:15+01:00",
     "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction.",
     "resumeInstruction": "continue where you left of",
-    "resumedAt": "2026-11-28T15:35:54+01:00"
+    "resumedAt": "2026-11-28T15:35:54+01:00",
+    "latestResumeInstruction": "This thread's goal is already set. Do not call create_goal. Start working on it now: all-100 packages are declared for readiness",
+    "latestResumedAt": "2026-11-28T17:06:28+01:00"
   },
   "implementationModelDecision": {
     "approvedBy": "user",
@@ -6426,7 +6440,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-70-evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/resume-all100-d71682d6/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6576,5 +6590,49 @@
     ],
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
+  },
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/resume-all100-d71682d6/readiness-declarations.json",
+  "reviewRecoveryDecisions": {
+    "approvedBy": "parent orchestrator after explicit user all-100 resume",
+    "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
+    "checkedAt": "2026-11-28T17:09:34+01:00",
+    "provider": "antigravity",
+    "model": "gemini-4-neon",
+    "options": {
+      "thought_level": "high"
+    },
+    "attemptLimit": 2,
+    "slots": [
+      {
+        "unit": "Notes R1",
+        "priorThread": "thread:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-neon-review-r1-pi",
+        "priorStatus": "interrupted",
+        "activeRunId": null,
+        "qualifyingReportExists": false,
+        "targetTree": "f89cbf1198cf0acadb586fcbdfcb4c40707fd542",
+        "decision": "approved-one-bounded-read-only-recovery-when-capacity-available"
+      },
+      {
+        "unit": "Portable wave nine R1 and CD R2 (separate reports and verdicts)",
+        "priorThread": "thread:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-portable9-r1-cd-r2-neon-review-pi-v1",
+        "priorStatus": "interrupted",
+        "activeRunId": null,
+        "qualifyingReportsExist": false,
+        "targetTrees": {
+          "pi-skill-stop-slop": "b4469c38188aa30cf984a9f161321bbebccd3e4c",
+          "pi-skill-subagent-governance": "c512dfceb0151fd576d192eb397b0ecdefaafc94",
+          "pi-skill-tauri-django-react": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+          "pi-extension-cd": "e668d8df3f28a27a466b6bf18de108a1beaed860"
+        },
+        "decision": "approved-one-bounded-read-only-recovery-when-capacity-available"
+      }
+    ],
+    "launchState": "not launched; all three child slots occupied by original Quickshell/Raspberry/Todo R1 reviews",
+    "constraints": [
+      "Do not resume or launch Pi sessions. Preserve old terminal attempts and partial evidence.",
+      "New fresh-context delegate, same original scope/round, one attempt only.",
+      "CD remains stock-host-blocked regardless of candidate review outcome.",
+      "No source/canonical/host/user-state edits or nested delegation."
+    ]
   }
 }
