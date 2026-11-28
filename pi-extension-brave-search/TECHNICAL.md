@@ -30,6 +30,8 @@ The first nonempty key wins:
 
 OMP deliberately shares these Pi/WebUI locations. It does not use the OMP profile directory for Brave settings. This lets both hosts reuse a key, but a workspace key applies to any host using that workspace. `PI_CODING_AGENT_DIR` can select a separate user settings directory. Setup writes plain text and also updates the current process environment. It does not replace an already resolved key. To change one, remove or update the source reported by `/brave-search-status`.
 
+In OMP 19.2.1, `PI_CODING_AGENT_DIR` also redirects OMP's own agent directory, including configuration, models and sessions. Set it only when you intend to relocate that host state as well as Brave's `.env` file.
+
 Keep these files private and exclude workspace `.env` files from version control. Prompts for key entry use the host's ordinary input field, so avoid screen sharing while entering a real key. Status messages show the source and path, never the key. Brave receives queries and requested filters; results and search text can also appear in host sessions and logs.
 
 ## Commands
