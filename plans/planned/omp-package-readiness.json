@@ -3745,6 +3745,19 @@
           "status": "isolated-fix-verified-awaiting-round1-completion"
         }
       ]
+    },
+    {
+      "id": "portable-7",
+      "packages": [
+        "pi-skill-refactoring-advisor",
+        "pi-skill-repo-explorer",
+        "pi-skill-requirements-engineering",
+        "pi-skill-research-orchestration"
+      ],
+      "target": "c8464067",
+      "status": "ready-for-round-1-review",
+      "checks": "reports/omp-readiness/waves/portable-7/",
+      "reviewers": []
     }
   ],
   "implementationModelDecision": {
@@ -3757,21 +3770,21 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-39-evidence-audit.json",
-    "revision": "c0116d10",
-    "packages": 39,
-    "pngs": 252,
+    "path": "reports/omp-readiness/waves/current-40-evidence-audit.json",
+    "revision": "c8464067",
+    "packages": 40,
+    "pngs": 256,
     "errors": 0,
     "status": "partial",
     "reviewedPackages": 34,
     "applicablePackages": 100,
-    "scope": "Current clean package source/artifact integrity. Five integrated packages await independent acceptance; workbook has a confirmed isolated fix pending integration, CD remains host-blocked and applicable. Full inventory incomplete."
+    "scope": "Current clean package trees and evidence integrity; six integrated packages await independent acceptance. Workbook recovery fix remains isolated pending Neon round1. CD remains applicable and host-blocked."
   },
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
       "status": "pending-remaining-ports-and-reviews",
-      "requiredEvidence": "All100applicable packages linked and exercised at their declared boundary; command/resource coexistence and Pi regression on final tree. Current32subset does not satisfy this gate."
+      "requiredEvidence": "All100applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on final tree. Current40subset does not satisfy this gate."
     }
   ],
   "promptBaselineEvidence": {
@@ -3823,6 +3836,11 @@
       "id": "current-37-checkout-coinstallation",
       "evidence": "reports/omp-readiness/waves/current-37-checkout-links/",
       "summary": "Both actual OMP sessions pass;37linked packages,26packaged skills,16themes,DOCX/workbook tool discovery,prompt alias,governance profiles. Existing checkout dependencies."
+    },
+    {
+      "id": "current-40-checkout-coinstallation",
+      "evidence": "reports/omp-readiness/waves/current-40-checkout-links/",
+      "summary": "40 actual checkout links,29packaged skills plus governance fixture,16themes, DOCX/workbook tool discovery, selectors/BTW/WebUI/native commands and full prompt alias delivery pass in two real OMP sessions. Enabled and disabled profiles agree with guidance. Existing checkout dependencies, no fresh-install claim."
     }
   ],
   "currentCoInstallationEvidence": {
