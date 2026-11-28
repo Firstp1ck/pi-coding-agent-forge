@@ -2010,14 +2010,17 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "pass",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-upgrade-extensions-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-sol-review-r2",
           "report": "handoffs/omp/reviews/upgrade-extensions-sol-r2.md",
           "reviewedCommit": "1023fd32",
-          "reviewedTree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424"
+          "reviewedTree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424",
+          "reportSha256": "d2b454aee29490afd7ff99bad8cd43701f8a1f4a5d8dba129e22b77163e3ecb0",
+          "verification": "Parent read completed thread/full report and audited10source/1806artifact hashes,8archive members,7fresh native oracle records and independent buffering output. No unresolved accepted finding or regression; Neon R2 pending.",
+          "evidence": "reports/omp-readiness/waves/upgrade-r2-sol-check/audit.json"
         },
         {
           "reviewer": "neon",
