@@ -342,3 +342,8 @@ The review-status refresh at `waves/current-acceptance-c79e2e39` validates70evid
 ### Next unit: native AUR release workflow
 
 One isolated Sol high implementation worker now owns Release AUR under the existing operational worker contract, based on `acdbabf3`. Verification is limited to disposable synthetic repositories and private command doubles; no real package manager/chroot/build/auth/publication is authorized. Explicit plan/confirmation, exact target/options, bounded cancellation and output/log behavior remain required. Parent integration and both original reviews remain separate. Image Generation remains pending a dedicated workspace-trust preflight. The preceding snapshot remains historical while the new unit runs.
+
+
+### Release AUR parent integration
+
+Release AUR0.1.10 is integrated at `2b9a8251`, tree `f2c38e97b09c959b38264e81362098a81d778e8e`. Parent checks pass:10tests each from source/archive,Pi tsc,19source/842worker artifact hashes,15archive members and6protected baseline resources. Two fresh archive Pi/OMP workflows verify exact argv/cwd, explicit approval/decline, stale-answer cancellation, resistant-child cleanup and log/repository bytes. They record2loopback failure-review requests and2fixture publish intents, with no real release operation. Parent inspected8current native frames and nominated7meaningful states; the blank clear-state image remains retained. Normalized root provenance preserves all worker files. Original Sol and Neon reviews are required under the new bounded review contract; Neon remains pending the existing quota. Full native compilation, four unchanged ShellCheck warnings, utils0.3.3 publication and registry installation remain explicit limits.

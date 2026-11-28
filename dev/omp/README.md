@@ -8,7 +8,7 @@ Todo Progress 0.3.7 also corrects the whitespace-preservation defect left in P00
 
 Tech News0.2.3 is integrated with native source labels, expansion and cancellable setup. Parent57tests per form,9archive-member comparisons and two fresh packaged Pi/OMP flows pass. Its original Sol review passed; parent checked six fresh reviewer host records, both test outputs and exact note/serialization evidence. Neon remains pending at quota. Feed/auth/security/save policy stays unchanged, including the documented baseline security-fallback defect and six Pi type errors.
 
-Release AUR is now the active isolated implementation unit. Its verification uses private command doubles and disposable repositories; no real build or publication is authorized. The inventory figures above describe the saved review-status snapshot, not completion of this new unit.
+Release AUR0.1.10 is integrated with native dialogs, output controls and lifecycle cancellation. Parent source/archive tests, exact archive/resource hashes, Pi typechecking and fresh packaged OMP/Pi fixture workflows pass. Seven meaningful native frames are nominated after inspection; both original reviews remain required. No real build, authentication or publication ran. Full native compiler and registry-install gates remain incomplete.
 
 See the [current contract](../../plans/planned/omp-current-contract.md) and [package ledger](../../plans/planned/omp-package-readiness.json) for current work, remaining host blockers, review gaps and candidate integration status.
 
