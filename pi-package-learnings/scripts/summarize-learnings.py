@@ -24,6 +24,10 @@ def first_lines(path: Path, max_lines: int = 6) -> list[str]:
 
 
 def main() -> int:
+    root = ROOT.resolve()
+    for candidate in [MANIFEST, SUMMARY]:
+        if not candidate.resolve().is_relative_to(root):
+            raise SystemExit(f"Reference escapes LEARNINGS dir: {candidate}")
     if not MANIFEST.exists():
         raise SystemExit(f"Missing {MANIFEST}; run sync-learnings.py first")
     data = json.loads(MANIFEST.read_text())
@@ -47,6 +51,8 @@ def main() -> int:
         lines.append(f"- Source: `{source}`")
         lines.append(f"- Archive: `{archive}`")
         archive_path = ROOT / archive
+        if not archive_path.resolve().is_relative_to(root):
+            raise SystemExit(f"Reference escapes LEARNINGS dir: {archive}")
         if archive and archive_path.exists():
             for item in first_lines(archive_path):
                 lines.append(f"- {item}")

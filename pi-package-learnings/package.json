@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-package-learnings",
-  "version": "0.1.7",
-  "description": "File-based troubleshooting LEARNINGS archive for Pi agents, with retrieval workflow, summary prompts, and sync scripts.",
+  "version": "0.1.8",
+  "description": "Shared file-based troubleshooting LEARNINGS archive for Pi and OMP, with retrieval tools, skills, prompts, and helpers.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-learnings#readme",
   "repository": {
@@ -31,12 +31,13 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "bin": {
     "pi-learnings-sync": "./scripts/learnings-sync",
@@ -48,6 +49,41 @@
     "prompts",
     "scripts",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "core.ts",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "commands"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts"
+    ],
+    "commands": [
+      "./commands/ret-LEARNINGS.md",
+      "./commands/sum-LEARNINGS.md"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node scripts/check-prompts.mjs && node --experimental-strip-types --test tests/native.test.mjs && python3 -B -m unittest discover -s tests -p \"test_*.py\" -v",
+    "prepack": "node scripts/check-prompts.mjs"
+  }
 }

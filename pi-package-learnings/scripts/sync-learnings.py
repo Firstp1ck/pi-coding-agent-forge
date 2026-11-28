@@ -31,14 +31,21 @@ def archive_name(path: Path) -> str:
 
 
 def main() -> int:
+    root = ROOT.resolve()
+    candidates = [ROOT / "manifest.json", ROOT / "INDEX.md", ARCHIVE]
+    notes = [p for p in sorted(ROOT.glob("*.md")) if p.name not in IGNORE_NAMES]
+    candidates += notes
+    for candidate in candidates:
+        if not candidate.resolve().is_relative_to(root):
+            raise SystemExit(f"Reference escapes LEARNINGS dir: {candidate}")
     ROOT.mkdir(parents=True, exist_ok=True)
     ARCHIVE.mkdir(parents=True, exist_ok=True)
 
     entries = []
-    for path in sorted(ROOT.glob("*.md")):
-        if path.name in IGNORE_NAMES:
-            continue
+    for path in notes:
         target = ARCHIVE / archive_name(path)
+        if not target.resolve().is_relative_to(root):
+            raise SystemExit(f"Reference escapes LEARNINGS dir: {target}")
         shutil.copy2(path, target)
         rel = str(path.relative_to(ROOT))
         arel = str(target.relative_to(ROOT))

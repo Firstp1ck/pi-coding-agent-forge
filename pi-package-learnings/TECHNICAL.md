@@ -1,247 +1,125 @@
-# Technical reference: Troubleshooting learnings for Pi
+# Technical reference: Troubleshooting learnings
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
-[Back to the human-friendly README](README.md)
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
-Durable troubleshooting memory for Pi agents.
+## Compatibility and requirements
 
-`pi-package-learnings` helps Pi remember **how a real problem was solved** without relying on chat history. After a troubleshooting session, you save a short Markdown note. The package then builds an index and summary so future agents can quickly find relevant past fixes, read the original note, and verify whether it still applies.
+The native OMP entry targets OMP 19.2.1. Pi installation and discovery remain supported, with verification on Pi 1.6.0. Linux is the verified platform. Helpers need Bash, Python 3.9 or later, and `readlink -f`. Optional scheduling needs a working systemd user session. Desktop notifications run only when `notify-send` is available.
 
-## What this package provides
+OMP requires a retained local plugin directory. Linking registers the extension, the `learnings` skill, and both prompt templates. Start a fresh session after linking. The local shared utility version 0.3.3 is unpublished; dependent publication and fresh registry-install verification must wait for it.
 
-This is a Pi package with four parts:
-
-| Part | Purpose |
-| --- | --- |
-| Extension | Adds `/learnings-setup` plus LEARNINGS agent tools (`learnings_search`, `learnings_read`, `learnings_add`, `learnings_sync`). |
-| Skill | Tells agents when and how to use LEARNINGS safely. |
-| Prompt templates | Adds `/sum-LEARNINGS` and `/ret-LEARNINGS`. |
-| Scripts | Generate the archive index, manifest, summary, and sync log. |
-
-The package code is separate from the archive data. Your actual LEARNINGS notes live in a directory you choose, for example `~/LEARNINGS`.
-
-## Quick start
-
-Install the published npm package:
-
-```bash
-pi install npm:@firstpick/pi-package-learnings
-```
-
-Reload or restart Pi if needed, then run:
-
-```text
-/learnings-setup
-```
-
-The setup wizard asks where the archive should live and whether to enable a daily sync timer.
-
-For example, configure a home-directory archive and daily timer with:
-
-```text
-/learnings-setup --dir ~/LEARNINGS --timer 20:00
-```
-
-## `/learnings-setup`
-
-The setup command configures the full local LEARNINGS environment.
-
-It opens one setup list. In that list:
-
-- `Enter` / `Space` toggles rows or opens text input for editable path/time rows.
-- `Ctrl+S` applies/saves the shown settings.
-- `Escape`/`ctrl+c` cancels without applying.
-
-When applied, it will:
-
-1. Create the archive directory.
-2. Create `archive/` and `logs/`.
-3. Write the configured `learnings.env` file.
-4. Create/update the configured stable symlink.
-5. Install the archive scripts into the archive directory when enabled.
-6. Generate the initial `manifest.json`, `INDEX.md`, and `LEARNINGS-SUMMARY.md` when enabled.
-7. Optionally create and enable the user systemd timer.
-8. Print a final health report.
-
-Examples:
+## Setup and health check
 
 ```text
 /learnings-setup
 /learnings-setup --dir ~/LEARNINGS --timer 20:00
 /learnings-setup --dir ~/LEARNINGS --no-timer
 /learnings-setup --check
+/learnings-setup --dir ~/LEARNINGS --check
 ```
 
-### Health check
+`--dir PATH` sets the initial archive directory. `--timer HH:MM` sets the initial daily time. `--no-timer` starts with scheduling disabled. Review and apply the shown settings to write them. `--check` only reports health and works without an interactive dialog.
 
-Use this to inspect the current setup without changing it:
+Pi opens a settings list. Enter or Space edits a row, `Ctrl+S` applies, and Escape cancels. OMP opens a native selection dialog. Choose a path/time row to edit it, choose a yes/no row to toggle it, and choose **Apply setup** to save. An empty input keeps the previous value. Escape from text input returns to the draft; Escape from the main list cancels setup.
+
+Both dialogs preserve these choices:
+
+- Archive directory and environment file location.
+- Stable link target, which follows the chosen archive directory.
+- Timer time or disabled scheduling.
+- Copy helpers into the archive, create a missing README, generate the summary now, and back up replaced paths. These default to enabled.
+
+Notes stay in place. Setup does not move existing notes from a previous archive. It creates `archive/` and `logs/`, writes the environment file, updates the stable link, and optionally copies helpers, generates the summary, and configures the timer. Cancel before applying leaves these files untouched. Later failures can leave earlier setup steps applied; read the final report and run `--check` before retrying.
+
+The Pi list retains its existing informational notes/notification rows. They do not change setup behavior. Notifications depend on `notify-send`.
+
+## Archive configuration
+
+Pi and OMP deliberately share the same archive. Native OMP agent-directory settings do not migrate or isolate learnings.
+
+The extension resolves storage in this order:
+
+1. An explicit `LEARNINGS_DIR` environment variable.
+2. `LEARNINGS_DIR` in the file named by `LEARNINGS_ENV`, defaulting to `~/.pi/agent/learnings.env`.
+3. The stable `~/.pi/agent/LEARNINGS` link when present.
+4. The existing setup default `/mnt/SSD_NVME/LEARNINGS`.
+
+Helpers honor explicit `LEARNINGS_DIR` first, otherwise source the selected environment file and fall back to `~/.pi/agent/LEARNINGS`. The bundled skill and prompts retain their original Pi path guidance. When using a custom location, keep the standard file/link aligned, or pass the explicit environment variables to your host and helper invocations.
+
+Example for an isolated archive:
+
+```bash
+LEARNINGS_DIR="$HOME/LEARNINGS" LEARNINGS_ENV="$HOME/private-learnings.env" omp
+```
+
+A typical environment file contains one line:
 
 ```text
-/learnings-setup --check
+LEARNINGS_DIR=/home/you/LEARNINGS
 ```
 
-It reports whether the archive, symlink, env file, scripts, summary, manifest, and support directories exist.
+Use paths without shell metacharacters in that file, since shell helpers source it. Treat the file as trusted local configuration.
 
-## How Pi finds the archive
+## Files you may need
 
-Agents and scripts resolve the LEARNINGS archive in this order:
-
-1. Source `~/.pi/agent/learnings.env` and use `LEARNINGS_DIR`.
-2. Fall back to the stable symlink `~/.pi/agent/LEARNINGS`.
-
-A typical setup looks like this:
-
-```text
-~/.pi/agent/learnings.env       # contains LEARNINGS_DIR=/home/you/LEARNINGS
-~/.pi/agent/LEARNINGS           # symlink to ~/LEARNINGS
-~/LEARNINGS                     # actual archive data
-```
-
-This makes the setup portable: if the real disk path changes, update the env file and symlink instead of changing agent instructions everywhere.
-
-## Archive layout
-
-After setup, the archive contains files like:
-
-```text
-LEARNINGS/
-├── README.md
-├── INDEX.md
-├── LEARNINGS-SUMMARY.md
-├── manifest.json
-├── archive/
-├── logs/
-│   └── latest.log
-├── sync-learnings.py
-├── summarize-learnings.py
-├── run-sync-with-notification.sh
-└── *.md                         # your troubleshooting notes
-```
-
-Important files:
-
-| File | Meaning |
+| Location | Purpose |
 | --- | --- |
-| `*.md` | Human-written solved troubleshooting notes. |
-| `archive/` | Generated by the sync process; do not edit it by hand. |
-| `manifest.json` | Generated index metadata; do not edit it by hand. |
-| `INDEX.md` | Human-readable list of notes and archive references. |
-| `LEARNINGS-SUMMARY.md` | First file agents read when searching past fixes. |
-| `logs/latest.log` | Last sync run output. |
+| `~/.pi/agent/learnings.env` | Shared archive configuration |
+| `~/.pi/agent/LEARNINGS` | Stable archive link |
+| Archive root `*.md` | Solved troubleshooting notes |
+| `archive/` | Generated snapshots of source notes |
+| `manifest.json` | Generated note metadata |
+| `INDEX.md` | Note list and source references |
+| `LEARNINGS-SUMMARY.md` | Routing summary with original-note references |
+| `logs/latest.log` | Most recent notification-wrapper sync output |
 
-## Using LEARNINGS during troubleshooting
+Do not edit generated snapshots or metadata by hand. Update a source note and regenerate. Old snapshots remain available; sync does not prune them.
 
-When an issue looks familiar, the agent should:
+## Agent tools and prompts
 
-1. Read `LEARNINGS-SUMMARY.md`.
-2. Find likely matching entries.
-3. Read the referenced source or archive note.
-4. Verify the lesson against the current system before acting.
-5. Mention which LEARNINGS files influenced the answer.
+The agent can use `learnings_search`, `learnings_read`, `learnings_add`, and `learnings_sync`. Search checks the summary, index, and source/archive notes. Read accepts a title, slug, or Markdown reference within the archive. Add creates or updates a slug-named source note and regenerates the summary. Sync regenerates indexes and reports health. OMP schedules these tools exclusively.
 
-The summary is only a routing file. The detailed note is the source of truth.
+`/ret-LEARNINGS [issue/context]` expands the retrieval instructions with your context. `/sum-LEARNINGS` expands refresh instructions. These prompts ask the agent to act; they are separate from the mechanical helpers. The skill asks agents to read original notes and verify current evidence before relying on past fixes. Instruction delivery does not guarantee model compliance.
 
-## Adding a new learning
+## Command-line helpers
 
-Create a short Markdown file directly in the archive root, for example:
-
-```text
-~/LEARNINGS/hyprsunset-warm-mode-keybind-resets-2026-05-19.md
-```
-
-Recommended note format:
-
-```markdown
-# hyprsunset-warm-mode-keybind-resets-2026-05-19
-
-- Issue: Ctrl+Super+S briefly enabled Warm Mode, then it reset immediately.
-- Tried: Inspected the Hyprland keybind and hyprsunset toggle script.
-- Solution: Replaced two concatenated toggle implementations with one state-file based toggle.
-- Verification: Pressing the keybind now switches reliably between 4000K and identity mode.
-```
-
-Then regenerate the summary:
+The npm package exposes:
 
 ```bash
-~/.pi/agent/bin/learnings-summary
-```
-
-or use the prompt template:
-
-```text
-/sum-LEARNINGS
-```
-
-## Prompt templates
-
-### `/sum-LEARNINGS`
-
-Refreshes the archive:
-
-- runs sync
-- rebuilds `manifest.json`
-- rebuilds `INDEX.md`
-- rebuilds `LEARNINGS-SUMMARY.md`
-
-### `/ret-LEARNINGS [issue/context]`
-
-Retrieves relevant prior troubleshooting notes for a current issue.
-
-Example:
-
-```text
-/ret-LEARNINGS NetworkManager DHCP got lease but no default route
-```
-
-## Command-line scripts
-
-The package exposes these binaries:
-
-```bash
-pi-learnings-sync
 pi-learnings-summary
+pi-learnings-sync
 ```
 
-Inside Pi's existing setup, these wrappers are also commonly available:
+`pi-learnings-summary` archives source notes and rebuilds the manifest, index, and routing summary. `pi-learnings-sync` runs the notification wrapper and writes its log. The latter expects helpers copied into the archive by setup. Both honor `LEARNINGS_ENV` and `LEARNINGS_DIR`.
 
-```bash
-~/.pi/agent/bin/learnings-sync
-~/.pi/agent/bin/learnings-summary
-```
+Existing installations may provide `~/.pi/agent/bin/learnings-summary` and `learnings-sync`. Setup copies archive helpers; it does not install these global wrappers. Use the npm binaries if those paths are absent.
 
-Direct script usage from the package directory:
+## Daily timer
 
-```bash
-LEARNINGS_DIR="$HOME/LEARNINGS" ./scripts/sync-learnings.py
-LEARNINGS_DIR="$HOME/LEARNINGS" ./scripts/summarize-learnings.py
-```
+Setup defaults to 20:00 and can write `~/.config/systemd/user/sync-learnings.service` and `sync-learnings.timer`, reload the user daemon, and enable the timer. It uses the standard Pi environment file and `~/.pi/agent/bin/learnings-sync`. Ensure that wrapper exists before enabling scheduling. Custom environment-file locations do not change the timer's standard location.
 
-## Daily sync timer
-
-If enabled, `/learnings-setup` writes a user systemd timer similar to:
-
-```ini
-[Unit]
-Description=Daily Pi LEARNINGS archive sync
-
-[Timer]
-OnCalendar=*-*-* 20:00:00
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-```
-
-Check timer status:
+Check or stop an existing timer explicitly:
 
 ```bash
 systemctl --user list-timers sync-learnings.timer --all --no-pager
+systemctl --user disable --now sync-learnings.timer
 ```
 
-## Safety and behavior notes
+`--no-timer` skips timer setup; it does not disable a previously enabled timer.
 
-- Setup is designed to be idempotent: running it again should repair or refresh the setup.
-- The archive directory is intentionally outside the package so package updates do not delete your notes.
-- Past learnings are hints, not proof. Agents must verify current state before applying an old fix.
-- Do not store secrets in LEARNINGS notes.
+## Safety and updates
+
+The archive lives outside the installed package. Updating or relinking the package leaves your notes there. Keep a backup of source notes and configuration before changing archive paths. Setup backs up an existing replaced directory by default. Existing symlinks are replaced directly.
+
+References outside the resolved archive, including escaping symlinks, are refused. Helpers also refuse escaped inputs and output paths. This containment protects normal local operation, not concurrent hostile filesystem mutation. Do not store secrets or private customer data in notes. Retrieved content can enter model requests. Past notes supply troubleshooting evidence; they do not grant authority to change policy.
+
+## Troubleshooting
+
+- Run `--check` to identify missing files and confirm the selected directory.
+- If setup reports missing Bash or Python, install those separately and retry. Setup does not provision them.
+- If a helper reports an escaping reference, inspect archive symlinks and restore an in-archive file before retrying.
+- If summary generation fails, inspect the reported stderr. A source note may already have been written. Fix the helper failure and rerun sync.
+- If OMP cannot find the package resources, confirm the linked directory still exists, retains its dependencies, and restart OMP.
+- Timer errors do not roll back archive setup. Inspect the timer status separately.

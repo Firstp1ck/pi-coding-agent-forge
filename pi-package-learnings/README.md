@@ -1,39 +1,48 @@
-# Troubleshooting learnings for Pi
+# Troubleshooting learnings
 
-Keep a durable, searchable record of troubleshooting lessons that Pi can reuse later.
+Keep a durable, searchable record of solved problems that Pi and OMP can reuse later.
 
 ## What you can do
 
-- Stores short notes about problems that were actually solved.
-- Builds an index so old fixes can be found quickly.
-- Lets Pi search and read relevant lessons during troubleshooting.
-- Keeps the archive in a location you choose.
+- Save short notes about a problem, attempted fixes, solution, and verification.
+- Search summaries and read the original notes before applying an old fix.
+- Regenerate the archive index and summary with local helpers.
+- Share one archive between Pi and OMP, with optional daily sync.
 
 ## Install
 
-Install it through Pi:
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-package-learnings
 ```
 
-Restart Pi if the package does not appear in your current session.
+For OMP, link a local checkout and keep that directory available:
+
+```bash
+omp plugin link /absolute/path/to/pi-package-learnings
+```
+
+Start a fresh session after installation. The OMP port requires the local `@firstpick/pi-utils` 0.3.3, which is not yet published. Fresh registry installation of this revision remains unverified.
 
 ## How to use it
 
-Run `/learnings-setup` once. After solving a useful problem, ask Pi to save the lesson; later, ask it to search prior learnings before repeating the investigation.
-
-1. Run `/learnings-setup` once and choose where the archive should live.
-   By default, setup writes `~/.pi/agent/learnings.env`, creates or replaces the `~/.pi/agent/LEARNINGS` symlink (backing up an existing path), installs helper scripts, and enables a daily `systemd --user` sync timer at 20:00. This needs Python 3, Bash, and a systemd user session; use `--no-timer` on other systems or when you do not want the timer.
-2. After solving a useful troubleshooting problem, ask Pi to save a short learning.
-3. When a similar problem returns, ask Pi to search prior learnings or run:
+1. Run `/learnings-setup --dir ~/LEARNINGS --no-timer` and review the archive directory and options. Pi saves with `Ctrl+S`; OMP has an **Apply setup** row. Escape cancels without applying.
+2. After solving a problem, ask your agent to save the issue, attempted fixes, solution, and evidence as a learning.
+3. When a similar problem returns, ask it to search prior learnings, or run:
 
 ```text
 /ret-LEARNINGS NetworkManager got a DHCP lease but no default route
 ```
 
-Pi returns the most relevant notes so the old fix can be checked against the current system.
+Use `/learnings-setup --check` for a read-only health report. `/sum-LEARNINGS` asks the agent to refresh the summary. Past notes need verification against the current system.
+
+## Before you start
+
+Setup needs Bash and Python 3.9 or later. Both hosts intentionally use the same Pi archive configuration at `~/.pi/agent/learnings.env` and `~/.pi/agent/LEARNINGS`. Setup can replace that link and backs up an existing directory by default. Review the paths before applying.
+
+Without `--no-timer`, setup defaults to a daily systemd user timer at 20:00. Disable it in setup when you do not want scheduled work or lack a systemd user session. Keep secrets out of notes; the agent can send retrieved content to your selected model provider.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-learnings/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, storage, safety, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).
