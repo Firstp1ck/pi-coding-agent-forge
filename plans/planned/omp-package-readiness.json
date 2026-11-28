@@ -583,7 +583,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-feature-system-prompt-implementation-sol-v1",
       "commit": "6a8922aa",
       "screenshots": [
@@ -611,12 +611,15 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-feature-system-prompt-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-feature-system-prompt-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/feature-system-prompt-neon-r1.md"
+          "report": "handoffs/omp/reviews/feature-system-prompt-neon-r1.md",
+          "reviewedCommit": "6a8922aa",
+          "reviewedTree": "bfa713729ac9b94f010c15460c33dffe53001b5c",
+          "verification": "Parent read full report and traced hypotheses in current source and OMP19.2.1. No demonstrated introduced blocker.28tests/check/smoke,extra routing checks,real archive OMP/Pi flows,ten valid native edge cases,11source/369artifact hashes,eight archive bytes and actual frame inspections pass."
         }
       ],
       "workerContract": "plans/planned/omp-feature-prompt-worker-contract.md",
@@ -629,8 +632,22 @@
       "reviewContract": "plans/planned/omp-feature-prompt-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/feature-prompt-parent/audit.json",
-        "summary": "Parent fresh28tests/check/smoke/protected-policy/export/pack checks pass;11source/369artifact hashes,eight archive members and baseline policy source match;three current native PNGs inspected. SolR1passed;Antigravity NeonR1running."
-      }
+        "summary": "Accepted for recorded Linux OMP19.2.1/Pi1.6.0 scope after independent Sol and Antigravity NeonR1. Parent verified current tree,baseline policy,exports and both finding dispositions.11source/369artifact hashes,eight archive bytes and28tests pass. Live classification/compliance,nonLinux,registry installation and all100 readiness remain unclaimed."
+      },
+      "findings": [
+        {
+          "id": "NEON-R1-defensive-skill-and-idle-guards",
+          "disposition": "rejected",
+          "rationale": "No demonstrated current-host failure. OMP19.2.1 getActiveSkills returns its initialized module array without throwing. Current before-agent hook enters while active;idle polling plus post-response checks and generation guards pass actual cancellation/RPC tests. Speculative fault-injection/future-host changes are outside the current contract.",
+          "evidence": "handoffs/omp/reviews/feature-system-prompt-neon-r1.md; matching OMP b55cd1bb extensibility/skills.ts:229;package omp.ts and routing.ts"
+        },
+        {
+          "id": "NEON-R1-contributor-path-portability",
+          "disposition": "deferred",
+          "rationale": "Confirmed workstation paths and required TMPDIR in unshipped host-runtime helper. Recorded as contributor portability limitation;current Linux fixture commands are retained and reproducible on the verified host. All eight shipped members and three guides exclude these paths. No runtime or packaged behavior changes required for scoped acceptance.",
+          "evidence": "pi-extension-feature-system-prompt/tests/host-runtime.py:64,139,166,199"
+        }
+      ]
     },
     {
       "path": "pi-extension-fish-user-bash",
