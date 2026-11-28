@@ -3237,7 +3237,7 @@
       "packages": [
         "pi-package-webui"
       ],
-      "status": "round-2-review-pending",
+      "status": "round-2-review-running",
       "reviewers": [
         {
           "model": "gpt-6.1-sol",
@@ -3258,6 +3258,14 @@
           "report": "handoffs/omp/reviews/webui-neon-r1.md",
           "findings": 8,
           "disposition": "All accepted after parent confirmation. Findings1/3 duplicate independently reproduced Sol findings;2/4/5 fail focused regressions before and pass after;6/7 reproduced with actual native HTTP requests before and after;8 confirmed missing syntax checks and corrected."
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 2,
+          "requestId": "omp-webui-btw-sol-review-r2",
+          "status": "running",
+          "report": "handoffs/omp/reviews/webui-sol-r2.md"
         }
       ],
       "checks": [
@@ -3347,7 +3355,7 @@
       "packages": [
         "pi-extension-btw"
       ],
-      "status": "round-2-review-pending",
+      "status": "round-2-review-running",
       "reviewers": [
         {
           "model": "gpt-6.1-sol",
@@ -3368,6 +3376,14 @@
           "report": "handoffs/omp/reviews/btw-neon-r1.md",
           "findings": 5,
           "disposition": "All accepted. Stale first snapshot independently reproduced on actual Pi and OMP. Cancellation toast visible in retained actual captures, static assertion confirmed stale, blank transfer/host notices traced and checked in actual regression, whole-package whitespace check confirmed EOF issue. Transfer attribution overlaps accepted Sol finding."
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 2,
+          "requestId": "omp-webui-btw-sol-review-r2",
+          "status": "running",
+          "report": "handoffs/omp/reviews/btw-sol-r2.md"
         }
       ],
       "checks": [
