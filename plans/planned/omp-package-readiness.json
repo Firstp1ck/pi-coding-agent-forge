@@ -2108,14 +2108,14 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
-      "commit": "bcaba454",
+      "commit": "1287d91f",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/01-native-create-choice.png",
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/02-created-and-validated.png",
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-source-delivery/generated-source-lookup.png",
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/01-native-create-choice.png",
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/02-created-and-validated.png",
-        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/omp-archive-delivery/generated-archive-lookup.png"
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/omp-archive/01-native-create-choice.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/omp-archive/02-created-and-validated.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/omp-archive/generated-source-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/omp-archive/generated-archive-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/widget-visual/widget-missing.png",
+        "reports/omp-readiness/screenshots/pi-extension-wiki-tools/round-one-fixes/widget-visual/widget-recovered.png"
       ],
       "reviews": [
         {
@@ -2158,50 +2158,54 @@
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
       "integration": "Integrated at bcaba454 with parent checks passing. Sol R1 found a parent-confirmed generated scoped-selection defect; acceptance is blocked. Antigravity Neon R1 reviews the unchanged candidate before fixes.",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/wiki-tools-parent/result.json",
-        "summary": "Parent source/archive4tests each, two Pi compiler checks, two Bun builds, exact22-member archive,23source/524artifact hashes and two fresh archive OMP/Pi flows pass with90requests38toolcalls. Worker180requests76calls remain separately retained.",
-        "limits": "Linux scripted loopback scope; full native typecheck, fresh registry installation and model compliance remain unverified."
+        "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+        "summary": "Five new tests fail before with four originals passing;9source/archive tests,Pi typechecks,Bun builds,19archive members,23source/753artifact hashes pass. Four full source/archive OMP/Pi flows pass180requests plus7native boundary cases. All6nominated PNGs inspected. Original524artifact map retained; shutdown-timeout attempt separate. Both bounded R2 slots required."
       },
-      "version": "0.1.7",
+      "version": "0.1.8",
       "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md",
       "findings": [
         {
           "id": "SOL-R1-BUG-001 / NEON-R1-1",
           "disposition": "accepted",
-          "fixStatus": "implementation-under-verification",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
-          "reason": "Scoped selection ignored; actual parent replay plus new regression fails before."
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+          "reason": "Scoped selection ignored; actual parent replay plus new regression fails before.",
+          "fixCommit": "1287d91f"
         },
         {
           "id": "NEON-R1-2",
           "disposition": "accepted",
-          "fixStatus": "implementation-under-verification",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
-          "reason": "Late native dialog response writes after a session transition; callable boundary regression confirms source mismatch."
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+          "reason": "Late native dialog response writes after a session transition; callable boundary regression confirms source mismatch.",
+          "fixCommit": "1287d91f"
         },
         {
           "id": "NEON-R1-3",
           "disposition": "accepted",
-          "fixStatus": "implementation-under-verification",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
-          "reason": "Empty/directory/escape native entries falsely validate; new generated-package check confirms."
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+          "reason": "Empty/directory/escape native entries falsely validate; new generated-package check confirms.",
+          "fixCommit": "1287d91f"
         },
         {
           "id": "NEON-R1-4",
           "disposition": "accepted",
-          "fixStatus": "implementation-under-verification",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
-          "reason": "Successful usable local Git setup keeps old warning; new real local-Git regression confirms."
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+          "reason": "Successful usable local Git setup keeps old warning; new real local-Git regression confirms.",
+          "fixCommit": "1287d91f"
         },
         {
           "id": "NEON-R1-5",
           "disposition": "accepted",
-          "fixStatus": "implementation-under-verification",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
-          "reason": "Archive includes tests with maintainer-specific paths; manifest/archive inspection confirms."
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
+          "reason": "Archive includes tests with maintainer-specific paths; manifest/archive inspection confirms.",
+          "fixCommit": "1287d91f"
         }
       ],
-      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout"
+      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json"
     },
     {
       "path": "pi-extension-workbook",
