@@ -124,7 +124,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-integration-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-conditional-prompts-implementation-sol-v1",
       "commit": "7ef3dfac",
       "screenshots": [
@@ -132,21 +132,10 @@
         "reports/omp-readiness/screenshots/pi-extension-conditional-system-prompts/02-delivery-end.png"
       ],
       "reviews": [
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gpt-6.1-sol",
-          "status": "completed",
-          "requestId": "omp-runtime-selectors-sol-review-r1-foundation-r2",
-          "findings": 0
-        },
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gemini-4-neon",
-          "status": "running",
-          "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2"
-        }
+        "handoffs/omp/reviews/runtime-selectors-sol-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-sol-r2.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r2.md"
       ],
       "workerRequestId": "omp-conditional-prompts-implementation-sol-v1",
       "workerProvider": "codex",
@@ -160,7 +149,8 @@
         "screenshot": "recaptured after block fix;parent inspected;current package tree and artifact digests recorded",
         "limits": "scripted provider delivery, no model compliance; Windows simulated only; OMP skill commands required",
         "minimumDependency": "pi-utils^0.3.3,not yet published",
-        "ompScopedIntegration": "20actual cases pass with committedselector in bothorders;2additional realmanifestlinkedall3plugin cases pass"
+        "ompScopedIntegration": "20actual cases pass with committedselector in bothorders;2additional realmanifestlinkedall3plugin cases pass",
+        "reviewDisposition": "Both round-two reviews completed with no unresolved findings. All accepted fixes verified."
       },
       "fixCommit": "3de9cd11",
       "integrationFixCommit": "7ef3dfac"
@@ -491,7 +481,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-under-verification",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-setup-skills-implementation-sol-v1",
       "commit": "6ff11dd6",
       "screenshots": [
@@ -511,21 +501,10 @@
         "reports/omp-readiness/screenshots/pi-extension-setup-skills/14-native-command-disabled-catalog.png"
       ],
       "reviews": [
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gpt-6.1-sol",
-          "status": "completed",
-          "requestId": "omp-runtime-selectors-sol-review-r1-foundation-r2",
-          "findings": 0
-        },
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gemini-4-neon",
-          "status": "running",
-          "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2"
-        }
+        "handoffs/omp/reviews/runtime-selectors-sol-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-sol-r2.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r2.md"
       ],
       "workerModel": "gpt-6.1-sol",
       "prerequisite": "pi-utils0.3.3 at8b517762; parent checks and Sol foundation round1 pass; Neon running",
@@ -536,7 +515,8 @@
       "handoff": "handoffs/omp/pi-extension-setup-skills.md",
       "verification": {
         "summary": "52tests +4realCore preflight cases,parent rerun;12scripted requests,14PNGs;explicit read/URI/no-skills enforcement;20committed-selector governance and2realmanifestcombinedcases pass",
-        "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes"
+        "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
+        "reviewDisposition": "Both round-two reviews completed with no unresolved findings. All accepted fixes verified."
       }
     },
     {
@@ -621,7 +601,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-under-verification",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tools-implementation-sol-v1",
       "commit": "8b12d907",
       "screenshots": [
@@ -632,21 +612,10 @@
         "reports/omp-readiness/screenshots/pi-extension-tools/05-persistence-and-inherit.png"
       ],
       "reviews": [
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gpt-6.1-sol",
-          "status": "completed",
-          "requestId": "omp-runtime-selectors-sol-review-r1-foundation-r2",
-          "findings": 0
-        },
-        {
-          "round": 1,
-          "unit": "runtime-selectors",
-          "model": "gemini-4-neon",
-          "status": "running",
-          "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2"
-        }
+        "handoffs/omp/reviews/runtime-selectors-sol-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r1.md",
+        "handoffs/omp/reviews/runtime-selectors-sol-r2.md",
+        "handoffs/omp/reviews/runtime-selectors-neon-r2.md"
       ],
       "workerModel": "gpt-6.1-sol high",
       "prerequisite": "pi-utils0.3.3 at8b517762; parent checks and Sol foundation round1 pass; Neon running",
@@ -659,7 +628,8 @@
         "utility": "parent dev/omp/verify-utils.py passes after consumer integration",
         "provenance": "16 consumer files,50utility files,10artifacts,9fixtures match current source/hashes;parent inspected representative terminal PNGs",
         "minimumDependency": "pi-utils^0.3.3,not yet published;publication not authorized",
-        "limits": "Linux only;model-profile changes apply before next prompt;scripted provider,not live inference"
+        "limits": "Linux only;model-profile changes apply before next prompt;scripted provider,not live inference",
+        "reviewDisposition": "Both round-two reviews completed with no unresolved findings. All accepted fixes verified."
       },
       "workerRequestId": "omp-tools-implementation-sol-v1"
     },
@@ -1809,11 +1779,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-lab-qc-theme-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-lab-qc-theme-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-network-diagnostics",
@@ -2663,7 +2636,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "d1138bcf",
-      "status": "fix-recheck-running",
+      "status": "verified-local",
       "checks": [
         "reports/omp-readiness/waves/tools-parent/",
         "reports/omp-readiness/waves/setup-skills-parent/",
@@ -2703,8 +2676,9 @@
           "provider": "antigravity",
           "round": 2,
           "requestId": "omp-runtime-selectors-neon-review-r2",
-          "status": "running",
-          "report": "handoffs/omp/reviews/runtime-selectors-neon-r2.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/runtime-selectors-neon-r2.md",
+          "findings": 0
         }
       ],
       "findings": [
@@ -2715,7 +2689,8 @@
           "severity": "blocking",
           "summary": "Internal URI line selectors rejected",
           "evidence": "reports/omp-readiness/findings/selector-round1",
-          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         },
         {
           "id": "selector-neon-2",
@@ -2724,7 +2699,8 @@
           "severity": "blocking",
           "summary": "Uppercase skill URI and mixed list disabled-skill disclosure",
           "evidence": "reports/omp-readiness/findings/selector-round1",
-          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         },
         {
           "id": "selector-neon-3",
@@ -2733,7 +2709,8 @@
           "severity": "blocking",
           "summary": "Model enables task without governance prompt retry",
           "evidence": "reports/omp-readiness/findings/selector-round1",
-          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         },
         {
           "id": "selector-neon-4",
@@ -2742,7 +2719,8 @@
           "severity": "blocking",
           "summary": "Skill session draft uses stale model profile",
           "evidence": "reports/omp-readiness/findings/selector-round1",
-          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         },
         {
           "id": "selector-neon-5",
@@ -2751,7 +2729,8 @@
           "severity": "blocking",
           "summary": "Tool branch rewind retains stale session pin",
           "evidence": "reports/omp-readiness/findings/selector-round1",
-          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         },
         {
           "id": "selector-neon-6",
@@ -2759,7 +2738,8 @@
           "disposition": "accepted",
           "severity": "non-blocking",
           "summary": "OMP image parity and active TUI session-switch guard",
-          "evidence": "reports/omp-readiness/findings/selector-round1"
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "verification": "Both fresh round-two reviews verify resolution, with no unresolved findings or fix regressions. Native OMP current-model session draft was also verified interactively by Neon."
         }
       ],
       "fixCommit": "efb5c675",
@@ -2771,7 +2751,7 @@
         "reports/omp-readiness/waves/governance-selector-fix-current/",
         "reports/omp-readiness/waves/current-coinstallation-final/"
       ],
-      "verification": "Five accepted blockers fixed.53skill tests+4Corepreflight and67tooltests; actual seven-read and four unmasked model/governance probes pass.20scope cases and26package coinstallation pass. Both selectors have fresh inspected screenshots and current source/artifact hashes. Native rewind UI not driven; its host-event regression and native source establish the accepted event fix."
+      "verification": "Five accepted blockers fixed.53skill tests+4Corepreflight and67tooltests; actual seven-read and four unmasked model/governance probes pass.20scope cases and26package coinstallation pass. Both selectors have fresh inspected screenshots and current source/artifact hashes. Native rewind UI not driven; its host-event regression and native source establish the accepted event fix. Both fresh round-two reviews pass; Neon additionally verified current-model session chooser through actual TUI and eight denial variants."
     },
     {
       "id": "portable-prompts-4",
@@ -2959,5 +2939,10 @@
   "webuiBaselineEvidence": {
     "path": "reports/omp-readiness/baseline/webui/",
     "result": "Actual OMP RPC get_state/get_messages succeed;get_commands rejected,available_commands_update emitted. Future WebUI worker must adapt actual host interface and verify browser behavior,not merely extension loading."
+  },
+  "pendingSdkExportEvidence": {
+    "path": "reports/omp-readiness/baseline/pending-sdk-exports/",
+    "command": "t3-build python reports/omp-readiness/tooling/probe-pending-sdk-exports.py",
+    "result": "Actual installed OMP19.2.1 exposes withFileMutationQueue,buildSessionContext,convertToLlm,SessionManager.create/forkFrom through both legacy and native coding-agent imports. Type availability only; package operations and semantic contracts remain unverified."
   }
 }
