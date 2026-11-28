@@ -54,7 +54,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested-parent-verification-pending",
           "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
           "provider": "antigravity",
@@ -828,35 +828,11 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-implementation-sol-v1",
-      "commit": "fbe55038",
+      "commit": "ec7d8d16",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-omp-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-unrelated-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-missing-explicit-warning.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-pi-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-omp-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-unrelated-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-missing-explicit-warning.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-pi-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-missing-before-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-clone-refusal.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-status-after-clone.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-native-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-update-refusal.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/source-commands-updated-local-remote.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-missing-before-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-clone-refusal.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-status-after-clone.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-native-smoke.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-update-refusal.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/archive-commands-updated-local-remote.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/setup-timeout-failure.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/print-missing-source-explicit-stderr-warning.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/print-missing-archive-explicit-stderr-warning.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-admitted-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-excluded-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-profile-off-actual-catalog-routing.png",
-        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-profile-on-actual-catalog-routing.png"
+        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/corrupt-corpus.png",
+        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/corrupt-missing.png",
+        "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/empty-git-setup.png"
       ],
       "reviews": [
         {
@@ -875,14 +851,15 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested-parent-confirmed",
           "request": "omp-hyprland-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/hyprland-wiki-neon-r1.md",
           "reviewedCommit": "fbe55038",
-          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8"
+          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8",
+          "verification": "Parent traced all four hypotheses. Added four regression tests fail against fbe55038; fixed nine-test suite passes. Actual OMP reproduces hidden skill activation, lost JSON warning and premature warning cleanup. Corrupt-profile exception confirmed by the utility boundary test and retained actual reviewer requests. Full original 633-artifact evidence snapshot retained before refresh."
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -890,13 +867,14 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerCommit": "929fe5fe522d29c135b4f16e27567fa1054e7c9f",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "handoff": "handoffs/omp/pi-extension-hyprland-wiki-local.md",
-      "reviewContract": "plans/planned/omp-hyprland-wiki-review-contract.md",
+      "reviewContract": "plans/planned/omp-hyprland-wiki-r2-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/hyprland-wiki-parent/audit.json",
-        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. SolR1passed;Antigravity NeonR1running."
-      }
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/verification.json",
+        "summary": "Four accepted R1 findings fixed in ec7d8d16. Nine source/archive tests, five Pi custom-start tests and eight source/archive actual OMP cases pass. Thirteen archive members match source; 633 historical artifacts preserved. Parent inspected three current archive PTY frames. Both bounded R2 slots pending."
+      },
+      "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json"
     },
     {
       "path": "pi-extension-image-generation",
@@ -998,7 +976,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested-parent-verification-pending",
           "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
           "provider": "antigravity",
@@ -5796,7 +5774,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-hyprland-fixes-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5883,7 +5861,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-hyprland-fixes/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5897,13 +5875,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-65-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-65-hyprland-fixes-evidence-audit.json",
     "coverage": 65,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 517,
+    "acceptedScreenshots": 493,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-65/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-65-hyprland-fixes/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
