@@ -829,7 +829,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/hyprland-wiki-parent/audit.json",
-        "summary": "Parent source/archive suites,Pi custom starts,reproducible archive,thirteen source/member hashes and633 full artifact hashes pass. Three native lookup/warning/smoke frames inspected. Independent reviews and combined loading pending."
+        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Independent Sol/Neon review pending."
       }
     },
     {
@@ -5659,7 +5659,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-62-feature-accepted-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-63-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5746,7 +5746,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-62-stats-balanced-context-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-63-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5760,13 +5760,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-62-feature-accepted-evidence-audit.json",
-    "coverage": 62,
+    "evidence": "reports/omp-readiness/waves/current-63-evidence-audit.json",
+    "coverage": 63,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 447,
+    "acceptedScreenshots": 474,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-62-feature-accepted/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-63/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
