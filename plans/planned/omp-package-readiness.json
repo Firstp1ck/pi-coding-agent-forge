@@ -1976,32 +1976,11 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-implementation-sol-v1",
-      "commit": "7e61aabc",
+      "commit": "1023fd32",
       "screenshots": [
-        "clean-source-omp-selective/selection.png",
-        "clean-source-omp-selective/selected.png",
-        "clean-source-omp-selective/summary.png",
-        "clean-source-omp-selective/after-reload-choice.png",
-        "clean-source-omp-update-failure/summary.png",
-        "clean-source-omp-update-failure/after-reload-choice.png",
-        "clean-source-pi-selective/selection.png",
-        "clean-source-pi-selective/selected.png",
-        "clean-source-pi-selective/summary.png",
-        "clean-source-pi-selective/after-reload-choice.png",
-        "clean-source-pi-update-failure/summary.png",
-        "clean-source-pi-update-failure/after-reload-choice.png",
-        "clean-archive-omp-selective/selection.png",
-        "clean-archive-omp-selective/selected.png",
-        "clean-archive-omp-selective/summary.png",
-        "clean-archive-omp-selective/after-reload-choice.png",
-        "clean-archive-omp-update-failure/summary.png",
-        "clean-archive-omp-update-failure/after-reload-choice.png",
-        "clean-archive-pi-selective/selection.png",
-        "clean-archive-pi-selective/selected.png",
-        "clean-archive-pi-selective/summary.png",
-        "clean-archive-pi-selective/after-reload-choice.png",
-        "clean-archive-pi-update-failure/summary.png",
-        "clean-archive-pi-update-failure/after-reload-choice.png"
+        "round-one-fixes/after-clear/summary.png",
+        "round-one-fixes/source-omp-selective/selected.png",
+        "round-one-fixes/source-omp-selective/summary.png"
       ],
       "reviews": [
         {
@@ -2043,59 +2022,82 @@
       "handoff": "handoffs/omp/pi-extension-upgrade-extensions.md",
       "workerBase": "b538a77b",
       "workerCommit": "d4fdf7dfac145215be63797f7ac3d826693e5560",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "candidateTree": "8167e10d0e4bcf8a7a3898c5922415cfad0d2a6b",
       "reviewContract": "plans/planned/omp-upgrade-extensions-review-contract.md",
       "parentAudit": "reports/omp-readiness/waves/upgrade-extensions-parent/result.json",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/upgrade-extensions-parent/result.json",
-        "summary": "10source/1556artifact hashes,8archive members,Pi entry identity and44worker scenarios audited. Parent7tests source/archive,syntax,byte-identical packing and two fresh actual OMP-source/Pi-archive selective flows pass.",
-        "limits": "Synthetic update transport only, no real registry operation. Full native compiler still fails on upstream/unchanged Pi errors; utility0.3.3 unpublished. Parent parser failure retained. Full combined snapshot awaits revalidation of concurrent external edits."
+        "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+        "summary": "All accepted R1 findings fixed. Five fail-before helper regressions;12source/archive tests;8exact archive members;10source/1806artifact hashes;8current actual-host groups pass. All1556historical digests intact. Bounded R2 remains required.",
+        "limits": "Synthetic transport only; no real registry install/upgrade. Utility0.3.3 unpublished; full native typecheck and non-Linux remain unverified. Initial namespace omission, syntax flag error and post-cancel Agent Hub timeout retained separately."
       },
       "findings": [
         {
           "id": "SOL-R1-S-001",
-          "disposition": "needs verification",
+          "disposition": "accepted",
           "report": "handoffs/omp/reviews/upgrade-extensions-sol-r1.md",
-          "reason": "Actual session_tree and session_clear leave stale update work active; parent verification pending."
+          "reason": "Parent actual stock OMP before-tree and before-clear runs mutate fixture manifests after native transition; source event registrations omit both events.",
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-001",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Parent private actual link/list creates no manifest; helper before throws ENOENT, fixed helper returns named local skip on exact native data.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-002",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Same parent-confirmed native tree lifetime defect as Sol S-001; one shared fix cycle.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-003",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Parent real offline marketplace dry-run targets fixture-shared@fixture-mkt before npm; old helper admits exact native colliding row and fixed helper skips by name.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-004",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Parent real link over registry install leaves ^1.0.0 metadata and active symlink; old helper admits exact native row, fixed helper refuses.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-005",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Parent split-UTF8 check reproduces replacement characters before and exact bytes after. Failure-path inspection confirms old data listeners append during cleanup; fix destroys streams and guards collection before retaining bounded bytes.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         },
         {
           "id": "NEON-R1-N-006",
-          "disposition": "needs verification",
-          "fixStatus": "pending-parent-verification",
-          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+          "disposition": "accepted",
+          "fixStatus": "fixed-awaiting-round-two",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reason": "Parent regression confirms bare .tgz/.tar.gz are admitted as tags before and skipped after; next remains eligible.",
+          "evidence": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json",
+          "fixCommit": "1023fd32"
         }
-      ]
+      ],
+      "fixTree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424",
+      "reviewDisposition": "reports/omp-readiness/findings/upgrade-extensions-round-one-fixes/result.json"
     },
     {
       "path": "pi-extension-wiki-tools",
@@ -2143,6 +2145,31 @@
           "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
           "request": "omp-wiki-tools-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-neon-review-r1-antigravity"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "pass",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-wiki-tools-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-sol-review-r2",
+          "report": "handoffs/omp/reviews/wiki-tools-sol-r2.md",
+          "reviewedCommit": "1287d91f",
+          "reviewedTree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
+          "verification": "Parent read completed child thread and full report; exact reviewed tree unchanged. Independent source/archive9tests and7actual OMP probes pass; no eligible unresolved finding. Neon R2 remains running."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "request": "omp-wiki-tools-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-neon-review-r2-antigravity",
+          "report": "handoffs/omp/reviews/wiki-tools-neon-r2.md",
+          "reviewedCommit": "1287d91f",
+          "reviewedTree": "a90435dcf800ed39dcf8059cecd6cca67ebee917"
         }
       ],
       "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
@@ -2156,7 +2183,7 @@
       "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
       "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
-      "integration": "Integrated at bcaba454 with parent checks passing. Sol R1 found a parent-confirmed generated scoped-selection defect; acceptance is blocked. Antigravity Neon R1 reviews the unchanged candidate before fixes.",
+      "integration": "Five parent-confirmed R1 fixes frozen at1287d91f. Sol and Antigravity Neon bounded R2 are running against the unchanged package tree; acceptance remains pending.",
       "verification": {
         "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/result.json",
         "summary": "Five new tests fail before with four originals passing;9source/archive tests,Pi typechecks,Bun builds,19archive members,23source/753artifact hashes pass. Four full source/archive OMP/Pi flows pass180requests plus7native boundary cases. All6nominated PNGs inspected. Original524artifact map retained; shutdown-timeout attempt separate. Both bounded R2 slots required."
