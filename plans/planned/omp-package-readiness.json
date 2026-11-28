@@ -1018,11 +1018,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-webui-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-webui-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-webui-worker-contract.md"
     },
     {
       "path": "pi-package-writer",
@@ -2690,8 +2694,9 @@
           "provider": "codex",
           "round": 2,
           "requestId": "omp-runtime-selectors-sol-review-r2",
-          "status": "running",
-          "report": "handoffs/omp/reviews/runtime-selectors-sol-r2.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/runtime-selectors-sol-r2.md",
+          "findings": 0
         },
         {
           "model": "gemini-4-neon",
