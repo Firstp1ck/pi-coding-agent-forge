@@ -90,6 +90,33 @@ describe("per-skill memory helpers", () => {
     );
   });
 
+  test("repeated appends and explicit sensitive override preserve independent expected bytes", async () => {
+    const first = await appendSkillMemory("/skill:Repo_Explorer", "first\r\nsecond", { kind: "Observation" });
+    const second = await appendSkillMemory("repo-explorer", "password=fixture123456", { allowSensitive: true });
+    const expected = "# Skill Memory: repo-explorer\n\nPersonal, local-only memory for this Pi skill.\nDo not store secrets, credentials, API keys, or portable package instructions here.\n"
+      + `\n## ${first.timestamp}\n- Observation: first\n  second\n`
+      + `\n## ${second.timestamp}\n- Note: password=fixture123456\n`;
+    expect(await fs.readFile(first.file, "utf8")).toBe(expected);
+    expect((await readSkillMemory("@Repo_Explorer")).content).toBe(expected);
+    expect((await listSkillMemory())[0].entries).toBe(2);
+  });
+
+  test("bounds reads/search/list and rejects empty queries, notes and paths", async () => {
+    for (const name of ["../escape", "folder/name", "folder\\name", "", "..."]) {
+      await expect(readSkillMemory(name)).rejects.toThrow();
+    }
+    await expect(appendSkillMemory("valid", " ")).rejects.toThrow("non-empty");
+    await expect(searchSkillMemory(" ")).rejects.toThrow("non-empty");
+    await appendSkillMemory("alpha", "needle ".repeat(300));
+    await appendSkillMemory("beta", "needle");
+    const full = await readSkillMemory("alpha");
+    const bounded = await readSkillMemory("alpha", 1000);
+    expect(bounded.content).toBe("[Truncated to last 1000 characters]\n" + full.content.slice(-1000));
+    expect(bounded.truncated).toBe(true);
+    expect(await searchSkillMemory("needle", 1)).toHaveLength(1);
+    expect(await listSkillMemory(1)).toHaveLength(1);
+  });
+
   test("extension registers per-skill memory tools and commands", () => {
     const tools: string[] = [];
     const commands: string[] = [];
