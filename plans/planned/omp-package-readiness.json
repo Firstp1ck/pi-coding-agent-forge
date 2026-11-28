@@ -686,14 +686,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "complete-no-behavioral-findings",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-cursor-composer-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-sol-review-r1",
           "reviewedCommit": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
           "reviewedTree": "71520e4381444e894a1066623d45be3b0b26df58",
-          "report": "handoffs/omp/reviews/cursor-composer-sol-r1.md"
+          "report": "handoffs/omp/reviews/cursor-composer-sol-r1.md",
+          "disposition": "Original Sol slot complete. EOF whitespace check fails and remains a hygiene note; real SDK/navigation/compiler/registry limits remain. Required Neon slot incomplete, no acceptance.",
+          "parentDisposition": "reports/omp-readiness/waves/cursor-composer-parent/sol-r1/disposition.json"
         },
         {
           "reviewer": "neon",
@@ -3454,21 +3456,60 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "560215c249481c9fa76d8b9d53199317a980f17c",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/confirmation.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/refresh-loopback.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/backend-mismatch.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/browser-prompt.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-pi-v2/refresh-loopback.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-pi-v2/browser-prompt.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-pin-opt-in/pin-opt-in.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-remote-webui-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-sol-review-r1",
+          "reviewedCommit": "560215c249481c9fa76d8b9d53199317a980f17c",
+          "reviewedTree": "ce103306997e6caefa0c21727d60f447cc64f46b",
+          "report": "handoffs/omp/reviews/remote-webui-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "unstarted-quota-blocked",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "disposition": "Required original slot incomplete at recorded provider quota; no launch, substitution or extra review pass."
+        }
+      ],
       "workerContract": "plans/planned/omp-remote-webui-worker-contract.md",
       "workerRequestId": "omp-remote-webui-implementation-sol-v1",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "b39542debcde079d6f0906f46eeecb6f3b73b5ba",
+      "packageTree": "ce103306997e6caefa0c21727d60f447cc64f46b",
       "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
       "fixtureClarification": "Private namespace-only RFC5737 /32 dummy interface permitted for real address/QR verification; no host interface, veth, bridge/NAT/default route, sudo or module loading. Retain loopback failure and label controlled fallback if unavailable.",
-      "fixtureAvailability": "Worker reports CONFIG_DUMMY=m with dummy unloaded and no matching installed running-kernel module tree. No dummy creation/module loading attempted; real loopback binding checks plus explicitly labeled controlled network/QR fixture; live LAN URL/QR gate remains unverified."
+      "fixtureAvailability": "No dummy interface or module loading. Fresh real loopback-only wildcard open/close, localhost QR, browser/RPC/status/auth and wrong-backend refusal pass. Phone-reachable LAN discovery and remote-client PIN gate remain unverified.",
+      "workerCommit": "c600e7dffcd0697711dbeb5750a8f0d1fe23fe9a",
+      "version": "0.1.10",
+      "handoff": "handoffs/omp/pi-package-remote-webui.md",
+      "reviewContract": "plans/planned/omp-remote-webui-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/remote-webui-parent/audit.json",
+        "oracle": "reports/omp-readiness/waves/remote-webui-parent/oracle.json",
+        "commands": "reports/omp-readiness/waves/remote-webui-parent/host-commands.json",
+        "summary": "34 tests each source/archive, Pi typecheck, 17 source/1055 worker artifact hashes, 16 exact archive members. Fresh packaged OMP/Pi browser flows each exit 0 with one provider request, exact saved input/output and zero owned survivors. Seven worker and two parent browser PNGs inspected. No physical LAN, full native compilation, minimum Node, registry or independent acceptance claim."
+      }
     },
     {
       "path": "pi-package-skill-lifecycle",
@@ -7561,7 +7602,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-remote-webui-560215c2/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7662,15 +7703,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/evidence-audit.json",
-    "coverage": 78,
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-remote-webui-560215c2/evidence-audit.json",
+    "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 65,
-    "acceptedScreenshots": 540,
+    "acceptedScreenshots": 547,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/index-check.json",
+    "snapshotRevision": "560215c249481c9fa76d8b9d53199317a980f17c",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-remote-webui-560215c2/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7715,7 +7756,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-cursor-composer-7a0ab826/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-remote-webui-560215c2/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
