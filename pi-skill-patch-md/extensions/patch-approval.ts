@@ -18,7 +18,7 @@ function cleanInputPath(value: string): string {
   return value.trim().replace(/^@+/u, "");
 }
 
-export default function patchApprovalExtension(pi: ExtensionAPI): void {
+export function registerPatchApproval(pi: ExtensionAPI, executable: string): void {
   pi.registerTool({
     name: "patch_apply_with_approval",
     label: "Approve and Apply Patch",
@@ -38,7 +38,8 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
       const executePatchctl = async (action: "plan" | "apply", planHash?: string) => {
         const args = [patchctlPath, action, "--patch", patchPath];
         if (action === "apply") args.push("--plan-hash", String(planHash || ""));
-        const result = await pi.exec(process.execPath, args, { cwd: ctx.cwd, timeout: 120_000, signal });
+        signal?.throwIfAborted();
+        const result = await pi.exec(executable, args, { cwd: ctx.cwd, timeout: 120_000, signal });
         return parsePatchctlResult(action, result);
       };
 
@@ -76,4 +77,8 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
       };
     },
   });
+}
+
+export default function patchApprovalExtension(pi: ExtensionAPI): void {
+  registerPatchApproval(pi, process.execPath);
 }

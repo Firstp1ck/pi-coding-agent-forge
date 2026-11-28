@@ -114,6 +114,30 @@ test("explicit native approval applies only the exact reviewed hash", async () =
   assert.equal(outcome.applied.result.writes, 2);
 });
 
+test("only boolean true authorizes apply", async () => {
+  for (const response of [false, undefined, null, "true", 1, {}]) {
+    const outcome = await runPatchApproval({
+      patchPath: "/patch/PATCH.md",
+      reviewedPlanHash: REVIEWED_HASH,
+      requestPlan: async () => reviewedPlan(),
+      requestApproval: async () => response,
+      applyPlan: async () => assert.fail("Non-boolean approval must never apply"),
+    });
+    assert.equal(outcome.status, "declined");
+  }
+});
+
+test("an already satisfied plan never requests approval or apply", async () => {
+  const outcome = await runPatchApproval({
+    patchPath: "/patch/PATCH.md",
+    reviewedPlanHash: REVIEWED_HASH,
+    requestPlan: async () => reviewedPlan({ writes: 0, noop: true }),
+    requestApproval: async () => assert.fail("No-op must not ask for approval"),
+    applyPlan: async () => assert.fail("No-op must not apply"),
+  });
+  assert.equal(outcome.status, "noop");
+});
+
 test("blocked plans and malformed patchctl output fail closed", async () => {
   await assert.rejects(
     runPatchApproval({
