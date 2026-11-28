@@ -177,7 +177,8 @@
           {
             "reviewer": "sol",
             "round": 1,
-            "status": "pending"
+            "status": "running",
+            "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1"
           }
         ]
       }
@@ -2744,7 +2745,8 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "pending"
+          "status": "running",
+          "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1"
         },
         {
           "reviewer": "neon",
@@ -4174,6 +4176,14 @@
           "requestId": "omp-questionnaire-fast-gallery-neon-review-r1-pi",
           "status": "changes-requested",
           "report": "handoffs/omp/reviews/gallery-neon-r1.md"
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 2,
+          "requestId": "omp-gallery-r2-sailfish-cdhost-sol-review-v1",
+          "status": "running",
+          "report": "handoffs/omp/reviews/gallery-sol-r2.md"
         }
       ],
       "checks": "reports/omp-readiness/waves/gallery-index/",
@@ -4196,7 +4206,9 @@
           "evidence": "reports/omp-readiness/findings/gallery-fix/before.stderr",
           "fixStatus": "implemented; bounded round-two verification pending"
         }
-      ]
+      ],
+      "finalChecks": "reports/omp-readiness/findings/gallery-fix/",
+      "browserChecks": "reports/omp-readiness/waves/gallery-index-r2/"
     }
   ],
   "implementationModelDecision": {
@@ -4209,12 +4221,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-45-evidence-audit.json",
-    "revision": "60760438",
+    "evidence": "reports/omp-readiness/waves/current-45-reviewed-evidence-audit.json",
+    "revision": "0ef1bc30",
     "packages": 45,
     "pngCount": 361,
     "errors": 0,
-    "reviewedLocal": 40,
+    "reviewedLocal": 42,
     "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
   },
   "integrationChecksPending": [
@@ -4307,11 +4319,11 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/gallery-index/",
-    "coverage": 42,
+    "evidence": "reports/omp-readiness/waves/gallery-index-r2/",
+    "coverage": 45,
     "applicable": 100,
-    "verifiedLocal": 40,
-    "acceptedScreenshots": 338,
-    "reviewStatus": "round-1-neon-sol-running"
+    "verifiedLocal": 42,
+    "acceptedScreenshots": 361,
+    "reviewStatus": "round-2-sol-running-neon-pending"
   }
 }
