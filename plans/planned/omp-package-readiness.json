@@ -1322,14 +1322,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-quickshell-wiki-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-quickshell-wiki-sol-review-r1",
           "report": "handoffs/omp/reviews/quickshell-wiki-sol-r1.md",
           "reviewedCommit": "ac7d809f",
-          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73"
+          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+          "findings": 0,
+          "verification": "Parent read full report and independent summary/hash records; current package tree unchanged. Source/archive29Bun+11Python, baseline schema/results comparison, fail-before real-reader proof and21actualhostcases passed. Neon slot remains incomplete; no final acceptance."
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
