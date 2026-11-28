@@ -1,45 +1,41 @@
 # cd for Pi
 
-Makes changing directories in Pi faster with suggestions, history, and aliases.
+Change your session's working directory while keeping the conversation, with ranked suggestions, history, and aliases.
 
 ## What you can do
 
-- Suggests likely folders as you type.
-- Learns from recently used locations.
-- Supports short aliases for frequently used projects.
-- Lets you browse and change folders without leaving Pi.
+- Jump to a folder or choose from ranked aliases, history, parent, home, and child folders.
+- Keep the conversation in a new session for the target folder.
+- Save short aliases for project paths, including paths with spaces.
+- Reload your local history and aliases with `/cd-refresh`.
 
 ## Install
-
-Install it through Pi:
 
 ```bash
 pi install npm:@firstpick/pi-extension-cd
 ```
 
-Restart Pi if the package does not appear in your current session.
+Restart Pi after installation.
 
 ## How to use it
 
-Run `/cd` and start typing a project or folder name. Pick a suggestion, or use `/cd --add <name> [dir]` to create a memorable shortcut for a location you visit often.
+Run `/cd` to open the picker. Choose a folder and press Enter, or press Escape to cancel. You can also enter a path directly.
 
-- `/cd [dir|alias]`
-- `/cd`
-- `/cd --add <name> [dir]`
-- `/cd --remove <name>`
-- `/cd --list`
-- `/cd --status`
-- `/cd --clear-history`
-- `/cd-refresh`
-- `/cd ..`
-- `/cd ~/code/my-app`
-- `/cd --add npm /home/firstpick/pi-coding-agent-forge`
-- `/cd npm`
+```text
+/cd ../my-app
+/cd --add app "../my app"
+/cd app
+/cd-refresh
+```
+
+Use `/cd --list` to browse saved suggestions, `/cd --remove app` to remove an alias, and `/cd --status` to find the local store.
 
 ## Before you start
 
-No setup is required. Directory history and aliases are stored locally.
+Directory history and aliases contain local paths. Set `PI_CD_HISTORY_STORE_PATH` if you need a separate store. Switching creates a new session; the original session remains available.
+
+The OMP entry requires a host fix for cross-directory session switching. Stock OMP 19.2.1 cancels these switches. Verification uses a private patched candidate and does not establish installed OMP support. See the [compatibility requirements](TECHNICAL.md#compatibility).
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-cd/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, privacy, and troubleshooting.
