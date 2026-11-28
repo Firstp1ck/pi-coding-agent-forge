@@ -54,11 +54,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bang-autocomplete-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-bang-autocomplete-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-bang-autocomplete-worker-contract.md"
     },
     {
       "path": "pi-extension-brave-search",
@@ -165,7 +169,7 @@
       "hostCandidate": {
         "contract": "plans/planned/omp-cd-host-candidate-contract.md",
         "evidence": "reports/omp-readiness/findings/cd-host-candidate/REPORT.md",
-        "status": "disposable-candidate-baseline-and-six-checks-pass-review-pending",
+        "status": "both-reviews-pass-disposable-diagnostic-only-source-build-pending",
         "installedHostChanged": false,
         "reviews": [
           {
@@ -178,10 +182,12 @@
           {
             "reviewer": "sol",
             "round": 1,
-            "status": "running",
-            "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1"
+            "status": "passed",
+            "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1",
+            "report": "handoffs/omp/reviews/cd-host-candidate-sol-r1.md"
           }
-        ]
+        ],
+        "sourceBuildEvidence": "reports/omp-readiness/findings/cd-host-candidate/source-build/"
       }
     },
     {
@@ -2751,8 +2757,9 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
-          "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1"
+          "status": "passed",
+          "request": "omp-gallery-r2-sailfish-cdhost-sol-review-v1",
+          "report": "handoffs/omp/reviews/sailfishos-sol-r1.md"
         },
         {
           "reviewer": "neon",
@@ -4189,8 +4196,9 @@
           "provider": "codex",
           "round": 2,
           "requestId": "omp-gallery-r2-sailfish-cdhost-sol-review-v1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/gallery-sol-r2.md"
+          "status": "passed",
+          "report": "handoffs/omp/reviews/gallery-sol-r2.md",
+          "findings": 0
         },
         {
           "model": "openrouter/google/gemini-4-neon",
@@ -4344,6 +4352,6 @@
     "applicable": 100,
     "verifiedLocal": 42,
     "acceptedScreenshots": 361,
-    "reviewStatus": "round-2-neon-sol-running"
+    "reviewStatus": "round-2-sol-passed-neon-running"
   }
 }
