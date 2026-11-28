@@ -8,7 +8,7 @@ Check prose with repeatable local style scores, then measure what changed after 
 - A draft repeats the same openings, transitions, or rhetorical patterns.
 - You need exact passages to review and a before/after comparison, not a vague instruction to "sound human."
 
-## What to share with Pi
+## What to share with your agent
 
 - The draft or its file path, intended audience, and tone.
 - Any wording that must stay unchanged, including quotations, commands, numbers, and safety warnings.
@@ -33,7 +33,7 @@ slopcheck README.md
 slopcheck revised.md --baseline original.md --json
 ```
 
-Pi can run the bundled checker directly if `slopcheck` is not on your PATH. No separate CLI installation is needed for the skill workflow.
+Pi and Oh My Pi (OMP) can run the bundled checker directly if `slopcheck` is not on your PATH. No separate CLI installation is needed for the skill workflow.
 
 ## Keep in mind
 
@@ -46,6 +46,18 @@ Requires Node.js 20+ and English text. The checker runs locally and does not edi
 ```bash
 pi install npm:@firstpick/pi-skill-stop-slop
 ```
+
+For OMP, link a local checkout of this package:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-stop-slop
+```
+
+Keep that checkout available. The link is user-level and applies across projects. Start a fresh OMP session in your project, then ask:
+
+> Use Stop Slop to evaluate docs/launch.md without editing it. Run the bundled checker and explain the flagged passages.
+
+Use `omp read skill://stop-slop` to check that OMP can read the instructions. Instruction delivery does not guarantee that a model follows the workflow or runs the checker.
 
 ## Technical details
 

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-stop-slop",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Evaluate prose after Unslop or on its own with deterministic local style scores, exact findings, and before/after comparisons.",
   "license": "MIT",
   "type": "module",

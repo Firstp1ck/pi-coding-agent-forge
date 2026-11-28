@@ -20,6 +20,22 @@ npm install --global @firstpick/pi-skill-stop-slop
 
 Pi's package installation does not promise to expose npm binaries on your shell's PATH. The skill resolves and runs its own bundled checker. You do not need a global npm install for that path.
 
+### OMP local setup
+
+OMP 19.2.1 reads this package's existing Pi skill declaration. No extension or host-specific adapter is required. From any project, link the package directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-stop-slop
+omp read skill://stop-slop
+omp read skill://stop-slop/references/evaluation.md
+```
+
+The link is stored at user level under `~/.omp/plugins/`, so it also makes the skill available in other projects. Keep the linked checkout at that path. Start a fresh session after linking or updating it. If the checkout moves, link the new absolute path and check delivery again. Removing the checkout breaks access; linking does not create an independent installed copy.
+
+Use the skill directory reported by OMP to locate the bundled checker. Linking does not add `slopcheck` to your shell's PATH. Ask OMP to run the checker on a file and review the actual report. Reading the skill proves instruction delivery, not automatic execution, model compliance, or prose quality. The same evaluation-only and edit-authorization boundaries apply in both hosts.
+
+Local host compatibility checks cover Linux with OMP 19.2.1 and Pi 1.6.0. Windows and macOS OMP linking have not been verified. The CLI's platform requirements above remain unchanged.
+
 ## Commands
 
 ```bash
@@ -99,7 +115,8 @@ Reports include exact source excerpts. Your terminal, redirected files, CI logs,
 
 Pin a package version when results are part of a repeatable gate. On update or rollback, rerun the baseline and revision together. Do not compare scores from old saved reports with a new ruleset. Keep baseline drafts outside the installed package so an update cannot replace them.
 
-- **Command not found:** ask Pi to use the checker bundled with the loaded skill, or use the optional standalone npm installation above.
+- **Command not found:** ask your agent to use the checker bundled with the loaded skill, or use the optional standalone npm installation above.
+- **OMP cannot find the skill:** check that the linked checkout still exists, link its package directory again, verify with `omp read skill://stop-slop`, and start a fresh session. The link applies across projects, so changing project directories does not isolate it.
 - **No prose or fewer words than expected:** check Markdown exclusions and retry with a prose-only excerpt or `--format text`.
 - **False positives:** preserve required wording and document the exception. Use `--rules` to find a specific rule to ignore when the house style calls for it.
 - **Truncated findings:** increase `--max-findings`. Counts and scores already include the hidden matches.
