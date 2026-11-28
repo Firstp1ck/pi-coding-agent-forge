@@ -1669,12 +1669,17 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "implementation-launch-pending",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-operational-worker-contract.md"
+      "workerContract": "plans/planned/omp-operational-worker-contract.md",
+      "workerRequestId": "omp-release-aur-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "13f428f4",
+      "workerScope": "Existing operational worker contract, Release AUR section; private command doubles only, no real package manager/chroot/auth/publication; single isolated writer."
     },
     {
       "path": "pi-extension-release-npm",
