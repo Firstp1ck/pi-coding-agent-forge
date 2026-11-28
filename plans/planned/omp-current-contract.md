@@ -16,7 +16,7 @@ The user restricts subagents to Claude Code, Codex and Antigravity. Never route 
 
 ## Open host prerequisites
 
-CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Sol round two passed its explicit-empty-scope fix. The recovered Antigravity Neon round one then found stale populated settings-origin scope after catalog/settings changes. Parent reproduced and fixed it in another private copy;18focused tests,10compiled RPC controls and2TUI cases pass. Neon's bounded round-two gate remains incomplete. Neither candidate authorizes package adoption, replacing installed OMP, changing live settings or claiming stock-host readiness.
+CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. The separate private native model-scope prerequisite has completed both requested reviewer slots within two rounds. Sol verified the explicit-empty-scope fix; recovered Antigravity Neon verified the populated settings-origin fix against live settings/catalog changes. Parent accepted the final bounded verdict after checking11source/114artifact hashes and the private binary. Plan Mode remains unchanged pending a separate package-adoption decision. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
 
 ## Execution boundaries
 
@@ -26,7 +26,7 @@ Use `t3-build` for tests, packaging, installs, host fixtures and headless render
 
 The parent integrates package-only commits and ignored evidence separately. Reviews use fresh contexts, at most two rounds per unit. Round two verifies accepted round-one fixes and their regressions. Verify Neon findings independently before assigning a fix. The machine ledger and saved audit establish current coverage; no partial count establishes full completion.
 
-Git Footer's stock native `setFooter` is a no-op despite its declared type; the parent positive-control probe confirms a native widget renders while no footer factory runs. Its package is unchanged until an equivalent supported display or separate host prerequisite is established. Stats now has an isolated worker using the verified native calibration-session boundary. Reverse Last's native text-file undo candidate is integrated with source/archive byte evidence; its review gates remain open.
+Git Footer's stock native `setFooter` is a no-op despite its declared type. The parent positive-control probe confirms a native widget renders while no footer factory runs. A second actual-host probe confirms status rows update, clear and render colors, but collapse alignment padding and leave OMP's built-in bar visible. They do not satisfy the existing footer-replacement contract. The package remains unchanged pending supported rendering or an agreed presentation change. Stats has an isolated worker using the verified native calibration-session boundary. Reverse Last's native text-file undo candidate is integrated with source/archive byte evidence; its review gates remain open.
 
 ## Further runtime package boundaries
 

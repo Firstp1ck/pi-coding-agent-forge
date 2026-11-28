@@ -619,7 +619,8 @@
       "workerContract": "plans/planned/omp-telemetry-worker-contract.md",
       "nativeFooterPreflight": {
         "evidence": "reports/omp-readiness/baseline/footer-native-factory/result.json",
-        "summary": "Installed interactive setFooter is a no-op; native widget positive control renders,footer factory/render/dispose never invoked. Package unchanged; equivalent native status rendering or host prerequisite not established. Diagnostic PNG excluded from coverage."
+        "summary": "Stock setFooter no-op. Status hooks render/update/clear/color/resize but collapse padding,retain native bar and follow global hook visibility;not equivalent to existing footer-replacement contract. Two final hosts exit0;diagnostic only,package unchanged.",
+        "statusHookEvidence": "reports/omp-readiness/baseline/footer-status-hooks/verification.json"
       }
     },
     {
@@ -887,7 +888,7 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "neon-round-two-running-on-frozen-live-origin-fix",
+        "status": "private-prerequisite-bounded-reviews-passed-adoption-pending",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
         "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
         "reviews": [
@@ -936,12 +937,14 @@
           {
             "reviewer": "neon",
             "round": 2,
-            "status": "running",
+            "status": "passed",
             "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
             "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
             "provider": "antigravity",
             "model": "gemini-4-neon",
-            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r2.md"
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r2.md",
+            "verification": "371 reviewer frozen hashes;2 fail-before tests,18 focused tests,runner rebinding,typecheck,format,5 independent live-origin probes and11 final compiled RPC cases pass. Parent independently rechecked11 source/114 artifact/final binary hashes.",
+            "parentEvidence": "reports/omp-readiness/waves/host-scope-neon-r2-parent/acceptance.json"
           }
         ],
         "findings": [
@@ -958,12 +961,13 @@
             "disposition": "accepted",
             "summary": "Populated settings-origin scope ignores live settings/catalog;2 real boundary regressions and3 compiled RPC cases confirm.",
             "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-neon-r1-fix/",
-            "resolution": "fixed-private-candidate-parent18tests10RPC2TUIpassed;NeonR2 pending"
+            "resolution": "fixed-private-candidate-Neon-boundedR2-passed"
           },
           {
             "id": "NEON-R1-test-gap",
             "disposition": "accepted",
-            "summary": "Settings-origin tests used empty startup scope,missing demonstrated mismatch;covered in same fix."
+            "summary": "Settings-origin tests used empty startup scope,missing demonstrated mismatch;covered in same fix.",
+            "resolution": "two populated-startup regressions fail before,pass after;Neon boundedR2 verified"
           },
           {
             "id": "NEON-R1-NOTE-001",
@@ -989,7 +993,7 @@
           },
           "screenshots": 2,
           "adoptionAllowed": false,
-          "reviewGate": "Original SolR2 passed. Recovered NeonR1 found confirmed live-origin bug; separate fix/NeonR2 required. No adoption."
+          "reviewGate": "Superseded by reviewed live-origin fix. SolR2 and recovered NeonR2 complete;no extra round."
         },
         "manualRecoveryDecision": {
           "approvedBy": "parent integration owner after user provider restriction",
@@ -1022,12 +1026,13 @@
             "build": true,
             "patchAppliesToBaseline": true
           },
-          "adoptionAllowed": false
+          "adoptionAllowed": false,
+          "reviewGate": "Both requested reviewer slots complete within two rounds;parent accepted bounded verdicts. No package adoption or installed-host replacement in this step."
         }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "Private live-origin fix verified;boundedNeonR2pending;no package adoption"
+      "hostPrerequisiteStatus": "Private live-origin prerequisite reviews passed;package adoption pending;stock OMP unchanged"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -5269,7 +5274,7 @@
         "pi-skill-vulnerability-scanner"
       ],
       "target": "a63aa4c3",
-      "status": "doc-fix-neon-round-two-running-sol-round-two-pending",
+      "status": "doc-fix-neon-round-two-passed-sol-round-two-pending",
       "contract": "plans/planned/omp-portable-10-review-contract.md",
       "checks": "reports/omp-readiness/waves/current-59-checkout-links/",
       "reviewers": [
@@ -5298,12 +5303,13 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md",
+          "verification": "Parent read bounded report. Only launcher literal changed;31 fresh checks,6 source/81 artifact/6 archive hashes and unchanged screenshots verified. No unresolved findings."
         }
       ],
       "findings": [
@@ -5313,7 +5319,7 @@
           "summary": "Shipped guide used workstation-specific example; parent replaced only launcher literal,all5 unaffected archive members andruntime/screenshot bytes preserved.",
           "fixCommit": "6fd0638e",
           "evidence": "reports/omp-readiness/findings/portable-10-launcher-doc-fix/result.json",
-          "resolution": "fix verified;bounded Neon/SolR2 pending"
+          "resolution": "fixed;Neon boundedR2 passed;Sol boundedR2 pending"
         }
       ]
     }
