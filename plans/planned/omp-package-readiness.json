@@ -1675,7 +1675,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "review-findings-pending-verification",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-implementation-sol-v1",
       "commit": "2b9a8251",
       "screenshots": [
@@ -1705,10 +1705,15 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "not-started-provider-quota",
+          "status": "changes-requested-parent-verification-pending",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Original slot pending existing quota; no Pi route or unauthorized fallback."
+          "request": "omp-release-aur-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-neon-review-r1-antigravity",
+          "report": "handoffs/omp/reviews/release-aur-neon-r1.md",
+          "reviewedCommit": "2b9a8251",
+          "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
+          "executedModel": "gemini-4-neon-high"
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
@@ -1736,18 +1741,52 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "be44e0fa",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-select-1795894209947315664/01-check-picker.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-select-1795894209947315664/02-publish-picker.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-select-1795894209947315664/03-summary.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-select-1795894209947315664/04-selected.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-output-controls-1795894146229744867/02-running-output.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-output-controls-1795894146229744867/03-paused-output.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-output-controls-1795894146229744867/04-aborted.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-resume-1795894225091329720/06-receipt-retained.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-npm/archive-omp-resume-1795894225091329720/07-resumed.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "not-started",
+          "provider": "codex",
+          "model": "gpt-6.1-sol"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "not-started",
+          "provider": "antigravity",
+          "model": "gemini-4-neon"
+        }
+      ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
       "workerRequestId": "omp-release-npm-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "cdc14347",
       "workerScope": "Existing operational contract, Release npm section; one isolated writer; synthetic uploads and private npm/git/browser doubles only, no real publication/authentication.",
-      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1"
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
+      "workerCommit": "4e7ecee10082a61ee64a81b290e5d3bd5cc9133b",
+      "version": "0.5.4",
+      "packageTree": "d9b27f53cadbf3f98986e15e72c42987e4aa5191",
+      "handoff": "handoffs/omp/pi-extension-release-npm.md",
+      "reviewContract": "plans/planned/omp-release-npm-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/release-npm-parent/audit.json",
+        "summary": "49source/4518worker artifact hashes,32archive members,21protected resources;136/137tests per form with unchanged baseline atime failure;2fresh archive OMP/Pi host cases;9inspected native frames. No full-suite pass or acceptance claim."
+      }
     },
     {
       "path": "pi-extension-reverse-last",
