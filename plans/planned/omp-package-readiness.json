@@ -64,12 +64,14 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "pending-provider-quota",
+          "status": "assigned",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/archwiki-neon-r2.md",
           "reviewedCommit": "995f5035",
-          "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236"
+          "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
+          "request": "omp-three-wiki-neon-review-r2-recovery-v1",
+          "attempt": 1
         },
         {
           "reviewer": "sol",
@@ -899,15 +901,16 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "provider-quota-incomplete",
-          "request": "omp-hyprland-wiki-neon-review-r2-antigravity",
+          "status": "assigned",
+          "request": "omp-three-wiki-neon-review-r2-recovery-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r2-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
           "reviewedCommit": "ec7d8d16",
           "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41",
-          "verification": "Run ended at Antigravity individual quota, reset reported in 1h55m19s at 2026-11-28T12:30:58Z. No completed report/verdict; partial execution is not acceptance. Pi routing and model substitution are forbidden for this slot."
+          "verification": "Run ended at Antigravity individual quota, reset reported in 1h55m19s at 2026-11-28T12:30:58Z. No completed report/verdict; partial execution is not acceptance. Pi routing and model substitution are forbidden for this slot.",
+          "attempt": 2
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -922,7 +925,24 @@
         "evidence": "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/verification.json",
         "summary": "Four accepted fixes verified by parent and Sol R2. Neon R2 ended at provider quota without a verdict. Readiness remains pending; original artifacts and all failed attempts retained."
       },
-      "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json"
+      "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json",
+      "reviewAttempts": [
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "provider-quota-incomplete",
+          "request": "omp-hyprland-wiki-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r2-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
+          "reviewedCommit": "ec7d8d16",
+          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+          "verification": "Run ended at Antigravity individual quota, reset reported in 1h55m19s at 2026-11-28T12:30:58Z. No completed report/verdict; partial execution is not acceptance. Pi routing and model substitution are forbidden for this slot.",
+          "attempt": 1,
+          "classification": "terminal-provider-quota-no-verdict"
+        }
+      ]
     },
     {
       "path": "pi-extension-image-generation",
@@ -1002,12 +1022,14 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "pending-provider-quota",
+          "status": "assigned",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/nixos-wiki-neon-r2.md",
           "reviewedCommit": "22832e91",
-          "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec"
+          "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec",
+          "request": "omp-three-wiki-neon-review-r2-recovery-v1",
+          "attempt": 1
         },
         {
           "reviewer": "sol",
@@ -1924,8 +1946,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-assigned",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -1940,7 +1962,8 @@
       "workerRequestId": "omp-upgrade-extensions-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "handoff": "handoffs/omp/pi-extension-upgrade-extensions.md"
+      "handoff": "handoffs/omp/pi-extension-upgrade-extensions.md",
+      "workerBase": "b538a77b"
     },
     {
       "path": "pi-extension-wiki-tools",
@@ -1951,9 +1974,9 @@
         "skills"
       ],
       "applicable": true,
-      "status": "candidate-preserved-unintegrated",
+      "status": "parent-integration-checks",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
-      "commit": null,
+      "commit": "bcaba454",
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
@@ -1967,11 +1990,12 @@
       "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
       "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
-      "integration": "Not cherry-picked at the user-requested stopping point. Integration-branch package remains 0.1.6. Independent reviews and acceptance have not started.",
+      "integration": "Cherry-picked after user resume; affected and cross-package checks in progress. Independent reviews not yet started.",
       "verification": {
         "summary": "Parent verified 16 package-only changed paths, 23 committed source hashes, 524 artifact hashes and all 22 archive members. Read full handoff and inspected native create and generated archive lookup PNGs. Four recorded worker flows total 180 loopback requests and 76 tool calls; parent did not rerun hosts or tests.",
         "limits": "Full native typecheck and fresh registry installation remain unverified; utility 0.3.3 is unpublished. Candidate is excluded from current readiness/gallery coverage."
-      }
+      },
+      "version": "0.1.7"
     },
     {
       "path": "pi-extension-workbook",
