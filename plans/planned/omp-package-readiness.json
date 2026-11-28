@@ -992,7 +992,8 @@
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
       "nativeInterfacePreflight": {
         "evidence": "reports/omp-readiness/baseline/native-edit-inspection-extended/result.json",
-        "scope": "Bundled native parser confirmed for four non-mutating fixtures; active-mode resolution, actual capture and ordering remain worker prerequisites"
+        "scope": "Installed compiled host confirms public session-scoped native target inspection across eight modes/overrides, including rename destinations. Actual capture, URL handling, model-switch refresh and ordering remain worker checks.",
+        "sessionScopedTargets": "reports/omp-readiness/baseline/session-edit-targets-attempt2/result.json"
       }
     },
     {
