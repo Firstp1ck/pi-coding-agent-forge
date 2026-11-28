@@ -12,7 +12,7 @@ The outcome is readiness for all 100 applicable packages, with real package scre
 
 ## Open host prerequisites
 
-CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes running. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Its private candidate currently has a round-one finding about unmatched explicit CLI scopes. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
+CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Its private candidate currently has a round-one finding about unmatched explicit CLI scopes. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
 
 ## Execution boundaries
 
@@ -21,3 +21,7 @@ Each implementation child owns one package in its own worktree. Read the assigne
 Use `t3-build` for tests, packaging, installs, host fixtures and headless rendering, before an allowlisted private environment. Keep HOME/XDG/agent/workspace and scratch isolated on NVMe; disable implicit providers. No live credentials, inference, operational scans, foreground windows, pushes, publication, CI or global host replacement.
 
 The parent integrates package-only commits and ignored evidence separately. Reviews use fresh contexts, at most two rounds per unit. Round two verifies accepted round-one fixes and their regressions. Verify Neon findings independently before assigning a fix. The machine ledger and saved audit establish current coverage; no partial count establishes full completion.
+
+## Further runtime package boundaries
+
+Workflows, manual Git review and Guided Git have separate contracts in `omp-workflows-worker-contract.md`, `omp-manual-git-review-worker-contract.md` and `omp-guided-git-worker-contract.md`. Workflows must verify its guarded child runtime and policy boundaries. Manual Git review remains a human decision tied to exact bytes. Guided Git retains explicit staging/commit/push gates and may use only disposable local Git remotes during verification. Model-selection ports wait for the reviewed native scope accessor rather than falling back to an unrestricted registry.
