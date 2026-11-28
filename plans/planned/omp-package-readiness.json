@@ -167,15 +167,37 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-codex-fast-mode-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "d3ee714c",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-source/01-native-tiers.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-source/02-busy-refusal.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-source/03-branch-session-restoration.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-source-attempt8/01-native-tiers.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-source-attempt8/02-busy-refusal.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-source-attempt8/03-branch-session-restoration.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-archive/01-native-tiers.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-archive/02-busy-refusal.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-archive/03-branch-session-restoration.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-archive/01-native-tiers.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-archive/02-busy-refusal.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/pi-archive/03-branch-session-restoration.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-linked-archive/01-linked-native-command.png",
+        "reports/omp-readiness/screenshots/pi-extension-codex-fast-mode/omp-linked-archive/02-linked-new-session.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-codex-fast-mode-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-codex-fast-mode-worker-contract.md"
+      "workerContract": "plans/planned/omp-codex-fast-mode-worker-contract.md",
+      "workerCommit": "a65fc176",
+      "handoff": "handoffs/omp/pi-extension-codex-fast-mode.md",
+      "verification": {
+        "summary": "Parent18tests/check/smoke pass,9source232artifact hashes and6archive members byte-match.28retained actual host requests and14inspected PNGs; bothreviews pending.",
+        "evidence": "reports/omp-readiness/waves/fast-mode-parent/",
+        "limits": "Linux OMP19.2.1/Pi1.6.0 synthetic loopback; subscription inference and upstream tier acceptance untested."
+      }
     },
     {
       "path": "pi-extension-conditional-system-prompts",
@@ -355,11 +377,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-grill-me-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-grill-me-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-grill-me-worker-contract.md"
     },
     {
       "path": "pi-extension-gui-testing",
@@ -1130,7 +1156,14 @@
         "reports/omp-readiness/screenshots/pi-package-questionnaire/parent-final/omp-archive-browser/resumed-draft.png",
         "reports/omp-readiness/screenshots/pi-package-questionnaire/parent-final/omp-archive-browser/single-select.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-questionnaire-sol-review-r1"
+        }
+      ],
       "workerRequestId": "omp-questionnaire-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
