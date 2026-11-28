@@ -2099,12 +2099,17 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "implementation-launch-pending",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
+      "workerRequestId": "omp-tech-news-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "b1c9104e",
+      "workerScope": "Existing provider workflow contract, Tech News section; one isolated writer; stock OMP native delivery and private intercepted feed/auth fixtures only."
     },
     {
       "path": "pi-extension-todo-progress",
