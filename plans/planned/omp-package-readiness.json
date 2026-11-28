@@ -1947,7 +1947,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "candidate-preserved-unintegrated",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-wiki-tools-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -1956,8 +1956,18 @@
       "workerRequestId": "omp-wiki-tools-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "bbd2ddf9",
-      "handoff": "handoffs/omp/pi-extension-wiki-tools.md"
+      "workerBase": "3a6c56a3",
+      "handoff": "handoffs/omp/pi-extension-wiki-tools.md",
+      "workerCommit": "ea3d6d78ccbe5322a7bc2c60498638add0b60794",
+      "candidateVersion": "0.1.7",
+      "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
+      "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
+      "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
+      "integration": "Not cherry-picked at the user-requested stopping point. Integration-branch package remains 0.1.6. Independent reviews and acceptance have not started.",
+      "verification": {
+        "summary": "Parent verified 16 package-only changed paths, 23 committed source hashes, 524 artifact hashes and all 22 archive members. Read full handoff and inspected native create and generated archive lookup PNGs. Four recorded worker flows total 180 loopback requests and 76 tool calls; parent did not rerun hosts or tests.",
+        "limits": "Full native typecheck and fresh registry installation remain unverified; utility 0.3.3 is unpublished. Candidate is excluded from current readiness/gallery coverage."
+      }
     },
     {
       "path": "pi-extension-workbook",
@@ -6027,11 +6037,16 @@
     "requestedBy": "user",
     "instruction": "when this step is finished update docs accordingly and stop work",
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
-    "status": "draining-in-flight-work",
-    "pendingRequests": [
+    "status": "stopped",
+    "pendingRequests": [],
+    "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned.",
+    "completedRequests": [
+      "omp-writer-implementation-sol-v1",
+      "omp-learnings-sol-review-r1",
       "omp-wiki-tools-implementation-sol-v1"
     ],
-    "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned."
+    "stoppedAt": "2026-11-28T15:10:15+01:00",
+    "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction."
   },
   "implementationModelDecision": {
     "approvedBy": "user",

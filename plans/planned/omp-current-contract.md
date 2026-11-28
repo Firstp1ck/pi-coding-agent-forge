@@ -2,6 +2,12 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Neon and Sol reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
+## User-requested stopping point
+
+Work stopped on 28 November 2026 after all in-flight children finished. No implementation or review remains running. Do not resume without a new user instruction. The saved integration audit remains partial at 69 of 100 applicable packages, 481 current screenshots and 57 completed review pairs. Keep this unfinished plan under plans/planned.
+
+Writer remains unchanged and host-blocked. Learnings Sol round one passed, while its Neon slot remains incomplete. Wiki Tools 0.1.7 is preserved at isolated commit ea3d6d78, with evidence under reports/omp-readiness/candidates/wiki-tools. Parent verified 23 source hashes, 524 artifact hashes and 22 archive members and inspected two native frames. It is not cherry-picked, independently reviewed or included in readiness coverage; the integration branch retains Wiki Tools 0.1.6. Upgrade Extensions was never launched.
+
 ## Allowed subagent providers
 
 The user restricts subagents to Claude Code, Codex and Antigravity. Never route Neon through Pi, OpenRouter via Pi, or another provider. Neon uses Antigravity only; if unavailable, leave its review slot incomplete. GPT Sol high remains the user-approved implementation model for this goal. Three Pi review attempts were interrupted after this change; preserve completed historical reviews and partial evidence without counting interrupted runs as passes.
@@ -46,7 +52,7 @@ Todo Progress0.3.5 is integrated at e5760c2a under its own review contract. It u
 
 Troubleshooting Learnings is integrated with a parent-verified lifecycle correction. Sol round one passed with no findings; parent read the report and reviewer audit and verified the unchanged package tree. Actual setup fixtures use --no-timer and private archive/environment paths; real notes, timers and installed helpers remain outside scope. Todo Progress and Raspberry Pi Sol round one are complete; all three Neon slots remain pending.
 
-Natural Conversation stopped unchanged after its stock-host preflight. Restoration and veto-rendering prerequisites remain unresolved. No actual audio verification ran, and real recording/playback/hosted speech stay outside scope. The user requested stopping after the current step. Learnings Sol review is complete. Only the already-running Wiki Tools implementation may finish; inspect and preserve its handoff, update docs and stop. Do not start another implementation or review.
+Natural Conversation stopped unchanged after its stock-host preflight. Restoration and veto-rendering prerequisites remain unresolved. No actual audio verification ran, and real recording/playback/hosted speech stay outside scope. The requested stop is now complete. Learnings Sol review and Wiki Tools implementation have both finished and their results are recorded. Do not start another implementation or review.
 
 Natural Conversation stopped before implementation at122ccae0. Worker actual stock probes show tool-name restoration loses native command mounts and a supported native task veto crashes the TUI. Parent audited222bundle members and raw failures, without rerunning the probes. Package remains unchanged and HOST-BLOCKED; audio lifecycles and package tests were not run. No safe-mode weakening is authorized.
 
@@ -54,6 +60,6 @@ Writer stopped unchanged at0.1.0 after mandatory trust preflight. Stock OMP docu
 
 Learnings0.1.8 is integrated at bff97317 plus parent lifecycle fix a731b345, tree7b33699c40c7fdfcec9cfde28f090edca18e601d. Original skill/prompts/formats stay unchanged. Parent actual before/fixed tree probes confirm stale Apply writes before and preserves bytes after. Source/archive14tests,helperlint,Pi typecheck,exact19-member final archive and two full actual OMP/Pi archive flows pass with47requests20toolcalls. Four fresh native frames are inspected. Original349-artifact evidence remains historical and unchanged; current provenance audits463retained artifacts and22source hashes. Both69-package profiles pass49skills16themes. Sol round one passed with independent literal-byte checks, fresh OMP/Pi archive runs and actual tree-navigation cancellation. Neon remains incomplete. Real timers/userarchives/native full typecheck/registry installs remain unverified.
 
-Wiki Tools has the next isolated Sol-high worker under omp-wiki-scaffolder-worker-contract.md. It owns only the scaffolder package and its bundled template. A generated native OMP package must preserve Pi compatibility, real local lookup and safe create/update preview/apply semantics. All generation and fixture corpus operations stay in private scratch with no upstream clone or live generated output.
+Wiki Tools finished its isolated worker under omp-wiki-scaffolder-worker-contract.md. Candidate ea3d6d78 owns only the scaffolder package and bundled template. The worker records four source/archive OMP/Pi flows with generated local lookup, safe preview/apply behavior, 180 loopback requests and 76 tool calls. Parent preserved and audited the handoff and evidence without rerunning the hosts. Integration and independent review remain pending at the requested stop.
 
 Upgrade Extensions remains pending and was not launched. Its operational contract and CLI preflight are available for a later explicit resume. New scratch follows t3-build's current NVMe default, /mnt/SSD_NVME_4TB/Development/Build/tmp.
