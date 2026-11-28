@@ -1,10 +1,24 @@
-# Technical reference: Release Aur for Pi
+# Technical reference: Release AUR for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-Pi package for safely creating, checking, reviewing, committing, and pushing AUR packages.
+Release commands for creating, checking, reviewing, committing, and pushing AUR packages.
+
+## Compatibility and native OMP controls
+
+Pi 1.6.0 and stock OMP 19.2.1 use the same `/release-aur` and `/release-aur-setup` commands, release options, bundled skill and templates. OMP uses its own native selection, input and confirmation dialogs. There is no command alias.
+
+In OMP's terminal UI, output and saved logs open in a focused view. Arrow and Page Up/Page Down keys scroll within the view. Ctrl+O expands or collapses the retained output; Ctrl+C aborts the active subprocess. Escape or q closes the view without stopping a running workflow. Paste and other typing stay inside the view. `/release-aur toggle` reopens and toggles running output after you close it; `/release-aur abort` stops the workflow. Use `/release-aur logs` to reopen saved output.
+
+Changing or clearing the session, navigating its tree, branching, or shutting down cancels pending native dialogs and active work. A confirmation from the previous session or command cannot publish its plan. Start a new plan after cancellation.
+
+Publishing and create-with-push require an interactive UI. Native output controls require OMP's terminal UI. Pi Web UI retains its existing cards. OMP does not provide those Pi-specific Web UI cards.
+
+Both hosts deliberately retain `~/.pi/agent/release-aur/config.json`, `~/.pi/agent/release-aur-logs/` and the existing SSH locations and formats. Switching hosts does not migrate or duplicate settings. Logs contain command output and local paths; review them before sharing.
+
+The local port requires utility version 0.3.3, which is not yet published. Fresh registry installation and publication of this package must wait for that dependency. Local OMP links require a checkout with that dependency available; linking alone does not fetch an unpublished dependency.
 
 ## Commands
 
@@ -38,7 +52,7 @@ Default `/release-aur` action is `plan`.
 
 By default, release commands check the configured upstream release source before preflight. `auto` preserves the original behavior by detecting a GitHub repository from `PKGBUILD`; setup can define a global source and per-package overrides. Supported source specs are `auto`, `github:owner/repo`, GitHub URLs, `git:<clone-url>`, or any git clone URL. If a newer release/tag exists, the workflow updates `pkgver`, resets `pkgrel=1`, runs `updpkgsums`, and regenerates `.SRCINFO`. Pass `--no-update-release` to skip this update step.
 
-`/release-aur-setup` opens a native Pi setup menu. It can save the directory where you keep AUR package repos:
+`/release-aur-setup` opens a native setup menu. It can save the directory where you keep AUR package repos:
 
 - `/release-aur-setup dir` prompts for the AUR repos directory;
 - `/release-aur-setup dir ~/aur-packages` saves it directly;
@@ -47,7 +61,7 @@ By default, release commands check the configured upstream release source before
 
 The setup menu also includes upstream release source configuration:
 
-- `/release-aur-setup source` opens a native Pi menu;
+- `/release-aur-setup source` opens a native menu;
 - `/release-aur-setup source global auto` keeps GitHub autodetection from `PKGBUILD` globally;
 - `/release-aur-setup source global git:https://example.org/upstream/project.git` uses a custom git tag source globally;
 - `/release-aur-setup source package <pkgbase> <source>` stores a per-package override via the same config file;
@@ -108,11 +122,11 @@ In Pi Web UI, release progress appears in a scrollable card with phase, elapsed 
 - existing non-Git directory with `PKGBUILD`: move it to `<pkgbase>.pkgbuild-staging.<timestamp>`, clone the AUR repo into `<pkgbase>/`, copy safe package files back, and generate `.SRCINFO`;
 - conflicting package files in a non-empty AUR clone are refused for manual merge instead of overwritten.
 
-If no `PKGBUILD` exists after setup, Pi prompts natively:
+If no `PKGBUILD` exists after setup, the host prompts natively:
 
 - `Yes, let Agent create it.` — queues an agent task to write the PKGBUILD.
 - `Yes, add it from: /Path/to/file` — copies an existing PKGBUILD into the AUR repo and continues.
-- `No, but create a template PKGBUILD.` — opens a native Pi selector for bundled templates under `templates/pkgbuild/`:
+- `No, but create a template PKGBUILD.` — opens a native selector for bundled templates:
   - Python — PEP 517 wheel from GitHub release tag
   - Rust — cargo release build from GitHub release tag
   - Go — go build from GitHub release tag
@@ -171,14 +185,10 @@ sudo pacman -S --needed base-devel git namcap shellcheck devtools pacman-contrib
 
 ## Install
 
-From this workspace:
-
-```bash
-pi install ./pi-extension-release-aur
-```
-
 After publishing to npm:
 
 ```bash
 pi install npm:@firstpick/pi-extension-release-aur
 ```
+
+For a local OMP checkout, run `omp plugin link /path/to/pi-extension-release-aur`, retain the checkout, and start a fresh session. Local contributor dependency setup is described in [DEVELOPMENT.md](DEVELOPMENT.md).
