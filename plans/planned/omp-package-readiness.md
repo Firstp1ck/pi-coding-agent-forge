@@ -364,3 +364,8 @@ The Image Generation preflight delegate call returned `user cancelled MCP tool c
 ### Release AUR Sol round-one disposition
 
 Original Sol R1 passed with no demonstrated change-caused finding. Parent checked the completed thread/report,unchanged tree,15archive identities,10tests per form and6fresh Pi/OMP host records. Exact per-case argv/cwd and saved-log headers pass across33fixture workflow calls,6synthetic publication intents and3loopback requests, with no owned-process survivors. Parent checker attempt1 assumed all later lifecycle calls used the first beta/chroot/repro argv; its failure is retained, and the corrected exact per-case oracle passes. Reviewer renderer socket-path failure and short-NVMe-path success remain separate. No product fix/R2 is required. Required Neon original R1 remains pending quota; package readiness remains incomplete.
+
+
+### Current HTML gallery refresh
+
+The parent found `reports/omp-readiness/index.html` still showed the older317b3f8a/70-package/487-frame snapshot. The prior HTML is preserved under `waves/gallery-refresh-c3565cb3/index-before.html`. Fresh strict audit atc3565cb3 validates71evidence sets/495frames and exits1on the same five concurrent skill edits. The existing generator now displays71of100packages,60accepted local versions,495captures and5errors. Every local image/provenance link resolves; Release AUR and Tech News are included. Root audit copy,all100declarations and ledger gallery metadata now reference the refreshed snapshot. This updates saved data without changing the layout or claiming a new browser-render test. Whole-goal readiness remains incomplete.

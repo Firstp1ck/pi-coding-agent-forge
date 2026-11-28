@@ -6873,7 +6873,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-f94fe23b/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-refresh-c3565cb3/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6974,14 +6974,17 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-70-evidence-audit.json",
-    "coverage": 70,
+    "evidence": "reports/omp-readiness/waves/gallery-refresh-c3565cb3/evidence-audit.json",
+    "coverage": 71,
     "applicable": 100,
-    "verifiedLocal": 57,
-    "acceptedScreenshots": 487,
-    "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/",
-    "reviewed": 57
+    "verifiedLocal": 60,
+    "acceptedScreenshots": 495,
+    "reviewed": 60,
+    "readiness": "INCOMPLETE",
+    "snapshotRevision": "c3565cb3ffb96a191f316e652db1131f052c8d88",
+    "artifactChecks": "reports/omp-readiness/waves/gallery-refresh-c3565cb3/index-check.json",
+    "generatorReviewStatus": "round-2-sol-neon-passed",
+    "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -7024,7 +7027,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-f94fe23b/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/gallery-refresh-c3565cb3/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
