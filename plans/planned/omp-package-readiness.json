@@ -818,7 +818,20 @@
         "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-profile-off-actual-catalog-routing.png",
         "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/catalog-profile-on-actual-catalog-routing.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-hyprland-wiki-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/hyprland-wiki-sol-r1.md",
+          "reviewedCommit": "fbe55038",
+          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8"
+        }
+      ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-hyprland-wiki-implementation-sol-v1",
       "workerProvider": "codex",
@@ -829,7 +842,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/hyprland-wiki-parent/audit.json",
-        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Independent Sol/Neon review pending."
+        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
       }
     },
     {
