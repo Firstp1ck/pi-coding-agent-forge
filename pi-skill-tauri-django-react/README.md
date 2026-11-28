@@ -8,7 +8,7 @@ Build and troubleshoot desktop apps that combine a Tauri shell, Django server, a
 - The app has sign-in, connection, startup, or packaging problems.
 - You are planning how the three parts should work together.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - The relevant project files and platform
 - What works in the browser and what fails on desktop
@@ -36,6 +36,18 @@ pi install npm:@firstpick/pi-skill-tauri-django-react
 
 Restart Pi if the skill does not appear in your current session.
 
+For Oh My Pi, link a local copy of this package:
+
+```bash
+omp plugin link /path/to/pi-skill-tauri-django-react
+```
+
+OMP 19.2.1 saves the link at user level, so it is available across projects. Keep the checkout at that path and start a fresh OMP session in your app project. Read the skill with `omp read skill://tauri-django-react`, then ask:
+
+> Use the tauri-django-react skill to inspect why sign-in fails on desktop but works in the browser. Report the cause and suggested checks before changing files.
+
+The skill includes Python scaffold and validation helpers. Review the generated files before running any build, start, or release scripts.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-tauri-django-react/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
