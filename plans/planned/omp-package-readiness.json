@@ -2155,7 +2155,7 @@
       "workerScope": "One isolated Sol high writer under updated Safety Guard contract and explicit user-approved one-use human consent for every native delete/move invocation while enabled. No saved/reused grants or model authorization for those requests; all sources/destinations inspected and binding revalidated. Existing Pi/content-only semantics preserved. No children/shared/live changes; parent integration and independent Sol/Neon reviews remain required.",
       "version": "0.3.3",
       "handoff": "handoffs/omp/pi-extension-safety-guard-approved-policy.md",
-      "workerOutcome": "running-approved-policy",
+      "workerOutcome": "stopping-after-confirmed-target-resolution-preflight; terminal handoff pending",
       "policyDecision": {
         "status": "approved-by-user",
         "proposal": "plans/planned/omp-safety-guard-native-action-decision.md",
@@ -2178,7 +2178,14 @@
           "outcome": "terminal-before-implementation-no-commit",
           "handoff": "handoffs/omp/pi-extension-safety-guard.md"
         }
-      ]
+      ],
+      "targetBindingPreflight": {
+        "status": "parent-confirmed-path-mismatch-terminal-handoff-pending",
+        "evidence": "reports/omp-readiness/waves/safety-guard-target-binding-parent/observations.json",
+        "summary": "Real stock native replace/delete recover authored .env to nested/.env after tool_call/static inspection. Parent audited two complete raw cases/six synthetic requests, fresh actual file bytes, unchanged unrelated file, absent owned process groups and stock host hash.",
+        "scope": "No shipped port, weakened policy or implemented restriction. Parent did not replay host executions. Frozen candidate/source restoration and complete final artifact manifest await terminal worker handoff.",
+        "requiredResolution": "Supported pre-execution actual-target binding/revalidation; fresh human consent alone does not waive this requirement."
+      }
     },
     {
       "path": "pi-extension-setup-skills",
