@@ -4355,11 +4355,11 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-47-evidence-audit.json",
+    "artifact": "reports/omp-readiness/waves/current-47-reviewed-46-audit.json",
     "packages": 47,
     "applicable": 100,
     "screenshots": 392,
-    "verifiedLocal": 45,
+    "verifiedLocal": 46,
     "errors": 0
   },
   "integrationChecksPending": [
@@ -4444,10 +4444,10 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/gallery-current-47/",
+    "evidence": "reports/omp-readiness/waves/gallery-current-47-reviewed-46/",
     "coverage": 47,
     "applicable": 100,
-    "verifiedLocal": 45,
+    "verifiedLocal": 46,
     "acceptedScreenshots": 392,
     "reviewStatus": "round-2-sol-neon-passed"
   },
