@@ -5623,7 +5623,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-62-stats-balanced-context-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-62-feature-accepted-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5724,14 +5724,14 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-62-stats-balanced-context-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-62-feature-accepted-evidence-audit.json",
     "coverage": 62,
     "applicable": 100,
-    "verifiedLocal": 56,
+    "verifiedLocal": 57,
     "acceptedScreenshots": 447,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-62-stats-balanced-context/",
-    "reviewed": 56
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-62-feature-accepted/",
+    "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
