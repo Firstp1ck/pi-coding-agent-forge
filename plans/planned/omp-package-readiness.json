@@ -2140,22 +2140,22 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-approved-awaiting-worker",
-      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-approved-policy-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-safety-guard-worker-contract.md",
-      "workerRequestId": "omp-safety-guard-implementation-sol-v1",
-      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
-      "workerBase": "cf6616bbb8b3e455ee02155321935ddfba9ced2a",
+      "workerRequestId": "omp-safety-guard-approved-policy-implementation-sol-v1",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-approved-policy-implementation-sol-v1",
+      "workerBase": "0432d4183a8827364f96350652b4ac412812df5c",
       "packageTree": "53825b24e71165752002ea41f66b57e22bc24a95",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerScope": "One isolated writer under approved Safety Guard contract; mandatory public-API preflight, preserved approval/rule/storage/model policy, harmless doubles/private files only. No children/shared/live changes or reduced review quorum.",
+      "workerScope": "One isolated Sol high writer under updated Safety Guard contract and explicit user-approved one-use human consent for every native delete/move invocation while enabled. No saved/reused grants or model authorization for those requests; all sources/destinations inspected and binding revalidated. Existing Pi/content-only semantics preserved. No children/shared/live changes; parent integration and independent Sol/Neon reviews remain required.",
       "version": "0.3.3",
-      "handoff": "handoffs/omp/pi-extension-safety-guard.md",
-      "workerOutcome": "policy-approved-new-assignment-pending",
+      "handoff": "handoffs/omp/pi-extension-safety-guard-approved-policy.md",
+      "workerOutcome": "running-approved-policy",
       "policyDecision": {
         "status": "approved-by-user",
         "proposal": "plans/planned/omp-safety-guard-native-action-decision.md",
@@ -7647,7 +7647,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-preflight-dbd1f81a/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-policy-0432d418/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7748,15 +7748,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-preflight-dbd1f81a/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-policy-0432d418/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 547,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "dbd1f81ad6985317462e29f306b293d67544e069",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-preflight-dbd1f81a/index-check.json",
+    "snapshotRevision": "0432d4183a8827364f96350652b4ac412812df5c",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-policy-0432d418/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7801,7 +7801,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-preflight-dbd1f81a/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-safety-guard-policy-0432d418/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
