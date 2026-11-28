@@ -3131,7 +3131,7 @@
         "pi-skill-network-diagnostics",
         "pi-skill-performance-optimizer"
       ],
-      "status": "auditor-round-2-review-running",
+      "status": "verified-local",
       "reviewers": [
         {
           "model": "gemini-4-neon",
@@ -3168,8 +3168,10 @@
           "provider": "antigravity",
           "round": 2,
           "requestId": "omp-portable-wave6-neon-review-r2",
-          "status": "running",
-          "report": "handoffs/omp/reviews/portable-6-neon-r2.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-6-neon-r2.md",
+          "findings": 0,
+          "disposition": "Accepted: independent before15failures/after5pass, scalar normalization digest parity and current34partial audit all pass. No fix regressions. Known preexisting scalar skillSha256/falsy handling and artifact diagnostic limitations remain outside accepted map-field fix."
         }
       ],
       "checks": [
@@ -3191,6 +3193,10 @@
           "evidence": "reports/omp-readiness/waves/portable-6-auditor-before.log",
           "verification": "Regression fails15malformed-source-map cases before fix; all5tests pass after fix. Current32package audit passes; old scalar CSP record archived with verified normalization."
         }
+      ],
+      "knownLimits": [
+        "Legacy optional skillSha256 uses scalar strings; falsy present values are skipped. Source maps may be empty.",
+        "Non-map artifactSha256 fails with uncaught AttributeError before writing result JSON. Recorded actual evidence uses valid maps."
       ]
     },
     {
@@ -3208,6 +3214,14 @@
           "requestId": "omp-webui-sol-review-r1",
           "status": "running",
           "report": "handoffs/omp/reviews/webui-sol-r1.md"
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-webui-neon-review-r1",
+          "status": "running",
+          "report": "handoffs/omp/reviews/webui-neon-r1.md"
         }
       ],
       "checks": [
@@ -3229,12 +3243,15 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-32-evidence-audit.json",
-    "packages": 32,
-    "pngs": 133,
-    "errors": [],
-    "scope": "Current clean package trees, versions, recorded source/artifact hashes and PNG signatures; runtime assertions and independent reviews remain separate.",
-    "status": "partial:32of100 evidence,27verified-local"
+    "path": "reports/omp-readiness/waves/current-34-evidence-audit.json",
+    "revision": "a0741154",
+    "packages": 34,
+    "pngs": 165,
+    "errors": 0,
+    "status": "partial",
+    "reviewedPackages": 32,
+    "applicablePackages": 100,
+    "scope": "Integrity audit only; WebUI/BTW review pending, CD blocked by native cwd API and remains applicable. Full100 acceptance incomplete."
   },
   "integrationChecksPending": [
     {
