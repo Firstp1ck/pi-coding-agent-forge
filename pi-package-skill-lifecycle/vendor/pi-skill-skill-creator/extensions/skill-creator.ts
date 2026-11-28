@@ -106,7 +106,10 @@ function formatResult(result: Record<string, any>): string {
   return lines.join("\n");
 }
 
-export default function skillCreatorExtension(pi: ExtensionAPI): void {
+export function registerSkillCreator(
+  pi: ExtensionAPI,
+  outputOptions: (cwd: string) => Record<string, unknown> = () => ({}),
+): void {
   pi.registerTool({
     name: "skill_create_draft",
     label: "Skill Create Draft",
@@ -121,7 +124,7 @@ export default function skillCreatorExtension(pi: ExtensionAPI): void {
     parameters: DraftParams,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const lib = await loadLibrary();
-      const result = await lib.createDraft(toOptions(params as Record<string, unknown>, ctx.cwd));
+      const result = await lib.createDraft({ ...toOptions(params as Record<string, unknown>, ctx.cwd), ...outputOptions(ctx.cwd) });
       return { content: [{ type: "text", text: formatResult(result) }], details: result };
     },
   });
@@ -139,7 +142,7 @@ export default function skillCreatorExtension(pi: ExtensionAPI): void {
     parameters: NotesParams,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const lib = await loadLibrary();
-      const result = await lib.createDraft(toOptions(params as Record<string, unknown>, ctx.cwd));
+      const result = await lib.createDraft({ ...toOptions(params as Record<string, unknown>, ctx.cwd), ...outputOptions(ctx.cwd) });
       return { content: [{ type: "text", text: formatResult(result) }], details: result };
     },
   });
@@ -157,8 +160,12 @@ export default function skillCreatorExtension(pi: ExtensionAPI): void {
     parameters: PatchParams,
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const lib = await loadLibrary();
-      const result = await lib.createDraft(toOptions(params as Record<string, unknown>, ctx.cwd));
+      const result = await lib.createDraft({ ...toOptions(params as Record<string, unknown>, ctx.cwd), ...outputOptions(ctx.cwd) });
       return { content: [{ type: "text", text: formatResult(result) }], details: result };
     },
   });
+}
+
+export default function skillCreatorExtension(pi: ExtensionAPI): void {
+  registerSkillCreator(pi);
 }

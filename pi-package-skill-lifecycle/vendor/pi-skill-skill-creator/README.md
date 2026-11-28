@@ -1,60 +1,53 @@
-# @firstpick/pi-skill-skill-creator
+# Skill Creator
 
-Pi-native workflow and tools for drafting reusable Agent Skills from repeated successful work.
+Draft reusable Agent Skills from successful work, then review them before making them available to your agent.
 
-## What it does
+## Helpful when
 
-- Adds the `skill-creator` skill to Pi's skill library.
-- Adds read/write tools for drafting skills only after a reusability gate is satisfied.
-- Writes drafts outside Pi's auto-discovered skill roots by default: `~/.pi/agent/drafts/skills/<skill-name>/`.
-- Can optionally create a package skeleton: `pi-skill-<skill-name>/skills/<skill-name>/SKILL.md`.
-- Never enables the generated skill automatically.
-- Bundles the portable skill authoring guide at `skills/skill-creator/references/SKILL-PORTABILITY.md` so published npm packages remain self-contained.
+- You have repeated a successful workflow at least three times.
+- A costly troubleshooting procedure would be useful again.
+- Notes or a `PATCH.md` contain a verified process worth turning into a skill.
+
+## What to share with your agent
+
+- The successful notes or patch artifact and concrete evidence of reuse.
+- The situations that should and should not trigger the skill.
+- Whether you want a manual reference or a skill the model can discover.
+
+## Try asking
+
+> Draft a reusable skill from `notes/package-cleanup.md`. We have used this process successfully three times. Include tests and routing examples, keep the source notes sanitized, and leave the draft disabled for review.
+
+The `skill_create_draft`, `skill_create_from_notes`, and `skill_create_from_patch` tools accept inline notes, a notes file, or a patch artifact. They require reusability evidence. You can also use the bundled Node.js commands; see [the reference](TECHNICAL.md#commands).
+
+## What you’ll get
+
+- A draft with trigger examples, ordered steps, completion criteria, and verification guidance.
+- Optional sanitized source references and generated contract tests.
+- An optional package skeleton for a reviewed skill you intend to distribute.
+
+## Keep in mind
+
+Drafts normally go to `~/.pi/agent/drafts/skills/<skill-name>/`, or the equivalent directory beneath `PI_CODING_AGENT_DIR`. They are never installed or enabled automatically. Pi and OMP recursively discover skills in certain directories: writing there can expose an unreviewed draft. The tools refuse known discovered roots unless you explicitly approve the existing override. Review custom discovery configuration before choosing an output directory.
+
+Path sanitization replaces home directory paths; it does **not** redact every secret. Share only non-secret source material and inspect generated files before enabling or distributing them.
 
 ## Install
 
-This is vendored inside `@firstpick/pi-package-skill-lifecycle`; install the parent package:
+This vendor is distributed inside the lifecycle package. For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-package-skill-lifecycle
 ```
 
-## Tools
-
-- `skill_create_draft`: create a draft from inline source notes or a source file.
-- `skill_create_from_notes`: create a draft from a successful-trajectory notes file.
-- `skill_create_from_patch`: create a draft from a `PATCH.md`-style source artifact.
-
-All tools require explicit reusability evidence. Draft creation is blocked when the workflow is neither repeated, expensive, nor strategically reusable.
-
-For portability rules, see `skills/skill-creator/references/SKILL-PORTABILITY.md` in this package.
-
-## CLI usage
+For OMP, this vendor supports a local link to a retained package directory:
 
 ```bash
-cd pi-package-skill-lifecycle/vendor/pi-skill-skill-creator/skills/skill-creator
-node ./scripts/skill_create_draft.mjs \
-  --name example-repeatable-workflow \
-  --source-notes ./examples/example-successful-trajectory.md \
-  --reusability repeated-3-plus \
-  --reusability-evidence "Used successfully for three similar cleanup tasks." \
-  --with-tests \
-  --json
+omp plugin link /absolute/path/to/pi-skill-skill-creator
 ```
 
-Package skeleton:
+Start a new session after linking. The enclosing lifecycle package has a separate integration gate; this vendor's checks do not establish combined bundle readiness.
 
-```bash
-node ./scripts/skill_create_draft.mjs \
-  --name example-repeatable-workflow \
-  --source-notes ./examples/example-successful-trajectory.md \
-  --reusability strategic-reuse \
-  --reusability-evidence "Likely to recur across Pi package maintenance tasks." \
-  --package-skeleton \
-  --output /tmp/pi-skill-example-repeatable-workflow \
-  --with-tests
-```
+## Technical details
 
-## Safety note
-
-`~/.pi/agent/skills/` is an auto-discovered skill root in Pi. Writing drafts under `~/.pi/agent/skills/drafts/` would make draft skills discoverable before review. This package intentionally defaults to `~/.pi/agent/drafts/skills/` instead and refuses discovered skill roots unless explicitly overridden.
+See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, and limitations, and [DEVELOPMENT.md](DEVELOPMENT.md) for contributor verification.
