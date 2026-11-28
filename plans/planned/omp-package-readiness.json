@@ -38,7 +38,20 @@
         "reports/omp-readiness/screenshots/pi-extension-archwiki-local/05-native-missing-corpus.png",
         "reports/omp-readiness/screenshots/pi-extension-archwiki-local/06-native-setup-timeout.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-arch-nix-wiki-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/archwiki-sol-r1.md",
+          "reviewedCommit": "e26d23f9",
+          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2"
+        }
+      ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-archwiki-implementation-sol-v1",
       "workerProvider": "codex",
@@ -49,7 +62,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected baseline resources,all current source/artifact hashes and Pi custom-start suite pass. Lookup/refusal/setup frames inspected. Combined loading and independent reviews pending."
+        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
       }
     },
     {
@@ -956,7 +969,20 @@
         "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/01-missing-corpus.png",
         "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/final-missing/02-recovered-lookup.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-arch-nix-wiki-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/nixos-wiki-sol-r1.md",
+          "reviewedCommit": "c8938eec",
+          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b"
+        }
+      ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-nixos-wiki-implementation-sol-v1",
       "workerProvider": "codex",
@@ -967,7 +993,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected baseline resources,all current source/artifact hashes and Pi custom-start suite pass. Lookup/refusal/setup frames inspected. Combined loading and independent reviews pending."
+        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
       }
     },
     {
@@ -5745,7 +5771,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-63-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5832,7 +5858,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-63-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5846,13 +5872,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-63-evidence-audit.json",
-    "coverage": 63,
+    "evidence": "reports/omp-readiness/waves/current-65-evidence-audit.json",
+    "coverage": 65,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 474,
+    "acceptedScreenshots": 517,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-63/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-65/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
