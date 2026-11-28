@@ -2099,18 +2099,51 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "22269ed5",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-omp/01b-all-sources.png",
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-omp/04-tool-security-collapsed.png",
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-omp/05-tools-expanded.png",
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-omp/07-pending-secret-input.png",
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-omp/08-tree-cancelled-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-tech-news/final-archive-pi/05-tools-expanded.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "launch-pending",
+          "request": "omp-tech-news-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "not-started-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "reason": "Required original slot pending existing Antigravity quota; no immediate retry, Pi route or unauthorized fallback."
+        }
+      ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
       "workerRequestId": "omp-tech-news-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "7f269a21",
       "workerScope": "Existing provider workflow contract, Tech News section; one isolated writer; stock OMP native delivery and private intercepted feed/auth fixtures only.",
-      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1"
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1",
+      "workerCommit": "1e0117098cccb2c10a6464be8737ccadc633de89",
+      "version": "0.2.3",
+      "packageTree": "dd5f9da0f6e4983065cb3fa719d372fce3bbd813",
+      "handoff": "handoffs/omp/pi-extension-tech-news.md",
+      "reviewContract": "plans/planned/omp-tech-news-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/tech-news-parent/audit.json",
+        "summary": "57tests per form,14source/515artifact hashes,9archive members,2fresh archive Pi/OMP flows with8provider/58feed requests;all6nominated frames inspected"
+      }
     },
     {
       "path": "pi-extension-todo-progress",

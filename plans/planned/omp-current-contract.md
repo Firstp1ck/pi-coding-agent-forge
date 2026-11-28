@@ -16,7 +16,7 @@ Quickshell and Todo original Neon attempts are terminal quota failures without q
 
 Writer remains unchanged and host-blocked. Learnings0.1.9 at2c909d42 passed both bounded R2 slots and parent acceptance. Real timers, user archives and stock-host prerequisites remain outside that acceptance.
 
-Tech News is running as the next isolated implementation unit under the existing provider-workflow contract. It does not require the held model-scope host candidate. One Sol high worker owns only its package and ignored handoff/evidence; all feed and auth transports must use private fixtures. Parent integration and both original review slots remain separate. The 19 remaining packages count above describes the preceding snapshot.
+Tech News0.2.3 is integrated at22269ed5, tree dd5f9da0f6e4983065cb3fa719d372fce3bbd813. Parent57tests per form,14source/515artifact hashes,9archive members and two fresh archive Pi/OMP flows pass with8provider/58intercepted feed requests. Exact notes, repeated-save display counts and native tree cancellation pass; all six nominated frames are inspected. Sol R1 is opening and Neon remains unstarted at quota. Six unchanged Pi overload errors, baseline nonempty security-fallback failure, unexecuted native compilation and unpublished utils0.3.3 remain explicit. The preceding inventory snapshot remains historical while this unit awaits review.
 
 ## Allowed subagent providers
 

@@ -86,7 +86,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Small Model Reliability for Pi](pi-extension-small-modal-reliability/README.md)** — Adds bounded task, evidence, scope, verification, and checkpoint-handoff controls for safer small-model work.
 - **[Stats for Pi and OMP](pi-extension-stats/README.md)** — See where your session tokens and model costs are going over time.
 - **[Subagent Review Diversity for Pi and OMP](pi-extension-subagent-minimum-fanout/README.md)** — Adds reviewer-diversity guidance when delegation tools are active, while preserving existing prompt context.
-- **[Tech News for Pi](pi-extension-tech-news/README.md)** — Bring technology news from several sources into Pi for browsing and summaries.
+- **[Tech News for Pi and OMP](pi-extension-tech-news/README.md)** — Browse and save technology and security feeds from several sources.
 - **[Todo Progress for Pi](pi-extension-todo-progress/README.md)** — Tracks multi-step work with live checklists and durable goals started by you or Pi.
 - **[Tools for Pi](pi-extension-tools/README.md)** — Turn Pi tools on or off from an interactive selector.
 - **[Upgrade Extensions for Pi and OMP](pi-extension-upgrade-extensions/README.md)** — Choose npm package updates inside either host, keeping OMP local links and marketplace plugins separate.
