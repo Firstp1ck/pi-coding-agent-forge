@@ -1,35 +1,36 @@
-# Plan Executor for Pi
+# Plan Executor
 
-Works through a PLAN.md checklist and keeps going until the plan is complete or needs your input.
+Works through a PLAN.md checklist in Pi or OMP, with a finite limit on turns that make no checklist progress.
 
 ## What you can do
 
-- Works through checklist items in a PLAN.md file.
-- Keeps going until the plan is complete or blocked.
-- Shows current progress and the active item.
-- Lets you stop the execution loop at any time.
+- Choose a workspace plan or an archived plan, and preview it before starting.
+- Continue to the next unchecked item after each agent run.
+- Inspect the execution state and stop automatic continuation at any time.
+- Keep completed plans in place while hiding them from future selection.
 
 ## Install
-
-Install it through Pi:
 
 ```bash
 pi install npm:@firstpick/pi-extension-plan-executor
 ```
 
-Restart Pi if the package does not appear in your current session.
+Restart Pi after installation. For OMP, link a local package directory with `omp plugin link /absolute/path/to/pi-extension-plan-executor`, keep that directory available, and start a fresh session. See the [technical reference](TECHNICAL.md) for requirements and the current local-install limitation.
 
 ## How to use it
 
-Give the extension a PLAN.md file with checkboxes, then run `/execute-plan`. Watch progress with `/plan-status` and use `/stop-plan` whenever you want the loop to stop.
+Create a `PLAN.md` with Markdown checkboxes, then run `/execute-plan`. Choose a plan with the arrow keys, press `v` to preview it, and press Enter to start. Escape cancels the picker.
 
-- `/execute-plan [path|topic]` — start execution loop.
-- no argument: show a picker with all incomplete plans from `./PLAN.md` and `~/.pi/agent/docs/*/PLAN.md`; press `v` on a highlighted plan to preview it
-- topic argument: execute `~/.pi/agent/docs/<topic>/PLAN.md` when no direct path exists
-- completed plans are marked with `.plan-executor-complete` and omitted from the picker
-- `/stop-plan` — stop active loop. Active execution can also be aborted with `Esc` or `Ctrl+C`.
-- `/plan-status` — show current progress.
+- `/execute-plan PLAN.md` starts a specific plan. A topic name can select an archived plan.
+- `/plan-status` shows whether execution is active, its plan path, and the idle-turn count.
+- `/stop-plan`, Escape, or Ctrl+C stops automatic continuation.
+
+When every checklist item is checked, the extension records completion beside the plan. The plan stays in its existing location.
+
+## Before you start
+
+Starting execution authorizes the current agent to act on the plan with its existing tools and permissions. Review the plan first. Stopping the executor prevents further automatic prompts; it does not undo changes or cancel an already running tool or external job. Session changes stop the loop, and restarting the host requires an explicit start.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-plan-executor/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.

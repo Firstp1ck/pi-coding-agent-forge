@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-plan-executor",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Autonomous PLAN.md execution loop for Pi that continues until all checklist items are complete.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-plan-executor#readme",
@@ -21,15 +21,25 @@
       "./index.ts"
     ]
   },
+  "omp": {
+    "extensions": ["./omp.ts"]
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.1.9"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
   },
   "files": [
     "index.ts",
+    "core.ts",
+    "omp.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }
