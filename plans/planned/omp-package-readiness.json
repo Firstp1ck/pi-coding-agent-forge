@@ -133,7 +133,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "round1-fix-verification-pending",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-implementation-sol-v1",
       "commit": "675de9ee",
       "screenshots": [
@@ -156,7 +156,7 @@
           "reviewedTree": "682b49676d7f7312e2ecb279e255857bacfac241",
           "report": "handoffs/omp/reviews/aur-review-sol-r1.md",
           "finding": "SOL-R1-001",
-          "disposition": "Parent accepted after separate-process fail-before and actual OMP clock reproduction. Bounded fix675de9ee is under verification; R2 required."
+          "disposition": "Parent accepted SOL-R1-001, fixed675de9ee and verified bounded Sol R2 pass. Original R1 verdict retained; Neon R1 incomplete."
         },
         {
           "reviewer": "neon",
@@ -169,14 +169,17 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-aur-review-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reviewedCommit": "675de9ee",
           "reviewedTree": "be0c2ff18bc2de474f9b0cd69f40908b0bff96d4",
-          "scope": "AcceptedSOL-R1-001 and fix regressions only; no third round."
+          "scope": "AcceptedSOL-R1-001 and fix regressions only; no third round.",
+          "report": "handoffs/omp/reviews/aur-review-sol-r2.md",
+          "verification": "Parent read full report and checked raw fresh native approve/decline rollback outcomes: both stay pending, timestamps advance1ms, Git bytes unchanged,zero provider requests. 41 source/archive tests and exact15-member pack independently verified. Required Neon remains incomplete.",
+          "disposition": "accepted bounded Sol fix verification; no whole-unit acceptance while required Neon R1 is unfilled"
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -201,7 +204,8 @@
           "freshActualAfter": "pending",
           "freshArchivePiOmpRequestsEach": 3,
           "finalScreenshotsInspected": 5,
-          "independentR2": "running"
+          "independentR2": "passed",
+          "parentDisposition": "reports/omp-readiness/findings/aur-review-clock-r1-fix/sol-r2-disposition.json"
         }
       },
       "roundTwoContract": "plans/planned/omp-manual-git-review-r2-contract.md"
@@ -1250,29 +1254,28 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "round1-fix-verification-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
-      "commit": "aa58096e",
+      "commit": "e5bb23c2",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/01-active-progress.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/02-complete.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/03-plan-preview.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/04-stopped.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/05-refused-plans.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/06-idle-limit.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/07-plan-picker.png"
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/01-stale-read-yields.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/02-checklist-completed.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/03-idle-limit.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-plan-executor-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reviewedCommit": "aa58096e",
-          "reviewedTree": "36fde54693a0b739e2939305378d4fbf0bbc5ffb"
+          "reviewedTree": "36fde54693a0b739e2939305378d4fbf0bbc5ffb",
+          "report": "handoffs/omp/reviews/plan-executor-sol-r1.md",
+          "finding": "S-001",
+          "disposition": "Parent confirmed delayed-read/native input race before and after; fixede5bb23c2, bounded Sol R2 required. Original verdict preserved."
         },
         {
           "reviewer": "neon",
@@ -1281,6 +1284,18 @@
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "reason": "Required original slot unfilled at quota; no immediate retry or Pi route."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-plan-executor-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-sol-review-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reviewedCommit": "e5bb23c2",
+          "reviewedTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
+          "scope": "AcceptedS-001 and fix regressions only; no R3."
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1289,14 +1304,27 @@
       "workerModel": "gpt-6.1-sol",
       "workerBase": "918488a5",
       "workerCommit": "1dc793f3b68519b955bd2988b7e310e54eb6d7d3",
-      "version": "0.2.4",
-      "packageTree": "36fde54693a0b739e2939305378d4fbf0bbc5ffb",
+      "version": "0.2.5",
+      "packageTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
       "handoff": "handoffs/omp/pi-extension-plan-executor.md",
       "reviewContract": "plans/planned/omp-plan-executor-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/plan-executor-parent/audit.json",
-        "summary": "Parent17tests source/archive,8exact archive members,11source/1488artifact hashes,36audited cases/101requests and4fresh actual host flows pass. Independent checklist/marker bytes,clear,linked completion,idle limit and Pi completion verified;7PNGs inspected. Native compiler and early overwritten-log gaps explicit."
-      }
+        "summary": "Parent17tests source/archive,8exact archive members,11source/1488artifact hashes,36audited cases/101requests and4fresh actual host flows pass. Independent checklist/marker bytes,clear,linked completion,idle limit and Pi completion verified;7PNGs inspected. Native compiler and early overwritten-log gaps explicit.",
+        "roundOneFix": {
+          "evidence": "reports/omp-readiness/findings/plan-executor-settlement-r1-fix/result.json",
+          "disposition": "accepted and fixed",
+          "testsPerForm": 19,
+          "beforeTestFailures": 2,
+          "archiveMembers": 8,
+          "freshHostGroups": 6,
+          "beforeRaceRequests": 3,
+          "fixedRaceRequestsEach": 2,
+          "screenshotsInspected": 3,
+          "independentR2": "running"
+        }
+      },
+      "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md"
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -2083,21 +2111,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-confirmed-defects",
+      "status": "round1-fix-verification-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-implementation-sol-v1",
-      "commit": "e5760c2a",
+      "commit": "c0e97e38",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-complete-15/01-live-checklist.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-complete-15/04-final-state.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-pause-15/01-live-checklist.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-pause-15/02-paused.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-pause-15/04-final-state.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-navigation-15/02-waiting.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-navigation-15/03-restored-goal.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-navigation-15/04-final-state.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-dialog-15/00-goal-input.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-dialog-15/02-waiting.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/archive-omp-ownership-15/04-final-state.png"
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-clear/01-paused-after-native-clear.png",
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-slow-msg-end/01-sole-control-completed.png",
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-assistant-fallback/01-canonical-text-and-widget.png",
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-custom-identity/01-restored-notice-cancellation.png",
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-multi-tool/01-multiple-control-refused.png"
       ],
       "reviews": [
         {
@@ -2130,6 +2152,18 @@
           "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe",
           "findings": 0,
           "verification": "Parent read full report and rechecked pinned tree. Independent85tests,five extra lifecycle checks,four fresh actual OMP/Pi flows and all hashes/exact archive pass. Neon remains incomplete."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-todo-progress-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-todo-progress-sol-review-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reviewedCommit": "c0e97e38",
+          "reviewedTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf",
+          "scope": "Five parent-confirmed accepted fixes and regressions only; original Neon incomplete; no R3."
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -2139,24 +2173,47 @@
       "workerBase": "7b29e7fb",
       "handoff": "handoffs/omp/pi-extension-todo-progress.md",
       "workerCommit": "aff6d31b673852f7a6135ff22f9ba238b359dbbd",
-      "version": "0.3.5",
+      "version": "0.3.6",
       "reviewContract": "plans/planned/omp-todo-progress-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/todo-parent/result.json",
         "summary": "85 tests,nine fresh actual archive host cases,stale-dialog fail-before,2067 original artifact hashes,14 source hashes and byte-identical9-member archive pass. Eleven meaningful captures selected from twelve inspected worker frames; duplicate blank redraw excluded. Fixed request budgets and owned cleanup pass.",
-        "currentBlockers": "Five parent-confirmed findings accepted: native clear pause, asynchronous batch ordering, canceled kickoff restore leakage, ISO/numeric historical custom identity, finalized assistant rewrite. Parent actual public assistant_message positive control passes. Original worker is implementing bounded fixes; integrated source remains0.3.5 until reviewed integration."
+        "currentBlockers": "Five accepted defects fixed in0.3.6; bounded Sol R2 running. Original Neon R1 incomplete at quota; no acceptance before required review. Native queue shutdown cleanup,T3 Tasks,full native compiler and registry limits remain.",
+        "roundOneFix": {
+          "evidence": "reports/omp-readiness/waves/todo-r1-fixes-parent/attempt2/audit.json",
+          "testsPerForm": 93,
+          "archiveMembers": 9,
+          "sourceHashes": 15,
+          "artifactHashes": 3888,
+          "auditedCases": 62,
+          "auditedRequests": 212,
+          "freshNativeCases": 7,
+          "freshNativeRequests": 21,
+          "freshPiFallback": true,
+          "screenshotsInspected": 5,
+          "limits": [
+            "Native queue cleanup workaround in fixture is not a host fix",
+            "Already streamed checklist may remain visible; canonical persisted and provider assistant text is cleaned",
+            "Full native compile, T3 Tasks, registry and non-Linux remain unverified"
+          ]
+        }
       },
       "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json",
       "fixContract": "plans/planned/omp-todo-progress-r1-fixes-contract.md",
       "fixCycle": {
-        "status": "implementation-running",
+        "status": "integrated-parent-verified-bounded-review-running",
         "request": "omp-todo-progress-implementation-sol-r1-fixes-v1",
         "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-todo-progress-implementation-sol-r1-fixes-v1",
         "provider": "codex",
         "model": "gpt-6.1-sol",
         "workerBase": "aff6d31b",
-        "scope": "Same original isolated worker, five parent-confirmed R1 fixes only; no third review round."
-      }
+        "scope": "Same original isolated worker, five parent-confirmed R1 fixes only; no third review round.",
+        "workerCommit": "4d5e5ed00219ac63a26e724047656116a6a006b3",
+        "integratedCommit": "c0e97e38",
+        "packageTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf"
+      },
+      "packageTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf",
+      "roundTwoContract": "plans/planned/omp-todo-progress-r2-review-contract.md"
     },
     {
       "path": "pi-extension-tools",
@@ -6685,7 +6742,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-675de9ee/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-e5bb23c2/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6836,7 +6893,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-675de9ee/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-e5bb23c2/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
