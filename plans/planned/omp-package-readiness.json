@@ -1300,17 +1300,40 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-quickshell-wiki-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "ac7d809f",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/archive-omp-tools-actual-tool-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/archive-corrupt-pinned-unrelated-routing.png",
+        "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/archive-missing-topic-tui-routing.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/quickshell-wiki-neon-r1.md",
+          "reviewedCommit": "ac7d809f",
+          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73"
+        }
+      ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-quickshell-wiki-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "17485a6c",
-      "handoff": "handoffs/omp/pi-extension-quickshell-wiki-local.md"
+      "handoff": "handoffs/omp/pi-extension-quickshell-wiki-local.md",
+      "workerCommit": "90d6dbe1494379433da1f0865c76a383aba9af21",
+      "version": "0.2.2",
+      "reviewContract": "plans/planned/omp-quickshell-wiki-review-contract.md",
+      "reviewDisposition": "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/disposition.json",
+      "verification": {
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/audit-results.json",
+        "summary": "Parent corrected required patch version, corrupt-profile branch-pin bypass and generated-cache packaging. Corrected native test fails before; source/archive29Bun+11Python and corpus suites pass. Six actual final-archive Pi/OMP cases pass; three current frames inspected. Original worker43cases and25complete earlier parent cases remain historical; interrupted matrix and readiness timeout remain failed attempts. Independent reviews pending."
+      }
     },
     {
       "path": "pi-extension-raspberrypi-wiki-local",
@@ -5833,7 +5856,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-65-arch-nix-fixes-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-66-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5920,7 +5943,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-65-arch-nix-fixes/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-66-quickshell/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5934,13 +5957,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-65-arch-nix-fixes-evidence-audit.json",
-    "coverage": 65,
+    "evidence": "reports/omp-readiness/waves/current-66-evidence-audit.json",
+    "coverage": 66,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 453,
+    "acceptedScreenshots": 456,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-65-arch-nix-fixes/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-66-quickshell/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
