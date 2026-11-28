@@ -8,7 +8,7 @@ Choose which skills Pi or OMP can use for a session, by default, or with a speci
 
 - Search skills and toggle a draft before saving or cancelling it.
 - Save a session selection, global default, or exact provider/model profile.
-- Apply model profiles when the active model changes.
+- Apply the current model profile when you open the selector or send a prompt.
 - Share resource defaults with Pi WebUI and compatible Pi T3 sessions.
 - Keep native discovery restrictions, including sessions started with `--no-skills`.
 

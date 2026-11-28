@@ -46,7 +46,7 @@ function canonical(path: string, cwd: string): string {
 
 /** Match OMP's longest registered URI name, including collision namespaces. */
 export function skillForRead(path: string, catalog: readonly Skill[], cwd: string): Skill | string | undefined {
-  if (path.startsWith("skill://")) {
+  if (/^skill:\/\//i.test(path)) {
     const target = path.slice(8).split(/[?#]/, 1)[0];
     let decoded: string;
     try { decoded = decodeURIComponent(target); } catch { return target; }
@@ -66,7 +66,7 @@ export function setupOmpSkills(
   getLoadedSkills: () => readonly Skill[],
   registerScopedResourceCommand: (pi: ExtensionAPI, config: {
     commandName: string; resourceType: string; resourceLabel: string; selectionKey: string; customType: string;
-    getVisibleNames: () => Promise<string[]>;
+    getVisibleNames: (ctx: ExtensionContext) => Promise<string[]>;
     getResourcePresentation: () => Promise<{ name: string; description: string; discovery: string }[]>;
     getRuntimeNames: () => Promise<string[]>;
     getEnabledNames: () => Promise<string[]>;
@@ -119,7 +119,7 @@ export function setupOmpSkills(
   registerScopedResourceCommand(pi, {
     commandName: COMMAND, resourceType: "skills", resourceLabel: "Skills",
     selectionKey: "enabledSkills", customType: CUSTOM_TYPE,
-    getVisibleNames: async () => { refreshCatalog(); return runtimeNames(); },
+    getVisibleNames: async (ctx) => { await recompute(ctx); return runtimeNames(); },
     getResourcePresentation: async () => catalog.map((skill) => ({
       name: skill.name, description: skill.description, discovery: skill.source || "OMP loaded",
     })),
@@ -136,7 +136,6 @@ export function setupOmpSkills(
   for (const event of ["session_tree", "session_switch", "session_branch", "session_clear"] as const) {
     pi.on(event, async (_event, ctx) => { if (active && ctx.mode === "tui") { generation += 1; await recompute(ctx); } });
   }
-  pi.on("model_select", async (event, ctx) => { if (active && ctx.mode === "tui") { generation += 1; await recompute(ctx, event.model); } });
   pi.on("session_shutdown", () => { active = false; generation += 1; policyKey = undefined; });
 
   pi.on("input", async (event, ctx) => {

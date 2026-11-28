@@ -22,6 +22,8 @@ All seven names are the same in Pi and OMP.
 
 Quote a file path containing spaces, for example `/pr-review-implement "dev/PR/review feature.md"`. `/check-pr` receives all supplied arguments. The other commands with arguments use their first or second positional value.
 
+The fixed templates `/git-branch-name`, `/pr-review-branch`, and `/pr-update` have no argument placeholders. OMP appends any trailing text to their instructions; Pi ignores it. Invoke these three commands without arguments for matching delivery in both hosts.
+
 ## Install
 
 ```bash

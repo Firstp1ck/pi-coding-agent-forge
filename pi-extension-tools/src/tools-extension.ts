@@ -193,12 +193,18 @@ export function registerToolsExtension(pi: ExtensionAPI, options: HostOptions) {
     if (t3Active && isT3ResourceProfileContext(ctx)) await recomputeT3(ctx, event.model);
     if (tuiActive && ctx.mode === "tui") await recompute(ctx, event.model);
   });
-  pi.on("before_agent_start", async (_event, ctx) => {
+  pi.on("before_agent_start", async (event, ctx) => {
+    const previousTools = options.host === "OMP" && tuiActive && ctx.mode === "tui" ? pi.getActiveTools() : undefined;
     // OMP 19.2.1 has no extension-facing model-change event. Resolve the new
     // profile before inference, without reactivating lazy tools on every prompt.
     if (options.host === "OMP" && tuiActive && modelKey(ctx.model) !== appliedModelKey) await recompute(ctx);
     if (t3Active && isT3ResourceProfileContext(ctx)) await recomputeT3(ctx);
     await enforceSelection(ctx);
+    // OMP retries prompt preparation after tools change only when an override
+    // exists. Preserve the incoming blocks so earlier hooks see the new tools.
+    if (previousTools && JSON.stringify(previousTools) !== JSON.stringify(pi.getActiveTools())) {
+      return { systemPrompt: event.systemPrompt };
+    }
   });
   if (options.host === "Pi") pi.on("context_with_system", async (event, ctx) => {
     const isAllowed = await enforceSelection(ctx);
@@ -228,7 +234,9 @@ export function registerToolsExtension(pi: ExtensionAPI, options: HostOptions) {
     // OMP snapshots the request tool array before context hooks run. Prune that
     // snapshot at the final payload boundary as well as the live active set.
     const omp = pi as unknown as { on: (name: string, handler: (event: { payload?: unknown }, ctx: ExtensionContext) => Promise<unknown>) => void };
-    omp.on("session_switch", async (_event, ctx) => { if (ctx.mode === "tui") await recompute(ctx); });
+    for (const event of ["session_switch", "session_branch"]) {
+      omp.on(event, async (_event, ctx) => { if (tuiActive && ctx.mode === "tui") await recompute(ctx); });
+    }
     omp.on("context", async (_event, ctx) => { await enforceSelection(ctx); });
     omp.on("before_provider_request", async (event, ctx) => {
       const allowed = await enforceSelection(ctx);

@@ -113,7 +113,7 @@ test("disabled skill URI, raw paths, symlinks and references are denied; selecte
   const h = await fixture();
   const link = join(h.root, "alias");
   symlinkSync(h.skills[1].baseDir, link, "dir");
-  for (const path of ["skill://beta", "skill://beta/references/guide.md", h.skills[1].filePath, join(link, "SKILL.md")])
+  for (const path of ["skill://beta", "SKILL://beta", "skill://beta/references/guide.md", h.skills[1].filePath, join(link, "SKILL.md")])
     expect(await h.emit("tool_call", { toolName: "read", input: { path } })).toMatchObject({ block: true });
   expect(await h.emit("tool_call", { toolName: "read", input: { path: "skill://alpha/references/guide.md" } })).toBeUndefined();
   expect(await h.emit("tool_call", { toolName: "read", input: { path: join(h.root, "ordinary.txt") } })).toBeUndefined();
@@ -176,4 +176,13 @@ test("a model change during native read-target parsing blocks stale authorizatio
   const h = await fixture(["alpha"], "tui", false, async (input) => { changeModel(); return [input]; });
   changeModel = () => { h.ctx.model = { provider: "fixture", id: "different" }; };
   expect(await h.emit("tool_call", { toolName: "read", input: { path: "skill://alpha" } })).toMatchObject({ block: true, reason: expect.stringContaining("selection changed") });
+});
+
+
+test("session selector refreshes the current model before seeding its draft", async () => {
+  const h = await fixture();
+  h.defaults(["alpha"], [{ provider: "fixture", modelId: "two", skills: { enabledSkills: ["beta"] } }] as never);
+  h.ctx.model.id = "two";
+  await h.config.getVisibleNames(h.ctx);
+  expect(await h.config.getEnabledNames(h.ctx)).toEqual(["beta"]);
 });

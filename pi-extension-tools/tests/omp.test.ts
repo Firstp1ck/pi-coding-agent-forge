@@ -76,17 +76,44 @@ test("awaits OMP activation, retains ambient tools and last-good policy, and blo
     tools: { enabledTools: ["read"] }, modelProfiles: [{ provider: "fixture", modelId: "b", tools: { enabledTools: [] } }],
   } }));
   ctx.model = { provider: "fixture", id: "b" };
-  await emit("before_agent_start");
+  const systemPrompt = ["static host instructions", "<project-context>fixture</project-context>"];
+  expect(await emit("before_agent_start", { systemPrompt })).toEqual({ systemPrompt });
   expect(active).toEqual(["report_issue"]);
   ctx.model = { provider: "fixture", id: "a" };
-  await emit("before_agent_start");
+  expect(await emit("before_agent_start", { systemPrompt })).toEqual({ systemPrompt });
   expect(active).toEqual(["read", "report_issue"]);
   active = ["report_issue"];
-  await emit("before_agent_start");
+  expect(await emit("before_agent_start", { systemPrompt })).toBeUndefined();
   expect(active).toEqual(["report_issue"]);
   // An extension lookalike has no ambient exception.
   available.set("resolve", "extension"); active.push("resolve");
   expect(await emit("tool_call", { toolName: "resolve" })).toMatchObject({ block: true });
   await emit("session_shutdown");
   expect(await emit("tool_call", { toolName: "denied" })).toBeUndefined();
+});
+
+
+test("OMP branch navigation restores the selection from the active branch", async () => {
+  directory = await mkdtemp(path.join(tmpdir(), "omp-tools-branch-"));
+  process.env.PI_WEBUI_SETTINGS_FILE = path.join(directory, "profiles.json");
+  await writeFile(process.env.PI_WEBUI_SETTINGS_FILE, JSON.stringify({ resourceDefaults: { tools: { enabledTools: ["read", "bash"] } } }));
+  let active = ["read", "bash"];
+  let branch = [{ type: "custom", customType: "webui-tools-config", data: { enabledTools: ["read"] } }];
+  const handlers = new Map<string, Function>();
+  const api = { on: (name, handler) => handlers.set(name, handler), getActiveTools: () => active,
+    getAllTools: () => ["read", "bash"].map(name => ({ name, sourceInfo: { source: "builtin" } })),
+    setActiveTools: async names => { active = [...names]; } };
+  registerToolsExtension(api as never, { host: "OMP", commandName: "firstpick-tools", registerCommand() {} });
+  const ctx = { mode: "tui", model: { provider: "fixture", id: "same" }, sessionManager: { getBranch: () => branch }, ui: { notify() {} } };
+  await handlers.get("session_start")?.({}, ctx);
+  expect(active).toEqual(["read"]);
+  branch = [];
+  await handlers.get("session_branch")?.({}, ctx);
+  await handlers.get("before_agent_start")?.({ systemPrompt: ["native prompt"] }, ctx);
+  expect(active).toEqual(["read", "bash"]);
+  expect(await handlers.get("tool_call")?.({ toolName: "bash" }, ctx)).toBeUndefined();
+  await handlers.get("session_shutdown")?.({}, ctx);
+  active = [];
+  await handlers.get("session_switch")?.({}, ctx);
+  expect(active).toEqual([]);
 });

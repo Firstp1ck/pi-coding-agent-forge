@@ -491,7 +491,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "fixes-under-verification",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-setup-skills-implementation-sol-v1",
       "commit": "6ff11dd6",
       "screenshots": [
@@ -621,7 +621,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "fixes-under-verification",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tools-implementation-sol-v1",
       "commit": "8b12d907",
       "screenshots": [
@@ -1828,14 +1828,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "worker-completed-awaiting-integration",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-patch-md-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerRequestId": "omp-patch-md-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "2af0393adfc8673d69cf539f689a9f81ffa39920"
     },
     {
       "path": "pi-skill-performance-optimizer",
@@ -2415,7 +2416,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "8b517762",
-      "status": "fix-recheck-running",
+      "status": "verified-local",
       "checks": [
         "reports/omp-readiness/waves/foundation-parent/",
         "reports/omp-readiness/waves/conditional-parent/",
@@ -2455,9 +2456,10 @@
           "round": 2,
           "model": "gemini-4-neon",
           "provider": "antigravity",
-          "status": "running",
+          "status": "completed",
           "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2",
-          "report": "handoffs/omp/reviews/runtime-foundation-neon-r2.md"
+          "report": "handoffs/omp/reviews/runtime-foundation-neon-r2.md",
+          "findings": 0
         }
       ],
       "findings": [
@@ -2487,7 +2489,7 @@
         "reports/omp-readiness/waves/foundation-blocks-parent/"
       ],
       "fixCommit": "3de9cd11",
-      "verification": "Parent confirmed both findings and fixed at3de9cd11;11 tests, syntax/import, actual OMP multi-block requests, normal utility suites and negative stale-result fault injection pass. Conditional screenshots recaptured and inspected; prior artifacts archived."
+      "verification": "Parent confirmed both findings and fixed at3de9cd11;11 tests, syntax/import, actual OMP multi-block requests, normal utility suites and negative stale-result fault injection pass. Conditional screenshots recaptured and inspected; prior artifacts archived. Both fresh round-two reviews completed with no findings."
     },
     {
       "id": "portable-3",
@@ -2582,7 +2584,7 @@
         "pi-extension-conditional-system-prompts"
       ],
       "target": "d1138bcf",
-      "status": "review-running",
+      "status": "fixes-under-verification",
       "checks": [
         "reports/omp-readiness/waves/tools-parent/",
         "reports/omp-readiness/waves/setup-skills-parent/",
@@ -2604,8 +2606,64 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-runtime-selectors-neon-review-r1-foundation-r2",
-          "status": "running",
-          "report": "handoffs/omp/reviews/runtime-selectors-neon-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/runtime-selectors-neon-r1.md",
+          "findings": 6
+        }
+      ],
+      "findings": [
+        {
+          "id": "selector-neon-1",
+          "criterion": 1,
+          "disposition": "accepted",
+          "severity": "blocking",
+          "summary": "Internal URI line selectors rejected",
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+        },
+        {
+          "id": "selector-neon-2",
+          "criterion": 1,
+          "disposition": "accepted",
+          "severity": "blocking",
+          "summary": "Uppercase skill URI and mixed list disabled-skill disclosure",
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+        },
+        {
+          "id": "selector-neon-3",
+          "criterion": 1,
+          "disposition": "accepted",
+          "severity": "blocking",
+          "summary": "Model enables task without governance prompt retry",
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+        },
+        {
+          "id": "selector-neon-4",
+          "criterion": 1,
+          "disposition": "accepted",
+          "severity": "blocking",
+          "summary": "Skill session draft uses stale model profile",
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+        },
+        {
+          "id": "selector-neon-5",
+          "criterion": 1,
+          "disposition": "accepted",
+          "severity": "blocking",
+          "summary": "Tool branch rewind retains stale session pin",
+          "evidence": "reports/omp-readiness/findings/selector-round1",
+          "validation": "Parent independent before/after reproduction and current tests; fresh screenshots and fix review pending"
+        },
+        {
+          "id": "selector-neon-6",
+          "criterion": 8,
+          "disposition": "accepted",
+          "severity": "non-blocking",
+          "summary": "OMP image parity and active TUI session-switch guard",
+          "evidence": "reports/omp-readiness/findings/selector-round1"
         }
       ]
     },
@@ -2616,7 +2674,7 @@
         "pi-package-prompts-git-pr",
         "pi-package-prompts-release-docs"
       ],
-      "status": "review-running",
+      "status": "documentation-fix-verification",
       "checks": [
         "reports/omp-readiness/waves/prompts-combined/"
       ],
@@ -2626,11 +2684,31 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-prompt-wave4-sol-review-r1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/prompt-4-sol-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/prompt-4-sol-r1.md",
+          "findings": 1
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-prompt-wave4-neon-review-r1",
+          "status": "completed",
+          "report": "handoffs/omp/reviews/prompt-4-neon-r1.md",
+          "findings": 1
         }
       ],
-      "verification": "Combined4promptbundles +frontend/html catalogs pass8actualOMP/Pi complete-body checks;representative packagecommand perbundle;individual exhaustive expansion/interactivechecks retained inpackageevidence."
+      "verification": "Combined4promptbundles +frontend/html catalogs pass8actualOMP/Pi complete-body checks;representative packagecommand perbundle;individual exhaustive expansion/interactivechecks retained inpackageevidence.",
+      "findings": [
+        {
+          "id": "prompt4-trailing-arguments",
+          "criterion": 10,
+          "severity": "non-blocking",
+          "disposition": "accepted",
+          "summary": "Git/PR fixed-template OMP append/Pi ignore difference omitted",
+          "validation": "Both independent loopback reproductions agree; parent confirmed command files contain no placeholders. Added technical note; command bodies unchanged."
+        }
+      ]
     },
     {
       "id": "portable-skills-5",
@@ -2639,9 +2717,27 @@
         "pi-skill-html-report",
         "pi-skill-pr-writing"
       ],
-      "status": "integrated-awaiting-review",
-      "reviewers": [],
-      "target": "012ff5ca",
+      "status": "review-running",
+      "reviewers": [
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-portable-wave5-sol-review-r1",
+          "status": "completed",
+          "report": "handoffs/omp/reviews/portable-5-sol-r1.md",
+          "findings": 0
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 1,
+          "requestId": "omp-portable-wave5-neon-review-r1",
+          "status": "running",
+          "report": "handoffs/omp/reviews/portable-5-neon-r1.md"
+        }
+      ],
+      "target": "c784db18",
       "checks": [
         "reports/omp-readiness/waves/portable-5/"
       ],
