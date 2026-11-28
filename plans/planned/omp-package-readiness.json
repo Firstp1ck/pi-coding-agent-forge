@@ -3121,6 +3121,13 @@
           "status": "changes-requested",
           "request": "omp-portable-wave8-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-spec-checker-sol-review-r2",
+          "report": "handoffs/omp/reviews/portable-8-sol-r2.md"
         }
       ],
       "workerRequestId": "omp-spec-checker-implementation-sol-v1",
@@ -3140,7 +3147,7 @@
           "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending.",
           "fixStatus": "fixed;20 actual source/archive OMP/Pi commands, corrected packaging working-directory regression and both fresh PTY PNG inspections pass",
           "evidence": "reports/omp-readiness/findings/portable-8-spec-doc-fix/result.json",
-          "round2": "queued"
+          "round2": "Sol running; Neon queued"
         }
       ],
       "fixCommit": "eb3b4472"
@@ -3210,15 +3217,32 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tauri-django-react-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "ad466a7e",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/source-01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/source-02-skill-end.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/source-help.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/source-scaffold.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/source-validate.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-02-skill-end.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-help.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-scaffold.png",
+        "reports/omp-readiness/screenshots/pi-skill-tauri-django-react/archive-validate.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "32a600e6",
+      "handoff": "handoffs/omp/pi-skill-tauri-django-react.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/tauri-django-react-parent/audit.json",
+        "summary": "Parent8source/173artifact/8archive bytes and4protected baseline hashes pass;75recorded command statuses checked and two archive PTY screenshots inspected. No existing suite; helper source/archive synthetic cases retained."
+      }
     },
     {
       "path": "pi-skill-tech-debt-tracker",
