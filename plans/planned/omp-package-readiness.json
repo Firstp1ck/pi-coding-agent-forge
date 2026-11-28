@@ -54,16 +54,12 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "round1-fix-verified-review2-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bang-autocomplete-implementation-sol-v1",
       "commit": "28a9f13e",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/01-omp-double-bang-completion.png",
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/02-omp-explicit-fixture-execution.png",
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/03-omp-persisted-learned-lines.png",
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/04-omp-persisted-learned-flag.png",
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/05-omp-opt-in-fish-history.png",
-        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/06-omp-archive-native-file-completion.png"
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/abort-fix/01-double-bang.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/abort-fix/02-native-file.png"
       ],
       "reviews": [
         {
@@ -100,7 +96,8 @@
           "evidence": "Parent regression returns !git instead of null before fix; both adapter entry guards return null after fix,37 assertions pass.",
           "fix": "two AbortSignal guards; round2 required"
         }
-      ]
+      ],
+      "fixCommit": "a180dd7b"
     },
     {
       "path": "pi-extension-brave-search",
@@ -257,7 +254,22 @@
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
       "commit": "44b36c55",
       "screenshots": [],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-cd-sol-review-r1",
+          "report": "handoffs/omp/reviews/cd-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-cd-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/cd-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -2927,16 +2939,24 @@
         "skills"
       ],
       "applicable": true,
-      "status": "worker-complete-integration-pending",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-server-audit-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "e393ac03",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-server-audit/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-server-audit/02-skill-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-server-audit-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerCommit": "62099fde",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "handoff": "handoffs/omp/pi-skill-server-audit.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/server-audit-parent/audit.json",
+        "summary": "6 source,56 artifact,6 archive byte checks; baseline policy unchanged; actual source/archive OMP/Pi delivery retained; parent inspected end screenshot."
+      }
     },
     {
       "path": "pi-skill-shoo-auth",
@@ -2946,11 +2966,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-shoo-auth-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-shoo-auth-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-spec-vs-impl-checker",
