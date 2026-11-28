@@ -68,11 +68,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-brave-search-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-brave-search-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-brave-search-worker-contract.md"
     },
     {
       "path": "pi-extension-btw",
@@ -2715,15 +2719,40 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-sailfishos-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "30e9345a",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/source-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/source-context.png",
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/source-capabilities.png",
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/archive-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/archive-context.png",
+        "reports/omp-readiness/screenshots/pi-skill-sailfishos/archive-capabilities.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "pending"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending"
+        }
+      ],
       "workerRequestId": "omp-sailfishos-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "caaadb92",
+      "handoff": "handoffs/omp/pi-skill-sailfishos.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/sailfish-parent/audit.json",
+        "summary": "Parent17tests/2device-onlyskips, source/artifact/archive identity pass;36complete worker OMP resource deliveries and synthetic helpers;6meaningful screenshots.",
+        "limits": "Real Sailfish/device operations and model compliance not tested."
+      }
     },
     {
       "path": "pi-skill-server-audit",
