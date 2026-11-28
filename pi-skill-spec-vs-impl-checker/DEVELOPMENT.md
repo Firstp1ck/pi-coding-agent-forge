@@ -21,8 +21,8 @@ Run host, install, packaging, and headless capture commands through `~/.local/bi
 From the repository root, use the final package version for both checks:
 
 ```bash
-npm pack --dry-run --json --ignore-scripts ./pi-skill-spec-vs-impl-checker
-npm pack --json --ignore-scripts ./pi-skill-spec-vs-impl-checker
+t3-build npm pack --dry-run --json --ignore-scripts ./pi-skill-spec-vs-impl-checker
+t3-build npm pack --json --ignore-scripts --pack-destination /path/to/scratch ./pi-skill-spec-vs-impl-checker
 git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'
 ```
 
