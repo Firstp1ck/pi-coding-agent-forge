@@ -12,9 +12,24 @@ A Pi skill that rewrites prose to remove AI writing patterns and restore a human
 pi install npm:@firstpick/pi-skill-unslop
 ```
 
+Start a fresh Pi session, then use `/skill:unslop` or ask for a prose edit with the audience and exact strings to preserve.
+
+### OMP local linking
+
+OMP 19.2.1 can read this portable skill from a retained local checkout:
+
+```bash
+omp plugin link /path/to/pi-coding-agent-forge/pi-skill-unslop
+omp read skill://unslop
+```
+
+The first command registers a user-level link, available from other projects under the same OMP user configuration. It does not copy the checkout. Keep the linked directory available and start a fresh OMP session after linking or updating it. Do not use `--scope project` to try to isolate this link in OMP 19.2.1; the tested host still creates a user-level link.
+
+The read command displays the instructions without a model request or prose-file edits. In the new session, ask for an edit as in the README. Use the same user configuration when checking the skill from a second project.
+
 ## Scope and side effects
 
-The skill is guidance only. It ships no scripts, tools, or dependencies, and loading it does not change any file. Edits happen when you ask Pi to apply them, through the same file tools it always uses.
+The skill is guidance only. It ships no scripts, tools, or dependencies, and loading it does not change any file. Edits happen when you ask Pi or OMP to apply them, through the host's existing file tools. Reading the instructions requires no provider credentials. Any model request follows your host's provider and privacy settings.
 
 The `description` field tells agents to apply the skill to all written output. If you only want it on request, say so in the prompt or narrow the trigger in your own copy of `skills/unslop/SKILL.md`.
 
@@ -42,7 +57,13 @@ Notice the second half of the reply. When a claim has no number behind it, patte
 
 ## Compatibility
 
-Portable Agent Skills-style skill, so the `skills/unslop/SKILL.md` file works in any agent that reads that format. No runtime, network access, or toolchain is required.
+The instructions use the portable Agent Skills format. Local delivery and command discovery are checked with OMP 19.2.1 and Pi 1.6.0 on Linux. Other hosts and platforms are unverified. Reading the skill needs no network access or extra toolchain beyond the host. These checks establish instruction delivery, not writing quality or model compliance.
+
+## Troubleshooting
+
+If OMP cannot read `skill://unslop`, check that the linked directory still exists, repeat the link command with its absolute path, and start a fresh session. Links belong to your user configuration, so a different home or OMP configuration may not contain the link. If Pi does not show `/skill:unslop`, confirm the package is installed and restart Pi.
+
+If a rewrite changes a literal or ignores your house style, state the exact exception in the request and review the draft before applying it. Loading guidance cannot enforce those exceptions.
 
 ## Attribution
 
