@@ -51,3 +51,20 @@ skills/repo-explorer/
   tests/
     fixtures/bash-usage-corpus/
 ```
+
+## OMP compatibility verification
+
+The existing `pi` manifest supplies both skills and extensions to OMP 19.2.1 through its manifest fallback. There is no separate OMP adapter. Preserve the instruction, script, reference, native-tool and Pi registration bytes when changing packaging or host documentation. No first-party runtime dependencies are declared.
+
+From this package directory, run existing tests with the host build launcher:
+
+```bash
+t3-build python3 -m unittest discover -s skills/repo-explorer/tests
+t3-build npm pack --dry-run --json --ignore-scripts
+```
+
+The real archive must include the guides, native extension, skill, improvement notes, every helper and the test corpus. The corpus includes six archived decoy documents required by the existing benchmark test; a local Git ignore exception keeps them in version control. npm omits Git ignore files from archives, so compare all shipped files and explicitly record those contributor-only exclusions. Extract an actual `npm pack` archive into disposable NVMe scratch, compare each member with its source bytes, and run the same test suite there. The test corpus is shipped, so archive tests are supported.
+
+For host checks, use an allowlisted environment with disposable HOME, XDG directories and two workspaces. Link the retained package once with `omp plugin link /absolute/package`, then use fresh OMP processes in both workspaces to read `skill://repo-explorer`. Assert the complete body and independent native-first and safety passages, then read bundled resources through the reported skill path. Repeat against the extracted final archive.
+
+Exercise the native tool against a disposable repository through real OMP's extension execution API, checking the validated handoff, bounded evidence and local effectiveness report. Use Pi RPC discovery and the same fixture operation as the regression check. Keep generated reports in disposable package copies. No live provider call is needed. Record exact commands, environments, exit codes, source/archive hashes and raw PTY bytes. Capture actual OMP output with the repository's xterm.js renderer in headless Chromium. These checks establish delivery and deterministic tool execution, not model adherence.
