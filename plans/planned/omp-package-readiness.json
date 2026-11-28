@@ -82,14 +82,42 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-btw-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "bee548b4",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/native-collision-native-btw.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-runtime-checks.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-latest-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-active-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-runtime-checks.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-active-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-runtime-checks.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-latest-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-active-transfer.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-btw-implementation-sol-v1",
       "workerModel": "gpt-6.1-sol",
-      "workerProvider": "codex"
+      "workerProvider": "codex",
+      "workerCommit": "056e1506",
+      "handoff": "handoffs/omp/pi-extension-btw.md",
+      "verification": {
+        "summary": "Parent10tests pass;14source and295artifact hashes match,21PNGs preserved and representative overlay inspected. Actual parent Pi/OMP host rerun underway; independent reviews pending.",
+        "limits": "OMP browser side-card integration remains separate; utility0.3.3 unpublished. No model compliance claim."
+      }
     },
     {
       "path": "pi-extension-cd",
@@ -186,11 +214,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-docx-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-docx-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-docx-worker-contract.md"
     },
     {
       "path": "pi-extension-feature-system-prompt",
@@ -996,15 +1028,34 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-webui-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "2bb7b2d6",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/confirmation.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/desktop.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/streaming-result.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/pi-regression/desktop.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/pi-regression/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/pi-regression/streaming-result.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/confirmation.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/desktop.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/streaming-result.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-webui-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-webui-worker-contract.md"
+      "workerContract": "plans/planned/omp-webui-worker-contract.md",
+      "workerCommit": "6d7c4a68",
+      "parentFixCommit": "cab1003f",
+      "handoff": "handoffs/omp/pi-package-webui.md",
+      "verification": {
+        "summary": "Parent native direct/supervised OMP and Pi browser probes pass,591archive files byte-equal,710source hashes and screenshot evidence checked. Parent caught/reproduced/fixed automatic Pi-settings request at startup. Full required suite running; independent reviews pending.",
+        "limits": "Linux nativeOMP19.2.1/Pi1.6.0; unsupported controls explicitly refuse. No real inference/auth/updates/publishing."
+      }
     },
     {
       "path": "pi-package-writer",
@@ -3070,7 +3121,7 @@
         "pi-skill-network-diagnostics",
         "pi-skill-performance-optimizer"
       ],
-      "status": "auditor-fix-review-pending",
+      "status": "auditor-round-2-review-running",
       "reviewers": [
         {
           "model": "gemini-4-neon",
@@ -3091,6 +3142,24 @@
           "report": "handoffs/omp/reviews/portable-6-sol-r1.md",
           "findings": 1,
           "disposition": "Skill packages accepted. Auditor BUG-001 independently reproduced in15 malformed-field cases; present non-map fields now rejected. Original scalar CSP provenance preserved, digest verified and normalized to explicit path map. Five regression tests and current32 audit pass; round2 pending."
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 2,
+          "requestId": "omp-portable-wave6-sol-review-r2",
+          "status": "completed",
+          "findings": 0,
+          "report": "handoffs/omp/reviews/portable-6-sol-r2.md",
+          "disposition": "Accepted: five tests pass, normalization preserves verified digest. Dirty WebUI rejection is correct."
+        },
+        {
+          "model": "gemini-4-neon",
+          "provider": "antigravity",
+          "round": 2,
+          "requestId": "omp-portable-wave6-neon-review-r2",
+          "status": "running",
+          "report": "handoffs/omp/reviews/portable-6-neon-r2.md"
         }
       ],
       "checks": [
@@ -3186,5 +3255,10 @@
     "scope": "Actual32committed packages linked together,23packaged skills plus governance fixture,16themes,patched approval tool discovery,full firstpick-review expansion,enabled/disabled profile governance cases. Full100 integration remains pending.",
     "checkoutLinkCheck": "reports/omp-readiness/waves/current-32-checkout-links/",
     "checkoutLinkResult": "Both real OMP TUI profile cases pass with direct checkout symlinks, existing root pi-utils0.3.3 resolution, no synthesized node_modules. No live host configuration changed."
+  },
+  "remainingImportPreflight": {
+    "inventory": "reports/omp-readiness/baseline/remaining-imports/",
+    "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
+    "liveInference": false
   }
 }
