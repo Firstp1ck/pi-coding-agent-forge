@@ -96,5 +96,5 @@ test("/btw-status uses status-specific display and error presentation", () => {
 test("/btw keeps the persistent session side thread", () => {
   const registration = commandRegistration("btw");
   assert.match(registration, /handler:\s*\(args,\s*ctx\)\s*=>\s*handleBtw\(runtime,\s*args,\s*ctx,\s*sideThread/);
-  assert.doesNotMatch(registration, /handleBtw\(args,\s*ctx,\s*createSideThread\(\)\)/);
+  assert.doesNotMatch(registration, /handleBtw\(runtime,\s*args,\s*ctx,\s*createSideThread\(\)\)/);
 });

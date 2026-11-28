@@ -354,9 +354,10 @@ async function runSideQuestion(
   onUpdate: (status: BtwStatus, answer: string, error?: string, force?: boolean) => void,
   requestName = "Side question",
 ): Promise<string> {
-  if (!ctx.model) throw new Error("No model selected.");
-  const transcript = sideThread.transcript ??= buildTranscript(ctx);
-  const auth = await ctx.modelRegistry.getApiKeyAndHeaders(ctx.model);
+  const model = ctx.model;
+  if (!model) throw new Error("No model selected.");
+  const transcript = sideThread.messages.length === 0 ? buildTranscript(ctx) : "";
+  const auth = await ctx.modelRegistry.getApiKeyAndHeaders(model);
   if (!auth.ok) throw new Error(auth.error);
 
   const requestMessages = buildSideQuestionMessages(
@@ -365,7 +366,7 @@ async function runSideQuestion(
     sideThread.messages,
   );
   const responseStream = runtime.stream(
-    ctx.model,
+    model,
     {
       systemPrompt: runtime.systemPrompt(ctx.getSystemPrompt(), SIDE_SYSTEM_PROMPT),
       messages: requestMessages,
@@ -404,7 +405,7 @@ async function runSideQuestion(
   if (signal.aborted || assistantMessage.stopReason === "aborted") throw new Error(`${requestName} aborted.`);
   if (assistantMessage.stopReason === "error") throw new Error(assistantMessage.errorMessage || `${requestName} failed.`);
   commitSideQuestion(sideThread, requestMessages, assistantMessage);
-  sideThread.latestTurn = { question, answer: answer.trim() };
+  sideThread.latestTurn = { question, answer: answer.trim(), model: `${model.provider}/${model.id}` };
   return answer.trim();
 }
 
@@ -445,6 +446,7 @@ async function handleBtw(
 
   const id = randomUUID();
   const controller = new AbortController();
+  const wasAborted = (error: unknown) => controller.signal.aborted || error instanceof Error && error.name === "AbortError";
   const webuiPublisher = createWebuiPublisher(ctx, id, displayQuestion, footerText);
   const publish = (status: BtwStatus, answer: string, error = "", force = false) => {
     if (!sideThread.cancelled) webuiPublisher.update(status, answer, error, force);
@@ -479,7 +481,7 @@ async function handleBtw(
           .catch((error) => {
             finished = true;
             if (sideThread.cancelled) return;
-            const aborted = controller.signal.aborted;
+            const aborted = wasAborted(error);
             const message = aborted ? `${requestName} aborted.` : formatError(error);
             updateComponent(aborted ? "aborted" : "error", "", message);
             publish(aborted ? "aborted" : "error", "", message, true);
@@ -515,7 +517,8 @@ async function handleBtw(
       .then((answer) => publish("done", answer || "(no text answer)", "", true))
       .catch((error) => {
         if (sideThread.cancelled) return;
-        publish("error", "", formatError(error), true);
+        const aborted = wasAborted(error);
+        publish(aborted ? "aborted" : "error", "", aborted ? `${requestName} aborted.` : formatError(error), true);
       })
       .finally(() => {
         webuiPublisher.dispose();
@@ -533,9 +536,10 @@ async function handleBtw(
     ctx.ui.notify(answer || "(no text answer)", "info");
   } catch (error) {
     if (!sideThread.cancelled) {
-      const message = formatError(error);
-      publish("error", "", message, true);
-      ctx.ui.notify(presentation.errorPrefix ? message : `${commandName} failed: ${message}`, "error");
+      const aborted = wasAborted(error);
+      const message = aborted ? `${requestName} aborted.` : formatError(error);
+      publish(aborted ? "aborted" : "error", "", message, true);
+      ctx.ui.notify(aborted ? `${commandName} aborted.` : presentation.errorPrefix ? message : `${commandName} failed: ${message}`, aborted ? "info" : "error");
     }
   } finally {
     webuiPublisher.dispose();
@@ -563,12 +567,16 @@ export function registerBtw(pi: ExtensionAPI, runtime: BtwRuntime) {
     description: `Transfer a /${runtime.names.question} side answer, optionally summarized, into the main conversation context.`,
     handler: async (args, ctx) => {
       let payload: BtwTransferPayload;
+      if (runtime.transferLatest && !args.trim()) {
+        ctx.ui.notify(`Usage: /${runtime.names.transfer} full|summary`, "info");
+        return;
+      }
       if (runtime.transferLatest && ["full", "summary"].includes(args.trim())) {
         if (!sideThread.latestTurn) {
           ctx.ui.notify("No completed side answer to transfer. Ask a side question first.", "warning");
           return;
         }
-        payload = { ...sideThread.latestTurn, transferMode: args.trim() as BtwTransferMode, status: "done", model: modelLabel(ctx) };
+        payload = { ...sideThread.latestTurn, transferMode: args.trim() as BtwTransferMode, status: "done" };
       } else {
         payload = decodeTransferPayload(args);
       }
@@ -584,8 +592,8 @@ export function registerBtw(pi: ExtensionAPI, runtime: BtwRuntime) {
         details,
       }, { deliverAs: "steer" });
       ctx.ui.notify(isIdle
-        ? (transferMode === "summary" ? "/btw summary transferred as steering context." : "/btw context transferred as steering context.")
-        : (transferMode === "summary" ? "/btw summary sent as live steering; it will be injected after the next agent action." : "/btw context sent as live steering; it will be injected after the next agent action."), "info");
+        ? (transferMode === "summary" ? `/${runtime.names.question} summary transferred as steering context.` : `/${runtime.names.question} context transferred as steering context.`)
+        : (transferMode === "summary" ? `/${runtime.names.question} summary sent as live steering; it will be injected after the next agent action.` : `/${runtime.names.question} context sent as live steering; it will be injected after the next agent action.`), "info");
     },
   });
 

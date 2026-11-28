@@ -99,3 +99,5 @@ These requests have no tool access. They cannot inspect files, run commands, or 
 - Closing a streaming overlay cancels that request. Ask again to retry; incomplete answers do not enter side history.
 - Status reflects only the current active branch. It cannot prove that a command completed or a file exists unless that evidence is in the transcript.
 - There is no saved side-thread history to migrate or restore after restart. Explicitly transferred context remains in the main host session under that host's normal persistence rules.
+
+If the first side question fails or is cancelled, retrying uses the current conversation. After an answer completes, follow-ups keep that side thread's original context. Transferred answers retain the model that answered them, even after you select another model.

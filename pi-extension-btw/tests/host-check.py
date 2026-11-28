@@ -349,6 +349,7 @@ def run_host(host, name, package=None):
         t.drain(.5)
         assert 'SLOW_CANCEL' not in json.dumps(REQUESTS[-1]['body']['messages'])
         assert not any('QUEUED_OVERLAY_MUST_NOT_START' in json.dumps(r['body']) for r in REQUESTS)
+        assert b'failed: Side question aborted.' not in t.raw
         t.frame('after-cancel')
         t.send(b'\r','Dismiss after-cancel overlay')
         if host=='omp':
@@ -440,7 +441,7 @@ if __name__ == "__main__":
         (OUT/'commands.json').write_text(json.dumps(COMMANDS,indent=2)+'\n')
         (OUT/'checks.json').write_text(json.dumps(CHECKS,indent=2)+'\n')
         frames=[f for c in COMMANDS for f in c['frames']]
-        (OUT/'provenance.json').write_text(json.dumps({'package':'pi-extension-btw','version':'0.1.7','scratch':str(SCRATCH),'columns':140,'rows':52,'frames':frames,
+        (OUT/'provenance.json').write_text(json.dumps({'package':'pi-extension-btw','version':json.loads((ROOT/'pi-extension-btw/package.json').read_text())['version'],'scratch':str(SCRATCH),'columns':140,'rows':52,'frames':frames,
             'sourceSha256':{str(p.relative_to(ROOT/'pi-extension-btw')):hashlib.sha256(p.read_bytes()).hexdigest() for p in (ROOT/'pi-extension-btw').rglob('*') if p.is_file() and 'node_modules' not in p.parts},
             'commands':'commands.json','checks':'checks.json','requests':'requests.json'},indent=2)+'\n')
     print(json.dumps({'ok':True,'scratch':str(SCRATCH),'checks':CHECKS}))

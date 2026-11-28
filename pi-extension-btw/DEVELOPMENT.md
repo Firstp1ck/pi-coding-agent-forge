@@ -50,3 +50,11 @@ Test the final npm archive outside the checkout with no ancestor `node_modules`.
 Version 0.1.7 requires `@firstpick/pi-utils` at least 0.3.3. That utility version is integrated locally but was unpublished during this change. Publish and verify the utility first when publication is separately authorized. Do not publish this dependent package against an unavailable minimum.
 
 The archive must include both host entries, the shared core, both UI implementations, side-thread logic, README, technical reference, contributor guide, and license. Host peer packages are optional so installing for one host does not require the other host's peers. No new runtime dependency is introduced.
+
+### Round-one OMP regressions
+
+A side thread captures the branch only for its first successful turn. A failed or aborted initial request leaves no cached transcript, so a retry sees the current branch. Completed follow-ups retain the first committed history. The request snapshots its selected model before authentication and stores that model with the completed answer. Full and summary transfers retain the answering model even if the selected model changes; summary generation uses the current selected model.
+
+Queue cancellation is reported as aborted in every presentation mode. Empty OMP transfer arguments produce a usage notice, and transfer notices use the host command name.
+
+The actual-host regression command is `t3-build python3 -B pi-extension-btw/tests/review-regressions.py --pi-node-modules /absolute/path/to/pi-package-webui/node_modules --out /absolute/evidence/review-regressions`. It checks failed-first-request recovery in both hosts and full/summary transfer attribution after a real OMP model switch. The normal host check also rejects erroneous cancellation toasts.

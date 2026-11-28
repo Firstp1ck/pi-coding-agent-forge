@@ -2,8 +2,7 @@ import type { Message } from "@earendil-works/pi-ai";
 
 export type SideThread = {
   messages: Message[];
-  transcript?: string;
-  latestTurn?: { question: string; answer: string };
+  latestTurn?: { question: string; answer: string; model: string };
   tail: Promise<void>;
   cancelled: boolean;
   controllers: Set<AbortController>;

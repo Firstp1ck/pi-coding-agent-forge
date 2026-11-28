@@ -131,4 +131,3 @@ export class BtwOverlayComponent {
 
   invalidate(): void {}
 }
-
