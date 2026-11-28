@@ -75,6 +75,13 @@
           "status": "passed-with-minor-finding",
           "request": "omp-bang-autocomplete-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/bang-autocomplete-neon-r1.md"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-bang-autocomplete-sol-review-r2",
+          "report": "handoffs/omp/reviews/bang-autocomplete-sol-r2.md"
         }
       ],
       "workerRequestId": "omp-bang-autocomplete-implementation-sol-v1",
@@ -258,7 +265,7 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-cd-sol-review-r1",
           "report": "handoffs/omp/reviews/cd-sol-r1.md"
         },
@@ -743,6 +750,11 @@
         "packageAcceptance": "incomplete",
         "checks": 63,
         "screenshots": 4
+      },
+      "hostCandidate": {
+        "status": "contract-established-no-host-edits",
+        "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
+        "installedHostChanged": false
       }
     },
     {
@@ -2966,15 +2978,24 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-shoo-auth-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "8695216c",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-shoo-auth/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-shoo-auth/02-skill-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-shoo-auth-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "2122fafa",
+      "handoff": "handoffs/omp/pi-skill-shoo-auth.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/shoo-auth-parent/audit.json",
+        "summary": "Parent source/artifact/archive hashes and5tests pass; protected skill/reference/test bytes unchanged; actual archive safety PNG inspected."
+      }
     },
     {
       "path": "pi-skill-spec-vs-impl-checker",
@@ -2984,11 +3005,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-spec-checker-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-spec-checker-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-stop-slop",
@@ -4413,14 +4438,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-47-reviewed-46-audit.json",
-    "packages": 47,
-    "applicable": 100,
-    "screenshots": 392,
-    "verifiedLocal": 46,
-    "errors": 0
-  },
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-48-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -4489,7 +4507,7 @@
       "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-47-checkout-links-final/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-48-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -4501,14 +4519,9 @@
     }
   },
   "screenshotIndex": {
-    "artifact": "reports/omp-readiness/index.html",
-    "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/gallery-current-47-reviewed-46/",
-    "coverage": 47,
-    "applicable": 100,
-    "verifiedLocal": 46,
-    "acceptedScreenshots": 392,
-    "reviewStatus": "round-2-sol-neon-passed"
+    "path": "reports/omp-readiness/index.html",
+    "evidence": "reports/omp-readiness/waves/gallery-current-48-reviewed-46/",
+    "scope": "Saved48package390PNG audit at0d8f06ae;46reviewed. Later Shoo integration not yet included."
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
