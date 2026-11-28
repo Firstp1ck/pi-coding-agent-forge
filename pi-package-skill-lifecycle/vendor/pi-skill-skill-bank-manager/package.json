@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-bank-manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Pi skill and extension tools for read-only auditing, inventorying, and lifecycle planning of the local skill bank.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager#readme",
@@ -45,6 +45,17 @@
     "skills",
     "tests",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  }
 }

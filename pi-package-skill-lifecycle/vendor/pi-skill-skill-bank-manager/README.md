@@ -1,36 +1,55 @@
-# pi-skill-skill-bank-manager
+# Skill Bank Manager
 
-Pi package for read-only lifecycle auditing of the local skill bank.
+Audit your configured Pi skill bank from Pi or Oh My Pi (OMP), then review overlap, cleanup and test plans before taking action.
 
-## Contents
+## Helpful when
 
-- Skill: `skill-bank-manager`
-- Extension tools:
-  - `skillbank_audit`
-  - `skillbank_find_overlap`
-  - `skillbank_prune_plan`
-  - `skillbank_run_tests`
-- CLI script: `bun scripts/skillbank-audit.ts [/tmp/pi-skill-bank-audit.md]`
+- You need an inventory of installed skills and their configured enabled status.
+- Several skills appear to cover the same work.
+- You want to review missing tests and maintenance work before changing your bank.
 
-## Install / enable
+## What to share with your agent
 
-This is vendored inside `@firstpick/pi-package-skill-lifecycle`; install the parent package:
+- The project directory and configured Pi bank you want to inspect.
+- Where to save the audit report.
+- Whether you want a test plan or explicitly authorize executing the selected package tests.
+
+## Try asking
+
+> Audit my configured Pi skill bank, save the report to ./skill-bank-audit.md, and propose overlap and prune plans. Do not run tests or change any skills.
+
+## What you'll get
+
+- A Markdown inventory with enabled status, package paths and maintenance signals.
+- Likely scope overlaps and recommendations for human review.
+- A test plan that executes nothing unless you explicitly set `run: true`.
+
+## Install
+
+This component is vendored in the Skill Lifecycle package. In Pi, install the parent:
 
 ```bash
 pi install npm:@firstpick/pi-package-skill-lifecycle
 ```
 
-## Audit
+For an existing local component checkout in OMP 19.2.1:
 
 ```bash
-cd <package-root>
-bun scripts/skillbank-audit.ts /tmp/pi-skill-bank-audit.md
+omp plugin link /absolute/path/to/pi-skill-skill-bank-manager
 ```
 
-By default the report inspects the active Pi agent directory (`PI_CODING_AGENT_DIR` or Pi's standard user agent directory). For portable/package tests, pass explicit `agentDir`, `settingsPath`, or `cwd` options instead of relying on a maintainer's personal Pi config.
+Keep the linked directory and start a fresh OMP session. See the [technical reference](TECHNICAL.md) for bank selection and compatibility limits.
 
-The report includes enabled skills from the selected settings file, top-level skill-bank entries under the selected agent skill directory, package provenance, missing tests/scripts/references/validation metadata, likely overlap groups, and plan-only recommendations.
+## How to use it
 
-## Safety
+Run `/skillbank-audit ./skill-bank-audit.md` to write your first report. Then use `/skillbank-overlap` and `/skillbank-prune-plan` to review recommendations. Ask your agent for `skillbank_run_tests` in its default plan mode before authorizing any execution.
 
-The package does not mutate skill files. Prune and merge actions are emitted as plans only. `skillbank_run_tests` defaults to a read-only test plan and executes commands only when `run=true` is explicit.
+## Keep in mind
+
+Audit, overlap and prune operations read skills and write only reports. Recommendations never authorize editing or deleting skills. `run: true` executes discovered package code, including npm lifecycle scripts; use it only with trusted packages. Choose report destinations outside your skill files.
+
+OMP audits the same configured Pi/Agent Skills bank; it does not enumerate OMP's entire native skill inventory or migrate your bank.
+
+## Technical details
+
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, bank configuration, requirements and troubleshooting, and [DEVELOPMENT.md](DEVELOPMENT.md) for contributor checks.
