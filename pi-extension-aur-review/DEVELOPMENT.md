@@ -75,6 +75,8 @@ Native tools declare `concurrency: "exclusive"`. Commands refuse duplicate in-fl
 
 The command captures the pending record before showing confirmation or the decline editor, then passes it to the mutation layer. The existing expected-version check runs under the same cross-process lock before checking Git bytes and writing the decision. Refreshing a record while a dialog is open therefore cannot transfer the human decision to its replacement. The stored v2 schema, snapshot fingerprints, staged-content hash construction, v3 RPC payload and v3 decision events are unchanged. OMP does not emit Pi browser widget payloads; its browser integration is unverified.
 
+Record timestamps advance strictly beyond both the persisted timestamp and the process-local high-water value. This preserves displayed-record identity across processes after a backward wall-clock correction, without changing the stored schema. Separate-process approval and decline regressions exercise that case.
+
 ## Verification
 
 Run contributor commands through the host build launcher when available, before a private HOME/XDG/agent/TMPDIR environment. `npm test` includes existing Git/path/storage/concurrent-process tests and native adapter regressions. The four displayed-record replacement regressions fail against 0.1.3 even with identical Git bytes. Native tests also check stale Git bytes, cancellation, a late Yes, the two-minute deadline, duplicate commands, non-UI refusal, tool requests and independent index bytes.

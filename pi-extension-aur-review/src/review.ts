@@ -18,7 +18,8 @@ export type ReviewRequestOptions = {
 let lastTimestampMs = 0;
 function now(after?: string): string {
   const afterMs = after ? Date.parse(after) : 0;
-  const timestamp = Math.max(Date.now(), Number.isFinite(afterMs) ? afterMs : 0, lastTimestampMs + 1);
+  // A different process may refresh a dialog's record after wall time moves back.
+  const timestamp = Math.max(Date.now(), Number.isFinite(afterMs) ? afterMs + 1 : 0, lastTimestampMs + 1);
   lastTimestampMs = timestamp;
   return new Date(timestamp).toISOString();
 }
