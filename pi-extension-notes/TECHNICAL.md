@@ -1,72 +1,60 @@
-# Technical reference: Notes for Pi
+# Technical reference: Notes for Pi and OMP
 
-Advanced user setup, configuration, compatibility, security, and troubleshooting information.
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
-[Back to the human-friendly README](README.md)
+## Requirements and installation
 
-Local notes management for Pi with optional rule-note prompt injection.
+Runtime verification covers Linux with Pi 1.6.0 and OMP 19.2.1. Other platforms are unverified. Pi uses `pi install npm:@firstpick/pi-extension-notes`. OMP uses `omp plugin link /absolute/path/to/pi-extension-notes`, which creates a user-level link across projects. Retain the checkout and start a fresh OMP session. Linking with project scope does not isolate the plugin to that project in OMP 19.2.1.
 
-## What it does
+`@firstpick/pi-utils` must be at least 0.3.3. That version remains unpublished; local verification uses a private copy. A fresh registry dependency installation has not been verified.
 
-- Create, list, read, update, and delete local markdown notes.
-- Uses fuzzy lookup for fast retrieval/editing.
-- Stores notes in a transparent file-based structure.
-- Optionally injects `rule*` notes into the system prompt at startup.
+## Storage and configuration
 
-## Install
+Notes default to `~/.pi/agent/memory/notes` in both hosts. Note text is plain Markdown, with a neighboring `index.json` catalog. There is no automatic migration into OMP storage.
 
-```bash
-pi install npm:@firstpick/pi-extension-notes
-```
+| Setting | Effect |
+| --- | --- |
+| `PI_NOTES_DIR` | Notes-only directory override. Relative paths resolve from the current working directory. |
+| `PI_NOTES_INCLUDE_RULES_IN_PROMPT` | `1`, `true`, `yes` or `on` enables rule inclusion, ignoring case. Other values disable it. |
+| `PI_CODING_AGENT_DIR` | Changes the shared Pi agent directory used for default notes and the global `.env`. OMP 19.2.1 also treats this as its full host agent directory. It is not a notes-only isolation setting. |
+| `VISUAL`, then `EDITOR` | External editor command for interactive creation and content editing. |
 
-## Configuration
+Rule settings resolve from the process environment, then the workspace `.env`, then Pi's global `.env`. `/notes-rules` sets the current process value and saves the choice to the global `.env`. An explicit process or workspace setting can override that file in a later session.
 
-- `PI_NOTES_DIR`
-  - Optional custom notes storage directory.
-  - Default: `~/.pi/agent/memory/notes`
-- `PI_NOTES_INCLUDE_RULES_IN_PROMPT`
-  - `1|true|yes|on`: inject rule notes into system prompt on start.
-  - unset/other: keep rule notes stored but do not inject.
+Use a simple editor executable with optional space-separated arguments. Quoted arguments and executable paths containing spaces are not parsed as shell syntax. A successful exit with changed text saves the note. A nonzero exit or unchanged text leaves the note unchanged. Temporary editor files are removed when the editor exits. External editors require an interactive terminal; direct title/content commands also work without one.
 
 ## Commands
 
-- `/note` — open `$VISUAL`/`$EDITOR` for a new note, matching Pi's native Ctrl+G external-editor flow.
-- `/note <title> :: <content>` or `/note <content>` — create/save a note directly.
-- `/note-list` — list notes (newest first).
-- `/note-read [slug|query]` — read a note (fuzzy match).
-- `/note-update` — choose whether to update a note title/filename or content.
-- `/note-title-update` — pick a note and update its title/filename.
-- `/note-title-update <slug|title> :: <new title>` — update a note title/filename directly.
-- `/note-content-update` — pick a note and edit its content in `$VISUAL`/`$EDITOR`.
-- `/note-content-update <slug|title>` — edit a matching note's content in `$VISUAL`/`$EDITOR`.
-- `/note-content-update <slug|title> :: <content>` — update note content directly.
-- `/note-delete` — pick a note from Pi's selector and delete it after confirmation.
-- `/note-delete <slug|title>` — delete a matching note after confirmation.
-- `/notes-rules` — choose ON/OFF for automatic rule-note prompt injection and persist it to Pi's global `.env`.
-- `/note-status` — show notes directory and rule-injection status.
+| Command | Use |
+| --- | --- |
+| `/note` | Open the external editor. Use a `# Title` first line and content below it. |
+| `/note <title> :: <content>` | Save a named note. Saving the same normalized title replaces its content while retaining its creation time. |
+| `/note <content>` | Generate a title from the first two words and local timestamp. |
+| `/note-list` | List up to 30 notes, newest first. |
+| `/note-read [slug or query]` | Read the closest title/filename match, or choose from a selector. |
+| `/note-update` | Choose title/filename or content, then select a note. |
+| `/note-title-update [query]` | Choose or find a note, then enter a new title. |
+| `/note-title-update <query> :: <new title>` | Rename directly. A title that collides with another note is refused. |
+| `/note-content-update [query]` | Choose or find a note and edit its content externally. |
+| `/note-content-update <query> :: <content>` | Replace content directly. |
+| `/note-delete [query]` | Choose or find a note and confirm deletion in interactive mode. An explicit query deletes directly without interactive UI. |
+| `/notes-rules` | Select ON or OFF and persist rule inclusion. Requires interactive UI. |
+| `/note-status` | Show the notes directory, rule inclusion and setting source. |
 
-## Tools
+Selectors show at most 40 notes and argument completion offers at most 25. Lookup prioritizes exact filename, exact title, filename prefix, title prefix, filename substring and title substring, then newest update time. It does not search content or correct spelling.
 
-- `note_list` — list notes with optional rule filtering.
-  - Inputs: `limit` (1–100), optional `includeRulesOnly`
-- `note_read` — read one note by slug/title using fuzzy matching.
-  - Input: `query`
-- `note_update` — update an existing note's content by slug/title.
-  - Inputs: `query`, `content`
-- `note_delete` — delete a note by slug/title. Requires explicit `confirm=true`.
+The assistant can list, read, update content and delete through note tools. Deletion requires explicit user intent and an explicit confirmation flag; interactive tools also ask for confirmation. A refused or cancelled OMP confirmation leaves the note unchanged. OMP serializes mutation tool calls in a batch. This is not a cross-process storage lock; avoid concurrent writers from separate sessions.
 
-## Example view
+## Rule inclusion and privacy
 
-```text
-/note rule-testing :: Always run the smallest useful check before claiming completion.
-Saved note: rule-testing
+A title or content starting with `rule`, ignoring case and leading whitespace, classifies the note as a rule. There is no separate approval flag per rule note. With inclusion enabled, up to 20 newest rule notes with readable, nonempty content are appended to the system prompt for the next turn. A missing or empty rule contributes no text. Ordinary notes are omitted. OMP preserves its original system-prompt blocks and adds a separate rule block; Pi retains its string prompt behavior.
 
-/note-list
-- rule-testing  [rule]
+Notes are local unencrypted files. Rule content reaches your selected provider when enabled. Keep secrets out of rule notes. Turn inclusion off with `/notes-rules` when you only want storage. Changing the setting does not remove instructions or note text already present in conversation history.
 
-/note-read testing
-# rule-testing
-Always run the smallest useful check before claiming completion.
-```
+## Updates and troubleshooting
 
-Use notes for durable reminders, project conventions, or `rule*` notes you may want injected into future sessions.
+Back up the entire notes directory before manual edits or upgrades. This release keeps the existing Markdown and catalog format, so no conversion is required. To roll back code, restore the previous package and restart; restore your backup separately if you also need earlier note content.
+
+If commands are missing, restart the host and check that the checkout linked in OMP still exists. If the external editor does not open, set `VISUAL` or `EDITOR`, check that its executable is on `PATH`, and use an interactive session. For a quick save without an editor, use `/note Title :: Content`.
+
+If a note cannot be read, inspect its Markdown file and restore it from backup. Avoid editing the catalog by hand. A malformed or unreadable catalog is currently treated as empty; a later write can replace it. Back up or repair that catalog before saving further notes. Missing note files are not recovered automatically. These storage recovery limits predate OMP support.
