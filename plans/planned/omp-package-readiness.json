@@ -901,6 +901,17 @@
             "request": "omp-plan-model-scope-host-neon-review-r1-pi",
             "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md",
             "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          },
+          {
+            "reviewer": "sol",
+            "round": 2,
+            "status": "running",
+            "request": "omp-plan-model-scope-host-sol-review-r2",
+            "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-plan-model-scope-host-sol-review-r2",
+            "provider": "codex",
+            "model": "gpt-6.1-sol",
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-sol-r2.md",
+            "scope": "Accepted BUG-001 and fix regressions only; interrupted Neon slot remains incomplete."
           }
         ],
         "findings": [
@@ -930,7 +941,7 @@
           },
           "screenshots": 2,
           "adoptionAllowed": false,
-          "reviewGate": "Sol fix recheck pending; Neon round-one interrupted and incomplete. No stock-host or package acceptance."
+          "reviewGate": "Bounded Sol round-two recheck running; Neon round-one interrupted and incomplete. No adoption or stock-host/package acceptance."
         }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
@@ -4934,14 +4945,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-55-tech-debt-evidence-audit.json",
-    "packages": 55,
-    "applicable": 100,
-    "screenshots": 422,
-    "verifiedLocal": 50,
-    "errors": []
-  },
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-55-reviewed-51-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5024,14 +5028,14 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-55-tech-debt-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-55-reviewed-51-evidence-audit.json",
     "coverage": 55,
     "applicable": 100,
-    "verifiedLocal": 50,
+    "verifiedLocal": 51,
     "acceptedScreenshots": 422,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-55-reviewed-50/",
-    "reviewed": 50
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-55-reviewed-51/",
+    "reviewed": 51
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
