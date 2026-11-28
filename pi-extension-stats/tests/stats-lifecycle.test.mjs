@@ -68,8 +68,8 @@ test("native context inventory counts file wrappers rather than examples in thei
   assert.deepEqual(files.items.map(file => file.displayPath), ["AGENTS.md", "SECOND.md"]);
 }));
 
-test("native context inventory excludes complete fenced examples in one physical instruction file", async () => {
-  for (const [open, close] of [["```xml", "```"], ["~~~~xml", "~~~~~"], ["  ```xml", "  ```"]]) {
+test("native context inventory excludes complete examples in one physical instruction file", async () => {
+  for (const [open, close] of [["", ""], ["```xml", "```"], ["~~~~xml", "~~~~~"], ["  ```xml", "  ```"]]) {
     await fixture(async ({call, payloads, blocks}) => {
       const examples = ["first", "second"].map(name => `${open}\n<file path="fake/${name}.md">\nExample text.\n</file>\n${close}`).join("\n\n");
       blocks.push(`<project-context>\n<repo-rules>\n<file path="/fixture/AGENTS.md">\n# File format examples\n${examples}\n</file>\n</repo-rules>\n</project-context>`);

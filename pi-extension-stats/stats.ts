@@ -624,10 +624,32 @@ function extractPromptContextFiles(systemPrompt: string, options: BuildSystemPro
       }
       return true;
     }).join("\n");
-    const rules = structure.match(/^<repo-rules>\n([\s\S]*?)^<\/repo-rules>$/m)?.[1] ?? "";
-    return [...rules.matchAll(/^<file path="([^"]+)">\r?\n[\s\S]*?^<\/file>$/gm)].map((match) => ({
-      path: match[1]!.replaceAll("&quot;", '\"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
-    }));
+    const rules = structure.match(/^<repo-rules>\n([\s\S]*)^<\/repo-rules>$/m)?.[1] ?? "";
+    const tags = [...rules.matchAll(/^<file path="([^"]+)">\n|^<\/file>$/gm)];
+    const stack: number[] = [];
+    const closing = new Map<number, number>();
+    for (let index = 0; index < tags.length; index++) {
+      if (tags[index]![1]) stack.push(index);
+      else if (stack.length) closing.set(stack.pop()!, index);
+    }
+    // Balanced examples belong to the enclosing file. A standalone unclosed
+    // example remains prose; preserve the first closing boundary in that case.
+    const nextClose: number[] = [];
+    let boundary = -1;
+    for (let index = tags.length - 1; index >= 0; index--) {
+      if (!tags[index]![1]) boundary = index;
+      nextClose[index] = boundary;
+    }
+    const files: ContextFileDetail[] = [];
+    for (let index = 0; index < tags.length; index++) {
+      const path = tags[index]![1];
+      if (!path) continue;
+      const end = closing.get(index) ?? nextClose[index]!;
+      if (end < 0) break;
+      files.push({ path: path.replaceAll("&quot;", '\"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&") });
+      index = end;
+    }
+    return files;
   });
   if (options?.contextFiles && options.contextFiles.length > 0) {
     return options.contextFiles.map((file) => ({ path: file.path, chars: file.content.length }));
