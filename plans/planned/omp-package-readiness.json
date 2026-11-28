@@ -1318,6 +1318,18 @@
           "report": "handoffs/omp/reviews/quickshell-wiki-neon-r1.md",
           "reviewedCommit": "ac7d809f",
           "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73"
+        },
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-quickshell-wiki-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-quickshell-wiki-sol-review-r1",
+          "report": "handoffs/omp/reviews/quickshell-wiki-sol-r1.md",
+          "reviewedCommit": "ac7d809f",
+          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
