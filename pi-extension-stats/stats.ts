@@ -607,8 +607,24 @@ function extractPromptSkills(systemPrompt: string, options: BuildSystemPromptOpt
 
 function extractPromptContextFiles(systemPrompt: string, options: BuildSystemPromptOptions | null): ContextFileDetail[] {
   if (options?.nativeBlocks) return options.nativeBlocks.flatMap((block) => {
-    const rules = block.match(/^<repo-rules>\r?\n([\s\S]*?)^<\/repo-rules>$/m)?.[1] ?? "";
-    // Consume each file body so examples inside it do not become loaded resources.
+    // Native context bodies contain unescaped Markdown. Fenced closing tags are
+    // examples, so exclude code fences before finding the host's file wrappers.
+    let fence = "";
+    let fenceLength = 0;
+    const structure = block.split(/\r?\n/).filter((line) => {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (fence) {
+        if (marker && marker[1]![0] === fence && marker[1]!.length >= fenceLength && !marker[2]!.trim()) fence = "";
+        return false;
+      }
+      if (marker && (marker[1]![0] === "~" || !marker[2]!.includes("`"))) {
+        fence = marker[1]![0]!;
+        fenceLength = marker[1]!.length;
+        return false;
+      }
+      return true;
+    }).join("\n");
+    const rules = structure.match(/^<repo-rules>\n([\s\S]*?)^<\/repo-rules>$/m)?.[1] ?? "";
     return [...rules.matchAll(/^<file path="([^"]+)">\r?\n[\s\S]*?^<\/file>$/gm)].map((match) => ({
       path: match[1]!.replaceAll("&quot;", '\"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
     }));

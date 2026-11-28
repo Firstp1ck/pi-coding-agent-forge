@@ -68,6 +68,24 @@ test("native context inventory counts file wrappers rather than examples in thei
   assert.deepEqual(files.items.map(file => file.displayPath), ["AGENTS.md", "SECOND.md"]);
 }));
 
+test("native context inventory excludes complete fenced examples in one physical instruction file", async () => {
+  for (const [open, close] of [["```xml", "```"], ["~~~~xml", "~~~~~"], ["  ```xml", "  ```"]]) {
+    await fixture(async ({call, payloads, blocks}) => {
+      const examples = ["first", "second"].map(name => `${open}\n<file path="fake/${name}.md">\nExample text.\n</file>\n${close}`).join("\n\n");
+      blocks.push(`<project-context>\n<repo-rules>\n<file path="/fixture/AGENTS.md">\n# File format examples\n${examples}\n</file>\n</repo-rules>\n</project-context>`);
+      await call("stats-webui", "all");
+      const files = payloads[0].promptContext.snapshot.contextFiles;
+      assert.equal(files.totalCount, 1);
+      assert.deepEqual(files.items.map(file => file.displayPath), ["AGENTS.md"]);
+      blocks[blocks.length - 1] = blocks.at(-1).replace("</repo-rules>", '<file path="/fixture/SECOND.md">\nSecond actual context file.\n</file>\n</repo-rules>');
+      await call("stats-webui", "all");
+      const multiple = payloads.at(-1).promptContext.snapshot.contextFiles;
+      assert.equal(multiple.totalCount, 2);
+      assert.deepEqual(multiple.items.map(file => file.displayPath), ["AGENTS.md", "SECOND.md"]);
+    });
+  }
+});
+
 test("fixed JSONL records keep historical costs, cache denominator, gaps and workspace boundaries", async () => fixture(async ({ dir, call, payloads }) => {
   const record = (date, model, input, output, cacheRead, cacheWrite, cost, provider = "fixture") => ({ type: "message", timestamp: date, message: { role: "assistant", model, provider, usage: { input, output, cacheRead, cacheWrite, totalTokens: input+output+cacheRead+cacheWrite, cost: { total: cost } } } });
   await writeFile(join(dir, "one.jsonl"), [record("2026-01-01T23:30:00Z", "a", 100, 20, 300, 100, 1.25), record("2026-01-03T01:00:00Z", "b", 200, 40, 100, 200, 2.75)].map(JSON.stringify).join("\n"));
