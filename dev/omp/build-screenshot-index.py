@@ -16,8 +16,15 @@ args.output = args.output.resolve()
 audit = json.loads(args.audit.read_text())
 ledger = json.loads((ROOT / 'plans/planned/omp-package-readiness.json').read_text())
 packages = {row['path']: row for row in ledger['packages'] if row['applicable']}
-verified = sum(row['status'] == 'verified-local' for row in packages.values())
 rows = sorted(audit['packages'], key=lambda row: row['package'])
+covered = {row['package'] for row in rows}
+if len(covered) != len(rows):
+    parser.error('Saved audit contains duplicate package rows; regenerate the audit')
+outside_inventory = sorted(covered - set(packages))
+if outside_inventory:
+    parser.error('Saved audit includes packages outside current applicable inventory: '
+                 + ', '.join(outside_inventory) + '; regenerate the audit')
+verified = sum(row['reviewStatus'] == 'verified-local' for row in rows)
 
 
 def link(relative):
@@ -34,17 +41,19 @@ for row in rows:
         f'alt="{escape(package + ": " + name, quote=True)}"></a><figcaption>{escape(name)}</figcaption></figure>'
         for name in row['screenshots']
     )
-    status = packages[package]['status']
+    status = row['reviewStatus']
     sections.append(
         f'<details id="{escape(Path(package).name, quote=True)}"><summary><strong>{escape(package)}</strong> '
         f'<span>{escape(row["version"])} · {escape(status)} · {len(row["screenshots"])} captures</span></summary>'
         f'<p><a href="{link(evidence + "/provenance.json")}">Source, artifact and capture provenance</a></p>'
         f'<div class="gallery">{images}</div></details>'
     )
-covered = {row['package'] for row in rows}
-missing = ''.join(f'<li>{escape(name)}</li>' for name in sorted(set(packages) - covered))
+missing_packages = sorted(set(packages) - covered)
+missing = ''.join(f'<li>{escape(name)}</li>' for name in missing_packages)
 errors = ''.join(f'<li>{escape(json.dumps(error))}</li>' for error in audit['errors'])
-complete = audit['status'] == 'complete' and verified == len(packages) and not errors
+complete = (bool(packages) and audit['status'] == 'complete' and covered == set(packages)
+            and verified == len(packages) and not errors
+            and not audit.get('missingEvidence') and not audit.get('reviewIncomplete'))
 title = 'Complete' if complete else 'Incomplete'
 document = f'''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -60,13 +69,14 @@ figure{{margin:0}}img{{display:block;width:100%;height:260px;object-fit:contain;
 figcaption{{overflow-wrap:anywhere;font-size:.85rem}}li{{overflow-wrap:anywhere}}
 </style>
 <header><h1>OMP package verification</h1>
-<p class="status"><strong>{title}: {len(rows)} of {len(packages)} applicable packages have current evidence.</strong><br>
-{verified} packages have completed both review slots. {audit['pngCount']} accepted screenshots; {len(audit['errors'])} audit errors.</p>
+<p class="status"><strong>{title}: {len(rows)} of {len(packages)} applicable packages have evidence in this audit.</strong><br>
+{verified} packages in this audit have completed both review slots. {audit['pngCount']} accepted screenshots; {len(audit['errors'])} audit errors.</p>
 <p>Linux · OMP {escape(ledger['ompVersion'])}. These are actual terminal or browser captures. Open a package to inspect its images and provenance.
 Screenshots do not establish model compliance. Platform, runtime and release limits remain in each package's evidence.</p>
-<p>Recorded audit revision: <code>{escape(audit['revision'])}</code>. This is a saved evidence snapshot, not a live installation check.</p></header>
+<p>Recorded audit revision: <code>{escape(audit['revision'])}</code>. This is a saved evidence snapshot, not a live installation check.
+Regenerate the audit after package or evidence changes.</p></header>
 <main><h2>Packages with evidence</h2>{''.join(sections)}
-<h2>Packages without current evidence ({len(packages) - len(rows)})</h2><ul>{missing}</ul>
+<h2>Applicable packages absent from this audit ({len(missing_packages)})</h2><ul>{missing}</ul>
 <h2>Audit errors</h2>{'<ul>' + errors + '</ul>' if errors else '<p>None in this recorded audit.</p>'}</main>
 </html>
 '''

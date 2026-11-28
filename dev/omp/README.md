@@ -56,4 +56,6 @@ t3-build python dev/omp/build-screenshot-index.py \
   --audit reports/omp-readiness/evidence-audit.json
 ```
 
-The default output is `reports/omp-readiness/index.html`. It lists each package's accepted captures and provenance, review status, missing evidence and audit errors. It labels partial coverage as incomplete. The page is a saved snapshot and does not run packages or replace runtime checks and independent reviews. Keep it beside the retained screenshot folders when sharing it.
+The default output is `reports/omp-readiness/index.html`. It lists each package's accepted captures and provenance, saved review status, missing evidence and audit errors. Review results come from the audit, so a later review cannot upgrade an older package version in the gallery. The current ledger supplies the applicable inventory; missing evidence or reviews keep the page incomplete. If the audit contains duplicate or no-longer-applicable packages, regenerate it before building the gallery.
+
+The page is a saved snapshot and does not run packages or replace runtime checks and independent reviews. Regenerate the audit after package or evidence changes. Keep the page beside the retained screenshot folders when sharing it. Run the gallery regressions with `t3-build python3 -B -m unittest discover -s dev/omp/tests -p 'test_build_screenshot_index.py' -v`.
