@@ -414,7 +414,7 @@ export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (dat
     },
   });
 
-  pi.on("agent_end", async (_event, ctx) => {
+  pi.on("agent_end", async (_event, ctx, canSettle?: () => boolean) => {
     if (!state.active || checking) return;
     const current = generation;
     const planPath = state.resolvedPlanPath;
@@ -422,8 +422,8 @@ export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (dat
 
     try {
       const plan = await readFile(planPath, "utf8");
-      // Reads can settle after a stop, replacement run or session transition.
-      if (!state.active || generation !== current) return;
+      // Native input can overtake the read after final-event admission.
+      if (!state.active || generation !== current || canSettle?.() === false) return;
       const progress = parsePlanProgress(plan);
 
       if (isPlanMarkedComplete(planPath)) {

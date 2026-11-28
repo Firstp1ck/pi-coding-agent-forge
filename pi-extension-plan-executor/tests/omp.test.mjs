@@ -3,6 +3,8 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import fsPromises from 'node:fs/promises';
+import {syncBuiltinESMExports} from 'node:module';
 import ompExecutor from '../omp.ts';
 
 async function fixture(t){
@@ -37,6 +39,26 @@ test('native tree, clear, switch, branch and shutdown cancel pending work',async
 test('native pending input and busy agent prevent automatic dispatch',async t=>{
  for(const state of ['pending','idle']){const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
  f[state](state==='pending');await f.emit('agent_end');await f.flush();assert.equal(f.sends.length,1,state);}
+});
+for(const mode of ['pending input','new agent start'])test(`native ${mode} during checklist read yields without spending idle budget`,async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ const original=fsPromises.readFile;let release,entered;
+ const ready=new Promise(resolve=>{entered=resolve;});
+ fsPromises.readFile=async(...args)=>{
+  if(args[0]===join(f.ctx.cwd,'PLAN.md')){entered();await new Promise(resolve=>{release=resolve;});}
+  return original(...args);
+ };syncBuiltinESMExports();
+ try{
+  await f.emit('agent_end');const reading=f.flush();await ready;
+  if(mode==='pending input')f.pending(true);
+  else{f.idle(false);await f.emit('agent_start');f.idle(true);}
+  release();await reading;
+  assert.equal(f.sends.length,1);
+  assert.equal((await f.tools.get('plan_executor_status').execute()).details.idleTurns,0);
+ }finally{fsPromises.readFile=original;syncBuiltinESMExports();}
+ f.pending(false);await f.emit('agent_end');await f.flush();
+ assert.equal(f.sends.length,2);
+ assert.equal((await f.tools.get('plan_executor_status').execute()).details.idleTurns,1);
 });
 test('native picker signal aborts on lifecycle transition and stale response is ignored',async t=>{
  const f=await fixture(t);let settle,signal;

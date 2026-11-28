@@ -4,7 +4,7 @@ import { decodeKey } from "@oh-my-pi/pi-tui/driver/input/keys";
 import planExecutor from "./core.ts";
 
 export default function ompPlanExecutor(omp: ExtensionAPI) {
-  type Handler = (event: any, ctx: ExtensionContext) => any;
+  type Handler = (event: any, ctx: ExtensionContext, canSettle?: () => boolean) => any;
   let generation = 0;
   let lifetime = new AbortController();
   let clearSettlement: (() => void) | undefined;
@@ -15,7 +15,7 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
     clearSettlement?.();
     clearSettlement = undefined;
   };
-  omp.on("agent_start", () => { clearSettlement?.(); clearSettlement = undefined; });
+  omp.on("agent_start", () => { generation += 1; clearSettlement?.(); clearSettlement = undefined; });
   const adapted = new Proxy(omp, {
     get(target, key) {
       if (key === "registerTool") return (tool: Parameters<ExtensionAPI["registerTool"]>[0]) => {
@@ -47,8 +47,9 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
             // Leave OMP's final event dispatch before submitting a new turn.
             const timer = ctx.setTimeout(async () => {
               clearSettlement = undefined;
-              if (current !== generation || !ctx.isIdle() || ctx.hasPendingMessages()) return;
-              await handler(end, ctx);
+              const canSettle = () => current === generation && ctx.isIdle() && !ctx.hasPendingMessages();
+              if (!canSettle()) return;
+              await handler(end, ctx, canSettle);
             }, 0);
             clearSettlement = () => ctx.clearTimer(timer);
           });
