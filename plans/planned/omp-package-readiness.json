@@ -3586,7 +3586,18 @@
         "reports/omp-readiness/screenshots/pi-skill-tech-deep-dive/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-tech-deep-dive/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave10-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/portable-10-sol-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-tech-deep-dive-implementation-sol-v1",
       "workerProvider": "codex",
@@ -3615,7 +3626,18 @@
         "reports/omp-readiness/screenshots/pi-skill-test-plan-generator/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-test-plan-generator/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave10-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/portable-10-sol-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-test-plan-implementation-sol-v1",
       "workerProvider": "codex",
@@ -3646,7 +3668,18 @@
         "reports/omp-readiness/screenshots/pi-skill-unslop/archive-delivery-top.png",
         "reports/omp-readiness/screenshots/pi-skill-unslop/archive-delivery-bottom.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave10-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/portable-10-sol-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-unslop-implementation-sol-v1",
       "workerProvider": "codex",
@@ -3656,7 +3689,11 @@
       "handoff": "handoffs/omp/pi-skill-unslop.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/unslop-parent/audit.json",
-        "summary": "Parent checked6source,6renderer and184full artifact hashes,6archive members,19worker commands,4complete reads and4Pi discoveries; baseline policy/license and fresh integrated OMP link/read pass. Four PNGs inspected; failed harness/render attempts retained. Independent wave reviews pending."
+        "summary": "Parent checked6source,6renderer and184full artifact hashes,6archive members,19worker commands,4complete reads and4Pi discoveries; baseline policy/license and fresh integrated OMP link/read pass. Four PNGs inspected; failed harness/render attempts retained. Independent wave reviews pending.",
+        "normalization": {
+          "evidence": "reports/omp-readiness/waves/unslop-provenance-normalization/normalization.json",
+          "summary": "Preserved original provenance and184-entry full manifest. Added packageTree equal to independently verified packageGitTree; only provenance digest changed in full manifest. Source/archive/PNG bytes unchanged; parent audit and full inventory audit now pass."
+        }
       },
       "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
     },
@@ -3676,7 +3713,18 @@
         "reports/omp-readiness/screenshots/pi-skill-vulnerability-scanner/02-skill-middle.png",
         "reports/omp-readiness/screenshots/pi-skill-vulnerability-scanner/03-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave10-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/portable-10-sol-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-vulnerability-scanner-implementation-sol-v1",
       "workerProvider": "codex",
@@ -5024,6 +5072,31 @@
           "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ]
+    },
+    {
+      "id": "portable-10",
+      "packages": [
+        "pi-skill-tech-deep-dive",
+        "pi-skill-test-plan-generator",
+        "pi-skill-unslop",
+        "pi-skill-vulnerability-scanner"
+      ],
+      "target": "a63aa4c3",
+      "status": "round-one-sol-running-neon-pending",
+      "contract": "plans/planned/omp-portable-10-review-contract.md",
+      "checks": "reports/omp-readiness/waves/current-59-checkout-links/",
+      "reviewers": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave10-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/portable-10-sol-r1.md"
+        }
+      ]
     }
   ],
   "implementationModelDecision": {
@@ -5035,7 +5108,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-57-reviewed-51-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-59-reviewed-51-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5114,9 +5187,15 @@
       "status": "verified-local-subset",
       "evidence": "reports/omp-readiness/waves/current-57-checkout-links/",
       "summary": "Both actual installed OMP profiles exit0 with57 linked packages,41 native skills,16 themes,expected policy/bridge behavior and full prompt preservation. Saved partial audit has426PNGs and zero integrity errors. Final100 gate remains pending."
+    },
+    {
+      "id": "current-59-checkout-coinstallation",
+      "status": "verified-local-subset",
+      "evidence": "reports/omp-readiness/waves/current-59-checkout-links/",
+      "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-57-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-59-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5130,13 +5209,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-57-reviewed-51-evidence-audit.json",
-    "coverage": 57,
+    "evidence": "reports/omp-readiness/waves/current-59-reviewed-51-evidence-audit.json",
+    "coverage": 59,
     "applicable": 100,
     "verifiedLocal": 51,
-    "acceptedScreenshots": 426,
+    "acceptedScreenshots": 433,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-57-reviewed-51/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-59-reviewed-51/",
     "reviewed": 51
   },
   "remainingRuntimeRegistrationPreflight": {
