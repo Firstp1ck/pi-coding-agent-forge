@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-grill-me",
-  "version": "0.1.8",
-  "description": "Questionnaire-guided design interview command and persistence tools for Pi.",
+  "version": "0.1.9",
+  "description": "Questionnaire-guided design interviews and saved decisions for Pi and OMP.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-grill-me#readme",
@@ -25,25 +25,42 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "check": "node --experimental-strip-types --check index.ts",
-    "smoke": "node --experimental-strip-types --input-type=module -e \"import('./index.ts')\""
+    "check": "node --experimental-strip-types --check index.ts && node --experimental-strip-types --check omp.ts",
+    "smoke": "node --experimental-strip-types --input-type=module -e \"await import('./index.ts'); await import('./omp.ts')\""
   },
   "dependencies": {
-    "@firstpick/pi-package-questionnaire": "0.1.1"
+    "@firstpick/pi-package-questionnaire": "0.1.2"
   },
   "bundledDependencies": [
     "@firstpick/pi-package-questionnaire"
   ],
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
+    "omp.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ],
   "engines": {
     "node": ">=22.19.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
   }
 }

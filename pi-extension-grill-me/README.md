@@ -1,4 +1,4 @@
-# Grill Me for Pi
+# Grill Me for Pi and OMP
 
 Turn an early idea into a questionnaire-guided design interview before implementation starts.
 
@@ -7,6 +7,7 @@ Turn an early idea into a questionnaire-guided design interview before implement
 - Work through related design decisions in short questionnaire rounds and record each round's answers together.
 - See a recommendation and practical choices for each question, with an Other field for your own answer.
 - Ask Pi to clarify a question, then continue the same questionnaire without losing earlier answers.
+- Use the same interview command in Pi, OMP, or a compatible browser client.
 - Keep resolved decisions and remaining risks in a Markdown summary.
 
 ## Install
@@ -14,6 +15,14 @@ Turn an early idea into a questionnaire-guided design interview before implement
 ```bash
 pi install npm:@firstpick/pi-extension-grill-me
 ```
+
+For OMP, keep a local copy of this package and link its directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-grill-me
+```
+
+The OMP link is user-level. Keep the checkout available and start a fresh session.
 
 Restart or reload Pi if the command does not appear in your current session. Grill Me includes the questionnaire support it needs, so you do not need to install a second package.
 
@@ -35,10 +44,10 @@ Ask Pi to stop or save whenever you want a partial result. The saved document ke
 
 ## Before you start
 
-- Use Grill Me in Pi's terminal interface or a Web UI connected through RPC. Non-interactive modes cannot display the questionnaires.
+- Use Grill Me in Pi or OMP's terminal interface, or a Web UI connected through RPC. Non-interactive modes cannot display the questionnaires.
 - The interview is model-guided. The extension checks that questionnaire support is available and stores the answers, while the active model decides which questions and follow-ups to ask.
-- Answers are written under the current project and also become part of the Pi session. Do not enter passwords, tokens, private keys, or other secrets.
+- Answers are written under the current project and also become part of the agent session. Do not enter passwords, tokens, private keys, or other secrets.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-grill-me/TECHNICAL.md) for complete commands, requirements, storage, compatibility, privacy, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, requirements, storage, compatibility, privacy, and troubleshooting information.

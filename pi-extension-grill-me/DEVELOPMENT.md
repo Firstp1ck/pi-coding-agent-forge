@@ -1,4 +1,4 @@
-# Development guide: Grill Me for Pi
+# Development guide: Grill Me for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -6,7 +6,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Architecture
 
-`index.ts` owns the command prompt, project-local persistence, and the three Grill Me tools. `/grill-me` checks the UI mode and questionnaire registration before it creates state or sends the kickoff message. This ordering prevents an unavailable command from replacing an existing interview.
+`omp.ts` calls the shared registration with OMP exclusive scheduling. `index.ts` owns the command prompt, project-local persistence, and the three Grill Me tools. `/grill-me` checks the UI mode and questionnaire registration before it creates state or sends the kickoff message. This ordering prevents an unavailable command from replacing an existing interview.
 
 The interview loop remains model-guided. The command sends a protocol that tells the model how to build rounds, handle questionnaire results, record answers, and save complete or partial results. There is no deterministic interview state machine in this extension. Tests can verify the generated protocol and runtime boundaries, but they cannot prove that an arbitrary model will obey every instruction.
 
@@ -14,10 +14,10 @@ The interview loop remains model-guided. The command sends a protocol that tells
 
 The package declares `@firstpick/pi-package-questionnaire` as an exact runtime dependency and lists it in `bundledDependencies`. Pi packages use separate module roots, so the dependency must be present in the Grill Me tarball.
 
-The package manifest exposes only the Grill Me entry point. During `session_start`, that entry point checks `pi.getAllTools()`:
+The package manifest exposes the Pi and OMP Grill Me entries separately. During `session_start`, that entry point checks `pi.getAllTools()`:
 
 1. If a `questionnaire` tool already exists, Grill Me keeps it and does not register another one.
-2. Otherwise, Grill Me imports the bundled questionnaire factory and registers its tool.
+2. Otherwise, Grill Me imports the bundled `registerQuestionnaire` factory and registers its tool, passing `exclusive` only in OMP.
 3. A second check after the import protects against another extension registering the tool while the import is pending.
 4. An instance flag prevents repeated session hooks from registering the bundled tool again.
 
@@ -57,7 +57,7 @@ The preferred questionnaire recording tool accepts `{ turns: [...] }` with 1–2
 
 A resolved turn requires a non-blank `userAnswer`; notes are not an answer. Validation checks every entry before reading or changing state. Invalid batches throw an error for Pi to report as a tool failure, without saving any turns. The error identifies the entry when a resolved answer is missing. Answers are trimmed, and all optional notes and statuses are preserved.
 
-Both recording tools share `recordTurns`, which queues the entire read-modify-write window with Pi's `withFileMutationQueue` and writes state once per call. Both also declare sequential execution. This protects recording calls within one Pi process, not concurrent processes or an overlapping `/grill-me` state reset. File writes retain the existing persistence behavior; this is not crash-safe transactional storage.
+Both recording tools share `recordTurns`, which queues the entire read-modify-write window with Pi's `withFileMutationQueue` and writes state once per call. Pi recording tools retain sequential execution. All three OMP persistence tools declare `concurrency: "exclusive"`, as does the bundled questionnaire. OMP 19.2.1 defaults unset concurrency to shared execution and ignores Pi's sequential metadata. A record followed by a save in one provider batch therefore requires exclusive scheduling to save the newly recorded turns. This protects recording calls within one Pi process, not concurrent processes or an overlapping `/grill-me` state reset. File writes retain the existing persistence behavior; this is not crash-safe transactional storage.
 
 The batch response reports `Recorded N grill turns (#first–#last)`, with `details.path`, total `details.count`, and the newly `details.recorded` count. Each turn remains separate in state and Markdown. A one-entry batch supports plan intake and partial questionnaires. Empty batches are rejected.
 
@@ -69,7 +69,7 @@ The existing single-question tool accepts the same fields directly and retains i
 
 ### `grill_save_results`
 
-The tool reads the active state and renders Markdown. It accepts an optional project-relative output path, shared-understanding summary, agreed decisions, open risks, and next decision. The default path is `GRILL-ME.md`. Path resolution rejects writes outside the project root.
+The tool reads the active state and renders Markdown. It accepts an optional project-relative output path, shared-understanding summary, agreed decisions, open risks, and next decision. The default path is `GRILL-ME.md`. Path resolution rejects lexical traversal and resolves the destination parent against the real project root. The final file is opened with `O_NOFOLLOW`, refusing a symlink before truncation. Existing destination directories are required. This is a path boundary check, not protection against an external process replacing directories concurrently.
 
 ## Persistence format
 
@@ -129,3 +129,18 @@ For documentation changes, run the repository Markdown whitespace check and veri
 ```bash
 git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'
 ```
+
+
+## Dependency and release order
+
+Version 0.1.9 bundles exact Questionnaire 0.1.2. The registry dependency remains `0.1.2`, with registry URL and archive integrity in the lockfile. Local readiness uses the parent's verified Questionnaire archive without publishing it. Extract that archive into `node_modules/@firstpick/pi-package-questionnaire` before packing this package, and compare every bundled dependency file with it. Publish Questionnaire before publishing Grill Me when publication is separately authorized.
+
+The archive must ship both entries, all three guides, and the complete bundled Questionnaire runtime. Tests remain source-only. A source checkout also needs Pi's coding-agent module and TypeBox for Node checks, even when only OMP is tested, because the shared mutation queue import retains Pi compatibility.
+
+## OMP lifecycle validation
+
+The readiness worker uses a synthetic loopback OpenAI-compatible provider in disposable HOME, XDG and workspace directories. Actual `/grill-me` dispatch starts native questionnaire dialogs, clarification resumes with the exact returned ID and revision, recording runs in a batch, and the saved Markdown is compared with explicitly entered answers. Scripted delivery demonstrates mechanics rather than arbitrary model compliance.
+
+Validate source and extracted archives outside the repository, standalone fallback and separately linked Questionnaire in both load orders, missing-plan intake, partial cancellation without reopening, disabled or unavailable UI without state replacement, all-or-nothing invalid batches, concurrent recording and record/save ordering, and path boundaries. Browser checks use integrated WebUI with native extension dialogs and retain RPC and provider traffic. Capture real PTY frames, replay them through pinned xterm.js 6.0.0 in headless Chromium, inspect screenshots, and retain commands, failures, source hashes, archive hashes and persisted state.
+
+Do not pass the late fallback tool in a standalone OMP `--tools` list at startup. OMP validates that list before `session_start`, when Grill Me registers its fallback. Start normally or link Questionnaire separately first. Tool discovery must be checked after session startup rather than inferred from link success.

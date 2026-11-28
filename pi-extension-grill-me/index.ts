@@ -1,8 +1,9 @@
 import { withFileMutationQueue, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { constants } from "node:fs";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdir, open, readFile, realpath, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 interface GrillTurn {
 	question: string;
@@ -104,14 +105,22 @@ function renderMarkdown(
 	return lines.join("\n");
 }
 
-function safeOutputPath(cwd: string, input?: string): string {
+async function safeOutputPath(cwd: string, input?: string): Promise<string> {
 	const requested = input?.trim() || "GRILL-ME.md";
+	const root = await realpath(cwd);
 	const absolute = resolve(cwd, requested);
-	const root = resolve(cwd);
-	if (absolute !== root && !absolute.startsWith(root + "/")) {
+	const inside = (base: string, path: string) => {
+		const child = relative(base, path);
+		return child !== ".." && !child.startsWith(".." + sep) && !isAbsolute(child);
+	};
+	if (!inside(resolve(cwd), absolute)) {
 		throw new Error(`Refusing to write outside project directory: ${requested}`);
 	}
-	return absolute;
+	const parent = await realpath(dirname(absolute));
+	if (!inside(root, parent)) {
+		throw new Error(`Refusing to write outside project directory: ${requested}`);
+	}
+	return join(parent, basename(absolute));
 }
 
 const MISSING_PLAN = "(No plan supplied; collect it through questionnaire intake.)";
@@ -156,13 +165,13 @@ function interviewPrompt(plan: string, needsPlanIntake: boolean): string {
 	return `Run /grill-me for this plan:\n\n${plan}\n\nThis is a model-guided interview. During /grill-me, this protocol replaces generic questionnaire advice to ask in chat after cancellation or unavailability. Follow this protocol exactly:${intake}\n\nQuestion rounds:\n- Investigate codebase-answerable facts before asking the user. Record a discovered decision when useful, but do not ask the user to repeat facts the code establishes.\n- Gather every currently answerable, independent user decision into one questionnaire start call, up to 20 questions. Hold dependent questions for a later round. Every initial or follow-up user decision must use questionnaire, even when only one question remains. Never fall back to ordinary chat questions.\n- Give every questionnaire question stable IDs, usable choices, allowOther true, and a recommendation with a short reason in the question prompt. Do not request passwords, tokens, or other secrets.\n- Treat each questionnaire result by its status. If it needs clarification, answer the clarification request in normal text and immediately call questionnaire resume with the exact questionnaireId and revision from that result. Do not restart the questionnaire or infer the pending answer.\n- For completed, cancelled, or unavailable results, call grill_record_turns once with all newly returned explicit answers in its turns array, in questionnaire order. Convert selected option IDs to their visible labels and include every selected label plus any custom Other value in userAnswer. Keep one question per entry and include the recommendation that was shown. Do not split a questionnaire round into separate grill_record_turn calls. If no new explicit answers were returned, skip recording rather than sending an empty batch. Do not record the same answer twice after a resume.\n- A completed questionnaire finishes only that round. Evaluate the answers for conflicts, changed assumptions, and remaining ambiguity before starting another round. Do not repeat resolved questions unless answers conflict or change.\n- If questionnaire returns cancelled or unavailable, do not reopen it and do not ask in chat. Save the answered decisions as partial results with remaining ambiguities in openRisks and nextDecisionNeeded, then stop. For unavailable, explain that Grill Me needs an interactive TUI or RPC questionnaire and can resume after that capability is restored.\n- When all identified ambiguities are resolved, call grill_save_results with the final shared understanding, agreed decisions, and any open risks. If the user asks to stop or save before then, save partial results and state what remains unresolved. Never claim full resolution after cancellation, unavailability, or a postponed decision.`;
 }
 
-export default function grillMeExtension(pi: ExtensionAPI) {
+export function registerGrillMe(pi: ExtensionAPI, concurrency?: "exclusive") {
 	let registeredBundledQuestionnaire = false;
 	pi.on?.("session_start", async () => {
 		if (registeredBundledQuestionnaire || pi.getAllTools().some((tool) => tool.name === "questionnaire")) return;
-		const { default: questionnaireExtension } = await import("@firstpick/pi-package-questionnaire/index.ts");
+		const { registerQuestionnaire } = await import("@firstpick/pi-package-questionnaire/index.ts");
 		if (pi.getAllTools().some((tool) => tool.name === "questionnaire")) return;
-		questionnaireExtension(pi);
+		registerQuestionnaire(pi, concurrency);
 		registeredBundledQuestionnaire = true;
 	});
 
@@ -210,6 +219,7 @@ export default function grillMeExtension(pi: ExtensionAPI) {
 		],
 		parameters: RecordTurnParams,
 		executionMode: "sequential",
+		...(concurrency ? { concurrency } : {}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const count = await recordTurns(ctx.cwd, [params], "grill_record_turn");
 			return {
@@ -231,6 +241,7 @@ export default function grillMeExtension(pi: ExtensionAPI) {
 		],
 		parameters: RecordTurnsParams,
 		executionMode: "sequential",
+		...(concurrency ? { concurrency } : {}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const count = await recordTurns(ctx.cwd, params.turns, "grill_record_turns");
 			const recorded = params.turns.length;
@@ -248,6 +259,7 @@ export default function grillMeExtension(pi: ExtensionAPI) {
 		promptSnippet: "Save /grill-me interview decisions and risks to Markdown in the project directory",
 		promptGuidelines: ["Use grill_save_results when the /grill-me interview is complete or the user asks to save/stop."],
 		parameters: SaveResultsParams,
+		...(concurrency ? { concurrency } : {}),
 		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
 			const state = await readState(ctx.cwd);
 			if (!state) {
@@ -257,12 +269,22 @@ export default function grillMeExtension(pi: ExtensionAPI) {
 					details: { path: statePath(ctx.cwd) },
 				};
 			}
-			const outputPath = safeOutputPath(ctx.cwd, params.path);
-			await writeFile(outputPath, renderMarkdown(state, params), "utf8");
+			const outputPath = await safeOutputPath(ctx.cwd, params.path);
+			// Resolve parent links above and refuse a final symlink before truncating a result.
+			const file = await open(outputPath, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o666);
+			try {
+				await file.writeFile(renderMarkdown(state, params), "utf8");
+			} finally {
+				await file.close();
+			}
 			return {
 				content: [{ type: "text", text: `Saved grill results to ${outputPath}` }],
 				details: { path: outputPath, turns: state.turns.length },
 			};
 		},
 	});
+}
+
+export default function grillMeExtension(pi: ExtensionAPI) {
+	registerGrillMe(pi);
 }
