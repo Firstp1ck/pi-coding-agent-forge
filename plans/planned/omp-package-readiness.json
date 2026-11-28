@@ -5560,7 +5560,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-61-reviewed-55-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-61-reviewed-56-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5647,7 +5647,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-60-checkout-links-doc-fix/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-61-stats-fixed-checkout-links-retry/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5661,14 +5661,14 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-60-reviewed-51-evidence-audit.json",
-    "coverage": 60,
+    "evidence": "reports/omp-readiness/waves/current-61-reviewed-56-evidence-audit.json",
+    "coverage": 61,
     "applicable": 100,
-    "verifiedLocal": 51,
-    "acceptedScreenshots": 437,
+    "verifiedLocal": 56,
+    "acceptedScreenshots": 453,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-60-reviewed-51-doc-fix/",
-    "reviewed": 51
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-61-reviewed-56/",
+    "reviewed": 56
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
