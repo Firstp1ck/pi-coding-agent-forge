@@ -3302,11 +3302,18 @@
     }
   ],
   "currentCoInstallationEvidence": {
-    "path": "reports/omp-readiness/waves/current-32-coinstallation/",
-    "status": "passed-current-subset",
-    "scope": "Actual32committed packages linked together,23packaged skills plus governance fixture,16themes,patched approval tool discovery,full firstpick-review expansion,enabled/disabled profile governance cases. Full100 integration remains pending.",
-    "checkoutLinkCheck": "reports/omp-readiness/waves/current-32-checkout-links/",
-    "checkoutLinkResult": "Both real OMP TUI profile cases pass with direct checkout symlinks, existing root pi-utils0.3.3 resolution, no synthesized node_modules. No live host configuration changed."
+    "scope": "34integrated packages,23packaged skills,governance fixture and16themes; two actual TUI cases. Full100 incomplete. Actual checkout links use existing local dependency graph, no synthesized node_modules.",
+    "evidence": "reports/omp-readiness/waves/current-34-checkout-links/",
+    "commandsAndOutput": "reports/omp-readiness/waves/current-34-checkout-links.log",
+    "revision": "e4c1311d",
+    "cases": 2,
+    "status": "passed",
+    "checks": [
+      "All34links, nativecommands including firstpick-btw andwebui-start/summary",
+      "Current loaded catalogs,theme selection andcompletefirstpick-reviewbody",
+      "Enabledgovernancebridge andprofile-disabledconfigurationerror",
+      "Exactownedfixturecleanup,0daemonsremaining"
+    ]
   },
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
