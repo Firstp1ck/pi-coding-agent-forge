@@ -42,7 +42,7 @@ skills/research-orchestration/
       normalize.py
 ```
 
-Run helpers from `skills/research-orchestration/` or use absolute paths. By default, scripts read `./scripts/policy.json`; pass `--policy /path/to/policy.json` to override.
+Run the examples below from `skills/research-orchestration/`, or use absolute script paths. By default, scripts resolve `policy.json` beside the script, independently of the working directory; pass `--policy /path/to/policy.json` to override.
 
 The helper scripts remain optional. Their structural citation check does not inspect semantic source support. The skill no longer requires private workspace instructions or automatically appends research history; authorized artifacts follow the target repository's convention.
 
@@ -58,6 +58,32 @@ python3 ./scripts/scout_citation_audit.py --report final-report.json
 ## Helper interfaces
 
 The package exposes no top-level CLI or model tool. The four Python helper CLIs documented above are contributor/integration entry points.
+
+## Host compatibility verification
+
+Pi and OMP 19.2.1 use the existing `pi.skills` manifest. Keep the skill, helper reference, policy, and Python scripts byte-for-byte unchanged for this compatibility update. There are no runtime dependencies, shipped tests, or fixture requirements. The archive must include the full `skills` directory, all three guides, manifest, and license.
+
+Run checks through `t3-build` with disposable HOME, XDG directories, and workspaces, an environment allowlist, NVMe-backed TMPDIR, and `PYTHONDONTWRITEBYTECODE=1`. Do not inherit live authentication, provider settings, sessions, or memory. Run packaging from an empty scratch directory so archives stay outside the checkout.
+
+```bash
+omp --version
+omp plugin link /absolute/path/to/pi-skill-research-orchestration
+omp read skill://research-orchestration
+omp read skill://research-orchestration/scripts/README.md
+pi --version
+pi install /absolute/path/to/pi-skill-research-orchestration
+printf '%s\n' '{"type":"get_commands","id":"research-orchestration-discovery"}' | pi --mode rpc --no-session
+npm pack --dry-run --json --ignore-scripts /absolute/path/to/pi-skill-research-orchestration
+npm pack --json --ignore-scripts /absolute/path/to/pi-skill-research-orchestration
+```
+
+Require OMP 19.2.1 and compare its complete delivered skill with source. Independently assert the engineering source-authority passage and the authorization/storage safety passage. Read every supporting resource through the linked skill path. Repeat the complete skill read from another disposable project in a fresh process with the same disposable HOME to verify user-level scope. Require Pi's RPC command catalog to include `skill:research-orchestration` with source `skill`.
+
+No package test suite exists. Check all four helpers with `--help` and synthetic local inputs through the actual OMP link, then repeat against the extracted final archive. Verify that the citation helper accepts a known source ID and rejects a missing citation. Keep helper outputs in scratch. These checks process supplied fixtures only; they do not run research, fetch sources, or delegate.
+
+Compare every final archive file with source bytes, including `policy.json` and `_lib/normalize.py`, and require every packaged resource and guide. Check Markdown relative links, balanced fences, and `git diff --check -- pi-skill-research-orchestration`. Preserve baseline policy/resource hashes as an independent check.
+
+Capture genuine OMP PTY output and render it with pinned xterm.js 6.0.0 in headless Chromium. Retain and inspect PNGs alongside raw bytes, exact commands, working directories, allowlisted environments, statuses, source/tree/archive hashes, failures, and artifact hashes. These checks establish instruction delivery, discovery, and local helper behavior. They do not establish model compliance or research quality.
 
 ## Example view
 
