@@ -6,7 +6,7 @@ import { samePath } from "@firstpick/pi-utils/paths";
 import { canonicalWorkbookOutputPath, defaultOutputPath, requireWorkbookFile } from "./paths.ts";
 import { durableAtomicWrite } from "./io.ts";
 import { sha256Bytes, sha256File } from "./hash.ts";
-import { assertNotAborted, fail } from "../errors.ts";
+import { assertNotAborted, fail, WorkbookError } from "../errors.ts";
 import { OoxmlPackage } from "../ooxml/package.ts";
 import { applyWorkbookOperations } from "../ooxml/edit.ts";
 import type { WorkbookEditRequest } from "../contracts.ts";
@@ -104,8 +104,11 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
       }
       let published = false;
       try {
-        await durableAtomicWrite(outputPath, applied.bytes, { beforePublish: checkCurrentFiles, exclusive: initialDestinationHash === undefined });
-        published = true;
+        await durableAtomicWrite(outputPath, applied.bytes, {
+          beforePublish: checkCurrentFiles,
+          exclusive: initialDestinationHash === undefined,
+          onPublished: () => { published = true; },
+        });
         const committedBytes = await fs.readFile(outputPath);
         if (sha256Bytes(committedBytes) !== outputSha256) fail("VALIDATION_FAILED", "Committed workbook hash differs from staged candidate hash.");
         const committed = OoxmlPackage.fromBytes(committedBytes, request.limits);
@@ -115,7 +118,19 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
         return result;
       } catch (error) {
         // Never restore over a newer external edit, or after a pre-publication refusal.
-        if (published && recoveryPath && await destinationHash(outputPath) === outputSha256) await fs.copyFile(recoveryPath, sourcePath);
+        if (published && recoveryPath) {
+          try {
+            if (await destinationHash(outputPath) === outputSha256) await fs.copyFile(recoveryPath, sourcePath);
+          } catch (recoveryError) {
+            const recoveryMessage = recoveryError instanceof Error ? recoveryError.message : String(recoveryError);
+            const primaryMessage = error instanceof Error ? error.message : String(error);
+            const message = `${primaryMessage} Recovery failed for ${outputPath}; original bytes remain at ${recoveryPath}: ${recoveryMessage}`;
+            if (error instanceof WorkbookError) {
+              throw new WorkbookError(error.code, message, { ...error.details, outputPath, recoveryPath, recoveryError: recoveryMessage });
+            }
+            throw new AggregateError([error, recoveryError], message, { cause: error });
+          }
+        }
         if ((error as NodeJS.ErrnoException).code === "EEXIST") fail("CONFLICT", "Destination appeared before the edited workbook could be published.");
         throw error;
       }

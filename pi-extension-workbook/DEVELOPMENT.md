@@ -27,6 +27,8 @@ The explicit `omp` manifest ships the same extension and skill entries as Pi. In
 
 The transaction snapshots the destination before queueing, checks both files after queueing and staging, and rechecks cancellation and hashes after syncing the candidate immediately before publication. New destinations use an exclusive hard link so a concurrent creator cannot be overwritten. Explicit overwrites use atomic rename after the final check; no portable filesystem compare-and-swap protects the remaining external-process race. Recovery copies contain the inspected source bytes. A failed pre-publication check never restores over newer data. `tests/transaction-drift.test.mjs` injects changes at the actual staging boundary.
 
+Publication is recorded immediately after link or rename, before the fallible directory sync. If a later operation fails, in-place recovery runs only while the destination still matches the candidate hash. A recovery read/copy failure preserves the primary workbook error code and reports both the recovery path and secondary error. The transaction regressions inject post-rename sync failure, newer external bytes, post-commit validation failure and failed recovery hashing/copying.
+
 ## Mock provider contract
 
 `tests/pi/mock-provider.ts` accepts normalized `TranscriptContext` values. Before emitting a tool call, it requires a non-empty `PI_WORKBOOK_TEST_PATH`; missing or blank values produce a terminal error event instead of an `undefined` tool argument. Valid paths are preserved exactly. `tests/mock-provider.test.mjs` checks missing and blank values, JSON-compatible arguments, and completion after a tool result without calling a model or opening a workbook.
