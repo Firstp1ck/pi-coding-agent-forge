@@ -1,4 +1,4 @@
-# Development guide: Stats for Pi
+# Development guide: Stats for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -93,3 +93,38 @@ Cached-input share: 38%
 ```
 
 Use it to understand which days, sessions, and models are driving token volume and cost.
+
+## Host separation
+
+`index.ts` is the Pi entry and retains Pi's stable export-backed snapshot service. `omp.ts` is the OMP entry and imports native components and the utility's `/omp/tui-setup-option-selector`. Both call `createStatsExtension` in `stats.ts`, which owns aggregation and version-one payload formatting. Runtime imports in the shared implementation use pure utility subpaths. Pi host types are erased from the OMP path.
+
+Native `getContextUsage()` includes heuristic occupancy. The adapter exposes only its context window through the existing actual-usage fields, leaving actual tokens and percentage null. The existing `lines.tokenBreakdown` carries an explicitly labelled native occupancy estimate. This keeps payload version one and avoids inventing measured input before a response.
+
+The OMP context adapter joins a copy of prompt blocks only for estimation. It never returns a prompt replacement to a hook. Source rows retain each block's character count. Native skill inventory uses the admitted `getActiveSkills()` catalog filtered against the actual `<skills>` section, including OMP's standard list and custom-prompt XML form. Native context paths come from `<file path="...">` elements, with no filesystem rediscovery. Resource counts are inventory, not separate token attribution inside a block.
+
+OMP calibration uses `ctx.newSession({ parentSession, setup })`, records the setup target, checks cancellation and the active target file, and only then calls `pi.sendUserMessage`. Pi retains its supported `withSession` callback. Session start, switch, branch and shutdown invalidate pending calibration and asynchronous snapshots. The native UI passes a lifetime abort signal to both detail panels and the shared chooser, and checks that signal after settlement. Model identity protects automatic calibration; commands read active prompt/tool data on every refresh.
+
+Native callable schemas are converted with their public `toJsonSchema()` method before JSON token estimation or parameter summaries. Pi JSON schemas pass through unchanged. Estimates remain provider-agnostic and do not claim exact wire-token measurements.
+
+The native dashboard renders a picker with wrapped terminal rows, preserving table spacing. The host owns scrolling and resize input. Ctrl+D opens details, Ctrl+V opens the shared native chooser, and Escape closes. No polling, subscriptions or timers survive a panel. Native `/stats` is untouched; the package registers `/firstpick-stats`.
+
+## Isolated local setup
+
+The final archive must include `index.ts`, `omp.ts`, `stats.ts`, all three guides and the original assets. Both `pi` and `omp` manifests declare their own extension entry. Link a disposable copy with dependencies available, using a private HOME and agent directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-stats
+```
+
+OMP links at user scope across projects. Retain that directory and its local `@firstpick/pi-utils` 0.3.3 dependency, then start a fresh session. This is local verification; publishing Stats must wait for pi-utils 0.3.3 to reach npm. Do not replace a live installation to reproduce a fixture.
+
+## Verification
+
+With a local dependency graph and supported Node type stripping, run:
+
+```bash
+npm test
+npm pack --ignore-scripts --json
+```
+
+On hosts with `t3-build`, prefix checks, packaging, host fixtures and headless rendering with that launcher. Run hosts in an allowlisted private HOME/XDG/agent/workspace and a network namespace containing only loopback. The payload regressions preserve existing version-one fields and add independent fixed-date, cost, cache-share, calibration and lifecycle cases. Real source/archive host evidence is retained separately by the readiness workflow, including failures, provider requests/results, raw PTY output, native command dispatch, archive member byte comparisons and xterm.js 6.0.0 screenshots. Browser integration and model compliance require separate verification.

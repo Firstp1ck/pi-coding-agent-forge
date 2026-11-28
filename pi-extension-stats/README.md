@@ -1,6 +1,6 @@
-# Stats for Pi
+# Stats for Pi and OMP
 
-See where your Pi tokens and model costs are going over time.
+See where your Pi or OMP tokens and model costs are going over time.
 
 ![Token stats dashboard](https://unpkg.com/@firstpick/pi-extension-stats/images/stats_v0.1.2.png)
 
@@ -22,6 +22,8 @@ pi install npm:@firstpick/pi-extension-stats
 
 Restart Pi if the package does not appear in your current session.
 
+The OMP entry requires OMP 19.2.1 and `@firstpick/pi-utils` 0.3.3. The utility update is not published yet, so a fresh registry install of this version is not available. See the [development guide](DEVELOPMENT.md#isolated-local-setup) for local verification setup.
+
 ## How to use it
 
 Start with:
@@ -32,6 +34,8 @@ Start with:
 
 This shows the most recent 14 days. Use `/stats 30` for a longer period or `/stats all` for everything available.
 
+In OMP, open `/firstpick-stats`. Native `/stats` remains OMP's own dashboard. Use `/firstpick-stats views` to choose a focused view. Arrow keys and Page Up/Down scroll the package dashboard; Ctrl+D opens prompt details, Ctrl+V opens the view chooser, and Escape closes it.
+
 Focused views:
 
 - `/stats tokens` — show what is using the current conversation space.
@@ -41,14 +45,16 @@ Focused views:
 - `/stats-cost-trend` — view recent spending direction and projections.
 - `/stats-cache` — show Cached-input share (cache-read tokens as a share of prompt-side input and cache tokens), cache reads and writes, and the token mix.
 
-Estimation and calibration details are kept in the technical reference.
+The focused command names are the same in both hosts. OMP analyzes its native prompt blocks and active tools; Pi keeps its export-backed estimate. These are estimates, separate from recorded provider usage.
+
+`/calibrate` opens a separate session and sends one probe using OMP's selected model or Pi's configured session default. Your original conversation stays available. This can incur a model charge. `/calibrate current` uses existing suitable usage without sending a new probe.
 
 ## Cost estimates
 
-The extension displays the cost saved in each Pi session. For Ollama Cloud, that value is an estimate based on the rates supplied by the provider package when the request ran. Historical totals may not match current Ollama pricing or your billed amount.
+The extension displays the cost saved in each session. For Ollama Cloud, that value is an estimate based on the rates supplied by the provider package when the request ran. Historical totals may not match current Ollama pricing or your billed amount.
 
 When an Ollama Cloud message has token usage but no recorded cost, `/stats` reports its cost as unavailable and marks the total as partial.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-stats/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
