@@ -36,6 +36,9 @@ test("native prompt blocks, skill admission, selector boundaries and custom star
     assert.equal(await start(event, ctx), undefined);
     assert.equal((await start({ ...event, prompt: "PanelWindow" }, ctx)).systemPrompt.length, 3);
     branch.push({ type: "custom", customType: "webui-skills-config", data: { enabledSkills: ["quickshell-local"] } });
+    assert.equal(await start(event, ctx), undefined);
+    assert.equal((await start({ ...event, prompt: "PanelWindow" }, ctx)).systemPrompt.length, 3);
+    await fs.writeFile(process.env.PI_WEBUI_SETTINGS_FILE, JSON.stringify({ resourceDefaults: { skills: { enabledSkills: [] } } }));
     assert.equal((await start(event, ctx)).systemPrompt.length, 3);
     branch[0].data = { enabledSkills: [] };
     assert.equal(await start(event, ctx), undefined);

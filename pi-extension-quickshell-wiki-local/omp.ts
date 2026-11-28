@@ -5,14 +5,15 @@ import { createWiki, quickshellStart, registerQuickshellTools } from "./index.ts
 async function skillEnabled(pi: ExtensionAPI, ctx: ExtensionContext): Promise<boolean> {
   if (!getActiveSkills().some((skill) => skill.name === "quickshell-local" && !skill.hide)) return false;
   if (ctx.mode !== "tui" || !pi.getCommands().some((command) => command.source === "extension" && command.name === "firstpick-skills")) return true;
-  const branch = ctx.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === "webui-skills-config").at(-1);
-  const directive = branchResourceDirective(branch?.data, "skills");
-  if (directive.pinned) {
-    if (directive.names !== null) return directive.names.includes("quickshell-local");
-    return !directive.legacyDisabledNames?.includes("quickshell-local");
-  }
   try {
-    const selection = resolveResourceSelection(await readResourceDefaults(), "skills", ctx.model?.provider, ctx.model?.id);
+    const defaults = await readResourceDefaults();
+    const branch = ctx.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === "webui-skills-config").at(-1);
+    const directive = branchResourceDirective(branch?.data, "skills");
+    if (directive.pinned) {
+      if (directive.names !== null) return directive.names.includes("quickshell-local");
+      return !directive.legacyDisabledNames?.includes("quickshell-local");
+    }
+    const selection = resolveResourceSelection(defaults, "skills", ctx.model?.provider, ctx.model?.id);
     return selection.names === null || selection.names.includes("quickshell-local");
   } catch {
     // An unreadable profile cannot enable a skill; independent topic routing remains available.

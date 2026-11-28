@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-quickshell-wiki-local",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Offline Quickshell guides, full published API and core Qt references for desktop-shell development, with newest-release setup and local citations.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-quickshell-wiki-local#readme",

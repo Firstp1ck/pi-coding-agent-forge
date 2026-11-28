@@ -10,6 +10,8 @@ Prompt-based routing skips `before_agent_start` events with `messageType: "custo
 
 ## Native OMP adapter
 
+Read the active shared profile before honoring a pinned branch directive. The selector disables skill routing when that profile cannot be read; branch pins must preserve the same failure behavior. The adapter regression uses the real resource-default reader with corrupt JSON, then repairs the profile to verify that the pin works again. Topic routing remains independent.
+
 `omp.ts` registers the shared six tools and three commands from `index.ts`. OMP 19.2.1 supplies a system-prompt array. The adapter retains every block and appends one routing-policy block; Pi keeps its string return contract. `getActiveSkills()` supplies admitted skills, and hidden entries cannot trigger routing. Interactive selector defaults and branch pins use the existing resource-management helpers from local `pi-utils` 0.3.3. Corrupt defaults fail closed only for skill triggers. Topic detection remains independent. Custom and revival starts carrying `messageType: "custom"` return before corpus or skill access.
 
 Unlike some sibling wiki packages, missing Quickshell documentation does not abort the turn. Routing explains setup, forbids claiming local evidence and offers online sources only with the user's agreement. Legacy guides remain readable with their coverage warning. Warnings and command results use stderr without a UI, keeping JSON stdout parseable. Commands register before any corpus checks, so native slash dispatch remains available with missing documentation.
@@ -140,6 +142,6 @@ The three command names are unchanged. Setup now accepts either `--version <late
 
 ## Verification and review boundaries
 
-The user explicitly waived the complex workflow's delegated implementation and independent-review gates because the session lacked subagents. Main-agent integration, self-review and tests remain separate from independent review; none is claimed.
+The original snapshot implementation had an explicit waiver for delegated implementation and independent review because that session lacked subagents. The OMP port has an isolated implementation worker and requires independent Sol and Neon review; its implementation checks do not satisfy those review slots.
 
 Acquisition and retrieval handoffs are retained in `references/`. The full evaluation documents seven real-corpus simulations, output sizes, missing-source caveats and source-grounded scores. The implementation plan and final HTML report record the waiver, decisions, integration checks and remaining limits. Interactive TUI behavior, npm publication, actual widget execution and non-Linux platforms remain unverified unless later evidence is added.
