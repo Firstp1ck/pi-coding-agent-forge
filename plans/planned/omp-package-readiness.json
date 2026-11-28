@@ -1828,11 +1828,14 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-patch-md-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-patch-md-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-performance-optimizer",
@@ -1856,14 +1859,24 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-pr-writing-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "012ff5ca",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-pr-writing/01-policy-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-pr-writing/02-policy-attribution.png",
+        "reports/omp-readiness/screenshots/pi-skill-pr-writing/03-examples-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-pr-writing-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "70bdc9c7",
+      "handoff": "handoffs/omp/pi-skill-pr-writing.md",
+      "verification": {
+        "summary": "Parent repeated34assertions:completeOMPbody/reference,crossprojectread,Pi discovery,all7archivebytes,docschecks;parent verified7source/6artifacthashes and inspected3PNGs",
+        "limits": "No model compliance,PR operations,live providers or otherplatforms"
+      }
     },
     {
       "path": "pi-skill-project-readme",
@@ -2626,8 +2639,13 @@
         "pi-skill-html-report",
         "pi-skill-pr-writing"
       ],
-      "status": "implementation-running",
-      "reviewers": []
+      "status": "integrated-awaiting-review",
+      "reviewers": [],
+      "target": "012ff5ca",
+      "checks": [
+        "reports/omp-readiness/waves/portable-5/"
+      ],
+      "verification": "Parent combined3skill OMP complete-body delivery,baseline preservation,Pi catalog andpackchecks pass at012ff5ca;allindividual reference/archive/nativevalidator checks retained."
     }
   ],
   "implementationModelDecision": {
