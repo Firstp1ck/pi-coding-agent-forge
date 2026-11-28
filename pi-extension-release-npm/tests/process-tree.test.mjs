@@ -70,7 +70,7 @@ try {
   const descendantStopped = !isProcessRunning(childPid);
   assert.equal(descendantStopped, true, "release abort must terminate the shell script's descendants");
 
-  const indexSource = await readFile(path.join(root, "index.ts"), "utf8");
+  const indexSource = await readFile(path.join(root, "core.ts"), "utf8");
   assert.match(indexSource, /terminateProcessTree\(child, "SIGINT"\)/, "release Abort must use process-tree termination");
   console.log("process-tree.test.mjs passed");
 } finally {

@@ -1,4 +1,4 @@
-# Technical reference: Release npm for Pi
+# Technical reference: Release npm for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
@@ -36,17 +36,27 @@ Arrow keys and `PgUp`/`PgDn` scroll. `Home` jumps to the start; `End` follows ac
 
 Pi saves progress, outcomes, failure details, and per-package log locations under `~/.pi/agent/release-npm-logs/`. `/release-npm-logs` opens these run logs. Detailed child-command output is retained separately in the package logs described below, rather than flooding the Pi window.
 
+## OMP compatibility
+
+Stock OMP 19.2.1 on Linux uses the same commands, release planning, package eligibility, dependency order, publication approval and saved record formats as Pi. Its native terminal UI provides the check and publish pickers and a focused, scrollable progress view. Checks begin with all packages selected; publication begins with none selected. `Tab` switches between the complete preflight summary and the publication checklist. The existing selection, cancel, scroll, hide/show and abort keys apply. Typing, paste and Enter remain in the focused output view rather than reaching the composer.
+
+Link a local package with `omp plugin link /absolute/path/to/pi-extension-release-npm`, retain that directory with its dependencies and start a fresh session. Links are user-level across projects in this host. Local `@firstpick/pi-utils` 0.3.3 is required and remains unpublished; registry installation is not verified. The optional OMP peers do not replace Pi dependencies. Node.js must be available as `node` in `PATH`; the compiled OMP executable cannot run the JavaScript release helpers. OMP preserves your inherited executable search path when launching the release workflow.
+
+Only the native terminal UI opens OMP release commands. RPC, ACP and print users receive a refusal and can use the explicitly authorized standalone workflow instead. A second operation is refused while a selection, setup prompt or release remains open. Tree navigation, clearing, switching, branching and shutdown cancel pending dialogs and active subprocess work. Cancellation cannot undo a submitted upload. Review the saved logs and receipts before retrying.
+
+OMP keeps the existing Pi log and cache locations described above and below; it does not migrate release history into an OMP profile. `/release-npm-setup` changes the npm configuration used by the inherited Node/npm installation, so enter a token only when you intend that change. Live authentication and browser approval, Windows/macOS native behavior and fresh registry installation remain unverified.
+
 ## Standalone shell workflow
 
-In this repository:
+From your package workspace, using the bundled entry point:
 
 ```bash
-./dev/scripts/release-workflow.sh --plan --all
-./dev/scripts/release-workflow.sh --check --target pi-extension-notes
-./dev/scripts/release-workflow.sh --publish --targets pi-utils,pi-extension-release-npm --report .release-reports/run.json
+/path/to/pi-extension-release-npm/release-workflow.sh --plan --all
+/path/to/pi-extension-release-npm/release-workflow.sh --check --target pi-extension-notes
+/path/to/pi-extension-release-npm/release-workflow.sh --publish --targets pi-utils,pi-extension-release-npm --report .release-reports/run.json
 ```
 
-The installed extension also includes `release-workflow.sh`; run it with Bash using its installed path. The repository wrapper defaults to the repository containing the wrapper, even when invoked elsewhere. The bundled wrapper defaults to your current directory. `PI_NPM_PACKAGES_ROOT` overrides either default; `--root <directory>` overrides that environment variable. Relative target paths resolve under that root. Report and retry-file paths resolve under your current directory.
+The installed extension also includes `release-workflow.sh`; run it with Bash using its installed path. A repository-provided wrapper may choose its own root; consult that repository’s contributor guide. The bundled wrapper defaults to your current directory. `PI_NPM_PACKAGES_ROOT` overrides either default; `--root <directory>` overrides that environment variable. Relative target paths resolve under that root. Report and retry-file paths resolve under your current directory.
 
 Choose exactly one mode:
 
@@ -115,9 +125,9 @@ Details show a bounded tail of the package log. The full log remains on disk. Re
 Use a report to keep full package outcomes and log locations:
 
 ```bash
-./dev/scripts/release-workflow.sh --publish --all --report .release-reports/run.json
-./dev/scripts/release-workflow.sh --plan --retry-failed .release-reports/run.json --refresh
-./dev/scripts/release-workflow.sh --publish --retry-failed .release-reports/run.json --report .release-reports/retry.json
+/path/to/pi-extension-release-npm/release-workflow.sh --publish --all --report .release-reports/run.json
+/path/to/pi-extension-release-npm/release-workflow.sh --plan --retry-failed .release-reports/run.json --refresh
+/path/to/pi-extension-release-npm/release-workflow.sh --publish --retry-failed .release-reports/run.json --report .release-reports/retry.json
 ```
 
 A retry requires the same canonical root and selects failed, blocked, cancelled, or processing targets. It invokes fresh release work rather than replaying uploads. Ready or published packages are never added automatically. Repair failed dependencies or explicitly select a wider set if the retry needs a release outside its target list. `--retry-failed` cannot be combined with another target selection. A report without any of these targets produces a diagnostic.
