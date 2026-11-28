@@ -987,8 +987,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -999,7 +999,9 @@
         "sessionScopedTargets": "reports/omp-readiness/baseline/session-edit-targets-attempt2/result.json"
       },
       "implementationClassification": "complex native port within the approved all-package plan; session ownership, filesystem capture, mutation ordering and native UI cross runtime contracts.",
-      "nextWork": "Isolated Codex Sol implementation under the Reverse Last section of omp-operational-worker-contract.md; verified inspection prerequisites exist, actual undo behavior remains unverified."
+      "workerRequestId": "omp-reverse-last-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-extension-review",
@@ -3458,7 +3460,28 @@
         "reports/omp-readiness/screenshots/pi-skill-tech-debt-tracker/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-tech-debt-tracker/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-tech-debt-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-tech-debt-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/tech-debt-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-tech-debt-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-tech-debt-neon-review-r1-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/tech-debt-neon-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-tech-debt-implementation-sol-v1",
       "workerProvider": "codex",
