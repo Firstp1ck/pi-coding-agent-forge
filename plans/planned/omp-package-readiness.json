@@ -1728,12 +1728,18 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-operational-worker-contract.md"
+      "workerContract": "plans/planned/omp-operational-worker-contract.md",
+      "workerRequestId": "omp-release-npm-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "cdc14347",
+      "workerScope": "Existing operational contract, Release npm section; one isolated writer; synthetic uploads and private npm/git/browser doubles only, no real publication/authentication.",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1"
     },
     {
       "path": "pi-extension-reverse-last",
@@ -6829,7 +6835,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "resumed-by-user",
     "pendingRequests": [],
-    "readiness": "Existing all-100 goal resumed.65historical locally accepted versions/61clean accepted source; current audit and declarations separate valid evidence from remaining implementation/review/host gates.",
+    "readiness": "Existing all-100 goal resumed.65historical locally accepted versions/60clean accepted sources; current audit/declarations distinguish evidence from remaining implementation/review/host and registry gates.",
     "completedRequests": [
       "omp-writer-implementation-sol-v1",
       "omp-learnings-sol-review-r1",

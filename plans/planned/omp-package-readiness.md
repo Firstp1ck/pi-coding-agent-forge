@@ -350,3 +350,6 @@ Release AUR0.1.10 is integrated at `2b9a8251`, tree `f2c38e97b09c959b38264e81362
 
 
 The parent review-status audit at `waves/current-acceptance-f94fe23b` validates71evidence sets/495current frames and100explicit declarations. There are65historically accepted versions and60current clean accepted packages. Strict exit1remains limited to the same five concurrently edited skill packages. Release AUR Sol R1 is running; Neon remains pending quota. Release npm is selected for the next isolated workstream under the existing operational contract, with private fixture uploads only and no live authentication or publication.
+
+
+Release npm implementation is running under `omp-release-npm-implementation-sol-v1`, based on `cdc14347`, in its own T3-managed checkout. Its ownership excludes shared plans and other packages. Release AUR Sol R1 runs read-only in parallel. No Neon quota retry has been started.
