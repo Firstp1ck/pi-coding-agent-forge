@@ -23,6 +23,10 @@ OMP renders the same five-row native checklist widget and uses its own input dia
 
 Automatic package follow-ups wait for OMP's final settled run, after native continuations. Switching or branching sessions and navigating the tree restore the selected branch and pause unfinished runnable goals. Cancellation, shutdown and session changes discard deferred package work. Provider errors, refusals and truncation do not trigger another package follow-up after native recovery has finished.
 
+OMP's `/clear` also pauses unfinished package goals and discards pending dialogs and follow-ups. Restoring a session does not revive a queued goal that was canceled before activation. Older legitimate goal requests remain readable in conversation history. Historical job notices do not count as new input; a new notice can still wake a goal that is currently waiting.
+
+OMP accepts a valid sole goal-control call even when another extension handles notifications asynchronously. Calls sharing a batch with other tools remain refused. Markdown checklist extraction removes checklist lines from finalized assistant history and later model requests, preserving the rest of the reply. Some frontends may still show text already streamed before the final rewrite.
+
 ## Checklist behavior
 
 The extension asks Pi to call the `goal` tool with a concise outcome before beginning multi-step work, then use `todo_update` to keep the progress display current. Each update replaces the whole ordered checklist, including task text and status. An empty list clears it. Pi is instructed to update only when something changes and avoid repeating checklist text in chat.

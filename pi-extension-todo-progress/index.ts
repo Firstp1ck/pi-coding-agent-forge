@@ -585,6 +585,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
   let canCreateToolGoal = false;
   let canResumeToolGoal = false;
   const canceledGoalKickoffs = new Set<string>();
+  const activatedGoalKickoffs = new Set<string>();
   let agentSequence = 0;
   let runHasInput = false;
   let goalAgentSequence = -1;
@@ -685,6 +686,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
     clear(ctx, state);
     state.goal = pending.goal;
     goalState = createGoalRuntime(pending.goal, pending.goalId, pending.runId);
+    activatedGoalKickoffs.add(`${pending.goalId}\0${pending.runId}`);
     goalAgentSequence = agentSequence;
     captureAbortSignal(ctx);
     assistantSequence = 0;
@@ -709,6 +711,14 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
       .filter((entry: any) => entry.type === "custom" && entry.customType === GOAL_STATE_KEY)
       .at(-1);
     const savedGoal = restoreGoalRuntime((latestGoalEntry as any)?.data);
+    activatedGoalKickoffs.clear();
+    // Activation snapshots already prove ownership in this branch. A raw queued
+    // kickoff with no such record must not regain authority after restoration.
+    for (const entry of entries) {
+      if (entry.type !== "custom" || entry.customType !== GOAL_STATE_KEY) continue;
+      const activated = restoreGoalRuntime(entry.data);
+      if (activated) activatedGoalKickoffs.add(`${activated.goalId}\0${activated.runId}`);
+    }
 
     if (savedTodo) {
       state.visible = savedTodo.visible;
@@ -738,6 +748,12 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
     }
     if (goalState && goalState.status !== "completed") state.goal = goalState.goal;
     renderCurrent(ctx);
+  }
+
+  function canceledKickoff(details: { goalId?: string; runId?: string; canceled?: boolean } | undefined) {
+    if (details?.canceled || canceledGoalKickoffs.has(details?.goalId ?? "")) return true;
+    return !activatedGoalKickoffs.has(`${details?.goalId}\0${details?.runId}`) &&
+      !pendingGoals.some(pending => pending.goalId === details?.goalId && pending.runId === details?.runId);
   }
 
   function resumeGoal(ctx: ExtensionContext, inCurrentRun: boolean) {
@@ -1015,8 +1031,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
       const control = controllerMessage(message);
       const candidate = control ?? message;
       if (candidate.customType === GOAL_KICKOFF_KEY) {
-        const details = candidate.details as { goalId?: string; canceled?: boolean } | undefined;
-        if (details?.canceled || canceledGoalKickoffs.has(details?.goalId ?? "")) return [];
+        if (canceledKickoff(candidate.details)) return [];
         return [control ? { ...message, content: control.content } : message];
       }
       if (candidate.customType === GOAL_CONTINUATION_KEY) {
@@ -1073,7 +1088,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
         if (pendingIndex >= 0 && !canceledGoalKickoffs.has(details?.goalId ?? "")) {
           const [pending] = pendingGoals.splice(pendingIndex, 1);
           activateGoal(ctx, pending);
-        } else if (firstInput && canceledGoalKickoffs.has(details?.goalId ?? "")) {
+        } else if (firstInput && canceledKickoff(details)) {
           // A startup hook can finish after pause while Pi still appeared idle.
           // Abort only a standalone owned kickoff, never an unrelated queue run.
           ctx.abort();
@@ -1138,8 +1153,8 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
       return;
     }
     if (control.role === "custom" && control.customType === GOAL_KICKOFF_KEY) {
-      const details = control.details as { goalId?: string; canceled?: boolean } | undefined;
-      if (details?.canceled || canceledGoalKickoffs.has(details?.goalId ?? "")) {
+      const details = control.details as { goalId?: string; runId?: string; canceled?: boolean } | undefined;
+      if (canceledKickoff(details)) {
         return {
           message: {
             ...event.message,

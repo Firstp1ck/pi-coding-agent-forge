@@ -9,7 +9,12 @@ export default function ompTodoProgress(omp: ExtensionAPI) {
   let startHandler: Handler | undefined;
   let inputHandler: Handler | undefined;
   const seenInputs = new Set<string>();
-  const inputKey = (message: any) => JSON.stringify([message.role, message.customType, message.timestamp, message.content]);
+  const inputKey = (message: any) => {
+    // Session entries store ISO dates; native context uses epoch milliseconds.
+    const parsed = typeof message.timestamp === "string" ? Date.parse(message.timestamp) : message.timestamp;
+    const timestamp = Number.isFinite(parsed) ? parsed : message.timestamp;
+    return JSON.stringify([message.role, message.customType, timestamp, message.content]);
+  };
   const seedInputs = (ctx: ExtensionContext) => {
     seenInputs.clear();
     for (const entry of ctx.sessionManager.getBranch()) {
@@ -42,7 +47,19 @@ export default function ompTodoProgress(omp: ExtensionAPI) {
         if (event === "agent_start") { startHandler = handler; return; }
         if (event === "message_start") {
           inputHandler = handler;
-          target.on("message_start", (start, ctx) => start.message.role === "assistant" ? handler(start, ctx) : undefined);
+          return;
+        }
+        if (event === "message_end") {
+          target.on("assistant_message", async (assistant, ctx) => {
+            // Notifications do not precede tool dispatch or rewrite canonical
+            // history. The awaited final message supplies both guarantees.
+            const current = generation;
+            await inputHandler?.({ type: "message_start", message: assistant.message }, ctx);
+            if (current !== generation) return;
+            const result = await handler({ type: "message_end", message: assistant.message }, ctx);
+            if (current !== generation) return;
+            return result ? { content: result.message.content } : undefined;
+          });
           return;
         }
         if (event === "context") {
@@ -97,7 +114,7 @@ export default function ompTodoProgress(omp: ExtensionAPI) {
           return;
         }
         if (event === "session_start") {
-          for (const restored of ["session_start", "session_switch", "session_branch"] as const) {
+          for (const restored of ["session_start", "session_switch", "session_branch", "session_clear"] as const) {
             target.on(restored, (change, ctx) => { invalidate(); seedInputs(ctx); return handler(change, ctx); });
           }
           return;

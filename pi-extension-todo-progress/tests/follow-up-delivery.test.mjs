@@ -1676,3 +1676,36 @@ test("a goal dialog opened before tree restoration cannot start work in the rest
   await pending;
   assert.deepEqual(harness.userMessages, []);
 });
+
+test("R1 Pi restoration removes an unactivated canceled kickoff without aborting unrelated input", async () => {
+  const h = createHarness(await loadExtension(), { isIdle: false });
+  await h.command("goal", "Canceled private fixture goal");
+  const canceled = deliveredCustomMessage(customMessagesOfType(h, "todo-progress-goal-kickoff")[0]);
+  await h.command("goal-pause");
+  h.setBranch([{ type: "message", message: canceled }]);
+  await h.emit("session_start", {});
+  await h.emit("agent_start", {});
+  const ordinary = userMessage("Unrelated follow-up");
+  await h.emit("message_start", { message: ordinary });
+  const result = await h.emit("context", { messages: [canceled, ordinary] });
+  assert.deepEqual(result.messages.filter(message => message.role === "user"), [ordinary]);
+  assert.doesNotMatch(JSON.stringify(result.messages), /Canceled private fixture goal/);
+  assert.equal(h.runtime.abortCount, 0);
+});
+
+test("R1 Pi restoration retains all legitimate historical goal activations", async () => {
+  const h = createHarness(await loadExtension());
+  await startGoalRun(h, "First legitimate goal");
+  const first = deliveredCustomMessage(customMessagesOfType(h, "todo-progress-goal-kickoff")[0]);
+  const firstState = structuredClone(latestGoal(h));
+  await h.command("goal", "Second legitimate goal");
+  const second = deliveredCustomMessage(customMessagesOfType(h, "todo-progress-goal-kickoff")[1]);
+  await h.emit("message_start", { message: second });
+  const secondState = structuredClone(latestGoal(h));
+  h.setBranch([firstState, secondState].map(data => ({ type: "custom", customType: "todo-progress-goal-state", data })));
+  await h.emit("session_start", {});
+  const result = await h.emit("context", { messages: [first, second] });
+  assert.ok(result.messages.some(m => m.content === "First legitimate goal"));
+  assert.ok(result.messages.some(m => m.content === "Second legitimate goal"));
+  assert.equal(latestGoal(h).status, "paused");
+});

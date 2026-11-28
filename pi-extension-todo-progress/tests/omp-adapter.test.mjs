@@ -9,7 +9,9 @@ async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'todo-omp-adapter-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   for (const name of ['index.ts', 'goal-runtime.ts', 'omp.ts']) {
-    let source = await readFile(name === 'omp.ts' && process.env.PI_OMP_TEST_ADAPTER ? process.env.PI_OMP_TEST_ADAPTER : new URL('../'+name, import.meta.url), 'utf8');
+    const sourcePath = process.env.PI_OMP_TEST_PACKAGE ? join(process.env.PI_OMP_TEST_PACKAGE, name)
+      : name === 'omp.ts' && process.env.PI_OMP_TEST_ADAPTER ? process.env.PI_OMP_TEST_ADAPTER : new URL('../'+name, import.meta.url);
+    let source = await readFile(sourcePath, 'utf8');
     if (name === 'index.ts') source = source.replace('"@firstpick/pi-utils"', JSON.stringify(new URL('../../pi-utils/src/markdown.ts', import.meta.url).href));
     await writeFile(join(dir, name), source);
   }
@@ -22,13 +24,14 @@ async function fixture(t) {
   const timers = new Set();
   let branch = [];
   let idle = true;
+  let aborted = 0;
   let input = async () => undefined;
   const ctx = {
     hasUI: true, mode: 'tui', isIdle: () => idle, hasPendingMessages: () => false,
     sessionManager: { getBranch: () => branch },
     ui: { theme: { fg: (_, text) => text }, setWidget() {}, notify() {}, input: (...args) => input(...args) },
     setTimeout(callback) { timers.add(callback); return callback; },
-    clearTimer(timer) { timers.delete(timer); }, abort() {},
+    clearTimer(timer) { timers.delete(timer); }, abort() { aborted += 1; },
   };
   const api = {
     on(name, handler) { handlers.set(name, [...(handlers.get(name) ?? []), handler]); },
@@ -47,6 +50,7 @@ async function fixture(t) {
     for (const callback of [...timers]) { timers.delete(callback); await callback(); }
   };
   return { api, ctx, entries, sends, tools, commands, timers, emit, flush,
+    get aborted() { return aborted; },
     setBranch(value) { branch = value; }, setIdle(value) { idle = value; }, setInput(value) { input = value; } };
 }
 
@@ -146,6 +150,7 @@ test('OMP wake identities reach the first provider context before late message e
   const first = f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
   const call = { type: 'toolCall', id: 'wait', name: 'goal_checkpoint', arguments: {} };
   await f.emit('message_start', { message: { role: 'assistant', content: [call] } });
+  await f.emit('assistant_message', { message: { role: 'assistant', content: [call] } });
   await f.emit('message_end', { message: { role: 'assistant', content: [call] } });
   await f.tools.get('goal_checkpoint').execute('wait', { goalId: first.goalId, runId: first.runId, status: 'waiting', summary: 'Await fixture', waitingFor: 'Synthetic job', jobId: 'job-17' });
   await f.emit('context', { messages: [kickoff, { role: 'custom', customType: 'todo-progress-context', content: 'Old injected checklist', timestamp: 2 }] });
@@ -163,4 +168,92 @@ test('OMP wake identities reach the first provider context before late message e
   await f.emit('message_start', { message: wake });
   await f.emit('context', { messages: [kickoff, wake] });
   assert.equal(f.entries.length, count, 'Repeated/late wake events must not rotate identities');
+});
+
+test('R1 native clear invalidates held dialogs and settlement and pauses restored waiting goals', async t => {
+  const f = await fixture(t);
+  let answer;
+  f.setInput(() => new Promise(resolve => { answer = resolve; }));
+  const pending = f.commands.get('firstpick-goal').handler('', f.ctx);
+  await f.emit('agent_end', { messages: [] });
+  assert.equal(f.timers.size, 1);
+  const waiting = running();
+  waiting.data.status = 'waiting';
+  waiting.data.checkpoint = { goalId: waiting.data.goalId, runId: waiting.data.runId, status: 'waiting', summary: 'Await notice', waitingFor: 'Synthetic job', jobId: 'job-17' };
+  f.setBranch([waiting]);
+  await f.emit('session_clear');
+  answer('Stale dialog after clear');
+  await pending;
+  await f.flush();
+  assert.equal(f.timers.size, 0);
+  assert.deepEqual(f.sends, []);
+  assert.equal(f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data.status, 'paused');
+});
+
+test('R1 awaited final assistant establishes sole control evidence before delayed notifications', async t => {
+  const f = await fixture(t);
+  await f.emit('context', { messages: [{ role: 'user', content: 'Verify counter', timestamp: 1 }] });
+  await assert.rejects(f.tools.get('firstpick_goal').execute('unknown', { goal: 'Unknown batch' }, undefined, undefined, f.ctx), /sole tool call/);
+  const call = { type: 'toolCall', id: 'sole', name: 'firstpick_goal', arguments: { goal: 'Verify counter' } };
+  await f.emit('assistant_message', { message: { role: 'assistant', content: [call], stopReason: 'toolUse' } });
+  const result = await f.tools.get('firstpick_goal').execute('sole', call.arguments, undefined, undefined, f.ctx);
+  assert.equal(result.details.status, 'running');
+  const multi = [{ ...call, id: 'multi' }, { type: 'toolCall', id: 'other', name: 'todo_update', arguments: { tasks: [] } }];
+  await f.emit('assistant_message', { message: { role: 'assistant', content: multi, stopReason: 'toolUse' } });
+  await assert.rejects(f.tools.get('firstpick_goal').execute('multi', call.arguments, undefined, undefined, f.ctx), /sole tool call/);
+});
+
+test('R1 restored canceled kickoff is removed but legitimate historical activation stays readable', async t => {
+  const f = await fixture(t);
+  const valid = running();
+  f.setBranch([valid]);
+  await f.emit('session_switch');
+  const ordinary = { role: 'user', content: 'Unrelated request', timestamp: 2 };
+  const validKickoff = { role: 'user', content: '[TODO GOAL CONTROL kickoff goal-fixture run-fixture]\nPreserve the goal text /goal and goal tool', timestamp: 1 };
+  const canceled = { role: 'user', content: '[TODO GOAL CONTROL kickoff canceled-goal canceled-run]\nCANCELED_PRIVATE_TEXT', timestamp: 3 };
+  const result = await f.emit('context', { messages: [validKickoff, ordinary, canceled] });
+  assert.doesNotMatch(JSON.stringify(result.messages), /CANCELED_PRIVATE_TEXT/);
+  assert.ok(result.messages.some(m => m.content === 'Preserve the goal text /goal and goal tool'));
+  assert.ok(result.messages.includes(ordinary));
+  assert.equal(f.aborted, 0, 'Unrelated input must not be aborted');
+});
+
+test('R1 ISO historical custom identity cannot mask a standalone canceled kickoff', async t => {
+  const f = await fixture(t);
+  const timestamp = '2026-11-28T13:15:22.321Z';
+  const notice = { type: 'custom_message', customType: 'fixture-job', content: 'Historical notice', timestamp };
+  f.setBranch([notice]);
+  await f.emit('session_switch');
+  await f.commands.get('firstpick-goal').handler('Canceled goal', f.ctx);
+  await f.commands.get('goal-pause').handler('', f.ctx);
+  const result = await f.emit('context', { messages: [
+    { ...notice, role: 'custom', timestamp: Date.parse(timestamp) },
+    { role: 'user', content: f.sends[0], timestamp: Date.parse(timestamp)+1000 },
+  ] });
+  assert.equal(f.aborted, 1);
+  assert.doesNotMatch(JSON.stringify(result.messages), /Canceled goal/);
+});
+
+test('R1 final assistant rewrite preserves text metadata and non-text blocks and processes once', async t => {
+  const f = await fixture(t);
+  const tool = { type: 'toolCall', id: 'read-1', name: 'read', arguments: { path: 'fixture.txt' } };
+  const thinking = { type: 'thinking', thinking: 'Synthetic thought', thinkingSignature: 'opaque-fixture-signature' };
+  const text = { type: 'text', text: 'VISIBLE_ANSWER\n- [ ] Synthetic checklist item\nUnrelated tail.', textSignature: 'opaque-text-signature' };
+  const message = { role: 'assistant', content: [text, thinking, tool], stopReason: 'toolUse', timestamp: 55, responseId: 'fixture-response' };
+  const result = await f.emit('assistant_message', { message });
+  assert.ok(result?.content, 'The awaited native hook must return canonical content');
+  assert.deepEqual(result.content, [{ ...text, text: 'VISIBLE_ANSWER\nUnrelated tail.' }, thinking, tool]);
+  const count = f.entries.length;
+  await f.emit('message_end', { message });
+  assert.equal(f.entries.length, count, 'Notification cannot process finalized assistant twice');
+  assert.deepEqual(message.content, [text, thinking, tool], 'Native detached event is not mutated');
+});
+
+test('R1 clear prevents a suspended final assistant callback from changing the restored branch', async t => {
+  const f = await fixture(t);
+  const pending = f.emit('assistant_message', { message: { role: 'assistant', content: [{ type: 'text', text: 'OLD_REPLY\n- [ ] Old checklist' }], stopReason: 'toolUse' } });
+  await f.emit('session_clear');
+  const count = f.entries.length;
+  assert.equal(await pending, undefined);
+  assert.equal(f.entries.length, count);
 });

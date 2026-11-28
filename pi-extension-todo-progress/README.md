@@ -44,6 +44,8 @@ Simple conversational replies do not need a goal. To keep a task checklist-only,
 
 In OMP, the agent uses `firstpick_goal`. Start a package goal yourself with `/firstpick-goal <goal>`. The package keeps `/goal-status`, `/goal-pause`, `/goal-resume`, `goal_resume`, `goal_checkpoint`, and `todo_update`. OMP's own `/goal` and `goal` tool control its separate native goal mode.
 
+OMP's `/clear` pauses unfinished package goals and cancels pending package work. Resume explicitly when you want to continue. A queued goal canceled before it starts stays canceled when you restore the session.
+
 To set the goal yourself in Pi:
 
 1. Run `/goal <one-sentence goal>` or use `/goal` and enter the goal when prompted.
