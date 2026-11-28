@@ -2531,12 +2531,17 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "implementation-starting",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md"
+      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
+      "workerRequestId": "omp-writer-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "78aa5b59",
+      "handoff": "handoffs/omp/pi-package-writer.md"
     },
     {
       "path": "pi-skill-acceptance-tester",
