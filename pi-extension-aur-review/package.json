@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-aur-review",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Deterministic manual AUR review gate bound to the exact Git working-tree snapshot.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-aur-review#readme",
@@ -26,23 +26,40 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "node --experimental-strip-types --check index.ts && node --experimental-strip-types --check src/git.ts && node --experimental-strip-types --check src/storage.ts && node --experimental-strip-types --check src/review.ts"
+    "check": "node --experimental-strip-types --check index.ts && node --experimental-strip-types --check src/git.ts && node --experimental-strip-types --check src/storage.ts && node --experimental-strip-types --check src/review.ts && node --experimental-strip-types --check omp.ts"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
     "src",
     "tests",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
   ],
   "engines": {
     "node": ">=22.19.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
   }
 }

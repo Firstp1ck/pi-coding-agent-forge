@@ -1,4 +1,4 @@
-import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
   approveReview,
@@ -37,7 +37,7 @@ type ParsedCommand = {
   scope: ReviewScope;
   origin: ReviewOrigin;
 };
-type ContextWithMode = ExtensionCommandContext & { mode?: string; isIdle?: () => boolean };
+type ContextWithMode = ExtensionContext & { mode?: string; reviewHost?: "omp"; isIdle?: () => boolean };
 
 function tokenize(input: string): string[] {
   const tokens: string[] = [];
@@ -121,7 +121,7 @@ export function parseAurReviewArgs(input: string): ParsedCommand {
 }
 
 function notify(ctx: ContextWithMode, message: string, level: "info" | "warning" | "error" | "success" = "info"): void {
-  ctx.ui.notify(message, level);
+  ctx.ui.notify(message, level === "success" ? "info" : level);
 }
 
 function isRpc(ctx: ContextWithMode): boolean {
@@ -129,7 +129,7 @@ function isRpc(ctx: ContextWithMode): boolean {
 }
 
 function publish(ctx: ContextWithMode, snapshot: ReviewSnapshot | undefined): void {
-  if (!isRpc(ctx)) return;
+  if (!isRpc(ctx) || ctx.reviewHost === "omp") return;
   if (!snapshot) {
     ctx.ui.setWidget(AUR_REVIEW_RPC_WIDGET_KEY, undefined);
     return;
@@ -204,7 +204,7 @@ function queueRemediation(pi: ExtensionAPI, ctx: ContextWithMode, snapshot: Revi
   else pi.sendUserMessage(prompt);
 }
 
-async function nativeReviewMenu(pi: ExtensionAPI, ctx: ContextWithMode, snapshot: ReviewSnapshot): Promise<void> {
+async function nativeReviewMenu(pi: ExtensionAPI, ctx: ContextWithMode, snapshot: ReviewSnapshot, signal?: AbortSignal): Promise<void> {
   if (isRpc(ctx) || !ctx.hasUI || snapshot.decision.state !== "pending") return;
   const choice = await ctx.ui.select("Manual repository review", [
     "Review changes summary",
@@ -212,37 +212,43 @@ async function nativeReviewMenu(pi: ExtensionAPI, ctx: ContextWithMode, snapshot
     "Decline with comments",
     "Close review card",
     "Done",
-  ]);
-  if (choice === "Review changes summary") notify(ctx, `${reviewStatusText(snapshot)} Inspect the current diff with git diff before approving.`, "info");
-  if (choice === "Approve reviewed snapshot") await approveWithConfirmation(pi, ctx);
-  if (choice === "Decline with comments") await declineWithComments(pi, ctx);
+  ], { signal });
+  signal?.throwIfAborted();
+  if (choice === "Review changes summary") notify(ctx, `${reviewStatusText(snapshot)}\n${snapshot.repoRoot}\n${snapshot.changedFiles.map(file => file.path).join("\n")}\nInspect the current diff with git diff before approving.`, "info");
+  if (choice === "Approve reviewed snapshot") await approveWithConfirmation(pi, ctx, signal);
+  if (choice === "Decline with comments") await declineWithComments(pi, ctx, signal);
   if (choice === "Close review card") await closeWithPublish(ctx);
 }
 
-async function approveWithConfirmation(pi: ExtensionAPI, ctx: ContextWithMode): Promise<void> {
+async function approveWithConfirmation(pi: ExtensionAPI, ctx: ContextWithMode, signal?: AbortSignal): Promise<void> {
   if (!ctx.hasUI) throw new Error("Approval requires an interactive Pi UI confirmation.");
   const snapshot = await currentReview(ctx.cwd);
   if (!snapshot || snapshot.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree.");
-  const confirmed = await ctx.ui.confirm("Approve manual repository review", `Approve this exact ${snapshot.scope} snapshot?\n\n${snapshot.repoRoot}\nFingerprint: ${snapshot.fingerprint}\nChanged files: ${snapshot.changedFileTotal}`);
+  const confirmed = await ctx.ui.confirm("Approve manual repository review", `Approve this exact ${snapshot.scope} snapshot?\n\n${snapshot.repoRoot}\nFingerprint: ${snapshot.fingerprint}\nChanged files: ${snapshot.changedFileTotal}`, { signal });
+  signal?.throwIfAborted();
   if (!confirmed) {
     notify(ctx, "AUR review approval cancelled.", "info");
     return;
   }
-  const approved = await approveReview(ctx.cwd);
+  const approved = await approveReview(ctx.cwd, snapshot, signal);
   publish(ctx, approved);
   emitDecision(pi, approved);
   notify(ctx, "Manual repository review approved for the exact reviewed snapshot.", "success");
 }
 
-async function declineWithComments(pi: ExtensionAPI, ctx: ContextWithMode): Promise<void> {
+async function declineWithComments(pi: ExtensionAPI, ctx: ContextWithMode, signal?: AbortSignal): Promise<void> {
   if (!ctx.hasUI) throw new Error("Declining a review requires an interactive Pi editor.");
-  const comments = await ctx.ui.editor("Decline manual repository review — comments required", "");
+  const snapshot = await currentReview(ctx.cwd);
+  if (!snapshot || snapshot.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree.");
+  const editor = ctx.ui.editor as (title: string, prefill: string, options: { signal?: AbortSignal }) => Promise<string | undefined>;
+  const comments = await editor.call(ctx.ui, "Decline manual repository review — comments required", "", { signal });
+  signal?.throwIfAborted();
   if (comments === undefined) {
     notify(ctx, "AUR review decline cancelled.", "info");
     return;
   }
   if (!comments.trim()) throw new Error("Decline comments are required.");
-  const declined = await declineReview(ctx.cwd, comments);
+  const declined = await declineReview(ctx.cwd, comments, snapshot, signal);
   publish(ctx, declined);
   emitDecision(pi, declined);
   queueRemediation(pi, ctx, declined);
@@ -271,39 +277,52 @@ async function statusWithFreshness(ctx: ContextWithMode): Promise<void> {
   notify(ctx, `${reviewStatusText(snapshot)}${freshness}`, snapshot.decision.state === "pending" ? "info" : "warning");
 }
 
-export default function aurReviewExtension(pi: ExtensionAPI) {
+export default function aurReviewExtension(pi: ExtensionAPI, runtime: { host: "omp"; signal: () => AbortSignal } | undefined = undefined) {
+  let running = false;
   pi.registerCommand("aur-review", {
     description: "Manual repository review for an exact Git snapshot. Usage: /aur-review [start|refresh|status|approve|decline|close] [--scope working-tree|staged] [--origin standalone|guided-git] [--report path]", 
     handler: async (args, rawCtx) => {
-      const ctx = rawCtx as ContextWithMode;
+      const ctx = runtime ? { ...rawCtx, reviewHost: runtime.host } as ContextWithMode : rawCtx as ContextWithMode;
+      if (running) { notify(ctx, "A manual review action is already in progress.", "warning"); return; }
+      running = true;
+      const deadline = runtime ? new AbortController() : undefined;
+      const timer = deadline ? setTimeout(() => deadline.abort(), 120_000) : undefined;
+      const signal = runtime && deadline ? AbortSignal.any([runtime.signal(), deadline.signal]) : undefined;
       try {
         const parsed = parseAurReviewArgs(args);
+        if (runtime && (parsed.action === "approve" || parsed.action === "decline") && (ctx.mode !== "tui" || !ctx.hasUI)) {
+          throw new Error("Review decisions require an interactive OMP TUI confirmation or editor.");
+        }
         if (parsed.action === "start") {
           const snapshot = await startReview(ctx.cwd, parsed.reportPaths, { scope: parsed.scope, origin: parsed.origin });
           publish(ctx, snapshot);
           notify(ctx, `${reviewStatusText(snapshot)} Review the current diff before deciding.`, "info");
-          await nativeReviewMenu(pi, ctx, snapshot);
+          await nativeReviewMenu(pi, ctx, snapshot, signal);
           return;
         }
         if (parsed.action === "refresh") {
           const snapshot = await refreshReview(ctx.cwd);
           publish(ctx, snapshot);
           notify(ctx, `${reviewStatusText(snapshot)} The previous decision, if any, is superseded.`, "info");
-          await nativeReviewMenu(pi, ctx, snapshot);
+          await nativeReviewMenu(pi, ctx, snapshot, signal);
           return;
         }
         if (parsed.action === "status") return await statusWithFreshness(ctx);
-        if (parsed.action === "approve") return await approveWithConfirmation(pi, ctx);
-        if (parsed.action === "decline") return await declineWithComments(pi, ctx);
+        if (parsed.action === "approve") return await approveWithConfirmation(pi, ctx, signal);
+        if (parsed.action === "decline") return await declineWithComments(pi, ctx, signal);
         await closeWithPublish(ctx);
       } catch (error) {
-        notify(ctx, error instanceof Error ? error.message : String(error), "error");
+        notify(ctx, signal?.aborted ? "Manual review action cancelled or timed out; no decision was recorded by this action." : error instanceof Error ? error.message : String(error), "error");
+      } finally {
+        if (timer) clearTimeout(timer);
+        running = false;
       }
     },
   });
 
   pi.registerTool({
     name: "aur_review_request",
+    ...(runtime ? { concurrency: "exclusive" as const } : {}),
     label: "Request AUR Review",
     description: "Create a manual repository review for the current Git snapshot. Use staged/guided-git only for Guided Git; this never approves changes automatically.",
     parameters: Type.Object({
@@ -311,10 +330,12 @@ export default function aurReviewExtension(pi: ExtensionAPI) {
       scope: Type.Optional(StringEnum(["working-tree", "staged"] as const, { description: "Review working-tree changes (standalone) or only the current Git index (Guided Git)." })),
       origin: Type.Optional(StringEnum(["standalone", "guided-git"] as const, { description: "Standalone manual review or Guided Git review origin." })),
     }, { additionalProperties: false }),
-    async execute(_toolCallId, params, _signal, _onUpdate, rawCtx) {
-      const ctx = rawCtx as ContextWithMode;
+    async execute(_toolCallId, params, signal, _onUpdate, rawCtx) {
+      signal?.throwIfAborted();
+      const ctx = runtime ? { ...rawCtx, reviewHost: runtime.host } as ContextWithMode : rawCtx as ContextWithMode;
       const snapshot = await requestReview(ctx.cwd, params.reportPaths ?? [], { scope: params.scope, origin: params.origin });
-      publish(ctx, snapshot);
+      signal?.throwIfAborted();
+      if (!runtime) publish(ctx, snapshot);
       if (!isRpc(ctx) && ctx.hasUI) notify(ctx, `${reviewStatusText(snapshot)} Manual approval is required.`, "info");
       return {
         content: [{ type: "text", text: `Manual repository review requested for ${snapshot.repoRoot} (${snapshot.scope}/${snapshot.origin}). Fingerprint: ${snapshot.fingerprint}. Changed files: ${snapshot.changedFileTotal}.` }],
@@ -323,13 +344,19 @@ export default function aurReviewExtension(pi: ExtensionAPI) {
     },
   });
 
-  pi.on("session_start", async (_event, rawCtx) => {
-    const ctx = rawCtx as ContextWithMode;
+  const restore = async (_event: unknown, rawCtx: ExtensionContext) => {
+    const ctx = runtime ? { ...rawCtx, reviewHost: runtime.host } as ContextWithMode : rawCtx as ContextWithMode;
     const snapshot = await currentReview(ctx.cwd).catch(() => undefined);
     if (!snapshot || snapshot.decision.state !== "pending") return;
-    publish(ctx, snapshot);
+    if (!runtime) publish(ctx, snapshot);
     if (!isRpc(ctx) && ctx.hasUI) notify(ctx, `Restored pending ${reviewStatusText(snapshot)}`, "info");
-  });
+  };
+  pi.on("session_start", restore);
+  if (runtime) {
+    for (const event of ["session_switch", "session_branch", "session_tree", "session_clear"]) {
+      (pi.on as (event: string, handler: typeof restore) => unknown)(event, restore);
+    }
+  }
 }
 
 export { AUR_REVIEW_DECISION_EVENT, AUR_REVIEW_DECISION_EVENT_TYPE, AUR_REVIEW_RPC_PAYLOAD_PREFIX, AUR_REVIEW_RPC_WIDGET_KEY } from "./src/types.ts";

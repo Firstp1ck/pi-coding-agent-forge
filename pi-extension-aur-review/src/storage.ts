@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import path from "node:path";
-import { delay } from "@firstpick/pi-utils";
+import { delay } from "@firstpick/pi-utils/async";
 import { AUR_REVIEW_MAX_DISPLAY_PATH_LENGTH, AUR_REVIEW_SCHEMA_VERSION, type ChangeStats, type ChangedFile, type ReportCandidate, type ReviewSnapshot } from "./types.ts";
 
 const MAX_CHANGED_FILE_SUMMARIES = 500;
@@ -354,7 +354,8 @@ export async function withReviewMutation<T>(repoRoot: string, operation: () => P
 }
 
 /** Write one private review record atomically outside the reviewed repository. */
-export async function writeReviewSnapshot(snapshot: ReviewSnapshot): Promise<void> {
+export async function writeReviewSnapshot(snapshot: ReviewSnapshot, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
   if (!isReviewSnapshot(snapshot)) throw new Error("Refusing to write an invalid review snapshot.");
   const dir = recordsDir();
   const destination = recordPath(snapshot.repoRoot);
@@ -362,6 +363,14 @@ export async function writeReviewSnapshot(snapshot: ReviewSnapshot): Promise<voi
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const temporary = path.join(dir, `.${path.basename(destination)}.${process.pid}.${Date.now()}.${randomUUID()}.tmp`);
   if (!contained(dir, temporary)) throw new Error("Unsafe temporary review storage path.");
-  await writeFile(temporary, `${JSON.stringify(snapshot)}\n`, { encoding: "utf8", mode: 0o600 });
-  await rename(temporary, destination);
+  try {
+    await writeFile(temporary, `${JSON.stringify(snapshot)}\n`, { encoding: "utf8", mode: 0o600 });
+    // Rename is the decision's commit point. A dialog cancelled while the
+    // private temporary record was being written must not reach that point.
+    signal?.throwIfAborted();
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
 }

@@ -46,3 +46,40 @@ test("untracked replacement between lstat and open fails the bounded hash safely
     syncBuiltinESMExports();
   }
 });
+
+test('cancelling while a decision temporary record is written cannot replace the pending record', async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'aur-decision-write-race-'));
+  const prior = process.env.PI_CODING_AGENT_DIR;
+  process.env.PI_CODING_AGENT_DIR = path.join(root, 'agent');
+  const repo = path.join(root, 'repo');
+  await fs.promises.mkdir(repo);
+  t.after(async () => {
+    if (prior === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = prior;
+    await rm(root, { recursive: true, force: true });
+  });
+  git(repo, 'init', '-q');git(repo, 'config', 'user.email', 'fixture@example.invalid');git(repo, 'config', 'user.name', 'Fixture');
+  await writeFile(path.join(repo, 'file.txt'), 'base\n');git(repo, 'add', '.');git(repo, 'commit', '-qm', 'base');
+  await writeFile(path.join(repo, 'file.txt'), 'reviewed\n');
+  const review = await import('../src/review.ts');
+  for (const action of ['approve', 'decline']) {
+    const displayed = await review.startReview(repo);
+    const controller = new AbortController();
+    const originalWrite = fs.promises.writeFile;
+    let cancelled = false;
+    fs.promises.writeFile = async (candidate, ...args) => {
+      const result = await originalWrite(candidate, ...args);
+      if (String(candidate).endsWith('.tmp')) { cancelled = true;controller.abort(); }
+      return result;
+    };
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(action === 'approve'
+        ? review.approveReview(repo, displayed, controller.signal)
+        : review.declineReview(repo, 'Fix this line.', displayed, controller.signal), /abort/i);
+      assert.equal(cancelled, true);
+      assert.equal((await review.currentReview(repo)).decision.state, 'pending');
+      assert.deepEqual((await fs.promises.readdir(path.join(root, 'agent/aur-review/v2/reviews'))).filter(n => n.endsWith('.tmp')), []);
+    } finally { fs.promises.writeFile = originalWrite;syncBuiltinESMExports(); }
+  }
+});
