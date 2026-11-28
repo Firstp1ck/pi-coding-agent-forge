@@ -1805,9 +1805,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-fixed-round2-running",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
-      "commit": "fad0a5c2",
+      "commit": "c661c37a",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-extension-release-npm/round-one-fixes/rendered/01-shift-a.png",
         "reports/omp-readiness/screenshots/pi-extension-release-npm/round-one-fixes/rendered/02-idle-controls.png",
@@ -1846,22 +1846,30 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-release-npm-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-sol-review-r2",
-          "report": "handoffs/omp/reviews/release-npm-sol-r2.md"
+          "report": "handoffs/omp/reviews/release-npm-sol-r2.md",
+          "reviewedCommit": "fad0a5c2",
+          "reviewedTree": "8bedb313628b401163336c21377b7ce674a73838",
+          "disposition": "Parent accepts bounded no-finding result; runtime/archive unchanged by subsequent unshipped timestamp-verifier correction c661c37a.",
+          "verification": "reports/omp-readiness/waves/release-npm-r2-disposition/acceptance.json"
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "request": "omp-release-npm-neon-review-r2-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-neon-review-r2-antigravity",
-          "report": "handoffs/omp/reviews/release-npm-neon-r2.md"
+          "report": "handoffs/omp/reviews/release-npm-neon-r2.md",
+          "reviewedCommit": "fad0a5c2",
+          "reviewedTree": "8bedb313628b401163336c21377b7ce674a73838",
+          "disposition": "Parent accepts bounded no-finding result; runtime/archive unchanged by subsequent unshipped timestamp-verifier correction c661c37a.",
+          "verification": "reports/omp-readiness/waves/release-npm-r2-disposition/acceptance.json"
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
@@ -1873,13 +1881,13 @@
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
       "workerCommit": "4e7ecee10082a61ee64a81b290e5d3bd5cc9133b",
       "version": "0.5.5",
-      "packageTree": "8bedb313628b401163336c21377b7ce674a73838",
+      "packageTree": "5f5f1ff275825633cd7ee3f040da358f156e569c",
       "handoff": "handoffs/omp/pi-extension-release-npm.md",
       "reviewContract": "plans/planned/omp-release-npm-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/release-npm-parent/audit.json",
-        "summary": "49source/4518worker artifact hashes,32archive members,21protected resources;136/137tests per form with unchanged baseline atime failure;2fresh archive OMP/Pi host cases;9inspected native frames. No full-suite pass or acceptance claim.",
-        "reviewStatus": "Both original R1 changes-requested reports retained; parent accepted/fixed findings; both bounded R2 running; full suites non-green and no acceptance."
+        "evidence": "reports/omp-readiness/waves/release-npm-r2-disposition/acceptance.json",
+        "summary": "Both bounded R2 reviews pass; parent verified raw 753ms handler/process absence, exact archive/fixture bytes. Unshipped timestamp verifier now observes metadata before reading: all assertions retained, missing-utimes mutation fails, source/archive full145/145 pass. Historical failures preserved; native compiler/registry limits remain.",
+        "reviewStatus": "Two review rounds complete; parent accepted recorded Linux fixture scope, not publication or whole-inventory readiness."
       },
       "findings": [
         {
@@ -1890,7 +1898,7 @@
           "severity": "P2",
           "disposition": "accepted",
           "summary": "Native setup must reclaim resistant npm helper before cancellation/shutdown settles.",
-          "fixStatus": "implemented-and-parent-verified-at-fad0a5c2; bounded R2 running",
+          "fixStatus": "resolved; both bounded R2 reviews and parent raw checks pass",
           "evidence": "reports/omp-readiness/findings/release-npm-sol-r1-preparation/disposition.json"
         },
         {
@@ -1900,7 +1908,7 @@
           "summary": "Documented uppercase A emits shift+a, which native picker does not match. Parent traced exact comparison and inspected actual host key/selection recording.",
           "round": 1,
           "reviewer": "neon",
-          "fixStatus": "implemented-and-parent-verified-at-fad0a5c2; bounded R2 running"
+          "fixStatus": "resolved; both bounded R2 reviews and parent raw checks pass"
         },
         {
           "id": "NEON-R1-02",
@@ -1909,7 +1917,7 @@
           "summary": "Normal shell shim abort leaves descendants. Paired with accepted Sol S-001; parent private helper+descendant regressions and actual clear/shutdown already demonstrate fix direction.",
           "round": 1,
           "reviewer": "neon",
-          "fixStatus": "implemented-and-parent-verified-at-fad0a5c2; bounded R2 running"
+          "fixStatus": "resolved; both bounded R2 reviews and parent raw checks pass"
         },
         {
           "id": "NEON-R1-03",
@@ -1918,7 +1926,7 @@
           "summary": "Idle control commands inherit an aborted signal after lifecycle invalidation. Parent traced state and inspected before/after actual clear record.",
           "round": 1,
           "reviewer": "neon",
-          "fixStatus": "implemented-and-parent-verified-at-fad0a5c2; bounded R2 running"
+          "fixStatus": "resolved; both bounded R2 reviews and parent raw checks pass"
         },
         {
           "id": "NEON-R1-04",
@@ -1927,11 +1935,12 @@
           "summary": "Two newly orphaned wrappers have no callers after extraction; remove declarations without changing direct setup calls.",
           "round": 1,
           "reviewer": "neon",
-          "fixStatus": "implemented-and-parent-verified-at-fad0a5c2; bounded R2 running"
+          "fixStatus": "resolved; both bounded R2 reviews and parent raw checks pass"
         }
       ],
       "reviewContractR2": "plans/planned/omp-release-npm-r2-review-contract.md",
-      "fixVerification": "reports/omp-readiness/screenshots/pi-extension-release-npm/round-one-fixes/verification.json"
+      "fixVerification": "reports/omp-readiness/screenshots/pi-extension-release-npm/round-one-fixes/verification.json",
+      "acceptance": "reports/omp-readiness/waves/release-npm-r2-disposition/acceptance.json"
     },
     {
       "path": "pi-extension-reverse-last",
@@ -5636,9 +5645,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-implementation-sol-v1",
-      "commit": "71145577",
+      "commit": "01698a2f",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-extension-memory-helper/source-omp-verified/01-skill-roundtrip.png",
         "reports/omp-readiness/screenshots/pi-extension-memory-helper/source-omp-verified/02-sensitive-refusal.png",
@@ -5659,20 +5668,23 @@
           "reviewedCommit": "71145577",
           "reviewedTree": "7002614f6ad6d88909544e49f00dd193f44e0250",
           "report": "handoffs/omp/reviews/memory-helper-sol-r1.md",
-          "disposition": "Accept scoped no-finding recommendation; remaining original Neon review and enclosing bundle acceptance pending.",
+          "disposition": "Parent accepts scoped runtime result. Minor list-command description corrected at01698a2f and independently compared with actual command formatting/repacked guide. Runtime unchanged; enclosing bundle remains pending.",
           "verification": "reports/omp-readiness/waves/memory-helper-parent/sol-r1/disposition.json"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed-with-minor-doc-finding-corrected",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "request": "omp-lifecycle-memory-helper-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-neon-review-r1-antigravity",
           "reviewedCommit": "71145577",
           "reviewedTree": "7002614f6ad6d88909544e49f00dd193f44e0250",
-          "report": "handoffs/omp/reviews/memory-helper-neon-r1.md"
+          "report": "handoffs/omp/reviews/memory-helper-neon-r1.md",
+          "disposition": "Parent accepts scoped runtime result. Minor list-command description corrected at01698a2f and independently compared with actual command formatting/repacked guide. Runtime unchanged; enclosing bundle remains pending.",
+          "executedModel": "gemini-4-neon-high",
+          "verification": "reports/omp-readiness/waves/memory-helper-parent/neon-r1/acceptance.json"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -5697,13 +5709,25 @@
       "workerScope": "Exactly the Memory Helper row of the existing lifecycle vendor contract; isolated writer, six actual tools/commands with synthetic memory, Pi preservation, source/archive host evidence. No parent/sibling/live memory changes.",
       "version": "0.1.10",
       "workerCommit": "6e50b3c4348dd50a08c7cacf98157d748c1f345c",
-      "packageTree": "7002614f6ad6d88909544e49f00dd193f44e0250",
+      "packageTree": "aa789cd6e0a393ce59e1f542db3e0bd4ef4690d2",
       "handoff": "handoffs/omp/lifecycle-memory-helper.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/memory-helper-parent/audit.json",
-        "summary": "10source/archive tests;10source/298artifact hashes;7archive members;fresh actual archive OMP24requests and independent literal bytes;four worker flows100requests audited;six PNGs inspected. Reviews and enclosing bundle pending."
+        "evidence": "reports/omp-readiness/waves/memory-helper-parent/neon-r1/acceptance.json",
+        "summary": "Both original reviews complete; parent audited independent bytes/contract tests and clean seven-member cross-workspace OMP24/Pi26-request runs. Minor guide mismatch fixed and repacked; six runtime/archive members identical and old298artifacts preserved. Enclosing bundle/native compiler/registry limits remain."
       },
-      "reviewContract": "plans/planned/omp-memory-helper-review-contract.md"
+      "reviewContract": "plans/planned/omp-memory-helper-review-contract.md",
+      "acceptance": "reports/omp-readiness/waves/memory-helper-parent/neon-r1/acceptance.json",
+      "findings": [
+        {
+          "id": "NEON-R1-doc-list-output",
+          "criterion": 10,
+          "severity": "minor",
+          "disposition": "accepted",
+          "summary": "Slash list displays counts and sizes, not latest timestamp.",
+          "fixStatus": "Corrected guide only at01698a2f; parent verified runtime parity and seven-member repack.",
+          "evidence": "reports/omp-readiness/waves/memory-helper-parent/neon-r1/acceptance.json"
+        }
+      ]
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
@@ -5714,8 +5738,8 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-bank-manager-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -5732,7 +5756,14 @@
           "independent reviews",
           "parent bundle integration"
         ]
-      }
+      },
+      "workerRequestId": "omp-lifecycle-skill-bank-manager-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "fdd88185",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-bank-manager-implementation-sol-v1",
+      "handoff": "handoffs/omp/lifecycle-skill-bank-manager.md",
+      "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required."
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
@@ -5743,8 +5774,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -5761,7 +5792,14 @@
           "independent reviews",
           "parent bundle integration"
         ]
-      }
+      },
+      "workerRequestId": "omp-lifecycle-skill-creator-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "fdd88185",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-implementation-sol-v1",
+      "handoff": "handoffs/omp/lifecycle-skill-creator.md",
+      "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required."
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
@@ -5772,8 +5810,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -5790,7 +5828,14 @@
           "independent reviews",
           "parent bundle integration"
         ]
-      }
+      },
+      "workerRequestId": "omp-lifecycle-skill-evaluator-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "fdd88185",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-implementation-sol-v1",
+      "handoff": "handoffs/omp/lifecycle-skill-evaluator.md",
+      "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required."
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -5876,6 +5921,11 @@
       "reason": "user cancelled MCP tool call",
       "disposition": "No automatic retry or replacement. Package stays pending; trust prerequisite remains required.",
       "evidence": "reports/omp-readiness/waves/image-generation-launch-cancelled-020e1ab8/launch.json"
+    },
+    {
+      "request": "omp-lifecycle-skill-bank-manager-implementation-sol-v1",
+      "kind": "launch-options-rejected-before-start",
+      "error": "Unknown reasoning_effort option; supported reasoningEffort rediscovered and corrected. One child started with same stable request ID; no duplicate run."
     }
   ],
   "publishedFirstPartyVersions": {
@@ -7171,7 +7221,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-memory-01698a2f/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7272,15 +7322,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-memory-01698a2f/evidence-audit.json",
     "coverage": 73,
     "applicable": 100,
-    "verifiedLocal": 61,
+    "verifiedLocal": 63,
     "acceptedScreenshots": 501,
-    "reviewed": 61,
+    "reviewed": 63,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "0bedf9b08e2847603d33530cd3d324b9bdb54a32",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/index-check.json",
+    "snapshotRevision": "01698a2f9a81d2575f169692b99defd2453b43c3",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-memory-01698a2f/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7325,7 +7375,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-memory-01698a2f/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
