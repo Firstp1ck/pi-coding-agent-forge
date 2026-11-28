@@ -86,27 +86,30 @@
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-btw-implementation-sol-v1",
       "commit": "bee548b4",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/native-collision-native-btw.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-runtime-checks.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-overlay-stream.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-overlay-scrolled.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-after-cancel.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-latest-transfer.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-fresh-status.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/omp-source-active-transfer.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-runtime-checks.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-overlay-stream.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-overlay-scrolled.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-after-cancel.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-fresh-status.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/source-final2/pi-source-active-transfer.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-runtime-checks.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-overlay-stream.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-overlay-scrolled.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-after-cancel.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-latest-transfer.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-fresh-status.png",
-        "reports/omp-readiness/screenshots/pi-extension-btw/archive-final2/omp-archive-active-transfer.png"
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-active-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-latest-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/archive-runtime/omp-archive-runtime-checks.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/review-regressions/omp-first-failure-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/review-regressions/omp-model-transfer-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/review-regressions/pi-first-failure-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/native-collision-native-btw.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-active-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-latest-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/omp-source-runtime-checks.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-active-transfer.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-after-cancel.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-fresh-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-overlay-scrolled.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-overlay-stream.png",
+        "reports/omp-readiness/screenshots/pi-extension-btw/source/pi-source-runtime-checks.png"
       ],
       "reviews": [],
       "workerRequestId": "omp-btw-implementation-sol-v1",
@@ -115,9 +118,10 @@
       "workerCommit": "056e1506",
       "handoff": "handoffs/omp/pi-extension-btw.md",
       "verification": {
-        "summary": "Parent10tests and actual Pi/OMP host suites pass including overlays, queue cancellation, freshstatus, full/summary transfer and active steering.14source and295artifact hashes and21PNGs verified. Independent reviews pending.",
+        "summary": "BTW0.1.8: ten unit tests, both actual host suites, failed-first-request/model-transfer regressions and actual10-file archive runtime pass;15source hashes and24PNGs verified. Round2 review pending.",
         "limits": "OMP browser side-card integration remains separate; utility0.3.3 unpublished. No model compliance claim."
-      }
+      },
+      "parentFixCommit": "bc45b898"
     },
     {
       "path": "pi-extension-cd",
@@ -723,11 +727,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-workbook-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-workbook-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-workbook-worker-contract.md"
     },
     {
       "path": "pi-extension-workflows",
@@ -1044,9 +1052,17 @@
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-webui-implementation-sol-v1",
       "commit": "2bb7b2d6",
       "screenshots": [
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/confirmation.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/desktop.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/native-eval-policy-free.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/omp-plugin-management.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/archive-runtime/streaming-result.png",
         "reports/omp-readiness/screenshots/pi-package-webui/direct/confirmation.png",
         "reports/omp-readiness/screenshots/pi-package-webui/direct/desktop.png",
         "reports/omp-readiness/screenshots/pi-package-webui/direct/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/native-eval-policy-free.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/direct/omp-plugin-management.png",
         "reports/omp-readiness/screenshots/pi-package-webui/direct/streaming-result.png",
         "reports/omp-readiness/screenshots/pi-package-webui/pi-regression/desktop.png",
         "reports/omp-readiness/screenshots/pi-package-webui/pi-regression/mobile.png",
@@ -1054,6 +1070,8 @@
         "reports/omp-readiness/screenshots/pi-package-webui/supervised/confirmation.png",
         "reports/omp-readiness/screenshots/pi-package-webui/supervised/desktop.png",
         "reports/omp-readiness/screenshots/pi-package-webui/supervised/mobile.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/native-eval-policy-free.png",
+        "reports/omp-readiness/screenshots/pi-package-webui/supervised/omp-plugin-management.png",
         "reports/omp-readiness/screenshots/pi-package-webui/supervised/streaming-result.png"
       ],
       "reviews": [],
@@ -1062,10 +1080,10 @@
       "workerModel": "gpt-6.1-sol",
       "workerContract": "plans/planned/omp-webui-worker-contract.md",
       "workerCommit": "6d7c4a68",
-      "parentFixCommit": "cab1003f",
+      "parentFixCommit": "862073b8",
       "handoff": "handoffs/omp/pi-package-webui.md",
       "verification": {
-        "summary": "Parent native direct/supervised OMP and Pi browser probes pass,591archive files byte-equal,710source hashes and screenshot evidence checked. Parent automaticPi-settings startup bug reproduced/fixed. Full required suite rerun passes all264testfiles; first timeout/focused pass retained. Independent reviews running.",
+        "summary": "WebUI0.11.5: all265testfiles, four independent negative-to-positive policy regressions, real direct/supervised OMP and Pi browser checks, actual592-file archive run,711source hashes and21PNGs verified. Round2 review pending.",
         "limits": "Linux nativeOMP19.2.1/Pi1.6.0; unsupported controls explicitly refuse. No real inference/auth/updates/publishing."
       }
     },
@@ -2163,11 +2181,23 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
-      "commit": null,
-      "screenshots": [],
-      "reviews": []
+      "status": "screenshots-verified-review-pending",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-refactoring-advisor-implementation-sol-v1",
+      "commit": "aef28143",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-refactoring-advisor/01-link.png",
+        "reports/omp-readiness/screenshots/pi-skill-refactoring-advisor/02-skill-delivery.png"
+      ],
+      "reviews": [],
+      "workerRequestId": "omp-refactoring-advisor-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "99941360",
+      "handoff": "handoffs/omp/pi-skill-refactoring-advisor.md",
+      "verification": {
+        "summary": "Worker70assertions passed. Parent verified all6source and64artifact hashes and matching package tree; source/archive OMP/Pi discovery and inspected PNGs retained. Independent reviews pending.",
+        "limits": "Instruction delivery only, no model compliance claim."
+      }
     },
     {
       "path": "pi-skill-repo-explorer",
@@ -3207,7 +3237,7 @@
       "packages": [
         "pi-package-webui"
       ],
-      "status": "round-1-review-running",
+      "status": "round-2-review-pending",
       "reviewers": [
         {
           "model": "gpt-6.1-sol",
@@ -3224,8 +3254,10 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-webui-neon-review-r1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/webui-neon-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/webui-neon-r1.md",
+          "findings": 8,
+          "disposition": "All accepted after parent confirmation. Findings1/3 duplicate independently reproduced Sol findings;2/4/5 fail focused regressions before and pass after;6/7 reproduced with actual native HTTP requests before and after;8 confirmed missing syntax checks and corrected."
         }
       ],
       "checks": [
@@ -3236,9 +3268,11 @@
         "reports/omp-readiness/findings/webui-review-sol/candidate-browser-direct/verification.json",
         "reports/omp-readiness/findings/webui-review-sol/candidate-browser-supervised/verification.json",
         "reports/omp-readiness/findings/webui-review-sol/candidate-browser-pi/verification.json",
-        "reports/omp-readiness/waves/webui-sol-regression-before.log"
+        "reports/omp-readiness/waves/webui-sol-regression-before.log",
+        "reports/omp-readiness/waves/webui-review-fixes-full-check.log",
+        "reports/omp-readiness/screenshots/pi-package-webui/provenance.json"
       ],
-      "verification": "Native direct/supervised OMP and Pi browser regressions pass,591archive files byte-equal. First full suite263/264passed with transport startup-health timeout and no server output; focused exact check passes and full required rerun passes all264testfiles. Parent startup bug independently reproduced and fixed before round1.",
+      "verification": "All accepted round1 fixes integrated at862073b8. Full265-file check, actual direct/supervised OMP and Pi browser regressions, outside-checkout592-file archive runtime and source/artifact audit pass. Prior evidence preserved; second-round review required.",
       "findings": [
         {
           "id": "webui-sol-1",
@@ -3255,8 +3289,57 @@
           "disposition": "accepted",
           "summary": "Slash/new clears browser ownership without cancelling native confirmation.",
           "evidence": "reports/omp-readiness/findings/webui-review-sol/before-direct/slash-new-result.json"
+        },
+        {
+          "id": "webui-neon-2",
+          "criterion": 1,
+          "severity": "P1",
+          "disposition": "accepted",
+          "summary": "Unsupported sampling overrides discarded OMP disabled-tool declaration filtering.",
+          "evidence": "reports/omp-readiness/waves/webui-neon-findings-before-corrected.log"
+        },
+        {
+          "id": "webui-neon-4",
+          "criterion": 1,
+          "severity": "P2",
+          "disposition": "accepted",
+          "summary": "Overlapping resource refreshes invalidated each other and falsely aborted or blocked work.",
+          "evidence": "reports/omp-readiness/waves/webui-neon-findings-before-corrected.log"
+        },
+        {
+          "id": "webui-neon-5",
+          "criterion": 1,
+          "severity": "P2",
+          "disposition": "accepted",
+          "summary": "Skill projection lost hide metadata and re-injected hidden skills into model catalogs.",
+          "evidence": "reports/omp-readiness/waves/webui-neon-findings-before-corrected.log"
+        },
+        {
+          "id": "webui-neon-6",
+          "criterion": 5,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Pi optional-package startup audit ran under OMP and management routes were ungated.",
+          "evidence": "reports/omp-readiness/findings/webui-review-neon/before-unsupported/unsupported-operations.json"
+        },
+        {
+          "id": "webui-neon-7",
+          "criterion": 7,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Clone routes forwarded an unsupported native command instead of refusing with501.",
+          "evidence": "reports/omp-readiness/findings/webui-review-neon/before-unsupported/unsupported-operations.json"
+        },
+        {
+          "id": "webui-neon-8",
+          "criterion": 3,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Default check omitted syntax checks for new OMP modules.",
+          "evidence": "reports/omp-readiness/waves/webui-review-fixes-full-check.log"
         }
-      ]
+      ],
+      "fixCommit": "862073b8"
     },
     {
       "id": "btw-native-overlay",
@@ -3264,7 +3347,7 @@
       "packages": [
         "pi-extension-btw"
       ],
-      "status": "round-1-review-running",
+      "status": "round-2-review-pending",
       "reviewers": [
         {
           "model": "gpt-6.1-sol",
@@ -3281,8 +3364,10 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-btw-neon-review-r1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/btw-neon-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/btw-neon-r1.md",
+          "findings": 5,
+          "disposition": "All accepted. Stale first snapshot independently reproduced on actual Pi and OMP. Cancellation toast visible in retained actual captures, static assertion confirmed stale, blank transfer/host notices traced and checked in actual regression, whole-package whitespace check confirmed EOF issue. Transfer attribution overlaps accepted Sol finding."
         }
       ],
       "checks": [
@@ -3290,9 +3375,11 @@
         "reports/omp-readiness/waves/btw-parent-hosts.log",
         "reports/omp-readiness/screenshots/pi-extension-btw/provenance.json",
         "reports/omp-readiness/waves/btw-model-transfer-before.log",
-        "reports/omp-readiness/waves/btw-model-transfer-candidate.log"
+        "reports/omp-readiness/waves/btw-model-transfer-candidate.log",
+        "reports/omp-readiness/waves/btw-review-fixes-hosts.log",
+        "reports/omp-readiness/waves/btw-review-final-regressions.log"
       ],
-      "verification": "Original source fails actual OMP model-A answer/model-B transfer attribution assertion. Isolated candidate retains A for both full and summary transfers, while summary inference uses selected B. Root package remains unchanged during independent Neon round1.",
+      "verification": "All accepted round1 fixes integrated atbc45b898. Ten unit tests, actual Pi/OMP failure recovery, model attribution, overlay/cancel/transfer suites and actual archive run pass. Current24PNGs and hashes verified; second-round review required.",
       "findings": [
         {
           "id": "btw-sol-1",
@@ -3301,8 +3388,59 @@
           "disposition": "accepted",
           "summary": "Latest full/summary transfer uses selected model at transfer time instead of the answering model.",
           "evidence": "reports/omp-readiness/findings/btw-model-transfer/before/model-transfer-result.json"
+        },
+        {
+          "id": "btw-neon-1",
+          "criterion": 1,
+          "severity": "P2",
+          "disposition": "accepted",
+          "summary": "Failed first side request froze a stale main-branch snapshot for its retry.",
+          "evidence": "reports/omp-readiness/findings/btw-first-failure/before/results.json"
+        },
+        {
+          "id": "btw-neon-2",
+          "criterion": 7,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Queued cancellation was misclassified as provider failure.",
+          "evidence": "reports/omp-readiness/waves/btw-r1-before-review-fixes/source-final2/omp-source-after-cancel.ansi"
+        },
+        {
+          "id": "btw-neon-3",
+          "criterion": 3,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Negative source assertion omitted the new runtime parameter and passed trivially.",
+          "evidence": "pi-extension-btw/tests/status-request.test.mjs"
+        },
+        {
+          "id": "btw-neon-4",
+          "criterion": 7,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Empty OMP transfer threw and transfer notices used Pi command names. Attribution duplicates Sol finding.",
+          "evidence": "reports/omp-readiness/screenshots/pi-extension-btw/review-regressions/requests.json"
+        },
+        {
+          "id": "btw-neon-5",
+          "criterion": 10,
+          "severity": "P3",
+          "disposition": "accepted",
+          "summary": "Extracted Pi overlay retained a trailing blank line.",
+          "evidence": "pi-extension-btw/pi-overlay.ts"
         }
-      ]
+      ],
+      "fixCommit": "bc45b898"
+    },
+    {
+      "id": "portable-7",
+      "target": "aef28143",
+      "packages": [
+        "pi-skill-refactoring-advisor"
+      ],
+      "status": "collecting-packages",
+      "reviewers": [],
+      "verification": "Refactoring advisor integrated; next portable packages will join before the independent Neon/Sol wave reviews."
     }
   ],
   "implementationModelDecision": {
