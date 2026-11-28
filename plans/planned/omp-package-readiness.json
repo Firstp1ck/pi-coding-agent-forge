@@ -5651,14 +5651,28 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-lifecycle-memory-helper-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-sol-review-r1",
           "reviewedCommit": "71145577",
           "reviewedTree": "7002614f6ad6d88909544e49f00dd193f44e0250",
-          "report": "handoffs/omp/reviews/memory-helper-sol-r1.md"
+          "report": "handoffs/omp/reviews/memory-helper-sol-r1.md",
+          "disposition": "Accept scoped no-finding recommendation; remaining original Neon review and enclosing bundle acceptance pending.",
+          "verification": "reports/omp-readiness/waves/memory-helper-parent/sol-r1/disposition.json"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "request": "omp-lifecycle-memory-helper-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-neon-review-r1-antigravity",
+          "reviewedCommit": "71145577",
+          "reviewedTree": "7002614f6ad6d88909544e49f00dd193f44e0250",
+          "report": "handoffs/omp/reviews/memory-helper-neon-r1.md"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -7157,7 +7171,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-release-fixes-fad0a5c2/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7258,15 +7272,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-release-fixes-fad0a5c2/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/evidence-audit.json",
     "coverage": 73,
     "applicable": 100,
     "verifiedLocal": 61,
     "acceptedScreenshots": 501,
     "reviewed": 61,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "fad0a5c28cf70f7aa30c1016d4c94d871a82b9ea",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-release-fixes-fad0a5c2/index-check.json",
+    "snapshotRevision": "0bedf9b08e2847603d33530cd3d324b9bdb54a32",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7311,7 +7325,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-release-fixes-fad0a5c2/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-memory-sol-0bedf9b0/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
