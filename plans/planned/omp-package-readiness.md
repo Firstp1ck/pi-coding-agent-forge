@@ -519,3 +519,11 @@ Safety Guard’s native delete/move policy was approved by the user on 2026-11-2
 One new isolated Sol high worker is running from `0432d418` under the approved policy, request `omp-safety-guard-approved-policy-implementation-sol-v1`. The previous diagnostic attempt is terminal; its evidence and history are preserved. Parent integration and both original independent review slots remain separate.
 
 The saved report and all-100 declarations now use `waves/current-safety-guard-policy-0432d418`: 79 valid evidence sets, 547 current frames and 65 clean accepted packages. Safety Guard is declared implementation-running under the user-approved policy. Strict audit exits1 only for the same five externally edited skills; no readiness gate is waived and no layout/browser-render change is claimed.
+
+### Workflows native subprocess preflight
+
+Workflows 0.2.0 now has one isolated Sol high implementation worker from `99a9a5d3` under `omp-workflows-worker-contract.md`. Its mandatory stock-host preflight must verify compiled OMP subprocess invocation, selected model/events/accounting, explicit tool/policy limits and cancellation before extracting shared code. The contract accepts the host public trust result and requires documenting OMP’s always-trusted project behavior; no Pi-style trust gate is claimed. Sandbox, approval snapshots, budgets, replay, schedules and worktree/apply ownership remain required. The integration package stays unchanged at tree `a5d49f929fd98057631c91e09f90380d8443fe5f`; implementation and independent review are unfinished.
+
+Safety Guard’s current worker is checking a potential native target-resolution gap: static inspection reports authored paths, while host source describes missing-path recovery and internal URL routing. This remains an investigation, not an accepted blocker or implemented restriction. Parent reaffirmed actual-target binding and the existing stop condition for unsupported public APIs; the user-approved fresh-human policy is unchanged.
+
+The refreshed `waves/current-workflows-99a9a5d3` declarations list Safety Guard and Workflows as implementation-running. Evidence coverage remains 79 packages/547 frames, with 65 clean accepted packages and the same five source-revalidation failures. All100 readiness remains INCOMPLETE.
