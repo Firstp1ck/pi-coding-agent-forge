@@ -1,44 +1,40 @@
 # Remote access for Pi Web UI
 
-Open an existing Pi Web UI safely to devices on a trusted local network.
+Open Pi Web UI from Pi or OMP so devices on a trusted local network can connect.
 
 ## What you can do
 
-- Opens an existing Pi Web UI to a trusted local network.
-- Shows a QR code for quick phone or tablet access.
-- Offers PIN protection for non-local browsers.
-- Closes network access again with one command.
+- Start Web UI for your current host or reuse its running server.
+- Open LAN access after confirmation and show a mobile QR code.
+- Enable optional PIN protection and refresh the connection details.
+- Close LAN access while keeping the local Web UI available.
 
 ## Install
 
-Install it through Pi:
+Install the matching Web UI first, then this companion:
 
 ```bash
+pi install npm:@firstpick/pi-package-webui
 pi install npm:@firstpick/pi-package-remote-webui
 ```
 
-Restart Pi if the package does not appear in your current session.
-
-## Before you start
-
-Install [Pi Web UI](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-webui/README.md) first. Remote access connects to that existing browser interface.
+For OMP, use the retained-checkout linking instructions in [TECHNICAL.md](TECHNICAL.md#omp-setup). Restart your host after installation.
 
 ## How to use it
 
-1. Run `/remote`.
-2. Review the prompt for trusted-LAN access and Remote PIN protection.
-3. Scan the displayed QR code from your phone or tablet.
-4. Run `/remote close` when you are finished.
+Run `/remote`, review the LAN warning, and choose whether to enable PIN protection. Scan the QR code from a device on the same trusted network.
 
-Useful commands:
-
-- `/remote status` — show the server, network, and PIN-auth state.
-- `/remote refresh` — redraw the QR code with the current connection details.
+- `/remote status` — show server, network and PIN status.
+- `/remote refresh` — redraw the QR code with current connection details.
 - `/remote auth on` / `/remote auth off` — change PIN protection.
-- `/remote close` — stop exposing the Web UI to the local network.
+- `/remote close` — close LAN access.
 
-> **Security:** Use this only on a trusted local network. Pi Web UI can control the connected Pi session.
+## Before you start
+
+Use Web UI 0.11.5 or newer and Node.js 22.19 or newer. OMP also requires Node on PATH. The browser has its own conversation; it does not mirror your terminal conversation.
+
+**Use only on a trusted network.** Connected browsers can control the selected host and run its allowed tools. PIN protection is optional. A QR code may embed the PIN and sign in automatically; keep it private.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-remote-webui/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.

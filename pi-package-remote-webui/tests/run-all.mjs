@@ -6,6 +6,8 @@ import path from "node:path";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(__dirname, "..");
 const tests = [
+  path.join("tests", "backend-identity.test.mjs"),
+  path.join("tests", "backend-startup.test.mjs"),
   path.join("tests", "remote-args.test.mjs"),
   path.join("tests", "remote-webui-control.test.mjs"),
 ];
