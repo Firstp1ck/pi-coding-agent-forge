@@ -27,7 +27,7 @@ export default function statsExtension(pi: ExtensionAPI) {
     lifetime.abort();
     lifetime = new AbortController();
   };
-  for (const event of ["session_start", "session_switch", "session_branch"] as const) pi.on(event, reset);
+  for (const event of ["session_start", "session_switch", "session_branch", "session_tree"] as const) pi.on(event, reset);
   pi.on("session_shutdown", () => { stopped = true; lifetime.abort(); });
 
   const context = (ctx: ExtensionCommandContext): Context => new Proxy(ctx, {
@@ -77,7 +77,7 @@ export default function statsExtension(pi: ExtensionAPI) {
             const mapped = context(ctx);
             const commandSignal = lifetime.signal;
             try {
-              if (name === "firstpick-stats" && args.trim() === "views") await chooseView(mapped, "");
+              if (name === "firstpick-stats" && args.trim().toLowerCase() === "views") await chooseView(mapped, "");
               else await definition.handler(args, mapped);
             } catch (error) {
               if (!commandSignal.aborted && !stopped && !(error instanceof Error && error.name === "AbortError")) throw error;
@@ -94,7 +94,7 @@ export default function statsExtension(pi: ExtensionAPI) {
   createStatsExtension(api, {
     native: true,
     registerLifecycle: (reset) => {
-      for (const event of ["session_start", "session_switch", "session_branch", "session_shutdown"] as const) pi.on(event, reset);
+      for (const event of ["session_start", "session_switch", "session_branch", "session_tree", "session_shutdown"] as const) pi.on(event, reset);
     },
     contextNote: (ctx) => {
       const usage = (ctx as Context).native.getContextUsage();
@@ -131,6 +131,11 @@ export default function statsExtension(pi: ExtensionAPI) {
     startCalibration: async (ctx, prompt) => {
       const native = (ctx as Context).native;
       const parentSession = native.sessionManager.getSessionFile();
+      if (!parentSession) {
+        ctx.ui.notify("Isolated calibration requires a saved session and is unavailable with --no-session. Your conversation is unchanged.", "warning");
+        return;
+      }
+      ctx.ui.notify("Starting isolated calibration session…", "info");
       let targetFile: string | undefined;
       const result = await native.newSession({
         parentSession,

@@ -606,9 +606,13 @@ function extractPromptSkills(systemPrompt: string, options: BuildSystemPromptOpt
 }
 
 function extractPromptContextFiles(systemPrompt: string, options: BuildSystemPromptOptions | null): ContextFileDetail[] {
-  if (options?.nativeBlocks) return options.nativeBlocks.flatMap((block) =>
-    [...block.matchAll(/<file path="([^"]+)">/g)].map((match) => ({ path: match[1]!.replaceAll("&quot;", '\"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&") })),
-  );
+  if (options?.nativeBlocks) return options.nativeBlocks.flatMap((block) => {
+    const rules = block.match(/^<repo-rules>\r?\n([\s\S]*?)^<\/repo-rules>$/m)?.[1] ?? "";
+    // Consume each file body so examples inside it do not become loaded resources.
+    return [...rules.matchAll(/^<file path="([^"]+)">\r?\n[\s\S]*?^<\/file>$/gm)].map((match) => ({
+      path: match[1]!.replaceAll("&quot;", '\"').replaceAll("&apos;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"),
+    }));
+  });
   if (options?.contextFiles && options.contextFiles.length > 0) {
     return options.contextFiles.map((file) => ({ path: file.path, chars: file.content.length }));
   }
@@ -1882,11 +1886,11 @@ function buildCacheEfficiencyLines(totals: Totals): string[] {
         return;
       }
 
-      ctx.ui.notify("Starting isolated calibration session…", "info");
       if (host.startCalibration) {
         await host.startCalibration(ctx, CALIBRATION_PROMPT);
         return;
       }
+      ctx.ui.notify("Starting isolated calibration session…", "info");
       await ctx.newSession({
         withSession: async (newCtx) => {
           await newCtx.sendUserMessage(CALIBRATION_PROMPT);

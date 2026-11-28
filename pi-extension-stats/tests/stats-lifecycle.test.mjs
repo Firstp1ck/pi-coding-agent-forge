@@ -25,7 +25,7 @@ async function fixture(run, { snapshotWait } = {}) {
     getActiveTools: () => [], getAllTools: () => [], appendEntry: (type, data) => entries.push({ type, data }),
   };
   createStatsExtension(api, {
-    native: true, registerLifecycle: (reset) => { for (const name of ["session_start", "session_switch", "session_branch", "session_shutdown"]) events.set(name, reset); }, buildSessionContext: (rows) => ({ messages: rows.filter((x) => x.type === "message").map((x) => x.message) }),
+    native: true, registerLifecycle: (reset) => { for (const name of ["session_start", "session_switch", "session_branch", "session_tree", "session_shutdown"]) events.set(name, reset); }, buildSessionContext: (rows) => ({ messages: rows.filter((x) => x.type === "message").map((x) => x.message) }),
     formatSkillsForPrompt: () => { throw Error("Pi formatter reached from native path"); },
     promptOptions: () => ({ nativeBlocks: blocks.slice() }),
     snapshot: async () => {
@@ -57,6 +57,15 @@ test("native source attribution keeps exact block characters and never claims Pi
   assert.equal(p.promptContext.currentContext.usage.tokens, 987);
   assert.ok(p.promptContext.initialPrompt.components.some(x => x.label === "OMP prompt block 1"));
   assert.deepEqual(blocks, original);
+}));
+
+test("native context inventory counts file wrappers rather than examples in their contents", async () => fixture(async ({call, payloads, blocks}) => {
+  blocks.push('<project-context>\n<repo-rules>\nMUST follow these context files for all tasks:\n<file path="/fixture/AGENTS.md">\nSee <file path="fake/inline.md"> as an example.\n<file path="fake/standalone.md">\n</file>\n<file path="/fixture/SECOND.md">\nSecond actual context file.\n</file>\n</repo-rules>\n</project-context>');
+  blocks.push('Unrelated example: <file path="fake/outside.md">');
+  await call("stats-webui", "all");
+  const files = payloads[0].promptContext.snapshot.contextFiles;
+  assert.equal(files.totalCount, 2);
+  assert.deepEqual(files.items.map(file => file.displayPath), ["AGENTS.md", "SECOND.md"]);
 }));
 
 test("fixed JSONL records keep historical costs, cache denominator, gaps and workspace boundaries", async () => fixture(async ({ dir, call, payloads }) => {
@@ -99,7 +108,7 @@ test("current-branch calibration excludes abandoned usage, images, custom starts
 }));
 
 test("session switches, branches and model refresh reject pending calibration from a different context", async () => {
-  for (const transition of ["session_switch", "session_branch", "session_shutdown", "model"]) await fixture(async ({ emit, ctx, entries, assistant, changeModel }) => {
+  for (const transition of ["session_switch", "session_branch", "session_tree", "session_shutdown", "model"]) await fixture(async ({ emit, ctx, entries, assistant, changeModel }) => {
     await emit("before_agent_start", {prompt:"hello",systemPrompt:[],images:[]});
     if (transition === "model") changeModel(); else await emit(transition);
     await emit("message_end", {message:assistant.message});
