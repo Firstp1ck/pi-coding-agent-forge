@@ -1,0 +1,76 @@
+"""Build a browsable gallery from an explicit evidence audit and readiness ledger."""
+import argparse
+from html import escape
+import json
+import os
+from pathlib import Path
+from urllib.parse import quote
+
+
+ROOT = Path(__file__).resolve().parents[2]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--audit', type=Path, required=True)
+parser.add_argument('--output', type=Path, default=ROOT / 'reports/omp-readiness/index.html')
+args = parser.parse_args()
+args.output = args.output.resolve()
+audit = json.loads(args.audit.read_text())
+ledger = json.loads((ROOT / 'plans/planned/omp-package-readiness.json').read_text())
+packages = {row['path']: row for row in ledger['packages'] if row['applicable']}
+verified = sum(row['status'] == 'verified-local' for row in packages.values())
+rows = sorted(audit['packages'], key=lambda row: row['package'])
+
+
+def link(relative):
+    return quote(relative, safe='/')
+
+
+sections = []
+for row in rows:
+    package = row['package']
+    evidence = Path(os.path.relpath(ROOT / 'reports/omp-readiness/screenshots' / Path(package).name,
+                                   args.output.parent)).as_posix()
+    images = ''.join(
+        f'<figure><a href="{link(evidence + "/" + name)}"><img loading="lazy" src="{link(evidence + "/" + name)}" '
+        f'alt="{escape(package + ": " + name, quote=True)}"></a><figcaption>{escape(name)}</figcaption></figure>'
+        for name in row['screenshots']
+    )
+    status = packages[package]['status']
+    sections.append(
+        f'<details id="{escape(Path(package).name, quote=True)}"><summary><strong>{escape(package)}</strong> '
+        f'<span>{escape(row["version"])} · {escape(status)} · {len(row["screenshots"])} captures</span></summary>'
+        f'<p><a href="{link(evidence + "/provenance.json")}">Source, artifact and capture provenance</a></p>'
+        f'<div class="gallery">{images}</div></details>'
+    )
+covered = {row['package'] for row in rows}
+missing = ''.join(f'<li>{escape(name)}</li>' for name in sorted(set(packages) - covered))
+errors = ''.join(f'<li>{escape(json.dumps(error))}</li>' for error in audit['errors'])
+complete = audit['status'] == 'complete' and verified == len(packages) and not errors
+title = 'Complete' if complete else 'Incomplete'
+document = f'''<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OMP package verification — {title.lower()}</title>
+<style>
+:root{{color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}}
+body{{max-width:1100px;margin:40px auto;padding:0 20px}}h1{{line-height:1.15}}
+.status{{padding:18px;border:2px solid #c88623;border-radius:8px}}a{{color:#387ed3}}
+details{{border-bottom:1px solid #8886;padding:14px 0}}summary{{cursor:pointer}}
+summary span{{display:block;margin-left:20px;font-size:.9rem;opacity:.8}}
+.gallery{{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}}
+figure{{margin:0}}img{{display:block;width:100%;height:260px;object-fit:contain;background:#10141b}}
+figcaption{{overflow-wrap:anywhere;font-size:.85rem}}li{{overflow-wrap:anywhere}}
+</style>
+<header><h1>OMP package verification</h1>
+<p class="status"><strong>{title}: {len(rows)} of {len(packages)} applicable packages have current evidence.</strong><br>
+{verified} packages have completed both review slots. {audit['pngCount']} accepted screenshots; {len(audit['errors'])} audit errors.</p>
+<p>Linux · OMP {escape(ledger['ompVersion'])}. These are actual terminal or browser captures. Open a package to inspect its images and provenance.
+Screenshots do not establish model compliance. Platform, runtime and release limits remain in each package's evidence.</p>
+<p>Recorded audit revision: <code>{escape(audit['revision'])}</code>. This is a saved evidence snapshot, not a live installation check.</p></header>
+<main><h2>Packages with evidence</h2>{''.join(sections)}
+<h2>Packages without current evidence ({len(packages) - len(rows)})</h2><ul>{missing}</ul>
+<h2>Audit errors</h2>{'<ul>' + errors + '</ul>' if errors else '<p>None in this recorded audit.</p>'}</main>
+</html>
+'''
+args.output.parent.mkdir(parents=True, exist_ok=True)
+args.output.write_text(document)
+print(json.dumps({'output': str(args.output), 'packages': len(rows), 'verified': verified,
+                  'screenshots': audit['pngCount'], 'complete': complete}))
