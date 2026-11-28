@@ -65,7 +65,15 @@
         "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/05-omp-opt-in-fish-history.png",
         "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/06-omp-archive-native-file-completion.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-bang-autocomplete-sol-review-r1",
+          "report": "handoffs/omp/reviews/bang-autocomplete-sol-r1.md"
+        }
+      ],
       "workerRequestId": "omp-bang-autocomplete-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
