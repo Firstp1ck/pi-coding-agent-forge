@@ -3525,6 +3525,11 @@
       "fixCommit": "7ef3dfac",
       "evidence": "reports/omp-readiness/findings/governance-scoped-skills/",
       "verification": "Parent pre-fix6cases confirmed. Fix7ef3dfac with12tests,20actual cases oncommittedselector inbothorders,and2additionalall3realmanifestlinkedcases pass. No actualtaskcall/modelcompliance tested."
+    },
+    {
+      "id": "current-35-checkout-coinstallation",
+      "evidence": "reports/omp-readiness/waves/current-35-checkout-links/",
+      "summary": "Actual35 checkout links, all packaged skill metadata, native selectors/BTW/WebUI/PATCH commands,16themes, complete prompt alias and enabled/disabled governance profiles pass in two isolated OMP sessions. Existing checkout dependencies; no fresh-clone or publication claim."
     }
   ],
   "currentCoInstallationEvidence": {
