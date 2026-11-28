@@ -34,8 +34,23 @@ A summary is not a replacement for expert review, especially for medical, legal,
 pi install npm:@firstpick/pi-skill-paper-summarizer
 ```
 
-Restart Pi if the skill does not appear in your current session.
+Start a fresh Pi session, then ask Pi to use `paper-summarizer` with your paper and the decision you need to make, or invoke `/skill:paper-summarizer`.
+
+### OMP 19.2.1
+
+With a local checkout of this package, run:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-paper-summarizer
+omp read skill://paper-summarizer
+```
+
+The link applies to your OMP user across projects. Keep the checkout at that path. Start a fresh OMP session in your research project, then ask:
+
+> Use paper-summarizer on this paper for our engineering decision. Map each finding to a section, figure, or table, assess reliability, and separate practical implications from the authors' evidence.
+
+The read command displays the instructions without contacting a model. Summarizing a paper in an agent session needs your separately configured provider.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-paper-summarizer/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
