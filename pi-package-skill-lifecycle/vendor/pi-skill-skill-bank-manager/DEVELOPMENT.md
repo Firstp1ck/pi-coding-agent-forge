@@ -40,8 +40,11 @@ t3-build env -i PATH="$PATH" HOME="$fixture_home" TMPDIR="$fixture_tmp" \
   PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8 TZ=UTC \
   unshare -Urn python3 tests/host-runtime.py \
     --package /absolute/source-or-extracted-package \
+    --policy /absolute/parent/references/SKILL-LIFECYCLE-POLICY.md \
     --out /absolute/new-evidence-directory --host omp
 ```
+
+The parent lifecycle policy is required for complete reference delivery. Source checkouts locate it automatically; standalone extracted archives must supply `--policy` pointing to a retained parent policy file. A missing policy stops before fixture output, provider startup or host launch.
 
 Repeat with `--host pi`. Use `--baseline` only against the original package to retain the expected native scheduling failure. Host binaries must be on PATH. Render genuine `.ansi` captures with repository `dev/omp/render-terminal.mjs`, pinned xterm.js 6.0.0 and headless Chromium; inspect the PNGs before claiming visual verification.
 

@@ -6,14 +6,15 @@ for n in ('package','out'): p.add_argument('--'+n,type=Path,required=True)
 p.add_argument('--host',choices=['omp','pi'],required=True)
 p.add_argument('--baseline',action='store_true')
 p.add_argument('--policy',type=Path,help='Existing parent lifecycle policy, staged read-only for delivery verification')
-a=p.parse_args(); subprocess.run(['ip','link','set','lo','up'],check=True,timeout=5)
+a=p.parse_args()
+policy=a.policy or a.package.resolve().parents[1]/'references/SKILL-LIFECYCLE-POLICY.md'
+if not policy.is_file():p.error(f'Parent lifecycle policy is missing: {policy}. Supply --policy /path/to/SKILL-LIFECYCLE-POLICY.md before running this fixture.')
+subprocess.run(['ip','link','set','lo','up'],check=True,timeout=5)
 out=a.out.resolve();out.mkdir(parents=True,exist_ok=False);(out/'executed-fixture.py').write_bytes(Path(__file__).read_bytes())
 scratch=Path(tempfile.mkdtemp(prefix='skillbank-host-'));home=scratch/'home';agent=home/'agent';work=scratch/'work'
 for d in (home,agent,work):d.mkdir(parents=True,exist_ok=True)
 package=work/'lifecycle/vendor/skill-bank-manager';shutil.copytree(a.package,package,ignore=shutil.ignore_patterns('node_modules'))
-policy=a.policy or a.package.resolve().parents[1]/'references/SKILL-LIFECYCLE-POLICY.md'
-if policy.exists():
- (work/'lifecycle/references').mkdir();shutil.copyfile(policy,work/'lifecycle/references/SKILL-LIFECYCLE-POLICY.md')
+(work/'lifecycle/references').mkdir();shutil.copyfile(policy,work/'lifecycle/references/SKILL-LIFECYCLE-POLICY.md')
 modules=work/'node_modules';modules.mkdir();pi_modules=Path(shutil.which('pi')).resolve().parents[2]/'node_modules'
 # Existing dependencies are read only; there are no registry or install operations.
 (modules/'typebox').symlink_to(pi_modules/'typebox',target_is_directory=True)
