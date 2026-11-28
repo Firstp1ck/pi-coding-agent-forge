@@ -1,3 +1,5 @@
+using Xunit;
+using DocumentFormat.OpenXml;
 using System.Text.Json;
 using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
@@ -21,7 +23,8 @@ public sealed class EngineTests
     [Fact]
     public void CrossRunReplacementPreservesUnrelatedText()
     {
-        var source = Fixture("Hello world"), output = Path.ChangeExtension(source, ".edited.docx");
+        var source = Fixture("Hello world");
+        var output = Path.ChangeExtension(source, ".edited.docx");
         try
         {
             using (var document = WordprocessingDocument.Open(source, true))
@@ -42,7 +45,8 @@ public sealed class EngineTests
     [Fact]
     public void ReplacementDoesNotRematchReplacementText()
     {
-        var source = Fixture("a"), output = Path.ChangeExtension(source, ".edited.docx");
+        var source = Fixture("a");
+        var output = Path.ChangeExtension(source, ".edited.docx");
         try
         {
             using var json = JsonDocument.Parse("[{\"type\":\"replaceText\",\"find\":\"a\",\"replacement\":\"aa\",\"expectedCount\":1}]");
@@ -56,7 +60,8 @@ public sealed class EngineTests
     [Fact]
     public void ReplacementSelectorScopesTheMutation()
     {
-        var source = Fixture("same", "same"), output = Path.ChangeExtension(source, ".edited.docx");
+        var source = Fixture("same", "same");
+        var output = Path.ChangeExtension(source, ".edited.docx");
         try
         {
             using var json = JsonDocument.Parse("[{\"type\":\"replaceText\",\"find\":\"same\",\"replacement\":\"changed\",\"expectedCount\":1,\"selector\":{\"kind\":\"text\",\"text\":\"same\",\"expectedCount\":2,\"occurrence\":1}}]");

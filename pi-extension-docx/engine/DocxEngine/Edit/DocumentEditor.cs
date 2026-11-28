@@ -13,7 +13,8 @@ public static class DocumentEditor
     {
         using var document = WordprocessingDocument.Open(sourcePath, false);
         var main = document.MainDocumentPart ?? throw new EngineException("INVALID_PACKAGE", "MainDocumentPart is missing.");
-        var body = main.Document.Body ?? throw new EngineException("INVALID_PACKAGE", "Document body is missing.");
+        var root = main.Document ?? throw new EngineException("INVALID_PACKAGE", "Main document XML is missing.");
+        var body = root.Body ?? throw new EngineException("INVALID_PACKAGE", "Document body is missing.");
         var resolver = new SelectorResolver(body);
         var results = new List<object>();
         foreach (var operation in Enumerate(operations)) results.Add(ResolveOnly(operation, resolver, body, main));
@@ -25,14 +26,15 @@ public static class DocumentEditor
         File.Copy(sourcePath, outputPath, true);
         using var document = WordprocessingDocument.Open(outputPath, true, new OpenSettings { AutoSave = true });
         var main = document.MainDocumentPart ?? throw new EngineException("INVALID_PACKAGE", "MainDocumentPart is missing.");
-        var body = main.Document.Body ?? throw new EngineException("INVALID_PACKAGE", "Document body is missing.");
+        var root = main.Document ?? throw new EngineException("INVALID_PACKAGE", "Main document XML is missing.");
+        var body = root.Body ?? throw new EngineException("INVALID_PACKAGE", "Document body is missing.");
         var results = new List<object>();
         foreach (var operation in Enumerate(operations))
         {
             var resolver = new SelectorResolver(body);
             results.Add(Apply(operation, resolver, body, main, document));
         }
-        main.Document.Save();
+        root.Save();
         return new { operationCount = results.Count, operations = results, expectedChangedParts = ExpectedParts(operations, main.Uri.OriginalString) };
     }
 
@@ -92,8 +94,10 @@ public static class DocumentEditor
 
     private static object PlanReplace(JsonElement operation, SelectorResolver resolver, Body body)
     {
-        var find = SelectorResolver.RequiredString(operation, "find"), expected = SelectorResolver.RequiredInt(operation, "expectedCount");
-        var paragraphs = ReplacementParagraphs(operation, resolver, body), actual = paragraphs.Sum(paragraph => Count(SelectorResolver.TextValue(paragraph), find));
+        var find = SelectorResolver.RequiredString(operation, "find");
+        var expected = SelectorResolver.RequiredInt(operation, "expectedCount");
+        var paragraphs = ReplacementParagraphs(operation, resolver, body);
+        var actual = paragraphs.Sum(paragraph => Count(SelectorResolver.TextValue(paragraph), find));
         if (actual != expected) throw new EngineException("AMBIGUOUS_SELECTOR", "replaceText expectedCount precondition failed.", new { expected, actual });
         return new { type = "replaceText", resolved = true, expectedCount = expected, paragraphCount = paragraphs.Count };
     }
@@ -127,8 +131,11 @@ public static class DocumentEditor
 
     private static object ReplaceText(JsonElement operation, SelectorResolver resolver, Body body)
     {
-        var find = SelectorResolver.RequiredString(operation, "find"), replacement = operation.GetProperty("replacement").GetString() ?? "", expected = SelectorResolver.RequiredInt(operation, "expectedCount");
-        var paragraphs = ReplacementParagraphs(operation, resolver, body), matches = paragraphs.Sum(paragraph => Count(SelectorResolver.TextValue(paragraph), find));
+        var find = SelectorResolver.RequiredString(operation, "find");
+        var replacement = operation.GetProperty("replacement").GetString() ?? "";
+        var expected = SelectorResolver.RequiredInt(operation, "expectedCount");
+        var paragraphs = ReplacementParagraphs(operation, resolver, body);
+        var matches = paragraphs.Sum(paragraph => Count(SelectorResolver.TextValue(paragraph), find));
         if (matches != expected) throw new EngineException("AMBIGUOUS_SELECTOR", "replaceText expectedCount precondition failed.", new { expected, actual = matches });
         foreach (var paragraph in paragraphs) ReplaceAll(paragraph, find, replacement);
         return new { type = "replaceText", replacements = matches };
@@ -136,14 +143,21 @@ public static class DocumentEditor
 
     private static void ReplaceAll(Paragraph paragraph, string find, string replacement)
     {
-        var combined = SelectorResolver.TextValue(paragraph), starts = new List<int>();
+        var combined = SelectorResolver.TextValue(paragraph);
+        var starts = new List<int>();
         for (var index = 0; (index = combined.IndexOf(find, index, StringComparison.Ordinal)) >= 0; index += find.Length) starts.Add(index);
         for (var index = starts.Count - 1; index >= 0; index--) ReplaceRange(paragraph, starts[index], find.Length, replacement);
     }
 
     private static void ReplaceRange(Paragraph paragraph, int start, int length, string replacement)
     {
-        var texts = paragraph.Descendants<Text>().ToList(), end = start + length, cursor = 0, first = -1, last = -1, firstOffset = 0, lastOffset = 0;
+        var texts = paragraph.Descendants<Text>().ToList();
+        var end = start + length;
+        var cursor = 0;
+        var first = -1;
+        var last = -1;
+        var firstOffset = 0;
+        var lastOffset = 0;
         for (var index = 0; index < texts.Count; index++)
         {
             var next = cursor + texts[index].Text.Length;
@@ -152,7 +166,8 @@ public static class DocumentEditor
             cursor = next;
         }
         if (first < 0 || last < 0) throw new EngineException("VALIDATION_FAILED", "Cross-run replacement mapping failed.");
-        var prefix = texts[first].Text[..firstOffset], suffix = texts[last].Text[lastOffset..];
+        var prefix = texts[first].Text[..firstOffset];
+        var suffix = texts[last].Text[lastOffset..];
         texts[first].Text = prefix + replacement + (first == last ? suffix : "");
         PreserveSpace(texts[first]);
         for (var index = first + 1; index < last; index++) texts[index].Text = "";
@@ -169,7 +184,8 @@ public static class DocumentEditor
 
     private static object InsertParagraph(JsonElement operation, SelectorResolver resolver)
     {
-        var anchor = resolver.ResolveParagraph(RequiredObject(operation, "selector")), text = new Text(operation.GetProperty("text").GetString() ?? "");
+        var anchor = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var text = new Text(operation.GetProperty("text").GetString() ?? "");
         PreserveSpace(text);
         var paragraph = new Paragraph(new Run(text));
         if (operation.TryGetProperty("style", out var style) && !string.IsNullOrWhiteSpace(style.GetString())) paragraph.ParagraphProperties = new ParagraphProperties(new ParagraphStyleId { Val = style.GetString() });
@@ -182,7 +198,8 @@ public static class DocumentEditor
 
     private static object DeleteParagraph(JsonElement operation, SelectorResolver resolver)
     {
-        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector")), text = SelectorResolver.TextValue(paragraph);
+        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var text = SelectorResolver.TextValue(paragraph);
         CheckExpectedText(operation, text, "deleteParagraph");
         paragraph.Remove();
         return new { type = "deleteParagraph", deletedText = text };
@@ -190,7 +207,8 @@ public static class DocumentEditor
 
     private static object SetCell(JsonElement operation, SelectorResolver resolver)
     {
-        var cell = resolver.ResolveCell(RequiredObject(operation, "selector")), before = SelectorResolver.TextValue(cell);
+        var cell = resolver.ResolveCell(RequiredObject(operation, "selector"));
+        var before = SelectorResolver.TextValue(cell);
         CheckExpectedText(operation, before, "setTableCellText");
         GuardCellStructure(cell);
         SetCellContent(cell, operation.GetProperty("text").GetString() ?? "");
@@ -205,7 +223,8 @@ public static class DocumentEditor
 
     private static void SetCellContent(TableCell cell, string value)
     {
-        var firstParagraph = cell.Elements<Paragraph>().FirstOrDefault(), paragraphProperties = firstParagraph?.ParagraphProperties?.CloneNode(true) as ParagraphProperties;
+        var firstParagraph = cell.Elements<Paragraph>().FirstOrDefault();
+        var paragraphProperties = firstParagraph?.ParagraphProperties?.CloneNode(true) as ParagraphProperties;
         var firstRunProperties = firstParagraph?.Descendants<Run>().FirstOrDefault()?.RunProperties?.CloneNode(true) as RunProperties;
         foreach (var paragraph in cell.Elements<Paragraph>().ToList()) paragraph.Remove();
         var text = new Text(value); PreserveSpace(text);
@@ -224,7 +243,8 @@ public static class DocumentEditor
 
     private static void ValidateInsertedCellCount(JsonElement operation, TableRow anchor)
     {
-        var actual = operation.GetProperty("cells").GetArrayLength(), expected = anchor.Elements<TableCell>().Count();
+        var actual = operation.GetProperty("cells").GetArrayLength();
+        var expected = anchor.Elements<TableCell>().Count();
         if (actual != expected) throw new EngineException("LOSSY_OPERATION", "Inserted row cell count must exactly match the anchor row.", new { expected, actual });
     }
 
@@ -233,7 +253,9 @@ public static class DocumentEditor
         var anchor = resolver.ResolveRow(RequiredObject(operation, "selector"));
         GuardTableStructure(anchor, deleting: false);
         ValidateInsertedCellCount(operation, anchor);
-        var row = (TableRow)anchor.CloneNode(true), values = operation.GetProperty("cells").EnumerateArray().Select(value => value.GetString() ?? "").ToArray(), cells = row.Elements<TableCell>().ToArray();
+        var row = (TableRow)anchor.CloneNode(true);
+        var values = operation.GetProperty("cells").EnumerateArray().Select(value => value.GetString() ?? "").ToArray();
+        var cells = row.Elements<TableCell>().ToArray();
         for (var index = 0; index < cells.Length; index++) { GuardCellStructure(cells[index]); SetCellContent(cells[index], values[index]); }
         var position = SelectorResolver.RequiredString(operation, "position");
         if (position == "before") anchor.InsertBeforeSelf(row);
@@ -253,7 +275,9 @@ public static class DocumentEditor
 
     private static object SetCharacterFormatting(JsonElement operation, SelectorResolver resolver)
     {
-        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector")), patch = RequireNonEmptyObject(operation, "formatting"), runs = paragraph.Descendants<Run>().ToList();
+        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var patch = RequireNonEmptyObject(operation, "formatting");
+        var runs = paragraph.Descendants<Run>().ToList();
         if (runs.Count == 0) throw new EngineException("SELECTOR_NOT_FOUND", "Selected paragraph contains no runs to format.");
         foreach (var run in runs)
         {
@@ -277,7 +301,9 @@ public static class DocumentEditor
 
     private static object SetParagraphFormatting(JsonElement operation, SelectorResolver resolver)
     {
-        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector")), patch = RequireNonEmptyObject(operation, "formatting"), properties = paragraph.ParagraphProperties ?? paragraph.PrependChild(new ParagraphProperties());
+        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var patch = RequireNonEmptyObject(operation, "formatting");
+        var properties = paragraph.ParagraphProperties ?? paragraph.PrependChild(new ParagraphProperties());
         if (patch.TryGetProperty("style", out var style)) properties.ParagraphStyleId = new ParagraphStyleId { Val = style.GetString() };
         if (patch.TryGetProperty("alignment", out var alignment)) properties.Justification = new Justification { Val = alignment.GetString() switch { "left" => JustificationValues.Left, "center" => JustificationValues.Center, "right" => JustificationValues.Right, "both" => JustificationValues.Both, _ => throw new EngineException("INVALID_ARGUMENT", "Unsupported paragraph alignment.") } };
         if (patch.TryGetProperty("spacingBeforePoints", out _) || patch.TryGetProperty("spacingAfterPoints", out _) || patch.TryGetProperty("lineSpacing", out _))
@@ -312,7 +338,8 @@ public static class DocumentEditor
 
     private static object PlanSetHyperlink(JsonElement operation, SelectorResolver resolver, MainDocumentPart main)
     {
-        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector")), text = SelectorResolver.RequiredString(operation, "text");
+        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var text = SelectorResolver.RequiredString(operation, "text");
         _ = HyperlinkUri(operation);
         var existing = paragraph.Descendants<Hyperlink>().Where(link => SelectorResolver.TextValue(link) == text).ToList();
         if (existing.Count > 1) throw new EngineException("AMBIGUOUS_SELECTOR", $"setHyperlink matched {existing.Count} existing hyperlinks.");
@@ -327,7 +354,9 @@ public static class DocumentEditor
 
     private static object SetHyperlink(JsonElement operation, SelectorResolver resolver, MainDocumentPart main)
     {
-        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector")), text = SelectorResolver.RequiredString(operation, "text"), uri = HyperlinkUri(operation);
+        var paragraph = resolver.ResolveParagraph(RequiredObject(operation, "selector"));
+        var text = SelectorResolver.RequiredString(operation, "text");
+        var uri = HyperlinkUri(operation);
         var existingMatches = paragraph.Descendants<Hyperlink>().Where(link => SelectorResolver.TextValue(link) == text).ToList();
         if (existingMatches.Count > 1) throw new EngineException("AMBIGUOUS_SELECTOR", $"setHyperlink matched {existingMatches.Count} existing hyperlinks.");
         Run? selectedRun = null;
@@ -341,7 +370,8 @@ public static class DocumentEditor
         var relationship = main.AddHyperlinkRelationship(uri, true);
         if (existingMatches.Count == 1)
         {
-            var existing = existingMatches[0], oldId = existing.Id?.Value;
+            var existing = existingMatches[0];
+            var oldId = existing.Id?.Value;
             existing.Id = relationship.Id;
             if (operation.TryGetProperty("tooltip", out var tooltip)) existing.Tooltip = tooltip.GetString();
             DeleteUnusedHyperlinkRelationship(main, paragraph, oldId, relationship.Id);
@@ -369,7 +399,8 @@ public static class DocumentEditor
         var text = operation.TryGetProperty("text", out var textElement) ? textElement.GetString() : null;
         var matches = paragraph.Descendants<Hyperlink>().Where(link => text is null || SelectorResolver.TextValue(link) == text).ToList();
         if (matches.Count != 1) throw new EngineException(matches.Count == 0 ? "SELECTOR_NOT_FOUND" : "AMBIGUOUS_SELECTOR", $"removeHyperlink matched {matches.Count} hyperlinks.");
-        var link = matches[0], id = link.Id?.Value;
+        var link = matches[0];
+        var id = link.Id?.Value;
         foreach (var child in link.ChildElements.ToList()) link.InsertBeforeSelf(child.CloneNode(true));
         link.Remove();
         DeleteUnusedHyperlinkRelationship(main, paragraph, id);
@@ -385,7 +416,8 @@ public static class DocumentEditor
 
     private static object SetCoreProperties(JsonElement operation, WordprocessingDocument document)
     {
-        var properties = RequireNonEmptyObject(operation, "properties"), package = document.PackageProperties;
+        var properties = RequireNonEmptyObject(operation, "properties");
+        var package = document.PackageProperties;
         if (properties.TryGetProperty("title", out var title)) package.Title = title.GetString();
         if (properties.TryGetProperty("subject", out var subject)) package.Subject = subject.GetString();
         if (properties.TryGetProperty("creator", out var creator)) package.Creator = creator.GetString();
@@ -410,14 +442,17 @@ public static class DocumentEditor
 
     private static string RelationshipPart(string mainUri)
     {
-        var main = mainUri.TrimStart('/'), slash = main.LastIndexOf('/');
-        var directory = slash >= 0 ? main[..(slash + 1)] : "", file = main[(slash + 1)..];
+        var main = mainUri.TrimStart('/');
+        var slash = main.LastIndexOf('/');
+        var directory = slash >= 0 ? main[..(slash + 1)] : "";
+        var file = main[(slash + 1)..];
         return $"{directory}_rels/{file}.rels";
     }
 
     private static string[] ExpectedParts(JsonElement operations, string mainUri)
     {
-        var main = mainUri.TrimStart('/'), parts = new HashSet<string>();
+        var main = mainUri.TrimStart('/');
+        var parts = new HashSet<string>();
         foreach (var operation in Enumerate(operations))
         {
             var type = SelectorResolver.RequiredString(operation, "type");

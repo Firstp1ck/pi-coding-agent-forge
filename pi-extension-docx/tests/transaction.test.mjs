@@ -21,3 +21,19 @@ test("source hash drift refuses staged apply", async (t) => { const cwd = await 
 test("existing destination overwrite requires a matching destination hash", async (t) => { const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "pi-docx-destination-")); t.after(() => fs.rm(cwd, { recursive: true, force: true })); const source = await writeFixture(path.join(cwd, "source.docx")), sourceHash = await sha256File(source), sidecar = fakeSidecar(), staged = await stageEdit(source, { path: source, dryRun: false, expectedSourceSha256: sourceHash, operations: [{ type: "replaceText", find: "Hello ", replacement: "Goodbye ", expectedCount: 1 }] }, sidecar), destination = await writeFixture(path.join(cwd, "destination.docx")), destinationHash = await sha256File(destination); await assert.rejects(commitRevision({ revisionId: staged.revisionId, destinationPath: destination, overwrite: true, expectedSourceSha256: sourceHash }, cwd, async (_key, work) => work(), sidecar), (error) => error.code === "DESTINATION_CHANGED"); const committed = await commitRevision({ revisionId: staged.revisionId, destinationPath: destination, overwrite: true, expectedSourceSha256: sourceHash, expectedDestinationSha256: destinationHash }, cwd, async (_key, work) => work(), sidecar); assert.equal(committed.outputSha256, staged.stagedSha256); });
 
 test("commit re-derives the operation preservation contract from source and candidate", async (t) => { const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "pi-docx-manifest-")); t.after(() => fs.rm(cwd, { recursive: true, force: true })); const source = await writeFixture(path.join(cwd, "source.docx")), sourceHash = await sha256File(source), sidecar = fakeSidecar(), staged = await stageEdit(source, { path: source, dryRun: false, expectedSourceSha256: sourceHash, operations: [{ type: "replaceText", find: "Hello ", replacement: "Goodbye ", expectedCount: 1 }] }, sidecar), manifest = JSON.parse(await fs.readFile(staged.manifestPath, "utf8")); manifest.operations = [{ type: "setCoreProperties", properties: { title: "tampered" } }]; manifest.expectedChangedParts = ["docProps/core.xml"]; await fs.writeFile(staged.manifestPath, JSON.stringify(manifest)); await assert.rejects(commitRevision({ revisionId: staged.revisionId, destinationPath: path.join(cwd, "output.docx"), expectedSourceSha256: sourceHash }, cwd, async (_key, work) => work(), sidecar), (error) => error.code === "REVISION_STALE"); });
+
+test("cancellation during final validation cannot write a destination", async (t) => {
+  const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "pi-docx-cancel-commit-"));
+  t.after(() => fs.rm(cwd, { recursive: true, force: true }));
+  const source = await writeFixture(path.join(cwd, "source.docx"));
+  const sourceHash = await sha256File(source);
+  const sidecar = fakeSidecar();
+  const staged = await stageEdit(source, { path: source, dryRun: false, expectedSourceSha256: sourceHash, operations: [{ type: "replaceText", find: "Hello ", replacement: "Goodbye ", expectedCount: 1 }] }, sidecar);
+  const controller = new AbortController();
+  const request = sidecar.request.bind(sidecar);
+  sidecar.request = async (...args) => { const response = await request(...args); if (args[0] === "validate") controller.abort(); return response; };
+  const destination = path.join(cwd, "cancelled.docx");
+  await assert.rejects(commitRevision({ revisionId: staged.revisionId, destinationPath: destination, expectedSourceSha256: sourceHash }, cwd, async (_key, work) => work(), sidecar, controller.signal), (error) => error.code === "CANCELLED");
+  await assert.rejects(fs.access(destination), { code: "ENOENT" });
+  assert.equal(await sha256File(source), sourceHash);
+});

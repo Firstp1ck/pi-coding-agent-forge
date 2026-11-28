@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-docx",
-  "version": "0.1.6",
-  "description": "Fail-closed DOCX inspection, rendering, transactional editing, diffing, validation, and commit tools for Pi agents.",
+  "version": "0.1.7",
+  "description": "Fail-closed DOCX inspection, rendering, transactional editing, diffing, validation, and commit tools for Pi and OMP agents.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-docx#readme",
@@ -37,7 +37,7 @@
     "pack:dry": "npm pack --dry-run"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.4",
+    "@firstpick/pi-utils": "^0.3.3",
     "@llamaindex/liteparse": "2.0.1",
     "@xmldom/xmldom": "^0.9.10",
     "fflate": "^0.8.3"
@@ -46,7 +46,8 @@
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "devDependencies": {
     "@earendil-works/pi-ai": "^0.80.6",
@@ -60,15 +61,44 @@
   "files": [
     "index.ts",
     "src",
-    "engine",
+    "engine/**/*.cs",
     "skills",
     "scripts",
     "docs",
     "README.md",
     "LICENSE",
-    "THIRD_PARTY_NOTICES.md"
+    "THIRD_PARTY_NOTICES.md",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "engine/**/*.csproj",
+    "engine/*.sln",
+    "!engine/**/obj/**",
+    "!engine/**/bin/**"
   ],
   "engines": {
     "node": ">=24.0.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-ai": {
+      "optional": true
+    },
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
   }
 }
