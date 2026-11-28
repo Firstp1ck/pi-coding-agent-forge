@@ -786,9 +786,10 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "queued",
+          "status": "running",
           "request": "omp-notes-sol-review-r1",
-          "report": "handoffs/omp/reviews/notes-sol-r1.md"
+          "report": "handoffs/omp/reviews/notes-sol-r1.md",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-sol-review-r1"
         },
         {
           "reviewer": "neon",
@@ -4878,13 +4879,14 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-53-reviewed-50-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-54-notes-evidence-audit.json",
     "coverage": 53,
     "applicable": 100,
     "verifiedLocal": 50,
     "acceptedScreenshots": 410,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-53-reviewed-50/browser.json"
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-54-reviewed-50/",
+    "reviewed": 50
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
