@@ -945,6 +945,20 @@
           "screenshots": 2,
           "adoptionAllowed": false,
           "reviewGate": "Sol round-two passed; Neon round-one interrupted and incomplete. No package adoption or stock-host acceptance."
+        },
+        "manualRecoveryDecision": {
+          "approvedBy": "parent integration owner after user provider restriction",
+          "originalSlot": "Neon round1, native model-scope prerequisite",
+          "priorRequest": "omp-plan-model-scope-host-neon-review-r1-pi",
+          "priorTerminalStatus": "interrupted, task_cancel previously confirmed",
+          "qualifyingPriorReport": false,
+          "reportAbsentConfirmed": true,
+          "retrySafety": "Read-only target; original and fixed candidates frozen; no source/plan/canonical evidence writes",
+          "nextProvider": "antigravity",
+          "nextModel": "gemini-4-neon",
+          "attempt": 2,
+          "limit": "One replacement in the original slot, no additional reviewer or review round",
+          "reason": "Explicitly reviewed recovery of missing required outcome on the user-allowed provider, not an automatic retry of a live or stopped run."
         }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
