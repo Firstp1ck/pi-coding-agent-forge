@@ -14,7 +14,9 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-auth-recovery-worker-contract.md",
+      "prerequisite": "Read-only OMP recovery-target applicability preflight before implementation; existing packaged compatibility patch targets Pi distributions."
     },
     {
       "path": "pi-extension-archwiki-local",
