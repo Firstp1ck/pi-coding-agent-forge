@@ -3472,14 +3472,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "complete-no-findings",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-remote-webui-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-sol-review-r1",
           "reviewedCommit": "560215c249481c9fa76d8b9d53199317a980f17c",
           "reviewedTree": "ce103306997e6caefa0c21727d60f447cc64f46b",
-          "report": "handoffs/omp/reviews/remote-webui-sol-r1.md"
+          "report": "handoffs/omp/reviews/remote-webui-sol-r1.md",
+          "disposition": "Original Sol slot complete only. Required Neon remains incomplete at quota; no package/all-100 acceptance.",
+          "parentDisposition": "reports/omp-readiness/waves/remote-webui-parent/sol-r1/disposition.json"
         },
         {
           "reviewer": "neon",
