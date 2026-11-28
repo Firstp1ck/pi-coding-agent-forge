@@ -801,10 +801,11 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-notes-sol-review-r1",
           "report": "handoffs/omp/reviews/notes-sol-r1.md",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-sol-review-r1"
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-sol-review-r1",
+          "findings": 0
         },
         {
           "reviewer": "neon",
@@ -824,6 +825,10 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/notes-parent/audit.json",
         "summary": "Parent inspected package diff and handoff; 11 source hashes,329 artifact hashes,10 archive members and installed self-link absence verified. Five tests pass on integrated checkout; two representative OMP PNGs inspected. Worker213 actual-host assertions await independent review. Both fresh actual54-package OMP profiles pass with all four note tools registered."
+      },
+      "reviewVerification": {
+        "solRound1": "Parent read report and inspected reviewer integrity.json, independent-result.json and wire-audit.json:11source/329artifact/10archive hashes,68 independent byte assertions across4variants,8complete prompt/wire comparisons; no introduced finding. Neon remains required and queued.",
+        "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/notes-sol-r1-DuKe7qRt"
       }
     },
     {
@@ -3425,12 +3430,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tech-debt-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerRequestId": "omp-tech-debt-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-tech-deep-dive",
