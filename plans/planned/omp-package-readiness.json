@@ -1675,7 +1675,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "review-findings-pending-verification",
+      "status": "accepted-review-findings-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-implementation-sol-v1",
       "commit": "2b9a8251",
       "screenshots": [
@@ -1705,7 +1705,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "changes-requested-parent-verification-pending",
+          "status": "changes-requested",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "request": "omp-release-aur-neon-review-r1-antigravity",
@@ -1713,7 +1713,9 @@
           "report": "handoffs/omp/reviews/release-aur-neon-r1.md",
           "reviewedCommit": "2b9a8251",
           "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
-          "executedModel": "gemini-4-neon-high"
+          "executedModel": "gemini-4-neon-high",
+          "verification": "reports/omp-readiness/waves/release-aur-parent/neon-r1-disposition.json",
+          "disposition": "Accepted findings1\u20134 after exact source/raw-probe and canonical crash-log confirmation; minor notes deferred. One bounded fix cycle follows."
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
@@ -1731,7 +1733,8 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/release-aur-parent/audit.json",
         "summary": "10tests per form,19source/842worker artifact hashes,15archive members,6protected resources,Pi tsc,2fresh archive host workflows;7meaningful nominated frames inspected"
-      }
+      },
+      "fixContract": "plans/planned/omp-release-aur-r1-fix-contract.md"
     },
     {
       "path": "pi-extension-release-npm",
@@ -1759,16 +1762,24 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "not-started",
+          "status": "running",
           "provider": "codex",
-          "model": "gpt-6.1-sol"
+          "model": "gpt-6.1-sol",
+          "request": "omp-release-npm-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-sol-review-r1",
+          "reviewedCommit": "be44e0fa",
+          "reviewedTree": "d9b27f53cadbf3f98986e15e72c42987e4aa5191"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "not-started",
+          "status": "running",
           "provider": "antigravity",
-          "model": "gemini-4-neon"
+          "model": "gemini-4-neon",
+          "request": "omp-release-npm-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-neon-review-r1-antigravity",
+          "reviewedCommit": "be44e0fa",
+          "reviewedTree": "d9b27f53cadbf3f98986e15e72c42987e4aa5191"
         }
       ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
