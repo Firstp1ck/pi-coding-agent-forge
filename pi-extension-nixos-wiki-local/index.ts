@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { createLocalWikiEngine, jsonToolResult, pathExists, runCommand } from "@firstpick/pi-utils";
 
@@ -133,10 +133,40 @@ async function executeSmokeTest(params: { maxSearchResults?: number } = {}) {
   return { ok: checks.every((check) => check.ok), status, checks };
 }
 
-export default function nixosWikiExtension(pi: ExtensionAPI) {
-  pi.on?.("before_agent_start", async (event, ctx) => { if ("messageType" in event && event.messageType === "custom") return; const skillLoaded = event.systemPromptOptions.skills?.some((skill) => skill.name === CONFIG.skillName) ?? false; if (!skillLoaded && !CONFIG.promptDetection.test(event.prompt ?? "")) return; if (!await wiki.available()) { const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`; ctx.ui.notify(warning, "warning"); ctx.abort(); return { message: { customType: "nixos-wiki-local-missing-docs", content: warning, display: true }, systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with NixOS/Nix troubleshooting until the user runs ${CONFIG.setupCommand}.` }; } return { systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use nixoswiki_search before web sources, then nixoswiki_extract for focused sections with local path citations. Do not assume the user is on NixOS; prefer read-only diagnostics and ask before destructive changes.` }; });
+interface HostCapabilities {
+  skillIsLoaded?: (ctx: ExtensionContext) => Promise<boolean>;
+  setMissingDocsWarning?: (warning: string | undefined, ctx: ExtensionContext) => void;
+}
+
+// OMP supplies static prompt blocks; preserving their boundaries preserves host caching.
+export function appendWikiPolicy(systemPrompt: string, policy: string): string;
+export function appendWikiPolicy(systemPrompt: string[], policy: string): string[];
+export function appendWikiPolicy(systemPrompt: string | string[], policy: string) {
+  return Array.isArray(systemPrompt) ? [...systemPrompt, policy] : `${systemPrompt}\n\n${policy}`;
+}
+
+export default function nixosWikiExtension(pi: ExtensionAPI, host: HostCapabilities = {}) {
+  pi.on?.("before_agent_start", async (event, ctx) => {
+    if (("messageType" in event && event.messageType === "custom") || ("reason" in event && event.reason === "revive")) return;
+    const skillLoaded = host.skillIsLoaded
+      ? await host.skillIsLoaded(ctx)
+      : event.systemPromptOptions?.skills?.some((skill) => skill.name === CONFIG.skillName) ?? false;
+    if (!skillLoaded && !CONFIG.promptDetection.test(event.prompt ?? "")) return;
+    if (!await wiki.available()) {
+      const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`;
+      host.setMissingDocsWarning?.(warning, ctx);
+      ctx.ui.notify(warning, "warning");
+      ctx.abort();
+      return {
+        message: { customType: "nixos-wiki-local-missing-docs", content: warning, display: true },
+        systemPrompt: appendWikiPolicy(event.systemPrompt, `${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with NixOS/Nix troubleshooting until the user runs ${CONFIG.setupCommand}.`),
+      };
+    }
+    host.setMissingDocsWarning?.(undefined, ctx);
+    return { systemPrompt: appendWikiPolicy(event.systemPrompt, `${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use nixoswiki_search before web sources, then nixoswiki_extract for focused sections with local path citations. Do not assume the user is on NixOS; prefer read-only diagnostics and ask before destructive changes.`) };
+  });
   pi.registerCommand("nixoswiki-status", { description: `Show local ${CONFIG.displayName} docs path, page count, repository revisions, and cache freshness`, handler: async (_args, ctx) => { ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info"); } });
-  pi.registerCommand("nixoswiki-local-setup", { description: `Clone/update minimal local ${CONFIG.displayName} documentation corpus`, handler: async (_args, ctx) => { const lines: string[] = []; const progress = async (line: string) => { lines.push(line); ctx.ui.setWidget?.("nixoswiki-setup", ["NixOS/Nix docs setup", ...lines.slice(-12)]); ctx.ui.notify(line, "info"); }; const result = await executeSetup(progress); ctx.ui.setWidget?.("nixoswiki-setup", undefined); ctx.ui.notify(result.message, result.ok ? "info" : "warning"); } });
+  pi.registerCommand("nixoswiki-local-setup", { description: `Clone/update minimal local ${CONFIG.displayName} documentation corpus`, handler: async (_args, ctx) => { const lines: string[] = []; const progress = async (line: string) => { lines.push(line); ctx.ui.setWidget?.("nixoswiki-setup", ["NixOS/Nix docs setup", ...lines.slice(-12)]); ctx.ui.notify(line, "info"); }; const result = await executeSetup(progress); if (result.ok) host.setMissingDocsWarning?.(undefined, ctx); ctx.ui.setWidget?.("nixoswiki-setup", undefined); ctx.ui.notify(result.message, result.ok ? "info" : "warning"); } });
   pi.registerCommand("nixoswiki-smoke-test", { description: `Run compact local ${CONFIG.displayName} parser/search/extract smoke tests`, handler: async (_args, ctx) => { ctx.ui.notify(JSON.stringify(await executeSmokeTest(), null, 2), "info"); } });
   pi.registerTool({ name: "nixoswiki_search", label: `${CONFIG.displayName} Search`, description: `Search local ${CONFIG.displayName} pages from ${CONFIG.docsPath}.`, promptSnippet: `Search local ${CONFIG.displayName} pages before using web sources for NixOS/Nix questions`, promptGuidelines: ["Use nixoswiki_search first for NixOS/Nix questions before consulting web sources.", "Use nixoswiki_extract after search to retrieve focused sections with citations."], parameters: searchParams, async execute(_id, params) { return jsonToolResult(await wiki.search(params)); } });
   pi.registerTool({ name: "nixoswiki_read", label: `${CONFIG.displayName} Read`, description: `Read a local ${CONFIG.displayName} page as clean text with a local path citation.`, promptSnippet: `Read local ${CONFIG.displayName} page text by title, slug, or absolute local path`, promptGuidelines: ["Use nixoswiki_read only when broad page context is needed; prefer nixoswiki_extract for focused answers."], parameters: readParams, async execute(_id, params) { return jsonToolResult(await wiki.read(params)); } });
