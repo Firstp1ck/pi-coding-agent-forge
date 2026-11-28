@@ -3742,15 +3742,15 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-38-evidence-audit.json",
-    "revision": "c0c70507",
-    "packages": 38,
-    "pngs": 243,
+    "path": "reports/omp-readiness/waves/current-39-evidence-audit.json",
+    "revision": "c0116d10",
+    "packages": 39,
+    "pngs": 252,
     "errors": 0,
     "status": "partial",
     "reviewedPackages": 34,
     "applicablePackages": 100,
-    "scope": "Integrity audit before requirements-engineering integration; its9PNGs and hashes separately verified. Full inventory/reviews incomplete."
+    "scope": "Current clean package source/artifact integrity. Five integrated packages await independent acceptance; workbook has a confirmed isolated fix pending integration, CD remains host-blocked and applicable. Full inventory incomplete."
   },
   "integrationChecksPending": [
     {
