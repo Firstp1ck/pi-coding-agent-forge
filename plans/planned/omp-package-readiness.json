@@ -1947,12 +1947,17 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "implementation-starting",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md"
+      "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
+      "workerRequestId": "omp-wiki-tools-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "bbd2ddf9",
+      "handoff": "handoffs/omp/pi-extension-wiki-tools.md"
     },
     {
       "path": "pi-extension-workbook",
@@ -2085,6 +2090,18 @@
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/learnings-neon-r1.md",
+          "reviewedCommit": "a731b345",
+          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d"
+        },
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-learnings-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-learnings-sol-review-r1",
+          "report": "handoffs/omp/reviews/learnings-sol-r1.md",
           "reviewedCommit": "a731b345",
           "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d"
         }
@@ -6004,7 +6021,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-68-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-69-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6091,7 +6108,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-68-todo/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-69-learnings/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -6105,13 +6122,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-68-evidence-audit.json",
-    "coverage": 68,
+    "evidence": "reports/omp-readiness/waves/current-69-evidence-audit.json",
+    "coverage": 69,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 477,
+    "acceptedScreenshots": 481,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-68-todo/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-69-learnings/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
