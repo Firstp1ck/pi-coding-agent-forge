@@ -84,10 +84,11 @@ test("missing bash or python reports the dependency before setup writes", async 
   process.env.PATH = previous;
 });
 
-test("native lifecycle abort prevents a late Apply result from writing setup", async () => {
+for (const event of ["session_switch", "session_branch", "session_tree", "session_clear", "session_shutdown"]) {
+test(`native ${event} abort prevents a late Apply result from writing setup`, async () => {
   const f = fixture(); native(f.api);
   f.ctx.ui.select = async (_title, rows, options) => {
-    f.hooks.get("session_switch")();
+    f.hooks.get(event)();
     assert.equal(options.signal.aborted, true);
     return rows[8];
   };
@@ -95,3 +96,4 @@ test("native lifecycle abort prevents a late Apply result from writing setup", a
   assert.match(f.notices.at(-1)[0], /cancelled/);
   assert.equal(existsSync(path.join(root, "manifest.json")), false);
 });
+}

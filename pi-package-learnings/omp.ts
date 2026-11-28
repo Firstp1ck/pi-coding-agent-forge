@@ -47,6 +47,8 @@ export default function learningsExtension(omp: ExtensionAPI): void {
   omp.on("session_shutdown", cancel);
   omp.on("session_switch", cancel);
   omp.on("session_branch", cancel);
+  omp.on("session_tree", cancel);
+  omp.on("session_clear", cancel);
   registerLearnings<ExtensionCommandContext>({
     registerTool(tool) {
       const native = { ...tool, concurrency: "exclusive" as const, loadMode: "essential" as const };
