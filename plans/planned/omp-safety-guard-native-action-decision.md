@@ -1,6 +1,6 @@
 # Safety Guard: native OMP delete/move policy decision
 
-Status: **awaiting user decision**. Neither option below is approved or implemented. Safety Guard remains 0.3.3, with unchanged package tree `53825b24e71165752002ea41f66b57e22bc24a95`.
+Status: **approved by the user on 2026-11-29: fresh human approval each time**. The user selected “Fresh human approval each time (Recommended)” in response to the policy question. This authorizes the bounded implementation assignment below; implementation and independent review remain unfinished. Safety Guard remains 0.3.3 in the integration checkout, with unchanged package tree `53825b24e71165752002ea41f66b57e22bc24a95`.
 
 [Worker contract](omp-safety-guard-worker-contract.md) · [Current integration contract](omp-current-contract.md)
 
@@ -10,7 +10,7 @@ OMP's native edit supports deletion, moves and multi-file patches. Existing Pi e
 
 Actual direct and nested OMP calls report the move source in their convenience path fields while omitting the destination. The public native inspector reports both. The diagnostic observer refused execution; the synthetic source and destination retained their original bytes. This is a port compatibility gap, not a demonstrated bypass of a shipped OMP adapter.
 
-## Recommended option: fresh human approval
+## Approved policy: fresh human approval
 
 When Safety Guard is enabled, native edit requests containing a delete or move require a fresh human decision, including actions on otherwise unprotected paths. Inspect every source and destination through the public native inspector before evaluating the request. Existing content-only edit behavior and Pi behavior remain unchanged.
 
@@ -18,7 +18,7 @@ Present the entire proposed operation set and its resolved sources/destinations.
 
 Do not reuse or persist edit-path grants for an invocation containing delete/move. Optional model review cannot authorize it. Closing, cancellation, deadline, missing UI, failed inspection or changed targets refuse the invocation without mutation or new grants. Preserve existing on-disk formats and ordinary content-only grants.
 
-## Alternative: refuse native delete/move
+## Unselected alternative: refuse native delete/move
 
 While Safety Guard is enabled, refuse native edit requests containing delete/move before mutation, with a clear explanation. Continue adapting ordinary content edits and the other approved guard behavior. This deliberately leaves native delete/move unavailable through the guarded tool until a separate policy is approved.
 
@@ -26,4 +26,4 @@ While Safety Guard is enabled, refuse native edit requests containing delete/mov
 
 Use harmless synthetic files and the real direct native edit and nested eval transport. Check ordinary content behavior against the Pi baseline. For the chosen policy, verify source/destination and multi-file inspection; protected source/destination handling; exact operation binding; refusal on cancellation, unavailable UI and retargeting; no cached or model approval; no new stored grant; and byte-exact refusal/approved outcomes. Repeat meaningful cases from source and the final extracted archive in OMP, with Pi regressions. Required independent Sol/Neon reviews follow parent integration.
 
-No policy change, version bump, package implementation, archive acceptance or readiness screenshot is authorized by this document alone. The existing worker attempt is terminal and will not be automatically restarted while this decision is pending.
+The original diagnostic worker is terminal with no package changes. The user's decision resolves its approval-policy stop condition and authorizes a new isolated implementation assignment under the updated worker contract. Preserve the original diagnostic evidence. Package acceptance, publication and installed-host replacement remain unauthorized; fresh Sol/Neon review and parent verification remain required.

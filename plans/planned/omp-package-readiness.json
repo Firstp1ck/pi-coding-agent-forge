@@ -2140,7 +2140,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-approval-policy-decision",
+      "status": "implementation-approved-awaiting-worker",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2155,18 +2155,30 @@
       "workerScope": "One isolated writer under approved Safety Guard contract; mandatory public-API preflight, preserved approval/rule/storage/model policy, harmless doubles/private files only. No children/shared/live changes or reduced review quorum.",
       "version": "0.3.3",
       "handoff": "handoffs/omp/pi-extension-safety-guard.md",
-      "workerOutcome": "terminal-before-implementation-no-commit",
+      "workerOutcome": "policy-approved-new-assignment-pending",
       "policyDecision": {
-        "status": "awaiting-user-choice",
+        "status": "approved-by-user",
         "proposal": "plans/planned/omp-safety-guard-native-action-decision.md",
         "reason": "Native edit includes delete/move/multi-file actions not distinguished by existing Pi edit-path grants. Convenience event path fields omit move destinations; native inspector identifies them.",
         "recommended": "Fresh human approval for each native delete/move invocation while enabled, all source/destination inspection, no stored grant reuse/persistence or model approval.",
         "alternative": "Explicit refusal of native delete/move while enabled.",
-        "approval": "Neither option authorized or implemented; no automatic worker restart.",
+        "approval": "User selected Fresh human approval each time (Recommended), including unprotected paths, all source/destination checks, no reused/saved grants or model approval. Authorizes bounded implementation; not acceptance or publication.",
         "parentEvidence": "reports/omp-readiness/waves/safety-guard-preflight-parent/audit.json",
         "workerEvidence": "reports/omp-readiness/screenshots/pi-extension-safety-guard/blocked-preflight/verification.json",
-        "omissions": "No package change/version bump, existing suite/typecheck, archive workflows, native approval UI/screenshots or required reviews."
-      }
+        "omissions": "No package change/version bump, existing suite/typecheck, archive workflows, native approval UI/screenshots or required reviews.",
+        "selected": "fresh-human-approval-each-invocation",
+        "approvedOn": "2026-11-29"
+      },
+      "workerHistory": [
+        {
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
+          "requestId": "omp-safety-guard-implementation-sol-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
+          "base": "cf6616bbb8b3e455ee02155321935ddfba9ced2a",
+          "outcome": "terminal-before-implementation-no-commit",
+          "handoff": "handoffs/omp/pi-extension-safety-guard.md"
+        }
+      ]
     },
     {
       "path": "pi-extension-setup-skills",
