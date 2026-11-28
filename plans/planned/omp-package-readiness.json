@@ -1685,9 +1685,14 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "not-started",
+          "status": "running",
           "provider": "codex",
-          "model": "gpt-6.1-sol"
+          "model": "gpt-6.1-sol",
+          "request": "omp-release-aur-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-sol-review-r1",
+          "reviewedCommit": "2b9a8251",
+          "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
+          "report": "handoffs/omp/reviews/release-aur-sol-r1.md"
         },
         {
           "reviewer": "neon",
@@ -6846,7 +6851,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-c79e2e39/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-f94fe23b/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6997,7 +7002,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-c79e2e39/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-f94fe23b/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
