@@ -2114,12 +2114,22 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-snapshot-review-worker-contract.md"
+      "workerContract": "plans/planned/omp-snapshot-review-worker-contract.md",
+      "packageTree": "20086bb4225279208a780589da63f9797cb6a4df",
+      "requiredHostCapability": "Public authenticated active-session model scope for saved reviewer model selection and setup",
+      "hostPrerequisite": {
+        "disposition": "accepted-stock-host-blocker",
+        "summary": "Saved reviewer model resolution and setup must respect active scope. Stock context exposes neither scopedModels nor models.selectable; registry/facade include the CLI-excluded model.",
+        "resolution": "Supported public active-session model-scope accessor or explicitly approved candidate-host adoption; no registry/settings reconstruction or installed-host replacement.",
+        "evidence": "reports/omp-readiness/waves/snapshot-review-scope-preflight/audit.json",
+        "execution": "Fresh read-only compiled RPC startup in private loopback-only namespace, synthetic config with unreachable loopback provider; no model request, package mutation, version bump, archive acceptance or readiness screenshot.",
+        "omissions": "Package implementation, version bump, archive/Pi acceptance and independent reviews not started."
+      }
     },
     {
       "path": "pi-extension-safety-guard",
@@ -2130,12 +2140,19 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-safety-guard-worker-contract.md"
+      "workerContract": "plans/planned/omp-safety-guard-worker-contract.md",
+      "workerRequestId": "omp-safety-guard-implementation-sol-v1",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-implementation-sol-v1",
+      "workerBase": "cf6616bbb8b3e455ee02155321935ddfba9ced2a",
+      "packageTree": "53825b24e71165752002ea41f66b57e22bc24a95",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerScope": "One isolated writer under approved Safety Guard contract; mandatory public-API preflight, preserved approval/rule/storage/model policy, harmless doubles/private files only. No children/shared/live changes or reduced review quorum."
     },
     {
       "path": "pi-extension-setup-skills",
