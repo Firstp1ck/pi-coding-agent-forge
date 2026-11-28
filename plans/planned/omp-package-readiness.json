@@ -580,15 +580,32 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-feature-system-prompt-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "6a8922aa",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-archive-policy/02-complex-routing.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-archive-policy/03-invalid-fallback.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-archive-policy/04-timeout-fallback.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-archive-policy/05-after-cancellation.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-archive-policy/06-after-lifecycle.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-source-policy/02-complex-routing.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-disabled-policy-v2/02-complex-routing.png",
+        "reports/omp-readiness/screenshots/pi-extension-feature-system-prompt/final-scopes-after/07-scoped-routing.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-feature-prompt-worker-contract.md",
       "workerRequestId": "omp-feature-system-prompt-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "46cbfd361564cf12404fc0d020ab1484aedbbf63",
+      "version": "0.1.8",
+      "handoff": "handoffs/omp/pi-extension-feature-system-prompt.md",
+      "reviewContract": "plans/planned/omp-feature-prompt-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/feature-prompt-parent/audit.json",
+        "summary": "Parent verified11source/369artifact hashes,eight archive bytes and original policy source against54ed2bac;three current PNGs inspected. Parent fresh tests/check/smoke underway. Independent review slots pending."
+      }
     },
     {
       "path": "pi-extension-fish-user-bash",
