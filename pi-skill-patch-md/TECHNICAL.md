@@ -66,6 +66,8 @@ Pi supports TUI and WebUI RPC confirmation. OMP 19.2.1 was verified in its nativ
 
 Each tool subprocess has a two-minute timeout and receives the host cancellation signal. Cancellation stops further work; inspect status and receipts before retrying an operation interrupted during application. A patch's own handler determines which writes and rollback steps it can recover. Cancellation cannot promise to undo a write that already committed.
 
+OMP runs approval calls one at a time, so each call recomputes its plan after the preceding call finishes. A host cancellation or deadline dismisses a pending confirmation without applying the patch.
+
 ## Troubleshooting
 
 - If OMP reports that `node` cannot be found, fix the PATH used to start OMP, then retry with a fresh plan.

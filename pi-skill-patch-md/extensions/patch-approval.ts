@@ -18,7 +18,7 @@ function cleanInputPath(value: string): string {
   return value.trim().replace(/^@+/u, "");
 }
 
-export function registerPatchApproval(pi: ExtensionAPI, executable: string): void {
+export function registerPatchApproval(pi: ExtensionAPI, executable: string, concurrency?: "exclusive"): void {
   pi.registerTool({
     name: "patch_apply_with_approval",
     label: "Approve and Apply Patch",
@@ -30,6 +30,8 @@ export function registerPatchApproval(pi: ExtensionAPI, executable: string): voi
     ],
     parameters: PatchApprovalParams,
     executionMode: "sequential",
+    // OMP uses concurrency instead of Pi's executionMode for the same safeguard.
+    ...(concurrency ? { concurrency } : {}),
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       if (!ctx.hasUI) throw new Error("Patch apply refused: no interactive UI is available for explicit confirmation");
@@ -47,7 +49,11 @@ export function registerPatchApproval(pi: ExtensionAPI, executable: string): voi
         patchPath,
         reviewedPlanHash: params.planHash,
         requestPlan: () => executePatchctl("plan"),
-        requestApproval: ({ title, message }) => ctx.ui.confirm(title, message),
+        requestApproval: async ({ title, message }) => {
+          const approved = await ctx.ui.confirm(title, message, { signal });
+          signal?.throwIfAborted();
+          return approved;
+        },
         applyPlan: (planHash) => executePatchctl("apply", planHash),
       });
 
