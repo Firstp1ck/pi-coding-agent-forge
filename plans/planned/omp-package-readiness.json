@@ -54,7 +54,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "round1-fix-verified-review2-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bang-autocomplete-implementation-sol-v1",
       "commit": "28a9f13e",
       "screenshots": [
@@ -79,14 +79,14 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "passed-source-fix",
+          "status": "passed",
           "request": "omp-bang-autocomplete-sol-review-r2",
           "report": "handoffs/omp/reviews/bang-autocomplete-sol-r2.md"
         },
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-bang-autocomplete-neon-review-r2-pi",
           "report": "handoffs/omp/reviews/bang-autocomplete-neon-r2.md"
         }
@@ -108,13 +108,15 @@
           "id": "NEON-R1-aborted-suggestions",
           "disposition": "accepted",
           "evidence": "Parent regression returns !git instead of null before fix; both adapter entry guards return null after fix,37 assertions pass.",
-          "fix": "two AbortSignal guards; round2 required"
+          "fix": "two AbortSignal guards; round2 required",
+          "verification": "Parent before/after and archive checks plus independent Sol/Neon round2 pass; archive metadata corrected and independently rechecked."
         },
         {
           "id": "SOL-R2-stale-archive-digest",
           "disposition": "accepted",
           "evidence": "reports/omp-readiness/waves/bang-archive-digest-correction/result.json",
-          "fix": "Corrected only archiveFilesSha256[omp.ts] after independently hashing actual archive and source; no source change."
+          "fix": "Corrected only archiveFilesSha256[omp.ts] after independently hashing actual archive and source; no source change.",
+          "verification": "Parent before/after and archive checks plus independent Sol/Neon round2 pass; archive metadata corrected and independently rechecked."
         }
       ],
       "fixCommit": "a180dd7b"
@@ -768,6 +770,13 @@
         "status": "contract-established-no-host-edits",
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "installedHostChanged": false
+      },
+      "hostScopeCandidate": {
+        "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
+        "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
+        "status": "candidate-verified-review-pending",
+        "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
+        "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked."
       }
     },
     {
@@ -2971,7 +2980,22 @@
         "reports/omp-readiness/screenshots/pi-skill-server-audit/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-server-audit/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-sol-review-r1",
+          "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-server-audit-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -2998,7 +3022,22 @@
         "reports/omp-readiness/screenshots/pi-skill-shoo-auth/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-shoo-auth/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-sol-review-r1",
+          "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-shoo-auth-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -3025,7 +3064,22 @@
         "reports/omp-readiness/screenshots/pi-skill-spec-vs-impl-checker/01-skill-start.png",
         "reports/omp-readiness/screenshots/pi-skill-spec-vs-impl-checker/02-skill-end.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-sol-review-r1",
+          "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable-wave8-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-spec-checker-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -3044,15 +3098,24 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-stop-slop-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "5219b350",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-stop-slop/01-omp-evaluation.png",
+        "reports/omp-readiness/screenshots/pi-skill-stop-slop/02-linked-cli.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-stop-slop-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "2e3c4206",
+      "handoff": "handoffs/omp/pi-skill-stop-slop.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/stop-slop-parent/audit.json",
+        "summary": "Parent23source/400artifact/17archive checks and19protected baseline files pass; linked CLI comparison PNG inspected; existing45-test suite rerun. Worker source/archive OMP/Pi delivery and CLI success/gate/invalid statuses0/1/2 retained."
+      }
     },
     {
       "path": "pi-skill-subagent-governance",
