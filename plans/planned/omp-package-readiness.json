@@ -162,7 +162,20 @@
         "contract": "plans/planned/omp-cd-host-candidate-contract.md",
         "evidence": "reports/omp-readiness/findings/cd-host-candidate/REPORT.md",
         "status": "disposable-candidate-baseline-and-six-checks-pass-review-pending",
-        "installedHostChanged": false
+        "installedHostChanged": false,
+        "reviews": [
+          {
+            "reviewer": "neon",
+            "round": 1,
+            "status": "running",
+            "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
+          },
+          {
+            "reviewer": "sol",
+            "round": 1,
+            "status": "pending"
+          }
+        ]
       }
     },
     {
@@ -428,7 +441,8 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending"
+          "status": "running",
+          "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
         }
       ],
       "workerRequestId": "omp-grill-me-implementation-sol-v1",
@@ -2677,7 +2691,8 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending"
+          "status": "running",
+          "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
         }
       ],
       "workerRequestId": "omp-rust-rewrite-implementation-sol-v1",
