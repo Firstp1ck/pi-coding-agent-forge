@@ -49,7 +49,9 @@ function resolvedWithMissingTail(input, symlinkHops = 0) {
     if (entry?.isSymbolicLink()) {
       // realpath also reports ENOENT for an existing link to a missing target.
       if (symlinkHops >= 40) throw Object.assign(new Error(`Too many symbolic links: ${input}`), { code: "ELOOP" });
-      return resolvedWithMissingTail(path.resolve(path.dirname(absolute), fsSync.readlinkSync(absolute)), symlinkHops + 1);
+      // Relative targets are based on the real containing directory, including aliases above it.
+      const parent = resolvedWithMissingTail(path.dirname(absolute), symlinkHops);
+      return resolvedWithMissingTail(path.resolve(parent, fsSync.readlinkSync(absolute)), symlinkHops + 1);
     }
     const parent = path.dirname(absolute);
     if (parent === absolute) throw error;

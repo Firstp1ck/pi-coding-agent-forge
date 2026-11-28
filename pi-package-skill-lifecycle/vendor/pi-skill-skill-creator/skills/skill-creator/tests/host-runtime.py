@@ -305,11 +305,16 @@ try:
   (dangling_output/'SKILL.md').symlink_to(dangling_target)
   dangling_bank=work/'dangling-bank';missing_bank=work/'missing-bank'
   dangling_bank.symlink_to(missing_bank,target_is_directory=True)
+  real_parent=work/'deep/actual';real_parent.mkdir(parents=True)
+  aliased_parent=work/'aliased-parent';aliased_parent.symlink_to('deep/actual',target_is_directory=True)
+  relative_target=agent/'skills/refused-relative-parent/SKILL.md';relative_target.parent.mkdir()
+  (real_parent/'SKILL.md').symlink_to(os.path.relpath(relative_target,real_parent))
   settings['skills']['customDirectories']=[str(custom),str(dangling_bank),'@literal','','  ']
   settings_path.write_text(json.dumps(settings));stage='round-one-guards';launch()
   refusals={
    'DANGLING_FILE':(dangling_output,True),
    'DANGLING_ROOT':(missing_bank/'refused-root',False),
+   'RELATIVE_PARENT':(aliased_parent,True),
    'GITHUB':(work/'.github/skills/refused-github',False),
    'OPENCODE':(work/'.opencode/skills/refused-opencode',False),
    'AT_ROOT':(work/'@literal/refused-at-root',False),
@@ -318,6 +323,7 @@ try:
    cases[case]=[('skill_create_draft',{**base,'name':'refused-'+case.lower().replace('_','-'),'sourceNotes':notes,'outputDir':str(destination),'overwrite':overwrite})]
    value=text_of(turn(case)[0]['content']);assert 'Refusing to write' in value,(case,value)
   assert not dangling_target.exists() and not missing_bank.exists()
+  assert not relative_target.exists() and (real_parent/'SKILL.md').is_symlink()
   assert not (work/'.github/skills/refused-github').exists()
   assert not (work/'.opencode/skills/refused-opencode').exists()
   assert not (work/'@literal/refused-at-root').exists()
@@ -326,7 +332,7 @@ try:
   assert (work/'safe-blank-root/skills/safe-blank-root/SKILL.md').is_file()
   frame('04-static-alias-and-root-refusals');stop();stage='round-one-restart';registration=launch()
   assert not any(s['name'].startswith('refused-') or s['name']=='safe-blank-root' for s in registration['skills'])
-  assertions.append('Dangling file/root, GitHub/OpenCode and literal-@ custom roots refused; blank custom roots permit safe skeleton; rejected and safe drafts absent after restart')
+  assertions.append('Dangling file/root, relative file beneath aliased parent, GitHub/OpenCode and literal-@ custom roots refused; blank custom roots permit safe skeleton; rejected and safe drafts absent after restart')
   stop()
  assert not errors,errors
  assert len(requests)<=70

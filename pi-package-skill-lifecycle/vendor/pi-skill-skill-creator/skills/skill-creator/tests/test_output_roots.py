@@ -93,6 +93,33 @@ class OutputRootTests(unittest.TestCase):
         self.refuse(target/'draft')
         self.assertFalse(target.exists())
 
+    def test_relative_missing_file_beneath_aliased_parent_is_protected(self):
+        target = self.agent/'skills/active-relative/SKILL.md'
+        target.parent.mkdir(parents=True)
+        real = self.work/'deep/actual'
+        real.mkdir(parents=True)
+        alias = self.work/'aliased-parent'
+        alias.symlink_to('deep/actual', target_is_directory=True)
+        (real/'SKILL.md').symlink_to(os.path.relpath(target, real))
+        result = self.draft(alias, overwrite=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Refusing to write', result.stderr)
+        self.assertFalse(target.exists())
+        self.assertTrue((real/'SKILL.md').is_symlink())
+
+    def test_relative_missing_file_beneath_safe_alias_still_works(self):
+        real = self.work/'deep/actual'
+        real.mkdir(parents=True)
+        target = self.work/'safe-target/SKILL.md'
+        target.parent.mkdir()
+        alias = self.work/'aliased-parent'
+        alias.symlink_to('deep/actual', target_is_directory=True)
+        (real/'SKILL.md').symlink_to(os.path.relpath(target, real))
+        result = self.draft(alias, overwrite=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue(target.is_file())
+        self.assertIn('name: guard-fixture', target.read_text())
+
     def test_blank_custom_roots_do_not_block_safe_skeleton(self):
         result = self.draft(self.work/'safe-package', packageSkeleton=True, discoveredSkillRoots=['', ' ', '\t'])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

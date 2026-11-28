@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-creator",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Draft reusable Agent Skills from successful work in Pi and OMP while keeping drafts disabled until reviewed.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-creator#readme",
