@@ -3113,7 +3113,14 @@
       "version": "0.2.0",
       "workerOutcome": "running-mandatory-native-subprocess-preflight",
       "handoff": "handoffs/omp/pi-extension-workflows.md",
-      "workerScope": "Isolated package-only port preserving sandbox, explicit native subprocess policy, trust result, snapshots/receipts/budgets/replay/schedules/worktrees and Pi behavior; actual compiled OMP preflight before extraction. No ambient permission broadening, children or shared/live edits. Parent integration and original Sol/Neon reviews required."
+      "workerScope": "Isolated package-only port preserving sandbox, explicit native subprocess policy, trust result, snapshots/receipts/budgets/replay/schedules/worktrees and Pi behavior; actual compiled OMP preflight before extraction. No ambient permission broadening, children or shared/live edits. Parent integration and original Sol/Neon reviews required.",
+      "preflightObservation": {
+        "status": "parent-confirmed-pre-guard-read-wrapper-check-pending",
+        "evidence": "reports/omp-readiness/waves/workflows-preflight-parent/observations.json",
+        "summary": "Unchanged root policy guard blocks outside-root native edit, but event-time atime shows native preview has already read it. Matched OMP write and Pi edit controls do not read before guard; all bytes unchanged.",
+        "verification": "Parent audited three raw host cases/six scripted requests, unchanged baseline guard, literal files and owned process absence; no parent host rerun. Final frozen handoff and supported wrapper check pending.",
+        "resolutionBoundary": "Existing public admitted-native-tool wrapper/delegation pattern may be investigated without changed grammar/transport/approval/policy. No verified workaround or terminal absence conclusion yet."
+      }
     },
     {
       "path": "pi-package-learnings",
