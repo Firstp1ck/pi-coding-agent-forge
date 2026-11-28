@@ -272,7 +272,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-host-package-review-pending",
+      "status": "candidate-round1-fixes-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
       "commit": "44b36c55",
       "screenshots": [],
@@ -281,14 +281,12 @@
           "reviewer": "sol",
           "round": 1,
           "status": "passed",
-          "request": "omp-cd-sol-review-r1",
           "report": "handoffs/omp/reviews/cd-sol-r1.md"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
-          "request": "omp-cd-neon-review-r1-pi",
+          "status": "parent-confirmed-findings",
           "report": "handoffs/omp/reviews/cd-neon-r1.md"
         }
       ],
@@ -345,7 +343,28 @@
           "archive-omp/02-real-relative-read.png",
           "archive-omp/03-ranked-picker.png"
         ]
-      }
+      },
+      "fixRequestId": "omp-cd-implementation-sol-round1-fixes-v1",
+      "reviewFindings": [
+        {
+          "id": "H-1",
+          "disposition": "accepted",
+          "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
+          "summary": "Actual fork copies abandoned branch instead of earlier active branch; source intact."
+        },
+        {
+          "id": "H-2",
+          "disposition": "accepted",
+          "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
+          "summary": "Completions and external-switch status retain source cwd."
+        },
+        {
+          "id": "H-3",
+          "disposition": "accepted",
+          "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
+          "summary": "Literal OBrien autocomplete value misparsed and fails direct resolution."
+        }
+      ]
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -774,9 +793,25 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "candidate-verified-review-pending",
+        "status": "round1-finding-verification-running",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
-        "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked."
+        "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
+        "reviews": [
+          {
+            "reviewer": "sol",
+            "round": 1,
+            "status": "changes-requested",
+            "request": "omp-plan-model-scope-host-sol-review-r1",
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-sol-r1.md"
+          },
+          {
+            "reviewer": "neon",
+            "round": 1,
+            "status": "running",
+            "request": "omp-plan-model-scope-host-neon-review-r1-pi",
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md"
+          }
+        ]
       }
     },
     {
@@ -2973,7 +3008,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-server-audit-implementation-sol-v1",
       "commit": "e393ac03",
       "screenshots": [
@@ -2984,14 +3019,14 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable-wave8-sol-review-r1",
           "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable-wave8-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
         }
@@ -3015,7 +3050,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-shoo-auth-implementation-sol-v1",
       "commit": "8695216c",
       "screenshots": [
@@ -3026,14 +3061,14 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable-wave8-sol-review-r1",
           "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable-wave8-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
         }
@@ -3068,14 +3103,14 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable-wave8-sol-review-r1",
           "report": "handoffs/omp/reviews/portable-8-sol-r1.md"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave8-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/portable-8-neon-r1.md"
         }
@@ -3088,7 +3123,14 @@
       "handoff": "handoffs/omp/pi-skill-spec-vs-impl-checker.md",
       "verification": {
         "summary": "Parent source/artifact/6 archive-byte checks and protected baseline bytes pass; actual OMP instruction screenshot inspected. Worker20 operations retained, no package test suite."
-      }
+      },
+      "reviewFindings": [
+        {
+          "id": "NEON-R1-packaging-location",
+          "disposition": "accepted",
+          "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending."
+        }
+      ]
     },
     {
       "path": "pi-skill-stop-slop",
@@ -4527,11 +4569,11 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-50-evidence-audit.json",
-    "packages": 50,
+    "artifact": "reports/omp-readiness/waves/current-51-evidence-audit.json",
+    "packages": 51,
     "applicable": 100,
-    "screenshots": 394,
-    "verifiedLocal": 46,
+    "screenshots": 396,
+    "verifiedLocal": 47,
     "errors": []
   },
   "integrationChecksPending": [
@@ -4602,7 +4644,7 @@
       "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-50-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-51-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -4616,11 +4658,11 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-50-evidence-audit.json",
-    "coverage": 50,
+    "evidence": "reports/omp-readiness/waves/current-51-evidence-audit.json",
+    "coverage": 51,
     "applicable": 100,
-    "verifiedLocal": 46,
-    "acceptedScreenshots": 394,
+    "verifiedLocal": 47,
+    "acceptedScreenshots": 396,
     "reviewStatus": "round-2-sol-neon-passed"
   },
   "remainingRuntimeRegistrationPreflight": {
@@ -4636,5 +4678,6 @@
       "scope": "Actual OMP startup method presence only, no auth resolution or inference. Registry complete/getProvider undefined; isUsingSubscription/getApiKey functions. Bash sourceInfo is builtin <builtin:bash>.",
       "next": "Reliability requires a bounded exact-model adapter; recovery must resolve its Pi-only repair-target boundary before implementation."
     }
-  }
+  },
+  "currentContract": "plans/planned/omp-current-contract.md"
 }
