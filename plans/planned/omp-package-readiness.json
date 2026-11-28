@@ -10,13 +10,28 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "blocked-host-prerequisite",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-auth-recovery-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-auth-recovery-worker-contract.md",
-      "prerequisite": "Read-only OMP recovery-target applicability preflight before implementation; existing packaged compatibility patch targets Pi distributions."
+      "prerequisite": "Read-only OMP recovery-target applicability preflight before implementation; existing packaged compatibility patch targets Pi distributions.",
+      "workerRequestId": "omp-auth-recovery-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "6e4dbb47",
+      "version": "0.3.1",
+      "handoff": "handoffs/omp/pi-extension-anthropic-auth-recovery.md",
+      "hostPrerequisite": {
+        "disposition": "accepted",
+        "summary": "Existing Pi/WebUI repair manifest discovers zero supported OMP targets; read-only plan exits1 blocked with writes0. Stock models.selectable is absent.",
+        "resolution": "Requires supported OMP recovery identity/layout and approved public active-session model scope; no compiled-binary patch, invented profile or private-host adoption.",
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-anthropic-auth-recovery/blocked-preflight",
+        "parentAudit": "reports/omp-readiness/waves/fish-auth-preflight-parent/audit.json",
+        "verification": "Parent audited portable bundles, artifact/source/tree/host hashes, exact raw outcomes and unchanged source; inspected representative diagnostic PNGs. Worker execution audited, not replayed.",
+        "omissions": "Package implementation, package acceptance/archive workflows and Pi regression stopped at prerequisite. Diagnostic frames excluded from readiness."
+      }
     },
     {
       "path": "pi-extension-archwiki-local",
@@ -118,12 +133,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md"
+      "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
+      "workerRequestId": "omp-aur-review-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "918488a5"
     },
     {
       "path": "pi-extension-bang-command-autocomplete",
@@ -730,12 +749,27 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "blocked-host-prerequisite",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-fish-user-bash-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-fish-user-bash-worker-contract.md"
+      "workerContract": "plans/planned/omp-fish-user-bash-worker-contract.md",
+      "workerRequestId": "omp-fish-user-bash-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "6e4dbb47",
+      "version": "0.2.4",
+      "handoff": "handoffs/omp/pi-extension-fish-user-bash.md",
+      "hostPrerequisite": {
+        "disposition": "accepted",
+        "summary": "Stock public user_bash accepts only completed output and exposes no per-command selector preserving native streaming, cancellation, timeout and recording. Actual configured Fish/native Bash fails syntax; native Fish positive control streams and records !! correctly.",
+        "resolution": "Requires supported host-owned per-user-command shell selection without changing assistant shell; no buffered substitute or global setting workaround.",
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-fish-user-bash/blocked-preflight",
+        "parentAudit": "reports/omp-readiness/waves/fish-auth-preflight-parent/audit.json",
+        "verification": "Parent audited portable bundles, artifact/source/tree/host hashes, exact raw outcomes and unchanged source; inspected representative diagnostic PNGs. Worker execution audited, not replayed.",
+        "omissions": "Package implementation, package acceptance/archive workflows and Pi regression stopped at prerequisite. Diagnostic frames excluded from readiness."
+      }
     },
     {
       "path": "pi-extension-git-footer-status",
@@ -1154,12 +1188,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
+      "workerRequestId": "omp-plan-executor-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "918488a5"
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -1362,7 +1400,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "incomplete-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/quickshell-wiki-neon-r1.md",
@@ -1371,7 +1409,10 @@
           "request": "omp-quickshell-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-quickshell-wiki-neon-review-r1-antigravity",
           "attempt": 1,
-          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
+          "verification": "Parent inspected terminal settled thread, exact quota messages and partial raw artifacts. No final report or qualifying verdict; no live run or immediate replacement.",
+          "executedModel": "gemini-4-neon-high",
+          "reportExists": false,
+          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
         },
         {
           "reviewer": "sol",
@@ -1870,16 +1911,52 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-reviewer-diversity-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "918488a5",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-archive-linked/terminal.png",
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-pi-archive-subagent/terminal.png",
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-source-coexist-after/terminal.png",
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-source-coexist-before/terminal.png",
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-source-none/terminal.png",
+        "reports/omp-readiness/screenshots/pi-extension-subagent-minimum-fanout/verified-source-task/terminal.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-reviewer-diversity-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-reviewer-diversity-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/reviewer-diversity-sol-r1.md",
+          "reviewedCommit": "918488a5",
+          "reviewedTree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "not-started-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "reason": "Quota blocked; no immediate retry or Pi route. Original slot remains unfilled."
+        }
+      ],
       "workerContract": "plans/planned/omp-reviewer-diversity-worker-contract.md",
       "workerRequestId": "omp-reviewer-diversity-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "d6ea001c"
+      "workerBase": "d6ea001c",
+      "workerCommit": "d9ef64f727c43af1b4ef08d0bd6368f89ea9f2c2",
+      "version": "0.1.7",
+      "handoff": "handoffs/omp/pi-extension-subagent-minimum-fanout.md",
+      "reviewContract": "plans/planned/omp-reviewer-diversity-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/reviewer-diversity-parent/audit.json",
+        "summary": "Parent17tests,check/smoke,exact6-member pack,8source/368artifact hashes,protected policy/public analyses and5actualsource/archive OMP/Pi flows pass.20worker scenarios audited;6PNGs inspected. Removed installed self-link verified absent; setup incident and failures retained. Independent review incomplete."
+      }
     },
     {
       "path": "pi-extension-tech-news",
@@ -1905,7 +1982,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "blocked-confirmed-defects",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-implementation-sol-v1",
       "commit": "e5760c2a",
       "screenshots": [
@@ -1925,7 +2002,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "incomplete-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/todo-progress-neon-r1.md",
@@ -1934,7 +2011,10 @@
           "request": "omp-todo-progress-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-todo-progress-neon-review-r1-antigravity",
           "attempt": 1,
-          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
+          "verification": "Parent inspected terminal settled thread, exact quota messages and partial raw artifacts. No final report or qualifying verdict; no live run or immediate replacement.",
+          "executedModel": "gemini-4-neon-high",
+          "reportExists": false,
+          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
         },
         {
           "reviewer": "sol",
@@ -1962,8 +2042,10 @@
       "reviewContract": "plans/planned/omp-todo-progress-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/todo-parent/result.json",
-        "summary": "85 tests,nine fresh actual archive host cases,stale-dialog fail-before,2067 original artifact hashes,14 source hashes and byte-identical9-member archive pass. Eleven meaningful captures selected from twelve inspected worker frames; duplicate blank redraw excluded. Fixed request budgets and owned cleanup pass."
-      }
+        "summary": "85 tests,nine fresh actual archive host cases,stale-dialog fail-before,2067 original artifact hashes,14 source hashes and byte-identical9-member archive pass. Eleven meaningful captures selected from twelve inspected worker frames; duplicate blank redraw excluded. Fixed request budgets and owned cleanup pass.",
+        "currentBlockers": "Parent fresh actual-host replays confirm native clear retains waiting goal, delayed message_end rejects valid sole control call, and canceled queued goal text reaches model after restoration. Three replay processes exit0. No source fixes yet; original Sol PASS and incomplete Neon status preserved."
+      },
+      "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json"
     },
     {
       "path": "pi-extension-tools",
@@ -5181,6 +5263,22 @@
       "failure": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
       "disposition": "Complete report and all 39 command results were retained before final quota response. Original R1 output qualifies; no replacement or additional round.",
       "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json"
+    },
+    {
+      "request": "omp-quickshell-wiki-neon-review-r1-antigravity",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "reason": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h6m9s.",
+      "disposition": "Incomplete original R1 slot; partial artifacts inspected, no final report. No immediate retry, Pi route or substitute.",
+      "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
+    },
+    {
+      "request": "omp-todo-progress-neon-review-r1-antigravity",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "reason": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
+      "disposition": "Incomplete original R1 slot; partial artifacts inspected, no final report. No immediate retry, Pi route or substitute.",
+      "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
     }
   ],
   "publishedFirstPartyVersions": {
@@ -6454,7 +6552,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "resumed-by-user",
     "pendingRequests": [],
-    "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned.",
+    "readiness": "Existing all-100 goal resumed.65historical locally accepted versions/61clean accepted source; current audit and declarations separate valid evidence from remaining implementation/review/host gates.",
     "completedRequests": [
       "omp-writer-implementation-sol-v1",
       "omp-learnings-sol-review-r1",
@@ -6476,7 +6574,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d6ea001c/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-918488a5/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6627,7 +6725,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d6ea001c/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-918488a5/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -6663,7 +6761,7 @@
         "decision": "approved-one-bounded-read-only-recovery-when-capacity-available"
       }
     ],
-    "launchState": "not launched; all three child slots occupied by original Quickshell/Raspberry/Todo R1 reviews",
+    "launchState": "No recovery launched: Antigravity quota blocks Neon; interrupted original slots stay incomplete. Original Quickshell/Todo attempts settled without final reports, Raspberry original complete report accepted.",
     "constraints": [
       "Do not resume or launch Pi sessions. Preserve old terminal attempts and partial evidence.",
       "New fresh-context delegate, same original scope/round, one attempt only.",
