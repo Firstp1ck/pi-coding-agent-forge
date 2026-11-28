@@ -102,7 +102,22 @@
         "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/04-search-results.png",
         "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/05-search-error.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-brave-search-sol-review-r1",
+          "report": "handoffs/omp/reviews/brave-search-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-brave-search-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/brave-search-neon-r1.md"
+        }
+      ],
       "workerRequestId": "omp-brave-search-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -203,7 +218,7 @@
       "hostCandidate": {
         "contract": "plans/planned/omp-cd-host-candidate-contract.md",
         "evidence": "reports/omp-readiness/findings/cd-host-candidate/REPORT.md",
-        "status": "both-reviews-pass-disposable-diagnostic-only-source-build-pending",
+        "status": "both-reviews-pass-source-build-and-runtime-pass-installed-host-unchanged",
         "installedHostChanged": false,
         "reviews": [
           {
@@ -221,7 +236,8 @@
             "report": "handoffs/omp/reviews/cd-host-candidate-sol-r1.md"
           }
         ],
-        "sourceBuildEvidence": "reports/omp-readiness/findings/cd-host-candidate/source-build/"
+        "sourceBuildEvidence": "reports/omp-readiness/findings/cd-host-candidate/source-build/",
+        "next": "Resume original CD worker against explicit built candidate; installed-host acceptance remains blocked and global replacement requires separate approval."
       }
     },
     {
@@ -4281,13 +4297,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-45-reviewed-44-evidence-audit.json",
-    "revision": "6abc546f",
-    "packages": 45,
-    "pngCount": 361,
-    "errors": 0,
-    "reviewedLocal": 44,
-    "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
+    "artifact": "reports/omp-readiness/waves/current-46-evidence-audit.json",
+    "packages": 46,
+    "applicable": 100,
+    "screenshots": 386,
+    "verifiedLocal": 45,
+    "errors": 0
   },
   "integrationChecksPending": [
     {
@@ -4371,11 +4386,11 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/gallery-index-r2/",
-    "coverage": 45,
+    "evidence": "reports/omp-readiness/waves/gallery-current-46/",
+    "coverage": 46,
     "applicable": 100,
-    "verifiedLocal": 42,
-    "acceptedScreenshots": 361,
+    "verifiedLocal": 45,
+    "acceptedScreenshots": 386,
     "reviewStatus": "round-2-sol-neon-passed"
   }
 }
