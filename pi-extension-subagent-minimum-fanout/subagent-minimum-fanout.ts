@@ -319,11 +319,23 @@ export function analyzeReviewerDiversity(input: unknown): ReviewerDiversityAnaly
 	};
 }
 
-export default function subagentMinimumFanout(pi: ExtensionAPI): void {
-	pi.on("before_agent_start", (event) => {
-		const tools = pi.getActiveTools();
-		if (!tools.includes("subagent") && !tools.includes("subagent_gate")) return;
+// OMP supplies prompt blocks; Pi supplies a string and keeps its original tool scope.
+interface ReviewerGuidanceAPI {
+	on(event: "before_agent_start", handler: (event: { systemPrompt: string | string[] }) => { systemPrompt: string | string[] } | undefined): unknown;
+	getActiveTools(): string[];
+}
 
-		return { systemPrompt: `${event.systemPrompt}\n\n${REVIEWER_DIVERSITY_GUIDANCE}` };
+export default function subagentMinimumFanout(pi: ExtensionAPI | ReviewerGuidanceAPI): void {
+	const host = pi as ReviewerGuidanceAPI;
+	host.on("before_agent_start", (event) => {
+		const tools = host.getActiveTools();
+		if (!tools.includes("subagent") && !tools.includes("subagent_gate")
+			&& !(Array.isArray(event.systemPrompt) && tools.includes("task"))) return;
+
+		return {
+			systemPrompt: Array.isArray(event.systemPrompt)
+				? [...event.systemPrompt, REVIEWER_DIVERSITY_GUIDANCE]
+				: `${event.systemPrompt}\n\n${REVIEWER_DIVERSITY_GUIDANCE}`,
+		};
 	});
 }
