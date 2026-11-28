@@ -7,6 +7,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 | Part | Purpose |
 | --- | --- |
 | Extension (`index.ts`) | Registers the sequential `questionnaire` tool with a strict, provider-compatible schema. |
+| OMP entry (`omp.ts`) | Registers the same tool and runtime with OMP's `concurrency: "exclusive"`, preventing interleaved dialogs. |
 | Runtime (`src/runtime.ts`) | Normalization, state machine, native dialog adapter, branch-scoped clarification resume, deterministic rendering. |
 | Skill (`skills/questionnaire`) | Routing and usage rules for agents, including the mandatory clarification-resume behavior. |
 ## Tool contract
@@ -81,6 +82,10 @@ npm run check     # Node TypeScript-stripping syntax checks
 npm pack --dry-run --json
 ```
 
+These are source-checkout tests. They require installed Pi type/keybinding files under the repository's `node_modules` and the sibling `pi-package-webui/public/app.js` for native compatibility checks. Tests are deliberately excluded from the published archive. The archive includes both host entries, the runtime, the complete skill and all three guides.
+
+OMP uses the native `select`/`input` contract and the same version: 1 results. Its `executionMode` compatibility field does not control scheduling. The OMP entry sets `concurrency: "exclusive"`; the Pi entry retains `executionMode: "sequential"`. Consumers that dynamically import `index.ts` keep the Pi registration and all existing runtime exports. Dialog calls forward the tool's abort signal and check it again after settling, so a deadline cannot become an answer.
+
 The test suite drives the runtime with scripted native dialogs in both `tui` and `rpc` modes, asserts that only `select`/`input` are used, and checks that this README and the bundled skill stay aligned with the runtime's actual limits, statuses, and markers.
 
 ## Preserved detailed implementation reference
@@ -106,6 +111,8 @@ pi remove npm:@firstpick/pi-package-questionnaire
 ```
 
 Requires Node.js >= 22.19.0 and a Pi installation that provides `@earendil-works/pi-coding-agent` and `typebox` (declared as peer dependencies).
+
+OMP's optional host peer is `@oh-my-pi/pi-coding-agent` ^19.2.1. Each host provides its own extension API; the package uses `typebox` at runtime and adds no runtime dependency. OMP's manifest declares both its entry and skills, because host manifests do not merge resource fields.
 
 ## How it feels to the user
 

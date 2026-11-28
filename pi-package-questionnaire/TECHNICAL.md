@@ -6,7 +6,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 ## Requirements and installation
 
-Requires Node.js 22.19 or newer and a compatible Pi installation.
+Requires Node.js 22.19 or newer and Pi or OMP. Verified host versions are Pi 1.6.0 and OMP 19.2.1 on Linux.
 
 ```bash
 pi install npm:@firstpick/pi-package-questionnaire
@@ -17,6 +17,15 @@ Restart or reload Pi afterward. Remove it with:
 ```bash
 pi remove npm:@firstpick/pi-package-questionnaire
 ```
+
+For OMP, install and remove with:
+
+```bash
+omp plugin install npm:@firstpick/pi-package-questionnaire
+omp plugin uninstall @firstpick/pi-package-questionnaire
+```
+
+Start a fresh OMP session after installation. The package has no settings to configure. Use the integrated Web UI's OMP backend for browser questionnaires in OMP.
 
 ## How questions appear
 
@@ -54,10 +63,10 @@ Invalid or outdated resume attempts return an error instead of silently starting
 
 - Up to 20 questions in one questionnaire
 - Up to 50 choices for each question
-- Questions are resumed only in the same Pi session branch
+- Questions are resumed only in the same host session branch
 - An open, unfinished dialog cannot survive the Pi process ending
-- No automatic timeout is applied while waiting for a person
-- Non-interactive Pi modes report the questionnaire as unavailable
+- The package sets no timeout, but host deadlines and cancellation still apply
+- Non-interactive Pi and OMP modes report the questionnaire as unavailable
 
 ## Privacy
 

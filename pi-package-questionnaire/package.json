@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-package-questionnaire",
-  "version": "0.1.1",
-  "description": "Native TUI and RPC questionnaires for the Pi coding agent, with resumable clarification.",
+  "version": "0.1.2",
+  "description": "Native terminal and browser questionnaires for Pi and OMP, with resumable clarification.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-questionnaire#readme",
   "repository": {
@@ -28,19 +28,31 @@
       "./skills"
     ]
   },
+  "omp": {
+    "extensions": ["./omp.ts"],
+    "skills": ["./skills"]
+  },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "check": "node --experimental-strip-types --check index.ts && find src -type f -name '*.ts' -print0 | sort -z | xargs -0 -r -n1 node --experimental-strip-types --check"
+    "check": "node --experimental-strip-types --check index.ts && node --experimental-strip-types --check omp.ts && find src -type f -name '*.ts' -print0 | sort -z | xargs -0 -r -n1 node --experimental-strip-types --check"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@oh-my-pi/pi-coding-agent": { "optional": true }
   },
   "files": [
     "index.ts",
+    "omp.ts",
     "src",
     "skills",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ],
   "engines": {
