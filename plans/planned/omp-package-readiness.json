@@ -2007,7 +2007,7 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/upgrade-extensions-sol-r1.md",
@@ -2019,7 +2019,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
@@ -2051,7 +2051,51 @@
         "evidence": "reports/omp-readiness/waves/upgrade-extensions-parent/result.json",
         "summary": "10source/1556artifact hashes,8archive members,Pi entry identity and44worker scenarios audited. Parent7tests source/archive,syntax,byte-identical packing and two fresh actual OMP-source/Pi-archive selective flows pass.",
         "limits": "Synthetic update transport only, no real registry operation. Full native compiler still fails on upstream/unchanged Pi errors; utility0.3.3 unpublished. Parent parser failure retained. Full combined snapshot awaits revalidation of concurrent external edits."
-      }
+      },
+      "findings": [
+        {
+          "id": "SOL-R1-S-001",
+          "disposition": "needs verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-sol-r1.md",
+          "reason": "Actual session_tree and session_clear leave stale update work active; parent verification pending."
+        },
+        {
+          "id": "NEON-R1-N-001",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        },
+        {
+          "id": "NEON-R1-N-002",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        },
+        {
+          "id": "NEON-R1-N-003",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        },
+        {
+          "id": "NEON-R1-N-004",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        },
+        {
+          "id": "NEON-R1-N-005",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        },
+        {
+          "id": "NEON-R1-N-006",
+          "disposition": "needs verification",
+          "fixStatus": "pending-parent-verification",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md"
+        }
+      ]
     },
     {
       "path": "pi-extension-wiki-tools",
@@ -2091,7 +2135,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/wiki-tools-neon-r1.md",
@@ -2122,16 +2166,42 @@
       "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md",
       "findings": [
         {
-          "id": "SOL-R1-BUG-001",
-          "criterion": 1,
-          "severity": "Major",
+          "id": "SOL-R1-BUG-001 / NEON-R1-1",
           "disposition": "accepted",
-          "summary": "Generated native routing ignores effective scoped skill selection and can consume unrelated prompts when the disabled skill corpus is missing.",
-          "evidence": "reports/omp-readiness/findings/wiki-tools-scoped-selection/result.json",
-          "fixStatus": "pending-neon-round-one"
+          "fixStatus": "implementation-under-verification",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
+          "reason": "Scoped selection ignored; actual parent replay plus new regression fails before."
+        },
+        {
+          "id": "NEON-R1-2",
+          "disposition": "accepted",
+          "fixStatus": "implementation-under-verification",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
+          "reason": "Late native dialog response writes after a session transition; callable boundary regression confirms source mismatch."
+        },
+        {
+          "id": "NEON-R1-3",
+          "disposition": "accepted",
+          "fixStatus": "implementation-under-verification",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
+          "reason": "Empty/directory/escape native entries falsely validate; new generated-package check confirms."
+        },
+        {
+          "id": "NEON-R1-4",
+          "disposition": "accepted",
+          "fixStatus": "implementation-under-verification",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
+          "reason": "Successful usable local Git setup keeps old warning; new real local-Git regression confirms."
+        },
+        {
+          "id": "NEON-R1-5",
+          "disposition": "accepted",
+          "fixStatus": "implementation-under-verification",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout",
+          "reason": "Archive includes tests with maintainer-specific paths; manifest/archive inspection confirms."
         }
       ],
-      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-scoped-selection/result.json"
+      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-round-one-fixes/before.stdout"
     },
     {
       "path": "pi-extension-workbook",
@@ -2247,7 +2317,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-learnings-implementation-sol-v1",
       "commit": "2c909d42",
       "screenshots": [
@@ -2282,6 +2352,32 @@
           "reviewedCommit": "a731b345",
           "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d",
           "verification": "Parent read the full report and reviewer audit and verified the unchanged package tree. No findings. Reviewer passed 14 source/archive tests per form, independent literal-byte checks, fresh OMP/Pi flows and actual stale-Apply cancellation after tree navigation. All 22 source, 463 artifact and 19 archive hashes match. Neon remains incomplete; no broader acceptance."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "passed",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-learnings-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-learnings-sol-review-r2",
+          "report": "handoffs/omp/reviews/learnings-sol-r2.md",
+          "reviewedCommit": "2c909d42",
+          "reviewedTree": "d433d24009ef707b9a75ce6c11203a0a05672841",
+          "verification": "Parent read full bounded report and audited exact target,22source/542artifact hashes and19archive members. Both accepted findings resolved; independent before/after and native host evidence pass. Parent accepts bounded package scope."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "passed",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "request": "omp-learnings-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-learnings-neon-review-r2-antigravity",
+          "report": "handoffs/omp/reviews/learnings-neon-r2.md",
+          "reviewedCommit": "2c909d42",
+          "reviewedTree": "d433d24009ef707b9a75ce6c11203a0a05672841",
+          "verification": "Parent read full bounded report and audited exact target,22source/542artifact hashes and19archive members. Both accepted findings resolved; independent before/after and native host evidence pass. Parent accepts bounded package scope."
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -2303,17 +2399,22 @@
           "id": "NEON-R1-N1",
           "disposition": "accepted",
           "fixCommit": "2c909d42",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-fixed-round-two",
           "evidence": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json"
         },
         {
           "id": "NEON-R1-N2",
           "disposition": "accepted",
           "fixCommit": "2c909d42",
-          "fixStatus": "fixed-awaiting-round-two",
+          "fixStatus": "verified-fixed-round-two",
           "evidence": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json"
         }
-      ]
+      ],
+      "acceptance": {
+        "evidence": "reports/omp-readiness/waves/learnings-r2-acceptance/audit.json",
+        "scope": "Linux OMP19.2.1/Pi1.6.0 scripted loopback source/archive only",
+        "reviewRounds": 2
+      }
     },
     {
       "path": "pi-package-natural-conversation",
