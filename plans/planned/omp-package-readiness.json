@@ -43,7 +43,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md"
     },
     {
       "path": "pi-extension-bang-command-autocomplete",
@@ -614,7 +615,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-guided-git-worker-contract.md"
     },
     {
       "path": "pi-extension-grill-me",
@@ -1238,7 +1240,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-workflows-worker-contract.md"
     },
     {
       "path": "pi-package-learnings",
@@ -4788,12 +4791,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-53-evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-53-reviewed-50-evidence-audit.json",
     "coverage": 53,
     "applicable": 100,
-    "verifiedLocal": 49,
+    "verifiedLocal": 50,
     "acceptedScreenshots": 410,
-    "reviewStatus": "round-2-sol-neon-passed"
+    "reviewStatus": "round-2-sol-neon-passed",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-53-reviewed-50/browser.json"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
