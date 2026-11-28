@@ -1991,24 +1991,28 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested-parent-confirmed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-wiki-tools-sol-review-r1",
           "report": "handoffs/omp/reviews/wiki-tools-sol-r1.md",
           "reviewedCommit": "bcaba454",
           "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
-          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-sol-review-r1"
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-sol-review-r1",
+          "verification": "Parent read full R1 report and independently replayed actual OMP19.2.1 with real scoped selector and the final archive. Empty selection removes the skill tag but retains unrelated Amber routing; removing only the fixture corpus then consumes unrelated input with zero new requests. Replay exits0. No source fix yet; same candidate remains frozen for Neon R1.",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-scoped-selection/result.json"
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending-slot",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/wiki-tools-neon-r1.md",
           "reviewedCommit": "bcaba454",
-          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c"
+          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
+          "request": "omp-wiki-tools-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-neon-review-r1-antigravity"
         }
       ],
       "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md",
@@ -2022,14 +2026,26 @@
       "candidateTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
       "candidateEvidence": "reports/omp-readiness/candidates/wiki-tools/evidence/provenance.json",
       "parentAudit": "reports/omp-readiness/candidates/wiki-tools/audit.json",
-      "integration": "Integrated at bcaba454. Source/archive parent checks and both actual 70-package combined profiles pass, with each Wiki Tools command/tool registered exactly once. Independent reviews pending.",
+      "integration": "Integrated at bcaba454 with parent checks passing. Sol R1 found a parent-confirmed generated scoped-selection defect; acceptance is blocked. Antigravity Neon R1 reviews the unchanged candidate before fixes.",
       "verification": {
         "evidence": "reports/omp-readiness/waves/wiki-tools-parent/result.json",
         "summary": "Parent source/archive4tests each, two Pi compiler checks, two Bun builds, exact22-member archive,23source/524artifact hashes and two fresh archive OMP/Pi flows pass with90requests38toolcalls. Worker180requests76calls remain separately retained.",
         "limits": "Linux scripted loopback scope; full native typecheck, fresh registry installation and model compliance remain unverified."
       },
       "version": "0.1.7",
-      "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md"
+      "reviewContract": "plans/planned/omp-wiki-tools-review-contract.md",
+      "findings": [
+        {
+          "id": "SOL-R1-BUG-001",
+          "criterion": 1,
+          "severity": "Major",
+          "disposition": "accepted",
+          "summary": "Generated native routing ignores effective scoped skill selection and can consume unrelated prompts when the disabled skill corpus is missing.",
+          "evidence": "reports/omp-readiness/findings/wiki-tools-scoped-selection/result.json",
+          "fixStatus": "pending-neon-round-one"
+        }
+      ],
+      "reviewDisposition": "reports/omp-readiness/findings/wiki-tools-scoped-selection/result.json"
     },
     {
       "path": "pi-extension-workbook",
