@@ -1845,6 +1845,18 @@
           "report": "handoffs/omp/reviews/todo-progress-neon-r1.md",
           "reviewedCommit": "e5760c2a",
           "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe"
+        },
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-todo-progress-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-sol-review-r1",
+          "report": "handoffs/omp/reviews/todo-progress-sol-r1.md",
+          "reviewedCommit": "e5760c2a",
+          "reviewedTree": "42e083a11306e638a6a897a14969ef2fc9a459fe"
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
