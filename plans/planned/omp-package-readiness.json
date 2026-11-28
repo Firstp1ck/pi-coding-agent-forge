@@ -72,15 +72,49 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-brave-search-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "e66ad306",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-source/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-source/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-source/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-source/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-source/05-search-error.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-archive/05-search-error.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/pi-archive/05-search-error.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/omp-default/05-search-error.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/01-setup-confirm.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/02-setup-location.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/03-configured.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/04-search-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-brave-search/user-save/omp-user/05-search-error.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-brave-search-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-brave-search-worker-contract.md"
+      "workerContract": "plans/planned/omp-brave-search-worker-contract.md",
+      "workerCommit": "12c91a06",
+      "handoff": "handoffs/omp/pi-extension-brave-search.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/brave-search-parent/audit.json",
+        "summary": "Parent12tests,syntax,176hashes and native result/error PNG inspection pass; five worker host scenarios retained.",
+        "limits": "Linux synthetic responses; pi-utils0.3.3 unpublished; no live Brave/inference.",
+        "coinstallation": "reports/omp-readiness/waves/current-46-checkout-links/"
+      }
     },
     {
       "path": "pi-extension-btw",
@@ -2742,7 +2776,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-sailfishos-implementation-sol-v1",
       "commit": "30e9345a",
       "screenshots": [
@@ -2764,8 +2798,9 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
-          "request": "omp-gallery-r2-sailfish-neon-review-pi-v1"
+          "status": "passed",
+          "request": "omp-gallery-r2-sailfish-neon-review-pi-v1",
+          "report": "handoffs/omp/reviews/sailfishos-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-sailfishos-implementation-sol-v1",
@@ -4172,7 +4207,7 @@
       "id": "screenshot-index",
       "target": "7cb5c04a",
       "packages": [],
-      "status": "accepted-findings-fixed-review-pending",
+      "status": "verified-local",
       "contract": "Saved audit/ledger gallery; acceptedcaptures/provenancelinks, separatecoverage/reviewstatus, incompleteuntilfullscope; safeescaping/customoutput.",
       "reviewers": [
         {
@@ -4205,8 +4240,9 @@
           "provider": "pi",
           "round": 2,
           "requestId": "omp-gallery-r2-sailfish-neon-review-pi-v1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/gallery-neon-r2.md"
+          "status": "passed",
+          "report": "handoffs/omp/reviews/gallery-neon-r2.md",
+          "findings": 0
         }
       ],
       "checks": "reports/omp-readiness/waves/gallery-index/",
@@ -4218,7 +4254,7 @@
           "disposition": "accepted",
           "reason": "Parent independently reproduced Complete: 1 of 2 with a saved complete audit and newer inventory. An isolated coverage-equality candidate correctly marks it incomplete.",
           "evidence": "reports/omp-readiness/findings/gallery-completion/results.json",
-          "fixStatus": "implemented at0ef1bc30; focused negative/positive regressions and current headless browser checks pass; bounded roundtwo reviews running"
+          "fixStatus": "fixed at0ef1bc30; parent regressions and both bounded roundtwo reviews pass"
         },
         {
           "id": "GALLERY-NEON-C1",
@@ -4227,7 +4263,7 @@
           "disposition": "accepted",
           "reason": "Parent regression reproduced live-ledger status upgrading an older audit row and a removed-row KeyError. Saved audit statuses now remain attached to their recorded versions; inventory coverage and drift are checked explicitly.",
           "evidence": "reports/omp-readiness/findings/gallery-fix/before.stderr",
-          "fixStatus": "implemented at0ef1bc30; focused negative/positive regressions and current headless browser checks pass; bounded roundtwo reviews running"
+          "fixStatus": "fixed at0ef1bc30; parent regressions and both bounded roundtwo reviews pass"
         }
       ],
       "finalChecks": "reports/omp-readiness/findings/gallery-fix/",
@@ -4321,19 +4357,7 @@
       "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
-  "currentCoInstallationEvidence": {
-    "evidence": "reports/omp-readiness/waves/current-45-checkout-links/",
-    "packages": 45,
-    "packagedSkills": 32,
-    "governanceFixture": true,
-    "themes": 16,
-    "cases": 2,
-    "exitCodes": [
-      0,
-      0
-    ],
-    "scope": "Actual checkout links and existing checkout dependencies; profile-enabled and profile-disabled prompt delivery, governance, themes, selectors, document tools, Questionnaire, Grill Me and Fast Mode coexist. No fresh registry dependency graph claimed."
-  },
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-46-checkout-links/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -4352,6 +4376,6 @@
     "applicable": 100,
     "verifiedLocal": 42,
     "acceptedScreenshots": 361,
-    "reviewStatus": "round-2-sol-passed-neon-running"
+    "reviewStatus": "round-2-sol-neon-passed"
   }
 }
