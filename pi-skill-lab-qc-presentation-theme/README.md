@@ -36,6 +36,28 @@ pi install npm:@firstpick/pi-skill-lab-qc-presentation-theme
 
 Restart Pi if the skill does not appear in your current session.
 
+### OMP from a local checkout
+
+With OMP 19.2.1 installed, link the package directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-lab-qc-presentation-theme
+```
+
+Keep the checkout available. The link is stored at user level and works across projects. Start a fresh OMP session after linking.
+
+## First use
+
+In Pi or OMP, share your current QC source notes and ask for the presentation described above. Include any logo and output directory. The skill defaults to German and uses only your current source material.
+
+In OMP, you can check the linked instructions before starting a deck:
+
+```bash
+omp read skill://lab-qc-presentation-theme
+```
+
+Reading the skill confirms that OMP can deliver its instructions; you still need to check the generated deck and the underlying laboratory data.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-lab-qc-presentation-theme/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
