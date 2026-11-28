@@ -883,7 +883,7 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "accepted-sol-fix-verified-review-pending",
+        "status": "sol-round-two-passed-neon-incomplete",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
         "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
         "reviews": [
@@ -905,13 +905,15 @@
           {
             "reviewer": "sol",
             "round": 2,
-            "status": "running",
+            "status": "passed",
             "request": "omp-plan-model-scope-host-sol-review-r2",
             "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-plan-model-scope-host-sol-review-r2",
             "provider": "codex",
             "model": "gpt-6.1-sol",
             "report": "handoffs/omp/reviews/plan-mode-host-scope-sol-r2.md",
-            "scope": "Accepted BUG-001 and fix regressions only; interrupted Neon slot remains incomplete."
+            "scope": "Accepted BUG-001 and fix regressions only; interrupted Neon slot remains incomplete.",
+            "verification": "Parent checked both114-item frozen hash audits, both failing pre-fix cases,16 passing focused tests,1 rebinding test and7 compiled RPC admitted-ID/mutation cases. No scoped findings.",
+            "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-sol-r2-DVDJ3iqX"
           }
         ],
         "findings": [
@@ -919,8 +921,9 @@
             "id": "SOL-R1-BUG-001",
             "disposition": "accepted",
             "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-parent-r1/parent-confirmation.json",
-            "summary": "Parent reproduced unmatched explicit CLI scope broadening in exact compiled candidate. Fix awaits Neon R1 completion.",
-            "fixVerification": "Separate private copy passes two before-fail regressions,16 focused tests,typecheck,format,build,7 compiled RPC and2 actual TUI cases. Existing scope-origin flag prevents explicit empty scope broadening; old candidate and both host binaries unchanged."
+            "summary": "Unmatched explicit CLI scope broadening fixed in separate private candidate; bounded Sol round-two verifies fix. Interrupted Neon slot remains incomplete.",
+            "fixVerification": "Separate private copy passes two before-fail regressions,16 focused tests,typecheck,format,build,7 compiled RPC and2 actual TUI cases. Existing scope-origin flag prevents explicit empty scope broadening; old candidate and both host binaries unchanged.",
+            "resolution": "fixed-private-candidate-sol-r2-passed"
           }
         ],
         "fixCandidate": {
@@ -941,7 +944,7 @@
           },
           "screenshots": 2,
           "adoptionAllowed": false,
-          "reviewGate": "Bounded Sol round-two recheck running; Neon round-one interrupted and incomplete. No adoption or stock-host/package acceptance."
+          "reviewGate": "Sol round-two passed; Neon round-one interrupted and incomplete. No package adoption or stock-host acceptance."
         }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
@@ -3545,15 +3548,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-tech-deep-dive-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "d1fbccd3",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-tech-deep-dive/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-tech-deep-dive/02-skill-end.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-tech-deep-dive-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "200b6bca5ba48204396a6e9cc6c93357a23a843f",
+      "version": "0.1.6",
+      "handoff": "handoffs/omp/pi-skill-tech-deep-dive.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/tech-deep-dive-parent/audit.json",
+        "summary": "Parent verified 6 source hashes,69 artifact hashes,6 archive members,2 baseline-protected files and26 successful worker commands. Fresh integrated isolated OMP link/read and Markdown checks pass; both actual PTY frames inspected. Independent Neon/Sol wave reviews pending; no model-compliance claim."
+      }
     },
     {
       "path": "pi-skill-test-plan-generator",
@@ -3563,12 +3576,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-test-plan-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerRequestId": "omp-test-plan-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-unslop",
@@ -3578,12 +3594,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-unslop-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerRequestId": "omp-unslop-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-vulnerability-scanner",
