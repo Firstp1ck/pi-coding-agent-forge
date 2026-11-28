@@ -125,7 +125,15 @@ export default function hyprlandWikiExtension(pi: ExtensionAPI) {
 
 export function registerHyprlandTools(pi: Pick<ExtensionAPI, "registerCommand" | "registerTool">, onSetupComplete?: (ok: boolean) => void) {
   pi.registerCommand("hyprwiki-status", { description: "Show local Hyprland Wiki path, Git revision, page count, and cache freshness", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info") });
-  pi.registerCommand("hyprwiki-local-setup", { description: "Clone or update the local Hyprland Wiki repository", handler: async (_args, ctx) => { const result = await executeSetup(); onSetupComplete?.(result.ok); ctx.ui.notify(result.message, result.ok ? "info" : "warning"); } });
+  pi.registerCommand("hyprwiki-local-setup", {
+    description: "Clone or update the local Hyprland Wiki repository",
+    handler: async (_args, ctx) => {
+      const result = await executeSetup();
+      // A successful Git operation can still leave a checkout without usable pages.
+      if (onSetupComplete) onSetupComplete(result.ok && await wiki.available());
+      ctx.ui.notify(result.message, result.ok ? "info" : "warning");
+    },
+  });
   pi.registerCommand("hyprwiki-smoke-test", { description: "Run compact local Hyprland Wiki parser/search/extract smoke tests", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await executeSmokeTest(), null, 2), "info") });
   pi.registerTool({ name: "hyprwiki_search", label: "Hyprland Wiki Search", description: `Search local Hyprland Wiki Markdown pages from ${REPO_PATH}.`, promptSnippet: "Search local official Hyprland Wiki pages before using web sources for Hyprland questions", promptGuidelines: ["Use hyprwiki_search first for Hyprland questions before consulting web sources.", "Use hyprwiki_extract after search to retrieve focused sections with citations."], parameters: searchParams, async execute(_id, params) { return jsonToolResult(await wiki.search(params)); } });
   pi.registerTool({ name: "hyprwiki_read", label: "Hyprland Wiki Read", description: "Read a local Hyprland Wiki page as Markdown text with a local path citation.", promptSnippet: "Read local Hyprland Wiki page text by title, slug, or absolute local Markdown path", promptGuidelines: ["Use hyprwiki_read only when broad Hyprland Wiki context is needed; prefer hyprwiki_extract for focused answers."], parameters: readParams, async execute(_id, params) { return jsonToolResult(await wiki.read(params)); } });

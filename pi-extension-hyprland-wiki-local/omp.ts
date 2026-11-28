@@ -3,7 +3,7 @@ import { branchResourceDirective, readResourceDefaults, resolveResourceSelection
 import { hyprlandStart, registerHyprlandTools } from "./index.ts";
 
 async function skillEnabled(pi: ExtensionAPI, ctx: ExtensionContext): Promise<boolean> {
-  if (!getActiveSkills().some((skill) => skill.name === "hyprland-local")) return false;
+  if (!getActiveSkills().some((skill) => skill.name === "hyprland-local" && !skill.hide)) return false;
   // Shared skill profiles are enforced by the selector only in interactive OMP sessions.
   if (ctx.mode !== "tui" || !pi.getCommands().some((command) => command.source === "extension" && command.name === "firstpick-skills")) return true;
   const branch = ctx.sessionManager.getBranch().filter((entry) => entry.type === "custom" && entry.customType === "webui-skills-config").at(-1);
@@ -12,8 +12,13 @@ async function skillEnabled(pi: ExtensionAPI, ctx: ExtensionContext): Promise<bo
     if (directive.names !== null) return directive.names.includes("hyprland-local");
     return !directive.legacyDisabledNames?.includes("hyprland-local");
   }
-  const selection = resolveResourceSelection(await readResourceDefaults(), "skills", ctx.model?.provider, ctx.model?.id);
-  return selection.names === null || selection.names.includes("hyprland-local");
+  try {
+    const selection = resolveResourceSelection(await readResourceDefaults(), "skills", ctx.model?.provider, ctx.model?.id);
+    return selection.names === null || selection.names.includes("hyprland-local");
+  } catch {
+    // Unreadable profiles cannot enable a skill; explicit topic routing still runs.
+    return false;
+  }
 }
 
 export default function hyprlandOmpExtension(pi: ExtensionAPI) {
@@ -30,7 +35,7 @@ export default function hyprlandOmpExtension(pi: ExtensionAPI) {
           result.message.content,
         ]);
         clearMissingWarning = () => ctx.ui.setWidget("hyprland-wiki-local-missing-docs", undefined);
-      } else if (result.message && ctx.mode === "print") {
+      } else if (result.message && !ctx.hasUI) {
         process.stderr.write(`${result.message.content}\n`);
       } else if (!result.message) {
         clearMissingWarning?.();

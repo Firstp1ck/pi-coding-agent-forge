@@ -71,7 +71,7 @@ Clone and update operations have a two-minute deadline. A failed operation shows
 
 ## Routing and privacy
 
-Hyprland topics trigger local-first guidance even when the bundled skill is not loaded. A loaded `hyprland-local` skill also enables that guidance. Custom-message continuations skip routing. In OMP, native-excluded skills stay excluded; the interactive Firstpick Skills selector's effective selection is respected when that selector is present. Its shared profiles do not filter OMP print or RPC sessions.
+Hyprland topics trigger local-first guidance even when the bundled skill is not loaded. A loaded `hyprland-local` skill also enables that guidance. Custom-message continuations skip routing. In OMP, native-excluded and hidden skills do not enable the skill trigger; the interactive Firstpick Skills selector's effective selection is respected when that selector is present. Unreadable shared profiles disable the skill trigger while explicit Hyprland topics still route. Shared profiles do not filter OMP print, JSON or RPC sessions.
 
 The package reads local Markdown and stores its index in the cache directory above. Lookups do not fetch online sources. Tool results include absolute local paths and retrieved text, which the host may send to your selected model. Setup is the only command that fetches wiki content. The package never changes your compositor settings.
 
