@@ -353,3 +353,6 @@ The parent review-status audit at `waves/current-acceptance-f94fe23b` validates7
 
 
 Release npm implementation is running under `omp-release-npm-implementation-sol-v1`, based on `cdc14347`, in its own T3-managed checkout. Its ownership excludes shared plans and other packages. Release AUR Sol R1 runs read-only in parallel. No Neon quota retry has been started.
+
+
+Image Generation is selected for a bounded mandatory trust preflight. Existing trusted-project profile/auth/output/preview policy must remain intact. The known stock Writer trust limitation is a lead, not package acceptance evidence: an isolated worker must check the actual supported host boundary and package profile selection before any implementation. No real account, image request, credential or profile write is authorized.
