@@ -6080,14 +6080,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "pass-parent-verified",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-lifecycle-skill-refinement-loop-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-sol-review-r1",
           "reviewedCommit": "26bf4133",
           "reviewedTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
-          "report": "handoffs/omp/reviews/skill-refinement-loop-sol-r1.md"
+          "report": "handoffs/omp/reviews/skill-refinement-loop-sol-r1.md",
+          "disposition": "No change-caused findings. Parent read report and independent baseline-generator oracle, checked two raw actual-host records (44main requests),16complete byte hashes,9source/644artifact hashes and unchanged tree. Neon remains unavailable; no package acceptance.",
+          "verification": "reports/omp-readiness/waves/skill-refinement-loop-parent/sol-r1/disposition.json"
         },
         {
           "reviewer": "neon",
@@ -6126,7 +6128,7 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/skill-refinement-loop-parent/audit.json",
         "independentBytes": "reports/omp-readiness/waves/skill-refinement-loop-parent/independent-byte-oracle.json",
-        "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5full independent byte comparisons and10inspected PNGs pass. Candidate only; enclosing bundle and reviews remain open."
+        "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5parent complete byte comparisons and10inspected PNGs pass. Sol R1 passed with44additional actual-host requests/16byte comparisons; parent verified. Neon and enclosing bundle gates open."
       }
     }
   ],
@@ -7498,7 +7500,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7599,15 +7601,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/evidence-audit.json",
     "coverage": 77,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 529,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "26bf41336bd6b8f2c9e7d0e79d8900bb8c8f7d87",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/index-check.json",
+    "snapshotRevision": "f4abe481d4940d77cc7e32b08333b0b06d59fc68",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7652,7 +7654,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-refinement-sol-r1-f4abe481/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -7699,7 +7701,7 @@
       "creatorSol": "Terminal provider cyber-risk flag; partial actual-host unresolved R1 result retained, no retry/substitution.",
       "creatorNeon": "Terminal individual quota109h20m2s, no partial report.",
       "refinementNeon": "Unstarted while latest quota unavailable; gate incomplete.",
-      "refinementSol": "Original R1 running."
+      "refinementSol": "Original R1 completed with no findings; parent verified raw host/byte evidence. Neon remains unstarted at quota."
     }
   }
 }
