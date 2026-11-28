@@ -39,7 +39,9 @@ t3-build python dev/omp/audit-evidence.py --require-complete
 
 The ordinary command accepts a valid partial inventory. The completion gate exits 2 while any applicable package lacks evidence or completed review, and exits 1 for invalid artifacts or source mismatches. It does not run the packages or prove that a screenshot shows the required behavior. Runtime assertions, visual inspection and independent review remain required.
 
-The audit regression suite uses disposable Git repositories to check missing evidence, pending reviews, artifact tampering, dirty or changed package source, and paths escaping their recorded roots:
+Recorded source-hash fields must be file-to-digest maps. Normalize older scalar records to an explicit source path after checking their digest, preserving the original record alongside them. Present null, string or list fields are invalid evidence.
+
+The audit regression suite uses disposable Git repositories to check missing evidence, pending reviews, malformed source-hash fields, artifact tampering, dirty or changed package source, and paths escaping their recorded roots:
 
 ```bash
 t3-build python -m unittest discover -s dev/omp/tests -p 'test_*.py'

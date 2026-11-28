@@ -118,6 +118,32 @@ class EvidenceAuditTests(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn('Path escapes', result['errors'][0]['error'])
 
+    def test_present_source_hash_fields_must_be_maps(self):
+        path, metadata = self.evidence(self.packages[0])
+        self.evidence(self.packages[1])
+        fields = ['sourceSha256', 'sourceFilesSha256', 'packageFilesSha256',
+                  'instructionSha256', 'policySha256']
+        for field in fields:
+            for invalid in [None, 'not-a-sha256-map', ['package.json', '0' * 64]]:
+                with self.subTest(field=field, invalid=invalid):
+                    path.write_text(json.dumps({**metadata, field: invalid}))
+                    for strict in [False, True]:
+                        code, result = self.audit(strict=strict)
+                        self.assertEqual(code, 1)
+                        self.assertIn(field, result['errors'][0]['error'])
+
+    def test_source_digest_must_match_after_map_normalization(self):
+        path, metadata = self.evidence(self.packages[0])
+        self.evidence(self.packages[1])
+        path.write_text(json.dumps({**metadata, 'sourceSha256': {'package.json': '0' * 64}}))
+        code, result = self.audit(strict=True)
+        self.assertEqual(code, 1)
+        self.assertIn('SHA256 mismatch', result['errors'][0]['error'])
+        path.write_text(json.dumps(metadata))
+        code, result = self.audit(strict=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(result['packages'][0]['sourceHashesChecked'], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

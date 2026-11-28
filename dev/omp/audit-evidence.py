@@ -85,7 +85,7 @@ for metadata in sorted((ROOT / 'reports/omp-readiness/screenshots').glob('*/prov
         for field in mappings:
             hashes = record.get(field, {})
             if not isinstance(hashes, dict):
-                continue
+                raise ValueError(f'{field} must map source file paths to SHA256 digests: {package}')
             for name, expected in hashes.items():
                 relative = name.removeprefix(package + '/')
                 check_hash(source, relative, expected)
