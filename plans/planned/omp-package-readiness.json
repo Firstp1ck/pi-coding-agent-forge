@@ -2689,5 +2689,9 @@
   "runtimeProbeEvidence": {
     "path": "reports/omp-readiness/findings/compiled-runtime-exec/",
     "scope": "OMP extension subprocess identity with harmless standalone script. process.execPath is OMP binary; pi.exec(process.execPath,[script]) times out,killed. pi.exec(node,[script]) exits0 and prints sentinel. No package tool invocation yet; candidate packages require their own behavior checks."
+  },
+  "webuiBaselineEvidence": {
+    "path": "reports/omp-readiness/baseline/webui/",
+    "result": "Actual OMP RPC get_state/get_messages succeed;get_commands rejected,available_commands_update emitted. Future WebUI worker must adapt actual host interface and verify browser behavior,not merely extension loading."
   }
 }
