@@ -989,7 +989,11 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-operational-worker-contract.md"
+      "workerContract": "plans/planned/omp-operational-worker-contract.md",
+      "nativeInterfacePreflight": {
+        "evidence": "reports/omp-readiness/baseline/native-edit-inspection-extended/result.json",
+        "scope": "Bundled native parser confirmed for four non-mutating fixtures; active-mode resolution, actual capture and ordering remain worker prerequisites"
+      }
     },
     {
       "path": "pi-extension-review",
