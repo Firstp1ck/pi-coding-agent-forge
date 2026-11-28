@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-rust-rewrite",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Assess, plan, and verify behavior-preserving Rust migrations with a portable Agent Skill, a user-decision catalogue, record shapes, and a large-scale port path.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-rust-rewrite#readme",
