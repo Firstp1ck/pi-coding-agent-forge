@@ -5753,22 +5753,27 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "pass-parent-verified",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-lifecycle-skill-bank-manager-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-bank-manager-sol-review-r1",
           "reviewedCommit": "9d6c44e0",
           "reviewedTree": "d613276c063e600701e6c0a8c0f6e219bba0eecf",
-          "report": "handoffs/omp/reviews/skill-bank-manager-sol-r1.md"
+          "report": "handoffs/omp/reviews/skill-bank-manager-sol-r1.md",
+          "disposition": "No introduced findings. Parent read full report and raw final-audit; actual OMP/Pi cancellation codes -1/143 preserved, no later planned scripts, all13archive bytes and protected source unchanged. Required Neon pending; no acceptance increase."
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "queued-capacity",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/skill-bank-manager-neon-r1.md"
+          "report": "handoffs/omp/reviews/skill-bank-manager-neon-r1.md",
+          "request": "omp-lifecycle-skill-bank-manager-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-bank-manager-neon-review-r1-antigravity",
+          "reviewedCommit": "9d6c44e0",
+          "reviewedTree": "d613276c063e600701e6c0a8c0f6e219bba0eecf"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -5846,11 +5851,41 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "5f7bdbad",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/source-omp-capture/01-single-valid-invalid.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/source-omp-capture/02-discovery-filters.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/source-omp-capture/03-test-failure-timeout.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/source-omp-capture/04-cancelled-test.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/archive-omp-capture/01-single-valid-invalid.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/archive-omp-capture/02-discovery-filters.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/archive-omp-capture/03-test-failure-timeout.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-evaluator/archive-omp-capture/04-cancelled-test.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-lifecycle-skill-evaluator-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-sol-review-r1",
+          "reviewedCommit": "5f7bdbad",
+          "reviewedTree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+          "report": "handoffs/omp/reviews/skill-evaluator-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "queued-capacity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/skill-evaluator-neon-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
       "sourceBaseline": {
         "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
@@ -5871,7 +5906,16 @@
       "workerBase": "fdd88185",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-implementation-sol-v1",
       "handoff": "handoffs/omp/lifecycle-skill-evaluator.md",
-      "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required."
+      "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required.",
+      "workerCommit": "00f986e3dbf75d3dd9a252e7c28caddd0eea5b28",
+      "version": "0.1.1",
+      "packageTree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+      "reviewContract": "plans/planned/omp-skill-evaluator-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/skill-evaluator-parent/audit.json",
+        "oracle": "reports/omp-readiness/waves/skill-evaluator-parent/oracle.json",
+        "summary": "9source/archive tests;14source/463artifact hashes;13exact archive files;five protected policy/executables;actual archiveOMP19requests;independent name/cwd/report/exit-code oracle;eight inspected genuine PNGs. Baseline/current Pi latewrite remains an explicit limitation, not clean cancellation. Original reviews and enclosing bundle pending."
+      }
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -7257,7 +7301,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-bank-manager-9d6c44e0/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-5f7bdbad/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7358,15 +7402,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-bank-manager-9d6c44e0/evidence-audit.json",
-    "coverage": 74,
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-5f7bdbad/evidence-audit.json",
+    "coverage": 75,
     "applicable": 100,
     "verifiedLocal": 63,
-    "acceptedScreenshots": 507,
+    "acceptedScreenshots": 515,
     "reviewed": 63,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "9d6c44e0084fca1cfb26085216c78f1e0a898ad7",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-bank-manager-9d6c44e0/index-check.json",
+    "snapshotRevision": "5f7bdbad3aa2ee4abe5dab9a6e82520f2b7b8eda",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-5f7bdbad/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7411,7 +7455,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-bank-manager-9d6c44e0/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-5f7bdbad/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
