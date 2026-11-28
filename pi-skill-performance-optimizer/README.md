@@ -1,4 +1,4 @@
-# Performance Optimizer
+# Performance optimizer
 
 Find what is actually making software slow or resource-heavy before changing it.
 
@@ -18,7 +18,7 @@ Find what is actually making software slow or resource-heavy before changing it.
 
 > Find why this endpoint is slow under normal load. Start with measurements, identify the main cause, and compare the safest fixes.
 
-## What you’ll get
+## What you'll get
 
 - A measurement and profiling plan
 - The most likely bottlenecks with evidence
@@ -34,8 +34,26 @@ Optimization without measurement often makes code harder without making it faste
 pi install npm:@firstpick/pi-skill-performance-optimizer
 ```
 
-Restart Pi if the skill does not appear in your current session.
+Start a fresh Pi session, then use the example request above or invoke `/skill:performance-optimizer` with your workload and timing target.
+
+### OMP local install
+
+With OMP installed, keep a local checkout of this repository and link the package by its absolute path:
+
+```bash
+omp plugin link /absolute/path/to/npm-packages/pi-skill-performance-optimizer
+```
+
+The link is user-level and works across projects. Keep the checkout available at that path. Start a fresh OMP session in your project, then ask:
+
+> Use performance-optimizer to investigate this endpoint's 2-second response time. Plan measurements first and compare fixes before changing code.
+
+You can inspect the installed instructions without a model request:
+
+```bash
+omp read skill://performance-optimizer
+```
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-performance-optimizer/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
