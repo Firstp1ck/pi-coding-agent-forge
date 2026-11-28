@@ -3214,8 +3214,10 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-webui-sol-review-r1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/webui-sol-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/webui-sol-r1.md",
+          "findings": 2,
+          "disposition": "Parent independently reproduced both findings via actual nativeOMP direct mode. Accepted. Temporary isolated two-fix candidate verification running; integration package remains unchanged while Neon round1 runs."
         },
         {
           "model": "gemini-4-neon",
@@ -3232,7 +3234,49 @@
         "reports/omp-readiness/waves/webui-parent-transport-recheck.log",
         "reports/omp-readiness/waves/webui-parent-package-check-rerun.log"
       ],
-      "verification": "Native direct/supervised OMP and Pi browser regressions pass,591archive files byte-equal. First full suite263/264passed with transport startup-health timeout and no server output; focused exact check passes and full required rerun passes all264testfiles. Parent startup bug independently reproduced and fixed before round1."
+      "verification": "Native direct/supervised OMP and Pi browser regressions pass,591archive files byte-equal. First full suite263/264passed with transport startup-health timeout and no server output; focused exact check passes and full required rerun passes all264testfiles. Parent startup bug independently reproduced and fixed before round1.",
+      "findings": [
+        {
+          "id": "webui-sol-1",
+          "criterion": 1,
+          "severity": "P1",
+          "disposition": "accepted",
+          "summary": "Normalized null role defaults wrongly block enabled eval/task with fresh settings.",
+          "evidence": "reports/omp-readiness/findings/webui-review-sol/before-direct/eval-result.json"
+        },
+        {
+          "id": "webui-sol-2",
+          "criterion": 1,
+          "severity": "P2",
+          "disposition": "accepted",
+          "summary": "Slash/new clears browser ownership without cancelling native confirmation.",
+          "evidence": "reports/omp-readiness/findings/webui-review-sol/before-direct/slash-new-result.json"
+        }
+      ]
+    },
+    {
+      "id": "btw-native-overlay",
+      "target": "bee548b4",
+      "packages": [
+        "pi-extension-btw"
+      ],
+      "status": "round-1-review-running",
+      "reviewers": [
+        {
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "round": 1,
+          "requestId": "omp-btw-sol-review-r1",
+          "status": "running",
+          "report": "handoffs/omp/reviews/btw-sol-r1.md"
+        }
+      ],
+      "checks": [
+        "reports/omp-readiness/waves/btw-parent-tests.log",
+        "reports/omp-readiness/waves/btw-parent-hosts.log",
+        "reports/omp-readiness/screenshots/pi-extension-btw/provenance.json"
+      ],
+      "verification": "Ten parent tests and actualPi/OMP suites pass; bothindependent reviewslots required. OMPbrowsercardintegration separate."
     }
   ],
   "implementationModelDecision": {
