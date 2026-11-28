@@ -391,15 +391,50 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-grill-me-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "de9ea298",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-flow-fallback/initial-questionnaire.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-flow-fallback/clarification-resumed.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-flow-fallback/saved-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-browser/multi-draft.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-browser/cancelled.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-cancel-fallback/saved-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-intake-fallback/plan-intake.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-integrity-fallback/validated-and-saved.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-source-disabled-fallback/disabled-refused.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-browser/resumed-draft.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-flow-fallback/clarification-resumed.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-flow-fallback/saved-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/pi-archive-flow-fallback/saved-results.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-browser/completed.png",
+        "reports/omp-readiness/screenshots/pi-extension-grill-me/omp-archive-integrity-fallback/validated-and-saved.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-grill-rust-sol-review-r1"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending"
+        }
+      ],
       "workerRequestId": "omp-grill-me-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-grill-me-worker-contract.md"
+      "workerContract": "plans/planned/omp-grill-me-worker-contract.md",
+      "workerCommit": "46141711",
+      "handoff": "handoffs/omp/pi-extension-grill-me.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-grill-me/provenance.json",
+        "summary": "Parent source/artifact identity and package checks pass; independent reviews pending.",
+        "limits": "Linux OMP19.2.1/Pi1.6.0 local delivery/fixtures only; no model compliance or publication."
+      }
     },
     {
       "path": "pi-extension-gui-testing",
@@ -2617,15 +2652,37 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-rust-rewrite-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "60e70781",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-rust-rewrite/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-rust-rewrite/02-skill-end.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "request": "omp-grill-rust-sol-review-r1"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending"
+        }
+      ],
       "workerRequestId": "omp-rust-rewrite-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "6430ea51",
+      "handoff": "handoffs/omp/pi-skill-rust-rewrite.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/screenshots/pi-skill-rust-rewrite/provenance.json",
+        "summary": "Parent source/artifact identity and package checks pass; independent reviews pending.",
+        "limits": "Linux OMP19.2.1/Pi1.6.0 local delivery/fixtures only; no model compliance or publication."
+      }
     },
     {
       "path": "pi-skill-sailfishos",
