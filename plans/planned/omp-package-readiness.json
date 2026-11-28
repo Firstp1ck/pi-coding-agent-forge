@@ -79,7 +79,7 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed-source-fix",
           "request": "omp-bang-autocomplete-sol-review-r2",
           "report": "handoffs/omp/reviews/bang-autocomplete-sol-r2.md"
         }
@@ -102,6 +102,12 @@
           "disposition": "accepted",
           "evidence": "Parent regression returns !git instead of null before fix; both adapter entry guards return null after fix,37 assertions pass.",
           "fix": "two AbortSignal guards; round2 required"
+        },
+        {
+          "id": "SOL-R2-stale-archive-digest",
+          "disposition": "accepted",
+          "evidence": "reports/omp-readiness/waves/bang-archive-digest-correction/result.json",
+          "fix": "Corrected only archiveFilesSha256[omp.ts] after independently hashing actual archive and source; no source change."
         }
       ],
       "fixCommit": "a180dd7b"
@@ -3005,15 +3011,23 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-spec-checker-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "a6237897",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-spec-vs-impl-checker/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-spec-vs-impl-checker/02-skill-end.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-spec-checker-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerCommit": "90c5a7ec",
+      "handoff": "handoffs/omp/pi-skill-spec-vs-impl-checker.md",
+      "verification": {
+        "summary": "Parent source/artifact/6 archive-byte checks and protected baseline bytes pass; actual OMP instruction screenshot inspected. Worker20 operations retained, no package test suite."
+      }
     },
     {
       "path": "pi-skill-stop-slop",
