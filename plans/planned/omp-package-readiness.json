@@ -1201,7 +1201,14 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-operational-worker-contract.md"
+      "workerContract": "plans/planned/omp-operational-worker-contract.md",
+      "nativeInterfacePreflight": {
+        "evidence": "reports/omp-readiness/baseline/plugin-upgrade-interface-attempt2/result.json",
+        "scope": "Installed OMP CLI on private synthetic npm/local-link metadata, no registry or real upgrade",
+        "commands": 7,
+        "firstAttempt": "reports/omp-readiness/baseline/plugin-upgrade-interface/failure.json",
+        "packageImplementationStillRequired": true
+      }
     },
     {
       "path": "pi-extension-wiki-tools",
