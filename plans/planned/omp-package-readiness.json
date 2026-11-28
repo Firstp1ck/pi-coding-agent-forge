@@ -54,15 +54,30 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-bang-autocomplete-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "28a9f13e",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/01-omp-double-bang-completion.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/02-omp-explicit-fixture-execution.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/03-omp-persisted-learned-lines.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/04-omp-persisted-learned-flag.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/05-omp-opt-in-fish-history.png",
+        "reports/omp-readiness/screenshots/pi-extension-bang-command-autocomplete/06-omp-archive-native-file-completion.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-bang-autocomplete-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-bang-autocomplete-worker-contract.md"
+      "workerContract": "plans/planned/omp-bang-autocomplete-worker-contract.md",
+      "workerCommit": "a9529f41",
+      "handoff": "handoffs/omp/pi-extension-bang-command-autocomplete.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/bang-autocomplete-parent/audit.json",
+        "summary": "Parent34regression checks,527hashes and nativecompletion/persistence/filedelegation PNG inspection pass; worker8actual Pi/OMP source/archive/restart/history scenarios retained.",
+        "limits": "Linux only; no static typecheck; utils0.3.3 unpublished.",
+        "coinstallation": "reports/omp-readiness/waves/current-47-checkout-links-final/"
+      }
     },
     {
       "path": "pi-extension-brave-search",
@@ -4386,7 +4401,7 @@
       "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-46-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-47-checkout-links-final/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
