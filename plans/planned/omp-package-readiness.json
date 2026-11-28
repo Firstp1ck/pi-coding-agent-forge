@@ -5843,41 +5843,91 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-implementation-sol-v1",
-      "commit": "a5dedb65",
+      "commit": "8c52a3f8",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/source-omp-bound/00-disabled-draft-created.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/source-omp-bound/01-draft-notes-patch.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/source-omp-bound/02-discovered-output-refusal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/source-omp-bound/03-explicit-fixture-installation.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/archive-omp-bound/00-disabled-draft-created.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/archive-omp-bound/01-draft-notes-patch.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/archive-omp-bound/02-discovered-output-refusal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/archive-omp-bound/03-explicit-fixture-installation.png"
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/source-omp/03-explicit-fixture-installation.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/source-omp/04-static-alias-and-root-refusals.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/archive-omp/03-explicit-fixture-installation.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/archive-omp/04-static-alias-and-root-refusals.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "pass-parent-verified",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-lifecycle-skill-creator-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-sol-review-r1",
           "reviewedCommit": "a5dedb65",
           "reviewedTree": "93d6bdffb5527bd3097a728d22cd4192a0f70569",
-          "report": "handoffs/omp/reviews/skill-creator-sol-r1.md"
+          "report": "handoffs/omp/reviews/skill-creator-sol-r1.md",
+          "disposition": "No findings; parent read report and raw145request/byte/catalog evidence. Original pass preserved alongside independently confirmed Neon findings."
         },
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested-parent-confirmed",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "request": "omp-lifecycle-skill-creator-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-neon-review-r1-antigravity",
           "reviewedCommit": "a5dedb65",
           "reviewedTree": "93d6bdffb5527bd3097a728d22cd4192a0f70569",
-          "report": "handoffs/omp/reviews/skill-creator-neon-r1.md"
+          "report": "handoffs/omp/reviews/skill-creator-neon-r1.md",
+          "executedModel": "gemini-4-neon-high",
+          "disposition": "All four findings accepted; parent candidate addresses recorded cases, but R2 partial actual-host evidence confirms NEON-R1-001 still unresolved for a relative link beneath an aliased parent. N004 remains contributor portability, not a demonstrated credential leak.",
+          "findings": [
+            {
+              "id": "NEON-R1-001",
+              "disposition": "accepted",
+              "reason": "Fresh parent reproductions write through static dangling output/root symlinks into host-discovered locations; reviewer actual-host restart catalogs corroborate activation.",
+              "resolution": "unresolved per retained R2 actual-host reproduction; no third round"
+            },
+            {
+              "id": "NEON-R1-002",
+              "disposition": "accepted",
+              "reason": "Native adapter omits GitHub/OpenCode discovery roots; reviewer raw actual-host restart catalog results confirm unreviewed activation."
+            },
+            {
+              "id": "NEON-R1-003",
+              "disposition": "accepted",
+              "reason": "Parent reproduces false refusal for blank root and missed protection for literal @-prefixed root; configuration paths must retain host semantics."
+            },
+            {
+              "id": "NEON-R1-004",
+              "disposition": "accepted",
+              "reason": "Archive ships a workstation-specific dependency path, violating portability/documentation rules. No credential leak is demonstrated; parent treats this as a contributor portability fix."
+            }
+          ]
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "failed-provider-with-partial-finding",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-lifecycle-skill-creator-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-sol-review-r2",
+          "reviewedCommit": "8c52a3f8",
+          "reviewedTree": "ba9669100ae8975a20cea0c6d4cbc1445628e5a1",
+          "error": "This content was flagged for possible cybersecurity risk.",
+          "disposition": "Terminal attempt inspected. No retry or substitution; no final independent verdict.",
+          "partialEvidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "failed-quota-no-report",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "request": "omp-lifecycle-skill-creator-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-neon-review-r2-antigravity",
+          "reviewedCommit": "8c52a3f8",
+          "reviewedTree": "ba9669100ae8975a20cea0c6d4cbc1445628e5a1",
+          "error": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 109h20m2s.",
+          "disposition": "Terminal attempt inspected. No retry or substitution; no final independent verdict.",
+          "partialEvidence": null
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -5902,14 +5952,20 @@
       "handoff": "handoffs/omp/lifecycle-skill-creator.md",
       "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required.",
       "workerCommit": "22e759312899a7dae56f0689810f758412b7e3d4",
-      "version": "0.1.1",
-      "packageTree": "93d6bdffb5527bd3097a728d22cd4192a0f70569",
-      "reviewContract": "plans/planned/omp-skill-creator-review-contract.md",
+      "version": "0.1.2",
+      "packageTree": "ba9669100ae8975a20cea0c6d4cbc1445628e5a1",
+      "reviewContract": "plans/planned/omp-skill-creator-r2-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/skill-creator-parent/audit.json",
-        "oracle": "reports/omp-readiness/waves/skill-creator-parent/oracle.json",
-        "summary": "14tests per source/archive;23source/986artifact hashes;22archive members;eight protected instructions;fresh actual archiveOMP43requests;all3persistedtrees equal untouched original generator;eight refusals/catalog absent before explicit installation;eight inspected PNGs. Original reviews running; enclosing bundle pending."
-      }
+        "evidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/round-one-fixes/verification.json",
+        "summary": "Parent candidate21tests per form,6fail-before,146fresh requests,nine baseline tree comparisons,22archive members,4PNG pass; independent R2 partial evidence confirms NEON-R1-001 unresolved. Sol failed provider cyber review; Neon quota failed. No acceptance or R3."
+      },
+      "unresolvedFindings": [
+        {
+          "id": "NEON-R1-001",
+          "disposition": "accepted-unresolved",
+          "evidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json"
+        }
+      ]
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
@@ -6005,11 +6061,43 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "26bf4133",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/01-default-proposal.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/02-dry-run.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/03-overwrite-refusal.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/04-concurrent-protection.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/05-policy-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/01-default-proposal.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/02-dry-run.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/03-overwrite-refusal.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/04-concurrent-protection.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/05-policy-delivery.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-lifecycle-skill-refinement-loop-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-sol-review-r1",
+          "reviewedCommit": "26bf4133",
+          "reviewedTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
+          "report": "handoffs/omp/reviews/skill-refinement-loop-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "unstarted-quota-unavailable",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "disposition": "Latest Creator Neon attempt failed at global individual quota, reset109h20m2s. No fresh launch or model substitute."
+        }
+      ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
       "sourceBaseline": {
         "evidence": "reports/omp-readiness/waves/lifecycle-vendor-baseline-b25c33eb/audit.json",
@@ -6030,7 +6118,16 @@
       "workerModel": "gpt-6.1-sol",
       "workerBase": "7009083a",
       "handoff": "handoffs/omp/lifecycle-skill-refinement-loop.md",
-      "workerScope": "Exactly selected approved lifecycle vendor row; isolated package-only writer, no children or shared/live changes. Actual source/archive Pi/OMP proposal/memory/overwrite/concurrency and plan-only checks required."
+      "workerScope": "Exactly selected approved lifecycle vendor row; isolated package-only writer, no children or shared/live changes. Actual source/archive Pi/OMP proposal/memory/overwrite/concurrency and plan-only checks required.",
+      "workerCommit": "3418aec12b57d478f364ad83262b4e48ff8f5bec",
+      "version": "0.1.1",
+      "packageTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
+      "reviewContract": "plans/planned/omp-skill-refinement-loop-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/skill-refinement-loop-parent/audit.json",
+        "independentBytes": "reports/omp-readiness/waves/skill-refinement-loop-parent/independent-byte-oracle.json",
+        "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5full independent byte comparisons and10inspected PNGs pass. Candidate only; enclosing bundle and reviews remain open."
+      }
     }
   ],
   "failedAttempts": [
@@ -6092,6 +6189,20 @@
       "request": "omp-lifecycle-skill-bank-manager-implementation-sol-v1",
       "kind": "launch-options-rejected-before-start",
       "error": "Unknown reasoning_effort option; supported reasoningEffort rediscovered and corrected. One child started with same stable request ID; no duplicate run."
+    },
+    {
+      "request": "omp-lifecycle-skill-creator-sol-review-r2",
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "reason": "This content was flagged for possible cybersecurity risk.",
+      "disposition": "Terminal failure inspected; preserve partial results where present, no retry or substitution."
+    },
+    {
+      "request": "omp-lifecycle-skill-creator-neon-review-r2-antigravity",
+      "provider": "antigravity",
+      "model": "gemini-4-neon",
+      "reason": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 109h20m2s.",
+      "disposition": "Terminal failure inspected; preserve partial results where present, no retry or substitution."
     }
   ],
   "publishedFirstPartyVersions": {
@@ -7387,7 +7498,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7488,15 +7599,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/evidence-audit.json",
-    "coverage": 76,
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/evidence-audit.json",
+    "coverage": 77,
     "applicable": 100,
     "verifiedLocal": 65,
-    "acceptedScreenshots": 523,
+    "acceptedScreenshots": 529,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "7009083a14dee59911ffe5167b2203e8977e37bc",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/index-check.json",
+    "snapshotRevision": "26bf41336bd6b8f2c9e7d0e79d8900bb8c8f7d87",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7541,7 +7652,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-candidates-26bf4133/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -7583,6 +7694,12 @@
       "New fresh-context delegate, same original scope/round, one attempt only.",
       "CD remains stock-host-blocked regardless of candidate review outcome.",
       "No source/canonical/host/user-state edits or nested delegation."
-    ]
+    ],
+    "latestLifecycleReviewLimits": {
+      "creatorSol": "Terminal provider cyber-risk flag; partial actual-host unresolved R1 result retained, no retry/substitution.",
+      "creatorNeon": "Terminal individual quota109h20m2s, no partial report.",
+      "refinementNeon": "Unstarted while latest quota unavailable; gate incomplete.",
+      "refinementSol": "Original R1 running."
+    }
   }
 }
