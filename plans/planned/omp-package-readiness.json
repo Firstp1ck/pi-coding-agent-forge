@@ -1356,17 +1356,46 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-raspberrypi-wiki-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "eb734837",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/01-native-lookup.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/02-native-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/03-native-setup-nongit.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/04-native-smoke.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/05-native-missing-corpus.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/06-native-missing-status.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/07-native-empty-setup.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/08-native-timeout-boundary.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/09-native-extension-warning-widget.png",
+        "reports/omp-readiness/screenshots/pi-extension-raspberrypi-wiki-local/10-native-setup-recovery.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/raspberrypi-wiki-neon-r1.md",
+          "reviewedCommit": "eb734837",
+          "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df"
+        }
+      ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
       "workerRequestId": "omp-raspberrypi-wiki-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "17485a6c",
-      "handoff": "handoffs/omp/pi-extension-raspberrypi-wiki-local.md"
+      "handoff": "handoffs/omp/pi-extension-raspberrypi-wiki-local.md",
+      "workerCommit": "adc472925780750cbf2d9e0a4aed168132e06357",
+      "version": "0.1.9",
+      "reviewContract": "plans/planned/omp-raspberrypi-wiki-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/raspberrypi-parent/integration-result.json",
+        "summary": "Parent verified 549 artifact hashes,13 source hashes,byte-identical13-member archive; source/archive7tests,44actualtoolcalls,4topic/unrelated cases,2nonUI refusals,Pi typecheck and5custom-start regressions pass. Baseline native-array failure reproduced. Full native typecheck remains incomplete with zero package diagnostics. Independent reviews pending."
+      }
     },
     {
       "path": "pi-extension-release-aur",
@@ -5868,7 +5897,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-66-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-67-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5955,7 +5984,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-66-quickshell/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-67-raspberrypi/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5969,13 +5998,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-66-evidence-audit.json",
-    "coverage": 66,
+    "evidence": "reports/omp-readiness/waves/current-67-evidence-audit.json",
+    "coverage": 67,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 456,
+    "acceptedScreenshots": 466,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-66-quickshell/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-67-raspberrypi/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
