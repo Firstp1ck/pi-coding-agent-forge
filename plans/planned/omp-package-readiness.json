@@ -2115,15 +2115,11 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "round1-fix-verification-pending",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-implementation-sol-v1",
-      "commit": "c0e97e38",
+      "commit": "d415f749",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-clear/01-paused-after-native-clear.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-slow-msg-end/01-sole-control-completed.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-assistant-fallback/01-canonical-text-and-widget.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-custom-identity/01-restored-notice-cancellation.png",
-        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-one-fixes/archive-candidate-multi-tool/01-multiple-control-refused.png"
+        "reports/omp-readiness/screenshots/pi-extension-todo-progress/round-two-whitespace-fix/01-canonical-whitespace-preserved.png"
       ],
       "reviews": [
         {
@@ -2160,14 +2156,18 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-todo-progress-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-todo-progress-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reviewedCommit": "c0e97e38",
           "reviewedTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf",
-          "scope": "Five parent-confirmed accepted fixes and regressions only; original Neon incomplete; no R3."
+          "scope": "Five parent-confirmed accepted fixes and regressions only; original Neon incomplete; no R3.",
+          "report": "handoffs/omp/reviews/todo-progress-sol-r2.md",
+          "finding": "R2-P005-1",
+          "verification": "Parent read complete review and raw semantic-result: valid checklist rewrite trimmed unrelated indentation in canonical history and provider request. P001-P004 passed. Original verdict preserved.",
+          "disposition": "Accepted and parent-corrected atd415f749/0.3.7;95tests per source/archive,2fail-before tests,4fresh actual source/archive OMP/Pi flows and one final archive PTY frame pass. No R3. Required Neon still incomplete."
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -2177,12 +2177,12 @@
       "workerBase": "7b29e7fb",
       "handoff": "handoffs/omp/pi-extension-todo-progress.md",
       "workerCommit": "aff6d31b673852f7a6135ff22f9ba238b359dbbd",
-      "version": "0.3.6",
+      "version": "0.3.7",
       "reviewContract": "plans/planned/omp-todo-progress-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/todo-parent/result.json",
         "summary": "85 tests,nine fresh actual archive host cases,stale-dialog fail-before,2067 original artifact hashes,14 source hashes and byte-identical9-member archive pass. Eleven meaningful captures selected from twelve inspected worker frames; duplicate blank redraw excluded. Fixed request budgets and owned cleanup pass.",
-        "currentBlockers": "Five accepted defects fixed in0.3.6; bounded Sol R2 running. Original Neon R1 incomplete at quota; no acceptance before required review. Native queue shutdown cleanup,T3 Tasks,full native compiler and registry limits remain.",
+        "currentBlockers": "No accepted defect remains after parent correction; original Sol R2 REQUEST_CHANGES remains visible. Required Neon R1 incomplete. Native queue cleanup,frontend streaming,T3 Tasks,native full compiler,registry and full-inventory gates remain unverified.",
         "roundOneFix": {
           "evidence": "reports/omp-readiness/waves/todo-r1-fixes-parent/attempt2/audit.json",
           "testsPerForm": 93,
@@ -2200,12 +2200,26 @@
             "Already streamed checklist may remain visible; canonical persisted and provider assistant text is cleaned",
             "Full native compile, T3 Tasks, registry and non-Linux remain unverified"
           ]
+        },
+        "roundTwoParentCorrection": {
+          "evidence": "reports/omp-readiness/findings/todo-r2-whitespace-parent/disposition.json",
+          "finding": "R2-P005-1",
+          "decision": "accepted and parent-fixed",
+          "testsPerForm": 95,
+          "beforeFailures": 2,
+          "freshActualHostForms": 4,
+          "freshRequests": 8,
+          "archiveMembers": 9,
+          "sourceHashes": 15,
+          "artifactHashes": 3948,
+          "finalFramesInspected": 1,
+          "reviewRound": "No third round; original R2 verdict unchanged"
         }
       },
       "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json",
       "fixContract": "plans/planned/omp-todo-progress-r1-fixes-contract.md",
       "fixCycle": {
-        "status": "integrated-parent-verified-bounded-review-running",
+        "status": "parent-corrected-unresolved-r2-finding-neon-pending",
         "request": "omp-todo-progress-implementation-sol-r1-fixes-v1",
         "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-todo-progress-implementation-sol-r1-fixes-v1",
         "provider": "codex",
@@ -2214,9 +2228,11 @@
         "scope": "Same original isolated worker, five parent-confirmed R1 fixes only; no third review round.",
         "workerCommit": "4d5e5ed00219ac63a26e724047656116a6a006b3",
         "integratedCommit": "c0e97e38",
-        "packageTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf"
+        "packageTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf",
+        "parentFixCommit": "d415f749",
+        "finalPackageTree": "693059ae2952a9e0da1fd95bd6235f6dd4711f70"
       },
-      "packageTree": "f7c2a4c997f17345ba4b9e57fed6d8c6104cc9bf",
+      "packageTree": "693059ae2952a9e0da1fd95bd6235f6dd4711f70",
       "roundTwoContract": "plans/planned/omp-todo-progress-r2-review-contract.md"
     },
     {
@@ -6746,7 +6762,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-0ea2837e/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d415f749/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6897,7 +6913,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-0ea2837e/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d415f749/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
