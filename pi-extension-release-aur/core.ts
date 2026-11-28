@@ -33,7 +33,7 @@ const MANAGED_AUR_CONFIG_BEGIN = "# >>> pi release-aur setup: aur.archlinux.org"
 const MANAGED_AUR_CONFIG_END = "# <<< pi release-aur setup: aur.archlinux.org";
 
 type RunResult = { ok: boolean; output: string; aborted: boolean };
-type AbortableChild = ChildProcessByStdio<null, Readable, Readable> & { abortReleaseStep?: () => void };
+type AbortableChild = ChildProcessByStdio<null, Readable, Readable> & { abortReleaseStep?: () => void; shutdownReleaseStep?: () => Promise<void> };
 type ReleaseRunLog = RunLog;
 type LogEntry = RunLogEntry;
 type ReleaseAurConfig = {
@@ -46,8 +46,13 @@ type ParsedArgs = { action: Action; target?: string; pkgbase?: string; flags: st
 
 type ActiveRun = { owner: ExtensionCommandContext; abort: () => void; toggleOutput: () => void };
 let activeRun: ActiveRun | undefined;
+const ownedChildren = new Set<AbortableChild>();
 let activeLogViewerCleanup: (() => void) | undefined;
 let setupWidgetGeneration = 0;
+
+function isLifecycleCancellation(ctx: ExtensionCommandContext, error: unknown): boolean {
+  return Boolean(host.signal?.(ctx)?.aborted && error instanceof Error && error.name === "AbortError");
+}
 
 function clearActiveRun(ctx: ExtensionCommandContext): void {
   if (activeRun?.owner === ctx) activeRun = undefined;
@@ -181,6 +186,9 @@ async function runScriptLive(
   return await new Promise((resolve) => {
     // OMP's child inherits its scoped PATH; Pi retains its existing login shell.
     const child = spawn("bash", [host.signal ? "-c" : "-lc", command], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true }) as AbortableChild;
+    ownedChildren.add(child);
+    let childClosed: () => void;
+    const closed = new Promise<void>((resolve) => { childClosed = resolve; });
     let output = "";
     let aborted = false;
     let settled = false;
@@ -195,6 +203,26 @@ async function runScriptLive(
       kill("SIGINT");
       timers.push(setTimeout(() => kill("SIGTERM"), 1500));
       timers.push(setTimeout(() => kill("SIGKILL"), 3000));
+    };
+    child.shutdownReleaseStep = async () => {
+      aborted = true;
+      for (const timer of timers) clearTimeout(timer);
+      // Native OMP gives shutdown handlers 2 seconds. Escalate early and await
+      // reaping inside that budget; ordinary Pi/OMP abort retains its cadence.
+      kill("SIGTERM");
+      const escalation = setTimeout(() => kill("SIGKILL"), 600);
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([closed, new Promise<never>((_resolve, reject) => {
+          deadline = setTimeout(() => {
+            kill("SIGKILL");
+            reject(new Error(`release-aur shutdown timed out waiting for process group ${child.pid}`));
+          }, 1400);
+        })]);
+      } finally {
+        clearTimeout(escalation);
+        if (deadline) clearTimeout(deadline);
+      }
     };
     const finish = (ok: boolean) => {
       if (settled) return;
@@ -217,7 +245,11 @@ async function runScriptLive(
       onChunk(chunk);
       finish(false);
     });
-    child.on("close", (code) => finish(code === 0));
+    child.on("close", (code) => {
+      ownedChildren.delete(child);
+      childClosed();
+      finish(code === 0);
+    });
   });
 }
 
@@ -1217,6 +1249,7 @@ async function runAurSshSetup(ctx: ExtensionCommandContext): Promise<void> {
     }
   } catch (error) {
     clearActiveRun(ctx);
+    if (isLifecycleCancellation(ctx, error)) return;
     const message = error instanceof Error ? error.message : String(error);
     const logPath = saveRunLog(runLog, "setup-crashed", message);
     ctx.ui.notify(`release-aur setup crashed: ${message}${logPath ? ` Log: ${logPath}` : ""}`, "error");
@@ -1756,6 +1789,12 @@ async function runCreateFlow(
       ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("error", "AUR:Failed"));
     }
     const message = error instanceof Error ? error.message : String(error);
+    if (isLifecycleCancellation(ctx, error)) {
+      const logPath = saveRunLog(runLog, pushAfterCreate ? "cancelled-create-push" : "cancelled-create", "Operation cancelled by session change.");
+      if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("warning", "AUR:Cancelled"));
+      ctx.ui.notify(`release-aur create cancelled.${logPath ? ` Log: ${logPath}` : ""}`, "info");
+      return;
+    }
     const logPath = saveRunLog(runLog, "crashed-create", message);
     ctx.ui.notify(`release-aur create crashed: ${message}${logPath ? ` Log: ${logPath}` : ""}`, "error");
   });
@@ -1962,17 +2001,31 @@ async function runWorkflow(
       ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("error", "AUR:Failed"));
     }
     const message = error instanceof Error ? error.message : String(error);
+    if (isLifecycleCancellation(ctx, error)) {
+      const logPath = saveRunLog(runLog, `cancelled-${phaseLabel}`, "Operation cancelled by session change.");
+      if (ctx.hasUI) ctx.ui.setStatus(STATUS_KEY, ctx.ui.theme.fg("warning", "AUR:Cancelled"));
+      ctx.ui.notify(`release-aur publish cancelled.${logPath ? ` Log: ${logPath}` : ""}`, "info");
+      return;
+    }
     const logPath = saveRunLog(runLog, "crashed", message);
     ctx.ui.notify(`release-aur crashed: ${message}${logPath ? ` Log: ${logPath}` : ""}`, "error");
   });
   if (host.signal) await running;
 }
 
-return { isRunning: () => Boolean(activeRun), cancel() {
+function cancel() {
   activeRun?.abort();
   activeRun = undefined;
   activeLogViewerCleanup?.();
   activeLogViewerCleanup = undefined;
   setupWidgetGeneration += 1;
-} };
+}
+return {
+  isRunning: () => Boolean(activeRun),
+  cancel,
+  async shutdown() {
+    cancel();
+    await Promise.all([...ownedChildren].map((child) => child.shutdownReleaseStep!()));
+  },
+};
 }

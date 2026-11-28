@@ -24,7 +24,10 @@ export default function ompReleaseAur(omp: ExtensionAPI) {
   omp.on("session_branch", invalidate);
   omp.on("session_tree", invalidate);
   omp.on("session_clear", invalidate);
-  omp.on("session_shutdown", invalidate);
+  omp.on("session_shutdown", async () => {
+    invalidate();
+    await core.shutdown();
+  });
 
   const adapted = new Proxy(omp, { get(target, key) {
     if (key !== "registerCommand") return Reflect.get(target, key);
@@ -39,6 +42,7 @@ export default function ompReleaseAur(omp: ExtensionAPI) {
         let panel: ReturnType<typeof createOutputPanel> | undefined;
         let finish: (() => void) | undefined;
         let panelController: AbortController | undefined;
+        let inputOwner: object | undefined;
         const refresh = () => panel?.update(
           widgets.get("release-aur:logs") ?? widgets.get("release-aur:output") ?? [],
           widgets.get("release-aur:footer") ?? [],
@@ -66,27 +70,38 @@ export default function ompReleaseAur(omp: ExtensionAPI) {
             refresh();
           },
           onTerminalInput: (input: (data: string) => unknown) => {
+            let viewOwner: object | undefined;
+            let subscribed = true;
+            const runningOutput = widgets.has("release-aur:output");
             const open = () => {
+              if (!subscribed) return;
               owned.throwIfAborted();
               closePanel?.();
               panelController = new AbortController();
               const signal = AbortSignal.any([owned, panelController.signal]);
-              closePanel = close;
+              const owner = {};
+              viewOwner = owner;
+              inputOwner = owner;
+              const closeOwned = () => { if (inputOwner === owner) close(); };
+              closePanel = closeOwned;
               void ctx.ui.custom<void>((ui, _theme, _keys, done) => {
                 signal.throwIfAborted();
                 finish = () => done();
-                panel = createOutputPanel(ui, close, input);
+                panel = createOutputPanel(ui, closeOwned, input);
                 refresh();
                 return panel.node;
               }, { signal }).catch((error: unknown) => {
                 if (!signal.aborted) ctx.ui.notify(`release-aur output failed: ${String(error)}`, "error");
               });
             };
-            reopenPanel = open;
+            // Saved logs are secondary views; they must not take the running
+            // workflow's reopen handle when its output is temporarily hidden.
+            if (runningOutput) reopenPanel = open;
             open();
             return () => {
+              subscribed = false;
               if (reopenPanel === open) reopenPanel = undefined;
-              close();
+              if (inputOwner === viewOwner) close();
             };
           },
         } } as unknown as PiContext;

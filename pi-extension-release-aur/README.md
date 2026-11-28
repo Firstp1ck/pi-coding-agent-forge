@@ -37,7 +37,7 @@ Keep that checkout available while linked. See the technical reference for requi
 
 Nothing is published without explicit confirmation. Advanced target, chroot, reproducibility, and package-creation options are in the technical reference.
 
-In OMP, use the native output view to scroll, press Ctrl+O to expand or collapse, and Ctrl+C to abort. Escape closes the view; the workflow continues and `/release-aur abort` can still stop it. Run `/release-aur logs` to inspect saved output.
+In OMP, use the native output view to scroll, press Ctrl+O to expand or collapse, and Ctrl+C to abort. Escape closes the view; the workflow continues and `/release-aur abort` can still stop it. Run `/release-aur logs` to inspect saved output, then `/release-aur toggle` to return to a running workflow. Changing sessions or exiting OMP cancels active work and pending approvals.
 
 ## Before you start
 

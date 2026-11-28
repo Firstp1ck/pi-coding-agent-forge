@@ -10,9 +10,9 @@ Release commands for creating, checking, reviewing, committing, and pushing AUR 
 
 Pi 1.6.0 and stock OMP 19.2.1 use the same `/release-aur` and `/release-aur-setup` commands, release options, bundled skill and templates. OMP uses its own native selection, input and confirmation dialogs. There is no command alias.
 
-In OMP's terminal UI, output and saved logs open in a focused view. Arrow and Page Up/Page Down keys scroll within the view. Ctrl+O expands or collapses the retained output; Ctrl+C aborts the active subprocess. Escape or q closes the view without stopping a running workflow. Paste and other typing stay inside the view. `/release-aur toggle` reopens and toggles running output after you close it; `/release-aur abort` stops the workflow. Use `/release-aur logs` to reopen saved output.
+In OMP's terminal UI, output and saved logs open in a focused view. Arrow and Page Up/Page Down keys scroll within the view. Ctrl+O expands or collapses the retained output; Ctrl+C aborts the active subprocess. Escape or q closes the view without stopping a running workflow. Paste and other typing stay inside the view. `/release-aur toggle` reopens and toggles running output after you close it; `/release-aur abort` stops the workflow. Use `/release-aur logs` to reopen saved output. Inspecting a saved log preserves the running workflow’s reopen control.
 
-Changing or clearing the session, navigating its tree, branching, or shutting down cancels pending native dialogs and active work. A confirmation from the previous session or command cannot publish its plan. Start a new plan after cancellation.
+Changing or clearing the session, navigating its tree, branching, or shutting down cancels pending native dialogs and active work. A confirmation from the previous session or command cannot publish its plan. Start a new plan after cancellation. Cancelled publish and create approvals are recorded as cancellations; cancelling the initial SSH setup confirmation makes no SSH changes and creates no crash log. OMP waits for owned subprocess cleanup before exiting.
 
 Publishing and create-with-push require an interactive UI. Native output controls require OMP's terminal UI. Pi Web UI retains its existing cards. OMP does not provide those Pi-specific Web UI cards.
 
