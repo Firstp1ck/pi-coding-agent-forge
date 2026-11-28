@@ -171,8 +171,9 @@
           {
             "reviewer": "neon",
             "round": 1,
-            "status": "running",
-            "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
+            "status": "passed",
+            "request": "omp-grill-rust-cdhost-neon-review-r1-pi",
+            "report": "handoffs/omp/reviews/cd-host-candidate-neon-r1.md"
           },
           {
             "reviewer": "sol",
@@ -424,7 +425,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-grill-me-implementation-sol-v1",
       "commit": "de9ea298",
       "screenshots": [
@@ -455,8 +456,9 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
-          "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
+          "status": "passed",
+          "request": "omp-grill-rust-cdhost-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/grill-me-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-grill-me-implementation-sol-v1",
@@ -467,9 +469,12 @@
       "handoff": "handoffs/omp/pi-extension-grill-me.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-grill-me/provenance.json",
-        "summary": "Parent source/artifact identity and package checks pass; independent reviews pending.",
+        "summary": "Parent package identity, checks and screenshots match both independent round-one no-findings reviews. Combined45-package native checks pass.",
         "limits": "Linux OMP19.2.1/Pi1.6.0 local delivery/fixtures only; no model compliance or publication."
-      }
+      },
+      "knownLimitations": [
+        "Local standalone source linking/packing requires extracting exact bundled Questionnaire0.1.2 as documented; an older existing node_modules copy0.1.1 is insufficient. Final archive and both linked load orders were verified. Questionnaire0.1.2 must publish before GrillMe0.1.9."
+      ]
     },
     {
       "path": "pi-extension-gui-testing",
@@ -2688,7 +2693,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-rust-rewrite-implementation-sol-v1",
       "commit": "60e70781",
       "screenshots": [
@@ -2706,8 +2711,9 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
-          "request": "omp-grill-rust-cdhost-neon-review-r1-pi"
+          "status": "passed",
+          "request": "omp-grill-rust-cdhost-neon-review-r1-pi",
+          "report": "handoffs/omp/reviews/rust-rewrite-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-rust-rewrite-implementation-sol-v1",
@@ -2718,7 +2724,7 @@
       "handoff": "handoffs/omp/pi-skill-rust-rewrite.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-skill-rust-rewrite/provenance.json",
-        "summary": "Parent source/artifact identity and package checks pass; independent reviews pending.",
+        "summary": "Parent package identity, checks and screenshots match both independent round-one no-findings reviews. Combined45-package native checks pass.",
         "limits": "Linux OMP19.2.1/Pi1.6.0 local delivery/fixtures only; no model compliance or publication."
       }
     },
@@ -2751,7 +2757,8 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending"
+          "status": "running",
+          "request": "omp-gallery-r2-sailfish-neon-review-pi-v1"
         }
       ],
       "workerRequestId": "omp-sailfishos-implementation-sol-v1",
@@ -4184,6 +4191,14 @@
           "requestId": "omp-gallery-r2-sailfish-cdhost-sol-review-v1",
           "status": "running",
           "report": "handoffs/omp/reviews/gallery-sol-r2.md"
+        },
+        {
+          "model": "openrouter/google/gemini-4-neon",
+          "provider": "pi",
+          "round": 2,
+          "requestId": "omp-gallery-r2-sailfish-neon-review-pi-v1",
+          "status": "running",
+          "report": "handoffs/omp/reviews/gallery-neon-r2.md"
         }
       ],
       "checks": "reports/omp-readiness/waves/gallery-index/",
@@ -4195,7 +4210,7 @@
           "disposition": "accepted",
           "reason": "Parent independently reproduced Complete: 1 of 2 with a saved complete audit and newer inventory. An isolated coverage-equality candidate correctly marks it incomplete.",
           "evidence": "reports/omp-readiness/findings/gallery-completion/results.json",
-          "fixStatus": "candidate-only; integrate after Neon round one returns, then bounded round-two checks"
+          "fixStatus": "implemented at0ef1bc30; focused negative/positive regressions and current headless browser checks pass; bounded roundtwo reviews running"
         },
         {
           "id": "GALLERY-NEON-C1",
@@ -4204,11 +4219,12 @@
           "disposition": "accepted",
           "reason": "Parent regression reproduced live-ledger status upgrading an older audit row and a removed-row KeyError. Saved audit statuses now remain attached to their recorded versions; inventory coverage and drift are checked explicitly.",
           "evidence": "reports/omp-readiness/findings/gallery-fix/before.stderr",
-          "fixStatus": "implemented; bounded round-two verification pending"
+          "fixStatus": "implemented at0ef1bc30; focused negative/positive regressions and current headless browser checks pass; bounded roundtwo reviews running"
         }
       ],
       "finalChecks": "reports/omp-readiness/findings/gallery-fix/",
-      "browserChecks": "reports/omp-readiness/waves/gallery-index-r2/"
+      "browserChecks": "reports/omp-readiness/waves/gallery-index-r2/",
+      "fixCommit": "0ef1bc30"
     }
   ],
   "implementationModelDecision": {
@@ -4328,6 +4344,6 @@
     "applicable": 100,
     "verifiedLocal": 42,
     "acceptedScreenshots": 361,
-    "reviewStatus": "round-2-sol-running-neon-pending"
+    "reviewStatus": "round-2-neon-sol-running"
   }
 }
