@@ -303,9 +303,10 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
-          "report": "handoffs/omp/reviews/cd-neon-r2.md"
+          "report": "handoffs/omp/reviews/cd-neon-r2.md",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -810,10 +811,11 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "interrupted-provider-restricted",
           "request": "omp-notes-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/notes-neon-r1.md",
-          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-neon-review-r1-pi"
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-neon-review-r1-pi",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ],
       "workerRequestId": "omp-notes-implementation-sol-v1",
@@ -895,9 +897,10 @@
           {
             "reviewer": "neon",
             "round": 1,
-            "status": "running",
+            "status": "interrupted-provider-restricted",
             "request": "omp-plan-model-scope-host-neon-review-r1-pi",
-            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md"
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r1.md",
+            "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
           }
         ],
         "findings": [
@@ -994,7 +997,9 @@
         "evidence": "reports/omp-readiness/baseline/native-edit-inspection-extended/result.json",
         "scope": "Installed compiled host confirms public session-scoped native target inspection across eight modes/overrides, including rename destinations. Actual capture, URL handling, model-switch refresh and ordering remain worker checks.",
         "sessionScopedTargets": "reports/omp-readiness/baseline/session-edit-targets-attempt2/result.json"
-      }
+      },
+      "implementationClassification": "complex native port within the approved all-package plan; session ownership, filesystem capture, mutation ordering and native UI cross runtime contracts.",
+      "nextWork": "Isolated Codex Sol implementation under the Reverse Last section of omp-operational-worker-contract.md; verified inspection prerequisites exist, actual undo behavior remains unverified."
     },
     {
       "path": "pi-extension-review",
@@ -3315,9 +3320,10 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
-          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ],
       "workerRequestId": "omp-stop-slop-implementation-sol-v1",
@@ -3359,9 +3365,10 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
-          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ],
       "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
@@ -3410,9 +3417,10 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
-          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ],
       "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
@@ -3461,7 +3469,8 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/tech-debt-parent/audit.json",
         "summary": "Parent verified 6 source hashes,69 artifact hashes,6 archive members,2 protected files and all26 worker command results; fresh integrated OMP link/read and documentation checks pass. Both PTY PNGs inspected. Initial parent hash-map prefix assumption corrected and retained. Independent reviews pending."
-      }
+      },
+      "reviewContract": "plans/planned/omp-tech-debt-review-contract.md"
     },
     {
       "path": "pi-skill-tech-deep-dive",
@@ -4853,7 +4862,8 @@
           "provider": "pi",
           "round": 1,
           "requestId": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
-          "status": "running"
+          "status": "interrupted-provider-restricted",
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
         }
       ]
     }
@@ -4985,5 +4995,26 @@
     "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
     "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
     "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+  },
+  "subagentRoutingDecision": {
+    "approvedBy": "user",
+    "allowedProviders": [
+      "claudeAgent",
+      "codex",
+      "antigravity"
+    ],
+    "forbiddenRoutes": [
+      "Pi/OpenRouter/API-through-Pi",
+      "all other subagent providers"
+    ],
+    "neonProvider": "antigravity",
+    "neonFallback": "none; report unavailable slot if Antigravity fails",
+    "interruptedRequests": [
+      "omp-notes-neon-review-r1-pi",
+      "omp-plan-model-scope-host-neon-review-r1-pi",
+      "omp-portable9-r1-cd-r2-neon-review-pi-v1"
+    ],
+    "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
+    "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   }
 }

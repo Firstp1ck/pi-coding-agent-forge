@@ -2,6 +2,10 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Neon and Sol reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
+## Allowed subagent providers
+
+The user restricts subagents to Claude Code, Codex and Antigravity. Never route Neon through Pi, OpenRouter via Pi, or another provider. Neon uses Antigravity only; if unavailable, leave its review slot incomplete. GPT Sol high remains the user-approved implementation model for this goal. Three Pi review attempts were interrupted after this change; preserve completed historical reviews and partial evidence without counting interrupted runs as passes.
+
 ## Built interfaces
 
 - `pi-utils` 0.3.3 provides separate OMP native selector and scoped-command exports under `/omp`. OMP consumers require at least `^0.3.3`. It is not published, so fresh registry installation is not verified and dependent publication must wait.
