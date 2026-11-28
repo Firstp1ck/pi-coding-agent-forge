@@ -1779,14 +1779,18 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "integrated-awaiting-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-lab-qc-theme-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "95ae94db",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-lab-qc-presentation-theme/01-skill-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-lab-qc-presentation-theme/02-theme-resource.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-lab-qc-theme-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "bf552cae6c04af31a8f625814f81c43869aeb370"
     },
     {
       "path": "pi-skill-network-diagnostics",
@@ -1796,11 +1800,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-network-diagnostics-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-network-diagnostics-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-paper-summarizer",
@@ -1881,11 +1888,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-performance-optimizer-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-performance-optimizer-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-skill-pr-writing",
@@ -2848,7 +2858,7 @@
       "packages": [
         "pi-skill-patch-md"
       ],
-      "status": "review-running",
+      "status": "findings-under-verification",
       "checks": [
         "reports/omp-readiness/screenshots/pi-skill-patch-md/"
       ],
@@ -2867,8 +2877,10 @@
           "provider": "antigravity",
           "round": 1,
           "requestId": "omp-patch-md-neon-review-r1",
-          "status": "running",
-          "report": "handoffs/omp/reviews/patch-md-neon-r1.md"
+          "status": "completed",
+          "report": "handoffs/omp/reviews/patch-md-neon-r1.md",
+          "findings": 2,
+          "disposition": "needs verification: parent real OMP reproduction running"
         }
       ]
     },
