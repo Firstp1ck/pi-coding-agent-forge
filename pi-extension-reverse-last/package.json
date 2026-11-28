@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-reverse-last",
-  "version": "0.2.2",
-  "description": "Session-aware undo for Pi write/edit tool changes via /reverse-last.",
+  "version": "0.2.3",
+  "description": "Session-aware undo for Pi and OMP text-file write/edit changes via /reverse-last.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-reverse-last#readme",
   "repository": {
@@ -20,15 +20,27 @@
       "./index.ts"
     ]
   },
+  "omp": {
+    "extensions": ["./omp.ts"]
+  },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@oh-my-pi/pi-coding-agent": { "optional": true }
   },
   "files": [
     "index.ts",
+    "core.ts",
+    "omp.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ],
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   }
 }
