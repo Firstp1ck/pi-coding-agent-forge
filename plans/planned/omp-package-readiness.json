@@ -2571,7 +2571,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-writer-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2580,8 +2580,18 @@
       "workerRequestId": "omp-writer-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerBase": "78aa5b59",
-      "handoff": "handoffs/omp/pi-package-writer.md"
+      "workerBase": "b5ffca0d691cc207deb9deea5d5f70aed4b58e98",
+      "handoff": "handoffs/omp/pi-package-writer.md",
+      "hostPrerequisite": {
+        "id": "writer-workspace-trust",
+        "disposition": "accepted",
+        "summary": "Stock OMP19.2.1 documents and implements isProjectTrusted as always true; unchanged Writer guard passes without a per-directory trust decision. Required equivalent trust boundary is absent.",
+        "evidence": "reports/omp-readiness/screenshots/pi-package-writer/blocked-preflight",
+        "parentAudit": "reports/omp-readiness/waves/writer-parent/audit.json",
+        "verification": "Parent verified unchanged package tree,38source hashes,27artifact hashes,27bundle members,3upstream hashes and installed host digest; inspected both PNGs and audited raw actual-host records. Parent did not replay the runtime probe.",
+        "omissions": "No adapter,archive workflow matrix,Pi smoke or readiness acceptance;51unchanged baseline tests passed in worker evidence.",
+        "resolution": "Needs supported trust prerequisite or explicit policy decision before implementation; no default-trusted or package-local trust workaround authorized."
+      }
     },
     {
       "path": "pi-skill-acceptance-tester",
@@ -6012,6 +6022,17 @@
       ]
     }
   ],
+  "stopAfterCurrentStep": {
+    "requestedBy": "user",
+    "instruction": "when this step is finished update docs accordingly and stop work",
+    "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
+    "status": "draining-in-flight-work",
+    "pendingRequests": [
+      "omp-wiki-tools-implementation-sol-v1",
+      "omp-learnings-sol-review-r1"
+    ],
+    "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned."
+  },
   "implementationModelDecision": {
     "approvedBy": "user",
     "model": "gpt-6.1-sol",
