@@ -12,11 +12,11 @@ export default function skillCreatorOmp(api: ExtensionAPI): void {
       path.join(getAgentDir(), "managed-skills"),
       ...[".codex", ".gemini"].map((config) => path.join(os.homedir(), config, "skills")),
       path.join(process.env.CLAUDE_CONFIG_DIR?.trim() || path.join(os.homedir(), ".claude"), "skills"),
-      ...cfgSkillsCustomDirectories.get(settings).filter((entry): entry is string => typeof entry === "string"),
+      ...cfgSkillsCustomDirectories.get(settings).filter((entry): entry is string => typeof entry === "string" && Boolean(entry.trim())),
     ];
     // OMP also walks project ancestors; guard them even if the root is still empty.
     for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
-      for (const config of [".claude", ".codex", ".gemini"]) roots.push(path.join(dir, config, "skills"));
+      for (const config of [".claude", ".codex", ".gemini", ".github", ".opencode"]) roots.push(path.join(dir, config, "skills"));
       if (dir === path.dirname(dir) || dir === os.homedir()) break;
     }
     for (const skill of getActiveSkills()) {

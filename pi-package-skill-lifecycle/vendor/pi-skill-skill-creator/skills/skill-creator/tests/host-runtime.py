@@ -23,7 +23,19 @@ parser.add_argument('--package', type=Path, required=True)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--host', choices=['omp', 'pi'], required=True)
 parser.add_argument('--baseline', action='store_true')
+parser.add_argument('--typebox-dir', type=Path, help='Existing TypeBox package directory; otherwise resolve from the installed Pi executable')
 a = parser.parse_args()
+typebox = a.typebox_dir
+if typebox is None and os.environ.get('PI_TYPEBOX_DIR'):
+ typebox = Path(os.environ['PI_TYPEBOX_DIR'])
+if typebox is None:
+ pi_binary = shutil.which('pi')
+ if pi_binary:
+  typebox = next((parent / 'node_modules/typebox' for parent in Path(pi_binary).resolve().parents
+                  if (parent / 'node_modules/typebox/package.json').is_file()), None)
+if typebox is None or not (typebox / 'package.json').is_file():
+ parser.error('TypeBox dependency not found; pass --typebox-dir or PI_TYPEBOX_DIR pointing to an existing TypeBox package')
+typebox = typebox.resolve()
 subprocess.run(['ip', 'link', 'set', 'lo', 'up'], check=True, timeout=5)
 out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
 (out / 'executed-fixture.py').write_bytes(Path(__file__).read_bytes())
@@ -34,8 +46,7 @@ for d in (home, agent, work): d.mkdir(parents=True)
 package = work / 'creator'
 shutil.copytree(a.package, package, ignore=shutil.ignore_patterns('node_modules', '__pycache__'))
 modules = work / 'node_modules'; modules.mkdir()
-pi_modules = Path('/home/firstpick/.npm-global/lib/node_modules/@earendil-works/pi-coding-agent/node_modules')
-(modules / 'typebox').symlink_to(pi_modules / 'typebox', target_is_directory=True)
+(modules / 'typebox').symlink_to(typebox, target_is_directory=True)
 notes = '# Successful procedure\n\n1. Inspect /home/synthetic-fixture/project/input.md before editing.\n2. Apply the reviewed amber transformation.\n3. Verify the amber output matches the expected fixture.\n'
 patch = '# PATCH.md: Successful procedure\n\n1. Inspect /Users/synthetic-fixture/project/PATCH.md before editing.\n2. Apply the reviewed violet transformation.\n3. Verify the violet output matches the expected fixture.\n'
 (work / 'notes.md').write_text(notes); (work / 'PATCH.md').write_text(patch)
@@ -288,6 +299,35 @@ try:
   settings_path.write_text(json.dumps(settings)); stage='default-custom'; launch()
   value=text_of(turn('DEFAULT_CUSTOM')[0]['content']); assert 'Refusing to write' in value, value
   assert not (drafts/'default-custom').exists(); stop()
+  # These static layouts must remain disabled even before their targets exist.
+  dangling_output=work/'dangling-output';dangling_output.mkdir()
+  dangling_target=agent/'skills/refused-dangling/SKILL.md';dangling_target.parent.mkdir()
+  (dangling_output/'SKILL.md').symlink_to(dangling_target)
+  dangling_bank=work/'dangling-bank';missing_bank=work/'missing-bank'
+  dangling_bank.symlink_to(missing_bank,target_is_directory=True)
+  settings['skills']['customDirectories']=[str(custom),str(dangling_bank),'@literal','','  ']
+  settings_path.write_text(json.dumps(settings));stage='round-one-guards';launch()
+  refusals={
+   'DANGLING_FILE':(dangling_output,True),
+   'DANGLING_ROOT':(missing_bank/'refused-root',False),
+   'GITHUB':(work/'.github/skills/refused-github',False),
+   'OPENCODE':(work/'.opencode/skills/refused-opencode',False),
+   'AT_ROOT':(work/'@literal/refused-at-root',False),
+  }
+  for case,(destination,overwrite) in refusals.items():
+   cases[case]=[('skill_create_draft',{**base,'name':'refused-'+case.lower().replace('_','-'),'sourceNotes':notes,'outputDir':str(destination),'overwrite':overwrite})]
+   value=text_of(turn(case)[0]['content']);assert 'Refusing to write' in value,(case,value)
+  assert not dangling_target.exists() and not missing_bank.exists()
+  assert not (work/'.github/skills/refused-github').exists()
+  assert not (work/'.opencode/skills/refused-opencode').exists()
+  assert not (work/'@literal/refused-at-root').exists()
+  cases['BLANK_ROOT']=[('skill_create_draft',{**base,'name':'safe-blank-root','sourceNotes':notes,'packageSkeleton':True,'outputDir':str(work/'safe-blank-root')})]
+  value=text_of(turn('BLANK_ROOT')[0]['content']);assert 'Draft skill:' in value,value
+  assert (work/'safe-blank-root/skills/safe-blank-root/SKILL.md').is_file()
+  frame('04-static-alias-and-root-refusals');stop();stage='round-one-restart';registration=launch()
+  assert not any(s['name'].startswith('refused-') or s['name']=='safe-blank-root' for s in registration['skills'])
+  assertions.append('Dangling file/root, GitHub/OpenCode and literal-@ custom roots refused; blank custom roots permit safe skeleton; rejected and safe drafts absent after restart')
+  stop()
  assert not errors,errors
  assert len(requests)<=70
 except Exception as exc:

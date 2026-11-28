@@ -75,6 +75,59 @@ class OutputRootTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertFalse((self.agent/'drafts').exists())
 
+    def test_dangling_output_file_link_is_protected(self):
+        target = self.agent/'skills/active/SKILL.md'
+        target.parent.mkdir(parents=True)
+        output = self.work/'draft'
+        output.mkdir()
+        (output/'SKILL.md').symlink_to(target)
+        result = self.draft(output, overwrite=True)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('Refusing to write', result.stderr)
+        self.assertFalse(target.exists())
+
+    def test_dangling_discovered_root_link_is_protected(self):
+        target = self.work/'uncreated-bank'
+        self.agent.mkdir(parents=True)
+        (self.agent/'skills').symlink_to(target, target_is_directory=True)
+        self.refuse(target/'draft')
+        self.assertFalse(target.exists())
+
+    def test_blank_custom_roots_do_not_block_safe_skeleton(self):
+        result = self.draft(self.work/'safe-package', packageSkeleton=True, discoveredSkillRoots=['', ' ', '\t'])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_custom_root_preserves_literal_at_prefix(self):
+        self.refuse(self.work/'@literal/draft', discoveredSkillRoots=['@literal'])
+
+    def test_missing_tail_symlink_chain_is_protected(self):
+        self.agent.mkdir(parents=True)
+        target = self.work/'uncreated-bank'
+        alias = self.work/'bank-alias'
+        alias.symlink_to(target, target_is_directory=True)
+        (self.agent/'skills').symlink_to(alias, target_is_directory=True)
+        self.refuse(target/'draft')
+
+    def test_missing_fixture_dependency_fails_before_setup(self):
+        fixture = LIBRARY.parent.parent/'tests/host-runtime.py'
+        output = self.work/'host-output'
+        result = subprocess.run(['python3', str(fixture), '--package', str(LIBRARY.parent.parent.parent.parent),
+                                 '--host', 'omp', '--out', str(output), '--typebox-dir', str(self.work/'missing-typebox')],
+                                cwd=self.work, env=self.env, text=True, capture_output=True, timeout=5)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn('TypeBox dependency not found', result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_cyclic_discovery_link_fails_closed(self):
+        self.agent.mkdir(parents=True)
+        root = self.agent/'skills'
+        alias = self.work/'loop'
+        root.symlink_to(alias, target_is_directory=True)
+        alias.symlink_to(root, target_is_directory=True)
+        result = self.draft(self.work/'safe-draft')
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertFalse((self.work/'safe-draft').exists())
+
     def test_override_remains_explicit_and_default_sibling_stays_safe(self):
         result = self.draft(self.agent/'skills-explicit/draft')
         self.assertEqual(result.returncode, 0, result.stderr)

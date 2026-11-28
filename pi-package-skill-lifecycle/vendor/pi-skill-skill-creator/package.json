@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-creator",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Draft reusable Agent Skills from successful work in Pi and OMP while keeping drafts disabled until reviewed.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-creator#readme",
@@ -44,8 +44,7 @@
     "LICENSE",
     "omp",
     "TECHNICAL.md",
-    "DEVELOPMENT.md",
-    "skills/skill-creator/tests/host-runtime.py"
+    "DEVELOPMENT.md"
   ],
   "omp": {
     "skills": [

@@ -28,7 +28,7 @@ The `skill_create_draft`, `skill_create_from_notes`, and `skill_create_from_patc
 
 ## Keep in mind
 
-Drafts normally go to `~/.pi/agent/drafts/skills/<skill-name>/`, or the equivalent directory beneath `PI_CODING_AGENT_DIR`. They are never installed or enabled automatically. Pi and OMP recursively discover skills in certain directories: writing there can expose an unreviewed draft. The tools refuse known discovered roots unless you explicitly approve the existing override. Review custom discovery configuration before choosing an output directory.
+Drafts normally go to `~/.pi/agent/drafts/skills/<skill-name>/`, or the equivalent directory beneath `PI_CODING_AGENT_DIR`. They are never installed or enabled automatically. Pi and OMP recursively discover skills in certain directories: writing there can expose an unreviewed draft. The tools refuse known discovered roots unless you explicitly approve the existing override. Protection includes static dangling links and OMP’s GitHub/OpenCode project directories. Blank custom-directory entries are ignored; literal `@` directory names retain their meaning. Review custom discovery configuration before choosing an output directory.
 
 Path sanitization replaces home directory paths; it does **not** redact every secret. Share only non-secret source material and inspect generated files before enabling or distributing them.
 

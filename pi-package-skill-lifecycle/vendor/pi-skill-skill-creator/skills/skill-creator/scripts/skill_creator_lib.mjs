@@ -34,16 +34,27 @@ function pathIsInside(child, parent) {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-function resolvedWithMissingTail(input) {
+function resolvedWithMissingTail(input, symlinkHops = 0) {
   const absolute = path.resolve(input);
   try {
     return fsSync.realpathSync(absolute);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
+    let entry;
+    try {
+      entry = fsSync.lstatSync(absolute);
+    } catch (statError) {
+      if (statError.code !== "ENOENT") throw statError;
+    }
+    if (entry?.isSymbolicLink()) {
+      // realpath also reports ENOENT for an existing link to a missing target.
+      if (symlinkHops >= 40) throw Object.assign(new Error(`Too many symbolic links: ${input}`), { code: "ELOOP" });
+      return resolvedWithMissingTail(path.resolve(path.dirname(absolute), fsSync.readlinkSync(absolute)), symlinkHops + 1);
+    }
     const parent = path.dirname(absolute);
     if (parent === absolute) throw error;
     // Draft directories need not exist yet; resolve their existing symlink ancestors.
-    return path.join(resolvedWithMissingTail(parent), path.basename(absolute));
+    return path.join(resolvedWithMissingTail(parent, symlinkHops), path.basename(absolute));
   }
 }
 
@@ -54,7 +65,9 @@ export function isDiscoveredSkillPath(candidatePath, { cwd = process.cwd(), disc
     path.join(home, ".omp", "agent", "skills"),
     path.join(home, ".agent", "skills"),
     path.join(home, ".agents", "skills"),
-    ...discoveredSkillRoots.map((root) => resolveUserPath(root, cwd)),
+    ...discoveredSkillRoots
+      .filter((root) => typeof root === "string" && root.trim())
+      .map((root) => path.resolve(cwd, expandTilde(root.trim()))),
   ];
   for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
     for (const config of [".pi", ".omp", ".agent", ".agents"]) roots.push(path.join(dir, config, "skills"));
