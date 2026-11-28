@@ -1254,7 +1254,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "round1-fix-verification-pending",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
       "commit": "e5bb23c2",
       "screenshots": [
@@ -1288,14 +1288,17 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-plan-executor-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reviewedCommit": "e5bb23c2",
           "reviewedTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
-          "scope": "AcceptedS-001 and fix regressions only; no R3."
+          "scope": "AcceptedS-001 and fix regressions only; no R3.",
+          "report": "handoffs/omp/reviews/plan-executor-sol-r2.md",
+          "verification": "Parent read full report and checked exact target tree/source plus five fresh raw OMP/Pi cases:16requests,19tests per form,exact bytes/prompt blocks and clean owned shutdowns. S-001 fixed with no eligible regression.",
+          "disposition": "Accepted bounded fix verification; required Neon R1 remains unfilled, no whole-package acceptance."
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1321,7 +1324,8 @@
           "beforeRaceRequests": 3,
           "fixedRaceRequestsEach": 2,
           "screenshotsInspected": 3,
-          "independentR2": "running"
+          "independentR2": "passed",
+          "parentDisposition": "reports/omp-readiness/findings/plan-executor-settlement-r1-fix/sol-r2-disposition.json"
         }
       },
       "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md"
@@ -6742,7 +6746,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-e5bb23c2/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-0ea2837e/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6893,7 +6897,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-e5bb23c2/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-0ea2837e/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
