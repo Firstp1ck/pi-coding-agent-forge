@@ -272,9 +272,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-round1-fixes-running",
+      "status": "candidate-fixed-round2-pending-stock-host-blocked",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
-      "commit": "44b36c55",
+      "commit": "a2b5dd23",
       "screenshots": [],
       "reviews": [
         {
@@ -342,7 +342,9 @@
           "archive-omp/01-fork-and-cwd.png",
           "archive-omp/02-real-relative-read.png",
           "archive-omp/03-ranked-picker.png"
-        ]
+        ],
+        "fixEvidence": "reports/omp-readiness/screenshots/pi-extension-cd/candidate-round1-fixes/",
+        "fixParent": "reports/omp-readiness/waves/cd-round1-fixes-parent/audit.json"
       },
       "fixRequestId": "omp-cd-implementation-sol-round1-fixes-v1",
       "reviewFindings": [
@@ -350,21 +352,29 @@
           "id": "H-1",
           "disposition": "accepted",
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
-          "summary": "Actual fork copies abandoned branch instead of earlier active branch; source intact."
+          "summary": "Actual fork copies abandoned branch instead of earlier active branch; source intact.",
+          "fixCommit": "a2b5dd23",
+          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
         },
         {
           "id": "H-2",
           "disposition": "accepted",
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
-          "summary": "Completions and external-switch status retain source cwd."
+          "summary": "Completions and external-switch status retain source cwd.",
+          "fixCommit": "a2b5dd23",
+          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
         },
         {
           "id": "H-3",
           "disposition": "accepted",
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
-          "summary": "Literal OBrien autocomplete value misparsed and fails direct resolution."
+          "summary": "Literal OBrien autocomplete value misparsed and fails direct resolution.",
+          "fixCommit": "a2b5dd23",
+          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
         }
-      ]
+      ],
+      "fixCommit": "a2b5dd23",
+      "workerFixCommit": "cd31f08c"
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -739,11 +749,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-notes-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-notes-worker-contract.md"
     },
     {
       "path": "pi-extension-plan-executor",
