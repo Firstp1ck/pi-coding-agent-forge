@@ -1693,17 +1693,14 @@
         "skills"
       ],
       "applicable": true,
-      "status": "accepted-review-findings-fix-running",
+      "status": "candidate-fixed-round2-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-implementation-sol-v1",
-      "commit": "2b9a8251",
+      "commit": "4991dafa",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/01-setup.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/03-plan-expanded.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/03c-plan-collapsed.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/04-publish-refusal.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/05-fixture-publish-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/05b-reopened-output.png",
-        "reports/omp-readiness/screenshots/pi-extension-release-aur/verified-archive-omp/06-saved-log.png"
+        "reports/omp-readiness/screenshots/pi-extension-release-aur/round-one-fixes/verified-source-omp/04-publish-refusal.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-aur/round-one-fixes/verified-archive-reopen/r1-running-reopened-after-saved-log.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-aur/round-one-fixes/verified-archive-shutdown-child/r1-resistant-child-before-shutdown.png",
+        "reports/omp-readiness/screenshots/pi-extension-release-aur/round-one-fixes/verified-archive-omp/03-plan-expanded.png"
       ],
       "reviews": [
         {
@@ -1744,8 +1741,8 @@
       "workerScope": "Existing operational worker contract, Release AUR section; private command doubles only, no real package manager/chroot/auth/publication; single isolated writer.",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-implementation-sol-v1",
       "workerCommit": "2d3e93ea96839cd8c832ddfcd671dcb3fbce76aa",
-      "version": "0.1.10",
-      "packageTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
+      "version": "0.1.11",
+      "packageTree": "551566b9097dff15e8caaad70ab99169ef32605a",
       "handoff": "handoffs/omp/pi-extension-release-aur.md",
       "reviewContract": "plans/planned/omp-release-aur-review-contract.md",
       "verification": {
@@ -1755,7 +1752,11 @@
       "fixContract": "plans/planned/omp-release-aur-r1-fix-contract.md",
       "fixTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-r1-fixes-sol-v1",
       "fixRequestId": "omp-release-aur-r1-fixes-sol-v1",
-      "fixBase": "12c03477"
+      "fixBase": "12c03477",
+      "fixCommit": "7d9bcd12075684bbd9373fb1056103cea9deab54",
+      "fixEvidence": "reports/omp-readiness/screenshots/pi-extension-release-aur/round-one-fixes/provenance.json",
+      "fixHandoff": "handoffs/omp/pi-extension-release-aur-r1-fixes.md",
+      "fixVerification": "reports/omp-readiness/waves/release-aur-r1-fix-parent/audit.json"
     },
     {
       "path": "pi-extension-release-npm",
