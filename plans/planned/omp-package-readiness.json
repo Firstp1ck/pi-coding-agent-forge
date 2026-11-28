@@ -3576,15 +3576,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-test-plan-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "6b8d3a47",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-test-plan-generator/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-test-plan-generator/02-skill-end.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-test-plan-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "e2a2b815f81b6195af6fa10e6748f02821bf43c6",
+      "version": "0.1.6",
+      "handoff": "handoffs/omp/pi-skill-test-plan-generator.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/test-plan-generator-parent/audit.json",
+        "summary": "Package-only diff inspected; protected policy and LICENSE,6 source/117 artifact hashes and6 archive members checked;26 worker commands and fresh isolated parent OMP link/read pass. Both terminal frames inspected. Wave Neon/Sol reviews pending, no package test suite or execution/model-compliance claim."
+      }
     },
     {
       "path": "pi-skill-unslop",
@@ -3612,12 +3622,15 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-vulnerability-scanner-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
+      "workerRequestId": "omp-vulnerability-scanner-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol"
     },
     {
       "path": "pi-utils",
