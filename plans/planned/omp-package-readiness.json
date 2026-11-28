@@ -860,6 +860,30 @@
           "reviewedCommit": "fbe55038",
           "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8",
           "verification": "Parent traced all four hypotheses. Added four regression tests fail against fbe55038; fixed nine-test suite passes. Actual OMP reproduces hidden skill activation, lost JSON warning and premature warning cleanup. Corrupt-profile exception confirmed by the utility boundary test and retained actual reviewer requests. Full original 633-artifact evidence snapshot retained before refresh."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-hyprland-wiki-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-sol-review-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/hyprland-wiki-sol-r2.md",
+          "reviewedCommit": "ec7d8d16",
+          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "request": "omp-hyprland-wiki-neon-review-r2-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-neon-review-r2-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
+          "reviewedCommit": "ec7d8d16",
+          "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -872,7 +896,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/verification.json",
-        "summary": "Four accepted R1 findings fixed in ec7d8d16. Nine source/archive tests, five Pi custom-start tests and eight source/archive actual OMP cases pass. Thirteen archive members match source; 633 historical artifacts preserved. Parent inspected three current archive PTY frames. Both bounded R2 slots pending."
+        "summary": "Four accepted R1 findings fixed in ec7d8d16. Nine source/archive tests, five Pi custom-start tests and eight source/archive actual OMP cases pass. Thirteen archive members match source; 633 historical artifacts preserved. Parent inspected three current archive PTY frames. Both bounded R2 slots running."
       },
       "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json"
     },
