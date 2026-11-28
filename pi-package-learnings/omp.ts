@@ -35,7 +35,8 @@ async function configureSetup(ctx: ExtensionCommandContext, initial: SetupSettin
         draft.useTimer = !["disabled", "none", "no", "skip"].includes(value.trim().toLowerCase());
         if (draft.useTimer) draft.timer = value.trim();
       } else {
-        draft[key] = resolve(value.startsWith("~/") ? join(homedir(), value.slice(2)) : value.trim());
+        const trimmed = value.trim();
+        draft[key] = resolve(trimmed.startsWith("~/") ? join(homedir(), trimmed.slice(2)) : trimmed);
       }
     }
   }

@@ -473,7 +473,7 @@ export function registerLearnings<C extends SetupContext>(pi: LearningsAPI<C>, c
       const root = resolved.dir;
       const maxChars = typeof params.maxChars === "number" ? Math.min(100000, Math.max(1000, Math.trunc(params.maxChars))) : 20000;
 
-      if (path.isAbsolute(ref) || ref.includes("/") || ref.includes("\\")) safeResolveInLearningsDir(root, ref);
+      if (path.isAbsolute(ref) || ref.includes("/") || ref.includes("\\") || ref.toLowerCase().endsWith(".md")) safeResolveInLearningsDir(root, ref);
       const candidates = new Set<string>();
       const withExt = ref.toLowerCase().endsWith(".md") ? ref : `${ref}.md`;
       for (const rel of [ref, withExt, path.join("archive", ref), path.join("archive", withExt)]) {

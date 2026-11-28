@@ -97,3 +97,30 @@ test(`native ${event} abort prevents a late Apply result from writing setup`, as
   assert.equal(existsSync(path.join(root, "manifest.json")), false);
 });
 }
+
+test("native path edits trim before expanding home for archive, env and symlink rows", async () => {
+  for (const row of [0, 1, 2]) {
+    for (const input of ["  ~/spaced-learnings  ", "~/spaced-learnings "]) {
+      const f = fixture(); native(f.api);
+      let edited = false;
+      f.ctx.ui.select = async (_title, rows) => {
+        if (!edited) { edited = true; return rows[row]; }
+        const expected = path.join(os.homedir(), "spaced-learnings");
+        assert.equal(rows[row], row === 1 ? `Env file: ${expected}` : row === 0 ? `Archive directory: ${expected}` : `Stable symlink: ${path.join(os.homedir(), ".pi/agent/LEARNINGS")} -> ${expected}`);
+        return "Cancel";
+      };
+      f.ctx.ui.input = async () => input;
+      await f.commands.get("learnings-setup").handler("--no-timer", f.ctx);
+      assert.match(f.notices.at(-1)[0], /cancelled/);
+    }
+  }
+});
+
+test("explicit bare Markdown escape refuses before a matching legitimate note title", async () => {
+  const f = fixture();
+  writeFileSync(path.join(root, "safe-title.md"), "# Handling escape.md symlinks safely\n\nLegitimate note.\n");
+  await assert.rejects(f.tools.get("learnings_read").execute("r", { reference: "escape.md" }), /escapes/);
+  assert.equal(readFileSync(path.join(scratch, "outside.md"), "utf8"), "PRIVATE_OUTSIDE_SENTINEL\n");
+  const byTitle = await f.tools.get("learnings_read").execute("r", { reference: "Handling escape" });
+  assert.match(byTitle.content[0].text, /Legitimate note/);
+});

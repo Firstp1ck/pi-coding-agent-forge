@@ -27,6 +27,8 @@ Source markers remain `env`, `symlink`, and `default`. An explicit environment o
 
 Path checks use lexical containment and the nearest existing ancestor's real path. Candidate reads and note enumeration exclude escaped links. Explicit escaped read paths refuse before title fallback. Dangling links are refused when containment cannot be proven. Helpers validate resolved note/archive/output paths. These are local filesystem checks, without a new locking or hostile-concurrency contract.
 
+Native setup trims path input before expanding `~/`, keeping the draft, applied directory and environment-file reader consistent. A bare `.md` reference is an explicit path: an escaping symlink must fail before title lookup, even when another note mentions that filename. Regression tests cover both boundaries alongside ordinary title lookup.
+
 ## Generated formats
 
 `sync-learnings.py` sorts root Markdown notes, excluding README, INDEX and summary, and copies each to `archive/<stem>-<first12-sha256>.md`. It retains old snapshots. Manifest entries contain title, source, archive, full SHA-256, byte size and UTC mtime, with root and generation time at the top level. `INDEX.md` preserves original source references.
