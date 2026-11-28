@@ -32,6 +32,8 @@ Verify prompt-source analysis against actual OMP blocks and loaded resources. Do
 
 Exercise current-branch calibration and the isolated calibration command with loopback fixtures only. Confirm the command uses a supported native session API and does not silently discard the user's conversation. Stop and report if the essential isolated calibration behavior cannot be preserved safely. No real model call is authorized for compatibility evidence.
 
+The parent public-API preflight in `reports/omp-readiness/baseline/stats-session-calibration/recorded-audit.json` verifies stock OMP session creation with `setup` and `parentSession`, followed by `pi.sendUserMessage` only after a non-cancelled result. Pi's `withSession` callback is ignored by OMP. All three recorded native hosts exited0; the independent audit preserves the source conversation and checks zero probe requests on veto. Read the adjacent README for retained verifier failures and exact evidence scope. This does not port Stats or replace its required source/archive lifecycle checks.
+
 Run the existing payload test, meaningful arithmetic and lifecycle regressions, actual source/archive OMP and Pi command flows, archive byte checks and documentation checks. Capture actual OMP dashboard, detail and partial-cost states. Browser presentation is a separate boundary; preserve its data contract and state precisely whether browser integration was executed.
 
 ## Evidence and handoff
