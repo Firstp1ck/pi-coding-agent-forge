@@ -3125,9 +3125,16 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-spec-checker-sol-review-r2",
           "report": "handoffs/omp/reviews/portable-8-sol-r2.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "request": "omp-spec-checker-neon-review-r2-pi",
+          "report": "handoffs/omp/reviews/portable-8-neon-r2.md"
         }
       ],
       "workerRequestId": "omp-spec-checker-implementation-sol-v1",
@@ -3147,7 +3154,7 @@
           "summary": "Contributor packaging block omits launcher and scratch pack destination. Parent confirmed documented commands against npm behavior; fix pending.",
           "fixStatus": "fixed;20 actual source/archive OMP/Pi commands, corrected packaging working-directory regression and both fresh PTY PNG inspections pass",
           "evidence": "reports/omp-readiness/findings/portable-8-spec-doc-fix/result.json",
-          "round2": "Sol running; Neon queued"
+          "round2": "Sol passed; Neon running"
         }
       ],
       "fixCommit": "eb3b4472"
@@ -4728,11 +4735,11 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-52-evidence-audit.json",
-    "coverage": 52,
+    "evidence": "reports/omp-readiness/waves/current-53-evidence-audit.json",
+    "coverage": 53,
     "applicable": 100,
     "verifiedLocal": 49,
-    "acceptedScreenshots": 400,
+    "acceptedScreenshots": 410,
     "reviewStatus": "round-2-sol-neon-passed"
   },
   "remainingRuntimeRegistrationPreflight": {
