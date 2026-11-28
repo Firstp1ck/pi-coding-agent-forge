@@ -1765,7 +1765,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "accepted-review-findings-fix-running",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-implementation-sol-v1",
       "commit": "be44e0fa",
       "screenshots": [
@@ -1783,13 +1783,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-release-npm-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-npm-sol-review-r1",
           "reviewedCommit": "be44e0fa",
-          "reviewedTree": "d9b27f53cadbf3f98986e15e72c42987e4aa5191"
+          "reviewedTree": "d9b27f53cadbf3f98986e15e72c42987e4aa5191",
+          "report": "handoffs/omp/reviews/release-npm-sol-r1.md",
+          "disposition": "Accepted S-001 (criterion7/P2): native setup AbortError settles before resistant helper closure. Parent traced source and inspected both stock-host reproductions. Private proposed fix passes before/after regressions and three fresh OMP cases; shared candidate unchanged while original Neon R1 runs.",
+          "evidence": "reports/omp-readiness/findings/release-npm-sol-r1-preparation/disposition.json"
         },
         {
           "reviewer": "neon",
@@ -1817,8 +1820,22 @@
       "reviewContract": "plans/planned/omp-release-npm-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/release-npm-parent/audit.json",
-        "summary": "49source/4518worker artifact hashes,32archive members,21protected resources;136/137tests per form with unchanged baseline atime failure;2fresh archive OMP/Pi host cases;9inspected native frames. No full-suite pass or acceptance claim."
-      }
+        "summary": "49source/4518worker artifact hashes,32archive members,21protected resources;136/137tests per form with unchanged baseline atime failure;2fresh archive OMP/Pi host cases;9inspected native frames. No full-suite pass or acceptance claim.",
+        "reviewStatus": "Original Sol R1 requests changes; original Neon R1 running. No acceptance."
+      },
+      "findings": [
+        {
+          "id": "S-001",
+          "round": 1,
+          "reviewer": "sol",
+          "criterion": 7,
+          "severity": "P2",
+          "disposition": "accepted",
+          "summary": "Native setup must reclaim resistant npm helper before cancellation/shutdown settles.",
+          "fixStatus": "private-copy-prepared-and-tested; shared candidate unchanged pending original Neon R1",
+          "evidence": "reports/omp-readiness/findings/release-npm-sol-r1-preparation/disposition.json"
+        }
+      ]
     },
     {
       "path": "pi-extension-reverse-last",
@@ -5523,8 +5540,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -5541,7 +5558,13 @@
           "independent reviews",
           "parent bundle integration"
         ]
-      }
+      },
+      "workerRequestId": "omp-lifecycle-memory-helper-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "98cbaaee",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-memory-helper-implementation-sol-v1",
+      "workerScope": "Exactly the Memory Helper row of the existing lifecycle vendor contract; isolated writer, six actual tools/commands with synthetic memory, Pi preservation, source/archive host evidence. No parent/sibling/live memory changes."
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
@@ -7009,7 +7032,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-prerequisites-385ac966/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-s001-98cbaaee/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7110,15 +7133,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-prerequisites-385ac966/evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/current-npm-s001-98cbaaee/evidence-audit.json",
     "coverage": 72,
     "applicable": 100,
     "verifiedLocal": 60,
     "acceptedScreenshots": 504,
     "reviewed": 60,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "385ac9662e26d4ca79daadc6996377d9e7de3d34",
-    "artifactChecks": "reports/omp-readiness/waves/current-prerequisites-385ac966/index-check.json",
+    "snapshotRevision": "98cbaaee5dfe306661adc3dcc2e1cfebe64576b4",
+    "artifactChecks": "reports/omp-readiness/waves/current-npm-s001-98cbaaee/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7163,7 +7186,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-prerequisites-385ac966/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-npm-s001-98cbaaee/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
