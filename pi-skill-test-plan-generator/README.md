@@ -8,7 +8,7 @@ Turn requirements, changes, or a bug report into a practical test plan ordered b
 - A bug fix could cause regressions.
 - You need to decide what to test manually and automatically.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - The canonical requirement, issue, diff, or plan you already have
 - Relevant code, existing tests, and available execution evidence
@@ -37,6 +37,22 @@ pi install npm:@firstpick/pi-skill-test-plan-generator
 ```
 
 Restart Pi if the skill does not appear in your current session.
+
+For OMP, link a local checkout or an extracted copy of this package:
+
+```bash
+omp plugin link /path/to/pi-skill-test-plan-generator
+```
+
+The link is user-level and works across projects. Keep the linked directory available and start a fresh OMP session.
+
+## First use in OMP
+
+Open the project you want to plan tests for and ask:
+
+> Use test-plan-generator to plan tests for this cancellation fix using the issue, diff, and existing tests. Map each requirement to an independent expected outcome and mark existing evidence separately from proposed checks. Produce a plan only; do not edit or run tests.
+
+OMP instruction delivery is verified on Linux with OMP 19.2.1. It does not prove that the model follows the guidance or that any proposed test exists or passes.
 
 ## Technical details
 

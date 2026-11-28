@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-test-plan-generator",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Plan risk-based tests for a specification, change, migration, bug fix, or release. Map important behavior and failure modes to suitable test boundaries, existing evidence, and explicit verification gaps.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-test-plan-generator#readme",
