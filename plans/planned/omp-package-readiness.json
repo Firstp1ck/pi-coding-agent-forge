@@ -1381,6 +1381,18 @@
           "report": "handoffs/omp/reviews/raspberrypi-wiki-neon-r1.md",
           "reviewedCommit": "eb734837",
           "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df"
+        },
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-raspberrypi-wiki-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-raspberrypi-wiki-sol-review-r1",
+          "report": "handoffs/omp/reviews/raspberrypi-wiki-sol-r1.md",
+          "reviewedCommit": "eb734837",
+          "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
