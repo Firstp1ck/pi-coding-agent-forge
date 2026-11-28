@@ -68,6 +68,12 @@ for (const adapt of [undefined, adaptOmpProvider]) {
     assert.equal(f.delegated.at(-1)[3], signal);
     assert.equal(f.delegated.at(-1)[4], onPartial);
     checks += 7;
+    const aborted = AbortSignal.abort();
+    const delegatedBeforeAbort = f.delegated.length;
+    assert.equal(await f.provider.getSuggestions(["!gi"], 0, 3, aborted), null);
+    assert.equal(await f.provider.getForceFileSuggestions(["!!gi"], 0, 4, aborted), null);
+    assert.equal(f.delegated.length, delegatedBeforeAbort);
+    checks += 3;
   }
 }
 const punctuation = fixture(adaptOmpProvider);

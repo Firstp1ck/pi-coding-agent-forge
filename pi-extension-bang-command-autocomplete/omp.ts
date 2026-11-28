@@ -14,6 +14,7 @@ export const adaptOmpProvider = (factory: PiProviderFactory): PiProviderFactory 
       /(?:^|[ \t])!{1,2}(?:[^!].*)?$/.test((lines[line] ?? "").slice(0, col));
     return {
       async getSuggestions(lines, line, col, signal, onPartial) {
+        if (signal?.aborted) return null;
         if (isBang(lines, line, col)) {
           const result = await bang.getSuggestions(lines, line, col, { signal: signal ?? new AbortController().signal });
           if (result?.items.length) return result;
@@ -21,6 +22,7 @@ export const adaptOmpProvider = (factory: PiProviderFactory): PiProviderFactory 
         return current.getSuggestions(lines, line, col, signal, onPartial);
       },
       async getForceFileSuggestions(lines, line, col, signal) {
+        if (signal?.aborted) return null;
         // OMP's composer sends bare bang Tab requests through this method.
         if (isBang(lines, line, col)) {
           const result = await bang.getSuggestions(lines, line, col, { signal: signal ?? new AbortController().signal });
