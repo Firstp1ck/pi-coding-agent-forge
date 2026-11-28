@@ -1572,7 +1572,15 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-bundle-worker-contract.md",
+      "implementationPrerequisites": [
+        "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
+        "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
+        "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
+        "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
+        "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop"
+      ]
     },
     {
       "path": "pi-package-themes-bundle",
@@ -4859,5 +4867,10 @@
       "next": "Reliability requires a bounded exact-model adapter; recovery must resolve its Pi-only repair-target boundary before implementation."
     }
   },
-  "currentContract": "plans/planned/omp-current-contract.md"
+  "currentContract": "plans/planned/omp-current-contract.md",
+  "remainingFirstPartyDependencyPreflight": {
+    "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
+    "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
+    "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+  }
 }
