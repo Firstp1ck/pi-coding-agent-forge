@@ -50,6 +50,18 @@
           "report": "handoffs/omp/reviews/archwiki-sol-r1.md",
           "reviewedCommit": "e26d23f9",
           "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/archwiki-neon-r1.md",
+          "reviewedCommit": "e26d23f9",
+          "reviewedTree": "07125ff8cb654bfcabb00ae538f37f6edfd57eb2"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -62,7 +74,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
+        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1 and Antigravity NeonR1running."
       }
     },
     {
@@ -850,14 +862,15 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-hyprland-wiki-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/hyprland-wiki-sol-r1.md",
           "reviewedCommit": "fbe55038",
-          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8"
+          "reviewedTree": "f33ea2b5695688cdb2f1b3013ab57f2f9a1f6ba8",
+          "verification": "Parent read full report and confirmed target tree remains exact. No confirmed introduced findings. Fresh44actual tool calls across Pi/OMP source/archive,independent passage/result-wire checks,real selector and RPC cases,native warning recovery,source/archive suites and633canonical artifact hashes pass. Timeout and27PNG/contact-sheet evidence audited;limits and corrected harness errors retained."
         },
         {
           "reviewer": "neon",
@@ -882,7 +895,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/hyprland-wiki-parent/audit.json",
-        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. Fresh SolR1 and Antigravity NeonR1running."
+        "summary": "Parent source/archive suites,Pi custom starts,reproducible13member archive,13source/633artifact hashes and three native PNG inspections pass. Both63package/44skill/16theme profiles pass after seeding a private synthetic corpus;first missing-corpus timeout retained. SolR1passed;Antigravity NeonR1running."
       }
     },
     {
@@ -981,6 +994,18 @@
           "report": "handoffs/omp/reviews/nixos-wiki-sol-r1.md",
           "reviewedCommit": "c8938eec",
           "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-arch-nix-wiki-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-neon-review-r1-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/nixos-wiki-neon-r1.md",
+          "reviewedCommit": "c8938eec",
+          "reviewedTree": "76c2dff2f3b66e2099e2940be71c2975b858310b"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -993,7 +1018,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/local-wiki-arch-nix-parent/audit.json",
-        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1running;Antigravity NeonR1awaits a free slot."
+        "summary": "Parent source/archive suites,reproducible archive,protected resources,current source/artifact maps and Pi custom starts pass. Native frames inspected. Both65package/46skill/16theme profiles pass with synthetic corpora and private read-only Arch mount. Fresh SolR1 and Antigravity NeonR1running."
       }
     },
     {
