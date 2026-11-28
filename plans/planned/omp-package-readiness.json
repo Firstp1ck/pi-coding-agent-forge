@@ -1974,11 +1974,61 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "7e61aabc",
+      "screenshots": [
+        "clean-source-omp-selective/selection.png",
+        "clean-source-omp-selective/selected.png",
+        "clean-source-omp-selective/summary.png",
+        "clean-source-omp-selective/after-reload-choice.png",
+        "clean-source-omp-update-failure/summary.png",
+        "clean-source-omp-update-failure/after-reload-choice.png",
+        "clean-source-pi-selective/selection.png",
+        "clean-source-pi-selective/selected.png",
+        "clean-source-pi-selective/summary.png",
+        "clean-source-pi-selective/after-reload-choice.png",
+        "clean-source-pi-update-failure/summary.png",
+        "clean-source-pi-update-failure/after-reload-choice.png",
+        "clean-archive-omp-selective/selection.png",
+        "clean-archive-omp-selective/selected.png",
+        "clean-archive-omp-selective/summary.png",
+        "clean-archive-omp-selective/after-reload-choice.png",
+        "clean-archive-omp-update-failure/summary.png",
+        "clean-archive-omp-update-failure/after-reload-choice.png",
+        "clean-archive-pi-selective/selection.png",
+        "clean-archive-pi-selective/selected.png",
+        "clean-archive-pi-selective/summary.png",
+        "clean-archive-pi-selective/after-reload-choice.png",
+        "clean-archive-pi-update-failure/summary.png",
+        "clean-archive-pi-update-failure/after-reload-choice.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/upgrade-extensions-sol-r1.md",
+          "reviewedCommit": "7e61aabc",
+          "reviewedTree": "8167e10d0e4bcf8a7a3898c5922415cfad0d2a6b",
+          "request": "omp-upgrade-extensions-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-sol-review-r1"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/upgrade-extensions-neon-r1.md",
+          "reviewedCommit": "7e61aabc",
+          "reviewedTree": "8167e10d0e4bcf8a7a3898c5922415cfad0d2a6b",
+          "request": "omp-upgrade-extensions-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-upgrade-extensions-neon-review-r1-antigravity"
+        }
+      ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
       "nativeInterfacePreflight": {
         "evidence": "reports/omp-readiness/baseline/plugin-upgrade-interface-attempt2/result.json",
@@ -1991,7 +2041,17 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "handoff": "handoffs/omp/pi-extension-upgrade-extensions.md",
-      "workerBase": "b538a77b"
+      "workerBase": "b538a77b",
+      "workerCommit": "d4fdf7dfac145215be63797f7ac3d826693e5560",
+      "version": "0.1.10",
+      "candidateTree": "8167e10d0e4bcf8a7a3898c5922415cfad0d2a6b",
+      "reviewContract": "plans/planned/omp-upgrade-extensions-review-contract.md",
+      "parentAudit": "reports/omp-readiness/waves/upgrade-extensions-parent/result.json",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/upgrade-extensions-parent/result.json",
+        "summary": "10source/1556artifact hashes,8archive members,Pi entry identity and44worker scenarios audited. Parent7tests source/archive,syntax,byte-identical packing and two fresh actual OMP-source/Pi-archive selective flows pass.",
+        "limits": "Synthetic update transport only, no real registry operation. Full native compiler still fails on upstream/unchanged Pi errors; utility0.3.3 unpublished. Parent parser failure retained. Full combined snapshot awaits revalidation of concurrent external edits."
+      }
     },
     {
       "path": "pi-extension-wiki-tools",
