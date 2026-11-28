@@ -67,3 +67,43 @@ Also inspect the dry-run file list, resolve every local Markdown link, check bal
 ## Domain modeling and routing maintenance
 
 `references/DOMAIN-MODELING.md` is an optional branch for disputed terminology and consequential decisions; it preserves the original source citations and separates additional workflow guidance from source-derived method. Routing fixtures use `should_trigger` and `should_not_trigger`, matching the skill evaluator. The selected-plan scenario covers explicit continuation without redundant confirmation. Historical model evaluation records do not validate this revision.
+
+## OMP compatibility verification
+
+OMP 19.2.1 uses the existing `pi.skills` manifest fallback. Preserve that entry and every skill, reference, routing, scenario, and rubric byte for this compatibility-only change. The five references and all three guides ship in the archive. The source-only contract suite intentionally does not ship; it needs the scenario inputs, rubrics, and routing fixtures in the source checkout. Do not run `npm test` from the extracted archive or describe that absent suite as passing. No build step is needed.
+
+Run fixture, host, pack, install, and headless rendering checks through `~/.local/bin/t3-build`. Use the launcher's NVMe `TMPDIR`, retained disposable scratch, isolated HOME/XDG directories, two empty project directories, and an environment allowlist without inherited provider or authentication variables. Do not read live settings, sessions, or memory. For example, run this shell through the launcher from the repository root:
+
+```bash
+PACKAGE="$PWD/pi-skill-requirements-engineering"
+SCRATCH=$(mktemp -d)
+mkdir -p "$SCRATCH/home" "$SCRATCH/project-a" "$SCRATCH/project-b"
+env -i HOME="$SCRATCH/home" \
+  XDG_CONFIG_HOME="$SCRATCH/home/.config" \
+  XDG_CACHE_HOME="$SCRATCH/home/.cache" \
+  XDG_DATA_HOME="$SCRATCH/home/.local/share" \
+  TMPDIR="$TMPDIR" PATH="/home/firstpick/.local/bin:/home/firstpick/.npm-global/bin:/usr/bin:/bin" \
+  TERM=dumb LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+  PACKAGE="$PACKAGE" SCRATCH="$SCRATCH" bash --noprofile --norc <<'VERIFY'
+set -eu
+cd "$PACKAGE"
+npm test
+npm pack --dry-run --json --ignore-scripts
+cd "$SCRATCH/project-a"
+omp --version
+omp plugin link "$PACKAGE"
+omp read skill://requirements-engineering > "$SCRATCH/omp-a.txt"
+cd "$SCRATCH/project-b"
+omp read skill://requirements-engineering > "$SCRATCH/omp-b.txt"
+pi --version
+pi install "$PACKAGE"
+printf '%s\n' '{"type":"get_commands","id":"requirements-discovery"}' | pi --mode rpc --no-session > "$SCRATCH/pi-commands.jsonl"
+npm pack --json --ignore-scripts "$PACKAGE"
+VERIFY
+```
+
+Assert both OMP reads contain the complete skill body. Independently check the prohibition on inventing stakeholder confirmations and the requirement for responsible-person confirmation before changing agreed requirements. Read all five references through the actual linked OMP resource paths and compare complete contents. Check that Pi RPC successfully discovers `skill:requirements-engineering` with source `skill`.
+
+Extract the final-version archive outside the checkout. Compare every archived file byte-for-byte with source and verify its exact resource list, local Markdown links, balanced fences, license, guides, and version. Repeat real OMP linking, complete skill/reference delivery and cross-project reads against the extracted package, then repeat Pi discovery. Compare protected-content SHA-256 hashes with the pre-change revision.
+
+Capture genuine OMP PTY output, preserving raw bytes, exact commands, cwd, allowlisted environment, exit codes, errors, source hashes, package tree, archive hash, and artifact hashes. Render through the repository's pinned xterm.js 6.0.0 renderer with headless Chromium and inspect the PNGs. Screenshots demonstrate instruction delivery only. No scenario-model evaluations or external inference are authorized by this compatibility work.

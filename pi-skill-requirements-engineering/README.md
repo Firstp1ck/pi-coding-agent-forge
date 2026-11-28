@@ -49,7 +49,23 @@ Notes and transcripts often contain personal or commercially sensitive informati
 pi install npm:@firstpick/pi-skill-requirements-engineering
 ```
 
-After installation, restart Pi if the skill does not appear in your current session.
+After installation, restart Pi if the skill does not appear in your current session. Start with the invoice-export interview request above, then share the people involved, time available, and any existing notes.
+
+### Use with OMP
+
+With OMP 19.2.1 installed, link a retained local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-requirements-engineering
+```
+
+This creates a user-level link that works across projects. Keep the checkout at that path. Start a fresh OMP session in your project and use the interview request above. To inspect the delivered instructions without a model call, run:
+
+```bash
+omp read skill://requirements-engineering
+```
+
+The skill provides the same guidance in either host. Pi's optional questionnaire is host-specific; ordinary conversation remains available in OMP.
 
 ## Technical details
 
