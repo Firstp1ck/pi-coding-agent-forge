@@ -2991,26 +2991,9 @@
   },
   "integrationChecksPending": [
     {
-      "id": "governance-scoped-skills",
-      "status": "verified-on-integrated-source-review-running",
-      "source": "setup-skills implementation worker API investigation",
-      "scope": [
-        "pi-extension-setup-skills",
-        "pi-extension-conditional-system-prompts"
-      ],
-      "hypothesis": "OMP command metadata retains a governance skill disabled by shared scoped selection, so conditional prompts may incorrectly call it enabled. Verify actual coinstalled behavior and both extension orders after selector integration.",
-      "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
-      "ownership": "Parent repeats reproduction after setup-skills integration,then fixes confirmed cross-package issue;worker owns only setup-skills",
-      "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser.",
-      "workerEvidence": "Six actual OMP requests in both extension orders:loaded/profile-disabled still gets bridge while selector removes governance;loaded/enabled gets bridge+listing;native-disabled gets configuration error",
-      "fixCommit": "7ef3dfac",
-      "evidence": "reports/omp-readiness/findings/governance-scoped-skills/",
-      "verification": "Parent pre-fix6cases confirmed. Fix7ef3dfac with12tests,20actual cases oncommittedselector inbothorders,and2additionalall3realmanifestlinkedcases pass. No actualtaskcall/modelcompliance tested."
-    },
-    {
-      "path": "reports/omp-readiness/waves/current-32-coinstallation/",
-      "status": "passed-current-subset",
-      "scope": "Actual32committed packages linked together,23packaged skills plus governance fixture,16themes,patched approval tool discovery,full firstpick-review expansion,enabled/disabled profile governance cases. Full100 integration remains pending."
+      "id": "full-applicable-inventory",
+      "status": "pending-remaining-ports-and-reviews",
+      "requiredEvidence": "All100applicable packages linked and exercised at their declared boundary; command/resource coexistence and Pi regression on final tree. Current32subset does not satisfy this gate."
     }
   ],
   "promptBaselineEvidence": {
@@ -3034,5 +3017,29 @@
     "path": "reports/omp-readiness/baseline/pending-sdk-exports/",
     "command": "t3-build python reports/omp-readiness/tooling/probe-pending-sdk-exports.py",
     "result": "Actual installed OMP19.2.1 exposes withFileMutationQueue,buildSessionContext,convertToLlm,SessionManager.create/forkFrom through both legacy and native coding-agent imports. Type availability only; package operations and semantic contracts remain unverified."
+  },
+  "integrationChecksCompleted": [
+    {
+      "id": "governance-scoped-skills",
+      "status": "verified-local-both-selector-round-2-reviews-complete",
+      "source": "setup-skills implementation worker API investigation",
+      "scope": [
+        "pi-extension-setup-skills",
+        "pi-extension-conditional-system-prompts"
+      ],
+      "hypothesis": "OMP command metadata retains a governance skill disabled by shared scoped selection, so conditional prompts may incorrectly call it enabled. Verify actual coinstalled behavior and both extension orders after selector integration.",
+      "requiredEvidence": "global/model/session/legacy disabled profiles and native admitted catalog; disabled yields stop-delegation guidance while enabled yields bridge; no weakening of Pi behavior",
+      "ownership": "Parent repeats reproduction after setup-skills integration,then fixes confirmed cross-package issue;worker owns only setup-skills",
+      "boundary": "Setup-skills enforcement is active only after TUI session_start and clears on shutdown. Registered command metadata also exists in inactive modes. Reproduce actual both-order behavior before choosing integration fix. Native /skills is a registry installer, not an enable chooser.",
+      "workerEvidence": "Six actual OMP requests in both extension orders:loaded/profile-disabled still gets bridge while selector removes governance;loaded/enabled gets bridge+listing;native-disabled gets configuration error",
+      "fixCommit": "7ef3dfac",
+      "evidence": "reports/omp-readiness/findings/governance-scoped-skills/",
+      "verification": "Parent pre-fix6cases confirmed. Fix7ef3dfac with12tests,20actual cases oncommittedselector inbothorders,and2additionalall3realmanifestlinkedcases pass. No actualtaskcall/modelcompliance tested."
+    }
+  ],
+  "currentCoInstallationEvidence": {
+    "path": "reports/omp-readiness/waves/current-32-coinstallation/",
+    "status": "passed-current-subset",
+    "scope": "Actual32committed packages linked together,23packaged skills plus governance fixture,16themes,patched approval tool discovery,full firstpick-review expansion,enabled/disabled profile governance cases. Full100 integration remains pending."
   }
 }
