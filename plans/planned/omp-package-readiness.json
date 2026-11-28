@@ -1800,10 +1800,13 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "integrated-awaiting-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-network-diagnostics-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "9d2a0e69",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-network-diagnostics/01-instruction-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-network-diagnostics/02-instruction-workflows.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-network-diagnostics-implementation-sol-v1",
       "workerProvider": "codex",
@@ -1840,9 +1843,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "fixes-verified-awaiting-round-2",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-patch-md-implementation-sol-v1",
-      "commit": "606b80a9",
+      "commit": "7ae8f4fe",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-skill-patch-md/yes-approval.png",
         "reports/omp-readiness/screenshots/pi-skill-patch-md/yes-result.png",
@@ -1865,9 +1868,12 @@
         "reports/omp-readiness/screenshots/pi-skill-patch-md/pi/pi-no-ui-result.png",
         "reports/omp-readiness/screenshots/pi-skill-patch-md/cancel-plan/cancel-plan-running.png",
         "reports/omp-readiness/screenshots/pi-skill-patch-md/cancel-plan/cancel-plan-cancelled.png",
-        "reports/omp-readiness/screenshots/pi-skill-patch-md/delivery/delivery.png",
         "reports/omp-readiness/screenshots/pi-skill-patch-md/archive-tool/archive-yes-approval.png",
-        "reports/omp-readiness/screenshots/pi-skill-patch-md/archive-tool/archive-yes-result.png"
+        "reports/omp-readiness/screenshots/pi-skill-patch-md/archive-tool/archive-yes-result.png",
+        "reports/omp-readiness/screenshots/pi-skill-patch-md/delivery/delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-patch-md/round-1-fixes/parallel-approval.png",
+        "reports/omp-readiness/screenshots/pi-skill-patch-md/round-1-fixes/parallel-after-first.png",
+        "reports/omp-readiness/screenshots/pi-skill-patch-md/round-1-fixes/deadline-after-deadline.png"
       ],
       "reviews": [],
       "workerRequestId": "omp-patch-md-implementation-sol-v1",
@@ -1888,14 +1894,18 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "integrated-awaiting-review",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-performance-optimizer-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "2409f0f6",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-performance-optimizer/workflow.png",
+        "reports/omp-readiness/screenshots/pi-skill-performance-optimizer/safety.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-performance-optimizer-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "7b0e2a85402ccd4805cc3ba0870af046002467e8"
     },
     {
       "path": "pi-skill-pr-writing",
@@ -2858,7 +2868,7 @@
       "packages": [
         "pi-skill-patch-md"
       ],
-      "status": "findings-under-verification",
+      "status": "fixes-verified-awaiting-round-2",
       "checks": [
         "reports/omp-readiness/screenshots/pi-skill-patch-md/"
       ],
@@ -2880,7 +2890,26 @@
           "status": "completed",
           "report": "handoffs/omp/reviews/patch-md-neon-r1.md",
           "findings": 2,
-          "disposition": "needs verification: parent real OMP reproduction running"
+          "disposition": "Both accepted after parent real OMP before/after reproductions. Fixed7ae8f4fe; round2 pending."
+        }
+      ],
+      "fixCommit": "7ae8f4fe",
+      "findings": [
+        {
+          "id": "patch-1",
+          "disposition": "accepted",
+          "criterion": 1,
+          "evidence": "reports/omp-readiness/findings/patch-md-round1/before/results.json",
+          "fix": "7ae8f4fe",
+          "verification": "After OMP exclusive scheduling, one approval finishes both tool calls; second rejects stale hash before dialog."
+        },
+        {
+          "id": "patch-2",
+          "disposition": "accepted",
+          "criterion": 7,
+          "evidence": "reports/omp-readiness/findings/patch-md-round1/before/results.json",
+          "fix": "7ae8f4fe",
+          "verification": "After signal forwarding and post-confirm abort check, deadline settles without key input; target unchanged."
         }
       ]
     },
@@ -2889,15 +2918,21 @@
       "target": "6de0d459",
       "packages": [
         "pi-skill-paper-summarizer",
-        "pi-skill-project-readme"
+        "pi-skill-project-readme",
+        "pi-skill-lab-qc-presentation-theme",
+        "pi-skill-network-diagnostics",
+        "pi-skill-performance-optimizer"
       ],
       "status": "collecting-packages",
       "reviewers": [],
       "checks": [
         "reports/omp-readiness/waves/paper-parent.log",
-        "reports/omp-readiness/waves/project-readme-parent.log"
+        "reports/omp-readiness/waves/project-readme-parent.log",
+        "reports/omp-readiness/waves/portable-6-with-lab/",
+        "reports/omp-readiness/screenshots/pi-skill-network-diagnostics/verification.json",
+        "reports/omp-readiness/waves/portable-6-final/"
       ],
-      "verification": "Parent repeated34paper assertions and project19source/18archive tests with completeOMPpolicy/reference delivery,Pi discovery,actual archives and fresh inspected captures. Additional portable packages will join this wave before independent reviews."
+      "verification": "Five instruction-only packages preserve baseline policy bytes; parent combined full OMP delivery/Pi discovery/final packaging pass. Source/archive/reference/assets evidence retained per package. Parent inventory evidence auditor ddb24eb3 adds full100 completion gate, partial artifacts permitted with explicit status, strict mode exits2 until all100 have verified-local reviews and current evidence. Include dev/omp/audit-evidence.py and its README change in this unit review."
     }
   ],
   "implementationModelDecision": {
@@ -2910,11 +2945,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/evidence-audit.json",
-    "revision": "6de0d459",
-    "packageCount": 29,
-    "pngCount": 124,
-    "scope": "Current committed package trees and artifact digests. Review status separate;100applicable packages remain the goal."
+    "path": "reports/omp-readiness/waves/current-after-patch-fix-audit.json",
+    "packages": 32,
+    "pngs": 133,
+    "errors": [],
+    "scope": "Current clean package trees, versions, recorded source/artifact hashes and PNG signatures. Runtime assertions and review findings require their recorded independent evidence.",
+    "status": "partial:32of100;26reviewed-local"
   },
   "integrationChecksPending": [
     {
