@@ -4237,12 +4237,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-45-reviewed-evidence-audit.json",
-    "revision": "0ef1bc30",
+    "evidence": "reports/omp-readiness/waves/current-45-reviewed-44-evidence-audit.json",
+    "revision": "6abc546f",
     "packages": 45,
     "pngCount": 361,
     "errors": 0,
-    "reviewedLocal": 42,
+    "reviewedLocal": 44,
     "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
   },
   "integrationChecksPending": [
