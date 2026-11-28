@@ -2,11 +2,11 @@
 
 ## Readiness checkpoint, 28 November 2026
 
-Work stopped at the user's request after all in-flight tasks finished. The saved audit covers 69 of 100 applicable packages, with 481 current screenshots and 57 completed review pairs. This is partial readiness, not release approval.
+Work stopped at the user's request after all in-flight tasks finished, then resumed on a new user instruction. The saved audit covers 69 of 100 applicable packages, with 481 current screenshots and 57 completed review pairs. This is partial readiness, not release approval.
 
 Writer remains unchanged because stock OMP lacks the required workspace-trust decision. Learnings passed Sol review; its Neon review remains incomplete. Wiki Tools candidate `ea3d6d78` and its evidence are preserved separately, without integration or independent review. The integration branch still has Wiki Tools 0.1.6. Utility 0.3.3 remains unpublished, and fresh dependent registry installs are unverified.
 
-See the [current contract](../../plans/planned/omp-current-contract.md) and [package ledger](../../plans/planned/omp-package-readiness.json) for remaining host blockers, review gaps and the preserved candidate. No implementation or review is running. Resume only on a new user instruction.
+See the [current contract](../../plans/planned/omp-current-contract.md) and [package ledger](../../plans/planned/omp-package-readiness.json) for current work, remaining host blockers, review gaps and candidate integration status.
 
 ## Utility checks
 

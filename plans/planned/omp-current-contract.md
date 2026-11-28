@@ -2,9 +2,9 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Neon and Sol reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
-## User-requested stopping point
+## Resume checkpoint
 
-Work stopped on 28 November 2026 after all in-flight children finished. No implementation or review remains running. Do not resume without a new user instruction. The saved integration audit remains partial at 69 of 100 applicable packages, 481 current screenshots and 57 completed review pairs. Keep this unfinished plan under plans/planned.
+The user resumed work on 28 November 2026 with "continue where you left of". The earlier stop completed with no live children. Resume from the preserved Wiki Tools candidate, pending review slots and the next isolated Upgrade Extensions implementation. The saved integration audit remains partial at 69 of 100 applicable packages, 481 current screenshots and 57 completed review pairs. Keep this unfinished plan under plans/planned.
 
 Writer remains unchanged and host-blocked. Learnings Sol round one passed, while its Neon slot remains incomplete. Wiki Tools 0.1.7 is preserved at isolated commit ea3d6d78, with evidence under reports/omp-readiness/candidates/wiki-tools. Parent verified 23 source hashes, 524 artifact hashes and 22 archive members and inspected two native frames. It is not cherry-picked, independently reviewed or included in readiness coverage; the integration branch retains Wiki Tools 0.1.6. Upgrade Extensions was never launched.
 
@@ -52,7 +52,7 @@ Todo Progress0.3.5 is integrated at e5760c2a under its own review contract. It u
 
 Troubleshooting Learnings is integrated with a parent-verified lifecycle correction. Sol round one passed with no findings; parent read the report and reviewer audit and verified the unchanged package tree. Actual setup fixtures use --no-timer and private archive/environment paths; real notes, timers and installed helpers remain outside scope. Todo Progress and Raspberry Pi Sol round one are complete; all three Neon slots remain pending.
 
-Natural Conversation stopped unchanged after its stock-host preflight. Restoration and veto-rendering prerequisites remain unresolved. No actual audio verification ran, and real recording/playback/hosted speech stay outside scope. The requested stop is now complete. Learnings Sol review and Wiki Tools implementation have both finished and their results are recorded. Do not start another implementation or review.
+Natural Conversation stopped unchanged after its stock-host preflight. Restoration and veto-rendering prerequisites remain unresolved. No actual audio verification ran, and real recording/playback/hosted speech stay outside scope. Learnings Sol review and Wiki Tools implementation finished before the earlier stop. The user's resume restores the planned implementation and review work, without authorizing host replacement or weaker package contracts.
 
 Natural Conversation stopped before implementation at122ccae0. Worker actual stock probes show tool-name restoration loses native command mounts and a supported native task veto crashes the TUI. Parent audited222bundle members and raw failures, without rerunning the probes. Package remains unchanged and HOST-BLOCKED; audio lifecycles and package tests were not run. No safe-mode weakening is authorized.
 
@@ -62,4 +62,4 @@ Learnings0.1.8 is integrated at bff97317 plus parent lifecycle fix a731b345, tre
 
 Wiki Tools finished its isolated worker under omp-wiki-scaffolder-worker-contract.md. Candidate ea3d6d78 owns only the scaffolder package and bundled template. The worker records four source/archive OMP/Pi flows with generated local lookup, safe preview/apply behavior, 180 loopback requests and 76 tool calls. Parent preserved and audited the handoff and evidence without rerunning the hosts. Integration and independent review remain pending at the requested stop.
 
-Upgrade Extensions remains pending and was not launched. Its operational contract and CLI preflight are available for a later explicit resume. New scratch follows t3-build's current NVMe default, /mnt/SSD_NVME_4TB/Development/Build/tmp.
+Upgrade Extensions is assigned the next isolated Sol-high worker under its operational contract and verified CLI preflight. It must enumerate OMP-owned metadata, exclude local links, compare fixture-backed versions and upgrade only named approved candidates. No real registry update or live host mutation is authorized. New scratch follows t3-build's current NVMe default, /mnt/SSD_NVME_4TB/Development/Build/tmp.

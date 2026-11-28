@@ -1924,7 +1924,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "implementation-assigned",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -1936,7 +1936,11 @@
         "commands": 7,
         "firstAttempt": "reports/omp-readiness/baseline/plugin-upgrade-interface/failure.json",
         "packageImplementationStillRequired": true
-      }
+      },
+      "workerRequestId": "omp-upgrade-extensions-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "handoff": "handoffs/omp/pi-extension-upgrade-extensions.md"
     },
     {
       "path": "pi-extension-wiki-tools",
@@ -6037,7 +6041,7 @@
     "requestedBy": "user",
     "instruction": "when this step is finished update docs accordingly and stop work",
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
-    "status": "stopped",
+    "status": "resumed-by-user",
     "pendingRequests": [],
     "readiness": "Partial: saved audit covers69of100applicable packages,481current screenshots and57completed review pairs; all-100 goal is unfinished. Keep plans under plans/planned.",
     "completedRequests": [
@@ -6046,7 +6050,9 @@
       "omp-wiki-tools-implementation-sol-v1"
     ],
     "stoppedAt": "2026-11-28T15:10:15+01:00",
-    "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction."
+    "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction.",
+    "resumeInstruction": "continue where you left of",
+    "resumedAt": "2026-11-28T15:35:54+01:00"
   },
   "implementationModelDecision": {
     "approvedBy": "user",
