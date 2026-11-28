@@ -136,10 +136,15 @@ try {
   assert.ok(!skills.data.skills.some((skill) => skill.name === "excluded-fixture"), "native exclusions must remain excluded");
   browser = await chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox"], env });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const automaticSettingsRequests = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/settings") automaticSettingsRequests.push(request.url());
+  });
   await page.goto(base);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(output, "desktop.png"), fullPage: true });
   await writeFile(path.join(output, "browser-dom.txt"), await page.locator("body").innerText());
+  if (host === "omp") assert.deepEqual(automaticSettingsRequests, [], "OMP startup must not request unsupported Pi settings");
   await page.locator("#promptInput").fill("/fixture-prompt browser argument");
   await page.locator("#sendButton").click();
   await until(() => requests.length, "scripted provider request");

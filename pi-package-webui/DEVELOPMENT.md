@@ -18,6 +18,8 @@ OMP `setActiveTools` is asynchronous. The helper awaits it, preserves host-owned
 
 OMP retains extension dialog continuations across native session resets. The Web UI cancels them before a new session and admits responses only for a pending ID in the selected tab. A response for a retired or other tab's request receives HTTP 409 before it reaches OMP. The real-host probe checks both paths.
 
+Automatic native-settings refresh waits for backend metadata and skips Pi settings under OMP. Supplemental refreshes run concurrently, so relying on the initial Pi default causes an unsupported settings request and an error on startup. The real-host browser probe asserts that OMP startup sends no `/api/settings` request.
+
 ### Real-host verification
 
 Run from the repository root through the host build launcher. The real-host probe requires OMP 19.2.1, Chromium and the package's Playwright dependency. It creates an allowlisted environment, disposable HOME/XDG directories and linked fixture resources. Its scripted provider binds only to loopback and performs no inference. The executable override records actual native OMP frames without changing them.

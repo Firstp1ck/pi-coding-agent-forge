@@ -7910,6 +7910,9 @@ function applyNativeSettingsForBrowser(settings = {}, { syncThinkingVisibility =
 
 async function refreshNativeSettings(tabContext = activeTabContext()) {
   if (!tabContext.tabId) return;
+  // Supplemental refreshes run concurrently, before health metadata may arrive.
+  await refreshWebuiVersion();
+  if (agentBackend === "omp") return;
   const response = await api("/api/settings", { tabId: tabContext.tabId });
   if (!isCurrentTabContext(tabContext)) return;
   applyNativeSettingsForBrowser(response.data?.settings || {});
