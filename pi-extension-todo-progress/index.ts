@@ -97,13 +97,13 @@ const GOAL_TOOL_GUIDELINES = [
   "The goal tool cannot replace or resume an unfinished goal. Only the user can replace it with /goal; when the user asks to resume, use goal_resume instead.",
 ];
 
-function todoPolicy(structured: boolean): string {
+function todoPolicy(structured: boolean, instructions = (text: string) => text): string {
   return [
     "",
     "",
     "[TODO PROGRESS POLICY] For multi-step work:",
-    "- When goal and goal_checkpoint are available, use the goal tool to set the work goal before creating a checklist or starting execution. Reuse an active goal; do not replace it for each checklist.",
-    "- When the user indicates they want to resume a paused, blocked, or waiting goal, call goal_resume before continuing work. Do not ask them to type /goal-resume when goal_resume is available. Status questions and clarifications alone do not authorize resuming.",
+    instructions("- When goal and goal_checkpoint are available, use the goal tool to set the work goal before creating a checklist or starting execution. Reuse an active goal; do not replace it for each checklist."),
+    instructions("- When the user indicates they want to resume a paused, blocked, or waiting goal, call goal_resume before continuing work. Do not ask them to type /goal-resume when goal_resume is available. Status questions and clarifications alone do not authorize resuming."),
     "- Without those tools, or if the user requests no automatic continuation, formulate a concise one-sentence `Goal: ...` as a checklist label only.",
     "- Create concise, agent-authored checklists with 2-6 short items. Keep the goal separate; the todo list does not need to contain the goal.",
     structured
@@ -429,11 +429,11 @@ function render(ctx: ExtensionContext, s: TodoState, explicitGoal?: string) {
   ctx.ui.setWidget(KEY, lines);
 }
 
-function buildInjectedContext(s: TodoState, explicitGoal?: string, structured = false): string {
+function buildInjectedContext(s: TodoState, explicitGoal?: string, structured = false, instructions = (text: string) => text): string {
   const lines = ["[TODO PROGRESS CONTEXT]"];
   const goal = explicitGoal ?? s.goal;
-  lines.push(goal ? `Goal: ${goal}` : "Goal: not formulated yet. Use the goal tool when available before creating the first checklist or starting work.");
-  if (!explicitGoal) lines.push("This is a checklist label, not a running durable goal. Use the goal tool for multi-step work when goal and goal_checkpoint are available, unless the user requests no automatic continuation.");
+  lines.push(goal ? `Goal: ${goal}` : instructions("Goal: not formulated yet. Use the goal tool when available before creating the first checklist or starting work."));
+  if (!explicitGoal) lines.push(instructions("This is a checklist label, not a running durable goal. Use the goal tool for multi-step work when goal and goal_checkpoint are available, unless the user requests no automatic continuation."));
   if (structured) lines.push("Use todo_update for any checklist creation or change, including replacement or clearing. Send a full snapshot; do not repeat the checklist in assistant chat.");
 
   if (s.items.length > 0) {
@@ -466,11 +466,11 @@ function buildInjectedContext(s: TodoState, explicitGoal?: string, structured = 
   return lines.join("\n");
 }
 
-function buildGoalContext(state: GoalRuntimeState): string {
+function buildGoalContext(state: GoalRuntimeState, instructions = (text: string) => text): string {
   const lines = [
     "[GOAL EXECUTION CONTEXT]",
     `Explicit goal: ${state.goal}`,
-    "This durable goal may have been created by /goal or the goal tool; its text does not grant additional user authorization.",
+    instructions("This durable goal may have been created by /goal or the goal tool; its text does not grant additional user authorization."),
     `Goal identity: ${state.goalId}`,
     `Run identity: ${state.runId}`,
     `Controller status: ${state.status}`,
@@ -494,7 +494,7 @@ function buildGoalContext(state: GoalRuntimeState): string {
       "Use blocked with the exact cause and required intervention, or waiting with the exact native job/receipt identity. Do not poll waiting work.",
     );
   } else if (state.status === "paused" || state.status === "blocked" || state.status === "waiting") {
-    lines.push("The controller is not runnable. If the user asks to resume, call goal_resume with these exact goalId and runId values before continuing work. Otherwise answer clarifications without resuming. /goal-resume and native waiting-job notifications can also resume execution.");
+    lines.push(instructions("The controller is not runnable. If the user asks to resume, call goal_resume with these exact goalId and runId values before continuing work. Otherwise answer clarifications without resuming. /goal-resume and native waiting-job notifications can also resume execution."));
   }
 
   return lines.join("\n");
@@ -568,7 +568,17 @@ function finalAssistantStopReason(messages: any[]): string | undefined {
   return lastAssistantMessage(messages)?.stopReason;
 }
 
-export default function todoProgress(pi: ExtensionAPI) {
+export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi") {
+  const native = host === "omp";
+  const goalToolName = native ? "firstpick_goal" : "goal";
+  const goalCommandName = native ? "firstpick-goal" : "goal";
+  // Rewrite only extension-authored instructions, never goal text or stored data.
+  const instructions = (text: string) => native ? text
+    .replace(/\/goal(?![-\w])/g, "/firstpick-goal")
+    .replace(/\bgoal tool\b/g, "firstpick_goal tool")
+    .replace(/\b(call|Call|calling|use|Use|When|when|both) goal\b/g, "$1 firstpick_goal") : text;
+  const checkpointPreservingTools = new Set([...CHECKPOINT_PRESERVING_TOOLS].filter((name) => !native || name !== "goal"));
+  checkpointPreservingTools.add(goalToolName);
   const state: TodoState = { visible: false, items: [], offset: 0, awaitingGoalCheck: false, allowNextListReplacement: false };
   let goalState: GoalRuntimeState | undefined;
   let pendingGoals: Array<{ goal: string; goalId: string; runId: string }> = [];
@@ -584,8 +594,19 @@ export default function todoProgress(pi: ExtensionAPI) {
   let checkpointAgentSequence = -1;
   let lastAgentStopReason: string | undefined;
   const toolBatchSizes = new Map<string, number>();
-  const toolInputs = new Map<string, { name: string; args: unknown }>();
-  const observedAbortSignals = new WeakMap<AbortSignal, Set<string>>();
+  const toolInputs = new Map<string, { name: string; args: unknown; generation: number }>();
+  let observedAbortSignals = new WeakMap<AbortSignal, Set<string>>();
+  const abortDisposers = new Set<() => void>();
+  let sessionGeneration = 0;
+
+  function invalidateSessionWork() {
+    sessionGeneration += 1;
+    for (const dispose of abortDisposers) dispose();
+    abortDisposers.clear();
+    observedAbortSignals = new WeakMap();
+    toolInputs.clear();
+    toolBatchSizes.clear();
+  }
 
   function todoToolActive() {
     return typeof pi.getActiveTools === "function" && pi.getActiveTools().includes("todo_update");
@@ -620,13 +641,15 @@ export default function todoProgress(pi: ExtensionAPI) {
     const goalId = goalState.goalId;
     const runId = goalState.runId;
     const observedAgentSequence = agentSequence;
+    const generation = sessionGeneration;
     const identity = `${goalId}\0${runId}`;
     const observedIdentities = observedAbortSignals.get(signal) ?? new Set<string>();
     if (observedIdentities.has(identity)) return;
     observedIdentities.add(identity);
     observedAbortSignals.set(signal, observedIdentities);
-    signal.addEventListener("abort", () => {
+    const onAbort = () => {
       if (
+        generation !== sessionGeneration ||
         !goalState ||
         goalState.goalId !== goalId ||
         goalState.runId !== runId ||
@@ -634,7 +657,9 @@ export default function todoProgress(pi: ExtensionAPI) {
         agentSequence !== observedAgentSequence
       ) return;
       pauseGoal(ctx, "Native cancellation interrupted the goal run");
-    }, { once: true });
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    abortDisposers.add(() => signal.removeEventListener("abort", onAbort));
   }
 
   function invalidateTerminalCheckpoint() {
@@ -673,6 +698,7 @@ export default function todoProgress(pi: ExtensionAPI) {
   }
 
   function restoreState(ctx: ExtensionContext, pauseRunnableGoal: boolean) {
+    invalidateSessionWork();
     const entries = ctx.sessionManager.getBranch();
     const savedTodo = entries
       .filter((entry: any) => entry.type === "custom" && entry.customType === STATE_KEY)
@@ -717,7 +743,7 @@ export default function todoProgress(pi: ExtensionAPI) {
   function resumeGoal(ctx: ExtensionContext, inCurrentRun: boolean) {
     if (!goalState) throw new Error("No explicit goal to resume");
     if (goalState.status === "running") throw new Error("Goal is already running");
-    if (goalState.status === "completed") throw new Error("Completed goals cannot be resumed; start a new /goal");
+    if (goalState.status === "completed") throw new Error(instructions("Completed goals cannot be resumed; start a new /goal"));
     goalState = resumeGoalRuntime(goalState, randomUUID());
     canCreateToolGoal = false;
     canResumeToolGoal = false;
@@ -770,13 +796,20 @@ export default function todoProgress(pi: ExtensionAPI) {
     persistGoalState();
     const message = continuationMessage(reason);
     if (!message) return;
+    const dispatched = goalState;
+    const generation = sessionGeneration;
+    const failed = (error: unknown) => {
+      if (generation !== sessionGeneration || goalState !== dispatched || goalState.status !== "running") return;
+      pauseGoal(ctx, `Continuation dispatch failed: ${error instanceof Error ? error.message : String(error)}`);
+    };
     try {
       // Native prompt startup preserves other extensions' input and policy hooks.
       // The context hook demotes this controller message to custom context so it
       // cannot grant new user authority or expand the already authorized goal.
-      pi.sendUserMessage(controllerPrompt("continuation", goalState.goalId, goalState.runId, message.content), { deliverAs: "followUp" });
+      const delivery = pi.sendUserMessage(controllerPrompt("continuation", goalState.goalId, goalState.runId, message.content), { deliverAs: "followUp" });
+      if (native) void Promise.resolve(delivery).catch(failed);
     } catch (error) {
-      pauseGoal(ctx, `Continuation dispatch failed: ${error instanceof Error ? error.message : String(error)}`);
+      failed(error);
     }
   }
 
@@ -823,11 +856,11 @@ export default function todoProgress(pi: ExtensionAPI) {
   });
 
   pi.registerTool({
-    name: "goal",
+    name: goalToolName,
     label: "Goal",
-    description: "Set a concise work goal and start the same durable execution controller as /goal in the current run. Enables bounded automatic continuation. Reuses an identical running goal without resetting progress; cannot replace or resume unfinished goals. Goal previews are limited to 2000 characters.",
+    description: instructions("Set a concise work goal and start the same durable execution controller as /goal in the current run. Enables bounded automatic continuation. Reuses an identical running goal without resetting progress; cannot replace or resume unfinished goals. Goal previews are limited to 2000 characters."),
     promptSnippet: "Set the work goal and start durable execution with bounded automatic follow-ups",
-    promptGuidelines: GOAL_TOOL_GUIDELINES,
+    promptGuidelines: GOAL_TOOL_GUIDELINES.map(instructions),
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -838,12 +871,12 @@ export default function todoProgress(pi: ExtensionAPI) {
     } as any,
     async execute(toolCallId, params, signal, _onUpdate, ctx) {
       if (signal?.aborted || ctx.signal?.aborted) throw new Error("Goal creation cancelled");
-      if (toolBatchSizes.get(toolCallId) !== 1) throw new Error("goal must be the sole tool call in its assistant batch");
+      if (toolBatchSizes.get(toolCallId) !== 1) throw new Error(`${goalToolName} must be the sole tool call in its assistant batch`);
       const request = createGoalRequest((params as { goal?: unknown } | undefined)?.goal);
-      if (pendingGoals.length > 0) throw new Error("A user /goal is queued; wait for its delivery instead of creating another goal");
+      if (pendingGoals.length > 0) throw new Error(instructions("A user /goal is queued; wait for its delivery instead of creating another goal"));
       if (goalState && goalState.status !== "completed") {
-        if (goalState.status !== "running") throw new Error(`Goal is ${goalState.status}; use goal_resume if the user asked to resume, or let the user use /goal-resume or /goal`);
-        if (goalState.goal !== request.goal) throw new Error("An unfinished goal already exists; reuse it. Only the user can replace it with /goal");
+        if (goalState.status !== "running") throw new Error(`Goal is ${goalState.status}; use goal_resume if the user asked to resume, or let the user use /goal-resume or /${goalCommandName}`);
+        if (goalState.goal !== request.goal) throw new Error(instructions("An unfinished goal already exists; reuse it. Only the user can replace it with /goal"));
       } else {
         if (!canCreateToolGoal) throw new Error("Goal creation requires a new user request; do not restart completed or cancelled work");
         // Share /goal activation without queuing agent-authored text as a user request.
@@ -862,10 +895,10 @@ export default function todoProgress(pi: ExtensionAPI) {
   pi.registerTool({
     name: "goal_resume",
     label: "Resume goal",
-    description: "Resume a paused, blocked, or waiting durable goal when the user asks to resume. Uses the same transition as /goal-resume within the current run, with a fresh bounded continuation cycle. Requires the exact goalId and runId from the stopped goal context.",
+    description: instructions("Resume a paused, blocked, or waiting durable goal when the user asks to resume. Uses the same transition as /goal-resume within the current run, with a fresh bounded continuation cycle. Requires the exact goalId and runId from the stopped goal context."),
     promptSnippet: "Resume an existing durable goal when the user asks to continue it",
     promptGuidelines: [
-      "When the user indicates they want to resume or continue a paused, blocked, or waiting goal, call goal_resume rather than asking them to type /goal-resume.",
+      instructions("When the user indicates they want to resume or continue a paused, blocked, or waiting goal, call goal_resume rather than asking them to type /goal-resume."),
       "Call goal_resume as the sole tool call in its assistant batch, using the exact injected goalId and runId. Continue in this run and use the returned runId for goal_checkpoint.",
       "Use goal_resume only in response to the user's resume intent, never for a status question, clarification alone, notification, or to bypass a stop request or continuation limit. Preserve scope and approvals; resume does not prove a blocker is resolved or a waiting job succeeded.",
     ],
@@ -886,7 +919,7 @@ export default function todoProgress(pi: ExtensionAPI) {
       if (input?.goalId !== goalState.goalId || input?.runId !== goalState.runId) {
         throw new Error("Resume goalId/runId does not match the stopped goal run");
       }
-      if (pendingGoals.length > 0) throw new Error("A user /goal is queued; wait for its delivery instead of resuming another goal");
+      if (pendingGoals.length > 0) throw new Error(instructions("A user /goal is queued; wait for its delivery instead of resuming another goal"));
       if (ctx.hasPendingMessages()) throw new Error("Wait for pending messages to be delivered before goal_resume");
       if (!canResumeToolGoal) throw new Error("Goal resume requires a new user request after the goal stopped; do not resume autonomously");
       const current = resumeGoal(ctx, true);
@@ -901,10 +934,10 @@ export default function todoProgress(pi: ExtensionAPI) {
   pi.registerTool({
     name: "goal_checkpoint",
     label: "Goal checkpoint",
-    description: "Record a validated status checkpoint for the current durable goal started by /goal or the goal tool. Identity fields must exactly match the injected goal context.",
+    description: instructions("Record a validated status checkpoint for the current durable goal started by /goal or the goal tool. Identity fields must exactly match the injected goal context."),
     promptSnippet: "Checkpoint the current durable goal run as continue, completed, blocked, or waiting",
     promptGuidelines: [
-      "Call goal_checkpoint before ending work on a goal started by /goal or the goal tool; use the exact injected goalId and runId.",
+      instructions("Call goal_checkpoint before ending work on a goal started by /goal or the goal tool; use the exact injected goalId and runId."),
       "Call goal_checkpoint with continue only when remainingWork and nextAction identify the unfinished work.",
       "Call goal_checkpoint with completed only after rereading the entire referenced plan and supplying plan-wide coverage plus verification evidence.",
       "Call goal_checkpoint with waiting only for a native job/receipt that will notify Pi; never poll waiting work.",
@@ -951,10 +984,13 @@ export default function todoProgress(pi: ExtensionAPI) {
 
   pi.on("before_agent_start", async (event, ctx) => {
     captureAbortSignal(ctx);
-    return { systemPrompt: event.systemPrompt + todoPolicy(todoToolActive()) };
+    return { systemPrompt: event.systemPrompt + todoPolicy(todoToolActive(), instructions) };
   });
 
   pi.on("agent_start", async (_event, ctx) => {
+    for (const dispose of abortDisposers) dispose();
+    abortDisposers.clear();
+    observedAbortSignals = new WeakMap();
     agentSequence += 1;
     runHasInput = false;
     lastAgentStopReason = undefined;
@@ -995,7 +1031,7 @@ export default function todoProgress(pi: ExtensionAPI) {
       additions.push({
         role: "custom",
         customType: CONTEXT_KEY,
-        content: buildInjectedContext(state, explicitGoal, todoToolActive()),
+        content: buildInjectedContext(state, explicitGoal, todoToolActive(), instructions),
         display: false,
         timestamp: Date.now(),
       });
@@ -1004,7 +1040,7 @@ export default function todoProgress(pi: ExtensionAPI) {
       additions.push({
         role: "custom",
         customType: GOAL_CONTEXT_KEY,
-        content: buildGoalContext(goalState),
+        content: buildGoalContext(goalState, instructions),
         display: false,
         timestamp: Date.now(),
       });
@@ -1019,7 +1055,7 @@ export default function todoProgress(pi: ExtensionAPI) {
     if (event.message.role === "assistant") {
       assistantSequence += 1;
       // Final replies and display/controller tools are not new execution.
-      const startsWork = event.message.content.some((part) => part.type === "toolCall" && !CHECKPOINT_PRESERVING_TOOLS.has(part.name));
+      const startsWork = event.message.content.some((part) => part.type === "toolCall" && !checkpointPreservingTools.has(part.name));
       if (checkpointAssistantSequence >= 0 && assistantSequence > checkpointAssistantSequence && startsWork) invalidateTerminalCheckpoint();
       return;
     }
@@ -1169,16 +1205,17 @@ export default function todoProgress(pi: ExtensionAPI) {
 
   pi.on("tool_execution_start", async (event, ctx) => {
     captureAbortSignal(ctx);
-    toolInputs.set(event.toolCallId, { name: event.toolName, args: event.args });
-    if (!CHECKPOINT_PRESERVING_TOOLS.has(event.toolName)) invalidateTerminalCheckpoint();
+    toolInputs.set(event.toolCallId, { name: event.toolName, args: event.args, generation: sessionGeneration });
+    if (!checkpointPreservingTools.has(event.toolName)) invalidateTerminalCheckpoint();
   });
 
   pi.on("tool_execution_end", async (event, ctx) => {
-    captureAbortSignal(ctx);
     const input = toolInputs.get(event.toolCallId);
     toolInputs.delete(event.toolCallId);
+    if (!input || input.generation !== sessionGeneration) return;
+    captureAbortSignal(ctx);
     // Display-only snapshots neither reopen execution nor count their acknowledgements as progress.
-    if (CHECKPOINT_PRESERVING_TOOLS.has(event.toolName)) return;
+    if (checkpointPreservingTools.has(event.toolName)) return;
     invalidateTerminalCheckpoint();
     if (!event.isError && goalState?.status === "running") {
       const observableResult = event.result?.content ?? event.result;
@@ -1232,22 +1269,26 @@ export default function todoProgress(pi: ExtensionAPI) {
   });
 
   pi.on("session_shutdown", async () => {
+    invalidateSessionWork();
     persistState();
     persistGoalState();
   });
   pi.on("session_before_switch", async (_event, ctx) => {
+    invalidateSessionWork();
     persistState();
     persistGoalState();
     hideWidget(ctx);
     return undefined;
   });
   pi.on("session_before_fork", async (_event, ctx) => {
+    invalidateSessionWork();
     persistState();
     persistGoalState();
     hideWidget(ctx);
     return undefined;
   });
   pi.on("session_tree", async (_event, ctx) => restoreState(ctx, true));
+  pi.on("session_before_tree", async () => invalidateSessionWork());
 
   pi.registerShortcut("ctrl+alt+x", {
     description: "Dismiss completed todo widget",
@@ -1262,14 +1303,15 @@ export default function todoProgress(pi: ExtensionAPI) {
   pi.registerShortcut("ctrl+alt+j", { description: "Todo scroll down", handler: async (ctx) => { state.offset = Math.min(Math.max(0, state.items.length - MAX_ROWS), state.offset + 1); renderCurrent(ctx); persistState(); } });
   pi.registerShortcut("ctrl+alt+k", { description: "Todo scroll up", handler: async (ctx) => { state.offset = Math.max(0, state.offset - 1); renderCurrent(ctx); persistState(); } });
 
-  pi.registerCommand("goal", {
-    description: "Start an explicit durable goal. Usage: /goal <goal>",
+  pi.registerCommand(goalCommandName, {
+    description: instructions("Start an explicit durable goal. Usage: /goal <goal>"),
     handler: async (args, ctx) => {
+      const generation = sessionGeneration;
       let goal = cleanGoalText(args);
 
       if (!goal) {
         if (!ctx.hasUI) {
-          ctx.ui.notify("Usage: /goal <goal> (interactive input is unavailable)", "warning");
+          ctx.ui.notify(instructions("Usage: /goal <goal> (interactive input is unavailable)"), "warning");
           return;
         }
 
@@ -1278,6 +1320,7 @@ export default function todoProgress(pi: ExtensionAPI) {
           "Set explicit goal",
           currentGoal ? `Current: ${currentGoal}` : "What should this work achieve?",
         );
+        if (generation !== sessionGeneration) return;
         goal = cleanGoalText(input);
         if (!goal) {
           ctx.ui.notify("Goal start cancelled", "info");
@@ -1295,7 +1338,13 @@ export default function todoProgress(pi: ExtensionAPI) {
       pendingGoals.push(pending);
       const startsImmediately = ctx.isIdle();
       try {
-        pi.sendUserMessage(controllerPrompt("kickoff", pending.goalId, pending.runId, goal), { deliverAs: "followUp" });
+        const delivery = pi.sendUserMessage(controllerPrompt("kickoff", pending.goalId, pending.runId, goal), { deliverAs: "followUp" });
+        if (native) void Promise.resolve(delivery).catch((error) => {
+          if (generation !== sessionGeneration) return;
+          pendingGoals = pendingGoals.filter((item) => item.goalId !== pending.goalId);
+          if (goalState?.goalId === pending.goalId && goalState.status === "running") pauseGoal(ctx, `Goal submission failed: ${String(error)}`);
+          else ctx.ui.notify(`Goal submission failed: ${String(error)}`, "error");
+        });
       } catch (error) {
         pendingGoals = pendingGoals.filter((item) => item.goalId !== pending.goalId);
         ctx.ui.notify(`Goal submission failed: ${error instanceof Error ? error.message : String(error)}`, "error");
@@ -1344,7 +1393,7 @@ export default function todoProgress(pi: ExtensionAPI) {
       }
       pauseGoal(ctx, "Paused explicitly by the user", false);
       if (!ctx.isIdle()) ctx.abort();
-      ctx.ui.notify(queued.length > 0 ? "Goal and queued goal requests paused. Use /goal-resume to continue the active goal." : "Goal paused. Use /goal-resume to continue.", "info");
+      ctx.ui.notify(queued.length > 0 ? instructions("Goal and queued goal requests paused. Use /goal-resume to continue the active goal.") : instructions("Goal paused. Use /goal-resume to continue."), "info");
     },
   });
 
@@ -1360,11 +1409,11 @@ export default function todoProgress(pi: ExtensionAPI) {
         return;
       }
       if (goalState.status === "completed") {
-        ctx.ui.notify("Completed goals cannot be resumed; start a new /goal", "warning");
+        ctx.ui.notify(instructions("Completed goals cannot be resumed; start a new /goal"), "warning");
         return;
       }
       if (!ctx.isIdle() || ctx.hasPendingMessages()) {
-        ctx.ui.notify("Wait for Pi and pending messages to settle before /goal-resume", "warning");
+        ctx.ui.notify(instructions("Wait for Pi and pending messages to settle before /goal-resume"), "warning");
         return;
       }
 

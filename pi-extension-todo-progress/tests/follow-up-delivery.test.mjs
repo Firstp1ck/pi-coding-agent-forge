@@ -13,7 +13,7 @@ const { DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, cr
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 async function loadExtension() {
-  const sourcePath = join(root, "index.ts");
+  const sourcePath = process.env.PI_GOAL_TEST_SOURCE || join(root, "index.ts");
   const checklistModule = pathToFileURL(join(root, "..", "pi-utils", "src", "markdown.ts")).href;
   const source = (await readFile(sourcePath, "utf8")).replace(
     '"@firstpick/pi-utils"',
@@ -1662,4 +1662,17 @@ test("native Pi startup preserves hooks and pause cancels a delayed continuation
   assert.match(await harness.goalContext(), /Controller status: paused/);
   assert.equal(provider.state.callCount, 2, "Canceled startup must not invoke the provider");
   assert.deepEqual(errors, []);
+});
+
+
+test("a goal dialog opened before tree restoration cannot start work in the restored branch", async () => {
+  const extension = await loadExtension();
+  let answer;
+  const response = new Promise(resolve => { answer = resolve; });
+  const harness = createHarness(extension, { hasUI: true, inputAnswers: [response] });
+  const pending = harness.command("goal");
+  await harness.emit("session_tree", {});
+  answer("Old dialog goal");
+  await pending;
+  assert.deepEqual(harness.userMessages, []);
 });
