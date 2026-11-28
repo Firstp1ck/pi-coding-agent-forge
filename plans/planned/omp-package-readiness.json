@@ -1063,7 +1063,7 @@
       "parentFixCommit": "cab1003f",
       "handoff": "handoffs/omp/pi-package-webui.md",
       "verification": {
-        "summary": "Parent native direct/supervised OMP and Pi browser probes pass,591archive files byte-equal,710source hashes and screenshot evidence checked. Parent caught/reproduced/fixed automatic Pi-settings request at startup. Full required suite running; independent reviews pending.",
+        "summary": "Parent native direct/supervised OMP and Pi browser probes pass,591archive files byte-equal,710source hashes and screenshot evidence checked. Parent automaticPi-settings startup bug reproduced/fixed. Full required suite rerun passes all264testfiles; first timeout/focused pass retained. Independent reviews running.",
         "limits": "Linux nativeOMP19.2.1/Pi1.6.0; unsupported controls explicitly refuse. No real inference/auth/updates/publishing."
       }
     },
@@ -3230,7 +3230,7 @@
         "reports/omp-readiness/waves/webui-parent-transport-recheck.log",
         "reports/omp-readiness/waves/webui-parent-package-check-rerun.log"
       ],
-      "verification": "Native direct/supervised OMP and Pi browser regressions pass. First full suite263/264passed; transport health timeout had no server output, focused exact check passed. Full264rerun running. Parent startup bug reproduced/fixed before round1."
+      "verification": "Native direct/supervised OMP and Pi browser regressions pass,591archive files byte-equal. First full suite263/264passed with transport startup-health timeout and no server output; focused exact check passes and full required rerun passes all264testfiles. Parent startup bug independently reproduced and fixed before round1."
     }
   ],
   "implementationModelDecision": {

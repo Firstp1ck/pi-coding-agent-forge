@@ -80,7 +80,7 @@ Side-question and directory-switch contracts are in `omp-btw-worker-contract.md`
 
 ## Current browser and side-question integration
 
-WebUI0.11.4 is integrated at2bb7b2d6 with explicit Pi/OMP backends, native OMP discovery/session APIs and fail-closed unsupported controls. Parent repeated native direct/supervised browser and Pi regression probes, verified591archive bytes and fixed automatic Pi-settings refresh on OMP startup atcab1003f. Its full required suite is running and independent reviews remain pending. Original worker evidence is archived before the startup fix; current captures bind to the fixed source.
+WebUI0.11.4 is integrated at2bb7b2d6 with explicit Pi/OMP backends, native OMP discovery/session APIs and fail-closed unsupported controls. Parent repeated native direct/supervised browser and Pi regression probes, verified591archive bytes and fixed automatic Pi-settings refresh on OMP startup atcab1003f. Its full required suite rerun passes all264testfiles after one initial transport startup timeout and a passing focused recheck. Both independent reviews are running. Original worker evidence is archived before the startup fix; current captures bind to the fixed source.
 
 BTW0.1.7 is integrated atbee548b4. OMP uses `/firstpick-btw`, `/firstpick-btw-status` and `/firstpick-btw-transfer`; Pi retains its names. The native stream and reactive overlay preserve prompt blocks, fresh status snapshots and explicit full/summary transfer. Ten parent tests and source/artifact hashes pass, with native host rerun and independent reviews pending. Browser side-card command routing is a separate integration dependency, not established by TUI checks.
 
