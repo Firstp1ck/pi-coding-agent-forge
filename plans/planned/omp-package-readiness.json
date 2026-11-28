@@ -27,7 +27,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-archwiki-implementation-sol-v1",
       "commit": "995f5035",
       "screenshots": [
@@ -64,7 +64,7 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/archwiki-neon-r2.md",
@@ -72,7 +72,9 @@
           "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
           "attempt": 1,
-          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1"
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1",
+          "verification": "Parent read the report and audited unchanged target tree, archive bytes, report digest and raw actual-host records. Accepted R1 fixes pass; failed wrapper/assertion/shutdown attempts remain separate. See bounded acceptance audit.",
+          "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json"
         },
         {
           "reviewer": "sol",
@@ -98,9 +100,15 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-archwiki-local/round-one-fixes/verification.json",
-        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 passed; Neon R2 awaits provider quota recovery."
+        "summary": "Both bounded Sol and Antigravity Neon R2 reviews passed. Parent independently verified current package tree and all archive bytes, and checked raw reviewer runtime results. Accepted for the recorded Linux synthetic fixture scope; failures and limits retained."
       },
-      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
+      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json",
+      "acceptance": {
+        "status": "accepted-scoped",
+        "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json",
+        "reviewRounds": 2,
+        "scope": "Linux OMP19.2.1/Pi1.6.0 synthetic fixtures; not registry, non-Linux, model compliance or whole-inventory readiness."
+      }
     },
     {
       "path": "pi-extension-aur-review",
@@ -851,7 +859,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-hyprland-wiki-implementation-sol-v1",
       "commit": "ec7d8d16",
       "screenshots": [
@@ -902,7 +910,7 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1",
           "provider": "antigravity",
@@ -910,8 +918,9 @@
           "report": "handoffs/omp/reviews/hyprland-wiki-neon-r2.md",
           "reviewedCommit": "ec7d8d16",
           "reviewedTree": "4671c61f6704d58b75e0493c72265e2ead261e41",
-          "verification": "Run ended at Antigravity individual quota, reset reported in 1h55m19s at 2026-11-28T12:30:58Z. No completed report/verdict; partial execution is not acceptance. Pi routing and model substitution are forbidden for this slot.",
-          "attempt": 2
+          "verification": "Parent read the report and audited unchanged target tree, archive bytes, report digest and raw actual-host records. Accepted R1 fixes pass; failed wrapper/assertion/shutdown attempts remain separate. See bounded acceptance audit.",
+          "attempt": 2,
+          "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -924,7 +933,7 @@
       "reviewContract": "plans/planned/omp-hyprland-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-hyprland-wiki-local/round-one-fixes/verification.json",
-        "summary": "Four accepted fixes verified by parent and Sol R2. Neon R2 ended at provider quota without a verdict. Readiness remains pending; original artifacts and all failed attempts retained."
+        "summary": "Both bounded Sol and Antigravity Neon R2 reviews passed. Parent independently verified current package tree and all archive bytes, and checked raw reviewer runtime results. Accepted for the recorded Linux synthetic fixture scope; failures and limits retained."
       },
       "reviewDisposition": "reports/omp-readiness/findings/hyprland-r1-fixes/disposition.json",
       "reviewAttempts": [
@@ -943,6 +952,15 @@
           "attempt": 1,
           "classification": "terminal-provider-quota-no-verdict"
         }
+      ],
+      "acceptance": {
+        "status": "accepted-scoped",
+        "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json",
+        "reviewRounds": 2,
+        "scope": "Linux OMP19.2.1/Pi1.6.0 synthetic fixtures; not registry, non-Linux, model compliance or whole-inventory readiness."
+      },
+      "knownLimitations": [
+        "Pinned branch allow can bypass corrupt shared-profile reading. This order predates the accepted N-003 fix and is outside its bounded R2 scope. Recorded as deferred; no third round."
       ]
     },
     {
@@ -987,7 +1005,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-nixos-wiki-implementation-sol-v1",
       "commit": "22832e91",
       "screenshots": [
@@ -1023,7 +1041,7 @@
         {
           "reviewer": "neon",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/nixos-wiki-neon-r2.md",
@@ -1031,7 +1049,9 @@
           "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec",
           "request": "omp-three-wiki-neon-review-r2-recovery-v1",
           "attempt": 1,
-          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1"
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-three-wiki-neon-review-r2-recovery-v1",
+          "verification": "Parent read the report and audited unchanged target tree, archive bytes, report digest and raw actual-host records. Accepted R1 fixes pass; failed wrapper/assertion/shutdown attempts remain separate. See bounded acceptance audit.",
+          "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json"
         },
         {
           "reviewer": "sol",
@@ -1057,9 +1077,15 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/round-one-fixes/verification.json",
-        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 passed; Neon R2 awaits provider quota recovery."
+        "summary": "Both bounded Sol and Antigravity Neon R2 reviews passed. Parent independently verified current package tree and all archive bytes, and checked raw reviewer runtime results. Accepted for the recorded Linux synthetic fixture scope; failures and limits retained."
       },
-      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
+      "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json",
+      "acceptance": {
+        "status": "accepted-scoped",
+        "evidence": "reports/omp-readiness/waves/three-wiki-r2-acceptance/audit.json",
+        "reviewRounds": 2,
+        "scope": "Linux OMP19.2.1/Pi1.6.0 synthetic fixtures; not registry, non-Linux, model compliance or whole-inventory readiness."
+      }
     },
     {
       "path": "pi-extension-notes",
@@ -2174,12 +2200,14 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "pending-provider-quota",
+          "status": "running",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/learnings-neon-r1.md",
           "reviewedCommit": "a731b345",
-          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d"
+          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d",
+          "request": "omp-learnings-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-learnings-neon-review-r1-antigravity"
         },
         {
           "reviewer": "sol",
