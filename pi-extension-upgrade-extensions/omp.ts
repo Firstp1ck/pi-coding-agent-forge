@@ -10,6 +10,8 @@ export default function upgradeOmpExtensions(omp: ExtensionAPI) {
   const resetLifetime = () => { lifetime.abort(); lifetime = new AbortController(); };
   omp.on("session_switch", resetLifetime);
   omp.on("session_branch", resetLifetime);
+  omp.on("session_tree", resetLifetime);
+  omp.on("session_clear", resetLifetime);
   omp.registerCommand("extensions-update", {
     description: "Check npm-installed OMP plugins; choose updates or use 'all'",
     handler: async (args, ctx) => {

@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 
 const packageName = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/i;
 const version = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
@@ -10,7 +10,8 @@ export function runCommand(cwd, executable, args, { signal, timeout = 30_000 } =
   return new Promise((resolve, reject) => {
     if (signal?.aborted) { reject(new Error("Cancelled before starting subprocess")); return; }
     const child = spawn(executable, args, { cwd, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
-    let stdout = "", stderr = "", failure;
+    const stdout = [], stderr = [];
+    let failure;
     let outputBytes = 0;
     let completed = false, cleanupTimer;
     const kill = () => {
@@ -36,6 +37,8 @@ export function runCommand(cwd, executable, args, { signal, timeout = 30_000 } =
     const stop = (message) => {
       if (failure) return;
       failure = new Error(message);
+      child.stdout.destroy();
+      child.stderr.destroy();
       kill();
       // A descendant holding a pipe open must not keep the command handler alive.
       cleanupTimer = setTimeout(() => { kill(); finish(failure); }, 1_000);
@@ -44,18 +47,18 @@ export function runCommand(cwd, executable, args, { signal, timeout = 30_000 } =
     const timer = setTimeout(() => stop(`Timed out after ${timeout}ms`), timeout);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
-    child.stdout.on("data", (data) => {
-      stdout += String(data);
+    const collect = (chunks, data) => {
+      if (failure || completed) return;
       outputBytes += data.length;
-      if (outputBytes > 1_048_576) stop("Subprocess output exceeded 1 MiB");
-    });
-    child.stderr.on("data", (data) => {
-      stderr += String(data);
-      outputBytes += data.length;
-      if (outputBytes > 1_048_576) stop("Subprocess output exceeded 1 MiB");
-    });
+      if (outputBytes > 1_048_576) { stop("Subprocess output exceeded 1 MiB"); return; }
+      chunks.push(data);
+    };
+    child.stdout.on("data", (data) => collect(stdout, data));
+    child.stderr.on("data", (data) => collect(stderr, data));
     child.on("error", (error) => finish(error));
-    child.on("close", (code, termination) => finish(failure, { code, termination, stdout, stderr }));
+    child.on("close", (code, termination) => finish(failure, {
+      code, termination, stdout: Buffer.concat(stdout).toString("utf8"), stderr: Buffer.concat(stderr).toString("utf8"),
+    }));
   });
 }
 
@@ -79,25 +82,53 @@ export async function registryPlugins(list, metadataPath, notify) {
   if (!list.npm.length) return [];
   let metadata;
   try { metadata = JSON.parse(await readFile(metadataPath, "utf8")); }
-  catch (error) { throw new Error(`Read OMP installation metadata: ${error.message}`); }
+  catch (error) {
+    // A profile containing only `omp plugin link` installs has no dependency manifest.
+    if (error.code === "ENOENT") metadata = {};
+    else throw new Error(`Read OMP installation metadata: ${error.message}`);
+  }
   if (!record(metadata) || (metadata.dependencies !== undefined && !record(metadata.dependencies))) {
     throw new Error("Read OMP installation metadata: invalid dependencies map");
   }
   const dependencies = metadata.dependencies ?? {};
   const plugins = [], seen = new Set();
+  const marketplaceNames = new Set();
+  for (const row of list.marketplace) {
+    if (!record(row) || typeof row.id !== "string" || row.id.lastIndexOf("@") <= 0) {
+      throw new Error("List OMP plugins: invalid marketplace identity");
+    }
+    marketplaceNames.add(row.id.slice(0, row.id.lastIndexOf("@")));
+  }
   for (const row of list.npm) {
     if (!record(row) || typeof row.name !== "string" || !packageName.test(row.name)) {
       throw new Error("List OMP plugins: invalid npm package identity");
     }
     if (seen.has(row.name)) throw new Error(`List OMP plugins: duplicate ${row.name}`);
     seen.add(row.name);
+    // OMP resolves same-named marketplace installs before npm, even with --json.
+    if (marketplaceNames.has(row.name)) {
+      notify(`Skip ${row.name}: name collides with an installed marketplace plugin; manage it through OMP directly.`, "warning");
+      continue;
+    }
     const source = Object.hasOwn(dependencies, row.name) ? dependencies[row.name] : undefined;
     if (source === undefined || (typeof source === "string" && /^(file|link|workspace|portal):/i.test(source))) {
       notify(`Skip ${row.name}: local link or path is not registry-upgradable.`, "warning");
       continue;
     }
+    try {
+      if (typeof row.path !== "string" || !row.path) throw new Error("missing installed path");
+      const installed = await lstat(row.path);
+      if (installed.isSymbolicLink()) {
+        notify(`Skip ${row.name}: active local link is not registry-upgradable.`, "warning");
+        continue;
+      }
+      if (!installed.isDirectory()) throw new Error("installed path is not a directory");
+    } catch (error) {
+      notify(`Skip ${row.name}: cannot verify installed source: ${error.message}`, "warning");
+      continue;
+    }
     // OMP also accepts git/URL/alias installs. Never change those sources to npm.
-    const registrySource = typeof source === "string" && (source === "" ||
+    const registrySource = typeof source === "string" && !/\.(?:tgz|tar\.gz)$/i.test(source) && (source === "" ||
       /^[a-z][a-z0-9._-]*$/i.test(source) || /^[v\d*~^<>=][v\dA-Za-z.*~^<>=|+\s-]*$/.test(source));
     if (!registrySource) {
       notify(`Skip ${row.name}: unsupported installation source.`, "warning");

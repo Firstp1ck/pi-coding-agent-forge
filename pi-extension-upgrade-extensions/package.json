@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-upgrade-extensions",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Check and selectively upgrade npm-installed Pi extensions and OMP plugins.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-upgrade-extensions#readme",

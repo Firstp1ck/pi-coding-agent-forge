@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, mkdir, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +10,9 @@ const scratch = await mkdtemp(join(tmpdir(), "upgrade-unit-"));
 const metadata = join(scratch, "package.json");
 const warnings = [];
 const notify = (message) => warnings.push(message);
-const row = (name, version = "1.0.0") => ({ name, version });
+const installed = join(scratch, "installed");
+await mkdir(installed);
+const row = (name, version = "1.0.0") => ({ name, version, path: installed });
 
 test("host list shape, installed bytes, registry ranges and named exclusions", async () => {
   const bytes = JSON.stringify({ dependencies: {
@@ -30,10 +32,10 @@ test("host list shape, installed bytes, registry ranges and named exclusions", a
   assert.deepEqual(await registryPlugins({ npm: [], marketplace: [] }, "/missing", notify), []);
 });
 
-test("malformed metadata and missing files stop enumeration", async () => {
+test("malformed metadata stops enumeration while an absent manifest has no registry dependencies", async () => {
   await writeFile(metadata, '{"dependencies":[]}');
   await assert.rejects(registryPlugins({ npm: [row("a")], marketplace: [] }, metadata, notify), /invalid dependencies map/);
-  await assert.rejects(registryPlugins({ npm: [row("a")], marketplace: [] }, join(scratch, "missing"), notify), /Read OMP installation metadata/);
+  assert.deepEqual(await registryPlugins({ npm: [row("a")], marketplace: [] }, join(scratch, "missing"), notify), []);
 });
 
 test("latest and upgrade responses require named versions and package identity", () => {
@@ -74,4 +76,48 @@ test("timeout and cancellation bound lifetime and kill descendant process groups
 
 test("excessive output is refused before the deadline", async () => {
   await assert.rejects(runCommand(scratch, process.execPath, ["-e", 'process.stdout.write("x".repeat(1_048_577));setInterval(()=>{},1000)'], { timeout: 2_000 }), /exceeded 1 MiB/);
+});
+
+
+test("a linked-only host with no dependency metadata yields named skips", async () => {
+  const notices = [];
+  assert.deepEqual(await registryPlugins({ npm: [row("linked-only")], marketplace: [] },
+    join(scratch, "never-created.json"), (text) => notices.push(text)), []);
+  assert(notices.some((text) => text.includes("linked-only") && text.includes("local link")));
+});
+
+test("a local link replacing a recorded registry dependency stays excluded", async () => {
+  const link = join(scratch, "relinked");
+  await symlink(installed, link);
+  const file = join(scratch, "relinked.json");
+  await writeFile(file, JSON.stringify({ dependencies: { relinked: "^1.0.0" } }));
+  const notices = [];
+  assert.deepEqual(await registryPlugins({ npm: [{ ...row("relinked"), path: link }], marketplace: [] },
+    file, (text) => notices.push(text)), []);
+  assert(notices.some((text) => text.includes("relinked") && text.includes("local link")));
+});
+
+test("ambiguous marketplace names cannot target the marketplace updater", async () => {
+  const file = join(scratch, "marketplace.json");
+  await writeFile(file, JSON.stringify({ dependencies: { shared: "^1.0.0", plain: "next" } }));
+  const notices = [];
+  assert.deepEqual(await registryPlugins({ npm: [row("shared"), row("plain")],
+    marketplace: [{ id: "shared@fixture-market" }] }, file, (text) => notices.push(text)),
+    [{ name: "plain", installed: "1.0.0" }]);
+  assert(notices.some((text) => text.includes("shared") && text.includes("marketplace")));
+});
+
+test("bare local tarballs are not npm distribution tags", async () => {
+  const file = join(scratch, "tarball.json");
+  await writeFile(file, JSON.stringify({ dependencies: { tgz: "plugin.tgz", targz: "plugin-1.0.0.tar.gz", tag: "next" } }));
+  assert.deepEqual(await registryPlugins({ npm: [row("tgz"), row("targz"), row("tag")], marketplace: [] },
+    file, () => {}), [{ name: "tag", installed: "1.0.0" }]);
+});
+
+test("UTF-8 split across stdout and stderr chunks preserves exact text", async () => {
+  const program = 'const b=Buffer.from("hello 🚀 world");process.stdout.write(b.subarray(0,8));process.stderr.write(b.subarray(0,8));setTimeout(()=>{process.stdout.write(b.subarray(8));process.stderr.write(b.subarray(8))},70);';
+  const result = await runCommand(scratch, process.execPath, ["-e", program]);
+  assert.equal(result.code, 0);
+  assert.equal(result.stdout, "hello 🚀 world");
+  assert.equal(result.stderr, "hello 🚀 world");
 });

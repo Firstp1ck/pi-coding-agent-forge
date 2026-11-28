@@ -35,7 +35,7 @@ Use `/extensions-update all` only when you want every candidate upgraded without
 
 You need npm and your host's command, `pi` or `omp`, on PATH, registry access and permission to update the installed packages. Package installation may execute dependency lifecycle scripts. Review and trust the packages you select.
 
-Pi supports string-form `npm:` entries in its agent settings. OMP checks registry-installed npm plugins and skips local links, marketplace plugins, git sources and other unsupported sources. OMP requires version 19.2.1 or later.
+Pi supports string-form `npm:` entries in its agent settings. OMP checks registry-installed npm plugins and skips local links, marketplace plugins, names shared with marketplace plugins, git sources and other unsupported sources. OMP requires version 19.2.1 or later.
 
 ## Technical details
 

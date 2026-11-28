@@ -48,7 +48,7 @@ Pi reads string-form `npm:<package>` entries from its agent settings, normally `
 
 OMP enumerates its own installed plugins and compares their installed versions with npm's latest published version. Equal or newer installed versions are left alone. The preview shows installed and available versions. The actual upgrade resolves the latest version again, so a newly published version may differ from the preview. The completion message reports the version returned by OMP.
 
-OMP updates only registry npm sources. Local links and local paths are skipped with a named warning. Git, URL, npm alias and other unsupported sources are skipped rather than converted to registry installs. Marketplace plugins are outside this command's scope. OMP keeps ownership of package storage, settings and enabled features.
+OMP updates only registry npm sources. Local links and local paths are skipped with a named warning, including a local link that replaced an earlier registry installation. A profile containing only local links has no registry candidates. Git, URL, local archive, npm alias and other unsupported sources are skipped rather than converted to registry installs. Marketplace plugins are outside this command's scope. An npm plugin with the same name as an installed marketplace plugin is also skipped because OMP could select the marketplace plugin instead. Manage that collision through OMP directly. OMP keeps ownership of package storage, settings and enabled features.
 
 Registry lookup failures skip the affected package while other packages remain selectable. Upgrade failures are reported per package and later selections still run. A partial check never claims every plugin is current.
 
@@ -56,7 +56,7 @@ Registry lookup failures skip the affected package while other packages remain s
 
 Updates use the host's normal installer and may run package scripts. The extension sends package names to npm and the host command on your machine; npm uses your configured registry. It does not send package data to an AI provider or write a separate package inventory.
 
-OMP bounds enumeration and individual npm lookups to 30 seconds and each upgrade to two minutes. Excessive subprocess output, session changes and shutdown stop the operation. These bounds apply to the new OMP path. Pi retains its existing subprocess behavior.
+OMP bounds enumeration and individual npm lookups to 30 seconds and each upgrade to two minutes. Excessive subprocess output, session switches, branch or tree navigation, clearing the session and shutdown stop the operation. A selection from the previous session cannot start later upgrades. These bounds apply to the new OMP path. Pi retains its existing subprocess behavior.
 
 Escape before confirmation performs no upgrades. Once an upgrade starts, cancellation cannot promise rollback of an interrupted installation. Check `omp plugin list` and the affected package before retrying. Completed updates remain installed if a later update fails. Choose No at the reload prompt to keep working, then reload or restart when ready.
 
