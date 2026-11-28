@@ -883,7 +883,7 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "round1-fix-required",
+        "status": "accepted-sol-fix-verified-review-pending",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
         "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
         "reviews": [
@@ -908,13 +908,34 @@
             "id": "SOL-R1-BUG-001",
             "disposition": "accepted",
             "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-parent-r1/parent-confirmation.json",
-            "summary": "Parent reproduced unmatched explicit CLI scope broadening in exact compiled candidate. Fix awaits Neon R1 completion."
+            "summary": "Parent reproduced unmatched explicit CLI scope broadening in exact compiled candidate. Fix awaits Neon R1 completion.",
+            "fixVerification": "Separate private copy passes two before-fail regressions,16 focused tests,typecheck,format,build,7 compiled RPC and2 actual TUI cases. Existing scope-origin flag prevents explicit empty scope broadening; old candidate and both host binaries unchanged."
           }
-        ]
+        ],
+        "fixCandidate": {
+          "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-r1-fix/verification.json",
+          "source": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-fix-kA7zTF/omp-src",
+          "binarySha256": "bf7188d2c557314bb746f8951d01768b6936b02d737e1abb61fad081d86863ff",
+          "patchSha256": "62f5c01c6bd7cac184d657ffe970bcb3e266d6d64df2f95ecaa7398ef50488fa",
+          "originalCandidateUnchanged": true,
+          "checks": {
+            "beforeFailed": 2,
+            "focusedPassed": 16,
+            "rpcPassed": 7,
+            "tuiPassed": 2,
+            "typecheck": true,
+            "format": true,
+            "privateCompile": true,
+            "patchAppliesToBaseline": true
+          },
+          "screenshots": 2,
+          "adoptionAllowed": false,
+          "reviewGate": "Sol fix recheck pending; Neon round-one interrupted and incomplete. No stock-host or package acceptance."
+        }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
+      "hostPrerequisiteStatus": "private scope-origin fix verified; independent review gates incomplete; installed host accessor unavailable"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -3464,12 +3485,13 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-tech-debt-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-tech-debt-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
-          "report": "handoffs/omp/reviews/tech-debt-sol-r1.md"
+          "report": "handoffs/omp/reviews/tech-debt-sol-r1.md",
+          "findings": 0
         },
         {
           "reviewer": "neon",
@@ -3493,7 +3515,11 @@
         "evidence": "reports/omp-readiness/waves/tech-debt-parent/audit.json",
         "summary": "Parent verified 6 source hashes,69 artifact hashes,6 archive members,2 protected files and all26 worker command results; fresh integrated OMP link/read and documentation checks pass. Both PTY PNGs inspected. Initial parent hash-map prefix assumption corrected and retained. Independent reviews pending."
       },
-      "reviewContract": "plans/planned/omp-tech-debt-review-contract.md"
+      "reviewContract": "plans/planned/omp-tech-debt-review-contract.md",
+      "reviewVerification": {
+        "solRound1": "Parent read report and checked 27 command statuses, baseline-complete skill bytes in all four source/archive deliveries and both successful Pi command discoveries; reviewer result has pinned tree,280checks,69artifact hashes,6archive members. No introduced findings. Neon remains required.",
+        "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/tech-debt-sol-r1-SuJfK1v6/attempt2"
+      }
     },
     {
       "path": "pi-skill-tech-deep-dive",

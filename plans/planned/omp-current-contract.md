@@ -16,7 +16,7 @@ The user restricts subagents to Claude Code, Codex and Antigravity. Never route 
 
 ## Open host prerequisites
 
-CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Its private candidate currently has a round-one finding about unmatched explicit CLI scopes. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
+CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Its unmatched explicit CLI scope finding has a verified fix in a separate disposable copy:16focused tests,7compiled RPC cases and2TUI cases pass. Independent review gates remain incomplete, including the interrupted Neon slot; package adoption is not authorized yet. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
 
 ## Execution boundaries
 
