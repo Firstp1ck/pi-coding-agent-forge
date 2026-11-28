@@ -356,3 +356,6 @@ Release npm implementation is running under `omp-release-npm-implementation-sol-
 
 
 Image Generation is selected for a bounded mandatory trust preflight. Existing trusted-project profile/auth/output/preview policy must remain intact. The known stock Writer trust limitation is a lead, not package acceptance evidence: an isolated worker must check the actual supported host boundary and package profile selection before any implementation. No real account, image request, credential or profile write is authorized.
+
+
+The Image Generation preflight delegate call returned `user cancelled MCP tool call` without a task ID. A one-time project thread-list query found no matching preflight child. The package remains pending and unchanged; no automatic retry or replacement was started. The mandatory trust prerequisite and launch evidence are recorded separately. Release AUR Sol review and Release npm implementation keep their prior scope.

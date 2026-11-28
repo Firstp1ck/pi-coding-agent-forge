@@ -1076,7 +1076,13 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
+      "preflightLaunch": {
+        "request": "omp-image-generation-implementation-sol-v1",
+        "status": "cancelled-before-task-id",
+        "evidence": "reports/omp-readiness/waves/image-generation-launch-cancelled-020e1ab8/launch.json",
+        "disposition": "No automatic retry or replacement. Package stays pending; trust prerequisite remains required."
+      }
     },
     {
       "path": "pi-extension-model-research",
@@ -5562,6 +5568,14 @@
       "reason": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
       "disposition": "Incomplete original R1 slot; partial artifacts inspected, no final report. No immediate retry, Pi route or substitute.",
       "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
+    },
+    {
+      "request": "omp-image-generation-implementation-sol-v1",
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "reason": "user cancelled MCP tool call",
+      "disposition": "No automatic retry or replacement. Package stays pending; trust prerequisite remains required.",
+      "evidence": "reports/omp-readiness/waves/image-generation-launch-cancelled-020e1ab8/launch.json"
     }
   ],
   "publishedFirstPartyVersions": {
