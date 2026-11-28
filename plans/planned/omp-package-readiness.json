@@ -1991,13 +1991,14 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "assigned",
+          "status": "running",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-wiki-tools-sol-review-r1",
           "report": "handoffs/omp/reviews/wiki-tools-sol-r1.md",
           "reviewedCommit": "bcaba454",
-          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c"
+          "reviewedTree": "50216c8a026167cbc5a80a1c1fa0607ffd18243c",
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-wiki-tools-sol-review-r1"
         },
         {
           "reviewer": "neon",
@@ -6207,7 +6208,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-69-learnings/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-70-wiki-tools/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -6221,13 +6222,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-69-evidence-audit.json",
-    "coverage": 69,
+    "evidence": "reports/omp-readiness/waves/current-70-evidence-audit.json",
+    "coverage": 70,
     "applicable": 100,
     "verifiedLocal": 57,
-    "acceptedScreenshots": 481,
+    "acceptedScreenshots": 487,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-69-learnings/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/",
     "reviewed": 57
   },
   "remainingRuntimeRegistrationPreflight": {
