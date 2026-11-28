@@ -4699,11 +4699,11 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-53-evidence-audit.json",
+    "artifact": "reports/omp-readiness/waves/current-53-reviewed-50-evidence-audit.json",
     "packages": 53,
     "applicable": 100,
     "screenshots": 410,
-    "verifiedLocal": 49,
+    "verifiedLocal": 50,
     "errors": []
   },
   "integrationChecksPending": [
