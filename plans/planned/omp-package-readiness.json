@@ -4061,12 +4061,13 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-42-evidence-audit.json",
-    "revision": "afe3a69b",
+    "evidence": "reports/omp-readiness/waves/current-42-reviewed-evidence-audit.json",
+    "revision": "c690a4b6",
     "packages": 42,
     "pngCount": 338,
     "errors": 0,
-    "scope": "Partial100-package inventory;35reviewed-local; currentclean-source/artifact integrity only."
+    "reviewedLocal": 40,
+    "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
   },
   "integrationChecksPending": [
     {
@@ -4153,5 +4154,15 @@
       "scope": "Actual installedOMP19.2.1 SDK/AI namespace types from isolated no-inference RPC startup. ModelRuntime and createEventBus undefined; createAgentSession and createExtensionRuntime present. No functional-compatibility claim.",
       "limitations": "TUI namespace probe failed to load, retained as failure; initial combined probe also lacked a selected fixture model. Separate successful SDK/AI probes establish only their own results."
     }
+  },
+  "screenshotIndex": {
+    "artifact": "reports/omp-readiness/index.html",
+    "generator": "dev/omp/build-screenshot-index.py",
+    "evidence": "reports/omp-readiness/waves/gallery-index/",
+    "coverage": 42,
+    "applicable": 100,
+    "verifiedLocal": 40,
+    "acceptedScreenshots": 338,
+    "reviewStatus": "round-1-neon-sol-running"
   }
 }
