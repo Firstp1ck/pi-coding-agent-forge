@@ -645,7 +645,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-plan-mode-worker-contract.md"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -4392,5 +4393,14 @@
     "verifiedLocal": 45,
     "acceptedScreenshots": 386,
     "reviewStatus": "round-2-sol-neon-passed"
+  },
+  "remainingRuntimeRegistrationPreflight": {
+    "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
+    "packages": [
+      "pi-extension-plan-mode-toggle",
+      "pi-extension-anthropic-auth-recovery",
+      "pi-extension-small-modal-reliability"
+    ],
+    "scope": "Actual installed OMP RPC registration only; no prompt, inference, dialogs, patch launch or package operation."
   }
 }
