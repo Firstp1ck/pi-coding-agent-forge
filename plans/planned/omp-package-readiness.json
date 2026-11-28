@@ -2249,25 +2249,26 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-learnings-implementation-sol-v1",
-      "commit": "a731b345",
+      "commit": "2c909d42",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/01-setup-draft.png",
-        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/02-path-refusal.png",
-        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/03-setup-applied.png",
-        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/04-storage-and-prompts.png"
+        "reports/omp-readiness/screenshots/pi-package-learnings/round-one-fixes/omp-archive/01-setup-draft.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/round-one-fixes/omp-archive/02-path-refusal.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/round-one-fixes/omp-archive/03-normalized-path.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/round-one-fixes/omp-archive/03-setup-applied.png"
       ],
       "reviews": [
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/learnings-neon-r1.md",
           "reviewedCommit": "a731b345",
           "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d",
           "request": "omp-learnings-neon-review-r1-antigravity",
-          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-learnings-neon-review-r1-antigravity"
+          "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-learnings-neon-review-r1-antigravity",
+          "verification": "Parent reproduced both new regressions: existing10 tests pass and two new tests fail before. Accepted N1 storage normalization and N2 explicit Markdown escape; corrected at2c909d42. Neon scratch was removed by reviewer; parent retains independent before/after and native host evidence."
         },
         {
           "reviewer": "sol",
@@ -2290,12 +2291,29 @@
       "workerBase": "a2881b9d",
       "handoff": "handoffs/omp/pi-package-learnings.md",
       "workerCommit": "92b4983d90022f6b81351fe2afdac4fc96725ccf",
-      "version": "0.1.8",
+      "version": "0.1.9",
       "reviewContract": "plans/planned/omp-learnings-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/learnings-parent/result.json",
-        "summary": "Source/archive14tests,helperlint,Pi typecheck,exact19-member archive and two actual final archive OMP/Pi runs pass;47requests20toolcalls. Actual session_tree stale-Apply reproduces before and unchanged bytes after parentfix. Original349artifacts preserved. Four fresh native frames inspected. No real timers/archive."
-      }
+        "evidence": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json",
+        "summary": "Both new regressions fail before and pass after;16 source/archive tests,helperlint,Pi typecheck,19 archive members,542 retained artifact hashes and two fresh final-archive OMP/Pi flows pass.47requests,zero timer calls. Normalized draft/applied PNGs inspected. R2 pending."
+      },
+      "reviewDisposition": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json",
+      "findings": [
+        {
+          "id": "NEON-R1-N1",
+          "disposition": "accepted",
+          "fixCommit": "2c909d42",
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json"
+        },
+        {
+          "id": "NEON-R1-N2",
+          "disposition": "accepted",
+          "fixCommit": "2c909d42",
+          "fixStatus": "fixed-awaiting-round-two",
+          "evidence": "reports/omp-readiness/findings/learnings-round-one-fixes/result.json"
+        }
+      ]
     },
     {
       "path": "pi-package-natural-conversation",
