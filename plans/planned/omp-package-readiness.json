@@ -1691,14 +1691,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-release-aur-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-release-aur-sol-review-r1",
           "reviewedCommit": "2b9a8251",
           "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
-          "report": "handoffs/omp/reviews/release-aur-sol-r1.md"
+          "report": "handoffs/omp/reviews/release-aur-sol-r1.md",
+          "disposition": "Accepted scoped original R1 after parent audit of exact current tree/archive members,20test results,6fresh reviewer host groups,33fixture workflow calls,6fixture publish intents,3loopback requests,exact argv/cwd/log headers and no owned-process survivors;Neon remains incomplete.",
+          "verification": "reports/omp-readiness/waves/release-aur-parent/sol-r1-disposition.json"
         },
         {
           "reviewer": "neon",

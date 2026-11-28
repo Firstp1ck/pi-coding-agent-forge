@@ -359,3 +359,8 @@ Image Generation is selected for a bounded mandatory trust preflight. Existing t
 
 
 The Image Generation preflight delegate call returned `user cancelled MCP tool call` without a task ID. A one-time project thread-list query found no matching preflight child. The package remains pending and unchanged; no automatic retry or replacement was started. The mandatory trust prerequisite and launch evidence are recorded separately. Release AUR Sol review and Release npm implementation keep their prior scope.
+
+
+### Release AUR Sol round-one disposition
+
+Original Sol R1 passed with no demonstrated change-caused finding. Parent checked the completed thread/report,unchanged tree,15archive identities,10tests per form and6fresh Pi/OMP host records. Exact per-case argv/cwd and saved-log headers pass across33fixture workflow calls,6synthetic publication intents and3loopback requests, with no owned-process survivors. Parent checker attempt1 assumed all later lifecycle calls used the first beta/chroot/repro argv; its failure is retained, and the corrected exact per-case oracle passes. Reviewer renderer socket-path failure and short-NVMe-path success remain separate. No product fix/R2 is required. Required Neon original R1 remains pending quota; package readiness remains incomplete.
