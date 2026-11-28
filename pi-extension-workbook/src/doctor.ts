@@ -1,4 +1,5 @@
-import { createRequire } from "node:module";
+import { DOMParser } from "@xmldom/xmldom";
+import { zipSync } from "fflate";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { EngineCapabilities } from "./contracts.ts";
 import { probeAllBackends } from "./backends/probes.ts";
 import { isVbaEditingEnabled } from "./vba/settings.ts";
+import { resolveUserPath } from "./pi-utils.ts";
 
 export type WorkbookDoctorReport = {
   ok: boolean;
@@ -18,11 +20,12 @@ export type WorkbookDoctorReport = {
 };
 
 export async function workbookDoctorReport(ooxml: EngineCapabilities, vbaEnabled = isVbaEditingEnabled()): Promise<WorkbookDoctorReport> {
-  const require = createRequire(import.meta.url);
-  const dependencies = ["@firstpick/pi-utils", "@xmldom/xmldom", "fflate"].map((name) => {
-    try { require.resolve(name); return { name, installed: true }; }
-    catch { return { name, installed: false }; }
-  });
+  // OMP can load CommonJS dependencies while its virtual loader rejects require.resolve.
+  const dependencies = [
+    { name: "@firstpick/pi-utils", installed: typeof resolveUserPath === "function" },
+    { name: "@xmldom/xmldom", installed: typeof DOMParser === "function" },
+    { name: "fflate", installed: typeof zipSync === "function" },
+  ];
   const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const runtimeFiles = await Promise.all(["index.ts", "skills/workbook-editor/SKILL.md", "workers/excel-native.ps1", "workers/excel-vba.ps1", "docs/CAPABILITY-MATRIX.md", "docs/MIGRATION.md"].map(async (relative) => ({ path: relative, present: await fs.stat(path.join(packageRoot, relative)).then((stat) => stat.isFile(), () => false) })));
   const tempPath = os.tmpdir();

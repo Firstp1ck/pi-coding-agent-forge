@@ -1,4 +1,4 @@
-# Development guide: Workbook for Pi
+# Development guide: Workbook for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -20,6 +20,12 @@ npm run pack:dry
 ```
 
 See `skills/workbook-editor/SKILL.md` for the agent workflow, `docs/ADR-0001-primary-backend.md` for backend scope, and `docs/IMPLEMENTATION-STATUS.md` for passed and deferred release gates.
+
+## OMP compatibility
+
+The explicit `omp` manifest ships the same extension and skill entries as Pi. Installed OMP 19.2.1 supplies the legacy Pi SDK imports used here, including `withFileMutationQueue`. The shared entry preserves all eight tools and both commands. Read and render schemas share the field definitions before Type.Object construction because OMP's legacy adapter does not retain TypeBox's .properties member. The doctor checks loaded dependency exports because OMP's virtual CommonJS loader can load installed dependencies while require.resolve reports them missing. No standalone Node script is launched through OMP's compiled `process.execPath`. The shared pi-utils minimum is 0.3.3; it must be published before this dependent version. Local verification uses an archive of the integrated utility until publication.
+
+The transaction snapshots the destination before queueing, checks both files after queueing and staging, and rechecks cancellation and hashes after syncing the candidate immediately before publication. New destinations use an exclusive hard link so a concurrent creator cannot be overwritten. Explicit overwrites use atomic rename after the final check; no portable filesystem compare-and-swap protects the remaining external-process race. Recovery copies contain the inspected source bytes. A failed pre-publication check never restores over newer data. `tests/transaction-drift.test.mjs` injects changes at the actual staging boundary.
 
 ## Mock provider contract
 

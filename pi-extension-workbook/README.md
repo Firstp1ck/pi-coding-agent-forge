@@ -1,6 +1,6 @@
-# Workbook for Pi
+# Workbook for Pi and OMP
 
-Lets Pi inspect and carefully edit `.xlsx` and `.xlsm` Excel workbooks with visual checks and validation.
+Lets your agent inspect and carefully edit `.xlsx` and `.xlsm` Excel workbooks with visual checks and validation.
 
 ## What you can do
 
@@ -18,7 +18,13 @@ Install it through Pi:
 pi install npm:@firstpick/pi-extension-workbook
 ```
 
-Requires Node.js 24 or newer. Restart Pi if the package does not appear in your current session.
+For OMP, run:
+
+```bash
+omp plugin install npm:@firstpick/pi-extension-workbook
+```
+
+Requires Node.js 24 or newer. Start a fresh Pi or OMP session after installation. Ordinary workbook tools and range previews work on Linux; VBA editing requires Windows desktop Excel.
 
 ## How to use it
 
@@ -44,6 +50,7 @@ Run `/workbook-vba status` to see whether editing is allowed, `/workbook-vba ena
 ## Before you start
 
 - **Macros are never run**, even while editing them. Review new macro code yourself before you enable macros in Excel.
+- Persistent VBA permission uses the shared Pi settings in both hosts. Enabling it in OMP also enables it for Pi; each edit still needs your approval.
 - Macro edits always go to a new `.xlsm` file; your original stays unchanged.
 - VBA tools refuse Excel 4.0 macro sheets and workbooks set to refresh connections, pivot caches, or query tables on opening.
 - Excel saves the whole workbook, so a macro edit can also change unrelated parts of the file. Pi lists every such change; check them before you replace the original.
@@ -52,4 +59,4 @@ Run `/workbook-vba status` to see whether editing is allowed, `/workbook-vba ena
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-workbook/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.

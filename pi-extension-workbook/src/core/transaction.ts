@@ -35,6 +35,14 @@ function recoveryPathFor(sourcePath: string): string {
   return sourcePath.slice(0, -extension.length) + `.pi-recovery-${stamp}` + extension;
 }
 
+async function destinationHash(filePath: string): Promise<string | undefined> {
+  try { return await sha256File(filePath); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
+
 export async function executeEditTransaction(request: WorkbookEditRequest, cwd: string, queue: MutationQueue, signal?: AbortSignal): Promise<TransactionResult> {
   assertNotAborted(signal);
   const sourcePath = await requireWorkbookFile(request.path, cwd);
@@ -44,6 +52,15 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
   const sourceSha256 = await sha256File(sourcePath);
   if (!dryRun && !request.expectedSha256) fail("CONFLICT", "expectedSha256 is mandatory for every non-dry-run commit.", { actualSha256: sourceSha256 });
   if (request.expectedSha256 && request.expectedSha256.toLowerCase() !== sourceSha256) fail("CONFLICT", "Workbook changed since inspection/dry-run.", { expectedSha256: request.expectedSha256, actualSha256: sourceSha256 });
+  const initialDestinationHash = await destinationHash(outputPath);
+  if (initialDestinationHash !== undefined && !request.overwrite) fail("OUTPUT_EXISTS", `Destination exists; pass overwrite=true or choose another path: ${outputPath}`);
+
+  const checkCurrentFiles = async () => {
+    assertNotAborted(signal);
+    if (await sha256File(sourcePath) !== sourceSha256) fail("CONFLICT", "Workbook changed during the edit transaction.");
+    if (await destinationHash(outputPath) !== initialDestinationHash) fail("CONFLICT", "Destination changed during the edit transaction.");
+    assertNotAborted(signal);
+  };
 
   const work = async (): Promise<TransactionResult> => {
     assertNotAborted(signal);
@@ -52,6 +69,7 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
     const destinationExists = await fs.stat(outputPath).then(() => true, () => false);
     if (destinationExists && !request.overwrite) fail("OUTPUT_EXISTS", `Destination exists; pass overwrite=true or choose another path: ${outputPath}`);
     if (samePath(sourcePath, outputPath) && !request.overwrite) fail("OUTPUT_EXISTS", "In-place editing requires overwrite=true.");
+    await checkCurrentFiles();
 
     const transactionDir = await fs.mkdtemp(path.join(os.tmpdir(), "pi-workbook-transaction-"));
     let recoveryPath: string | undefined;
@@ -59,6 +77,7 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
       const stagedSource = path.join(transactionDir, `${randomUUID()}${path.extname(sourcePath)}`);
       await fs.copyFile(sourcePath, stagedSource);
       const sourceBytes = await fs.readFile(stagedSource);
+      if (sha256Bytes(sourceBytes) !== sourceSha256) fail("CONFLICT", "Staged workbook differs from the inspected source.");
       const baseline = OoxmlPackage.fromBytes(sourceBytes, request.limits);
       const applied = applyWorkbookOperations(baseline, outputPath, request.operations, signal);
       const outputSha256 = sha256Bytes(applied.bytes);
@@ -75,15 +94,18 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
         validation: applied.validation,
         warnings: applied.warnings,
       };
+      await checkCurrentFiles();
       if (dryRun) return result;
 
       if (samePath(sourcePath, outputPath)) {
         recoveryPath = recoveryPathFor(sourcePath);
-        await fs.copyFile(sourcePath, recoveryPath, fs.constants.COPYFILE_EXCL);
+        await fs.copyFile(stagedSource, recoveryPath, fs.constants.COPYFILE_EXCL);
         result.recoveryPath = recoveryPath;
       }
+      let published = false;
       try {
-        await durableAtomicWrite(outputPath, applied.bytes);
+        await durableAtomicWrite(outputPath, applied.bytes, { beforePublish: checkCurrentFiles, exclusive: initialDestinationHash === undefined });
+        published = true;
         const committedBytes = await fs.readFile(outputPath);
         if (sha256Bytes(committedBytes) !== outputSha256) fail("VALIDATION_FAILED", "Committed workbook hash differs from staged candidate hash.");
         const committed = OoxmlPackage.fromBytes(committedBytes, request.limits);
@@ -92,7 +114,9 @@ export async function executeEditTransaction(request: WorkbookEditRequest, cwd: 
         result.validation = postCommit;
         return result;
       } catch (error) {
-        if (recoveryPath) await fs.copyFile(recoveryPath, sourcePath).catch(() => undefined);
+        // Never restore over a newer external edit, or after a pre-publication refusal.
+        if (published && recoveryPath && await destinationHash(outputPath) === outputSha256) await fs.copyFile(recoveryPath, sourcePath);
+        if ((error as NodeJS.ErrnoException).code === "EEXIST") fail("CONFLICT", "Destination appeared before the edited workbook could be published.");
         throw error;
       }
     } finally {

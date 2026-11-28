@@ -1,8 +1,14 @@
-# Technical reference: Workbook for Pi
+# Technical reference: Workbook for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
+
+## Hosts and settings
+
+Pi and OMP expose the same eight workbook tools, the workbook-editor skill, and the `/workbook-doctor` and `/workbook-vba` commands. Linux verification uses Pi 1.6.0 and OMP 19.2.1. Ordinary inspection, reading, rendering, editing, diffing, and validation use the included OOXML engine and need no desktop Excel installation. Previews show a focused cell grid, not Excel's complete page layout or chart rendering.
+
+Persistent VBA permission remains in `~/.pi/agent/.env` in both hosts. An explicit `PI_CODING_AGENT_DIR` changes that directory. OMP does not move this permission into its profile. A permission saved from either host affects the other when they use the same Pi agent directory. The process environment takes precedence over the saved value. No settings migration occurs.
 
 ## Supported files
 
@@ -17,7 +23,7 @@ The package inspects and edits `.xlsx` and `.xlsm` workbooks. It can read sheets
 5. Save to a new workbook.
 6. Compare and validate the result before replacing any original file.
 
-Source changes, destination changes, and unsupported edits stop the operation instead of silently overwriting newer work.
+Source changes, destination changes, and unsupported edits stop the operation instead of silently overwriting newer work. These checks run after queueing and again immediately before publication. New outputs use exclusive creation and require a destination filesystem that supports hard links. If it does not, choose a supported local directory; the tool fails without publishing an output. For an explicit overwrite, avoid editing the destination in another application during the operation; the host queue serializes cooperating tool calls, not external applications.
 
 ## Safety behavior
 
