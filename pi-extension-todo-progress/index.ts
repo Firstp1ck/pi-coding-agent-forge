@@ -205,12 +205,12 @@ function shouldAutoClearOnAgentEnd(messages: any[], s: TodoState): boolean {
   return assistantText(finalAssistant).length > 0 || isDoneList(s.items);
 }
 
-function extractChecklistBlocks(text: string): TodoItem[][] {
+function extractChecklistBlocks(text: string, onChecklistLine?: (index: number) => void): TodoItem[][] {
   const blocks: TodoItem[][] = [];
   let current: TodoItem[] = [];
   let inFence = false;
 
-  for (const line of text.split(/\r?\n/)) {
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
     if (/^\s*```/.test(line)) {
       inFence = !inFence;
       if (current.length > 0) {
@@ -222,6 +222,7 @@ function extractChecklistBlocks(text: string): TodoItem[][] {
 
     const item = inFence ? undefined : extractChecklist(line)[0];
     if (item) {
+      onChecklistLine?.(index);
       current.push(item);
       continue;
     }
@@ -570,6 +571,14 @@ function finalAssistantStopReason(messages: any[]): string | undefined {
 
 export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi") {
   const native = host === "omp";
+  const stripAssistantChecklist = (text: string) => {
+    if (!native) return stripChecklistLines(text);
+    // Native replacement is canonical history: only parser-selected lines may
+    // change; indentation, blank lines and original line endings carry content.
+    const removed = new Set<number>();
+    extractChecklistBlocks(text, (index) => removed.add(index));
+    return text.split(/(?<=\n)/).filter((_line, index) => !removed.has(index)).join("");
+  };
   const goalToolName = native ? "firstpick_goal" : "goal";
   const goalCommandName = native ? "firstpick-goal" : "goal";
   // Rewrite only extension-authored instructions, never goal text or stored data.
@@ -1213,7 +1222,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
     return {
       message: {
         ...event.message,
-        content: event.message.content.map((c: any) => (c.type === "text" ? { ...c, text: stripChecklistLines(c.text) } : c)),
+        content: event.message.content.map((c: any) => (c.type === "text" ? { ...c, text: stripAssistantChecklist(c.text) } : c)),
       },
     };
   });

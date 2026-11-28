@@ -26,6 +26,8 @@ Assistant Markdown is split into checklist blocks outside fenced code. The best 
 
 Checklist lines are stripped from the finalized visible assistant text after they are copied into widget state. The injected hidden checklist context keeps the current list available to the model. Ordinary final assistant text clears the widget; interrupted and tool-use endings preserve it.
 
+OMP's canonical replacement removes only the line positions reported by the existing checklist-block parser. Unrelated text, indentation, blank lines, original line endings, fenced examples and untouched text blocks remain byte-exact. Pi retains its existing shared-helper normalization. The parser's optional line callback does not change checklist selection or introduce another Markdown parser.
+
 Checklist state is stored as version-1 `todo-progress-state` custom entries. These entries do not enter model context. The current active branch supplies the latest valid snapshot during restore.
 
 ## `todo_update` integration contract

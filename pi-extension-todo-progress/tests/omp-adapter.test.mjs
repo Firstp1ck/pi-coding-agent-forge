@@ -257,3 +257,21 @@ test('R1 clear prevents a suspended final assistant callback from changing the r
   assert.equal(await pending, undefined);
   assert.equal(f.entries.length, count);
 });
+
+test('P005 native canonical replacement preserves indentation and untouched text blocks', async t => {
+  const f = await fixture(t);
+  const untouched = { type: 'text', text: '    echo preserve-indented-code\n\n\n', textSignature: 'untouched-signature' };
+  const extracted = { type: 'text', text: '    VISIBLE_ANSWER\n- [ ] Synthetic checklist item\nUNRELATED_TAIL  \n', textSignature: 'extracted-signature' };
+  const tool = { type: 'toolCall', id: 'read-preserved', name: 'read', arguments: { path: 'fixture.txt' } };
+  const message = { role: 'assistant', content: [untouched, extracted, tool], stopReason: 'toolUse' };
+  const result = await f.emit('assistant_message', { message });
+  assert.deepEqual(result.content, [untouched, { ...extracted, text: '    VISIBLE_ANSWER\nUNRELATED_TAIL  \n' }, tool]);
+  assert.deepEqual(message.content, [untouched, extracted, tool]);
+});
+
+test('P005 native canonical replacement preserves CRLF blank lines and fenced checklist examples', async t => {
+  const f = await fixture(t);
+  const text = '\r\n    code();\r\n\r\n\r\n```md\r\n- [ ] Fenced example stays\r\n```\r\n- [ ] Extract this task\r\n\tIndented tail\r\n\r\n';
+  const result = await f.emit('assistant_message', { message: { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'toolUse' } });
+  assert.equal(result.content[0].text, '\r\n    code();\r\n\r\n\r\n```md\r\n- [ ] Fenced example stays\r\n```\r\n\tIndented tail\r\n\r\n');
+});
