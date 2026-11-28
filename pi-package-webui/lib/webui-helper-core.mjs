@@ -959,6 +959,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
   let toolSelectionSource = "runtime";
   let skillSelectionSource = "runtime";
   let resourceGeneration = 0;
+  let resourceRecomputeTail = Promise.resolve();
   let resourceRpcActive = false;
   let sessionSamplingParams = {};
   let subagentLaunchSlotGuidance = "";
@@ -2403,20 +2404,28 @@ export default function webuiRpcHelper(pi, runtime = {}) {
 
   async function recomputeResourceState(ctx, requestedModel = ctx.model) {
     if (ctx?.mode !== "rpc") return false;
-    const generation = ++resourceGeneration;
+    const generation = resourceGeneration;
     const requestedKey = activeModelKey(requestedModel);
-    let resourceDefaults;
-    try {
-      resourceDefaults = await readGlobalResourceDefaults();
-    } catch (error) {
-      console.warn(`Web UI resource defaults could not be read; retaining the last safe resource state: ${error instanceof Error ? error.message : String(error)}`);
-      ctx.ui?.notify?.("Resource defaults could not be read; tools and skills remain unchanged.", "error");
-      return false;
-    }
-    if (generation !== resourceGeneration || activeModelKey(ctx.model) !== requestedKey) return false;
-    await restoreToolsFromBranch(ctx, resourceDefaults, requestedModel);
-    restoreSkillsFromBranch(ctx, resourceDefaults, requestedModel);
-    return true;
+    const recompute = async () => {
+      let resourceDefaults;
+      try {
+        resourceDefaults = await readGlobalResourceDefaults();
+      } catch (error) {
+        console.warn(`Web UI resource defaults could not be read; retaining the last safe resource state: ${error instanceof Error ? error.message : String(error)}`);
+        ctx.ui?.notify?.("Resource defaults could not be read; tools and skills remain unchanged.", "error");
+        return false;
+      }
+      if (generation !== resourceGeneration || activeModelKey(ctx.model) !== requestedKey) return false;
+      await restoreToolsFromBranch(ctx, resourceDefaults, requestedModel);
+      if (generation !== resourceGeneration || activeModelKey(ctx.model) !== requestedKey) return false;
+      restoreSkillsFromBranch(ctx, resourceDefaults, requestedModel);
+      return true;
+    };
+    // Browser polls and provider/tool hooks share this state. Only session
+    // transitions invalidate it; overlapping reads must wait rather than abort.
+    const pending = resourceRecomputeTail.then(recompute, recompute);
+    resourceRecomputeTail = pending.then(() => undefined, () => undefined);
+    return pending;
   }
 
   function skillsFromContext(ctx) {
@@ -2427,6 +2436,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
       description: skill.description || "",
       enabled: isSkillEnabled(skill.name),
       disableModelInvocation: skill.disableModelInvocation === true,
+      hide: skill.hide === true,
       filePath: skill.filePath,
       sourceInfo: safeSourceInfo(skill.sourceInfo),
     }));
@@ -2693,7 +2703,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
 
   pi.on("tool_call", async (event, ctx) => {
     if (runtime.host === "omp" && resourceRpcActive) {
-      if (["task", "eval"].includes(event.toolName) && (subagentLaunchSlotRoles || subagentLaunchSlotSnapshotLoadFailed)) return { block: true, reason: "Configured Web UI reviewer launch policy cannot be enforced on OMP task/eval. Use a supported reviewer workflow before delegating." };
+      if (["task", "eval"].includes(event.toolName) && (subagentLaunchSlotGuidance || subagentLaunchSlotSnapshotLoadFailed)) return { block: true, reason: "Configured Web UI reviewer launch policy cannot be enforced on OMP task/eval. Use a supported reviewer workflow before delegating." };
       if (!(await recomputeResourceState(ctx))) return { block: true, reason: "Web UI resource policy is unavailable" };
       if (!pi.getActiveTools().includes(event.toolName)) return { block: true, reason: `Tool ${event.toolName} is disabled by Web UI` };
       if (event.toolName === "read" && typeof event.input?.path === "string") {
@@ -2860,7 +2870,7 @@ export default function webuiRpcHelper(pi, runtime = {}) {
     if (Object.keys(sessionSamplingParams).length === 0) return runtime.host === "omp" ? event.payload : undefined;
     return applySupportedSamplingParameters(event.payload, ctx.model, sessionSamplingParams, {
       thinkingLevel: ctx.thinkingLevel,
-    });
+    }) ?? (runtime.host === "omp" ? event.payload : undefined);
   });
 
   pi.on("input", async (event, ctx) => {

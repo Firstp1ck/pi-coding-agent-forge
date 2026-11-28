@@ -40908,6 +40908,7 @@ async function restartOptionalFeatureTab() {
 function renderOptionalFeatureMigrationSurface() {
   const surface = elements.optionalFeatureMigrationSurface;
   if (!surface) return;
+  if (agentBackend === "omp") { surface.replaceChildren(); surface.hidden = true; return; }
   const snapshot = optionalFeatureMigrationSnapshot;
   const summary = snapshot.summary || {};
   const conflicts = (snapshot.features || []).filter((feature) => feature.state === "conflict");
@@ -41199,6 +41200,12 @@ async function refreshQuestionnaireFeatureAvailability(tabContext = activeTabCon
 
 async function refreshOptionalFeaturePackageStatuses({ announce = false } = {}) {
   try {
+    await refreshWebuiVersion();
+    if (agentBackend === "omp") {
+      renderOptionalFeatureMigrationSurface();
+      renderOptionalFeaturePanel();
+      return true;
+    }
     const response = await api("/api/optional-features", { scoped: false });
     applyOptionalFeatureMigrationSnapshot(response.data, { announce: true });
     await refreshQuestionnaireFeatureAvailability();
@@ -41495,6 +41502,10 @@ function renderOptionalFeaturePanel() {
   if (!elements.optionalFeaturesBox) return;
   elements.optionalFeaturesBox.replaceChildren();
   elements.optionalFeaturesBox.classList.remove("muted");
+  if (agentBackend === "omp") {
+    elements.optionalFeaturesBox.append(make("p", "muted", "Manage OMP plugins with its native CLI. Pi companion installation and migration are unavailable here."));
+    return;
+  }
   elements.optionalFeaturesBox.append(renderOptionalFeatureBatchToolbar());
 
   if (optionalFeaturePackageStatusError) {

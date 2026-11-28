@@ -9377,6 +9377,7 @@ async function runForkCommand(tab, entryId) {
 }
 
 async function runCloneCommand(tab) {
+  if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
   await requireIdleForSessionAction(tab, "cloning the session");
   const response = await tab.rpc.send({ type: "clone" });
   if (response.success === false) return response;
@@ -9660,6 +9661,7 @@ async function handleNativeSlashCommand(tab, body, req) {
           refresh: ["tabs", "state"],
         });
       }
+      if (options.agent === "omp") await cancelPendingExtensionUiRequests(tab);
       const response = await tab.rpc.send({ type: "new_session" });
       if (response.success === false) return response;
       tab.conversationStarted = false;
@@ -10646,7 +10648,7 @@ const server = createServer(async (req, res) => {
     res.piAcceptedEncoding = acceptedStaticEncoding(req);
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
 
     if (url.pathname === "/remote-auth" && req.method === "GET") {
       sendRemoteAuthPage(res, url.searchParams.get("return") || "/");
@@ -12303,7 +12305,10 @@ async function initializeNativeAdmission() {
 await sweepRestoreFiles(agentDir).catch(() => {});
 // Startup package migrations need the same shared admission as interactive ones.
 await initializeNativeAdmission();
-const startupAudit = await optionalFeatureAuditCoordinator.recheck({ reason: "startup" });
+// Pi package discovery and migration records do not describe OMP plugins.
+const startupAudit = options.agent === "omp"
+  ? optionalFeatureAuditCoordinator.publish({ ...optionalFeatureAuditCoordinator.current(), phase: "ready", revision: "omp-unavailable", installKind: "unsupported", diagnostic: "Manage OMP plugins with its native CLI." })
+  : await optionalFeatureAuditCoordinator.recheck({ reason: "startup" });
 if (options.migrationDryRun) {
   console.log(`Optional feature migration dry run:\n${JSON.stringify(startupAudit, null, 2)}`);
 } else if (options.migrateOptionalFeatures) {

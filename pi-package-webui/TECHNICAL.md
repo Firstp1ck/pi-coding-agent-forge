@@ -129,20 +129,20 @@ pi-webui --agent omp --pi /path/to/omp --cwd /path/to/project
 
 `--pi` and `PI_WEBUI_PI_BIN` are executable overrides for the chosen backend. A custom executable name never selects the backend. `PI_WEBUI_HOST` continues to control the listening address.
 
-OMP discovers its own linked commands, prompts, skills and extensions. Native-excluded skills remain excluded from browser resource controls. Use OMP configuration to enable them, then reload or restart the session. Tools and Skills retain Session, Global and exact Model selections. An empty selection disables all selectable resources. OMP can retain its host-owned safety tools. Tool choices apply by the next prompt; provider declaration filtering covers the supported OpenAI, Anthropic and Google request shapes. The host can still block an operation independently.
+OMP discovers its own linked commands, prompts, skills and extensions. Native-excluded skills remain excluded from browser resource controls. Hidden skills remain outside the model catalog. Use OMP configuration to enable them, then reload or restart the session. Tools and Skills retain Session, Global and exact Model selections. An empty selection disables all selectable resources. OMP can retain its host-owned safety tools. Tool choices apply by the next prompt; provider declaration filtering covers the supported OpenAI, Anthropic and Google request shapes. The host can still block an operation independently.
 
 OMP sessions and supervisor state use `~/.omp/agent` by default. `PI_CONFIG_DIR` selects another OMP configuration directory and `PI_CODING_AGENT_DIR` overrides the agent directory. For a named profile, start the launcher with that profile's explicit `PI_CODING_AGENT_DIR`; forwarded `--profile` is refused because Web UI must know the session root before starting children. `--session-dir` and `--no-session` remain available after `--` and as a Web UI option respectively. Keep the Pi and OMP session directories separate. No session format conversion is performed.
 
 Shared Web UI preferences, including Global and Model resource defaults, remain in `~/.pi/webui/settings.json`. `PI_WEBUI_SETTINGS_FILE` overrides that location for both hosts. Selecting OMP does not migrate these defaults into OMP's native configuration.
 
-Streaming, model and effort controls, native extension confirmation/select/input dialogs, session creation, resume, workspace switching, and server restart use OMP. Direct and supervised launches are verified. Closing or aborting a pending dialog refuses it; it does not grant approval.
+Streaming, model and effort controls, native extension confirmation/select/input dialogs, session creation, resume, workspace switching, and server restart use OMP. Direct and supervised launches are verified. Closing, aborting, or starting a new session through the button or `/new` refuses a pending dialog; it does not grant approval.
 
 These controls require the host CLI in OMP mode:
 
 - Pi package updates, optional companion installation/migration, credential management and the native Settings editor. Web UI refuses these operations before changing host state.
 - Editing or reordering native queued prompts. Sending follow-ups and aborting are still available.
 - Cross-thread fork/clone operations and offline session renaming. Use OMP's native branching and session naming instead.
-- Reviewer model defaults applied to Pi's subagent protocol. When those defaults are configured, OMP `task` and `eval` fail closed because that protocol cannot enforce the configured slots. No default permits a reviewer mismatch.
+- Reviewer model defaults applied to Pi's subagent protocol. When those defaults are configured, OMP `task` and `eval` fail closed because that protocol cannot enforce the configured slots. With no configured reviewer defaults and readable preferences, enabled native `task` and `eval` remain available. No default permits a reviewer mismatch.
 
 OMP's TUI entry renderer differs from Pi's. Session summary state and commands remain available to the browser; the Pi-specific TUI summary renderer is not loaded in OMP. External summary inference and provider login flows are not part of the local compatibility verification.
 
@@ -212,7 +212,7 @@ Text and image reads remain scoped to the active tab's working directory and its
 
 ## Optional features
 
-Every server start performs a bounded, read-only startup audit of optional companion packages. Missing, unregistered, or older companions appear in the Optional features panel without blocking the core Web UI. The Guided Git entry installs `@firstpick/pi-extension-git-guided-workflow`, which registers the launcher and native commit-message, branch-name, and pull-request generation commands as one Pi package.
+In Pi mode, every server start performs a bounded, read-only startup audit of optional companion packages. Missing, unregistered, or older companions appear in the Optional features panel without blocking the core Web UI. The Guided Git entry installs `@firstpick/pi-extension-git-guided-workflow`, which registers the launcher and native commit-message, branch-name, and pull-request generation commands as one Pi package.
 
 Prompt-impact indicators distinguish initial system-prompt text (`+`), conditional text that can appear while a session is running (`+...`), and packages with no measured system-prompt text (`-`). Bundled skill declarations count toward the package indicator. Tool schemas and ordinary user or tool messages are not counted.
 

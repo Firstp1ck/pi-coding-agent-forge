@@ -41,6 +41,10 @@ const provider = createServer(async (req, res) => {
   if (text.includes("fixture-error")) { res.writeHead(400, { "content-type": "application/json" }); res.end(JSON.stringify({ error: { message: "fixture deliberate provider failure", type: "invalid_request_error" } })); return; }
   res.writeHead(200, { "content-type": "text/event-stream" });
   const chunk = (delta, finish = null) => res.write(`data: ${JSON.stringify({ id: "fixture", object: "chat.completion.chunk", created: 1, model: "fixture-model", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
+  if (text.includes("fixture-eval") && body.messages.at(-1).role !== "tool") {
+    chunk({ role: "assistant", tool_calls: [{ index: 0, id: "fixture-eval-1", type: "function", function: { name: "eval", arguments: JSON.stringify({ language: "js", code: "console.log('LOCAL_EVAL_OK')" }) } }] });
+    chunk({}, "tool_calls"); res.end("data: [DONE]\n\n"); return;
+  }
   if (text.includes("fixture-tool") && body.messages.at(-1).role !== "tool") {
     chunk({ role: "assistant", tool_calls: [{ index: 0, id: "fixture-read-1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "fixture.txt" }) } }] });
     chunk({}, "tool_calls"); res.end("data: [DONE]\n\n"); return;
@@ -59,15 +63,17 @@ const provider = createServer(async (req, res) => {
 await new Promise((resolve) => provider.listen(0, "127.0.0.1", resolve));
 const model = { id: "fixture-model", name: "OMP local fixture", contextWindow: 32768, maxTokens: 1024, reasoning: true, input: ["text"] };
 await writeFile(path.join(nativeAgentDir, host === "omp" ? "models.yml" : "models.json"), JSON.stringify({ providers: { "webui-fixture": { baseUrl: `http://127.0.0.1:${provider.address().port}/v1`, api: "openai-completions", apiKey: "fixture-not-a-secret", models: [model, { ...model, id: "fixture-second", name: "OMP second fixture" }] } } }));
-await writeFile(path.join(nativeAgentDir, host === "omp" ? "config.yml" : "settings.json"), JSON.stringify({ disabledExtensions: ["skill:excluded-fixture"], skills: { enableSkillCommands: true } }));
+await writeFile(path.join(nativeAgentDir, host === "omp" ? "config.yml" : "settings.json"), JSON.stringify({ disabledExtensions: ["skill:excluded-fixture"], disabledProviders: ["ollama", "llama.cpp", "lm-studio", "apple"], skills: { enableSkillCommands: true } }));
 await writeFile(path.join(work, "fixture.txt"), "Fixture payload. Read only local state.\n");
 const fixture = path.join(scratch, "plugin");
 await mkdir(path.join(fixture, "commands"), { recursive: true });
 await mkdir(path.join(fixture, "skills/visible-fixture"), { recursive: true });
 await mkdir(path.join(fixture, "skills/excluded-fixture"), { recursive: true });
+await mkdir(path.join(fixture, "skills/hidden-fixture"), { recursive: true });
 await writeFile(path.join(fixture, "package.json"), JSON.stringify({ name: "webui-probe", version: "1.0.0", pi: { extensions: ["./dialogs.ts"], prompts: ["./commands"], skills: ["./skills/visible-fixture"] }, omp: { extensions: ["./dialogs.ts"], prompts: ["./commands"], skills: ["./skills"] } }));
 await writeFile(path.join(fixture, "commands/fixture-prompt.md"), "---\ndescription: Local WebUI delivery fixture\n---\nWEBUI_PROMPT_BODY $ARGUMENTS\n");
 for (const name of ["visible-fixture", "excluded-fixture"]) await writeFile(path.join(fixture, `skills/${name}/SKILL.md`), `---\nname: ${name}\ndescription: Local WebUI skill fixture ${name}\n---\nWEBUI_SKILL_BODY ${name}\n`);
+await writeFile(path.join(fixture, "skills/hidden-fixture/SKILL.md"), "---\nname: hidden-fixture\ndescription: Hidden WebUI fixture\nhide: true\n---\nHIDDEN_SKILL_BODY\n");
 await writeFile(path.join(fixture, "dialogs.ts"), `import {writeFileSync} from "node:fs"; export default function(omp) { omp.on("before_agent_start",(event)=>{if(event.prompt.includes("fixture-policy-failure"))writeFileSync(process.env.PI_WEBUI_SETTINGS_FILE,"{invalid");}); omp.registerCommand("fixture-dialog", {description:"Local confirmation, select and input",handler:async(args,ctx)=>{const confirmed=await ctx.ui.confirm("Fixture confirmation","Allow local fixture?");if(!confirmed){ctx.ui.notify("FIXTURE_REFUSED","info");return;}const choice=await ctx.ui.select("Fixture choice",["Alpha","Beta"]);const text=await ctx.ui.input("Fixture input","text");ctx.ui.notify("FIXTURE_DIALOG_RESULT "+JSON.stringify({confirmed,choice,text}),"info");}}); }`);
 function launch(command, args, cwd = work) {
   const child = spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
@@ -120,6 +126,17 @@ try {
   assert.equal(status.data.agent, host);
   const tab = status.data.tabs[0].id;
   const query = `?tab=${encodeURIComponent(tab)}`;
+  if (host === "omp") {
+    const unsupported = [];
+    for (const [route, body] of [["/api/optional-features", undefined], ["/api/optional-feature-migration/recheck", {}], ["/api/optional-feature-migration/dismiss", { revision: "fixture" }], ["/api/clone", { tab }], ["/api/prompt", { tab, message: "/clone" }]]) {
+      const response = await fetch(base + route, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      unsupported.push({ route, status: response.status, body: await response.json() });
+    }
+    await writeFile(path.join(output, "unsupported-operations.json"), JSON.stringify(unsupported, null, 2));
+    assert.ok(unsupported.every((result) => result.status === 501), JSON.stringify(unsupported));
+    await assert.rejects(readFile(path.join(nativeAgentDir, "webui/optional-feature-migration.json")), { code: "ENOENT" });
+    checks.push({ assertion: "Pi companion audit/migration and clone refuse with 501; no Pi audit record is written under OMP", status: 0 });
+  }
   const catalog = await until(async () => {
     const data = await api("/api/commands" + query);
     return data.data?.commands?.some((command) => command.name === "fixture-prompt") ? data : null;
@@ -150,10 +167,19 @@ try {
   await until(() => requests.length, "scripted provider request");
   const delivered = requests[0].body.messages.filter((m) => m.role === "user").map((m) => typeof m.content === "string" ? m.content : JSON.stringify(m.content)).join("\n");
   assert.match(delivered, /WEBUI_PROMPT_BODY browser argument/);
+  if (host === "omp") {
+    assert.doesNotMatch(JSON.stringify(requests[0].body.messages.filter((message) => ["system", "developer"].includes(message.role))), /<skill name=\"hidden-fixture\">/);
+  }
   await until(async () => (await page.locator("body").innerText()).includes("Native host browser fixture delivered."), "browser stream completion");
   await until(async () => (await api("/api/state" + query)).data.isStreaming === false, "native settlement");
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(output, "streaming-result.png"), fullPage: true });
+  if (host === "omp") {
+    await page.locator("#sidePanelSectionToggleOptionalFeatures").click();
+    assert.match(await page.locator("#optionalFeaturesBox").innerText(), /Manage OMP plugins with its native CLI/);
+    await page.screenshot({ path: path.join(output, "omp-plugin-management.png"), fullPage: true });
+    await page.locator("#sidePanelSectionToggleOptionalFeatures").click();
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: path.join(output, "mobile.png"), fullPage: true });
   checks.push({ assertion: `actual ${host} command/skill discovery and prompt expansion through browser with streamed response`, status: 0 });
@@ -161,12 +187,63 @@ try {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const idle = async (id = tab) => until(async () => !(await api("/api/state?tab=" + id)).data.isStreaming, "native idle");
   await idle();
+  const freshSettings = await readFile(env.PI_WEBUI_SETTINGS_FILE, "utf8");
+  assert.ok(!JSON.parse(freshSettings).subagentLaunchSlots, "fixture starts without reviewer defaults");
+  const evalStart = requests.length;
+  await api("/api/prompt", { tab, message: "fixture-eval policy-free" });
+  await idle();
+  const evalResult = requests.slice(evalStart).at(-1).body.messages.filter((message) => message.role === "tool");
+  assert.match(JSON.stringify(evalResult), /LOCAL_EVAL_OK/);
+  assert.doesNotMatch(JSON.stringify(evalResult), /Configured Web UI reviewer launch policy/);
+  await writeFile(path.join(output, "eval-result.json"), JSON.stringify(evalResult, null, 2));
+  await page.screenshot({ path: path.join(output, "native-eval-policy-free.png"), fullPage: true });
+  const configuredSettings = { ...JSON.parse(freshSettings), subagentLaunchSlots: { version: 1,
+    user: { roles: { reviewer: [{ id: "reviewer:base", model: "webui-fixture/fixture-model", thinking: null }] } }, projects: {} } };
+  await writeFile(env.PI_WEBUI_SETTINGS_FILE, JSON.stringify(configuredSettings));
+  await api("/api/new-session", { tab });
+  const configuredStart = requests.length;
+  await api("/api/prompt", { tab, message: "fixture-eval configured policy" });
+  await idle();
+  const configuredResult = requests.slice(configuredStart).at(-1).body.messages.filter((message) => message.role === "tool");
+  assert.match(JSON.stringify(configuredResult), /Configured Web UI reviewer launch policy cannot be enforced/);
+  assert.doesNotMatch(JSON.stringify(configuredResult), /LOCAL_EVAL_OK/);
+  await writeFile(path.join(output, "configured-policy-result.json"), JSON.stringify(configuredResult, null, 2));
+  await writeFile(env.PI_WEBUI_SETTINGS_FILE, "{invalid");
+  await api("/api/new-session", { tab });
+  const unavailableStart = requests.length;
+  await api("/api/prompt", { tab, message: "fixture-eval unavailable policy" });
+  await idle();
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(requests.length, unavailableStart, "unreadable settings must prevent provider dispatch");
+  await writeFile(env.PI_WEBUI_SETTINGS_FILE, freshSettings);
+  await api("/api/new-session", { tab });
+  const recoveryStart = requests.length;
+  await api("/api/prompt", { tab, message: "fixture-eval restored policy-free" });
+  await idle();
+  assert.match(JSON.stringify(requests.slice(recoveryStart).at(-1).body.messages.filter((message) => message.role === "tool")), /LOCAL_EVAL_OK/);
+  checks.push({ assertion: "policy-free native eval executes; configured reviewer defaults refuse it; unreadable settings prevent dispatch; recovery restores eval", status: 0 });
+  const nativeOutput = async () => (await readFile(path.join(output, "native-rpc.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((frame) => frame.direction === "out").map((frame) => frame.text).join("");
+  const refusalCount = async () => (await nativeOutput()).split("FIXTURE_REFUSED").length - 1;
+  const previousRefusals = await refusalCount();
+  const slashDialog = api("/api/prompt", { tab, message: "/fixture-dialog" });
+  const slashRequest = await until(async () => (await api("/api/webui-status?detailed=1")).data.tabs.find((item) => item.id === tab).pendingExtensionUiRequests[0], "dialog before slash new");
+  const previousSession = (await api("/api/state" + query)).data.sessionId;
+  await api("/api/prompt", { tab, message: "/new" });
+  await Promise.race([slashDialog, new Promise((_, reject) => setTimeout(() => reject(new Error("slash new retained the old native dialog")), 10000))]);
+  await until(async () => (await refusalCount()) === previousRefusals + 1, "slash new refusal continuation");
+  assert.notEqual((await api("/api/state" + query)).data.sessionId, previousSession);
+  assert.equal((await api("/api/webui-status?detailed=1")).data.tabs.find((item) => item.id === tab).pendingExtensionUiRequests.length, 0);
+  const nativeWrites = (await readFile(path.join(output, "native-rpc.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((frame) => frame.direction === "in").flatMap((frame) => frame.text.split("\n").filter(Boolean).map((line) => JSON.parse(line)));
+  assert.ok(nativeWrites.some((command) => command.type === "extension_ui_response" && command.id === slashRequest.id && command.cancelled === true), "slash new must cancel the exact native dialog");
+  await assert.rejects(api("/api/extension-ui-response", { tab, id: slashRequest.id, confirmed: true }), /409.*no longer pending/);
+  checks.push({ assertion: "slash new cancels the exact native confirmation, settles its refusal continuation and rejects retired approval", status: 0 });
   await api("/api/model", { tab, provider: "webui-fixture", modelId: "fixture-second" });
   await api("/api/thinking", { tab, level: "medium" });
   assert.equal((await api("/api/state" + query)).data.model.id, "fixture-second");
   assert.equal((await api("/api/state" + query)).data.thinkingLevel, "medium");
   await api("/api/tools", { tab, scope: "session", enabledTools: ["read"] });
   await api("/api/skills", { tab, scope: "session", enabledSkills: [] });
+  await api(`/api/tabs/${encodeURIComponent(tab)}/sampling-parameters`, { top_k: 12 }, "PUT");
   const start = requests.length;
   await api("/api/prompt", { tab, message: "fixture-tool" });
   await idle();

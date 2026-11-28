@@ -13,7 +13,8 @@ export function loadedOmpSkills(skills, commands) {
 
 const xml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 export function filterOmpSkillPrompt(prompt, skills) {
-  const section = skills.length ? `<skills>\n${skills.filter((skill) => !skill.hide && !skill.disableModelInvocation).map((skill) => `<skill name="${xml(skill.name)}">\n${xml(skill.description)}\n</skill>`).join("\n")}\n</skills>` : "";
+  const visible = skills.filter((skill) => !skill.hide && !skill.disableModelInvocation);
+  const section = visible.length ? `<skills>\n${visible.map((skill) => `<skill name="${xml(skill.name)}">\n${xml(skill.description)}\n</skill>`).join("\n")}\n</skills>` : "";
   return prompt.replace(/<skills>[\s\S]*?<\/skills>/g, section);
 }
 
