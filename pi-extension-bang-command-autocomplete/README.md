@@ -1,37 +1,46 @@
-# Bang Command Autocomplete for Pi
+# Bang command autocomplete
 
-Suggests shell commands when you type `!` or `!!` in Pi.
+Complete shell commands, learned flags and saved command lines in Pi and OMP.
 
-![Bang command autocomplete with common commands](https://unpkg.com/@firstpick/pi-extension-bang-command-autocomplete/images/Common_commands_v0.1.4.png)
+![Common bang command suggestions in Pi](images/Common_commands_v0.1.4.png)
 
 ## What you can do
 
-- Suggests commands while you type `!` or `!!`.
-- Includes a useful built-in command list.
-- Can optionally learn command names from your shell history.
-- Keeps normal Pi prompts unchanged.
+- Complete common commands after `!` or `!!`.
+- Reuse command lines and flags learned from your submitted shell commands.
+- Keep learned suggestions across sessions.
+- Add command names from shell history when you opt in.
+- Keep your host's normal prompt and file completion.
 
 ## Install
 
-Install it through Pi:
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-extension-bang-command-autocomplete
 ```
 
-Restart Pi if the package does not appear in your current session.
+For OMP, link a local package directory with its dependencies installed:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-bang-command-autocomplete
+```
+
+The OMP link is available to your user across projects. Keep that directory available and start a fresh OMP session. See the [technical reference](TECHNICAL.md) for requirements and update steps.
 
 ## How to use it
 
-Type `!` followed by part of a shell command. Choose a suggestion, finish the command, and submit it as usual. Use `!!` when the output should stay out of the next model prompt.
+Type `!gi`, press Tab to show suggestions, then choose `!git`. Finish the command and submit it explicitly. In OMP, press Tab again to accept the highlighted suggestion. Selecting a suggestion fills the editor without running it.
 
-- `/bang-refresh` — rebuild autocomplete index.
-- `/bang-status` — show indexed command count, history-index status, runtime-learned command/line counts, and learned flag count.
+Use `!!` when the shell output should stay out of the model context. Both prefixes offer the same suggestions and keep the prefix you typed.
+
+- `/bang-refresh` rebuilds the command index, including opted-in shell history.
+- `/bang-status` shows whether history indexing is enabled, learned command and flag counts, and the runtime store location.
 
 ## Before you start
 
-No setup is needed for the built-in command suggestions. Suggestions from your shell history are optional; see the technical reference if you want to enable them.
+Shell history indexing is off by default. Submitted bang commands, including `!!` commands, are learned and saved locally by default. Full saved lines can contain secrets. `!!` excludes output from the model context; it does not prevent this extension from saving the command. Use a private runtime store and avoid putting secrets in shell arguments.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-bang-command-autocomplete/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information. Contributor contracts and checks are in [DEVELOPMENT.md](DEVELOPMENT.md).

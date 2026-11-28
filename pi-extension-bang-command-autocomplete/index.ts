@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { AutocompleteProviderFactory, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { envFlag, getAgentDir } from "@firstpick/pi-utils";
 
 type CommandSource = "common" | "history" | "runtime";
@@ -300,7 +300,10 @@ function rankLineCandidates(lines: string[], query: string): string[] {
   return [...startsWith, ...includes].slice(0, 24);
 }
 
-export default function bangCommandAutocomplete(pi: ExtensionAPI) {
+export default function bangCommandAutocomplete(
+  pi: ExtensionAPI,
+  adaptProvider: (factory: AutocompleteProviderFactory) => AutocompleteProviderFactory = (factory) => factory,
+) {
   const includeHistory = envFlag("PI_BANG_AUTOCOMPLETE_INCLUDE_HISTORY", false);
   const runtimeStorePath = getRuntimeStorePath();
   const runtimeData = readRuntimeData(runtimeStorePath);
@@ -364,12 +367,12 @@ export default function bangCommandAutocomplete(pi: ExtensionAPI) {
   pi.on("session_start", (_event, ctx) => {
     refreshIndex();
 
-    ctx.ui.addAutocompleteProvider((current) => ({
+    ctx.ui.addAutocompleteProvider(adaptProvider((current) => ({
       async getSuggestions(lines, cursorLine, cursorCol, options) {
         const line = lines[cursorLine] ?? "";
         const beforeCursor = line.slice(0, cursorCol);
 
-        const flagMatch = beforeCursor.match(/(?:^|[ \t])!([^\s!]+)\s+([^\s]*)$/);
+        const flagMatch = beforeCursor.match(/(?:^|[ \t])!{1,2}([^\s!]+)\s+([^\s]*)$/);
         if (flagMatch) {
           const command = flagMatch[1] ?? "";
           const partialFlag = flagMatch[2] ?? "";
@@ -391,17 +394,18 @@ export default function bangCommandAutocomplete(pi: ExtensionAPI) {
           }
         }
 
-        const fullLineMatch = beforeCursor.match(/(?:^|[ \t])!(.*)$/);
+        const fullLineMatch = beforeCursor.match(/(?:^|[ \t])(!{1,2})([^!].*|)$/);
         if (fullLineMatch) {
-          const partialLine = fullLineMatch[1] ?? "";
+          const bang = fullLineMatch[1];
+          const partialLine = fullLineMatch[2] ?? "";
           if (partialLine.includes(" ")) {
             const rankedLines = rankLineCandidates(Array.from(runtimeLearnedLines), partialLine);
             if (rankedLines.length > 0) {
               return {
-                prefix: `!${partialLine}`,
+                prefix: `${bang}${partialLine}`,
                 items: rankedLines.map((lineCandidate) => ({
-                  value: `!${lineCandidate}`,
-                  label: `!${lineCandidate}`,
+                  value: `${bang}${lineCandidate}`,
+                  label: `${bang}${lineCandidate}`,
                   description: "learned full line",
                 })),
               };
@@ -410,17 +414,18 @@ export default function bangCommandAutocomplete(pi: ExtensionAPI) {
         }
 
         // Trigger on `!<command>` in the current token.
-        const match = beforeCursor.match(/(?:^|[ \t])!([^\s!]*)$/);
+        const match = beforeCursor.match(/(?:^|[ \t])(!{1,2})([^\s!]*)$/);
         if (!match) {
           return current.getSuggestions(lines, cursorLine, cursorCol, options);
         }
 
-        const partial = match[1] ?? "";
+        const bang = match[1];
+        const partial = match[2] ?? "";
         const ranked = rankCommands(commandIndex, partial);
 
         const commandItems = ranked.map((entry) => ({
-          value: `!${entry.command}`,
-          label: `!${entry.command}`,
+          value: `${bang}${entry.command}`,
+          label: `${bang}${entry.command}`,
           description:
             entry.source === "history"
               ? "shell history"
@@ -432,22 +437,22 @@ export default function bangCommandAutocomplete(pi: ExtensionAPI) {
         const commandWithFlagItems = ranked.flatMap((entry) => {
           const knownFlags = Array.from(runtimeFlagsByCommand.get(entry.command) ?? []);
           return knownFlags.slice(0, 3).map((flag) => ({
-            value: `!${entry.command} ${flag}`,
-            label: `!${entry.command} ${flag}`,
+            value: `${bang}${entry.command} ${flag}`,
+            label: `${bang}${entry.command} ${flag}`,
             description: "learned command + flag",
           }));
         });
 
         const fullLineItems = rankLineCandidates(Array.from(runtimeLearnedLines), partial)
           .map((lineCandidate) => ({
-            value: `!${lineCandidate}`,
-            label: `!${lineCandidate}`,
+            value: `${bang}${lineCandidate}`,
+            label: `${bang}${lineCandidate}`,
             description: "learned full line",
           }))
-          .filter((item) => item.value.startsWith(`!${partial}`));
+          .filter((item) => item.value.startsWith(`${bang}${partial}`));
 
         return {
-          prefix: `!${partial}`,
+          prefix: `${bang}${partial}`,
           items: [...fullLineItems, ...commandItems, ...commandWithFlagItems].slice(0, 24),
         };
       },
@@ -463,15 +468,15 @@ export default function bangCommandAutocomplete(pi: ExtensionAPI) {
         // Allow Tab-forced autocomplete for bang commands (editor reserves auto-popups
         // for /, @, # contexts by default).
         if (
-          beforeCursor.match(/(?:^|[ \t])![^\s!]*$/) ||
-          beforeCursor.match(/(?:^|[ \t])![^\s!]+\s+[^\s]*$/)
+          beforeCursor.match(/(?:^|[ \t])!{1,2}[^\s!]*$/) ||
+          beforeCursor.match(/(?:^|[ \t])!{1,2}[^\s!]+\s+[^\s]*$/)
         ) {
           return true;
         }
 
         return current.shouldTriggerFileCompletion?.(lines, cursorLine, cursorCol) ?? true;
       },
-    }));
+    })));
   });
 
   pi.on("user_bash", (event) => {

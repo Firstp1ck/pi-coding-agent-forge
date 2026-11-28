@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-bang-command-autocomplete",
-  "version": "0.2.3",
-  "description": "Autocomplete for !<command> in Pi, with optional shell-history indexing.",
+  "version": "0.2.4",
+  "description": "Shell command autocomplete for Pi and OMP, with optional shell-history indexing.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-bang-command-autocomplete#readme",
   "repository": {
@@ -22,15 +22,36 @@
     ]
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
     "images",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
   ],
   "dependencies": {
-    "@firstpick/pi-utils": "^0.1.0"
+    "@firstpick/pi-utils": "^0.3.3"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types tests/autocomplete.test.mjs",
+    "check": "npm test"
   }
 }
