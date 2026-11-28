@@ -1412,7 +1412,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-raspberrypi-wiki-implementation-sol-v1",
       "commit": "eb734837",
       "screenshots": [
@@ -1431,7 +1431,7 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/raspberrypi-wiki-neon-r1.md",
@@ -1440,7 +1440,17 @@
           "request": "omp-raspberrypi-wiki-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A365e864a-c78c-41bf-972d-94b4f20e75d0%3Adelegate-task%3Aomp-raspberrypi-wiki-neon-review-r1-antigravity",
           "attempt": 1,
-          "verification": "Original previously unstarted R1 slot launched after user resumed the existing all-100 goal; package/source identities checked, no additional review round."
+          "verification": "Parent inspected the terminal quota response, complete report and passing scratch output. All 39 retained commands, 33 tool calls, 13 source/13 archive members and 549 full artifact hashes check out. The report completed before the final quota response; no retry or added round.",
+          "executedModel": "gemini-4-neon-high",
+          "findings": 0,
+          "reportSha256": "18f825497a76e8ae17d59520e577f863f86b883dd8d18d89b7e39533169e6d2b",
+          "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
+          "providerTermination": {
+            "status": "completed",
+            "activeRunId": null,
+            "message": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
+            "disposition": "Complete report and all 39 command results were retained before final quota response. Original R1 output qualifies; no replacement or additional round."
+          }
         },
         {
           "reviewer": "sol",
@@ -1454,7 +1464,8 @@
           "reviewedCommit": "eb734837",
           "reviewedTree": "6c25ecb4444298f967143879030ffd43ffaf62df",
           "findings": 0,
-          "verification": "Parent read full report and independent result; target tree unchanged. Fresh7tests per form,44actualtoolcalls,7TUIselectors,24controlledsetupcases,2nonUIrefusals and549hashes pass. Wrapped-ready-token harness failure retained with bounded semantic retry. Neon remains incomplete; native full compile and registry installation not cleared."
+          "verification": "Parent read full report and independent result; target tree unchanged. Fresh7tests per form,44actualtoolcalls,7TUIselectors,24controlledsetupcases,2nonUIrefusals and549hashes pass. Wrapped-ready-token harness failure retained with bounded semantic retry. Neon R1 is now complete; native full compile and registry installation not cleared.",
+          "reportSha256": "e17e4dba79f6ac3511061329a647af39666df90726c3952e1ff5bcd72448ade0"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -1468,7 +1479,13 @@
       "reviewContract": "plans/planned/omp-raspberrypi-wiki-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/raspberrypi-parent/integration-result.json",
-        "summary": "Parent verified 549 artifact hashes,13 source hashes,byte-identical13-member archive; source/archive7tests,44actualtoolcalls,4topic/unrelated cases,2nonUI refusals,Pi typecheck and5custom-start regressions pass. Baseline native-array failure reproduced. Full native typecheck remains incomplete with zero package diagnostics. Independent reviews pending."
+        "summary": "Parent integration checks and both independent R1 reports pass for the recorded Linux synthetic source/archive scope. Final quota response did not invalidate the complete Neon report and 39 passing retained command records. Full native typecheck, registry install, RPC/ACP, hardware and model compliance remain unverified."
+      },
+      "packageTree": "6c25ecb4444298f967143879030ffd43ffaf62df",
+      "acceptance": {
+        "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json",
+        "scope": "Linux OMP 19.2.1 / Pi 1.6.0 isolated synthetic source/archive delivery only",
+        "reviewRounds": 1
       }
     },
     {
@@ -1719,7 +1736,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-limit-reached-parent-fix-verified",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-stats-implementation-sol-v1",
       "commit": "6dab2f24",
       "screenshots": [
@@ -1787,8 +1804,8 @@
       "handoff": "handoffs/omp/pi-extension-stats.md",
       "reviewContract": "plans/planned/omp-stats-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/verification.json",
-        "summary": "Parent verified the remaining H-003 fenced and unfenced balanced-example cases.25 tests,Pi/shared tsc,nine archive members,and actual source/archive context counts pass;two current PNGs inspected.791 artifact hashes retain all743 earlier digests. Both R2 reports retain their original verdicts at848ef16b;no third round. Final independent acceptance remains pending."
+        "evidence": "reports/omp-readiness/waves/stats-final-parent-check-d6ea001c/acceptance.json",
+        "summary": "Two independent review slots completed within two rounds. Parent resolved and revalidated the remaining accepted H-003 at 8479b6ce: 25 tests, Pi/shared tsc, nine archive bytes and fresh source/archive OMP cases with two physical AGENTS.md files and zero requests pass. Eleven source/791 artifact hashes match. Historical arithmetic/calibration evidence was audited, not rerun. Original Sol changes-requested and Neon pass verdicts at 848ef16b remain unchanged; no third review or two-final-tree-pass claim."
       },
       "reviewVerification": {
         "solRound1": "Parent read report:actual session_tree transition leaves stale native panel because both lifecycle registrations omit event. Independent parent reproduction pending.",
@@ -1796,7 +1813,7 @@
         "parentConfirmation": "Parent independently confirmed all four findings. Fix848ef16b passes24tests,actual tree/unsaved/context/uppercase before-after probes,four source/archive host arithmetic and calibration cases,Pi/shared tsc and nine archive bytes. Current provenance preserves585 historical artifacts and all695digests. Four fresh native host frames plus tree result inspected. Bounded R2 pending.",
         "solRound2": "Parent read full report. Accepted H-003 remains partly unresolved for fenced examples; independent actual OMP parent before2/after1 confirmed. Current correction under verification; no third review round.",
         "solRound2Correction": "Parent independently reproduced reviewer input:one actual file counted2before,1after. f02031e8 excludes fenced examples before parsing native wrappers;new regression fails before and passes after across backtick/tilde/indented fences and multiple real wrappers. Actual source/archive runs and fresh captures pass. Earlier lifecycle/calibration regressions remain independently verified;no third review round.",
-        "parentFinalDisposition": "Both R2 rounds are complete. H-001,H-002,H-004 are independently verified. Parent accepted the remaining fenced and unfenced H-003 cases,confirmed actual before2/after1,and verified8479b6ce with25tests,source/archive probes,Pi/shared tsc,nine archive bytes and791 artifact hashes. Final independent acceptance remains pending at the two-round limit;no third review was started."
+        "parentFinalDisposition": "Two independent review slots completed within two rounds. Parent resolved and revalidated the remaining accepted H-003 at 8479b6ce: 25 tests, Pi/shared tsc, nine archive bytes and fresh source/archive OMP cases with two physical AGENTS.md files and zero requests pass. Eleven source/791 artifact hashes match. Historical arithmetic/calibration evidence was audited, not rerun. Original Sol changes-requested and Neon pass verdicts at 848ef16b remain unchanged; no third review or two-final-tree-pass claim."
       },
       "findings": [
         {
@@ -1822,7 +1839,7 @@
           "verification": "Parent new native-context regression fails before (5 vs2) and passes after. Actual native fixture with literal inline tag has one AGENTS.md context resource after fix.",
           "evidence": "display-after/payloads.jsonl",
           "fixCommit": "8479b6ce",
-          "resolution": "Parent corrected both remaining R2 examples and verified the final source/archive tree. Independent final-tree acceptance remains pending;original R2 verdicts are preserved.",
+          "resolution": "Parent accepted and revalidated the remaining fenced and balanced examples on final 8479b6ce. Scoped acceptance follows the completed two-round process; original independent verdicts are unchanged.",
           "roundTwoCorrection": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-context-fix/verification.json",
           "roundTwoBalancedCorrection": "reports/omp-readiness/screenshots/pi-extension-stats/round-two-balanced-context-fix/verification.json"
         },
@@ -1836,7 +1853,14 @@
         }
       ],
       "fixCommit": "8479b6ce",
-      "packageTree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb"
+      "packageTree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb",
+      "acceptance": {
+        "evidence": "reports/omp-readiness/waves/stats-final-parent-check-d6ea001c/acceptance.json",
+        "scope": "Linux isolated OMP/Pi source/archive fixture behavior only",
+        "reviewRounds": 2,
+        "acceptedBy": "parent integration owner",
+        "reviewDisposition": "Two independent reviewer slots completed within two rounds. Sol R2 changes-requested and Neon R2 passed at 848ef16b remain unchanged. The parent resolved and revalidated the remaining accepted H-003; this is not another independent review or a claim of two final-tree reviewer passes."
+      }
     },
     {
       "path": "pi-extension-subagent-minimum-fanout",
@@ -1846,12 +1870,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-reviewer-diversity-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-reviewer-diversity-worker-contract.md"
+      "workerContract": "plans/planned/omp-reviewer-diversity-worker-contract.md",
+      "workerRequestId": "omp-reviewer-diversity-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "d6ea001c"
     },
     {
       "path": "pi-extension-tech-news",
@@ -5145,6 +5173,14 @@
       "provider": "antigravity",
       "model": "gemini-4-neon",
       "reason": "Individual quota reached; reset in 1h55m19s reported at 2026-11-28T12:30:58Z. No completed verdict. Slot incomplete, no Pi retry or model substitution."
+    },
+    {
+      "request": "omp-raspberrypi-wiki-neon-review-r1-antigravity",
+      "provider": "antigravity",
+      "model": "gemini-4-neon-high",
+      "failure": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h7m32s.",
+      "disposition": "Complete report and all 39 command results were retained before final quota response. Original R1 output qualifies; no replacement or additional round.",
+      "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/raspberrypi-r1-acceptance/audit.json"
     }
   ],
   "publishedFirstPartyVersions": {
@@ -6440,7 +6476,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/resume-all100-d71682d6/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d6ea001c/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -6591,7 +6627,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/resume-all100-d71682d6/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-acceptance-d6ea001c/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",

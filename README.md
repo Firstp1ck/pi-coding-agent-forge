@@ -76,7 +76,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Plan Executor for Pi](pi-extension-plan-executor/README.md)** — Works through a PLAN.md checklist and keeps going until the plan is complete or needs your input.
 - **[Plan Mode Toggle for Pi](pi-extension-plan-mode-toggle/README.md)** — Adds a planning mode for thinking through a change before code is written.
 - **[Quickshell Docs Local for Pi](pi-extension-quickshell-wiki-local/README.md)** lets Pi search the newest published Quickshell guides and API alongside core Qt references, with local citations and the `quickshell-local` skill.
-- **[Raspberry Pi Wiki Local for Pi](pi-extension-raspberrypi-wiki-local/README.md)** — Lets Pi search a local Raspberry Pi documentation collection.
+- **[Raspberry Pi Wiki Local for Pi and OMP](pi-extension-raspberrypi-wiki-local/README.md)** — Searches a local Raspberry Pi documentation collection.
 - **[Release AUR for Pi](pi-extension-release-aur/README.md)** — Guides AUR setup, review, and publishing with explicit safety checks and confirmation.
 - **[Release npm for Pi](pi-extension-release-npm/README.md)** — Checks changed npm packages, shows live progress, and confirms publication while independent packages continue after failures.
 - **[Deterministic review for Pi](pi-extension-review/README.md)** tracks which frozen file versions and line ranges a reviewer has read, resumes incomplete reviews, and saves findings with coverage reports.
@@ -84,7 +84,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Adds confirmation and path protection around commands and edits that could cause serious damage.
 - **[Setup Skills for Pi](pi-extension-setup-skills/README.md)** — Choose which local Pi skills are enabled from one interactive list.
 - **[Small Model Reliability for Pi](pi-extension-small-modal-reliability/README.md)** — Adds bounded task, evidence, scope, verification, and checkpoint-handoff controls for safer small-model work.
-- **[Stats for Pi](pi-extension-stats/README.md)** — See where your Pi tokens and model costs are going over time.
+- **[Stats for Pi and OMP](pi-extension-stats/README.md)** — See where your session tokens and model costs are going over time.
 - **[Subagent Review Diversity for Pi](pi-extension-subagent-minimum-fanout/README.md)** — Checks reviewer model diversity without restricting worker or workflow fanout.
 - **[Tech News for Pi](pi-extension-tech-news/README.md)** — Bring technology news from several sources into Pi for browsing and summaries.
 - **[Todo Progress for Pi](pi-extension-todo-progress/README.md)** — Tracks multi-step work with live checklists and durable goals started by you or Pi.
