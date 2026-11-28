@@ -28,6 +28,9 @@ parser.add_argument('--package', type=Path, required=True)
 parser.add_argument('--out', type=Path, required=True)
 parser.add_argument('--deadline', action='store_true')
 args = parser.parse_args()
+host_binary = shutil.which(args.host)
+if not host_binary:
+    parser.error(f'{args.host} executable not found on PATH')
 package = args.package.resolve()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=False)
@@ -136,7 +139,7 @@ env={'HOME':str(home),'PATH':os.environ['PATH'],'TMPDIR':os.environ['TMPDIR'],
 entry=copy/('omp.ts' if args.host=='omp' else 'index.ts')
 wrapper=copy/'fixture-wrapper.ts'
 wrapper.write_text("import entry from "+json.dumps("./"+entry.name)+";\nimport {appendFileSync} from 'node:fs';\nexport default function(api){const wrapped=new Proxy(api,{get(target,key){if(key==='registerCommand')return(name,definition)=>target.registerCommand(name,{...definition,handler:async(args,ctx)=>{appendFileSync(process.env.FIXTURE_EVENTS,JSON.stringify({event:'command_dispatch',name,args,mode:ctx.mode,hasUI:ctx.hasUI})+'\\n');return definition.handler(args,ctx);}});return Reflect.get(target,key);}});entry(wrapped);}")
-base=['/home/firstpick/.local/bin/omp' if args.host=='omp' else '/home/firstpick/.npm-global/bin/pi',
+base=[host_binary,
       '--no-extensions','--no-skills']
 if args.host=='omp':base+=['--no-rules','--no-context-files','--no-lsp','--no-title','--motion','none']
 base+=['--no-session','--provider','fixture','--model','fixture','-e',str(wrapper),'-e',str(observer)]
