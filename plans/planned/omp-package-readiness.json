@@ -1926,14 +1926,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-reviewer-diversity-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-reviewer-diversity-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/reviewer-diversity-sol-r1.md",
           "reviewedCommit": "918488a5",
-          "reviewedTree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af"
+          "reviewedTree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af",
+          "verification": "Parent read full report, checked exact unchanged package tree and ten raw actual-host records;17tests,48independent prompt cases,exact archive,8source/368artifact hashes pass. No findings. Required Neon remains incomplete.",
+          "evidence": "reports/omp-readiness/waves/reviewer-diversity-parent/sol-r1-disposition.json"
         },
         {
           "reviewer": "neon",
@@ -2043,9 +2045,19 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/todo-parent/result.json",
         "summary": "85 tests,nine fresh actual archive host cases,stale-dialog fail-before,2067 original artifact hashes,14 source hashes and byte-identical9-member archive pass. Eleven meaningful captures selected from twelve inspected worker frames; duplicate blank redraw excluded. Fixed request budgets and owned cleanup pass.",
-        "currentBlockers": "Parent fresh actual-host replays confirm native clear retains waiting goal, delayed message_end rejects valid sole control call, and canceled queued goal text reaches model after restoration. Three replay processes exit0. No source fixes yet; original Sol PASS and incomplete Neon status preserved."
+        "currentBlockers": "Five parent-confirmed findings accepted: native clear pause, asynchronous batch ordering, canceled kickoff restore leakage, ISO/numeric historical custom identity, finalized assistant rewrite. Parent actual public assistant_message positive control passes. Original worker is implementing bounded fixes; integrated source remains0.3.5 until reviewed integration."
       },
-      "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json"
+      "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json",
+      "fixContract": "plans/planned/omp-todo-progress-r1-fixes-contract.md",
+      "fixCycle": {
+        "status": "implementation-running",
+        "request": "omp-todo-progress-implementation-sol-r1-fixes-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-todo-progress-implementation-sol-r1-fixes-v1",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "workerBase": "aff6d31b",
+        "scope": "Same original isolated worker, five parent-confirmed R1 fixes only; no third review round."
+      }
     },
     {
       "path": "pi-extension-tools",
