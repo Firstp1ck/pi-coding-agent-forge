@@ -2068,17 +2068,40 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-learnings-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
-      "reviews": [],
+      "commit": "a731b345",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/01-setup-draft.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/02-path-refusal.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/03-setup-applied.png",
+        "reports/omp-readiness/screenshots/pi-package-learnings/parent-integration/omp-archive/04-storage-and-prompts.png"
+      ],
+      "reviews": [
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "pending-provider-quota",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/learnings-neon-r1.md",
+          "reviewedCommit": "a731b345",
+          "reviewedTree": "7b33699c40c7fdfcec9cfde28f090edca18e601d"
+        }
+      ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
       "workerRequestId": "omp-learnings-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "a2881b9d",
-      "handoff": "handoffs/omp/pi-package-learnings.md"
+      "handoff": "handoffs/omp/pi-package-learnings.md",
+      "workerCommit": "92b4983d90022f6b81351fe2afdac4fc96725ccf",
+      "version": "0.1.8",
+      "reviewContract": "plans/planned/omp-learnings-review-contract.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/learnings-parent/result.json",
+        "summary": "Source/archive14tests,helperlint,Pi typecheck,exact19-member archive and two actual final archive OMP/Pi runs pass;47requests20toolcalls. Actual session_tree stale-Apply reproduces before and unchanged bytes after parentfix. Original349artifacts preserved. Four fresh native frames inspected. No real timers/archive."
+      }
     },
     {
       "path": "pi-package-natural-conversation",
@@ -2531,8 +2554,8 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-starting",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-writer-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
