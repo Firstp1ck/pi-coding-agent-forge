@@ -157,6 +157,12 @@
         "packageAcceptance": "incomplete",
         "parentAlternativeApiAnalysis": "reports/omp-readiness/findings/cd-native-cwd/parent-alternative-api-analysis.json",
         "nextAction": "Requires supported host-owned applyCwdChange in extension session switching; reload/newSession callbacks are not equivalent. No package-only workaround established."
+      },
+      "hostCandidate": {
+        "contract": "plans/planned/omp-cd-host-candidate-contract.md",
+        "evidence": "reports/omp-readiness/findings/cd-host-candidate/REPORT.md",
+        "status": "disposable-candidate-baseline-and-six-checks-pass-review-pending",
+        "installedHostChanged": false
       }
     },
     {
@@ -415,8 +421,9 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
-          "request": "omp-grill-rust-sol-review-r1"
+          "status": "passed",
+          "request": "omp-grill-rust-sol-review-r1",
+          "report": "handoffs/omp/reviews/grill-me-sol-r1.md"
         },
         {
           "reviewer": "neon",
@@ -2663,8 +2670,9 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
-          "request": "omp-grill-rust-sol-review-r1"
+          "status": "passed",
+          "request": "omp-grill-rust-sol-review-r1",
+          "report": "handoffs/omp/reviews/rust-rewrite-sol-r1.md"
         },
         {
           "reviewer": "neon",
@@ -4127,10 +4135,10 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "evidence": "reports/omp-readiness/waves/current-42-reviewed-evidence-audit.json",
-    "revision": "c690a4b6",
-    "packages": 42,
-    "pngCount": 338,
+    "evidence": "reports/omp-readiness/waves/current-44-evidence-audit.json",
+    "revision": "c37aed81",
+    "packages": 44,
+    "pngCount": 355,
     "errors": 0,
     "reviewedLocal": 40,
     "scope": "Partial100-package inventory; current clean package trees, hashes and accepted screenshot signatures only."
@@ -4204,12 +4212,13 @@
     }
   ],
   "currentCoInstallationEvidence": {
-    "scope": "42 actual checkout links,30packaged skills,governance fixture,16themes;twoactualOMP TUI profilecases.",
-    "evidence": "reports/omp-readiness/waves/current-42-checkout-links/",
-    "revision": "afe3a69b",
-    "cases": 2,
-    "status": "passed",
-    "limits": "Existingcheckoutdependencies, nofreshinstall orpublicationclaim."
+    "evidence": "reports/omp-readiness/waves/current-44-checkout-links/",
+    "packages": 44,
+    "loadedPackagedSkills": 31,
+    "fixtureSkills": 1,
+    "themes": 16,
+    "status": "passed-both-profiles",
+    "limits": "Existing checkout dependencies; no fresh registry graph or inference."
   },
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
