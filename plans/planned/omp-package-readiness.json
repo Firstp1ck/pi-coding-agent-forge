@@ -3857,15 +3857,15 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "path": "reports/omp-readiness/waves/current-40-evidence-audit.json",
-    "revision": "c8464067",
+    "path": "reports/omp-readiness/waves/current-40-post-workbook-audit.json",
+    "revision": "685deee0",
     "packages": 40,
-    "pngs": 256,
+    "pngs": 260,
     "errors": 0,
     "status": "partial",
-    "reviewedPackages": 34,
+    "reviewedPackages": 35,
     "applicablePackages": 100,
-    "scope": "Current clean package trees and evidence integrity; six integrated packages await independent acceptance. Workbook recovery fix remains isolated pending Neon round1. CD remains applicable and host-blocked."
+    "scope": "Current clean package trees and artifact integrity. Five integrated packages await independent acceptance. Workbook0.1.9 both accepted fixes and native recapture pass, Neon round2running/Solrequired. CD remains applicable and host-blocked."
   },
   "integrationChecksPending": [
     {
@@ -3928,6 +3928,11 @@
       "id": "current-40-checkout-coinstallation",
       "evidence": "reports/omp-readiness/waves/current-40-checkout-links/",
       "summary": "40 actual checkout links,29packaged skills plus governance fixture,16themes, DOCX/workbook tool discovery, selectors/BTW/WebUI/native commands and full prompt alias delivery pass in two real OMP sessions. Enabled and disabled profiles agree with guidance. Existing checkout dependencies, no fresh-install claim."
+    },
+    {
+      "id": "current-40-post-workbook-coinstallation",
+      "evidence": "reports/omp-readiness/waves/current-40-post-workbook-links/",
+      "summary": "After workbook0.1.9 recovery fixes,40actual checkout links pass both OMP profile cases with29packaged skills, governance fixture,16themes,document tools,native commands and complete prompt alias. Existing dependencies; no fresh-install or registry-publication claim."
     }
   ],
   "currentCoInstallationEvidence": {

@@ -72,7 +72,7 @@ An actual isolated installed OMP19.2.1 extension confirms `withFileMutationQueue
 
 ## Completion audit tooling
 
-`dev/omp/audit-evidence.py` checks the full inventory, clean package trees, versions, source/artifact hashes and PNG signatures. Strict mode refuses completion while any applicable package lacks current evidence or verified-local review status. Its five isolated-repository tests cover missing evidence, pending review, tampering, changed source, escaping paths and malformed source hash maps. The latest audit covers 40 of 100 applicable packages and 256 terminal PNGs with zero integrity errors. Thirty-five packages have completed both review slots. Runtime assertions, visual inspection and independent reviews remain separate gates.
+`dev/omp/audit-evidence.py` checks the full inventory, clean package trees, versions, source/artifact hashes and PNG signatures. Strict mode refuses completion while any applicable package lacks current evidence or verified-local review status. Its five isolated-repository tests cover missing evidence, pending review, tampering, changed source, escaping paths and malformed source hash maps. The latest audit covers 40 of 100 applicable packages and 260 terminal PNGs with zero integrity errors. Thirty-five packages have completed both review slots. Runtime assertions, visual inspection and independent reviews remain separate gates.
 
 ## Current runtime workstreams
 
