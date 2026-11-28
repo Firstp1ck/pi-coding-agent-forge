@@ -1,6 +1,6 @@
-# Tech News for Pi
+# Tech News for Pi and OMP
 
-Bring technology news from several sources into Pi for browsing and summaries.
+Bring technology news from several sources into Pi or OMP for browsing and summaries.
 
 ## What you can do
 
@@ -18,6 +18,8 @@ pi install npm:@firstpick/pi-extension-tech-news
 ```
 
 Restart Pi if the package does not appear in your current session.
+
+For OMP, install a local copy with `omp plugin link /absolute/path/to/pi-extension-tech-news`, keep that directory, and start a fresh session. The native entry supports OMP 19.2.1. Registry installation awaits the shared utility release; see the technical reference.
 
 ## How to use it
 
@@ -44,8 +46,10 @@ Useful commands:
 - `/news-sec` — focus on security news.
 - `/news-sec-save` — show and save the security feed.
 
+OMP shows source labels in collapsed cards; press Ctrl+O to expand the full feed. Saved notes use the same Pi-home directories in both hosts.
+
 Source filters, subreddit lists, account lists, ranking modes, and the complete syntax are in the technical reference.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-tech-news/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
