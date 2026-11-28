@@ -31,7 +31,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
     },
     {
       "path": "pi-extension-aur-review",
@@ -507,7 +508,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
     },
     {
       "path": "pi-extension-docx",
@@ -581,7 +583,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-feature-prompt-worker-contract.md"
     },
     {
       "path": "pi-extension-fish-user-bash",
@@ -595,7 +598,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-fish-user-bash-worker-contract.md"
     },
     {
       "path": "pi-extension-git-footer-status",
@@ -610,7 +614,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-telemetry-worker-contract.md"
     },
     {
       "path": "pi-extension-git-guided-workflow",
@@ -625,7 +630,10 @@
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-guided-git-worker-contract.md"
+      "workerContract": "plans/planned/omp-guided-git-worker-contract.md",
+      "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
+      "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
+      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
     },
     {
       "path": "pi-extension-grill-me",
@@ -714,7 +722,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
     },
     {
       "path": "pi-extension-image-generation",
@@ -728,7 +737,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
     },
     {
       "path": "pi-extension-model-research",
@@ -742,7 +752,11 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
+      "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
+      "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
+      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
     },
     {
       "path": "pi-extension-nixos-wiki-local",
@@ -757,7 +771,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
     },
     {
       "path": "pi-extension-notes",
@@ -823,7 +838,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -886,7 +902,10 @@
             "summary": "Parent reproduced unmatched explicit CLI scope broadening in exact compiled candidate. Fix awaits Neon R1 completion."
           }
         ]
-      }
+      },
+      "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
+      "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
+      "hostPrerequisiteStatus": "candidate-review-pending; installed host accessor unavailable"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -901,7 +920,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
     },
     {
       "path": "pi-extension-raspberrypi-wiki-local",
@@ -916,7 +936,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-local-wiki-worker-contract.md"
     },
     {
       "path": "pi-extension-release-aur",
@@ -931,7 +952,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-operational-worker-contract.md"
     },
     {
       "path": "pi-extension-release-npm",
@@ -945,7 +967,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-operational-worker-contract.md"
     },
     {
       "path": "pi-extension-reverse-last",
@@ -959,7 +982,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-operational-worker-contract.md"
     },
     {
       "path": "pi-extension-review",
@@ -973,7 +997,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-snapshot-review-worker-contract.md"
     },
     {
       "path": "pi-extension-safety-guard",
@@ -988,7 +1013,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-safety-guard-worker-contract.md"
     },
     {
       "path": "pi-extension-setup-skills",
@@ -1067,7 +1093,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-telemetry-worker-contract.md"
     },
     {
       "path": "pi-extension-subagent-minimum-fanout",
@@ -1081,7 +1108,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-reviewer-diversity-worker-contract.md"
     },
     {
       "path": "pi-extension-tech-news",
@@ -1095,7 +1123,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md"
     },
     {
       "path": "pi-extension-todo-progress",
@@ -1110,7 +1139,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md"
     },
     {
       "path": "pi-extension-tools",
@@ -1165,7 +1195,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-operational-worker-contract.md"
     },
     {
       "path": "pi-extension-wiki-tools",
@@ -1180,7 +1211,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-wiki-scaffolder-worker-contract.md"
     },
     {
       "path": "pi-extension-workbook",
@@ -1300,7 +1332,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md"
     },
     {
       "path": "pi-package-natural-conversation",
@@ -1314,7 +1347,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md"
     },
     {
       "path": "pi-package-prompts-agent-memory",
@@ -1471,7 +1505,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-qt-webui-worker-contract.md"
     },
     {
       "path": "pi-package-questionnaire",
@@ -1591,7 +1626,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-remote-webui-worker-contract.md"
     },
     {
       "path": "pi-package-skill-lifecycle",
@@ -1740,7 +1776,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md"
     },
     {
       "path": "pi-skill-acceptance-tester",
@@ -3392,7 +3429,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-tech-deep-dive",
@@ -3406,7 +3444,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-test-plan-generator",
@@ -3420,7 +3459,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-unslop",
@@ -3434,7 +3474,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-skill-vulnerability-scanner",
@@ -3448,7 +3489,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md"
     },
     {
       "path": "pi-utils",
@@ -3504,7 +3546,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
@@ -3519,7 +3562,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
@@ -3534,7 +3578,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
@@ -3549,7 +3594,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -3564,7 +3610,8 @@
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md"
     }
   ],
   "failedAttempts": [
