@@ -47,3 +47,28 @@ After updating the extension, start a fresh Pi provider session in T3 Code so it
 Classification uses the active conversation model only for ambiguous requests. It runs separately without tools and receives bounded request context.
 
 The extension routes guidance; it does not grant permission, make product decisions, or replace runtime safety controls.
+
+
+## Compatibility
+
+Pi retains its existing installation, request classification and child-session behavior. The OMP entry supports OMP 19.2.1. OMP plugin links are user-level and apply across projects; keep the linked checkout and start a fresh session after updates. Remove the link through OMP's plugin controls to roll back to an earlier checkout.
+
+This version requires `@firstpick/pi-utils` 0.3.3 or newer. Version 0.3.3 is currently a local repository prerequisite and is not published. A fresh registry installation and dependent publication remain blocked until that version is published. No additional classifier service or fallback model is configured.
+
+## OMP skill selection
+
+OMP's native skill settings decide which skills are admitted. A skill excluded with `--no-skills`, native ignore settings or hidden from the model does not become available merely because its files exist. Disabling native skill slash commands alone does not disable the loaded skill catalog.
+
+When `pi-extension-setup-skills` is loaded in the interactive terminal, its `/firstpick-skills` choice also applies. The session choice overrides the exact model profile, which overrides the global default. Both extension load orders have the same result. In RPC, ACP and print modes that selector is inactive, so native availability determines routing. Unreadable shared profile settings fail closed only while the selector is active.
+
+OMP retains the original system instructions and adds feature guidance separately. Session switches, branches, tree navigation, cleared sessions and shutdown discard the previous routing decision. Empty or revived starts leave the last real user decision alone. Requests are never classified from missing user text.
+
+## OMP cancellation and troubleshooting
+
+The classifier uses the currently selected model and its configured authentication. It has no tools, skills, repository files, conversation history or persistent classifier session. It does not try another model or provider. Classification has a 15-second total deadline, including credential resolution.
+
+Canceling the parent request cancels classification when OMP reports the request as idle. A stale or superseded response cannot restore a decision. If classification fails, times out or returns invalid output, the next agent request receives the same short fallback as Pi and the prior decision is cleared.
+
+If feature work receives a configuration error, enable the workflow in OMP's native catalog and, when active, `/firstpick-skills`. Restore a readable skill and complex-feature reference, then restart or reload. If ambiguous requests repeatedly receive fallback guidance, check the selected model's ordinary availability. The extension does not record request text or classifier results on disk.
+
+For contributor contracts and local verification, see [DEVELOPMENT.md](DEVELOPMENT.md).

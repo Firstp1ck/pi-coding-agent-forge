@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-feature-system-prompt",
-  "version": "0.1.7",
-  "description": "Classify Pi requests and inject a feature-workflow prompt only for feature work.",
+  "version": "0.1.8",
+  "description": "Classify Pi and OMP requests and route feature work to the enabled feature workflow.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-feature-system-prompt#readme",
@@ -25,21 +25,43 @@
   },
   "scripts": {
     "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "check": "node --experimental-strip-types --check feature-system-prompt.ts",
+    "check": "node --experimental-strip-types --check feature-system-prompt.ts && node --experimental-strip-types --check routing.ts && node --experimental-strip-types --check omp.ts",
     "smoke": "node --experimental-strip-types --input-type=module -e \"import('./feature-system-prompt.ts')\""
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
-    "@earendil-works/pi-coding-agent": "*"
+    "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-ai": "^19.2.1"
   },
   "files": [
     "feature-system-prompt.ts",
+    "routing.ts",
+    "omp.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ],
   "engines": {
     "node": ">=22.19.0"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-ai": {
+      "optional": true
+    }
   }
 }

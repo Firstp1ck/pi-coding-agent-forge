@@ -71,3 +71,28 @@ The routing bridge recognizes an available T3 `delegate_task`, including harness
 ## License
 
 MIT
+
+
+## OMP entry and shared policy
+
+`omp.ts` is discovered through `omp.extensions`. Pi continues to discover `feature-system-prompt.ts`; all of its previously exported helpers remain available through that entry. `routing.ts` owns the shared taxonomy, classifier system instructions, strict parser, continuation logic, status formats and policy strings. Those policy bytes are unchanged from 0.1.7. The OMP result appends one separate block to `systemPrompt` arrays without joining or mutating existing blocks. Untrusted reasons remain status data only.
+
+The native backend calls `streamSimple(...).result()` from the host-provided `@oh-my-pi/pi-ai` peer with the exact `ctx.model`, one user message built by the shared bounded formatter, the existing classifier instructions, and no tools. It resolves only that selected model's credential through `ctx.modelRegistry.getApiKey`. It creates no agent session and loads no resources. Stateful response chaining and storage are disabled. One HTTP attempt and accepted empty responses prevent utility-call retry loops; invalid and error results use the ordinary fallback. No model fallback is supplied.
+
+OMP 19.2.1 does not expose a public cancellation signal for `before_agent_start`. Actual PTY verification establishes that the admitted request has `ctx.isIdle() === false` while the hook runs and becomes idle on Escape. A 50 ms polling timer aborts the bounded native request on that transition. Cancellation is rechecked after completion and asynchronous skill validation. Request generations abort superseded work and keep an old completion from clearing a newer decision. All timers and listeners are removed on settlement. Lifecycle handlers reset state on `session_start`, `session_switch`, `session_branch`, `session_tree`, `session_clear` and `session_shutdown`.
+
+Availability starts from OMP's `getActiveSkills()` snapshot, excluding hidden skills. It verifies the admitted file and, for complex features, the adjacent reference. It never rediscovers native-excluded roots. In TUI mode only, an extension-source `firstpick-skills` command enables the canonical `readResourceDefaults`, `branchResourceDirective` and `resolveResourceSelection` checks. Resolving the profile directly makes the check independent of hook order. Disabled native skill commands do not remove the authoritative loaded snapshot.
+
+## Real host verification
+
+`tests/host-runtime.py` uses private HOME, XDG, agent and workspace directories beneath NVMe `TMPDIR`. Run it through `t3-build` before an allowlisted environment. It runs the real host as a fixture subject and a scripted loopback model, never as an agent provider. No live credentials or configuration are copied. It records the full commands, environment, cwd, statuses, failures, requests, PTY bytes and source/archive hashes beneath `--out`.
+
+```bash
+python3 -B tests/host-runtime.py --out /path/to/evidence --full
+python3 -B tests/host-runtime.py --out /path/to/archive-evidence --archive --full
+python3 -B tests/host-runtime.py --out /path/to/pi-evidence --host pi --full
+python3 -B tests/host-runtime.py --out /path/to/selector-before --selector before --disabled
+python3 -B tests/host-runtime.py --out /path/to/selector-after --selector after --disabled
+```
+
+The commands above assume the isolated environment and outer launcher have already been set up. Additional flags cover missing skills, native exclusions, disabled native commands, missing references and inactive RPC selection. The fixture loads the actual manifest entry directly. A wrapper extension importing the native entry fails because OMP's SDK import mapping applies to the extension entry; that failed attempt is retained in the worker evidence. The fixture checks the entire original prompt block prefix and the classifier's actual wire context, not a replacement classification callback. Scripted output establishes routing and instruction delivery, not classification judgment or workflow compliance.
