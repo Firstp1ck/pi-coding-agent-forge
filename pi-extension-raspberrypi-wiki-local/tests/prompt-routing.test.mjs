@@ -20,3 +20,9 @@ test("routes actual Raspberry Pi support prompts", () => {
   assert.equal(shouldRouteLocalWikiPrompt("How do I enable SSH on Raspberry Pi OS?", raspberryPiPrompt), true);
   assert.equal(shouldRouteLocalWikiPrompt("Configure Pico SDK for RP2350", raspberryPiPrompt), true);
 });
+
+test("an admitted skill can route without topic words but never intercepts its own diagnostic", () => {
+  assert.equal(shouldRouteLocalWikiPrompt("Explain this board", raspberryPiPrompt, true), true);
+  assert.equal(shouldRouteLocalWikiPrompt("Explain Pi coding agent extensions", raspberryPiPrompt, false), false);
+  assert.equal(shouldRouteLocalWikiPrompt("raspberrypi-wiki-local-missing-docs", raspberryPiPrompt, true), false);
+});

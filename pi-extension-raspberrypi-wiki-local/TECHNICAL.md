@@ -1,10 +1,18 @@
-# Technical reference: Raspberrypi Wiki Local for Pi
+# Technical reference: Raspberry Pi Wiki Local
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-Pi extension package that provides local-first search and retrieval tools for the official Raspberry Pi Documentation corpus.
+Use local search and retrieval for the official Raspberry Pi Documentation corpus in Pi or OMP.
+
+## Host compatibility
+
+OMP 19.2.1 uses `omp plugin link /absolute/path/to/pi-extension-raspberrypi-wiki-local`. Keep that checkout in place and start a fresh session. The link is user-level and applies across projects. Pi continues to use `pi install npm:@firstpick/pi-extension-raspberrypi-wiki-local`.
+
+Both hosts need Git for setup. Retrieval uses the same home-relative corpus and cache at `~/.cache/pi/raspberrypi-wiki-local`. No separate OMP corpus or cache is created. Automatic routing recognizes Raspberry Pi hardware and OS terms, not generic questions about the Pi coding agent.
+
+OMP also routes when its admitted, visible `raspberrypi-local` skill is enabled. With the interactive `/firstpick-skills` selector installed, global, selected-model and current-branch skill choices apply. Unreadable active profiles disable the skill trigger; explicit Raspberry Pi topics still route. The shared selector does not apply in print, RPC or ACP mode. Hidden or excluded native skills never activate the skill trigger.
 
 ## What it registers
 
@@ -44,7 +52,7 @@ asciidoc
 
 ## Setup
 
-Run inside Pi:
+Run inside Pi or OMP:
 
 ```txt
 /raspberrypi-wiki-local-setup
@@ -56,6 +64,8 @@ The setup command is idempotent:
 - If it is an existing Git checkout, it runs `git pull --ff-only`.
 - If it is a non-Git directory, it checks whether readable documentation files exist and reports the result.
 
+Git clone and update each have a two-minute timeout. Setup does not install system packages or run sudo. A successful Git command is followed by an index check; an empty checkout remains unavailable.
+
 Then verify:
 
 ```txt
@@ -63,14 +73,19 @@ Then verify:
 /raspberrypi_wiki-smoke-test
 ```
 
-## Search tuning
+## Retrieval limits
 
-- `CONFIG.promptDetection` targets Raspberry Pi computers, Raspberry Pi OS, Imager, raspi-config, config/cmdline files, GPIO, camera/rpicam/libcamera/Picamera2, bootloader/EEPROM/NVMe, Compute Module, and Pico/RP2040/RP2350 terms.
-- `CONFIG.queryExpansions` maps realistic support queries such as `ssh`, `headless`, `camera`, `config.txt`, `gpio`, `nvme`, `bootloader`, `wifi`, and `pico` to current Raspberry Pi documentation vocabulary.
-- `CONFIG.searchStopwords` removes high-frequency generic and Raspberry-Pi-brand tokens (`raspberry`, `pi`, generic help words) that over-rank broad aggregate pages.
-- `CONFIG.termWeights` downweights broad corpus terms such as `configuration`, `computer`, `device`, `os`, `setup`, and `remote access` while preserving precise terms like `ssh`, `rpicam`, `dtoverlay`, `nvme`, `rp2040`, and `rp2350`.
+Search accepts a query, a result limit of 1 to 50 and optional snippets. Read accepts a page title, slug or absolute local path and a character limit of 1,000 to 100,000. Sections accepts a page and a limit of 1 to 300 headings. Extract accepts a page, optional exact section or query, 1,000 to 100,000 characters and 1 to 25 sections. Related accepts a page and 1 to 50 links. Smoke accepts a search limit of 3 to 10.
 
-The tuning was derived from the local corpus profile and representative searches, not copied from another wiki package.
+Use exact section headings for final evidence. Omitted-section counts and truncation flags indicate that a result is incomplete. Search vocabulary includes SSH/headless, camera, config.txt, GPIO, NVMe/bootloader, Wi-Fi and Pico terms.
+
+## Troubleshooting and privacy
+
+Missing docs stop a routed lookup with `/raspberrypi-wiki-local-setup` guidance. OMP keeps that warning visible in the terminal and writes guidance to stderr in print/JSON mode. Slash commands and shell input remain available so you can set up or inspect the corpus. Custom messages and revived OMP turns do not activate routing.
+
+Search content stays on the local filesystem until tool results are sent to your selected model provider. Local paths and excerpts can appear in those requests. Setup contacts the configured official Git remote. No fallback web lookup runs automatically.
+
+Local source and extracted-archive verification uses a synthetic corpus and a scripted loopback provider. It checks delivery and tool behavior, not real-model compliance or upstream documentation freshness. The required shared utility 0.3.3 is not yet published, so fresh registry installation and dependent publication remain unverified. See [DEVELOPMENT.md](DEVELOPMENT.md) for contributor checks.
 
 ## Notes
 

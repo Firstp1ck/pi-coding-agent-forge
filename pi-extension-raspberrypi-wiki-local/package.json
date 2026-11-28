@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
-  "version": "0.1.8",
-  "description": "Local Raspberry Pi Documentation search and retrieval tools for Pi backed by a local documentation corpus.",
+  "version": "0.1.9",
+  "description": "Local Raspberry Pi Documentation search and retrieval tools for Pi and OMP backed by a local documentation corpus.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-raspberrypi-wiki-local#readme",
   "repository": {
@@ -21,7 +21,7 @@
     "raspberrypi"
   ],
   "scripts": {
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "pi": {
     "extensions": [
@@ -32,19 +32,31 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
+    "omp.ts",
     "lib",
     "tests",
     "skills",
     "references",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "omp": {
+    "extensions": ["./omp.ts"],
+    "skills": ["./skills"]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@oh-my-pi/pi-coding-agent": { "optional": true }
+  }
 }
