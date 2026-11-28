@@ -4,6 +4,8 @@ Status: **approved by the user on 2026-11-29: fresh human approval each time**. 
 
 [Worker contract](omp-safety-guard-worker-contract.md) · [Current integration contract](omp-current-contract.md)
 
+The implementation attempt has since stopped at a supported-host prerequisite. Public static inspection and pre-execution events report `.env`, but stock native replacement/deletion recover and mutate `nested/.env`. Parent verified the restored package and frozen evidence in `reports/omp-readiness/waves/safety-guard-target-binding-parent/audit.json`. The policy is approved; implementation is blocked on binding that approval to actual targets. No further user policy choice is pending, and the untested partial refactor is not accepted for integration.
+
 ## Why a decision is needed
 
 OMP's native edit supports deletion, moves and multi-file patches. Existing Pi edit grants identify tool, resolved path and working directory; they do not distinguish these actions from content replacement. Applying those grants to the new actions would broaden their authority. The approved worker contract requires stopping before changing approval semantics.

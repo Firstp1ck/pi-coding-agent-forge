@@ -2140,7 +2140,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "blocked-host-prerequisite",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-approved-policy-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2155,7 +2155,7 @@
       "workerScope": "One isolated Sol high writer under updated Safety Guard contract and explicit user-approved one-use human consent for every native delete/move invocation while enabled. No saved/reused grants or model authorization for those requests; all sources/destinations inspected and binding revalidated. Existing Pi/content-only semantics preserved. No children/shared/live changes; parent integration and independent Sol/Neon reviews remain required.",
       "version": "0.3.3",
       "handoff": "handoffs/omp/pi-extension-safety-guard-approved-policy.md",
-      "workerOutcome": "stopping-after-confirmed-target-resolution-preflight; terminal handoff pending",
+      "workerOutcome": "terminal-stopped-host-capability-no-commit",
       "policyDecision": {
         "status": "approved-by-user",
         "proposal": "plans/planned/omp-safety-guard-native-action-decision.md",
@@ -2180,11 +2180,20 @@
         }
       ],
       "targetBindingPreflight": {
-        "status": "parent-confirmed-path-mismatch-terminal-handoff-pending",
-        "evidence": "reports/omp-readiness/waves/safety-guard-target-binding-parent/observations.json",
+        "status": "parent-confirmed-terminal-host-prerequisite",
+        "evidence": "reports/omp-readiness/waves/safety-guard-target-binding-parent/audit.json",
         "summary": "Real stock native replace/delete recover authored .env to nested/.env after tool_call/static inspection. Parent audited two complete raw cases/six synthetic requests, fresh actual file bytes, unchanged unrelated file, absent owned process groups and stock host hash.",
-        "scope": "No shipped port, weakened policy or implemented restriction. Parent did not replay host executions. Frozen candidate/source restoration and complete final artifact manifest await terminal worker handoff.",
+        "scope": "Stock native diagnostic observers only; not a shipped guard bypass. Both checkouts and all37sourcefiles match baseline;185new/130prior/16native-sourcehashes verify.40-file untested candidate retained only as diagnostics; no implementation commit. Worker executions audited, not rerun.",
         "requiredResolution": "Supported pre-execution actual-target binding/revalidation; fresh human consent alone does not waive this requirement."
+      },
+      "hostPrerequisite": {
+        "disposition": "accepted",
+        "summary": "Native replacement/deletion recover authored .env to nested/.env after public static inspection and pre-execution event. No supported public boundary tied to the actual host invocation was established to bind/revalidate actual targets before authorization.",
+        "resolution": "Supported native pre-execution actual-operation/target binding and execution revalidation; no authored-only grants, copied recovery heuristic/private source, changed transport or unapproved blanket restriction. User-approved fresh-human delete/move policy remains required.",
+        "parentAudit": "reports/omp-readiness/waves/safety-guard-target-binding-parent/audit.json",
+        "evidence": "reports/omp-readiness/screenshots/pi-extension-safety-guard/approved-policy",
+        "verification": "Parent checked37sourcefiles in both checkouts/base,185new/130prior/16native-source hashes,40diagnostic candidatefiles, raw three host probe records/nine scripted requests, exact current fixture bytes, unchanged binary and absent owned processes. Host executions audited, not replayed.",
+        "omissions": "No port, package bump/dependency change, suite/typecheck/lint, Pi/archive/pack/member parity, native UI/PTY acceptance matrix or independent reviews. Diagnostic hashline expected-mutation failure retained; virtual/archive/SQLite are source observations only. Diagnostic evidence excluded from readiness."
       }
     },
     {
@@ -3395,12 +3404,22 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
-      "workerContract": "plans/planned/omp-qt-webui-worker-contract.md"
+      "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
+      "workerRequestId": "omp-qt-webui-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "2043b314f466083424a8c18d7999bb8c5484af9a",
+      "packageTree": "4c6889571f1059ba4eab24afb4eb08a8e8f61536",
+      "version": "0.2.1",
+      "handoff": "handoffs/omp/pi-package-qt-webui.md",
+      "workerOutcome": "running-native-backend-and-offscreen-preflight",
+      "workerScope": "One isolated Qt package writer; explicit OMP backend with native session/dialog/resource ownership, actual offscreen Quickshell and source/archive Pi/OMP checks. No live desktop/agent state, cross-package edits/children/private host or policy weakening. Parent owns integration and original Sol/Neon reviews."
     },
     {
       "path": "pi-package-questionnaire",
@@ -7664,7 +7683,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-99a9a5d3/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7765,15 +7784,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-99a9a5d3/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 547,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "99a9a5d319cb7ab5a9538c01b788383a34704add",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-99a9a5d3/index-check.json",
+    "snapshotRevision": "2043b314f466083424a8c18d7999bb8c5484af9a",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7818,7 +7837,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-99a9a5d3/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-safety-2043b314/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
