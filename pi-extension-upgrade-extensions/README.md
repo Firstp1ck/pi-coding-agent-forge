@@ -1,31 +1,42 @@
-# Upgrade Extensions for Pi
+# Upgrade Extensions for Pi and OMP
 
-Check and update npm-installed Pi extensions from inside Pi.
+Check for npm package updates and choose which Pi extensions or Oh My Pi plugins to upgrade.
 
 ## What you can do
 
-- Checks npm-installed Pi extensions for updates.
-- Lets you choose one, several, or all updates.
-- Shows what will change before updating.
-- Reports completed, skipped, and failed updates clearly.
+- Review available npm updates inside your agent session.
+- Choose individual packages or explicitly update all candidates.
+- See completed and failed updates, then choose whether to reload.
+- Keep OMP local links and unsupported installation sources out of registry upgrades.
 
 ## Install
 
-Install it through Pi:
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-extension-upgrade-extensions
 ```
 
-Restart Pi if the package does not appear in your current session.
+For Oh My Pi, also called OMP:
+
+```bash
+omp plugin install @firstpick/pi-extension-upgrade-extensions
+```
+
+Restart your agent after installation. The package uses each host's own updater.
 
 ## How to use it
 
-Run `/extensions-update` to review available updates and select packages. Use `/extensions-update all` only when you really want every available update.
+Run `/extensions-update` to check for updates and open the selection list. In Pi, press Space to toggle a package and Enter to start. In OMP, press Enter to toggle and Ctrl+S to start. Escape cancels either list.
 
-- `/extensions-update` — checks for updates, then shows a multi-select list of outdated extensions.
-- `/extensions-update all` — checks for updates and updates all outdated extensions directly.
+Use `/extensions-update all` only when you want every candidate upgraded without a selection step. Updates run one at a time. After a successful update, choose whether to reload the current session.
+
+## Before you start
+
+You need npm and your host's command, `pi` or `omp`, on PATH, registry access and permission to update the installed packages. Package installation may execute dependency lifecycle scripts. Review and trust the packages you select.
+
+Pi supports string-form `npm:` entries in its agent settings. OMP checks registry-installed npm plugins and skips local links, marketplace plugins, git sources and other unsupported sources. OMP requires version 19.2.1 or later.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-upgrade-extensions/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for commands, requirements, compatibility, security and troubleshooting.
