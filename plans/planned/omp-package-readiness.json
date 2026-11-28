@@ -145,7 +145,9 @@
         "parentDisposition": "Confirmed installed-host reproduction and traced matching controller/session source; package unchanged and not ready. Supported host API or upstream fix required.",
         "checks": 5,
         "screenshots": 4,
-        "packageAcceptance": "incomplete"
+        "packageAcceptance": "incomplete",
+        "parentAlternativeApiAnalysis": "reports/omp-readiness/findings/cd-native-cwd/parent-alternative-api-analysis.json",
+        "nextAction": "Requires supported host-owned applyCwdChange in extension session switching; reload/newSession callbacks are not equivalent. No package-only workaround established."
       }
     },
     {
