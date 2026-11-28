@@ -295,9 +295,16 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable9-r1-cd-r2-sol-review-v1",
           "report": "handoffs/omp/reviews/cd-sol-r2.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
+          "report": "handoffs/omp/reviews/cd-neon-r2.md"
         }
       ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -364,7 +371,7 @@
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
           "summary": "Actual fork copies abandoned branch instead of earlier active branch; source intact.",
           "fixCommit": "a2b5dd23",
-          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
+          "fixStatus": "Parent and Sol round two verified; Neon bounded round two running. Stock installed OMP remains blocked."
         },
         {
           "id": "H-2",
@@ -372,7 +379,7 @@
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
           "summary": "Completions and external-switch status retain source cwd.",
           "fixCommit": "a2b5dd23",
-          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
+          "fixStatus": "Parent and Sol round two verified; Neon bounded round two running. Stock installed OMP remains blocked."
         },
         {
           "id": "H-3",
@@ -380,7 +387,7 @@
           "evidence": "reports/omp-readiness/findings/cd-round1-parent/before.json",
           "summary": "Literal OBrien autocomplete value misparsed and fails direct resolution.",
           "fixCommit": "a2b5dd23",
-          "fixStatus": "implemented; parent13tests,10changed-source/334artifact/8archive hashes and two PNG inspections pass; scoped R2 queued"
+          "fixStatus": "Parent and Sol round two verified; Neon bounded round two running. Stock installed OMP remains blocked."
         }
       ],
       "fixCommit": "a2b5dd23",
@@ -3204,9 +3211,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable9-r1-cd-r2-sol-review-v1",
           "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-stop-slop-implementation-sol-v1",
@@ -3241,9 +3255,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable9-r1-cd-r2-sol-review-v1",
           "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
@@ -3285,9 +3306,16 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-portable9-r1-cd-r2-sol-review-v1",
           "report": "handoffs/omp/reviews/portable-9-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
+          "report": "handoffs/omp/reviews/portable-9-neon-r1.md"
         }
       ],
       "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
@@ -3299,7 +3327,16 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/tauri-django-react-parent/audit.json",
         "summary": "Parent8source/173artifact/8archive bytes and4protected baseline hashes pass;75recorded command statuses checked and two archive PTY screenshots inspected. No existing suite; helper source/archive synthetic cases retained."
-      }
+      },
+      "reviewFindings": [
+        {
+          "id": "SOL-R1-evidence-label-collision",
+          "disposition": "accepted",
+          "scope": "ignored verifier/evidence only",
+          "evidence": "reports/omp-readiness/waves/portable-9-tauri-read-supplement/result.json",
+          "resolution": "Original overwritten read records preserved; four complete source/archive resource outputs independently matched and retained under resource-read-supplement; future read labels separated; shipped package unchanged."
+        }
+      ]
     },
     {
       "path": "pi-skill-tech-debt-tracker",
@@ -4680,7 +4717,7 @@
         "pi-skill-tauri-django-react"
       ],
       "target": "55d240ad",
-      "status": "round-1-sol-running-neon-queued",
+      "status": "round-1-sol-passed-neon-running",
       "contract": "plans/planned/omp-portable-wave9-review-contract.md",
       "checks": "reports/omp-readiness/waves/current-53-checkout-links/",
       "reviewers": [
@@ -4689,6 +4726,13 @@
           "provider": "codex",
           "round": 1,
           "requestId": "omp-portable9-r1-cd-r2-sol-review-v1",
+          "status": "passed"
+        },
+        {
+          "model": "openrouter/google/gemini-4-neon",
+          "provider": "pi",
+          "round": 1,
+          "requestId": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
           "status": "running"
         }
       ]
@@ -4704,7 +4748,7 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": {
-    "artifact": "reports/omp-readiness/waves/current-53-reviewed-50-evidence-audit.json",
+    "artifact": "reports/omp-readiness/waves/current-53-sol-wave9-evidence-audit.json",
     "packages": 53,
     "applicable": 100,
     "screenshots": 410,
