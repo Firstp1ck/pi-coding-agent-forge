@@ -810,9 +810,10 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "queued",
+          "status": "running",
           "request": "omp-notes-neon-review-r1-pi",
-          "report": "handoffs/omp/reviews/notes-neon-r1.md"
+          "report": "handoffs/omp/reviews/notes-neon-r1.md",
+          "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-neon-review-r1-pi"
         }
       ],
       "workerRequestId": "omp-notes-implementation-sol-v1",
@@ -3437,15 +3438,25 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tech-debt-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "e559c95d",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-tech-debt-tracker/01-skill-start.png",
+        "reports/omp-readiness/screenshots/pi-skill-tech-debt-tracker/02-skill-end.png"
+      ],
       "reviews": [],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
       "workerRequestId": "omp-tech-debt-implementation-sol-v1",
       "workerProvider": "codex",
-      "workerModel": "gpt-6.1-sol"
+      "workerModel": "gpt-6.1-sol",
+      "workerCommit": "c1dfe77f71cdeb4ff85ac90d097a2687f0e224f0",
+      "version": "0.1.6",
+      "handoff": "handoffs/omp/pi-skill-tech-debt-tracker.md",
+      "verification": {
+        "evidence": "reports/omp-readiness/waves/tech-debt-parent/audit.json",
+        "summary": "Parent verified 6 source hashes,69 artifact hashes,6 archive members,2 protected files and all26 worker command results; fresh integrated OMP link/read and documentation checks pass. Both PTY PNGs inspected. Initial parent hash-map prefix assumption corrected and retained. Independent reviews pending."
+      }
     },
     {
       "path": "pi-skill-tech-deep-dive",
