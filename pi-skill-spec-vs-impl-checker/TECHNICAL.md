@@ -1,4 +1,4 @@
-# Technical reference: Spec Vs Impl Checker
+# Technical reference: Specification vs implementation checker
 
 Advanced user inputs, evidence, compatibility, and limitations.
 
@@ -9,6 +9,21 @@ Advanced user inputs, evidence, compatibility, and limitations.
 ```bash
 pi install npm:@firstpick/pi-skill-spec-vs-impl-checker
 ```
+
+For OMP, use a retained local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-spec-vs-impl-checker
+omp read skill://spec-vs-impl-checker
+```
+
+Linking registers the checkout for your user, including when you run it from a project. Other projects can use the same skill. Keep the checkout available at its linked path and start a fresh session after linking or updating it. If you move the checkout, link its new path before starting another session.
+
+## Compatibility and requirements
+
+This package supplies instructions, with no runtime dependencies, executable helpers, or package-specific settings. Local delivery was checked on Linux with Pi 1.6.0 and OMP 19.2.1. OMP discovers the existing Pi skill metadata. Other host versions and operating systems have not been verified here.
+
+You need readable requirement sources and access to the target implementation for a useful comparison. Running checks also requires the project's own tools and authorization. Successful discovery or instruction delivery establishes neither model compliance nor requirements compliance.
 
 ## Canonical source and comparison scope
 
@@ -29,3 +44,11 @@ Findings connect a source requirement or realistic failure scenario to the affec
 ## Read-only operation
 
 Comparison does not authorize a fix, tracker update, or persisted report. Authorized checks can run when useful and available, with commands, outcomes, environment, and omissions recorded. If saving is requested, use the established project record rather than global memory.
+
+The read-only boundary is instruction guidance, not a filesystem sandbox. Checks may create caches or other artifacts, so specify which checks are authorized. Share only sources that your selected model and host may access; this package adds no separate data service or credential configuration.
+
+## Troubleshooting
+
+If Pi does not list the skill, confirm installation and start a fresh session. In OMP, use the read command above to distinguish missing instructions from missing access to your project. If it cannot find the skill, confirm the linked checkout still exists and link it again.
+
+If requirements conflict, identify the canonical source before treating a difference as a defect. If code is inaccessible or a check cannot run, retain that limitation in the result. Do not replace missing evidence with a completion percentage or an unsupported verification claim.
