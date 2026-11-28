@@ -16,7 +16,7 @@ The user restricts subagents to Claude Code, Codex and Antigravity. Never route 
 
 ## Open host prerequisites
 
-CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Its unmatched explicit CLI scope finding has a verified fix in a separate disposable copy:16focused tests,7compiled RPC cases and2TUI cases pass. Sol round-two independently passed the accepted fix; the interrupted Neon slot remains incomplete, so package adoption is not authorized yet. Neither candidate authorizes replacing installed OMP, changing live settings or claiming stock-host readiness.
+CD has an isolated reviewed native callback candidate and a package candidate, with accepted package round-one fixes integrated and bounded round-two review pending. Stock OMP still rejects cross-directory transitions. Plan Mode is unchanged until a separate native session model-scope accessor passes both reviews. Sol round two passed its explicit-empty-scope fix. The recovered Antigravity Neon round one then found stale populated settings-origin scope after catalog/settings changes. Parent reproduced and fixed it in another private copy;18focused tests,10compiled RPC controls and2TUI cases pass. Neon's bounded round-two gate remains incomplete. Neither candidate authorizes package adoption, replacing installed OMP, changing live settings or claiming stock-host readiness.
 
 ## Execution boundaries
 
@@ -25,6 +25,8 @@ Each implementation child owns one package in its own worktree. Read the assigne
 Use `t3-build` for tests, packaging, installs, host fixtures and headless rendering, before an allowlisted private environment. Keep HOME/XDG/agent/workspace and scratch isolated on NVMe; disable implicit providers. No live credentials, inference, operational scans, foreground windows, pushes, publication, CI or global host replacement.
 
 The parent integrates package-only commits and ignored evidence separately. Reviews use fresh contexts, at most two rounds per unit. Round two verifies accepted round-one fixes and their regressions. Verify Neon findings independently before assigning a fix. The machine ledger and saved audit establish current coverage; no partial count establishes full completion.
+
+Git Footer's stock native `setFooter` is a no-op despite its declared type; the parent positive-control probe confirms a native widget renders while no footer factory runs. Its package is unchanged until an equivalent supported display or separate host prerequisite is established. Stats now has an isolated worker using the verified native calibration-session boundary. Reverse Last's native text-file undo candidate is integrated with source/archive byte evidence; its review gates remain open.
 
 ## Further runtime package boundaries
 

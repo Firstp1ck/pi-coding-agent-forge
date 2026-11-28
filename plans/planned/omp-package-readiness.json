@@ -887,7 +887,7 @@
       "hostScopeCandidate": {
         "contract": "plans/planned/omp-plan-mode-host-scope-contract.md",
         "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-candidate/verification.json",
-        "status": "neon-round-one-finding-confirmed-fix-in-progress",
+        "status": "neon-round-one-fix-verified-round-two-pending",
         "binarySha256": "a70de9d47410d7760176a6dd0e9d82fb2fbb227e5ce0ad37defb8f16ecc47ab0",
         "scope": "Separate private source-built host only; package unchanged and installed acceptance blocked.",
         "reviews": [
@@ -932,6 +932,16 @@
             "replacesInterruptedRequest": "omp-plan-model-scope-host-neon-review-r1-pi",
             "scope": "Original unfilled Neon round1 slot, parent-approved bounded recovery on final frozen candidate; no added round or package adoption.",
             "verification": "Parent traced scope-origin collapse, reproduced2 real boundary failures and3 compiled dynamic-provider RPC cases."
+          },
+          {
+            "reviewer": "neon",
+            "round": 2,
+            "status": "pending-launch",
+            "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+            "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+            "provider": "antigravity",
+            "model": "gemini-4-neon",
+            "report": "handoffs/omp/reviews/plan-mode-host-scope-neon-r2.md"
           }
         ],
         "findings": [
@@ -948,7 +958,7 @@
             "disposition": "accepted",
             "summary": "Populated settings-origin scope ignores live settings/catalog;2 real boundary regressions and3 compiled RPC cases confirm.",
             "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-neon-r1-fix/",
-            "resolution": "bounded parent fix in separate disposable copy; NeonR2 pending"
+            "resolution": "fixed-private-candidate-parent18tests10RPC2TUIpassed;NeonR2 pending"
           },
           {
             "id": "NEON-R1-test-gap",
@@ -994,11 +1004,30 @@
           "attempt": 2,
           "limit": "One replacement in the original slot, no additional reviewer or review round",
           "reason": "Explicitly reviewed recovery of missing required outcome on the user-allowed provider, not an automatic retry of a live or stopped run."
+        },
+        "neonFixCandidate": {
+          "evidence": "reports/omp-readiness/findings/plan-mode-host-scope-neon-r1-fix/verification.json",
+          "source": "/mnt/SSD_NVME_4TB/Build/tmp/model-scope-live-origin-l396mzir/omp-src",
+          "binarySha256": "c2e7456382c5131a6614037f5263598e939094e71d0065a273b3ea56dfa35957",
+          "patchSha256": "cb73fa7e14a5704b65d94cc7ef40fdd0f8cc9214489fc6b1deb472ec92f288f5",
+          "checks": {
+            "beforeRegressionsFailed": 2,
+            "focusedPassed": 18,
+            "compiledBeforeCases": 3,
+            "compiledDynamicCasesPassed": 3,
+            "compiledExplicitCasesPassed": 7,
+            "tuiPassed": 2,
+            "typecheck": true,
+            "format": true,
+            "build": true,
+            "patchAppliesToBaseline": true
+          },
+          "adoptionAllowed": false
         }
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "private scope-origin fix verified; independent review gates incomplete; installed host accessor unavailable"
+      "hostPrerequisiteStatus": "Private live-origin fix verified;boundedNeonR2pending;no package adoption"
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -1071,7 +1100,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "review-changes-requested",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-implementation-sol-v1",
       "commit": "b39d3dbf",
       "screenshots": [
@@ -1080,7 +1109,28 @@
         "reports/omp-readiness/screenshots/pi-extension-reverse-last/archive-selection.png",
         "reports/omp-readiness/screenshots/pi-extension-reverse-last/archive-restored.png"
       ],
-      "reviews": [],
+      "reviews": [
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "status": "changes-requested",
+          "request": "omp-reverse-last-sol-review-r1",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-sol-review-r1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "report": "handoffs/omp/reviews/reverse-last-sol-r1.md"
+        },
+        {
+          "reviewer": "neon",
+          "round": 1,
+          "status": "running",
+          "request": "omp-reverse-last-neon-review-r1-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-reverse-last-neon-review-r1-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/reverse-last-neon-r1.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-operational-worker-contract.md",
       "nativeInterfacePreflight": {
         "evidence": "reports/omp-readiness/baseline/native-edit-inspection-extended/result.json",
@@ -1098,7 +1148,16 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/reverse-last-parent/audit.json",
         "summary": "8 source/8 archive members/2137 artifacts/39 final worker commands verified; fresh integrated concurrent native undo passed,4 PNGs inspected. Initial worker metadata update request deviation preserved. Reviews pending."
-      }
+      },
+      "findings": [
+        {
+          "id": "SOL-R1-BUG-001",
+          "disposition": "accepted",
+          "summary": "Disabled native edit is advertised as dead wrapper. Parent paired installed-host runs confirm native omission versus wrapper error,unchanged original bytes.",
+          "evidence": "reports/omp-readiness/findings/reverse-last-native-disabled-edit/parent-confirmation.json",
+          "resolution": "fix pending; preserve unchanged candidate during NeonR1"
+        }
+      ]
     },
     {
       "path": "pi-extension-review",
@@ -3639,12 +3698,23 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave10-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r1.md",
+          "verification": "No runtime blockers; one minor shipped contributor launcher path in scanner. Parent traced and fixed exact literal."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-launch",
+          "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
         }
       ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
@@ -3690,12 +3760,23 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave10-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r1.md",
+          "verification": "No runtime blockers; one minor shipped contributor launcher path in scanner. Parent traced and fixed exact literal."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-launch",
+          "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
         }
       ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
@@ -3743,12 +3824,23 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave10-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r1.md",
+          "verification": "No runtime blockers; one minor shipped contributor launcher path in scanner. Parent traced and fixed exact literal."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-launch",
+          "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
         }
       ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
@@ -3799,12 +3891,23 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave10-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r1.md",
+          "verification": "No runtime blockers; one minor shipped contributor launcher path in scanner. Parent traced and fixed exact literal."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-launch",
+          "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
         }
       ],
       "workerContract": "plans/planned/omp-portable-skills-remaining-contract.md",
@@ -3816,9 +3919,11 @@
       "handoff": "handoffs/omp/pi-skill-vulnerability-scanner.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/vulnerability-scanner-parent/audit.json",
-        "summary": "Parent checked6source/81artifact hashes,6archive members,2baseline-protected files,31successful worker commands and fresh integrated OMP link/read. Three actual PNGs inspected. No operational scan,model-compliance or security-assurance claim. Independent wave reviews pending."
+        "summary": "Parent checked6source/81artifact hashes,6archive members,2baseline-protected files,31successful worker commands and fresh integrated OMP link/read. Three actual PNGs inspected. No operational scan,model-compliance or security-assurance claim. Independent wave reviews pending.",
+        "documentationFix": "reports/omp-readiness/waves/vulnerability-scanner-parent-doc-fix/audit.json"
       },
-      "reviewContract": "plans/planned/omp-portable-10-review-contract.md"
+      "reviewContract": "plans/planned/omp-portable-10-review-contract.md",
+      "fixCommit": "6fd0638e"
     },
     {
       "path": "pi-utils",
@@ -5164,7 +5269,7 @@
         "pi-skill-vulnerability-scanner"
       ],
       "target": "a63aa4c3",
-      "status": "round-one-sol-passed-neon-running",
+      "status": "round-one-complete-minor-doc-fix-bounded-rechecks-pending",
       "contract": "plans/planned/omp-portable-10-review-contract.md",
       "checks": "reports/omp-readiness/waves/current-59-checkout-links/",
       "reviewers": [
@@ -5182,12 +5287,33 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "changes-requested",
           "request": "omp-portable-wave10-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-portable-wave10-neon-review-r1-antigravity",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "report": "handoffs/omp/reviews/portable-10-neon-r1.md"
+          "report": "handoffs/omp/reviews/portable-10-neon-r1.md",
+          "verification": "No runtime blockers; one minor shipped contributor launcher path in scanner. Parent traced and fixed exact literal."
+        },
+        {
+          "reviewer": "neon",
+          "round": 2,
+          "status": "pending-launch",
+          "request": "omp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-host-scope-r2-portable10-doc-r2-neon-antigravity",
+          "provider": "antigravity",
+          "model": "gemini-4-neon",
+          "report": "handoffs/omp/reviews/portable-10-neon-r2.md"
+        }
+      ],
+      "findings": [
+        {
+          "id": "NEON-R1-private-launcher-path",
+          "disposition": "accepted",
+          "summary": "Shipped guide used workstation-specific example; parent replaced only launcher literal,all5 unaffected archive members andruntime/screenshot bytes preserved.",
+          "fixCommit": "6fd0638e",
+          "evidence": "reports/omp-readiness/findings/portable-10-launcher-doc-fix/result.json",
+          "resolution": "fix verified;bounded Neon/SolR2 pending"
         }
       ]
     }
@@ -5201,7 +5327,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/current-59-reviewed-51-evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/current-60-reviewed-51-evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -5288,7 +5414,7 @@
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-59-checkout-links/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-60-checkout-links-doc-fix/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
@@ -5302,13 +5428,13 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-59-reviewed-51-evidence-audit.json",
-    "coverage": 59,
+    "evidence": "reports/omp-readiness/waves/current-60-reviewed-51-evidence-audit.json",
+    "coverage": 60,
     "applicable": 100,
     "verifiedLocal": 51,
-    "acceptedScreenshots": 433,
+    "acceptedScreenshots": 437,
     "reviewStatus": "round-2-sol-neon-passed",
-    "browserChecks": "reports/omp-readiness/waves/gallery-current-59-reviewed-51/",
+    "browserChecks": "reports/omp-readiness/waves/gallery-current-60-reviewed-51-doc-fix/",
     "reviewed": 51
   },
   "remainingRuntimeRegistrationPreflight": {
