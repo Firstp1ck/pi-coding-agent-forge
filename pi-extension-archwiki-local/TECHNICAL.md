@@ -60,7 +60,9 @@ The package requires `@firstpick/pi-utils` at least 0.3.3. That version is curre
 
 ## Routing and privacy
 
-Arch/Linux topics trigger local-first guidance even when the packaged skill is disabled. A loaded Arch skill also enables that guidance. In OMP, the active TUI skill selector and its session or model settings determine whether that loaded skill is enabled. Native host exclusions remain in effect. The selector does not apply its shared profiles in print, RPC or ACP modes. Unrelated prompts without an enabled Arch skill are unchanged; Pi custom-message continuations are unchanged.
+Arch/Linux topics trigger local-first guidance even when the packaged skill is disabled. A loaded Arch skill also enables that guidance. In OMP, the active TUI skill selector and its session or model settings determine whether that loaded skill is enabled. Unreadable shared settings disable the skill trigger, including a pinned session selection; topic detection still works. Native host exclusions remain in effect. The selector does not apply its shared profiles in print, RPC or ACP modes. Unrelated prompts without an enabled Arch skill are unchanged; Pi custom-message continuations are unchanged.
+
+Missing docs do not block slash commands or local shell/Python execution, including setup and exit. Extension-submitted topic requests retain a visible setup warning in OMP; a later lookup with available docs clears it.
 
 Lookup reads local HTML and writes the cache above. It does not download documentation or send it to a separate search service. Tool results become part of your agent conversation and may be sent to your selected model provider. Setup may change system packages through `pacman`; it does not prompt for a sudo password and reports a manual command when automatic installation is unavailable.
 

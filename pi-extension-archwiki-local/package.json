@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-archwiki-local",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Local ArchWiki search and retrieval tools for Pi and OMP using the installed arch-wiki-docs package.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-archwiki-local#readme",
@@ -28,7 +28,7 @@
   "scripts": {
     "docs:generate": "node scripts/generate-query-expansions-doc.mjs",
     "prepack": "npm run docs:generate",
-    "test": "node --experimental-strip-types --test tests/routing.test.mjs"
+    "test": "node --experimental-strip-types --test tests/routing.test.mjs tests/native.test.mjs"
   },
   "dependencies": {
     "@firstpick/pi-utils": "^0.3.3"
