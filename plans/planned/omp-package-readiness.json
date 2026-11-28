@@ -5920,7 +5920,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-implementation-sol-v1",
       "commit": "5f7bdbad",
       "screenshots": [
@@ -5950,14 +5950,17 @@
         {
           "reviewer": "neon",
           "round": 1,
-          "status": "running",
+          "status": "pass-parent-verified",
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "report": "handoffs/omp/reviews/skill-evaluator-neon-r1.md",
           "request": "omp-lifecycle-skill-evaluator-neon-review-r1-antigravity",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-evaluator-neon-review-r1-antigravity",
           "reviewedCommit": "5f7bdbad",
-          "reviewedTree": "c0f4db02ed0d5b42b52bdde77952a39856304eed"
+          "reviewedTree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+          "executedModel": "gemini-4-neon-high",
+          "disposition": "No introduced findings. Parent read full report and raw source/archive/baseline checks,46candidate host requests and exact baseline/current Pi latewrite observations; accepted recorded Linux vendor scope only.",
+          "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -5988,8 +5991,10 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/skill-evaluator-parent/audit.json",
         "oracle": "reports/omp-readiness/waves/skill-evaluator-parent/oracle.json",
-        "summary": "9source/archive tests;14source/463artifact hashes;13exact archive files;five protected policy/executables;actual archiveOMP19requests;independent name/cwd/report/exit-code oracle;eight inspected genuine PNGs. Baseline/current Pi latewrite remains an explicit limitation, not clean cancellation. Original reviews and enclosing bundle pending."
-      }
+        "summary": "Both original reviews pass, no introduced findings; parent checked independent caller-cwd/byte/exit results.9tests per form,13archive members,14source/463artifact hashes,eight inspected PNGs. Baseline/current Pi latewrite remains explicitly unaccepted as clean cancellation. Local vendor only; enclosing bundle pending.",
+        "acceptance": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
+      },
+      "acceptanceEvidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/skill-evaluator-parent/acceptance.json"
     },
     {
       "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -6000,8 +6005,8 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -6018,7 +6023,14 @@
           "independent reviews",
           "parent bundle integration"
         ]
-      }
+      },
+      "workerRequestId": "omp-lifecycle-skill-refinement-loop-implementation-sol-v1",
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "7009083a",
+      "handoff": "handoffs/omp/lifecycle-skill-refinement-loop.md",
+      "workerScope": "Exactly selected approved lifecycle vendor row; isolated package-only writer, no children or shared/live changes. Actual source/archive Pi/OMP proposal/memory/overwrite/concurrency and plan-only checks required."
     }
   ],
   "failedAttempts": [
@@ -7353,7 +7365,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "resumed-by-user",
     "pendingRequests": [],
-    "readiness": "Existing all-100 goal resumed.65historical locally accepted versions/60clean accepted sources; current audit/declarations distinguish evidence from remaining implementation/review/host and registry gates.",
+    "readiness": "Existing all-100 goal resumed;70historical accepted versions/65clean accepted sources. Current declarations distinguish evidence from implementation/review/host and registry gates.",
     "completedRequests": [
       "omp-writer-implementation-sol-v1",
       "omp-learnings-sol-review-r1",
@@ -7375,7 +7387,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-e52d39f5/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7476,15 +7488,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-e52d39f5/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/evidence-audit.json",
     "coverage": 76,
     "applicable": 100,
-    "verifiedLocal": 64,
+    "verifiedLocal": 65,
     "acceptedScreenshots": 523,
-    "reviewed": 64,
+    "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "e52d39f57919ad2175f3f171c2a3eb53b6298b4f",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-e52d39f5/index-check.json",
+    "snapshotRevision": "7009083a14dee59911ffe5167b2203e8977e37bc",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7529,7 +7541,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-creator-e52d39f5/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-evaluator-accepted-7009083a/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
