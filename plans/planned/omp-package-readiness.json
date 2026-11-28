@@ -167,11 +167,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-codex-fast-mode-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
-      "reviews": []
+      "reviews": [],
+      "workerRequestId": "omp-codex-fast-mode-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerContract": "plans/planned/omp-codex-fast-mode-worker-contract.md"
     },
     {
       "path": "pi-extension-conditional-system-prompts",
@@ -2366,15 +2370,26 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-research-orchestration-implementation-sol-v1",
-      "commit": null,
-      "screenshots": [],
+      "commit": "5188896b",
+      "screenshots": [
+        "reports/omp-readiness/screenshots/pi-skill-research-orchestration/01-instruction-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-research-orchestration/02-cross-project-delivery.png",
+        "reports/omp-readiness/screenshots/pi-skill-research-orchestration/03-helper-reference.png",
+        "reports/omp-readiness/screenshots/pi-skill-research-orchestration/04-archive-delivery.png"
+      ],
       "reviews": [],
       "workerRequestId": "omp-research-orchestration-implementation-sol-v1",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerContract": "plans/planned/omp-portable-skill-worker-contract.md"
+      "workerContract": "plans/planned/omp-portable-skill-worker-contract.md",
+      "workerCommit": "545ff1b3",
+      "handoff": "handoffs/omp/pi-skill-research-orchestration.md",
+      "verification": {
+        "summary": "Parent checked all14source and347artifact hashes and package tree, inspected genuine OMP helper-reference PNG. Worker113assertions and28final source/archive checks pass; all8policy/helper files preserved.",
+        "limits": "No package suite; deterministic helpers and instruction delivery only. No research, external retrieval, model compliance or delegated inference."
+      }
     },
     {
       "path": "pi-skill-rust-rewrite",
