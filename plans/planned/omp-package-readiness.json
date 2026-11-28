@@ -74,14 +74,15 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-arch-nix-wiki-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/archwiki-sol-r2.md",
           "reviewedCommit": "995f5035",
-          "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236"
+          "reviewedTree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
+          "verification": "Parent read full report and verified the package tree remains exact. Current source/archive suites and fail-before regressions pass; fresh final-archive OMP command/refusal cases pass. Nix fresh full source OMP loop and missing-host diagnostics pass. Original reviewer and parent harness failures remain retained separately; no third round."
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -94,7 +95,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-archwiki-local/round-one-fixes/verification.json",
-        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 running; Neon R2 awaits provider quota recovery."
+        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 passed; Neon R2 awaits provider quota recovery."
       },
       "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
     },
@@ -1011,14 +1012,15 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed",
           "request": "omp-arch-nix-wiki-sol-review-r2",
           "taskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-arch-nix-wiki-sol-review-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/nixos-wiki-sol-r2.md",
           "reviewedCommit": "22832e91",
-          "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec"
+          "reviewedTree": "e274ce061f9b53a90029076d0ae0e200923006ec",
+          "verification": "Parent read full report and verified the package tree remains exact. Current source/archive suites and fail-before regressions pass; fresh final-archive OMP command/refusal cases pass. Nix fresh full source OMP loop and missing-host diagnostics pass. Original reviewer and parent harness failures remain retained separately; no third round."
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -1031,7 +1033,7 @@
       "reviewContract": "plans/planned/omp-arch-nix-wiki-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-nixos-wiki-local/round-one-fixes/verification.json",
-        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 running; Neon R2 awaits provider quota recovery."
+        "summary": "Accepted R1 findings fixed; source/archive tests, protected bytes, current archives and targeted real OMP cases pass. Current frames inspected. Original full host matrices retained. Bounded Sol R2 passed; Neon R2 awaits provider quota recovery."
       },
       "reviewDisposition": "reports/omp-readiness/findings/arch-nix-r1-fixes/disposition.json"
     },
