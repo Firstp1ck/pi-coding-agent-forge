@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
+import { agentBackend, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -50,7 +51,7 @@ import {
 } from "../lib/webui-workspaces.mjs";
 import { allocateNoProjectWorkspace, resolveNoProjectWorkspace, validateNoProjectCreateIntent, noProjectPiArgs } from "../lib/server/no-project-workspaces.mjs";
 import { nativeExportDownloadPayload } from "../lib/native-export-payload.mjs";
-import { discoverStartAttachRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
+import { attachWebuiStartup, consumeWebuiStartupEnvironment, discoverStartAttachRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
 import { deriveSupervisorRecoveryToken } from "../lib/rpc-supervisor-protocol.mjs";
 import { readSupervisorState, supervisorPaths } from "../lib/rpc-supervisor-state.mjs";
 import {
@@ -189,13 +190,16 @@ import {
 import { createGitLiveWatcher } from "../lib/git-live-watcher.mjs";
 import { createWorkspaceFilesLiveWatcher } from "../lib/workspace-files-live-watcher.mjs";
 
+const webuiStartupEnvelope = consumeWebuiStartupEnvironment();
+let webuiStartupReadiness = null;
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const packageRoot = path.resolve(__dirname, "..");
 const publicDir = path.join(packageRoot, "public");
 const webuiHelperExtensionPath = path.join(packageRoot, "webui-rpc-helper.mjs");
 const sessionSummaryExtensionPath = path.join(packageRoot, "session-summary.ts");
-const agentDir = process.env.PI_CODING_AGENT_DIR || path.join(homedir(), ".pi", "agent");
+let agentDir;
 const OPTIONAL_FEATURE_INSTALL_ROOT_ENV = "PI_WEBUI_OPTIONAL_FEATURE_INSTALL_ROOT";
 const packageJson = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
 let piPackageJson = {};
@@ -435,7 +439,8 @@ Options:
   --host <host>       HTTP bind host (default: ${DEFAULT_HOST})
   --port <port>       HTTP port (default: ${DEFAULT_PORT})
   --cwd <path>        Start the first Pi terminal in this working directory
-  --pi <command>      Pi executable to spawn (default: bundled dependency, then "pi")
+  --agent <pi|omp>   Agent backend (default: pi)
+  --pi <command>      Executable override for the selected backend
   --no-session        Start Pi RPC with --no-session
   --name <name>       Initial Web UI tab display name
   --remote-auth       Enable startup PIN authentication for non-local clients
@@ -484,6 +489,7 @@ function parseArgs(argv) {
     port: Number.parseInt(process.env.PI_WEBUI_PORT || String(DEFAULT_PORT), 10),
     cwd: process.cwd(),
     cwdExplicit: false,
+    agent: "pi",
     piBin: process.env.PI_WEBUI_PI_BIN || "pi",
     piBinExplicit: !!process.env.PI_WEBUI_PI_BIN,
     noSession: false,
@@ -533,6 +539,11 @@ function parseArgs(argv) {
       i++;
       continue;
     }
+    if (arg === "--agent") {
+      options.agent = agentBackend(takeValue(argv, i, arg));
+      i++;
+      continue;
+    }
     if (arg === "--pi") {
       options.piBin = takeValue(argv, i, arg);
       options.piBinExplicit = true;
@@ -578,6 +589,9 @@ function parseArgs(argv) {
     throw new Error("Invalid PI_WEBUI_PORT; expected a TCP port between 1 and 65535");
   }
 
+  if (options.agent === "omp" && (options.migrateOptionalFeatures || options.migrationDryRun)) throw new Error("Optional Pi package migration is unavailable for OMP. Use the OMP plugin manager.");
+  if (options.agent === "omp" && options.piArgs.some((arg) => arg === "--profile" || arg.startsWith("--profile="))) throw new Error("Select an OMP profile through PI_CODING_AGENT_DIR before starting Web UI; --profile forwarding is unavailable.");
+  if (!options.piBinExplicit) options.piBin = options.agent;
   return options;
 }
 
@@ -4623,6 +4637,8 @@ try {
   process.exit(2);
 }
 
+agentDir = backendAgentDir(options.agent);
+
 if (options.help) {
   usage();
   process.exit(0);
@@ -4640,6 +4656,8 @@ try {
   process.exit(2);
 }
 
+const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
+
 await initializeWebuiShellRollout({
   additionalEvidencePaths: [
     path.dirname(legacyWebuiSettingsFile()),
@@ -4656,6 +4674,8 @@ await initializeWebuiShellRollout({
 const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
   assertNativeRpcAdmission, sanitizeError, requestTimeoutMs: REQUEST_TIMEOUT_MS,
   supervisorCommandTimeoutMaxMs: RPC_SUPERVISOR_COMMAND_TIMEOUT_MAX_MS,
+  adaptCommand: (command) => options.agent === "omp" ? adaptOmpCommand(command) : command,
+  adaptEvent: (event) => options.agent === "omp" ? adaptOmpEvent(event) : event,
 });
 
 const {
@@ -5227,6 +5247,7 @@ async function selectedAppendSystemPromptPath() {
 }
 
 async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, workspaceKind) {
+  if (options.agent === "omp") return { args: ompLaunchArgs({ packageRoot, noSession: options.noSession, args: workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs) : options.piArgs }), prompt: null };
   const args = ["--mode", "rpc", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes"];
   if (options.noSession) args.push("--no-session");
 
@@ -5313,6 +5334,7 @@ function invalidateCanonicalPiRuntime() {
 }
 
 async function resolvePiCommand(piArgs) {
+  if (options.agent === "omp") return resolveSelectedPiCommand(piArgs);
   const resolution = await canonicalPiRuntimeIdentity({ probeVersion: false });
   const active = resolution.active;
   if (!active) throw new Error(resolution.refusal?.message || "No supported active Pi runtime could be verified.");
@@ -5450,6 +5472,7 @@ function rpcSupervisorDisabled() {
 
 async function initializeRpcSupervisor() {
   if (rpcSupervisorDisabled()) {
+    if (webuiStartupEnvelope) throw new Error("Managed startup requires RPC supervision");
     const paths = await supervisorPaths({ agentDir, port: options.port });
     const state = await readSupervisorState(paths);
     if (state?.tabs?.length) {
@@ -5457,6 +5480,7 @@ async function initializeRpcSupervisor() {
     }
     return null;
   }
+  if (webuiStartupEnvelope) return attachWebuiStartup(webuiStartupEnvelope, { agentDir, port: options.port, cursor: supervisorAttachCursor });
   return discoverStartAttachRpcSupervisor({
     agentDir,
     port: options.port,
@@ -8579,6 +8603,7 @@ function sourceInfoFromResolvedResource(resource) {
 }
 
 async function resolveSkillResources(tab) {
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const { DefaultPackageManager } = await loadPackageManagerModule();
   const settingsManager = SettingsManager.create(tab?.cwd || options.cwd, agentDir);
   const packageManager = new DefaultPackageManager({ cwd: tab?.cwd || options.cwd, agentDir, settingsManager });
@@ -8617,6 +8642,7 @@ function mergeRuntimeAndResolvedSkills(runtimeSkills, resolvedSkills) {
 }
 
 async function getMergedSkillConfigData(tab) {
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const [runtime, resolved] = await Promise.all([
     getSkillConfigDataFromRuntime(tab).catch(() => ({ skills: [] })),
     resolveSkillResources(tab).catch((error) => {
@@ -8998,7 +9024,8 @@ async function getCommandData(tab, { annotateSkills = true } = {}) {
     const rawCommands = (response.data?.commands || []).filter((command) => command?.name !== WEBUI_HELPER_COMMAND);
     const rpcCommands = annotateSkills ? await annotateSkillCommandState(tab, rawCommands) : rawCommands;
     rememberNaturalConversationCommands(tab, rpcCommands);
-    return { commands: [...NATIVE_SLASH_COMMANDS, ...rpcCommands], rpcRunning: true };
+    const nativeCommands = options.agent === "omp" ? NATIVE_SLASH_COMMANDS.filter((entry) => !rpcCommands.some((command) => command.name === entry.name)) : NATIVE_SLASH_COMMANDS;
+    return { commands: [...nativeCommands, ...rpcCommands], rpcRunning: true, agent: options.agent };
   } catch (error) {
     const message = sanitizeError(error);
     if (!/Pi RPC process is not running/i.test(message)) throw error;
@@ -9030,8 +9057,7 @@ function configuredSessionDir() {
 
 /** Roots that session switch/rename/delete paths must stay inside. */
 function allowedSessionDirs() {
-  const configured = configuredSessionDir();
-  return configured ? [configured] : [path.join(agentDir, "sessions")];
+  return [sessionStorageDir];
 }
 
 function requireAllowedSessionPath(targetPath) {
@@ -9077,7 +9103,9 @@ async function getSessionSelectorData(tab, scope = "current") {
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const sessionDir = configuredSessionDir();
   const listAll = String(scope || "current").toLowerCase() === "all";
-  const sessions = listAll ? await SessionManager.listAll(sessionDir) : await SessionManager.list(tab.cwd, sessionDir);
+  const sessions = options.agent === "omp"
+    ? (await sendWebuiHelperCommand(tab, "sessions-list", { scope: listAll ? "all" : "current", sessionDir })).sessions
+    : listAll ? await SessionManager.listAll(sessionDir) : await SessionManager.list(tab.cwd, sessionDir);
   return {
     scope: listAll ? "all" : "current",
     sessionDir: sessionDir || undefined,
@@ -9119,16 +9147,20 @@ async function getIntercomConversationsData(tab, conversationId = "") {
     return empty;
   }
 
-  let manager;
-  try {
-    manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
-  } catch {
-    throw makeHttpError(400, "Persisted session could not be read");
+  let entries;
+  if (options.agent === "omp") {
+    entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
+  } else {
+    let manager;
+    try {
+      manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
+    } catch {
+      throw makeHttpError(400, "Persisted session could not be read");
+    }
+    entries = manager.getBranch();
+    projectionOptions.localSessionId = normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId;
   }
-  const data = projectIntercomConversations(manager.getBranch(), {
-    ...projectionOptions,
-    localSessionId: normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId,
-  });
+  const data = projectIntercomConversations(entries, projectionOptions);
   if (conversationId && !data.conversation) throw makeHttpError(404, "Intercom conversation not found");
   return data;
 }
@@ -9220,6 +9252,7 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
 }
 
 async function createForkedSessionFile(tab, entryId) {
+  if (options.agent === "omp") throw makeHttpError(501, "OMP cross-thread forking is unavailable in this Web UI version. Use OMP native branching instead.");
   requirePersistentSessions();
   const targetEntryId = String(entryId || "").trim();
   if (!targetEntryId) throw makeHttpError(400, "entryId is required");
@@ -9296,6 +9329,11 @@ async function getSessionTreeData(tab) {
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const sessionFile = state.sessionFile || tabRestorableSessionFile(tab);
   if (!sessionFile) throw makeHttpError(400, "No persisted session file is available for /tree.");
+  if (options.agent === "omp") {
+    const [tree, entries] = await Promise.all([tab.rpc.send({ type: "get_tree" }), tab.rpc.send({ type: "get_entries" })]);
+    if (!tree.success || !entries.success) throw makeHttpError(400, tree.error || entries.error || "OMP session tree unavailable");
+    return { sessionFile, sessionId: state.sessionId, cwd: tab.cwd, leafId: tree.data.leafId, nodes: flattenSessionTree(tree.data.tree, { leafId: tree.data.leafId }), eventTargets: sessionTreeEventTargets(entries.data.entries) };
+  }
   const manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
   const leafId = manager.getLeafId();
   return {
@@ -9346,6 +9384,7 @@ async function runForkCommand(tab, entryId) {
 }
 
 async function runCloneCommand(tab) {
+  if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
   await requireIdleForSessionAction(tab, "cloning the session");
   const response = await tab.rpc.send({ type: "clone" });
   if (response.success === false) return response;
@@ -9366,7 +9405,12 @@ async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requireAllowedSessionPath(targetPath);
   const targetStats = await stat(targetPath).catch(() => null);
   if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
-  const manager = SessionManager.open(targetPath, configuredSessionDir());
+  let manager;
+  if (options.agent === "omp") {
+    const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
+    if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
+    manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
+  } else manager = SessionManager.open(targetPath, configuredSessionDir());
   const sessionName = manager.getSessionName();
   const resumedTab = await createTab({
     title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
@@ -9397,6 +9441,7 @@ function authContext() {
 }
 
 async function renameSessionData(tab, body) {
+  if (options.agent === "omp") throw makeHttpError(501, "Rename OMP sessions with the native /name command; offline renaming is unavailable.");
   requirePersistentSessions();
   const sessionPath = resolveTabPath(tab, body.sessionPath || body.path);
   const result = await renameSessionMetadata(sessionPath, body.name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
@@ -9623,6 +9668,7 @@ async function handleNativeSlashCommand(tab, body, req) {
           refresh: ["tabs", "state"],
         });
       }
+      if (options.agent === "omp") await cancelPendingExtensionUiRequests(tab);
       const response = await tab.rpc.send({ type: "new_session" });
       if (response.success === false) return response;
       tab.conversationStarted = false;
@@ -10527,7 +10573,9 @@ async function webuiStatus({ detailed = false, eventLimit = 40, includeAuthPin =
   const data = {
     online: true,
     webuiVersion: packageJson.version,
-    piVersion: String(piPackageJson.version || ""),
+    agent: options.agent,
+    agentExecutable: options.piBin,
+    piVersion: options.agent === "pi" ? String(piPackageJson.version || "") : undefined,
     webuiDev: webuiDevServer,
     webuiMode: webuiDevServer ? "dev" : "production",
     webuiPid: process.pid,
@@ -10606,6 +10654,8 @@ const server = createServer(async (req, res) => {
   try {
     res.piAcceptedEncoding = acceptedStaticEncoding(req);
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+
+    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
 
     if (url.pathname === "/remote-auth" && req.method === "GET") {
       sendRemoteAuthPage(res, url.searchParams.get("return") || "/");
@@ -10997,7 +11047,9 @@ const server = createServer(async (req, res) => {
       sendSseToClient(client, {
         type: "webui_connected",
         version: packageJson.version,
-        piVersion: String(piPackageJson.version || ""),
+        agent: options.agent,
+        agentExecutable: options.piBin,
+        piVersion: options.agent === "pi" ? String(piPackageJson.version || "") : undefined,
         webuiDev: webuiDevServer,
         webuiMode: webuiDevServer ? "dev" : "production",
         outputMode: {
@@ -11060,7 +11112,10 @@ const server = createServer(async (req, res) => {
       sendJson(res, optionalFeatureStartupReady ? 200 : 503, {
         ok: optionalFeatureStartupReady,
         bootIdentity,
+        ...(webuiStartupReadiness ? { startup: webuiStartupReadiness } : {}),
         startupPhase: optionalFeatureAuditCoordinator.current().phase,
+        agent: status.agent,
+        agentExecutable: status.agentExecutable,
         webuiVersion: status.webuiVersion,
         piVersion: status.piVersion,
         webuiDev: status.webuiDev,
@@ -12123,6 +12178,7 @@ const server = createServer(async (req, res) => {
       const { tabId, tab: _tab, ...payload } = body;
       if (payload.type !== "extension_ui_response") payload.type = "extension_ui_response";
       if (!payload.id) throw new Error("id is required");
+      if (options.agent === "omp" && !pendingExtensionUiRequests(tab).some((request) => String(request.id) === String(payload.id))) throw makeHttpError(409, "This OMP dialog is no longer pending in the selected session.");
       await tab.rpc.writeRaw(payload);
       const resolved = resolvePendingExtensionUiRequest(tab, payload.id);
       if (resolved) {
@@ -12150,7 +12206,7 @@ const server = createServer(async (req, res) => {
           sendJson(res, 200, responseWithTab(rpcSuccess("new_session", created), tab));
           return;
         }
-        if (command.type === "abort") await cancelPendingExtensionUiRequests(tab);
+        if (command.type === "abort" || options.agent === "omp" && command.type === "new_session") await cancelPendingExtensionUiRequests(tab);
         const queuedForCompaction = maybeQueueCommandDuringCompaction(tab, command);
         if (queuedForCompaction) {
           sendJson(res, 202, responseWithTab(queuedForCompaction, tab));
@@ -12231,9 +12287,9 @@ if (!isLocalHost(currentHost)) {
 async function initializeNativeAdmission() {
   const root = await sharedUpdateRoot();
   const candidates = [packageRoot, configuredAgentNpmRoot()];
-  const activePiRoot = (await canonicalPiRuntimeIdentity({ force: true }).catch(() => null))?.active?.packageRoot;
+  const activePiRoot = options.agent === "pi" ? (await canonicalPiRuntimeIdentity({ force: true }).catch(() => null))?.active?.packageRoot : null;
   if (activePiRoot) candidates.push(activePiRoot);
-  const nativeContext = await nativeUpdateContext().catch(() => null);
+  const nativeContext = options.agent === "pi" ? await nativeUpdateContext().catch(() => null) : null;
   if (nativeContext?.pathPi?.eligible) candidates.push(nativeContext.pathPi.prefix);
   if (nativeContext?.npm?.prefix) candidates.push(nativeContext.npm.prefix);
   if (!webuiDevServer) candidates.push(packageOwnerRoot(packageRoot));
@@ -12257,7 +12313,10 @@ async function initializeNativeAdmission() {
 await sweepRestoreFiles(agentDir).catch(() => {});
 // Startup package migrations need the same shared admission as interactive ones.
 await initializeNativeAdmission();
-const startupAudit = await optionalFeatureAuditCoordinator.recheck({ reason: "startup" });
+// Pi package discovery and migration records do not describe OMP plugins.
+const startupAudit = options.agent === "omp"
+  ? optionalFeatureAuditCoordinator.publish({ ...optionalFeatureAuditCoordinator.current(), phase: "ready", revision: "omp-unavailable", installKind: "unsupported", diagnostic: "Manage OMP plugins with its native CLI." })
+  : await optionalFeatureAuditCoordinator.recheck({ reason: "startup" });
 if (options.migrationDryRun) {
   console.log(`Optional feature migration dry run:\n${JSON.stringify(startupAudit, null, 2)}`);
 } else if (options.migrateOptionalFeatures) {
@@ -12270,6 +12329,9 @@ if (options.migrationDryRun) {
 
 // The detached supervisor inherits registered roots before its first Pi child.
 rpcSupervisor = await initializeRpcSupervisor();
+if (rpcSupervisor?.snapshot?.startupOwnership === 1) {
+  await rpcSupervisor.request("startup_configure", { roots: nativeAdmissionState.participant.canonicalRoots, recoveryUrl: recoveryLoopbackUrl() });
+}
 if (rpcSupervisor?.state?.token) recoveryEndpointTokens.add(deriveSupervisorRecoveryToken(rpcSupervisor.state.token));
 rpcSupervisorSnapshot = rpcSupervisor?.snapshot || null;
 installRpcSupervisorEventDispatch(rpcSupervisorSnapshot);
@@ -12301,6 +12363,7 @@ if (restartTransaction || restartToken) {
   await persistSharedJob(stateRoot, { ...job, phase: job.outcome || "success", successorBootIdentity: bootIdentity });
   if (!initialTabs.length && options.cwdExplicit) await createTab();
 }
+if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
 startupProbeReady = true;
 setInterval(async () => {
   try {

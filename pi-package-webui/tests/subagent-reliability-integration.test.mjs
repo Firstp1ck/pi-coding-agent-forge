@@ -9,7 +9,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [server, app, helper] = await Promise.all([
   readFile(join(root, "bin", "pi-webui.mjs"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
   readFile(join(root, "public", "app.js"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
-  readFile(join(root, "webui-rpc-helper.mjs"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
+  readFile(join(root, "lib", "webui-helper-core.mjs"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
 ]);
 
 function sourceBetween(text, start, end) {

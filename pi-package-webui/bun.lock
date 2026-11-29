@@ -5,7 +5,7 @@
     "": {
       "name": "@firstpick/pi-package-webui",
       "dependencies": {
-        "@firstpick/pi-utils": "^0.3.2",
+        "@firstpick/pi-utils": "^0.3.3",
         "mermaid": "^12.2.0",
       },
       "devDependencies": {
@@ -19,10 +19,13 @@
       "optionalDependencies": {
         "node-pty": "^1.1.0",
       },
+      "optionalPeers": ["@oh-my-pi/pi-coding-agent", "@oh-my-pi/pi-ai"],
       "peerDependencies": {
         "@earendil-works/pi-ai": "*",
         "@earendil-works/pi-coding-agent": "*",
         "@earendil-works/pi-tui": "*",
+        "@oh-my-pi/pi-coding-agent": "^19.2.1",
+        "@oh-my-pi/pi-ai": "^19.2.1",
         "typebox": "*",
       },
     },
@@ -119,7 +122,7 @@
 
     "@earendil-works/pi-tui": ["@earendil-works/pi-tui@0.83.0", "", { "dependencies": { "get-east-asian-width": "1.6.0", "marked": "18.0.5" } }, "sha512-IoYrb0rORjELmEpNtoCA/U8je3KopMkRAVJRdSzvXRvgb+Huo1gNh8Q5CSZvNOiYtDxJdj2tYZZHZ4B3+IN3hA=="],
 
-    "@firstpick/pi-utils": ["@firstpick/pi-utils@0.3.2", "", { "peerDependencies": { "@earendil-works/pi-coding-agent": "*", "@earendil-works/pi-tui": "*" } }, "sha512-ffhr4ZcPAedx84skA49zD+Vj/lfBqvE1rAq1LG89Vdz6f4AvLHwOcJMl6dtuJxbNTsX091OEkjETTCkjmK6ESw=="],
+    "@firstpick/pi-utils": ["@firstpick/pi-utils@0.3.3", "", {"peerDependencies": {"@earendil-works/pi-coding-agent": "*", "@earendil-works/pi-tui": "*", "@oh-my-pi/pi-coding-agent": "^19.2.1", "@oh-my-pi/pi-tui": "^19.2.1"}, "optionalPeers": ["@earendil-works/pi-coding-agent", "@earendil-works/pi-tui", "@oh-my-pi/pi-coding-agent", "@oh-my-pi/pi-tui"]}, "sha512-Nvmiozs98/RPHewbMPtVHjH0EmxlL8uRI4zMtNfZWok08ZufnifsQtN6VxMvIR8FWgpx+6BR1IgnCFVoM6Knqg=="],
 
     "@google/genai": ["@google/genai@1.52.0", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.5.4", "ws": "^8.18.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"], "hasInstallScript": true }, "sha512-gwSvbpiN/17O9TbsqSsE/OzZcpv5Fo4RQjdngGgogtuB9RsyJ8ZHhX5KjHj1bp5N9snN2eK8LDGXSaWW2hof8Q=="],
 

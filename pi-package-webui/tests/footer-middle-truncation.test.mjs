@@ -61,11 +61,11 @@ assert.deepEqual(
   "the split threshold should leave enough room for the visible prefix",
 );
 
-const longPath = "/mnt/SSD_NVME_4TB/GitHub/laboratory-planning-app";
+const longPath = "/srv/examples/workspaces/synthetic-project-tests";
 const split = { ...splitMiddleTruncationText(longPath) };
 assert.equal(split.start + split.end, longPath, "split spans should preserve the complete path text and accessible name");
-assert.equal(split.end, "/laboratory-planning-app", "the suffix should preserve the complete final POSIX path component");
-assert.ok(split.start.startsWith("/mnt/"), "the flexible prefix should contain the path beginning");
+assert.equal(split.end, "/synthetic-project-tests", "the suffix should preserve the complete final POSIX path component");
+assert.ok(split.start.startsWith("/srv/"), "the flexible prefix should contain the path beginning");
 
 const windowsPath = String.raw`C:\Users\Dev\Repos\project-tail-component`;
 const windowsSplit = { ...splitMiddleTruncationText(windowsPath) };

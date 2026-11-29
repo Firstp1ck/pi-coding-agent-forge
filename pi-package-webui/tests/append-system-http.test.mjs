@@ -37,6 +37,8 @@ async function assertDirectProcessLifecycle() {
     clearTimeout,
     console,
     mirrorPiStderr: () => {},
+    adaptCommand: (command) => command,
+    adaptEvent: (event) => event,
     PI_RPC_JSONL_LINE_MAX_BYTES: 1024,
     process: { env: {} },
     randomUUID: () => "rpc-id",
@@ -106,7 +108,7 @@ function lanAddress() {
   return null;
 }
 
-const root = await mkdtemp(path.join(tmpdir(), "pi-webui-append-system-http-"));
+const root = await mkdtemp(path.join(tmpdir(), "webui-append-"));
 const home = path.join(root, "home");
 const cwd = path.join(root, "project");
 const otherCwd = path.join(root, "other-project");
