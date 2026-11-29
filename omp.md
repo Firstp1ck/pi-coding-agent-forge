@@ -2,15 +2,17 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy-two package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 67 clean accepted source packages and 33 packages with open gates. No release or fresh registry-install readiness is claimed.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 77 package versions have accepted local evidence; five now contain user edits that have not been revalidated. That leaves 72 clean accepted source packages and 28 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 542 selected captures, with 67 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 535 selected captures. Captures prove only the behavior described by their evidence.
 
-The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs. It exits 1 on the five edited skills. Its original integrity snapshot is retained separately; subsequent updates change only review dispositions after confirming the same package trees. Historical captures remain retained when a newer version replaces the selected images.
+The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs at `899ad1b9`, including Notes 0.2.6 and Tech News 0.2.4. It exits 1 on the five user-edited skills. Earlier audit snapshots and superseded captures remain retained.
 
-The current review lineup is Sol and Astra through Codex at high effort, following the user decision of 29 November 2026. Seven of the 17 replacements for unfinished Neon slots are complete; ten remain queued. Both bounded fix reviews pass for Refinement Loop 0.1.2 and enclosing Skill Lifecycle 0.1.9. Quickshell 0.2.2 and Refinement Loop now have accepted local evidence. Enclosing Lifecycle still requires the unfinished Creator review. Completed historical reviews and findings remain recorded; the model change does not waive a gate or add a third review round.
+All 17 original replacements for unfinished Neon slots have returned. The current lineup is Sol and Astra through Codex at high effort, following the user's decision. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now join Quickshell, Refinement Loop and Reviewer Diversity with accepted local evidence. Notes passed both bounded documentation reviews. Completed historical reviews remain recorded; the model change does not waive a gate or add a third round.
 
-Astra found accepted defects in Manual Git Review, Plan Executor and Cursor Composer; their fixes remain pending. Qt WebUI 0.2.4 passes the command-output and host-label fixes, but a delayed native confirmation still lets a failed command end as successful. Its final source and archive suites each report 316 passes from 322 tests, five failures and one cancellation. These failures and the stale lockfile remain open.
+Tech News 0.2.4 prevents cancelled setup answers from reaching the settings commit and isolates contributor tests from caller storage. All 63 tests pass from source and archive; five commit regressions fail against the old runtime. Two actual OMP ordering cases per form preserve absent settings, and all four ordinary Pi/OMP source/archive flows pass. Sol and Astra bounded R2 are running. Plan Executor, Cursor Composer, Todo Progress and Remote WebUI still require accepted fixes. Tauri's package behavior passed, but its evidence verifier still reads an obsolete filename. Creator's bounded review leaves a valid output refusal and contributor preflight finding unresolved; the required Sol slot also remains incomplete. Enclosing Lifecycle cannot be accepted while Creator remains open.
+
+Qt WebUI 0.2.5 passes parent delayed-command settlement checks, with the original failed Astra R2 preserved and no third round. Final full-suite verification, stale lock and dependency gates remain open. CD passes its bounded fixes on the reviewed private candidate; the fresh stock OMP 19.2.1 control still rejects the directory switch. No candidate host has been adopted.
 
 ## Verified combined behavior
 
@@ -31,24 +33,26 @@ The rows below partition the full applicable inventory. Historical acceptance is
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 67 | Final all-inventory integration and applicable release prerequisites |
+| Clean accepted local source | 72 | Final all-inventory integration and applicable release prerequisites |
 | Previously accepted, now user-edited | 5 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop without overwriting user changes |
-| Candidates with outstanding review or vendor gates | 10 | Nine candidates need their required reviews; enclosing Lifecycle has both bounded reviews but still depends on Creator |
-| Accepted review findings awaiting fixes | 3 | Manual Git Review record binding and staged guidance; Plan Executor overlapping settlement; Cursor workspace, cancellation and result metadata |
+| Accepted review findings awaiting fixes | 5 | Plan Executor, Cursor Composer, Todo Progress, Remote WebUI and Tauri's evidence verifier |
+| Tech News fixes awaiting bounded reviews | 1 | Parent source/archive and native checks pass; Sol and Astra R2 remain running |
+| Creator candidate with unresolved review gates | 1 | Two bounded Astra findings and the incomplete Sol slot |
+| Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
-| CD candidate with private host prerequisite | 1 | Supported host adoption decision, stock-host behavior and the unfinished bounded review |
+| CD private host prerequisite | 1 | Supported host adoption decision and stock-host behavior; bounded private-host review passes |
 | Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
-| Image Generation pending | 1 | Required trust preflight and authorized worker resumption; its cancelled launch is not implementation |
-| Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
+| Image Generation pending | 1 | Required trust preflight and authorized worker resumption |
+| Small Model Reliability incomplete | 1 | Continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
-| Qt WebUI candidate fails verification | 1 | Astra R2 leaves the delayed-command error open; full suites remain 316/322, with stale lock and dependency gates |
+| Qt WebUI final verification | 1 | Parent settlement correction, final full suites, stale lock and dependency gates remain open |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
-The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. Lifecycle 0.1.9 delivers four complete skills and includes Refinement 0.1.2. Both bounded reviewers independently verified the four → four → five catalog transition after separate explicit draft installation. The old Pi fixture falsely passed when a readable draft was excluded from the catalog; the corrected fixture fails that control and also rejects an advertised draft at the wrong location. All 102 archive members match recorded bytes and modes. Vendor bytes and policy bodies are preserved. Creator's unfinished review and release checks still prevent enclosing acceptance.
+The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. Lifecycle 0.1.9 delivers four complete skills and includes Refinement 0.1.2. Both bounded reviewers independently verified the four → four → five catalog transition after separate explicit draft installation. The old Pi fixture falsely passed when a readable draft was excluded from the catalog; the corrected fixture fails that control and also rejects an advertised draft at the wrong location. All 102 archive members match recorded bytes and modes. Vendor bytes and policy bodies are preserved. Creator's two remaining findings, incomplete Sol slot and release checks still prevent enclosing acceptance.
 
 The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
 
-Historical quota and provider failures remain recorded while Astra fills the unfinished Neon slots under the user's model decision. Creator's required Sol R2 attempt also failed and remains unresolved; the Neon-to-Astra change does not retry that rejected Sol attempt. No prohibited-route recovery or third review round is counted. Qt's existing peer-dependency warning and non-green suites remain visible. Compilation, minimum runtime, registry installation, real credentials/publication and platform limits are recorded per package rather than waived globally.
+Historical quota and provider failures remain recorded after all 17 original Astra replacements returned. Creator's required Sol R2 attempt also failed and remains unresolved; the Neon-to-Astra change does not retry that rejected Sol attempt. No prohibited-route recovery or third review round is counted. Qt's existing peer-dependency warning and non-green suites remain visible. Compilation, minimum runtime, registry installation, real credentials/publication and platform limits are recorded per package rather than waived globally.
 
 ## Using this checkout
 

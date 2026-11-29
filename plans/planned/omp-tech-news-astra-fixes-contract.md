@@ -1,0 +1,11 @@
+# Tech News: accepted Astra corrections
+
+Parent owns `pi-extension-tech-news/**`, its readiness metadata and ignored proof. Astra R1 found two defects against 0.2.3 tree `dd5f9da0f6e4983065cb3fa719d372fce3bbd813`; the parent accepted both after checking source and raw native/storage records. Preserve other packages and all user changes.
+
+Pass the native setup signal into shared setup code and check it synchronously immediately before each settings commit, after the last awaited answer. A session transition between the dialog's return and shared continuation must leave both file and process environment unchanged. Preserve ordinary Pi setup and native secret masking. Check all five commit paths: daily.dev token, daily.dev headers, Reddit cookies, X token and Nitter preferences. Keep existing cancellation notices and all feed, authentication, save, rendering and security policy.
+
+Make contributor tests create their own child HOME, XDG and agent directory before loading code that resolves storage paths. The exact `npm test` command must preserve an existing caller environment file and caller news directories. Do not weaken feed or saved-byte assertions. Add a small independent sentinel check and fail-before tests for settled-answer cancellation.
+
+Patch-bump and update contributor documentation plus any user-visible cancellation clarification. Verify source and clean archive behavior, all archive bytes, real OMP cancellation at the commit ordering boundary and ordinary Pi/OMP setup/feed workflows using synthetic public preferences. Run executable checks through t3-build before private allowlisted environments, loopback-only hosts and bounded fixtures. No live credentials, feeds, notes, user state, external inference, foreground windows, global install, publication or CI. Retain failed attempts and cleanup records. Stop before broader policy, storage, API or dependency changes.
+
+After the parent fix, use fresh Sol and Astra R2 slots for these two findings and fix regressions only. Preserve both original R1 reports. No third round or package/release acceptance is implied by passing focused checks; compiler, registry, platforms and final inventory gates remain separate.
