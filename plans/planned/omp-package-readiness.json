@@ -10264,6 +10264,18 @@
       "consumerWorkers": {
         "qt": "omp-qt-webui-provider-0116-registry-terra",
         "remote": "omp-remote-webui-provider-0116-consumer-a3-sol"
+      },
+      "qtConsumerCheckpoint": {
+        "base": "0a762727",
+        "status": "manifest-and-tests-prepared-registry-pending",
+        "packageContractTests": {
+          "pass": 6,
+          "fail": 0
+        },
+        "handoff": "handoffs/omp/qt-published-webui-registry.md",
+        "workerCheckout": "t3-27c4fee6-42b042a12f36cf8a",
+        "lockRegenerated": false,
+        "published": false
       }
     },
     "webuiPrePrReview": {
