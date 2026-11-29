@@ -4887,6 +4887,28 @@
               "resolution": "A3 remains blocked on supported per-start ownership/cancellation"
             }
           ]
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "in-progress",
+          "request": "omp-remote-0112-sol-r2",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reasoningEffort": "high",
+          "reviewedCommit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
+          "reviewedTree": "f50487b3dc6d9d89d721a3c822a3b41a9f3ebc63"
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "in-progress",
+          "request": "omp-remote-0112-astra-r2",
+          "provider": "codex",
+          "model": "gpt-6-astra",
+          "reasoningEffort": "high",
+          "reviewedCommit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
+          "reviewedTree": "f50487b3dc6d9d89d721a3c822a3b41a9f3ebc63"
         }
       ],
       "workerContract": "plans/planned/omp-remote-webui-worker-contract.md",
@@ -4937,13 +4959,14 @@
           "verifiedArchiveMembers": 21,
           "publicWebui": "0.11.6",
           "workerEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-a3-published-20261129/final-evidence.json",
-          "parentMinimumNode": "22.19.0, source and archive each 62/62 with zero namespace survivors",
+          "parentMinimumNode": "22.19.0; source, archive and fresh installation each 62/62 with zero skips or namespace survivors",
           "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f",
           "limitation": "A provisional cleanup under I/O contention reported failure with supervisor still present before teardown. Serial controls passed.",
           "roundTwoTasks": [
             "omp-remote-0112-sol-r2",
             "omp-remote-0112-astra-r2"
-          ]
+          ],
+          "parentFreshInstall": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f/min-install-proof.json"
         }
       },
       "requiredCurrentReviewers": [
