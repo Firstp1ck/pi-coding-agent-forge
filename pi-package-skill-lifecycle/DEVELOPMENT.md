@@ -65,3 +65,7 @@ Repeat with `--host pi`. The fixture isolates host configuration, writes only sy
 Use private HOME/XDG/agent/workspace/TMPDIR paths, disabled implicit providers, finite request/output/time limits and loopback-only namespaces for scripted providers. Run tests, packaging and rendering through `t3-build` before the private environment. Execute only selected harmless target scripts. No live state or external inference. Preserve failures and genuine PTY bytes before pinned xterm/headless rendering.
 
 Repository-level `tests/routing/` data is contributor material and is not loaded at runtime. Required published fixtures belong in `skills/<name>/tests/` or `references/`; verify them in the archive. Broader troubleshooting belongs in Learnings; general patch documentation belongs in Patch MD. Nothing automatically prunes, installs, publishes or enables drafts.
+
+## Post-install discovery regression
+
+The parent fixture checks Pi’s actual `<available_skills>` catalog after the uninstalled restart and separate explicit draft installation. It requires the exact four bundled names, then those four plus `fixture-amber` at the installed file. Reading the draft by absolute path remains a separate content check and cannot establish discovery. A private Pi launcher that excludes the draft from the final catalog must make the fixture fail. The enclosing 0.1.9 archive also incorporates the independently fixed Refinement Loop 0.1.2; its vendor review and enclosing verification remain separate gates.

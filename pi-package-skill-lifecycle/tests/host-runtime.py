@@ -17,6 +17,7 @@ import tempfile
 import termios
 import threading
 import time
+import xml.etree.ElementTree as ET
 
 parser = argparse.ArgumentParser(description=__doc__)
 for option in ('package', 'bin-dir', 'out'):
@@ -377,6 +378,20 @@ def result(name):
     return [e['data'] for e in events() if e['event'] == 'tool_result' and e['data']['toolName'] == name][-1]
 
 
+
+def pi_skill_catalog(expected_names):
+    system = requests[-1]['body']['messages'][0]['content']
+    assert isinstance(system, str), 'Pi system prompt must contain the native skill catalog'
+    match = re.search(r'<available_skills>.*?</available_skills>', system, re.S)
+    assert match, 'Pi did not advertise an available_skills catalog'
+    entries = ET.fromstring(match.group(0)).findall('skill')
+    names = [entry.findtext('name') for entry in entries]
+    assert sorted(names) == sorted(expected_names), {'expected': expected_names, 'actual': names}
+    catalog = {entry.findtext('name'): entry.findtext('location') for entry in entries}
+    (out / ('pi-catalog-' + phase + '.json')).write_text(json.dumps(catalog, indent=2) + '\n')
+    return catalog
+
+
 def command(text, notice=None, custom=None):
     before = len(events())
     send(text + '\r')
@@ -612,8 +627,7 @@ try:
         assert result('read')['isError'] is True
     else:
         turn('MEMORY_READ')
-        system = requests[-1]['body']['messages'][0]['content']
-        assert 'name="fixture-amber"' not in system and '<name>fixture-amber</name>' not in system
+        pi_skill_catalog(skills)
     frame('08-draft-absent-after-restart')
     stop()
     install = agent / 'skills/fixture-amber'
@@ -627,6 +641,9 @@ try:
     cases['INSTALLED'] = [('read', {'path': 'skill://fixture-amber' if args.host == 'omp' else str(install / 'SKILL.md')})]
     delivered = text_of(turn('INSTALLED')[0]['content'])
     assert all(line in delivered for line in (install / 'SKILL.md').read_text().splitlines() if line.strip())
+    if args.host == 'pi':
+        catalog = pi_skill_catalog([*skills, 'fixture-amber'])
+        assert Path(catalog['fixture-amber']).resolve() == (install / 'SKILL.md').resolve(), catalog
     frame('09-separate-explicit-fixture-install')
     assertions.append('Fresh session keeps drafts absent; only separate explicit synthetic installation enables fixture-amber')
     stop()
