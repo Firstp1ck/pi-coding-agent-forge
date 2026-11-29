@@ -32,6 +32,41 @@ async function fixture(t, host = 'omp') {
   return {repo,git,ctx,command,emit,notices,decisions,prompts,tools};
 }
 
+test('native menu decline refuses a record refreshed before choosing decline', async t => {
+ const f=await fixture(t);let replacement;
+ f.ctx.ui.select=async()=>{replacement=await refreshReview(f.repo);return 'Decline with comments';};
+ await f.command('start');
+ const current=await currentReview(f.repo);
+ assert.equal(current.updatedAt,replacement.updatedAt);
+ assert.equal(current.decision.state,'pending');
+ assert.equal(f.decisions.length,0);assert.equal(f.prompts.length,0);
+ assert.ok(f.notices.some(n=>/record.*changed|changed.*record/i.test(n)),f.notices.join('\n'));
+});
+
+test('native menu decline preserves ordinary comments and sends only its own decision', async t => {
+ const f=await fixture(t);f.ctx.ui.select=async()=> 'Decline with comments';
+ await f.command('start');
+ assert.equal((await currentReview(f.repo)).decision.comments,'Fix one line.\nVerify it.');
+ assert.equal(f.decisions.length,1);assert.equal(f.prompts.length,1);
+ assert.equal(f.decisions[0].decision,'declined');
+});
+
+for(const scope of ['staged','working-tree'])test(`native ${scope} summary identifies the reviewed Git content`,async t=>{
+ const f=await fixture(t);f.git('add','file.txt');
+ await writeFile(path.join(f.repo,'file.txt'),'unrelated unstaged bytes\n');
+ await writeFile(path.join(f.repo,'new.txt'),'untracked bytes\n');
+ assert.match(f.git('diff','--cached','--'),/\+reviewed/);
+ assert.doesNotMatch(f.git('diff','--'),/\+reviewed/);
+ f.ctx.ui.select=async()=> 'Review changes summary';
+ await f.command(`start --scope ${scope}${scope==='staged'?' --origin guided-git':''}`);
+ const summary=f.notices.at(-1);assert.match(summary,/git diff --cached --/);
+ if(scope==='working-tree'){
+  assert.match(summary,/git diff --,/);
+  assert.match(summary,/git ls-files --others --exclude-standard --/);
+ }
+ assert.equal((await currentReview(f.repo)).decision.state,'pending');assert.equal(f.decisions.length,0);
+});
+
 for (const host of ['pi','omp']) for (const action of ['approve','decline']) {
   test(`${host} ${action} refuses a replacement displayed record even with identical Git bytes`, async t => {
     const f=await fixture(t,host);await startReview(f.repo);

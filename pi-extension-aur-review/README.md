@@ -29,6 +29,8 @@ Restart your agent after installation.
 
 Stage or select changes in the active Git repository, then start `/aur-review` or the matching guided Git action. Despite the historical package name, the review works with ordinary repositories as well as AUR packaging work. Inspect the diff yourself, then approve or leave comments before continuing with commit or release work.
 
+For a staged review, use `git diff --cached --` to inspect the selected index. A working-tree review also includes unstaged and untracked files; inspect those before deciding.
+
 - `/aur-review` or `/aur-review start [--report path]` — create a standalone `working-tree` review.
 - `/aur-review start --scope staged --origin guided-git` — create the canonical Guided Git review for exactly the current index.
 - `/aur-review refresh` — create a new snapshot using the stored scope/origin after remediation.

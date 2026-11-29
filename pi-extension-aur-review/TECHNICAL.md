@@ -49,9 +49,11 @@ Malformed, stale, closed, declined, unrelated, or wrong-tab reviews never count 
 
 Pi 1.6.0 and OMP 19.2.1 are verified on Linux. Node.js 22.19 or later and Git are required. OMP uses the same `/aur-review` command, review records and Guided Git decision metadata as Pi. Install a local development copy with `omp plugin link /absolute/package`, retain that directory and restart OMP. Links are user-wide in OMP 19.2.1.
 
-In OMP, start or refresh opens a native review menu. Choose a summary, approve the exact snapshot, decline with multiline comments, close, or finish without deciding. Approval opens a separate Yes/No dialog. Decline requires non-empty text; Escape cancels. The OMP multiline editor shows its submit key in the dialog. Decisions time out after two minutes; leaving the session, navigating its tree, clearing it or shutting down cancels an open decision. A second command waits for you to finish the current review action. Tool requests create pending reviews only.
+In OMP, start or refresh opens a native review menu. Choose a summary, approve the exact snapshot, decline with multiline comments, close, or finish without deciding. Approval opens a separate Yes/No dialog. Decline requires non-empty text; Escape cancels. The OMP multiline editor shows its submit key in the dialog. Decisions time out after two minutes; leaving the session, navigating its tree, clearing it or shutting down cancels an open decision. A second command is refused while a review action is in progress; retry it after the dialog finishes. Tool requests create pending reviews only.
 
-A confirmation applies to the record it displayed. Replacing or refreshing that record during the dialog refuses the old decision, even if the Git bytes are identical. Changes to the relevant Git snapshot also refuse it. Refresh and inspect the new snapshot before deciding again.
+A confirmation applies to the record it displayed. Declining from the menu also keeps the record shown when that menu opened. Replacing or refreshing that record during either step refuses the old decision, even if the Git bytes are identical. Changes to the relevant Git snapshot also refuse it. Refresh and inspect the new snapshot before deciding again.
+
+For a staged review, inspect `git diff --cached --`; an ordinary `git diff --` shows unstaged changes instead. For a working-tree review, inspect both diffs and the contents of untracked files listed by `git ls-files --others --exclude-standard --`.
 
 OMP RPC, ACP and print sessions cannot approve or decline. OMP browser cards and cross-package Guided Git browser integration remain separate, unverified boundaries. The browser-card descriptions above apply to Pi WebUI.
 

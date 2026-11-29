@@ -214,9 +214,14 @@ async function nativeReviewMenu(pi: ExtensionAPI, ctx: ContextWithMode, snapshot
     "Done",
   ], { signal });
   signal?.throwIfAborted();
-  if (choice === "Review changes summary") notify(ctx, `${reviewStatusText(snapshot)}\n${snapshot.repoRoot}\n${snapshot.changedFiles.map(file => file.path).join("\n")}\nInspect the current diff with git diff before approving.`, "info");
+  if (choice === "Review changes summary") {
+    const inspection = snapshot.scope === "staged"
+      ? "Inspect the staged changes with git diff --cached -- before approving."
+      : "Inspect staged changes with git diff --cached --, unstaged changes with git diff --, and untracked files listed by git ls-files --others --exclude-standard -- before approving.";
+    notify(ctx, `${reviewStatusText(snapshot)}\n${snapshot.repoRoot}\n${snapshot.changedFiles.map(file => file.path).join("\n")}\n${inspection}`, "info");
+  }
   if (choice === "Approve reviewed snapshot") await approveWithConfirmation(pi, ctx, signal);
-  if (choice === "Decline with comments") await declineWithComments(pi, ctx, signal);
+  if (choice === "Decline with comments") await declineWithComments(pi, ctx, signal, snapshot);
   if (choice === "Close review card") await closeWithPublish(ctx);
 }
 
@@ -236,9 +241,9 @@ async function approveWithConfirmation(pi: ExtensionAPI, ctx: ContextWithMode, s
   notify(ctx, "Manual repository review approved for the exact reviewed snapshot.", "success");
 }
 
-async function declineWithComments(pi: ExtensionAPI, ctx: ContextWithMode, signal?: AbortSignal): Promise<void> {
+async function declineWithComments(pi: ExtensionAPI, ctx: ContextWithMode, signal?: AbortSignal, displayedSnapshot?: ReviewSnapshot): Promise<void> {
   if (!ctx.hasUI) throw new Error("Declining a review requires an interactive Pi editor.");
-  const snapshot = await currentReview(ctx.cwd);
+  const snapshot = displayedSnapshot ?? await currentReview(ctx.cwd);
   if (!snapshot || snapshot.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree.");
   const editor = ctx.ui.editor as (title: string, prefill: string, options: { signal?: AbortSignal }) => Promise<string | undefined>;
   const comments = await editor.call(ctx.ui, "Decline manual repository review — comments required", "", { signal });
