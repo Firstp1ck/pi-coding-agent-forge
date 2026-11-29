@@ -7955,9 +7955,15 @@
       "status": "verified-local-subset",
       "evidence": "reports/omp-readiness/waves/current-59-checkout-links/",
       "summary": "Both actual installed OMP profiles exit0 with59 linked packages,43native skills,16themes,expected scoped-governance behavior and complete prompt preservation. Full inventory audit validates59packages/433PNGs with0integrity errors after bounded Unslop tree-key normalization; final100 still pending."
+    },
+    {
+      "id": "current-80-checkout-coexistence",
+      "status": "verified-local-subset",
+      "evidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
+      "summary": "Two actual stock OMP profiles pass with80 clean evidenced source packages,50 skills,105 tools,154 commands and16 themes. Complete prompt/scoped governance and returned-name uniqueness pass.100 loopback requests comprise98 native compression+2foreground.2120 tracked source files unchanged. One residual native daemon cleaned up; none remain. Initial eight-request fixture-cap failure retained. This does not satisfy full100 or combined Pi runtime gates."
     }
   ],
-  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-70-wiki-tools/",
+  "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/",
   "remainingImportPreflight": {
     "inventory": "reports/omp-readiness/baseline/remaining-imports/",
     "scope": "Declaration-level imports in73unfinished packages/539runtime files,0ASTparse errors; actual isolated OMP namespace probes. Availability only, not every caller execution. Legacy pi-tui namespace failed to load, no symbol-level absence claim.",
