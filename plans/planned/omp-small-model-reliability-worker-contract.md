@@ -16,6 +16,14 @@ Use OMP's native session-switch and branch events to invalidate old live authori
 
 Resolve native tool input and result shapes at the actual host boundary. Preserve exact-effect approvals, one-use consumption, expiry, scope/path bindings, native tool provenance and settled-batch evidence. Reliability-owned state-mutating tools require native scheduling that prevents parallel control calls from racing shared task state. Do not trust tools by name alone. Exercise both direct native tools and OMP's default tool-command transport; do not silently turn off the latter or count wrapper output as an independently observed check. Stop if a required approval or receipt property is unavailable through the public host boundary.
 
+## Native presentation decision after scheduling preflight
+
+The first isolated preflight demonstrated that stock OMP 19.2.1 honors an exclusive control on direct calls but bypasses its scheduling when the same discoverable control runs through parallel Bash commands. Two synthetic increments then leave 1 instead of 2. The unchanged package was not loaded in that diagnostic, so this is not evidence of product data loss. The original handoff, 869 artifact hashes and failed attempts must remain preserved.
+
+The parent approves `loadMode: "essential"` plus `concurrency: "exclusive"` for reliability-owned state-mutating tools. This uses the public host presentation boundary: essential tools have direct declarations and are not mounted as tool commands. It does not disable default command transport for other tools, change the existing slash commands, or relax scope, exact-effect approval, receipt or evidence requirements. Verify on the actual host that owned controls serialize, including alongside an ordinary Bash call, and cannot also execute through a command mount. Do not wrap or globally serialize Bash, patch the host, or accept a local file queue as native session exclusivity.
+
+Before extraction, also establish a supported correlation from nested native tool events through the persisted outer Bash result. Use the real inner metadata and exact parent/inner call relationship; do not synthesize a separate inner history entry or treat wrapper output as independent evidence. Stop with the narrow remaining mismatch if the existing receipt authority cannot be preserved. The absence of a separate inner result entry alone does not prove a valid adapter is impossible. Keep the first diagnostic attempt separate from this bounded continuation and preserve every original artifact.
+
 ## Required verification
 
 Run existing tests and typechecking using isolated dependencies. Preserve baseline behavior and fixtures. Add meaningful host-adapter regressions, with an independent expected result or before/after failure for changed behavior. Use actual OMP 19.2.1 and Pi 1.6.0 in private workspaces with scripted loopback models and harmless fixture files or executables.
