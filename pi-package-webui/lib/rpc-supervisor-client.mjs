@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createConnection } from "node:net";
 import { fileURLToPath } from "node:url";
+import path from "node:path";
 import { randomUUID, randomBytes } from "node:crypto";
 import {
   RPC_SUPERVISOR_PROTOCOL,
@@ -284,7 +285,9 @@ async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, e
       detached: true,
       stdio: "ignore",
       windowsHide: true,
-      env: { ...sanitizedSupervisorEnvironment(environment || process.env), ...(bootstrapToken ? { PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN: bootstrapToken } : {}) },
+      env: { ...sanitizedSupervisorEnvironment(environment || process.env), ...(bootstrapToken ? {
+        PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN: bootstrapToken, PI_CODING_AGENT_DIR: path.resolve(agentDir),
+      } : {}) },
     });
     child.unref();
     const state = await waitForSupervisorState(paths, { timeoutMs: startupTimeoutMs });
@@ -376,6 +379,7 @@ export async function prepareWebuiStartup(options = {}) {
   const receipt = await startupManagement(state, { action: "prepare", bootstrapToken });
   const startup = { id: receipt.id, secret: receipt.secret };
   let terminalResult;
+  let cancellation;
   return Object.freeze({
     id: receipt.id,
     environment() {
@@ -393,9 +397,11 @@ export async function prepareWebuiStartup(options = {}) {
     },
     async cancel() {
       if (terminalResult) return terminalResult;
-      const result = await startupManagement(state, { action: "cancel", startup });
-      if (["committed", "adopted", "cancelled"].includes(result.status)) terminalResult = result;
-      return result;
+      if (!cancellation) cancellation = startupManagement(state, { action: "cancel", startup }).then((result) => {
+        if (["committed", "adopted", "cancelled"].includes(result.status)) terminalResult = result;
+        return result;
+      }).finally(() => { cancellation = null; });
+      return cancellation;
     },
   });
 }

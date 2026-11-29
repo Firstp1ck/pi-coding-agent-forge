@@ -98,7 +98,7 @@ assert.doesNotMatch(
 );
 assert.match(
   supervisor,
-  /async spawnChildCandidate\(child, startup\)[\s\S]*?return \{ processChild, cwd, startedAt[\s\S]*?commitChild\(tab/,
+  /async spawnChildCandidate\(child, startup, retainedProfile\)[\s\S]*?return \{ processChild, cwd, startedAt[\s\S]*?commitChild\(tab/,
   "replacement children should be spawned privately before atomic publication",
 );
 assert.match(

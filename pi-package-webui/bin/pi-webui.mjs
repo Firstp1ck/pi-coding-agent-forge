@@ -12363,7 +12363,7 @@ if (restartTransaction || restartToken) {
   await persistSharedJob(stateRoot, { ...job, phase: job.outcome || "success", successorBootIdentity: bootIdentity });
   if (!initialTabs.length && options.cwdExplicit) await createTab();
 }
-if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
+if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready", { tabIds: initialTabs.map(tab => tab.id) });
 startupProbeReady = true;
 setInterval(async () => {
   try {

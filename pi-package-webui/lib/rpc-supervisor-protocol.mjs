@@ -209,10 +209,14 @@ export function validateClientFrame(frame) {
     };
   }
   if (!OPERATION_TYPES.has(type)) fail(`unsupported operation: ${type}`);
-  const common = new Set(["type", "requestId", "tabId", "metadata", "child", "command", "timeoutMs", "cursor", "restart", "roots", "recoveryUrl"]);
+  const common = new Set(["type", "requestId", "tabId", "tabIds", "metadata", "child", "command", "timeoutMs", "cursor", "restart", "roots", "recoveryUrl"]);
   onlyKeys(value, common, type);
   if (type !== "replace_update" && value.restart !== undefined) fail("restart authorization is only valid for replace_update");
   const requestId = string(value.requestId, "requestId", { pattern: REQUEST_ID });
+  if (type === "startup_ready") {
+    if (value.tabIds !== undefined && (!Array.isArray(value.tabIds) || value.tabIds.length > RPC_SUPERVISOR_TAB_LIMIT)) fail("startup tab IDs exceed the tab limit");
+    return { type, requestId, tabIds: (value.tabIds || []).map(validateTabId) };
+  }
   if (type === "startup_configure") {
     if (!Array.isArray(value.roots) || !value.roots.length || value.roots.length > 64) fail("startup roots must contain 1 to 64 paths");
     return { type, requestId, roots: value.roots.map((root) => string(root, "root", { max: 4096 })), recoveryUrl: optionalString(value.recoveryUrl, "recoveryUrl", { min: 0, max: 4096 }) };

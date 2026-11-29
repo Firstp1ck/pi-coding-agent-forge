@@ -4,6 +4,7 @@ import { newSupervisorToken } from "./rpc-supervisor-state.mjs";
 
 export const STARTUP_RECORD_LIMIT = 128;
 export const STARTUP_CANCEL_WORK_TIMEOUT_MS = 8_000;
+export const STARTUP_PREPARATION_LEASE_MS = 12_000;
 const terminal = (record) => ["committed", "adopted", "cancelled"].includes(record.status);
 const failure = (code, message) => Object.assign(new Error(message), { code });
 
@@ -29,6 +30,15 @@ export class StartupOwnership {
     const record = { id: randomUUID(), secret: newSupervisorToken(), readiness: randomUUID(), status: "pending",
       ownsSupervisor, attached: false, ready: false, work: new Set(), cancellation: null };
     this.records.set(record.id, record);
+    // No resource can belong to an unattached receipt. Bound its keepalive if
+    // the prepare response (the only copy of its capability) is lost.
+    record.lease = setTimeout(() => {
+      if (record.status !== "pending" || record.attached) return;
+      record.status = "cancelled";
+      record.ownsSupervisor = false;
+      this.host.scheduleIdleExit();
+    }, STARTUP_PREPARATION_LEASE_MS);
+    record.lease.unref?.();
     this.host.cancelIdleExit();
     return { id: record.id, secret: record.secret, readiness: record.readiness };
   }
@@ -61,7 +71,7 @@ export class StartupOwnership {
       other.status = "adopted";
       for (const tab of this.host.tabs.values()) if (tab.startupOwner === other) tab.startupOwner = null;
     }
-    if (record) record.attached = true;
+    if (record) { record.attached = true; clearTimeout(record.lease); }
     return record;
   }
 
@@ -69,6 +79,7 @@ export class StartupOwnership {
     if (record.status === "committed") return { status: "committed" };
     if (record.status !== "pending") return { status: record.status };
     if (!record.ready || readiness !== record.readiness) throw failure("RPC_SUPERVISOR_STARTUP_NOT_READY", "Startup has not reported matching readiness");
+    this.host.assertStartupReady(record);
     record.status = "committed";
     record.ownsSupervisor = false;
     for (const tab of this.host.tabs.values()) if (tab.startupOwner === record) tab.startupOwner = null;
@@ -86,6 +97,7 @@ export class StartupOwnership {
     if (terminal(record)) return Promise.resolve({ status: record.status, ...(record.status === "cancelled" && record.ownsSupervisor && this.retiring ? { supervisorRetiring: true } : {}) });
     if (record.cancellation) return record.cancellation;
     record.status = "cancelling";
+    clearTimeout(record.lease);
     const host = this.host;
     const canRetire = record.ownsSupervisor &&
       ![...this.records.values()].some((other) => other !== record && !terminal(other)) &&
