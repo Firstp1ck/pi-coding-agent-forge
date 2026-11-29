@@ -10277,7 +10277,7 @@
       },
       "qtConsumerCheckpoint": {
         "base": "0a762727",
-        "status": "frozen-pending-consumer-verification",
+        "status": "source-passed-packed-saved-draft-failure",
         "packageContractTests": {
           "pass": 6,
           "fail": 0
@@ -10288,7 +10288,8 @@
         "published": false,
         "commit": "7c55ad9aede25b54e64f6a20d4b9ee21db6e821a",
         "tree": "203d774c26a45d5b13bb348b0cc688e8f61bae89",
-        "verification": "omp-qt-027-published-provider-validation"
+        "verification": "omp-qt-027-published-provider-validation",
+        "consumerEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json"
       },
       "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json"
     },
