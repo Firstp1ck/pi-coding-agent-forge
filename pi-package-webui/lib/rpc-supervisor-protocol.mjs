@@ -27,7 +27,7 @@ const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const TAB_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SCOPE_ID = /^[a-f0-9]{64}$/;
 const SEQ = /^(?:0|[1-9][0-9]{0,19})$/;
-const OPERATION_TYPES = new Set(["create", "update", "replace", "replace_update", "close", "command", "write", "ack", "prepare_handoff", "detach", "shutdown"]);
+const OPERATION_TYPES = new Set(["create", "update", "replace", "replace_update", "close", "command", "write", "ack", "prepare_handoff", "detach", "shutdown", "startup_ready", "startup_configure"]);
 
 export class RpcSupervisorProtocolError extends Error {
   constructor(message, code = "RPC_SUPERVISOR_PROTOCOL") {
@@ -176,11 +176,27 @@ function validateChild(value, label = "child") {
   return { command, args, cwd };
 }
 
+function validateStartup(value) {
+  object(value, "startup");
+  onlyKeys(value, new Set(["id", "secret"]), "startup");
+  return { id: string(value.id, "startup.id", { pattern: REQUEST_ID }), secret: string(value.secret, "startup.secret", { max: 512 }) };
+}
+
 export function validateClientFrame(frame) {
   const value = object(frame, "frame");
   const type = string(value.type, "frame.type", { max: 40 });
+  if (type === "startup_manage") {
+    onlyKeys(value, new Set(["type", "requestId", "version", "scopeId", "instanceId", "token", "action", "startup", "bootstrapToken", "readiness"]), type);
+    if (!["prepare", "commit", "cancel"].includes(value.action)) fail("unsupported startup action");
+    return { type, requestId: string(value.requestId, "requestId", { pattern: REQUEST_ID }), version: version(value.version),
+      scopeId: string(value.scopeId, "scopeId", { max: 64, pattern: SCOPE_ID }),
+      instanceId: string(value.instanceId, "instanceId", { pattern: REQUEST_ID }), token: string(value.token, "token", { max: 512 }),
+      action: value.action, startup: value.startup === undefined ? undefined : validateStartup(value.startup),
+      bootstrapToken: optionalString(value.bootstrapToken, "bootstrapToken", { max: 512 }),
+      readiness: optionalString(value.readiness, "readiness", { pattern: REQUEST_ID }) };
+  }
   if (type === "attach") {
-    onlyKeys(value, new Set(["type", "version", "scopeId", "token", "controllerId", "cursor"]), "attach");
+    onlyKeys(value, new Set(["type", "version", "scopeId", "token", "controllerId", "cursor", "startup", "instanceId"]), "attach");
     return {
       type,
       version: version(value.version),
@@ -188,13 +204,19 @@ export function validateClientFrame(frame) {
       token: string(value.token, "token", { max: 512 }),
       controllerId: string(value.controllerId, "controllerId", { pattern: REQUEST_ID }),
       cursor: validateCursor(value.cursor),
+      startup: value.startup === undefined ? undefined : validateStartup(value.startup),
+      instanceId: optionalString(value.instanceId, "instanceId", { pattern: REQUEST_ID }),
     };
   }
   if (!OPERATION_TYPES.has(type)) fail(`unsupported operation: ${type}`);
-  const common = new Set(["type", "requestId", "tabId", "metadata", "child", "command", "timeoutMs", "cursor", "restart"]);
+  const common = new Set(["type", "requestId", "tabId", "metadata", "child", "command", "timeoutMs", "cursor", "restart", "roots", "recoveryUrl"]);
   onlyKeys(value, common, type);
   if (type !== "replace_update" && value.restart !== undefined) fail("restart authorization is only valid for replace_update");
   const requestId = string(value.requestId, "requestId", { pattern: REQUEST_ID });
+  if (type === "startup_configure") {
+    if (!Array.isArray(value.roots) || !value.roots.length || value.roots.length > 64) fail("startup roots must contain 1 to 64 paths");
+    return { type, requestId, roots: value.roots.map((root) => string(root, "root", { max: 4096 })), recoveryUrl: optionalString(value.recoveryUrl, "recoveryUrl", { min: 0, max: 4096 }) };
+  }
   if (type === "create") {
     return { type, requestId, tabId: validateTabId(value.tabId), metadata: validateMetadata(value.metadata), child: validateChild(value.child) };
   }

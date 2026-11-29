@@ -46,6 +46,20 @@ Settle is unavailable while a session is working or awaiting input. A new run, p
 
 A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. Settle never stops work or closes a session. If browser storage is unavailable, changes last for the current page and the app reports that they could not be saved.
 
+## Managed startup and retained sessions
+
+Launch integrations can opt into startup receipts in Web UI 0.11.6. The integration prepares a receipt before launching its HTTP server, then confirms that the ready server belongs to that startup. Successful confirmation transfers its sessions to normal retained-session management. A later cancellation does nothing to those sessions.
+
+If readiness fails, the integration must stop its HTTP child and cancel its receipt. Cancellation uses a separate local connection, so a paused or unresponsive HTTP process does not prevent it. It stops only provisional sessions recorded for that startup. Existing sessions and sessions adopted by another server are preserved. An empty supervisor created for the cancelled startup also exits when no other startup or controller owns work there. Cancellation never takes over as the active server.
+
+The integration's existing readiness deadline remains 12 seconds. Cleanup has a separate budget: at most 2.5 seconds to connect and 10 seconds for a management response. The supervisor bounds provisional cleanup work to 8 seconds, with exact-child SIGTERM followed by SIGKILL after 3 seconds and a further 1-second exit wait. Cleanup errors or deadlines mean completion is unconfirmed; an integration must report failure and may retry the same receipt. They never mean the server detached successfully. Files already written by a provisional session remain on disk; cancellation does not delete session history or roll back settings.
+
+A running supervisor from an older build can lack this feature even after the package files are updated. Managed preparation refuses it before controller attachment and leaves its sessions running. Explicitly shut down that older Web UI when you are ready to end its sessions, then start the new build. Ordinary launches and previously saved session files keep their existing behavior.
+
+Disconnecting does not confirm readiness or cancel a receipt. Integrations must settle receipts explicitly. Outstanding receipts are bounded to 128 per supervisor. If abandoned starts fill that limit, preparation refuses further work; finish their cleanup or explicitly end that isolated supervisor. Completed receipts may be forgotten when capacity is needed, and requests using forgotten receipts are refused. Receipts cannot be transferred to a successor supervisor. Their private launch environment must not be logged or saved in session settings.
+
+The library contract and integration example are in the [contributor guide](DEVELOPMENT.md#managed-startup-api). Existing companion packages do not opt into this capability merely because Web UI was updated.
+
 ## Requirements
 
 - Node.js 22.19 or newer
@@ -110,13 +124,43 @@ pi-webui
 Useful options:
 
 - `--cwd <path>` chooses the first project folder.
-- `--pi <command>` chooses the Pi executable.
+- `--agent pi|omp` selects the backend. Pi remains the default.
+- `--pi <command>` overrides the executable for the selected backend. It does not change the backend.
 - `--host` and `--port` change the listening address.
 - `--output-mode normal|compact-v1` chooses the default output style.
 - `--remote-auth` enables PIN protection for non-local browsers.
 - `--migration-dry-run` previews optional-feature migration without changing packages.
 
 Without `--cwd`, a fresh start opens **No Project** with no active session or Pi child. The first submitted message creates a conversation and its own working directory. Existing supervised sessions and explicit restore information take precedence. This does not enable `--no-session`; conversations still persist normally.
+
+## OMP backend
+
+OMP 19.2.1 is the verified OMP version on Linux. Install and configure OMP separately, and keep Node.js 22.19 or newer on PATH. The standalone launcher uses Pi unless you pass `--agent omp`; the OMP extension's `/webui-start` selects OMP automatically. The browser shows **OMP backend** beside the Web UI version. Use different ports when running both hosts. `/webui-start` refuses to replace a server using the other backend.
+
+```bash
+pi-webui --agent omp --pi /path/to/omp --cwd /path/to/project
+```
+
+`--pi` and `PI_WEBUI_PI_BIN` are executable overrides for the chosen backend. A custom executable name never selects the backend. `PI_WEBUI_HOST` continues to control the listening address.
+
+OMP discovers its own linked commands, prompts, skills and extensions. Native-excluded skills remain excluded from browser resource controls. Hidden skills remain outside the model catalog. Use OMP configuration to enable them, then reload or restart the session. Tools and Skills retain Session, Global and exact Model selections. An empty selection disables all selectable resources. OMP can retain its host-owned safety tools. Tool choices apply by the next prompt; provider declaration filtering covers the supported OpenAI, Anthropic and Google request shapes. The host can still block an operation independently.
+
+OMP sessions and supervisor state use `~/.omp/agent` by default. `PI_CONFIG_DIR` selects another OMP configuration directory and `PI_CODING_AGENT_DIR` overrides the agent directory. For a named profile, start the launcher with that profile's explicit `PI_CODING_AGENT_DIR`; forwarded `--profile` is refused because Web UI must know the session root before starting children. `--session-dir` and `--no-session` remain available after `--` and as a Web UI option respectively. Keep the Pi and OMP session directories separate. No session format conversion is performed.
+
+Shared Web UI preferences, including Global and Model resource defaults, remain in `~/.pi/webui/settings.json`. `PI_WEBUI_SETTINGS_FILE` overrides that location for both hosts. Selecting OMP does not migrate these defaults into OMP's native configuration.
+
+Streaming, model and effort controls, native extension confirmation/select/input dialogs, session creation, resume, workspace switching, and server restart use OMP. Direct and supervised launches are verified. Closing, aborting, or starting a new session through the button or `/new` refuses a pending dialog; it does not grant approval.
+
+These controls require the host CLI in OMP mode:
+
+- Pi package updates, optional companion installation/migration, credential management and the native Settings editor. Web UI refuses these operations before changing host state.
+- Editing or reordering native queued prompts. Sending follow-ups and aborting are still available.
+- Cross-thread fork/clone operations and offline session renaming. Use OMP's native branching and session naming instead.
+- Reviewer model defaults applied to Pi's subagent protocol. When those defaults are configured, OMP `task` and `eval` fail closed because that protocol cannot enforce the configured slots. With no configured reviewer defaults and readable preferences, enabled native `task` and `eval` remain available. No default permits a reviewer mismatch.
+
+OMP's TUI entry renderer differs from Pi's. Session summary state and commands remain available to the browser; the Pi-specific TUI summary renderer is not loaded in OMP. External summary inference and provider login flows are not part of the local compatibility verification.
+
+If startup fails, confirm `omp --version`, Node.js availability, your chosen executable and OMP model configuration. A backend error is reported directly; Web UI never retries with Pi. On Linux, deeply nested custom agent directories can exceed the Unix socket pathname limit in supervised mode. Use a shorter private agent directory or direct mode with `PI_WEBUI_RPC_SUPERVISOR=0`.
 
 ## Settings and storage
 
@@ -125,7 +169,7 @@ User settings are stored in `~/.pi/webui/settings.json` by default. An older `~/
 Common overrides:
 
 - `PI_WEBUI_HOST` and `PI_WEBUI_PORT` set the default address.
-- `PI_WEBUI_PI_BIN` selects the Pi executable.
+- `PI_WEBUI_PI_BIN` overrides the selected backend executable, like `--pi`.
 - `PI_WEBUI_REMOTE_AUTH=1` starts with PIN protection enabled.
 - `PI_WEBUI_OUTPUT_MODE=normal|compact-v1` sets the default output style.
 - `PI_WEBUI_SETTINGS_FILE` chooses another settings file.
@@ -182,7 +226,7 @@ Text and image reads remain scoped to the active tab's working directory and its
 
 ## Optional features
 
-Every server start performs a bounded, read-only startup audit of optional companion packages. Missing, unregistered, or older companions appear in the Optional features panel without blocking the core Web UI. The Guided Git entry installs `@firstpick/pi-extension-git-guided-workflow`, which registers the launcher and native commit-message, branch-name, and pull-request generation commands as one Pi package.
+In Pi mode, every server start performs a bounded, read-only startup audit of optional companion packages. Missing, unregistered, or older companions appear in the Optional features panel without blocking the core Web UI. The Guided Git entry installs `@firstpick/pi-extension-git-guided-workflow`, which registers the launcher and native commit-message, branch-name, and pull-request generation commands as one Pi package.
 
 Prompt-impact indicators distinguish initial system-prompt text (`+`), conditional text that can appear while a session is running (`+...`), and packages with no measured system-prompt text (`-`). Bundled skill declarations count toward the package indicator. Tool schemas and ordinary user or tool messages are not counted.
 

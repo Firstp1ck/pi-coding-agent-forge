@@ -4,6 +4,79 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Managed startup API
+
+`lib/rpc-supervisor-client.mjs` exports `prepareWebuiStartup`, `attachWebuiStartup`, `consumeWebuiStartupEnvironment`, and `WEBUI_STARTUP_CLEANUP_TIMEOUT_MS`. Integrations use `prepareWebuiStartup({ agentDir, port, environment? })` before spawning HTTP. It discovers or starts the detached supervisor without attaching a controller, then returns an in-memory handle with public `id` and `environment()`, `commit(health)`, and `cancel()` methods.
+
+```js
+const startup = await prepareWebuiStartup({ agentDir, port });
+try {
+  // Keep the returned environment private. Spawn and health polling must have
+  // their own finite bounds; the established companion deadline is 12 seconds.
+  child = spawn(node, [webuiEntry, "--port", String(port)], {
+    env: { ...childEnvironment, ...startup.environment() },
+    detached: true,
+  });
+  const health = await waitForMatchingReadyHealth(child, port, 12_000);
+  const result = await startup.commit(health);
+  if (result.status !== "committed") throw new Error(`Startup ${result.status}`);
+  releaseOwnedHttpChild(child);
+} catch (error) {
+  await stopOwnedHttpChild(child);
+  await startup.cancel(); // propagate cleanup errors alongside the start error
+  throw error;
+}
+```
+
+The example's spawn/health/termination helpers belong to the integration. Cancellation controls supervisor resources only. The caller owns its HTTP child until commit succeeds and must not swallow commit or cleanup failures. This API alone does not update Remote WebUI's consumer or close its outstanding startup finding.
+
+`environment()` returns a private `PI_WEBUI_STARTUP` envelope. The HTTP entry consumes and removes it before spawning any children. It binds the scope and supervisor incarnation plus a random startup ID, private secret and public readiness nonce. Only the public ID and readiness nonce appear in health, under `startup`. `commit(health)` requires `ok: true` and both exact public values. The supervisor also requires its attached startup controller to have sent `startup_ready` after initial tab restoration; a forged or unrelated health response alone cannot commit a pending receipt. Committed, adopted and cancelled results are terminal. The public handle caches successful terminal responses; direct transport retries return their terminal status while the record remains, and forgotten records fail authentication.
+
+The existing authenticated local socket and protocol 1.3 remain compatible. State and attach responses advertise `startupOwnership: 1`; managed preparation checks it before attachment. New first frames of type `startup_manage` carry request ID, protocol version, scope ID, instance ID, existing supervisor token and action `prepare`, `commit` or `cancel`. Prepare returns a supervisor-generated ID/secret/readiness receipt. Commit/cancel authenticate that receipt. An optional private bootstrap token supplied in the new supervisor's environment establishes which preparation created that supervisor. Management connections never attach, receive replay, adopt resources or fence a controller. Startup-bound attach adds `startup` and `instanceId`; a settled or already attached receipt is refused before any controller fencing.
+
+`lib/rpc-startup-ownership.mjs` owns volatile receipt records. Resource ownership is assigned to the tab object before the first asynchronous create step and never persisted, inferred from PIDs, or reassigned from a pre-existing tab. A different controller atomically adopts pending resources before fencing the prior controller. Unattached prepared receipts remain usable but lose any claim over an adopted supervisor. Commit releases provisional ownership. Cancel atomically marks its receipt cancelling before awaiting resource work. Tab FIFO admission and the final pre-spawn check reject cancelled work; accepted in-flight create/replace/configuration operations remain in the receipt's work set until settled. Cancellation waits that set and then stops only its still-owned tab children in parallel. A pending startup cannot replace or close a retained tab until commit, so cancellation cannot strand a replacement of pre-existing work. A later attach cannot restore or replace a cancelled provisional tab. Adopted or committed controllers continue normal resource operations.
+
+A bootstrap-created supervisor refuses resource creation until `startup_configure` registers the native update roots already established by HTTP startup. Configuration also forwards the HTTP server's scope-bound loopback recovery URL. RPC children receive the existing derived recovery credential, and both private startup environment keys are removed. It uses the same participant registration, fence acknowledgements and `assertEffectAdmission` checks as direct startup. Replacement under an update retains the existing durable restart authorization. Old direct clients can still attach; if they reach an unconfigured prepared host, resource creation fails closed.
+
+The supervisor only retires under its startup receipt when every tab belongs to that receipt, no other pending receipt exists and no foreign controller has adopted the host. It first blocks new attachment, waits child exits, persists the result, removes its own incarnation's state, unregisters update admission, then closes its listener. It never routes cancellation through scope shutdown. Exact child exit failures retain the tab and cancelling record and return an explicit cleanup error. The work deadline is 8 seconds; client connection plus response budgets total at most 12.5 seconds. A timed-out asynchronous filesystem step must still pass the cancellation guard before it can spawn a child. Retried cancellation cannot claim another tab or successor incarnation.
+
+At most 128 active and terminal records are retained. Terminal records are evicted first; random supervisor-issued identities cannot be registered again through commit/cancel. Outstanding capacity fails closed. Disconnection never commits, and a stopped caller can leave an outstanding receipt until explicitly cancelled. No receipt secret appears in argv, health, event replay, journal, or persisted tab/session metadata. Both private startup environment keys are stripped from RPC child environments; the public isolated-probe flag remains available for contributor checks.
+
+`tests/rpc-startup-ownership.test.mjs` exercises the real authenticated detached supervisor, concurrent receipts, retained tabs, commit/replay, wrong capability/incarnation, refusal before attachment, burst creation, replacement/adoption races, capacity eviction and explicit cleanup failure. Resistant-child probes need a private PID/mount/network namespace with loopback only and an init/reaper. Execute through `t3-build` with private HOME/XDG/TMPDIR and isolated update coordination. Observe product cleanup before namespace teardown. The separate retained Remote timeout recipes remain historical failure evidence; consumer integration and independent review are separate gates.
+
+## Pi and OMP boundary
+
+`--agent pi|omp` is explicit and defaults to Pi. `lib/agent-backend.mjs` validates selection, chooses the state root and constructs OMP RPC arguments. `--pi` remains the executable override. Pi retains its canonical runtime validation, curated discovery and launcher migration. OMP bypasses Pi runtime pointers and leaves resource admission to OMP, adding only the browser helper and summary extension. The OMP manifest replaces the Pi manifest, so both extension resources are listed explicitly.
+
+`lib/server/rpc-transports.mjs` adapts current caller commands before the existing admission gate in direct and supervised clients. OMP uses `get_available_commands` instead of `get_commands`, `get_branch_messages` instead of `get_fork_messages`, and emits `session_settled` instead of `agent_settled`. Completed non-agent `prompt_result` events also settle local extension commands. Native frames remain unchanged in the supervisor's retained stream; the Web UI client normalizes the events it consumes. Pending dialog ownership, admission ordering and supervisor handoff remain in their existing owners.
+
+`lib/webui-helper-core.mjs` is host-neutral. The original `webui-rpc-helper.mjs` entry supplies the Pi runtime and preserves its private queue adapter and user-bash integration. `omp-webui-rpc-helper.mjs` supplies OMP-admitted skills, read-path resolution, native session listing and prompt-block handling. It imports no Pi runtime. `lib/omp-resources.mjs` filters only current skill catalogs and supported provider tool declaration fields. Native-excluded roots are never rediscovered. Disabled skill commands and reads are blocked, including URI and resolved path aliases. Historical explicit skill bodies remain conversation history. A failed policy read handles new input without inference, blocks tool execution, and aborts provider dispatch while removing declaration catalogs. OMP logs hook exceptions and continues, so throwing alone cannot enforce this boundary.
+
+OMP policy refreshes are serialized across provider hooks, tool calls and browser polling. Only session transitions invalidate an in-flight refresh; overlapping reads do not count as policy failures. Unsupported sampling overrides retain the filtered provider declarations, and hidden skill metadata stays intact in prompt and contextual catalog updates. The default suite covers these regressions.
+
+OMP `setActiveTools` is asynchronous. The helper awaits it, preserves host-owned safety tools by provenance, refreshes on session changes and before provider requests, and filters schemas captured earlier by OMP. Native `task`/`eval` cannot enforce Pi reviewer slot contracts and are refused when a reviewer policy is configured or unavailable. OMP queue editing and unsupported session mutations fail before any Pi SDK write. OMP session files are never opened with Pi's migrating `SessionManager`.
+
+`session-summary-core.ts` owns the shared summary behavior. Pi injects `completeSimple` and its TUI renderer; OMP injects its native completion function and `session_settled` event. Node subprocesses launched by the extension use Node on PATH when `process.execPath` is the compiled OMP CLI.
+
+OMP startup skips Pi package discovery and optional-feature migration records. Optional-package routes return 501 and the browser directs users to the native CLI. Clone routes also refuse before sending an unsupported native command.
+
+OMP retains extension dialog continuations across native session resets. The Web UI cancels them before a new session and admits responses only for a pending ID in the selected tab. A response for a retired or other tab's request receives HTTP 409 before it reaches OMP. The real-host probe checks the reset button and slash `/new`, exact cancellation IDs, and retired-response refusal. It also verifies policy-free native eval, configured-policy refusal and settings-read failure/recovery.
+
+Automatic native-settings refresh waits for backend metadata and skips Pi settings under OMP. Supplemental refreshes run concurrently, so relying on the initial Pi default causes an unsupported settings request and an error on startup. The real-host browser probe asserts that OMP startup sends no `/api/settings` request.
+
+### Real-host verification
+
+Run from the repository root through the host build launcher. The real-host probe requires OMP 19.2.1, Chromium and the package's Playwright dependency. It creates an allowlisted environment, disposable HOME/XDG directories and linked fixture resources. Its scripted provider binds only to loopback and performs no inference. The executable override records actual native OMP frames without changing them.
+
+```bash
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised
+t3-build npm run check --prefix pi-package-webui
+t3-build npm pack ./pi-package-webui --pack-destination /absolute/artifacts
+```
+
+Use a short NVMe `TMPDIR` for supervisor probes because Unix socket paths are bounded. Evidence includes exact commands and allowlisted environments, native RPC frames, scripted provider bodies, browser screenshots, fixture content assertions, server output and statuses. Verify the archived files byte-for-byte against the candidate source. The probe checks native command/prompt/skill discovery, native exclusions, streaming/settlement, tool results, model and effort request fields, resource controls, dialogs/refusal/cancel, persistence/resume, workspace changes and restart. Fake-host suites remain Pi regression evidence, not proof of OMP behavior. External auth, inference, real updates and non-Linux platforms are not exercised by the probe.
+
 ## Compact interaction controls
 
 `focused-composer-controls.mjs` projects effective model/effort and busy submission state. `app.js` retains draft, attachment, request-ID and dispatch ownership. Busy normal submissions remain prompt requests with `streamingBehavior`; the UI does not replace that path with direct steer/follow-up calls. Classic controls remain in their original DOM homes.
@@ -216,6 +289,12 @@ node tests/syntax-highlighting-static.test.mjs
 ```
 
 `tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, asset/cache revision coherence, and documentation coverage. When changing browser assets, advance `styles.css?v=`, `app.js?v=`, and `CACHE_NAME` together; several static tests assert those exact values.
+
+## Queue assertion performance
+
+`tests/queue-edit-reorder-static.test.mjs` checks the activity queue's `onBeforeOpen` callback before accepting its competing-menu closures. The previous global greedy regex took 44.021 seconds in an isolated assertion profile because it searched the full application for eight ordered calls. The check now extracts the named controller and its flat callback body, then checks each complete call line in order. The focused test completes in about 0.1 seconds on the same host.
+
+Negative controls remove each of the eight calls, move it to another callback or controller, and swap each adjacent pair. Every control must fail the same assertion used for the real source. The extractor deliberately rejects nested callback blocks; a future callback restructuring must update this check explicitly. This is a source-wiring check, not browser interaction coverage. Product code and the complete-suite assertions are unchanged.
 
 ## RPC delta and final-message contracts
 

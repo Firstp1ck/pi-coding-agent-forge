@@ -19,7 +19,8 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = __dirname;
 const webuiBin = path.join(packageRoot, "bin", "pi-webui-launcher.mjs");
-const agentDir = process.env.PI_CODING_AGENT_DIR || path.join(homedir(), ".pi", "agent");
+let selectedAgent = "pi";
+let agentDir = process.env.PI_CODING_AGENT_DIR || path.join(homedir(), ".pi", "agent");
 const nodeExecutable = ["node", "node.exe"].includes(path.basename(process.execPath).toLowerCase()) ? process.execPath : "node";
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -48,6 +49,7 @@ type WebuiStatusOptions = WebuiAddress & {
 };
 
 type ExistingWebui = {
+  agent?: string;
   webuiVersion?: string;
   webuiPid?: number;
   piPid?: number;
@@ -465,7 +467,7 @@ function waitForWebuiUrl(child: WebuiChild, timeoutMs = START_TIMEOUT_MS): Promi
 }
 
 async function startWebui(options: StartWebuiOptions, ctx: ExtensionCommandContext, restoreTabs: RestorableWebuiTab[] = []): Promise<string> {
-  const args = [webuiBin, "--host", options.host, "--port", String(options.port)];
+  const args = [webuiBin, "--agent", selectedAgent, "--host", options.host, "--port", String(options.port)];
   if (options.cwd) args.push("--cwd", options.cwd);
   if (options.noSession) args.push("--no-session");
   if (options.remoteAuth) args.push("--remote-auth");
@@ -876,7 +878,9 @@ async function runGitWorkflowSetup(ctx: ExtensionCommandContext): Promise<void> 
   }
 }
 
-export default function (pi: ExtensionAPI) {
+export function createWebuiExtension(pi: ExtensionAPI, backend = { agent: "pi", agentDir }) {
+  selectedAgent = backend.agent;
+  agentDir = backend.agentDir;
   const subagentGate = registerSubagentGate(pi);
   pi.on("session_shutdown", () => subagentGate.dispose());
 
@@ -894,6 +898,7 @@ export default function (pi: ExtensionAPI) {
     try {
       const existing = await probeExistingWebui(url);
       let restoreTabs: RestorableWebuiTab[] = [];
+      if (existing && (existing.agent || "pi") !== selectedAgent) throw new Error(`This port already runs the ${existing.agent || "pi"} backend. Choose another --port to keep its sessions separate.`);
       if (existing) {
         ctx.ui.setStatus("pi-webui", "capturing existing webui tabs…");
         restoreTabs = await fetchRestorableTabs(url, existing, options);
@@ -976,4 +981,8 @@ export default function (pi: ExtensionAPI) {
       }
     },
   });
+}
+
+export default function webui(pi: ExtensionAPI) {
+  return createWebuiExtension(pi);
 }

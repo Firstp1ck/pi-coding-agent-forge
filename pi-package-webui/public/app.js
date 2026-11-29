@@ -1312,6 +1312,7 @@ let remoteQrAutoPopupShown = false;
 let networkStatusLoaded = false;
 let webuiVersion = "";
 let piVersion = "";
+let agentBackend = "pi";
 let webuiDevServer = false;
 const activityUsage = createActivityUsageController({
   document,
@@ -7909,6 +7910,9 @@ function applyNativeSettingsForBrowser(settings = {}, { syncThinkingVisibility =
 
 async function refreshNativeSettings(tabContext = activeTabContext()) {
   if (!tabContext.tabId) return;
+  // Supplemental refreshes run concurrently, before health metadata may arrive.
+  await refreshWebuiVersion();
+  if (agentBackend === "omp") return;
   const response = await api("/api/settings", { tabId: tabContext.tabId });
   if (!isCurrentTabContext(tabContext)) return;
   applyNativeSettingsForBrowser(response.data?.settings || {});
@@ -9301,6 +9305,7 @@ function isWebuiDevMetadata(data) {
 function renderPiVersionButton() {
   const button = elements.piVersionButton;
   if (!button) return;
+  if (agentBackend === "omp") { button.hidden = true; return; }
   const label = formatWebuiVersion(piVersion);
   button.hidden = !label;
   button.textContent = label ? `Pi ${label}` : "";
@@ -9449,6 +9454,10 @@ async function refreshWebuiVersion() {
   const health = await api("/api/health", { scoped: false });
   if (health.bootIdentity) serverBootIdentity = health.bootIdentity;
   setWebuiVersion(health.webuiVersion);
+  agentBackend = health.agent || "pi";
+  document.documentElement.dataset.agentBackend = agentBackend;
+  const backendBadge = document.querySelector("#agentBackendBadge");
+  if (backendBadge) { backendBadge.hidden = agentBackend !== "omp"; backendBadge.textContent = "OMP backend"; }
   setPiVersion(health.piVersion);
   setWebuiDevServer(isWebuiDevMetadata(health));
 }
@@ -9548,6 +9557,7 @@ function renderUpdateNotification(status = latestUpdateStatus, { force = false }
 }
 
 async function refreshUpdateStatus({ force = false, notify = true } = {}) {
+  if (agentBackend === "omp") return null;
   const path = force ? "/api/update-status?refresh=1" : "/api/update-status";
   const epoch = componentUpdateStatusEpoch;
   const response = await api(path, { scoped: false });
@@ -40898,6 +40908,7 @@ async function restartOptionalFeatureTab() {
 function renderOptionalFeatureMigrationSurface() {
   const surface = elements.optionalFeatureMigrationSurface;
   if (!surface) return;
+  if (agentBackend === "omp") { surface.replaceChildren(); surface.hidden = true; return; }
   const snapshot = optionalFeatureMigrationSnapshot;
   const summary = snapshot.summary || {};
   const conflicts = (snapshot.features || []).filter((feature) => feature.state === "conflict");
@@ -41189,6 +41200,12 @@ async function refreshQuestionnaireFeatureAvailability(tabContext = activeTabCon
 
 async function refreshOptionalFeaturePackageStatuses({ announce = false } = {}) {
   try {
+    await refreshWebuiVersion();
+    if (agentBackend === "omp") {
+      renderOptionalFeatureMigrationSurface();
+      renderOptionalFeaturePanel();
+      return true;
+    }
     const response = await api("/api/optional-features", { scoped: false });
     applyOptionalFeatureMigrationSnapshot(response.data, { announce: true });
     await refreshQuestionnaireFeatureAvailability();
@@ -41485,6 +41502,10 @@ function renderOptionalFeaturePanel() {
   if (!elements.optionalFeaturesBox) return;
   elements.optionalFeaturesBox.replaceChildren();
   elements.optionalFeaturesBox.classList.remove("muted");
+  if (agentBackend === "omp") {
+    elements.optionalFeaturesBox.append(make("p", "muted", "Manage OMP plugins with its native CLI. Pi companion installation and migration are unavailable here."));
+    return;
+  }
   elements.optionalFeaturesBox.append(renderOptionalFeatureBatchToolbar());
 
   if (optionalFeaturePackageStatusError) {
@@ -48892,7 +48913,12 @@ function handleEvent(event) {
       clearFeatureDecisionStateForTab(connectedTabId, { render: true });
       acceptOutputModeAcknowledgement(event);
       setWebuiVersion(event.version);
+      agentBackend = event.agent || "pi";
+      document.documentElement.dataset.agentBackend = agentBackend;
+      const backendBadge = document.querySelector("#agentBackendBadge");
+      if (backendBadge) { backendBadge.hidden = agentBackend !== "omp"; backendBadge.textContent = "OMP backend"; }
       setPiVersion(event.piVersion);
+      renderPiVersionButton();
       setWebuiDevServer(isWebuiDevMetadata(event));
       if (Object.prototype.hasOwnProperty.call(event, "activeRun")) {
         setAppRunnerData(event.tabId || activeTabId, { cwd: event.cwd, activeRun: event.activeRun });

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { backendFromArgs, backendAgentDir } from "../lib/agent-backend.mjs";
 import { migrateLegacyBootstrap } from "../lib/update/migration.mjs";
 
 const bootstrapRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const bootstrapServer = path.join(bootstrapRoot, "bin", "pi-webui.mjs");
-const agentDir = process.env.PI_CODING_AGENT_DIR || path.join(homedir(), ".pi", "agent");
+const backend = process.argv[2] === "agent" ? "pi" : backendFromArgs(process.argv.slice(2));
+const agentDir = backendAgentDir(backend);
 
 if (process.argv[2] === "agent") {
   try {
@@ -18,7 +19,7 @@ if (process.argv[2] === "agent") {
     process.exitCode = 1;
   }
 } else {
-  const selection = await migrateLegacyBootstrap(agentDir, bootstrapRoot);
+  const selection = backend === "omp" ? { migrated: false, reason: "no-legacy-pointer", serverEntry: bootstrapServer } : await migrateLegacyBootstrap(agentDir, bootstrapRoot);
   if (!selection.migrated && selection.reason !== "no-legacy-pointer") {
     console.warn(`Pi Web UI retained the previous runtime: ${selection.reason}. Inspect the installed package and pointer backups before manual migration.`);
   }

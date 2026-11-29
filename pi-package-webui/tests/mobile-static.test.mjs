@@ -43,7 +43,7 @@ const [pkgRaw, html, css, app, server, extension, readme, technical, development
 ]);
 const pkg = JSON.parse(pkgRaw);
 const manifest = JSON.parse(manifestRaw);
-const helper = await readFile(join(root, "webui-rpc-helper.mjs"), "utf8");
+const helper = await readFile(join(root, "lib", "webui-helper-core.mjs"), "utf8");
 const codexAuth = await readFile(join(root, "lib", "codex-usage-auth.mjs"), "utf8");
 const optionalFeatureCatalog = await readFile(join(root, "lib", "optional-feature-catalog.mjs"), "utf8");
 

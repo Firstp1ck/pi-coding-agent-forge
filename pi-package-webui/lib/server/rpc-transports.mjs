@@ -8,6 +8,8 @@ export function createRpcTransportTypes({
   sanitizeError,
   requestTimeoutMs,
   supervisorCommandTimeoutMaxMs,
+  adaptCommand = (command) => command,
+  adaptEvent = (event) => event,
 }) {
   const stderrMirrorFailureListeners = new Set();
   const stderrMirrorErrorHandlers = new WeakSet();
@@ -85,6 +87,7 @@ export function createRpcTransportTypes({
     }
 
     emit(event) {
+      event = adaptEvent(event);
       for (const listener of this.listeners) {
         try {
           listener(event);
@@ -128,16 +131,18 @@ export function createRpcTransportTypes({
     }
 
     async send(command, timeoutMs = requestTimeoutMs) {
+      command = adaptCommand(command);
       const response = await this.dispatchInOrder(async () => {
         await assertNativeRpcAdmission(command);
         const requestId = command?.id || randomUUID();
         const boundedTimeoutMs = Math.min(Math.max(1, Number(timeoutMs) || requestTimeoutMs), supervisorCommandTimeoutMaxMs);
         return { response: this.supervisor.command(this.tabId, command, { requestId, timeoutMs: boundedTimeoutMs }) };
       });
-      return response.response;
+      return adaptEvent(await response.response);
     }
 
     async writeRaw(command) {
+      command = adaptCommand(command);
       return this.dispatchInOrder(async () => {
         await assertNativeRpcAdmission(command);
         return this.supervisor.write(this.tabId, command);
@@ -244,6 +249,7 @@ export function createRpcTransportTypes({
     }
 
     emit(event) {
+      event = adaptEvent(event);
       for (const listener of this.listeners) {
         try {
           listener(event);
@@ -333,7 +339,7 @@ export function createRpcTransportTypes({
         const pending = this.pending.get(event.id);
         this.pending.delete(event.id);
         clearTimeout(pending.timeout);
-        pending.resolve(event);
+        pending.resolve(adaptEvent(event));
       }
 
       this.emit(event);
@@ -363,6 +369,7 @@ export function createRpcTransportTypes({
     }
 
     async writeRaw(command) {
+      command = adaptCommand(command);
       if (!this.isRunning() || !this.child?.stdin) {
         throw new Error("Pi RPC process is not running");
       }

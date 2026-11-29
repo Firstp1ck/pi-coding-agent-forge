@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createConnection } from "node:net";
 import { fileURLToPath } from "node:url";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import {
   RPC_SUPERVISOR_PROTOCOL,
   RpcSupervisorProtocolError,
@@ -73,7 +73,9 @@ function openSocket(socketPath, timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS) {
 }
 
 export class RpcSupervisorClient {
-  constructor({ socket, state, controllerId = randomUUID(), cursor, paths, attachTimeoutMs = DEFAULT_ATTACH_TIMEOUT_MS }) {
+  constructor({ socket, state, controllerId = randomUUID(), cursor, paths, attachTimeoutMs = DEFAULT_ATTACH_TIMEOUT_MS, startup, instanceId }) {
+    this.startup = startup;
+    this.instanceId = instanceId;
     this.socket = socket;
     this.state = state;
     this.paths = paths;
@@ -170,6 +172,7 @@ export class RpcSupervisorClient {
         scopeId: this.state.scopeId,
         token: this.state.token,
         controllerId: this.controllerId,
+        ...(this.startup ? { startup: this.startup, instanceId: this.instanceId } : {}),
         ...(this.cursor ? { cursor: this.cursor } : {}),
       });
     } catch (error) {
@@ -248,18 +251,22 @@ export class RpcSupervisorClient {
   }
 }
 
-export async function connectRpcSupervisor({ agentDir = defaultAgentDir(), port, controllerId, cursor, connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS, runtimeDir } = {}) {
+export async function connectRpcSupervisor({ agentDir = defaultAgentDir(), port, controllerId, cursor, connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS, runtimeDir, startup, instanceId } = {}) {
   const paths = await supervisorPaths({ agentDir, port, runtimeDir });
   const state = await readSupervisorState(paths);
   if (!state) return null;
   assertProtocolCompatible(state.version);
+  if (startup) {
+    assertStartupSupport(state);
+    if (state.instanceId !== instanceId) throw startupError("RPC_SUPERVISOR_STARTUP_STALE", "Startup supervisor incarnation changed");
+  }
   const socket = await openSocket(state.socketPath, connectTimeoutMs);
-  const client = new RpcSupervisorClient({ socket, state, controllerId, cursor, paths });
+  const client = new RpcSupervisorClient({ socket, state, controllerId, cursor, paths, startup, instanceId });
   await client.attach();
   return client;
 }
 
-async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, environment, script }) {
+async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, environment, script, bootstrapToken }) {
   const paths = await supervisorPaths({ agentDir, port, runtimeDir });
   const release = await acquireStartupLock(paths);
   if (!release) return false;
@@ -277,7 +284,7 @@ async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, e
       detached: true,
       stdio: "ignore",
       windowsHide: true,
-      env: sanitizedSupervisorEnvironment(environment || process.env),
+      env: { ...sanitizedSupervisorEnvironment(environment || process.env), ...(bootstrapToken ? { PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN: bootstrapToken } : {}) },
     });
     child.unref();
     const state = await waitForSupervisorState(paths, { timeoutMs: startupTimeoutMs });
@@ -322,4 +329,96 @@ export async function discoverStartAttachRpcSupervisor(options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw lastError || new Error("RPC supervisor state was not available after startup");
+}
+
+
+export const WEBUI_STARTUP_CLEANUP_TIMEOUT_MS = 10_000;
+
+function startupError(code, message) { return Object.assign(new Error(message), { code }); }
+function assertStartupSupport(state) {
+  if (state?.version?.major !== 1 || state.startupOwnership !== 1) {
+    throw startupError("RPC_SUPERVISOR_STARTUP_UNSUPPORTED", "This retained supervisor does not support startup ownership. Stop it explicitly before using managed startup.");
+  }
+}
+
+// A management connection never attaches, subscribes, or fences a controller.
+async function startupManagement(state, payload, timeoutMs = WEBUI_STARTUP_CLEANUP_TIMEOUT_MS) {
+  assertStartupSupport(state);
+  const socket = await openSocket(state.socketPath, Math.min(timeoutMs, DEFAULT_CONNECT_TIMEOUT_MS));
+  return new Promise((resolve, reject) => {
+    const requestId = newRequestId();
+    const finish = (error, data) => { clearTimeout(timer); socket.destroy(); error ? reject(error) : resolve(data); };
+    const timer = setTimeout(() => finish(startupError("RPC_SUPERVISOR_STARTUP_TIMEOUT", "Startup management deadline exceeded; cleanup is unconfirmed")), timeoutMs);
+    socket.on("error", (error) => finish(error));
+    socket.on("close", () => finish(disconnectedError("Startup management connection closed before its receipt")));
+    socket.on("data", frameReader((frame) => {
+      if (frame.type !== "result" || frame.requestId !== requestId) return;
+      if (frame.ok === false) finish(startupError(frame.code, frame.error));
+      else finish(null, frame.data);
+    }, (error) => finish(error)));
+    socket.write(encodeFrame({ type: "startup_manage", requestId, version: RPC_SUPERVISOR_PROTOCOL,
+      scopeId: state.scopeId, instanceId: state.instanceId, token: state.token, ...payload }));
+  });
+}
+
+/** Prepare before spawning HTTP. The returned closure is a private cancellation capability. */
+export async function prepareWebuiStartup(options = {}) {
+  const settings = { ...options, agentDir: options.agentDir || defaultAgentDir(), port: Number(options.port),
+    startupTimeoutMs: options.startupTimeoutMs || DEFAULT_STARTUP_TIMEOUT_MS };
+  const paths = await supervisorPaths(settings);
+  const bootstrapToken = randomBytes(32).toString("base64url");
+  let state = await readSupervisorState(paths);
+  if (!state || !supervisorPidIsAlive(state.pid)) {
+    await startSupervisor({ ...settings, bootstrapToken, script: options.supervisorScript });
+    state = await waitForSupervisorState(paths, { timeoutMs: settings.startupTimeoutMs });
+  }
+  assertStartupSupport(state);
+  const receipt = await startupManagement(state, { action: "prepare", bootstrapToken });
+  const startup = { id: receipt.id, secret: receipt.secret };
+  let terminalResult;
+  return Object.freeze({
+    id: receipt.id,
+    environment() {
+      return { PI_WEBUI_STARTUP: JSON.stringify({ startup, readiness: receipt.readiness, instanceId: state.instanceId,
+        scopeId: state.scopeId, agentDir: settings.agentDir, port: settings.port, runtimeDir: settings.runtimeDir }) };
+    },
+    async commit(health) {
+      if (terminalResult) return terminalResult;
+      if (health?.ok !== true || health?.startup?.id !== receipt.id || health.startup.readiness !== receipt.readiness) {
+        throw startupError("RPC_SUPERVISOR_STARTUP_NOT_READY", "Health does not identify this ready startup");
+      }
+      const result = await startupManagement(state, { action: "commit", startup, readiness: receipt.readiness });
+      if (["committed", "adopted", "cancelled"].includes(result.status)) terminalResult = result;
+      return result;
+    },
+    async cancel() {
+      if (terminalResult) return terminalResult;
+      const result = await startupManagement(state, { action: "cancel", startup });
+      if (["committed", "adopted", "cancelled"].includes(result.status)) terminalResult = result;
+      return result;
+    },
+  });
+}
+
+/** Consume the private launch envelope once, before any children inherit the environment. */
+export function consumeWebuiStartupEnvironment(environment = process.env) {
+  const encoded = environment.PI_WEBUI_STARTUP;
+  delete environment.PI_WEBUI_STARTUP;
+  if (encoded === undefined) return null;
+  try {
+    if (encoded.length > 16_384) throw new Error();
+    const value = JSON.parse(encoded);
+    if (!value?.startup?.id || !value.startup.secret || !value.instanceId || !value.scopeId || !value.readiness) throw new Error();
+    return value;
+  } catch { throw startupError("RPC_SUPERVISOR_STARTUP_INVALID", "Invalid private WebUI startup envelope"); }
+}
+
+/** Attach only to the prepared incarnation; never discover/start a replacement. */
+export async function attachWebuiStartup(envelope, { agentDir, port, cursor } = {}) {
+  const paths = await supervisorPaths({ agentDir, port, runtimeDir: envelope.runtimeDir });
+  if (paths.scopeId !== envelope.scopeId) throw startupError("RPC_SUPERVISOR_STARTUP_FOREIGN", "Startup belongs to a different WebUI scope");
+  const client = await connectRpcSupervisor({ agentDir, port, cursor, runtimeDir: envelope.runtimeDir,
+    startup: envelope.startup, instanceId: envelope.instanceId });
+  if (!client) throw startupError("RPC_SUPERVISOR_STARTUP_STALE", "Prepared supervisor is no longer available");
+  return client;
 }

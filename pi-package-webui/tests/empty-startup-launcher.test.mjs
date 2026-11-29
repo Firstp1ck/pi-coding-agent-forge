@@ -14,20 +14,21 @@ const source = await readFile(extensionUrl, "utf8");
 const executable = stripTypeScriptTypes(source)
   .replace(/^import\b[\s\S]*?from "[^"]+";\s*/gm, "")
   .replaceAll("import.meta.url", JSON.stringify(extensionUrl.href))
-  .replace("export default function (", "function registerExtension(");
+  .replace("export default function webui(", "function registerExtension(")
+  .replace("export function createWebuiExtension", "function createWebuiExtension");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const launcher = fileURLToPath(new URL("../bin/pi-webui-launcher.mjs", import.meta.url));
 const contextCwd = "/fixture/current-project";
-const baseArgs = [launcher, "--host", "127.0.0.1", "--port", "31415"];
+const baseArgs = [launcher, "--agent", "pi", "--host", "127.0.0.1", "--port", "31415"];
 
-function harness({ env = {}, fetchJson = async () => ({ ok: false, status: 404 }) } = {}) {
+function harness({ agent = "pi", env = {}, fetchJson = async () => ({ ok: false, status: 404 }) } = {}) {
   const launches = [];
   const restores = [];
   const notifications = [];
   const statuses = [];
   const commands = new Map();
   const processEnv = { PI_CODING_AGENT_DIR: "/fixture/agent", ...env };
-  const api = vm.runInNewContext(`${executable}\n({ parseStartWebuiArgs, startWebui, usage, registerExtension });`, {
+  const api = vm.runInNewContext(`${executable}\n({ parseStartWebuiArgs, startWebui, usage, registerExtension, createWebuiExtension });`, {
     path, fileURLToPath, tokenizeArgs, takeValue, setTimeout, clearTimeout,
     homedir: () => "/fixture/home",
     process: { env: processEnv, execPath: process.execPath, platform: process.platform },
@@ -48,10 +49,10 @@ function harness({ env = {}, fetchJson = async () => ({ ok: false, status: 404 }
       return { file: "/fixture/private-restore.json" };
     },
   }, { filename: "index.ts" });
-  api.registerExtension({
+  api.createWebuiExtension({
     on() {},
     registerCommand: (name, command) => commands.set(name, command),
-  });
+  }, { agent, agentDir: processEnv.PI_CODING_AGENT_DIR });
   const ctx = {
     cwd: contextCwd,
     ui: {
@@ -120,7 +121,7 @@ test("named options and explicit project forward before the untouched Pi argumen
   assert.equal(options.open, false);
   await h.startWebui(options, h.ctx);
   assert.deepEqual(h.launches[0].args, [
-    launcher, "--host", "::1", "--port", "32101", "--cwd", "../selected project",
+    launcher, "--agent", "pi", "--host", "::1", "--port", "32101", "--cwd", "../selected project",
     "--no-session", "--remote-auth", "--output-mode", "compact-v1", "--name", "Review project",
     "--", "--model", "provider/model", "--thinking", "high",
   ]);
@@ -194,4 +195,20 @@ test("existing server restart retains open tabs, strips sessions only on request
     }
     assert.equal(h.notifications[0].level, "info");
   }
+});
+
+test("OMP entry selects OMP and refuses to replace an existing Pi backend", async () => {
+  const calls = [];
+  const h = harness({ agent: "omp", fetchJson: async (url) => {
+    calls.push(new URL(url).pathname);
+    return { ok: true, status: 200, body: { ok: true, agent: "pi", webuiVersion: "fixture", tabs: [] } };
+  } });
+  await h.run("--no-open");
+  assert.deepEqual(calls, ["/api/health"]);
+  assert.equal(h.launches.length, 0);
+  assert.equal(h.restores.length, 0);
+  assert.match(h.notifications.at(-1).message, /already runs the pi backend/);
+  const fresh = harness({ agent: "omp" });
+  await fresh.run("--no-open");
+  assert.deepEqual(fresh.launches[0].args.slice(1, 3), ["--agent", "omp"]);
 });

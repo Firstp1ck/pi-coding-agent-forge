@@ -107,7 +107,7 @@ async function readLog(logFile) {
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
 
-const work = await mkdtemp(path.join(tmpdir(), "pi-webui-continuity-harness-"));
+const work = await mkdtemp(path.join(tmpdir(), "webui-continuity-"));
 const agentDir = path.join(work, "agent");
 const cwd = path.join(work, "cwd");
 const changedCwd = path.join(work, "changed-cwd");

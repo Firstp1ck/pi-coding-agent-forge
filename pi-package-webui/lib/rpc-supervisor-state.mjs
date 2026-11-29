@@ -67,6 +67,7 @@ export async function writeSupervisorState(paths, state) {
     scopeId: paths.scopeId,
     socketPath: paths.socketPath,
     version: RPC_SUPERVISOR_PROTOCOL,
+    startupOwnership: 1,
     ...sanitizeSupervisorData(state),
   };
   // The local token is needed by the server adapter; sanitizer intentionally
@@ -154,6 +155,7 @@ export async function waitForSupervisorState(paths, { timeoutMs = 8_000, interva
 export function sanitizedSupervisorEnvironment(source = process.env) {
   const env = {};
   for (const [key, value] of Object.entries(source)) {
+    if (key === "PI_WEBUI_STARTUP" || key === "PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN") continue;
     if (/^PI_WEBUI_RPC_SUPERVISOR(?:_|$)/i.test(key) || /^RPC_SUPERVISOR_(?:TOKEN|SECRET)/i.test(key)) continue;
     env[key] = value;
   }
