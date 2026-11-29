@@ -4,7 +4,7 @@ The WebUI-only PR 46 merged at `66921ca0`. The readiness branch incorporated its
 
 ## Current integration sequence
 
-The user confirmed the integration sequence on 29 November 2026. Finish the current Qt settlement/recovery correction and both reserved Remote R2 reviews. Inspect their results, resolve eligible findings and integrate the completed current work into `feat/omp-package-readiness`, then verify the combined package trees and update the canonical records before further package work. The canonical checkout is `/home/firstpick/npm-packages`. Remote 0.1.12 is already integrated there at `152ebb86`; Qt integration follows its final frozen candidate. Preserve current work and the existing verification and review limits. The full merge into `main` still requires all 100 packages and final integration to pass on stock OMP 19.2.1.
+The user confirmed the integration sequence on 29 November 2026. Finish the current Qt settlement/recovery correction and both reserved Remote R2 reviews. Inspect their results, resolve eligible findings and integrate the completed current work into `feat/omp-package-readiness`, then verify the combined package trees and update the canonical records before further package work. The canonical checkout is `/home/firstpick/npm-packages`. Continue subsequent package work on `feat/omp-package-readiness` after this integration. Use that canonical branch as the integration base for any required isolated worker checkout. Remote 0.1.12 is already integrated there at `152ebb86`; Qt integration follows its final frozen candidate. Preserve current work and the existing verification and review limits. The full merge into `main` still requires all 100 packages and final integration to pass on stock OMP 19.2.1.
 
 ## Qt WebUI
 

@@ -4,7 +4,7 @@ The outcome is readiness for all 100 applicable packages, with real package scre
 
 ## Active checkpoint, 29 November 2026
 
-Finish the active Qt correction and both Remote R2 reviews, then integrate the completed current work into canonical `feat/omp-package-readiness` and verify the combined state before further package work. The [consumer integration sequence](omp-webui-published-consumers.md#current-integration-sequence) records the user’s instruction.
+Finish the active Qt correction and both Remote R2 reviews, then integrate the completed current work into canonical `feat/omp-package-readiness` and verify the combined state. Continue further package work on `feat/omp-package-readiness`. The [consumer integration sequence](omp-webui-published-consumers.md#current-integration-sequence) records the user’s instruction.
 
 Merge the full readiness branch into shared `main` once all 100 applicable packages and the final inventory integration pass on stock OMP 19.2.1. The user selected the stock release as the final target. Packages that depend on a private host patch remain open. Local merge `087a3fad` incorporates the provider release history from `main` while package verification continues.
 

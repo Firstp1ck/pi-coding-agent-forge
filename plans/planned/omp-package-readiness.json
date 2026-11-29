@@ -10359,7 +10359,9 @@
           "Update canonical readiness records before further package work."
         ],
         "remoteAlreadyIntegrated": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
-        "mainGate": "All 100 packages and final inventory integration pass on stock OMP 19.2.1"
+        "mainGate": "All 100 packages and final inventory integration pass on stock OMP 19.2.1",
+        "subsequentPackageWorkBranch": "feat/omp-package-readiness",
+        "isolatedWorkerBase": "Canonical feat/omp-package-readiness at its current integrated commit"
       }
     },
     "webuiPrePrReview": {
