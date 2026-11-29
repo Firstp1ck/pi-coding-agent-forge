@@ -36,7 +36,7 @@ t3-build "${omp_env[@]}" node dev/omp/render-terminal.mjs \
   "$omp_run/capture" "$xterm_dir" "$playwright_dir"
 ```
 
-The verifier requires `--pi-node-modules` and `--out`. It runs all seven utility suites with Pi's dependencies, checks the expected Pi-only consumer load failure in OMP, then switches only the copied consumer's import and runs the native OMP tests. It also checks package dry-run contents. `checks/verification.json` records scratch, private HOME, commands and exits; stdout/stderr and native assertions remain beside it.
+The verifier requires `--pi-node-modules` and `--out`. It seeds and explicitly selects an offline fixture model in its private agent directory, pointing at an unused loopback port. Its session-start assertions send no model request and need no configured model or credentials. Host failures are reported from stderr before reading the native result. It runs all seven utility suites with Pi's dependencies, checks the expected Pi-only consumer load failure in OMP, then switches only the copied consumer's import and runs the native OMP tests. It also checks package dry-run contents. `checks/verification.json` records scratch, private HOME, commands and exits; stdout/stderr and native assertions remain beside it.
 
 The capture requires `--out`. It changes only the copied consumer's import and command name, using `/fixture-tools` to avoid OMP's built-in `/tools`. It selects Session only, disables the draft list, searches for `read`, enables it and explicitly saves. It asserts the saved branch entry and active tools. OMP's ambient `report_issue` remains active. No model request, credentials or real tool operation is needed.
 

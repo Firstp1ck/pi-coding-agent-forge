@@ -23,7 +23,7 @@ The consuming extension provides its command name and available resources. Choos
 | Esc | Go back and discard this screen's draft |
 | Ctrl+C | Close the flow and discard the draft |
 
-The exact search words `enabled`, `disabled`, `auto`, `Pi built-in` and `OMP built-in` sort all rows by the corresponding status or discovery value. In these modes bulk actions affect every row, as the menu indicates. Ordinary searches limit bulk actions to their results. Pi and OMP use their own fuzzy matchers, so ranking can differ. OMP's navigation and text editing follow its widget keymap. Ctrl+A, Ctrl+X, Ctrl+S, Esc and Ctrl+C retain the meanings above.
+The exact search words `enabled`, `disabled`, `auto`, and `Pi built-in` sort all rows by the corresponding status or discovery value. OMP additionally recognizes `OMP built-in`; Pi treats that phrase as an ordinary search. In sort-only modes bulk actions affect every row, as the menu indicates. Ordinary searches limit bulk actions to their results. Pi and OMP use their own fuzzy matchers, so ranking can differ. OMP's navigation and text editing follow its widget keymap. Ctrl+A, Ctrl+X, Ctrl+S, Esc and Ctrl+C retain the meanings above.
 
 OMP shows a short selected-description preview in the terminal; very long tool instructions are shortened to keep the controls visible.
 

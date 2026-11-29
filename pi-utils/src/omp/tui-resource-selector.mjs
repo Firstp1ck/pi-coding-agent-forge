@@ -10,7 +10,7 @@ export function createTuiResourceSelector(config, _theme, callbacks) {
   const enabled = signal(new Set(config.enabledResourceNames.filter((name) => resources.includes(name))));
   const query = signal("");
   const dirty = signal(false);
-  const preference = () => getSortPreference(query(), enabled(), (name) => presentation.get(name)?.discovery ?? "");
+  const preference = () => getSortPreference(query(), enabled(), (name) => presentation.get(name)?.discovery ?? "", "omp built-in");
   const names = () => filterResources(resources, presentation, query(), preference(), fuzzyFilter);
   const selected = signal(resources[0] ?? null);
   const refresh = (name = selected()) => selected.set(names().includes(name) ? name : (names()[0] ?? null));

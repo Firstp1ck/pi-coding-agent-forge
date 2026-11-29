@@ -31,7 +31,7 @@ Start a fresh OMP session after installation. Check instruction delivery without
 omp read skill://questionnaire
 ```
 
-Pi installation is independent. The package has no settings to configure. Use the integrated Web UI's OMP backend for browser questionnaires in OMP.
+Pi installation is independent. The package has no settings to configure. OMP terminal support is available with Questionnaire 0.1.2. OMP browser questionnaires additionally require the separate WebUI 0.11.6 release or later; that backend is not included in this package. WebUI 0.11.3 has no OMP backend. Use the OMP terminal while the backend-capable WebUI release is unavailable.
 
 ## How questions appear
 
