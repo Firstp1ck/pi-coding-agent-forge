@@ -605,6 +605,11 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
   let lastAgentStopReason: string | undefined;
   const toolBatchSizes = new Map<string, number>();
   const toolInputs = new Map<string, { name: string; args: unknown; generation: number; goalId?: string; runId?: string }>();
+  const currentToolInput = (id: string) => {
+    const input = toolInputs.get(id);
+    return input && input.generation === sessionGeneration &&
+      input.goalId === goalState?.goalId && input.runId === goalState?.runId ? input : undefined;
+  };
   let observedAbortSignals = new WeakMap<AbortSignal, Set<string>>();
   const abortDisposers = new Set<() => void>();
   let sessionGeneration = 0;
@@ -1227,20 +1232,35 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
     };
   });
 
-  pi.on("tool_execution_start", async (event, ctx) => {
-    captureAbortSignal(ctx);
+  if (native) pi.on("tool_call", async (event) => {
+    // OMP awaits this boundary before execution; start notifications can arrive
+    // after the work and even after a different goal has become current.
     toolInputs.set(event.toolCallId, {
-      name: event.toolName, args: event.args, generation: sessionGeneration,
+      name: event.toolName, args: event.input, generation: sessionGeneration,
       goalId: goalState?.goalId, runId: goalState?.runId,
     });
+  });
+
+  pi.on("tool_execution_start", async (event, ctx) => {
+    if (native) {
+      const input = currentToolInput(event.toolCallId);
+      if (!input) return;
+      // Keep final execution arguments without replacing captured ownership.
+      input.args = event.args;
+    } else {
+      toolInputs.set(event.toolCallId, {
+        name: event.toolName, args: event.args, generation: sessionGeneration,
+        goalId: goalState?.goalId, runId: goalState?.runId,
+      });
+    }
+    captureAbortSignal(ctx);
     if (!checkpointPreservingTools.has(event.toolName)) invalidateTerminalCheckpoint();
   });
 
   pi.on("tool_execution_end", async (event, ctx) => {
-    const input = toolInputs.get(event.toolCallId);
+    const input = currentToolInput(event.toolCallId);
     toolInputs.delete(event.toolCallId);
-    if (!input || input.generation !== sessionGeneration ||
-        input.goalId !== goalState?.goalId || input.runId !== goalState?.runId) return;
+    if (!input) return;
     captureAbortSignal(ctx);
     // Display-only snapshots neither reopen execution nor count their acknowledgements as progress.
     if (checkpointPreservingTools.has(event.toolName)) return;

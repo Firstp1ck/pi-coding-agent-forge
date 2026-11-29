@@ -98,7 +98,7 @@ The controller pauses automatically after either limit is reached:
 
 Repeated identical tool results do not repeatedly count as progress. Explicit `/goal-resume`, or `goal_resume` in response to your request, starts a fresh bounded continuation cycle while preserving the durable goal.
 
-A delayed tool result counts only for the goal and run that started the tool. Work started before a goal existed, or during an earlier goal or run, cannot change the current goal's progress or checkpoint.
+A delayed tool result counts only for the goal and run that started the tool. Work started before a goal existed, or during an earlier goal or run, cannot change the current goal's progress or checkpoint. This also holds in OMP when execution notifications arrive after a new goal starts.
 
 Reloading a session, restoring a branch, or navigating the session tree pauses goals that were running or waiting. Completed and blocked goals keep their terminal state. After inspecting unfinished work, ask Pi to resume or run `/goal-resume`. During an uninterrupted session, a native custom notification can wake a waiting goal for reassessment; the controller does not poll.
 

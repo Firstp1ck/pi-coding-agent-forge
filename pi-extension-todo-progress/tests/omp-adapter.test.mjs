@@ -352,3 +352,48 @@ test('A2 native context provenance proves users and batches before notifications
     assert.equal(f.entries.length, count);
   }
 });
+
+test('A3 native pre-execution ownership survives late start and end notifications', async t => {
+  for (const oldGoal of [false, true]) {
+    const f = await fixture(t);
+    if (oldGoal) {
+      f.setBranch([running()]);
+      await f.emit('session_start');
+    }
+    const call = { toolCallId: 'old-read', toolName: 'read', input: { path: 'old.txt' } };
+    await f.emit('tool_call', call);
+    await f.commands.get('firstpick-goal').handler('New independent goal', f.ctx);
+    await f.emit('context', { messages: [f.native({ role: 'user', content: f.sends.at(-1), timestamp: 1 })] });
+    const state = () => f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
+    if (oldGoal) {
+      const call = { type: 'toolCall', id: 'new-wait', name: 'goal_checkpoint', arguments: {} };
+      await f.emit('assistant_message', { message: { role: 'assistant', content: [call] } });
+      await f.tools.get('goal_checkpoint').execute(call.id, { goalId: state().goalId, runId: state().runId, status: 'waiting', summary: 'Await new work', waitingFor: 'New receipt', jobId: 'new-job' });
+    }
+    const before = structuredClone(state());
+    assert.equal(before.progressRevision, 0);
+    await f.emit('tool_execution_start', { ...call, args: call.input });
+    const end = { ...call, result: { content: [{ type: 'text', text: 'OLD_RESULT' }] }, isError: false };
+    await f.emit('tool_execution_end', end);
+    await f.emit('tool_execution_end', end);
+    assert.deepEqual(state(), before, 'Old no-goal or previous-goal work must not credit a new goal');
+  }
+});
+
+test('A3 native same-owner work preserves final arguments and credits once', async t => {
+  const f = await fixture(t);
+  await f.commands.get('firstpick-goal').handler('Owned work', f.ctx);
+  await f.emit('context', { messages: [f.native({ role: 'user', content: f.sends.at(-1), timestamp: 1 })] });
+  const state = () => f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
+  await f.emit('tool_call', { toolCallId: 'owned-read', toolName: 'read', input: { path: 'authored.txt' } });
+  await f.emit('tool_execution_start', { toolCallId: 'owned-read', toolName: 'read', args: { path: 'executed.txt' } });
+  const end = { toolCallId: 'owned-read', toolName: 'read', result: { content: [{ type: 'text', text: 'OWNED_RESULT' }] }, isError: false };
+  await f.emit('tool_execution_end', end);
+  const after = structuredClone(state());
+  assert.equal(after.progressRevision, 1);
+  const { createHash } = await import('node:crypto');
+  const digest = createHash('sha256').update('tool\0"read"\0{"path":"executed.txt"}\0[{"text":"OWNED_RESULT","type":"text"}]').digest('hex');
+  assert.deepEqual(after.seenProgress, ['tool:' + digest]);
+  await f.emit('tool_execution_end', end);
+  assert.deepEqual(state(), after);
+});
