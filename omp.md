@@ -2,7 +2,7 @@
 
 ## Current checkpoint, 29 November 2026
 
-**82 of 100 applicable packages have accepted local evidence.** Eighteen packages and final integration remain open. The final target is stock OMP 19.2.1.
+**83 of 100 applicable packages have accepted local evidence.** Seventeen packages and final integration remain open. The final target is stock OMP 19.2.1.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
@@ -10,7 +10,11 @@ Sol and Astra reviewed the seven committed instruction packages. Astra's bounded
 
 Grill Me's lock now installs the published Questionnaire 0.1.2. All 22 tests passed from source and archive. Pi and stock OMP each completed an interview from both forms. The historical checkout with the manually retained 0.1.1 dependency remains a separate environment failure. [Registry and host verification](reports/omp-readiness/waves/grill-published-questionnaire/verification.json)
 
-Both independent reviews of WebUI 0.11.6 finished. Astra verified all four original findings. Fable verified all five managed-start findings and reproduced a regression when a retained backend had stopped. The correction at `f432e351` restores that launch on stock OMP and Pi. Both hosts kept the stopped tab visible. A backend owned by the new launch must still respond and survive through commit. PR 46 merged as `66921ca0` after all 267 test files passed from both source and archive and all 16 native cases passed. The local readiness branch includes the same package tree at `2a8e0c6e`. WebUI 0.11.6 is published. The registry tarball matched the reviewed bytes, and a clean installation verified all 595 files. All 44 first-party dependency ranges resolve across the 100 manifests. Qt 0.2.7 has a registry-backed lock at `7c55ad9a`; all 323 Qt source tests passed. A clean Qt installation completed a read-tool prompt on stock Pi and OMP on Node 22.19.0 and on Pi on Node 26.13.1. Qt’s correction at `e0a11e26` passed installed restore, edit and close on both hosts. On Node 22.19.0 its source suite passed 323/325 and its archive passed 324/325. Both exposed early session settlement at the age cutoff. One source run also timed out during backend recovery. Remote 0.1.12 is integrated locally at `152ebb86`. Its source, archive and fresh installation each passed 62/62 on Node 22.19.0. Both Remote second-round reviews verified A1/A2 and confirmed A3 remains open after a rejected cancellation. The parent’s bounded retry is integrated at `f59f2680`; source and archive each pass 64/64 on Node 22.19.0. Final native checks are running. The completed Qt changes are integrated at `8b9cf65e`, with all 123 archive members matching Git. Qt’s source suite passed 325/326 and archive passed 326/326. The source saved-draft timeout and earlier recovery timeout remain open. Normal installed Pi/OMP restore/edit/close passed. All current work is on `feat/omp-package-readiness`. [Qt consumer verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json) [Publication evidence](reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json) [Review dispositions](reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r2-disposition.json)
+WebUI 0.11.6 is published from PR 46’s verified package tree. Both full suites passed all 267 test files, and all 16 native cases passed. The public archive and clean installation matched all 595 files. The readiness branch includes the provider history from `main`. [Publication evidence](reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json)
+
+Remote WebUI 0.1.12 is accepted for the recorded local scope at `f59f2680`. Both original R2 reviews verified A1/A2 and requested a correction to A3. The parent added one retry using the same authenticated cancellation handle. Source, archive and fresh installation each pass 64/64 on Node 22.19.0. Eight native ownership/preservation cases and normal installed startup/shutdown on stock Pi and OMP pass. A second rejected cancellation still reports unconfirmed cleanup. The original contended failure, failed Pi occupied-port observation and platform/LAN limits remain recorded. [Parent acceptance](reports/omp-readiness/waves/committed-declarations-1d3bbffb/remote-0112-parent-correction.json)
+
+Qt WebUI 0.2.7 is integrated on `feat/omp-package-readiness`. Its cutoff correction passes on Node 22.19 and 26, and the frozen archive passed 326/326. Installed stock Pi/OMP restore, edit and close passed. The full-source saved-draft timeout and earlier recovery timeout remain open. Failure-only state capture at `422434d3` preserves the existing assertions and deadlines; one complete source run is in progress. [Qt verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json)
 
 ## Earlier package checkpoints
 
@@ -86,7 +90,7 @@ Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite cont
 
 The full merge into shared `main` is scheduled after all 100 packages pass their readiness gates and final integration on stock OMP 19.2.1. The model-selection and directory-change host patches remain diagnostic.
 
-At `bc126e9e`, all 100 applicable manifests match their declared names and versions. The GUI Testing scaffold is excluded because it has no implementation. [Machine-readable declarations](reports/omp-readiness/waves/committed-declarations-1d3bbffb/accepted-declarations.json)
+At `422434d3`, the declarations record the exact names, versions and package trees of all 100 applicable manifests. The GUI Testing scaffold is excluded because it has no implementation. [Machine-readable declarations](reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json)
 
 | Package | Version | OMP declaration |
 | --- | --- | --- |
@@ -139,7 +143,7 @@ At `bc126e9e`, all 100 applicable manifests match their declared names and versi
 | @firstpick/pi-prompts-release-docs | 0.1.7 | accepted-local-evidence |
 | @firstpick/pi-package-qt-webui | 0.2.7 | integrated-candidate-source-draft-timeout-open |
 | @firstpick/pi-package-questionnaire | 0.1.2 | accepted-local-evidence |
-| @firstpick/pi-package-remote-webui | 0.1.12 | parent-round2-correction-integrated-verification-pending |
+| @firstpick/pi-package-remote-webui | 0.1.12 | accepted-local-evidence |
 | @firstpick/pi-package-skill-lifecycle | 0.1.10 | reviews-passed-vendor-gate-pending |
 | @firstpick/pi-themes-bundle | 0.1.8 | accepted-local-evidence |
 | @firstpick/pi-package-webui | 0.11.5 | accepted-local-evidence |
