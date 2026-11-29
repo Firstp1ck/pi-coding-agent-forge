@@ -4110,7 +4110,18 @@
       "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
       "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
-      "remainingPrerequisite": "Establish effective native filesystem-root containment and discovery/policy enforcement through supported boundaries before implementing the runner; public API impossibility is not established."
+      "remainingPrerequisite": "Establish effective native filesystem-root containment and discovery/policy enforcement through supported boundaries before implementing the runner; public API impossibility is not established.",
+      "nextStepAnalysis": {
+        "status": "source-analysis-complete; executable containment/discovery preflight pending",
+        "contract": "plans/archive/omp-workflows-stock-containment-preflight.md",
+        "handoff": "handoffs/omp/workflows-stock-containment-next-step.md",
+        "sourceIdentity": "OMP v19.2.1 b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac; 25 cited files hash-checked by parent",
+        "publicRouteHypothesis": "Root-exported tool inspectors plus native edit wrapper without argument streaming; no compiled-host patch.",
+        "parentCaveat": "approvalCacheTargets emits opaque tree/directory grant keys and omits public URL keys; cannot be treated as an absolute path API. Normal in-root behavior and complete policy enforcement must be executed before acceptance.",
+        "modelDisposition": "Preserve explicitly authored baseline task.model; no new enumeration or settings-based parent-scope reconstruction. Essential active-scope gates of other packages remain open.",
+        "discovery": "Child MCP and ambient discovery suppression not established.",
+        "packageUnchanged": true
+      }
     },
     {
       "path": "pi-package-learnings",
