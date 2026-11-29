@@ -4414,9 +4414,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "integrated-candidate-final-suites-pending",
+      "status": "accepted-local-evidence",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
-      "commit": "422434d3230b6dd329cea27bb5dbe5751e968639",
+      "commit": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/gui/screenshots/native-confirm.png",
         "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/gui/screenshots/native-aborted.png",
@@ -4552,7 +4552,7 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "2043b314f466083424a8c18d7999bb8c5484af9a",
-      "packageTree": "715810a7f7e86291b5d9deea14b084bf0510049f",
+      "packageTree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
       "version": "0.2.7",
       "handoff": "handoffs/omp/pi-package-qt-webui.md",
       "workerOutcome": "integrated-parent-corrected-full-suite-passed-release-gated",
@@ -4578,9 +4578,8 @@
           "graph": "Private copies of current Qt/WebUI/utils/themes sources with reused third-party dependency graph. Sibling theme fixture supplied. No registry install."
         },
         "releaseGates": [
-          "Stale source lock remains; fresh private registry-backed regeneration failed ETARGET for WebUI^0.11.5. Source lock untouched; see registry prerequisite proof.",
-          "WebUI0.11.5 and utils0.3.3 unpublished; fresh registry install unverified",
-          "Full native compilation, minimum runtime, other platforms/live compositor/browser/provider attachment boundary unverified"
+          "Final all-100 inventory integration remains open.",
+          "Linux virtual display only; scripts-disabled dependency installation and other platform/physical compositor limits retained."
         ],
         "abortFix": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/verification.json",
         "fullArchiveSuite": {
@@ -4597,7 +4596,7 @@
           "graph": "Private copies of current Qt/WebUI/utils/themes sources with reused third-party dependency graph. Sibling theme fixture supplied. No registry install."
         },
         "solRoundTwo": "reports/omp-readiness/waves/qt-webui-sol-r2-parent/disposition.json",
-        "acceptance": "WITHHELD: full checks now pass; stale lock, recorded dependency publication and other release/runtime gates remain.",
+        "acceptance": "Accepted local evidence on stock OMP 19.2.1 and Pi 1.6.0; see reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json",
         "reviewStatus": "Original Sol R2 pass and Astra R2 request-changes preserved. A1/A2 resolved at review; A3 separately parent-corrected0.2.5. Current0.2.6 full checks pass; noR3.",
         "parentFinalCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/verification.json",
         "fullSuiteParentCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/audit.json",
@@ -4646,8 +4645,29 @@
           "regression": "Controlled four-second capability-model reply fails before the driver correction and passes afterward. Visible-state check now starts after request settlement. All original deadlines and assertions preserved.",
           "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM",
           "finalProof": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM/settled-final/proof.json",
-          "status": "final source/archive checks in progress",
+          "status": "final source/archive 326/326 each; exact installed stock Pi/OMP restore-edit-close pass",
           "historicalTimeouts": "No cause established for earlier untraced draft or recovery failures."
+        },
+        "historicalReleaseGates026": [
+          "Stale source lock remains; fresh private registry-backed regeneration failed ETARGET for WebUI^0.11.5. Source lock untouched; see registry prerequisite proof.",
+          "WebUI0.11.5 and utils0.3.3 unpublished; fresh registry install unverified",
+          "Full native compilation, minimum runtime, other platforms/live compositor/browser/provider attachment boundary unverified"
+        ],
+        "parentFinal027Acceptance": {
+          "proof": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json",
+          "status": "accepted-local-evidence",
+          "commit": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
+          "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
+          "sourceTests": 326,
+          "archiveTests": 326,
+          "archiveSha256": "793ddebf0260c66ebe9adf2bfc29de5e567e6bb86575d426d61df38a3ad5f4a3",
+          "installedMembers": 123,
+          "stockOmp": "19.2.1",
+          "stockPi": "1.6.0",
+          "node": "22.19.0",
+          "survivors": 0,
+          "historicalFailures": "All retained; earlier untraced draft/recovery timeout causes remain unconfirmed. Current final suites and installed flows pass.",
+          "reviewDisposition": "Original bounded reviews retained; no third round."
         }
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
@@ -10121,8 +10141,8 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "bc126e9e819f8d815910e69bf9cb75a55f06a40b",
-    "status": "INCOMPLETE. 82 packages accepted locally, 18 open. Final combined stock OMP 19.2.1 integration is pending.",
+    "checkpointRevision": "6c3cea430026588930e63e763bbc3bcead1cda04",
+    "status": "INCOMPLETE. 84 packages accepted locally, 16 open. Final combined stock OMP 19.2.1 integration is pending.",
     "evidenceAudit": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
@@ -10370,7 +10390,7 @@
         "archiveMembers": 595,
         "archiveSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62"
       },
-      "consumerPlan": "plans/planned/omp-webui-published-consumers.md",
+      "consumerPlan": "plans/archive/omp-webui-published-consumers.md",
       "upload": {
         "exit": 0,
         "submissions": 1,
@@ -10383,7 +10403,7 @@
       },
       "qtConsumerCheckpoint": {
         "base": "0a762727",
-        "status": "integrated-final-source-archive-checks-in-progress",
+        "status": "accepted-local-evidence",
         "packageContractTests": {
           "pass": 6,
           "fail": 0
@@ -10392,22 +10412,30 @@
         "workerCheckout": "t3-27c4fee6-42b042a12f36cf8a",
         "lockRegenerated": true,
         "published": false,
-        "commit": "422434d3230b6dd329cea27bb5dbe5751e968639",
-        "tree": "715810a7f7e86291b5d9deea14b084bf0510049f",
+        "commit": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
+        "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
         "verification": "omp-qt-027-published-provider-validation",
         "consumerEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json",
-        "installedGui": "Passed on 7c55ad9a with stock Pi and OMP on minimum Node 22.19.0, and stock Pi on Node 26.13.1. Linux x64 virtual display.",
+        "installedGui": "Exact final 123-member archive; normal installed stock Pi1.6.0 and OMP19.2.1 on Node22.19.0 restore/edit/close pass; no owned survivors.",
         "correction": "omp-qt-027-saved-tab-correction-sol",
         "restoredTabCorrection": "e0a11e263bdfb3e15c963b41effbbda6d8e50a49",
-        "currentTree": "142797a45b54d377e7540364a58b752dc769817a",
+        "currentTree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
         "minimumNodeSuiteResults": {
+          "node": "22.19.0",
+          "sourcePassed": 326,
+          "archivePassed": 326,
+          "totalPerForm": 326,
+          "survivors": 0
+        },
+        "currentArchiveSha256": "793ddebf0260c66ebe9adf2bfc29de5e567e6bb86575d426d61df38a3ad5f4a3",
+        "finalParentProof": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json",
+        "previousMinimumNodeSuiteResults": {
           "node": "22.19.0",
           "sourcePassed": 323,
           "archivePassed": 324,
           "totalPerForm": 325,
           "survivors": 0
-        },
-        "currentArchiveSha256": "41d79fc3f845802b6f467018e26c38631726d6166b0cb55f30ded9be1ab999ee"
+        }
       },
       "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json",
       "consumerIntegrationSequence": {
@@ -10415,7 +10443,7 @@
         "verifiedInstruction": "When current work is finished, merge into feat/omp-package-readiness before continuing.",
         "canonicalBranch": "feat/omp-package-readiness",
         "canonicalCheckout": "/home/firstpick/npm-packages",
-        "status": "completed current changes integrated; Remote locally accepted, Qt proven smoke ordering correction in final source/archive checks",
+        "status": "completed and verified; Qt and Remote locally accepted, canonical readiness branch retained",
         "currentTasks": [
           "omp-qt-027-settlement-recovery-sol",
           "omp-remote-0112-sol-r2",
@@ -10433,8 +10461,10 @@
         "isolatedWorkerBase": "Canonical feat/omp-package-readiness at its current integrated commit",
         "integratedQt": "8b9cf65e",
         "integratedRemote": "f59f2680",
-        "furtherPackageWork": "after combined verification and current records; Qt remains an open gate",
-        "currentCorrectionTasks": "all three original tasks completed; original round limits retained"
+        "furtherPackageWork": "continue on feat/omp-package-readiness; parent integrates any required isolated work based on this canonical branch",
+        "currentCorrectionTasks": "all three original tasks completed; original round limits retained",
+        "finalQt": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
+        "finalQtProof": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json"
       }
     },
     "webuiPrePrReview": {

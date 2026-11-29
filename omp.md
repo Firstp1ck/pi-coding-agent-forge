@@ -2,7 +2,7 @@
 
 ## Current checkpoint, 29 November 2026
 
-**83 of 100 applicable packages have accepted local evidence.** Seventeen packages and final integration remain open. The final target is stock OMP 19.2.1.
+**84 of 100 applicable packages have accepted local evidence.** Sixteen packages and final integration remain open. The final target is stock OMP 19.2.1.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
@@ -14,7 +14,7 @@ WebUI 0.11.6 is published from PR 46’s verified package tree. Both full suites
 
 Remote WebUI 0.1.12 is accepted for the recorded local scope at `f59f2680`. Both original R2 reviews verified A1/A2 and requested a correction to A3. The parent added one retry using the same authenticated cancellation handle. Source, archive and fresh installation each pass 64/64 on Node 22.19.0. Eight native ownership/preservation cases and normal installed startup/shutdown on stock Pi and OMP pass. A second rejected cancellation still reports unconfirmed cleanup. The original contended failure, failed Pi occupied-port observation and platform/LAN limits remain recorded. [Parent acceptance](reports/omp-readiness/waves/committed-declarations-1d3bbffb/remote-0112-parent-correction.json)
 
-Qt WebUI 0.2.7 is integrated on `feat/omp-package-readiness`. Its cutoff correction passes on Node 22.19 and 26. The earlier frozen archive passed 326/326 and installed stock Pi/OMP restore, edit and close passed. A subsequent source run passed the draft and recovery checks but returned 325/326 after a model-state timeout. A controlled four-second reply reproduced that timeout; `3708f70f` starts the visible-state check after request settlement and passes the same control. Final source/archive checks are running with all deadlines and assertions preserved. Earlier untraced draft and recovery failures remain recorded. [Qt verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json)
+Qt WebUI 0.2.7 at `3708f70f` is accepted for the recorded Linux local scope. Source and exact archive each pass 326/326 on Node 22.19.0 with no skips or namespace survivors. All 123 packed and installed files match; fresh installed stock Pi 1.6.0 and OMP 19.2.1 restore the saved history and preserve the unsent edit after close. The smoke driver now checks sampling state after the model request settles; a controlled four-second reply fails before and passes after that correction. All original deadlines and assertions remain. Earlier untraced draft/recovery timeouts, scripts-disabled installation and virtual-display limits remain recorded. [Qt verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json)
 
 ## Earlier package checkpoints
 
