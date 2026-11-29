@@ -1,8 +1,58 @@
-# OMP compatibility baseline
+# OMP compatibility and readiness
 
-This is the original November 27, 2026 compatibility probe. Its tables preserve the starting results and do not describe the current migration branch. Package fixes, versions and verification have advanced since this probe. See the [checkout installation guide](README.md#use-this-checkout-with-omp) and each package's README for current usage and limitations.
+## Current checkpoint, 29 November 2026
 
-The active migration has 65 locally accepted package versions; 61 retain clean accepted source in this checkout. Current evidence validates 70 packages and 484 selected screenshots; superseded Todo and Plan captures remain historical. Four concurrent skill edits require revalidation, and the full inventory remains incomplete. See the [current contract](plans/planned/omp-current-contract.md) and [all-100 status declarations](reports/omp-readiness/waves/current-acceptance-d415f749/readiness-declarations.md) for current review, implementation and host-prerequisite states. These local checks do not establish registry-install or release readiness.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 65 clean accepted source packages and 35 packages with open gates. No release or fresh registry-install readiness is claimed.
+
+The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-path-decision-5a4e497e/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 80 evidence sets and 556 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
+
+This checkpoint incorporates the combined archive checks at `99c7fac2` and their documentation commit `ec3b61df`. The full strict artifact audit remains the [saved Qt checkpoint](reports/omp-readiness/waves/current-qt-webui-sol-r2-648b857b/evidence-audit.json); it exits 1 on the five edited skills. Later integration checks confirm the same 80 recorded package trees and unchanged tracked bytes. They do not constitute another full artifact audit.
+
+## Verified combined behavior
+
+| Configuration | Observed result | Evidence |
+| --- | --- | --- |
+| 80 clean source packages on OMP 19.2.1 | Two profile cases pass: 50 skills, 105 tools, 154 commands, 16 themes, exact prompt expansion and enabled/disabled scoped routing | [Source audit](reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json) |
+| Same source checkout on Pi 1.6.0 | Fails Grill Me loading because its nested Questionnaire is 0.1.1; the manifest requires 0.1.2 | [Checkout failure](reports/omp-readiness/waves/current-80-checkout-coexistence/pi-attempt-03/state/assessment.json) |
+| Private Pi source setup with the declared Questionnaire 0.1.2 | Passes 50-skill/183-command discovery, full prompt delivery, and a default catalog of 104 configured tools and 98 provider-visible tools | [Private dependency audit](reports/omp-readiness/waves/current-80-checkout-coexistence/pi/audit.json) |
+| 80 extracted current archives on OMP and Pi | Both OMP profiles and Pi discovery/prompt/catalog checks pass. All 1,804 packed files retain their bytes and modes. The catalog contains one Questionnaire and the Grill tools | [Archive audit](reports/omp-readiness/waves/current-80-archive-coexistence/audit.json) |
+
+The archive run uses 57 retained archives and 23 fresh offline packs from tracked copies, with packaging scripts disabled. All first-party runtime dependencies point to extracted archives; installed external dependencies are reused. Grill Me's archive bundles Questionnaire 0.1.2. The original checkout dependency remains unchanged.
+
+These combined runs check loading, discovery and instruction delivery. They execute no package tools. The archive run made 100 OMP loopback requests, including 98 native skill-description compressions, and two Pi foreground requests. All 2,120 tracked package files and 31 unrelated user-file hashes remain unchanged. One fixture-owned OMP daemon required cleanup; no owned processes remained after verification. The enclosing lifecycle bundle and five user-edited skills are excluded. Package-specific operation evidence remains separate, and final 100-package integration is still required.
+
+## Remaining readiness gates
+
+The rows below partition the full applicable inventory. Historical acceptance is retained for the five edited packages, but it does not validate their current source.
+
+| Current disposition | Packages | What remains |
+| --- | ---: | --- |
+| Clean accepted local source | 65 | Final all-inventory integration and applicable release prerequisites |
+| Previously accepted, now user-edited | 5 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop without overwriting user changes |
+| Candidate evidence with incomplete required reviews | 14 | Complete the original review slots when permitted; quota failures, interrupted reviews and rejected attempts remain incomplete |
+| Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
+| CD candidate with private host prerequisite | 1 | Supported host adoption decision, stock-host behavior and the unfinished bounded review |
+| Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
+| Image Generation pending | 1 | Required trust preflight and authorized worker resumption; its cancelled launch is not implementation |
+| Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
+| Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
+| Qt WebUI candidate fails verification | 1 | Full suites remain 316/319; required Neon review, stale lock and dependency gates remain open |
+| Enclosing Skill Lifecycle contract blocked | 1 | User decision on generated relative paths before implementation can resume |
+| **Total applicable** | **100** | **All required gates must pass before completion** |
+
+The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. Approval of that enumerated exception is still pending. No worker has restarted.
+
+The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
+
+Required Neon slots remain incomplete where quota or provider restrictions prevented completion. Creator's required Sol R2 attempt also failed. No automatic provider substitution, prohibited-route recovery or third review round is counted. Qt's existing peer-dependency warning and non-green suites remain visible. Compilation, minimum runtime, registry installation, real credentials/publication and platform limits are recorded per package rather than waived globally.
+
+## Using this checkout
+
+Follow the [local OMP installation guide](README.md#use-this-checkout-with-omp) and each package's README for supported commands and limitations. Local linking is the verified installation route. Shared utility 0.3.3 and other named prerequisites remain unpublished, so dependent registry installation and publication are not established. The [current contract](plans/planned/omp-current-contract.md) describes implementation and review boundaries. The plan stays under `plans/planned/` until all acceptance gates pass.
+
+## Historical compatibility probe, 27 November 2026
+
+The following tables preserve the starting probe. Their versions, catalog badges and runtime results are historical. They do not describe the current migration branch or override the checkpoint above. The original probe text is otherwise retained.
 
 Tested 96 top-level packages with the installed Linux standalone build of OMP 19.2.1 on 2026-11-27. The checkout was at `2cb90ceb` with local edits. Five vendored packages were also linked and tested individually. The four prompt bundles were retested after the compatibility edits described below. [OMP upstream](https://github.com/can1357/oh-my-pi/tree/v19.2.1)
 
@@ -24,7 +74,7 @@ The **omp packages catalog** column records the public badge for each npm packag
 | Workflow tested | 1 | A local operation returned usable data. |
 | Skill verified | 15 | The skill body reached the model in a scripted tool round trip. |
 
-## Blockers and setup requirements
+### Blockers and setup requirements
 
 | Local package | Version | Status | omp packages catalog | Observed behavior |
 |---|---|---|---|---|
@@ -61,7 +111,7 @@ The **omp packages catalog** column records the public badge for each npm packag
 | [pi-extension-raspberrypi-wiki-local](pi-extension-raspberrypi-wiki-local/) | 0.1.8 | Needs setup | [Untested on omp](https://omppackages.com/packages/@firstpick/pi-extension-raspberrypi-wiki-local) | Read `skill://raspberrypi-local`. Registered `/raspberrypi_wiki-status`, `/raspberrypi-wiki-local-setup` and 1 more. 6 added tools, including `raspberrypi_wiki_search`. `/raspberrypi_wiki-smoke-test` — Smoke test found no local corpus in the fresh home. |
 | [pi-extension-subagent-minimum-fanout](pi-extension-subagent-minimum-fanout/) | 0.1.6 | Inactive by default | [Untested on omp](https://omppackages.com/packages/@firstpick/pi-extension-subagent-minimum-fanout) | A local model turn completed. The hook requires an active subagent or subagent_gate tool. The OMP control provides task. |
 
-## Extensions, libraries and command checks
+### Extensions, libraries and command checks
 
 | Local package | Version | Status | omp packages catalog | Observed behavior |
 |---|---|---|---|---|
@@ -92,7 +142,7 @@ The **omp packages catalog** column records the public badge for each npm packag
 | [pi-extension-archwiki-local](pi-extension-archwiki-local/) | 0.1.9 | Workflow tested | [Untested on omp](https://omppackages.com/packages/@firstpick/pi-extension-archwiki-local) | Read `skill://arch-linux-local`. Registered `/archwiki-status`, `/archwiki-local-setup` and 1 more. 6 added tools, including `archwiki_search`. `/archwiki-smoke-test` — Passed all nine corpus, search, section, extract and read checks on 2,496 pages. |
 | [pi-extension-wiki-tools](pi-extension-wiki-tools/) | 0.1.6 | Works on OMP | [Not listed](https://omppackages.com/badge/@firstpick/pi-extension-wiki-tools.svg) | Read `skill://wiki-tools`. Registered `/wiki-templates`, `/wiki-create` and 2 more. 4 added tools, including `list_wiki_templates`. The list_wiki_templates tool returned the template roots and inventory in a model tool round trip. |
 
-## Skills with verified content delivery
+### Skills with verified content delivery
 
 | Local package | Version | Status | omp packages catalog | Observed behavior |
 |---|---|---|---|---|
@@ -135,7 +185,7 @@ The **omp packages catalog** column records the public badge for each npm packag
 | [pi-skill-unslop](pi-skill-unslop/) | 0.1.2 | Works on OMP | [Not listed](https://omppackages.com/badge/@firstpick/pi-skill-unslop.svg) | Read `skill://unslop`. |
 | [pi-skill-vulnerability-scanner](pi-skill-vulnerability-scanner/) | 0.1.5 | Skill verified | [Untested on omp](https://omppackages.com/packages/@firstpick/pi-skill-vulnerability-scanner) | Read `skill://vulnerability-scanner`. |
 
-## Vendored packages
+### Vendored packages
 
 These five rows describe direct links to the child directories. The parent bundle has its own result above.
 
@@ -147,7 +197,7 @@ These five rows describe direct links to the child directories. The parent bundl
 | [pi-skill-skill-evaluator](pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator/) | 0.1.0 | Registered | [Not listed](https://omppackages.com/badge/@firstpick/pi-skill-skill-evaluator.svg) | Read `skill://skill-evaluator`. 2 added tools, including `skill_eval_run`. |
 | [pi-skill-skill-refinement-loop](pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop/) | 0.1.0 | Registered | [Not listed](https://omppackages.com/badge/@firstpick/pi-skill-skill-refinement-loop.svg) | Read `skill://skill-refinement-loop`. 1 added tool, including `skill_refinement_plan`. |
 
-## Other manifests
+### Other manifests
 
 These components have no OMP extension or skill contract. Their product-specific services, test applications and runtime patches were outside the compatibility runs.
 
@@ -161,7 +211,7 @@ These components have no OMP extension or skill contract. Their product-specific
 | [pi-extension-gui-testing/testapps/electron/package.json](pi-extension-gui-testing/testapps/electron/package.json) | N/A | Electron GUI test app |
 | [pi-skill-repo-explorer/skills/repo-explorer/tests/fixtures/bash-usage-corpus/repo/package.json](pi-skill-repo-explorer/skills/repo-explorer/tests/fixtures/bash-usage-corpus/repo/package.json) | N/A | Synthetic repository fixture |
 
-## How the checks ran
+### How the checks ran
 
 Each local checkout was linked with `omp plugin link` in its own temporary home. A clean RPC control established the built-in commands and tools. The probes checked startup errors, `get_state`, `available_commands_update`, registered tool names, and command notifications. A linked manifest alone earned no readiness credit.
 

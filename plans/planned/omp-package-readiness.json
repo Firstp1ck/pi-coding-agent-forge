@@ -8108,5 +8108,15 @@
       "refinementNeon": "Unstarted while latest quota unavailable; gate incomplete.",
       "refinementSol": "Original R1 completed with no findings; parent verified raw host/byte evidence. Neon remains unstarted at quota."
     }
+  },
+  "currentReport": {
+    "artifact": "omp.md",
+    "checkpointRevision": "ec3b61dfe8c1e8fe8ba9b2fd3d8702ed4e6d54b7",
+    "status": "INCOMPLETE",
+    "evidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-path-decision-5a4e497e/evidence-audit.json",
+    "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
+    "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
+    "historicalProbePreserved": true,
+    "documentationChecks": "reports/omp-readiness/waves/current-report-ec3b61df/verification.json"
   }
 }
