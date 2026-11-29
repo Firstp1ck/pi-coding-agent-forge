@@ -5,8 +5,9 @@ export function launchQtWebUiDetached({
   cwd,
   spawnImpl = spawn,
   prepareLaunchImpl = prepareLaunch,
+  agent = "pi",
 } = {}) {
-  const launch = prepareLaunchImpl({ cwd });
+  const launch = prepareLaunchImpl({ cwd, ...(agent === "omp" ? { argv: ["--agent", "omp"] } : {}) });
 
   return new Promise((resolve, reject) => {
     const child = spawnImpl(launch.command, launch.args, {
@@ -26,7 +27,7 @@ export function launchQtWebUiDetached({
   });
 }
 
-export function registerQtWebUiStartCommand(pi, { launch = launchQtWebUiDetached } = {}) {
+export function registerQtWebUiStartCommand(pi, { launch = launchQtWebUiDetached, agent = "pi" } = {}) {
   pi.registerCommand("qt-webui-start", {
     description: "Start Qt WebUI for the current working directory",
     handler: async (args, ctx) => {
@@ -36,7 +37,7 @@ export function registerQtWebUiStartCommand(pi, { launch = launchQtWebUiDetached
       }
 
       try {
-        await launch({ cwd: ctx.cwd });
+        await launch({ cwd: ctx.cwd, ...(agent === "omp" ? { agent } : {}) });
         ctx.ui.notify(`Started Qt WebUI for ${ctx.cwd}`, "info");
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);

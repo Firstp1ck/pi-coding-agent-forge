@@ -9,7 +9,7 @@ Advanced user guidance for requirements, commands, runtime behavior, settings, s
 - Linux on a Wayland desktop session
 - Quickshell 0.3 or newer available as `quickshell`
 - Node.js 22.19 or newer
-- Working Pi credentials and provider configuration in your existing Pi agent directory
+- Working credentials and model configuration for your selected host; OMP requires `omp` on PATH and is verified with 19.2.1
 - Optional: `notify-send` for desktop notifications and `xdg-open` for opening links
 
 Other operating systems, X11-only sessions, and Quickshell releases older than 0.3 are not supported. Qt WebUI runs one Pi session per tab, up to eight tabs per window; file browsing and Git status views are not available yet.
@@ -44,15 +44,33 @@ npm install -g @firstpick/pi-package-qt-webui
 
 | Command | Result |
 |---|---|
-| `/qt-webui-start` | Inside Pi, starts Qt WebUI for Pi's current working directory and returns immediately. |
-| `qt-webui` | Opens Qt WebUI for the current directory after a global npm installation. |
+| `/qt-webui-start` | Inside Pi or OMP, starts Qt WebUI for that host's current working directory and returns immediately. |
+| `qt-webui` | Opens the Pi backend for the current directory after a standalone npm installation. |
+| `qt-webui --agent omp` | Opens the OMP backend for the current directory. |
+| `qt-webui dev --agent omp` | Opens OMP with native QML reload for development. |
 | `qt-webui dev` | Opens the packaged QML source and lets Quickshell reload it when files change. |
 
 The Pi package registers `/qt-webui-start` directly, so its npm-managed `.bin` directory does not need to be on `PATH`. Start a new Pi process after installation, change to the intended project before starting Pi, and enter `/qt-webui-start`. Each invocation starts another window. A launch failure, such as a missing `quickshell` executable, appears as a Pi notification.
 
-The terminal launcher and the Pi command accept no options. Spaces in directory names are supported.
+The terminal launcher accepts the optional `dev` mode and `--agent pi|omp`. The in-agent command accepts no options. Spaces in directory names are supported.
 
 Development mode does not add a separate file watcher or restart loop. Quickshell watches the selected source configuration and performs its native reload when QML changes.
+
+## OMP backend
+
+Pi remains the default. `--agent pi` selects it explicitly; `--agent omp` selects OMP. Executable names and existing settings do not change the selection. The OMP extension's `/qt-webui-start` always selects OMP, including new tabs and restarts. Startup fails when OMP or Node is unavailable; it never falls back to Pi. Node.js 22.19 or newer must be on PATH even when OMP itself is a compiled executable.
+
+For a local candidate, install its required local dependencies first, then run `omp plugin link /absolute/path/to/pi-package-qt-webui`. This is a user-level link to a retained checkout, not a copied installation. Keep that path available, start a fresh OMP session, and use `/qt-webui-start`. Existing OMP sessions do not acquire newly linked commands. This candidate requires Web UI 0.11.5; registry installation remains unavailable until that dependency is published.
+
+OMP owns command and skill discovery. Only its admitted, visible model-invocable skills appear in Resources and command completion; native exclusions stay excluded. Refreshing skill commands requires an idle tab so Qt can verify the current native catalog. An empty tool or skill selection enables none of the selectable items. **Inherit** removes an override and resolves session → exact model → global → host defaults. OMP's built-in reporting and decision tools can remain active independently of editable profiles. Skill profiles control model discovery and read access to catalogued skill files, including `skill://` paths; they are not an operating-system sandbox for arbitrary enabled tools.
+
+The model picker uses OMP's current scoped picker and lists at most 256 models. Native scope ordering is owned by OMP, so Qt does not offer its Pi-specific drag reordering. Native picker rows do not provide context-window or image-input metadata; those details remain unavailable in that list. Model selection refuses entries outside the displayed native scope. Thinking controls use levels reported by OMP. Native extension select, confirm and input dialogs remain tied to their originating tab and request; cancellation, tab restart, and shutdown never grant approval.
+
+New sessions, resume, history and external saved-session refresh use OMP sessions. **Reload OMP** restarts and resumes the tab because Qt cannot send Pi's `/reload` command to OMP. Automatic, Light and Dark appearances work; external Pi JSON theme discovery is unavailable in OMP mode and the theme picker reports that limitation. Host-specific commands remain subject to OMP's own command and extension support. OMP TUI-only custom widgets are not converted into Qt widgets.
+
+Keep the two hosts' agent directories separate. OMP defaults to `~/.omp/agent`; `PI_CONFIG_DIR` selects its configuration directory and `PI_CODING_AGENT_DIR` overrides the agent directory. Qt uses `$XDG_CONFIG_HOME/omp-qt-webui` and `$XDG_STATE_HOME/omp-qt-webui` (with the standard XDG home-directory defaults). OMP tool and skill defaults use `webui-settings.json` in its agent directory unless `PI_WEBUI_SETTINGS_FILE` is explicit. To share those defaults with an OMP Web UI instance, give both the same explicit settings file. Pi retains its existing directories and shared Web UI settings. Selecting a backend does not migrate or convert sessions, profiles, drafts or sequences.
+
+OMP 19.2.1 and Pi 1.6.0 are the local Linux verification targets. Other OMP versions, the minimum Node/Quickshell versions, live desktop notifications, real provider authentication and other platforms require separate verification. Qt verification does not establish browser Web UI support.
 
 ## The window
 

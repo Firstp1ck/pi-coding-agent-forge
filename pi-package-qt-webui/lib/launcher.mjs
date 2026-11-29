@@ -4,6 +4,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPortalColorScheme } from "./backend/appearance.mjs";
+import { agentHost, executableOnPath, hostEnvironment, resolveNodeExecutable } from "./backend/agent-host.mjs";
 
 const PI_PACKAGE_NAME = "@earendil-works/pi-coding-agent";
 const MAX_ENV_VALUE_BYTES = 16 * 1024;
@@ -76,9 +77,14 @@ export function resolvePiCliEntry({
 }
 
 export function parseLauncherArgs(argv) {
-  if (argv.length === 0) return { development: false };
-  if (argv.length === 1 && argv[0] === "dev") return { development: true };
-  throw new Error("Usage: qt-webui [dev]");
+  let development = false;
+  let agent = "pi";
+  for (let index = 0; index < argv.length; index++) {
+    if (argv[index] === "dev" && !development) development = true;
+    else if (argv[index] === "--agent") agent = agentHost(argv[++index] || "");
+    else throw new Error("Usage: qt-webui [dev] [--agent pi|omp]");
+  }
+  return { development, ...(agent === "omp" ? { agent } : {}) };
 }
 
 export function detectSystemColorScheme({
@@ -142,12 +148,14 @@ export function prepareLaunch({
   detectGeometry = detectDesktopGeometry,
   testOnlyEnvironment = {},
 } = {}) {
-  const { development } = parseLauncherArgs(argv);
+  const { development, agent = "pi" } = parseLauncherArgs(argv);
   const qmlEntry = path.resolve(root, "qml", "shell.qml");
   const backendEntry = path.resolve(root, "lib", "backend", "main.mjs");
-  const piCliEntry = resolvePiEntry();
+  const piCliEntry = agent === "pi" ? resolvePiEntry() : "";
+  const ompExecutable = agent === "omp" ? executableOnPath("omp", env) : "";
+  if (agent === "omp") nodeExecutable = resolveNodeExecutable(env);
   const inheritedEnvironment = Object.fromEntries(
-    Object.entries(env).filter(([name]) => !name.startsWith("QT_WEBUI_")),
+    Object.entries(hostEnvironment(agent, env)).filter(([name]) => !name.startsWith("QT_WEBUI_")),
   );
   const detectedColorScheme = detectColorScheme({ env: inheritedEnvironment });
   const systemColorScheme = ["dark", "light"].includes(detectedColorScheme)
@@ -169,7 +177,9 @@ export function prepareLaunch({
     QT_WEBUI_QML_ENTRY: boundedEnvironmentValue("QT_WEBUI_QML_ENTRY", qmlEntry),
     QT_WEBUI_BACKEND_ENTRY: boundedEnvironmentValue("QT_WEBUI_BACKEND_ENTRY", backendEntry),
     QT_WEBUI_NODE_EXECUTABLE: boundedEnvironmentValue("QT_WEBUI_NODE_EXECUTABLE", nodeExecutable),
-    QT_WEBUI_PI_CLI_ENTRY: boundedEnvironmentValue("QT_WEBUI_PI_CLI_ENTRY", piCliEntry),
+    QT_WEBUI_PI_CLI_ENTRY: agent === "pi" ? boundedEnvironmentValue("QT_WEBUI_PI_CLI_ENTRY", piCliEntry) : "",
+    QT_WEBUI_AGENT: agent,
+    QT_WEBUI_OMP_EXECUTABLE: ompExecutable,
     QT_WEBUI_DEVELOPMENT_MODE: development ? "1" : "0",
     QT_WEBUI_SYSTEM_COLOR_SCHEME: systemColorScheme,
     QT_WEBUI_DESKTOP_CORNER_RADIUS: desktopCornerRadius === null ? "unknown" : String(desktopCornerRadius),

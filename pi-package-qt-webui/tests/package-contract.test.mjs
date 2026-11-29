@@ -12,8 +12,9 @@ test("package identity, command, dependency, and runtime requirements are declar
   assert.equal(manifest.type, "module");
   assert.equal(manifest.bin?.["qt-webui"], "./bin/qt-webui.mjs");
   assert.deepEqual(manifest.pi?.extensions, ["./extensions/qt-webui-start.mjs"]);
-  assert.match(manifest.dependencies?.["@earendil-works/pi-coding-agent"] ?? "", /^\^0\.84\./);
-  assert.match(manifest.dependencies?.["@firstpick/pi-package-webui"] ?? "", /^\^0\.9\.9$/);
+  assert.equal(manifest.dependencies?.["@earendil-works/pi-coding-agent"], "^1.5.2");
+  assert.equal(manifest.dependencies?.["@firstpick/pi-package-webui"], "^0.11.5");
+  assert.deepEqual(manifest.omp?.extensions, ["./extensions/omp-qt-webui-start.mjs"]);
   assert.equal(manifest.engines?.node, ">=22.19.0");
   assert.deepEqual(manifest.os, ["linux"]);
 });

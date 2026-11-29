@@ -56,7 +56,7 @@ test("packed package installs in isolation and resolves packaged paths", { timeo
   await mkdir(fakeBin, { recursive: true });
   await writeFile(path.join(fakePiRoot, "package.json"), JSON.stringify({
     name: "@earendil-works/pi-coding-agent",
-    version: "0.84.3",
+    version: "1.6.0",
     type: "module",
     main: "dist/index.js",
     bin: { pi: "dist/bundle/cli.js" },
@@ -83,7 +83,7 @@ export class DefaultPackageManager {
 
   await writeFile(path.join(fakeWebuiRoot, "package.json"), JSON.stringify({
     name: "@firstpick/pi-package-webui",
-    version: "0.9.9",
+    version: "0.11.5",
     type: "module",
     files: ["lib"],
   }));

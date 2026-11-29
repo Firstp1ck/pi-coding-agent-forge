@@ -8,7 +8,7 @@ import { LIMITS, ProtocolError } from "./protocol.mjs";
 export function xdgDirectory(env, variable, fallbackSegments) {
   const configured = env[variable];
   const base = typeof configured === "string" && path.isAbsolute(configured) ? configured : path.join(os.homedir(), ...fallbackSegments);
-  return path.join(base, "qt-webui");
+  return path.join(base, env.QT_WEBUI_AGENT === "omp" ? "omp-qt-webui" : "qt-webui");
 }
 
 export function stateDirectory(env = process.env) {

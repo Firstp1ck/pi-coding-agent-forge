@@ -10,7 +10,7 @@ export function settingsDirectory(env = process.env) {
   const configHome = typeof env.XDG_CONFIG_HOME === "string" && path.isAbsolute(env.XDG_CONFIG_HOME)
     ? env.XDG_CONFIG_HOME
     : path.join(os.homedir(), ".config");
-  return path.join(configHome, "qt-webui");
+  return path.join(configHome, env.QT_WEBUI_AGENT === "omp" ? "omp-qt-webui" : "qt-webui");
 }
 
 export function defaultSettings() {

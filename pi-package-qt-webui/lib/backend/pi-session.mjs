@@ -6,7 +6,9 @@ import { hasExited, spawnOwnedProcess, terminateProcessTree } from "./process-tr
 import { rowsFromHistory } from "./transcript.mjs";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
+import { adaptOmpCommand, adaptOmpEvent } from "@firstpick/pi-package-webui/lib/agent-backend.mjs";
 
 // The Pi-side helper extension answers tool, skill, and sampling requests through a command
 // prompt and a prefixed notify; see lib/pi-extension/qt-webui-helper.mjs.
@@ -210,9 +212,14 @@ export function normalizeCommands(list) {
   return { commands, omitted };
 }
 
+// OMP initializes its shared agent database before readiness; cold starts must not race.
+let nativeStartupTail = Promise.resolve();
+
 export function createPiSession({
   nodeExecutable,
   piCliEntry,
+  agent = "pi",
+  ompExecutable = "",
   cwd,
   env = process.env,
   emit,
@@ -223,9 +230,10 @@ export function createPiSession({
   shutdownGraceMs = LIMITS.shutdownGraceMs,
   requestTimeouts = LIMITS.requestTimeoutMs,
   now = () => Date.now(),
-  helperExtensionPath = HELPER_EXTENSION_PATH,
+  helperExtensionPath = agent === "omp" ? HELPER_EXTENSION_PATH.replace("qt-webui-helper.mjs", "omp-qt-webui-helper.mjs") : HELPER_EXTENSION_PATH,
   helperTimeoutMs = LIMITS.helperTimeoutMs,
 }) {
+  const agentName = agent === "omp" ? "OMP" : "Pi";
   const session = {
     child: null,
     owner: null,
@@ -264,6 +272,9 @@ export function createPiSession({
     helperChecked: false,
     helperPending: new Map(),
     helperSerial: 0,
+    internalPromptIds: new Set(),
+    startQueued: false,
+    startGeneration: 0,
     modelScope: null,
   };
 
@@ -349,19 +360,19 @@ export function createPiSession({
     return new Promise((resolve, reject) => {
       const id = nextId(command.type.replace(/_/g, "-"));
       if (session.pending.size >= LIMITS.maxPendingRequests) {
-        reject(new ProtocolError("busy", "too many Pi requests are pending"));
+        reject(new ProtocolError("busy", `too many ${agentName} requests are pending`));
         return;
       }
       const timer = setTimeout(() => {
         session.pending.delete(id);
-        reject(new ProtocolError("timeout", `Pi did not answer ${command.type} within ${timeoutMs} ms`));
+        reject(new ProtocolError("timeout", `${agentName} did not answer ${command.type} within ${timeoutMs} ms`));
       }, timeoutMs);
       session.pending.set(id, { command: command.type, resolve, reject, timer });
       if (onPending) onPending(id);
-      if (!writeRaw({ id, ...command })) {
+      if (!writeRaw({ id, ...(agent === "omp" ? adaptOmpCommand(command) : command) })) {
         clearTimeout(timer);
         session.pending.delete(id);
-        reject(new ProtocolError("not_running", "Pi is not running"));
+        reject(new ProtocolError("not_running", `${agentName} is not running`));
       }
     });
   }
@@ -400,6 +411,7 @@ export function createPiSession({
 
   function cancelDialogs(reason) {
     const cancelled = session.dialogOrder.slice();
+    if (agent === "omp") for (const dialog of session.dialogs.values()) writeRaw({ type: "extension_ui_response", id: dialog.rawId, cancelled: true });
     session.dialogs.clear();
     session.dialogOrder = [];
     // Observers synchronously build snapshots, so commit both collections before notifying.
@@ -419,7 +431,7 @@ export function createPiSession({
         session.ready = false;
         session.active = false;
         clearRuntime();
-        showError(error.code === "timeout" ? "Pi did not report readiness in time" : error.message);
+        showError(error.code === "timeout" ? `${agentName} did not report readiness in time` : error.message);
       }
       throw error;
     }
@@ -428,8 +440,8 @@ export function createPiSession({
       session.ready = false;
       session.active = false;
       clearRuntime();
-      showError(response.error || "Pi did not become ready");
-      throw new ProtocolError("pi_error", response.error || "Pi did not become ready");
+      showError(response.error || `${agentName} did not become ready`);
+      throw new ProtocolError("pi_error", response.error || `${agentName} did not become ready`);
     }
     updateRuntime(response.data);
     session.ready = true;
@@ -450,8 +462,8 @@ export function createPiSession({
   // Throws the same errors prompt() would, so callers can consume attachments only after the
   // prompt is known to be acceptable.
   function assertPromptAllowed(mode) {
-    if (!session.child || hasExited(session.child) || !session.ready) throw new ProtocolError("not_ready", "Pi is not ready");
-    if (mode === "send" && session.active) throw new ProtocolError("busy", "Pi is already running; use steer or follow-up");
+    if (!session.child || hasExited(session.child) || !session.ready) throw new ProtocolError("not_ready", `${agentName} is not ready`);
+    if (mode === "send" && session.active) throw new ProtocolError("busy", `${agentName} is already running; use steer or follow-up`);
   }
 
   // `attachments` is { images: ImageContent[], texts: [{name, text}], names: string[] } prepared by
@@ -532,7 +544,7 @@ export function createPiSession({
   // Replaces the client transcript with Pi's persisted history for the current session and
   // says when the last exchange looks interrupted instead of presenting it as complete.
   function assertCurrentChild(child) {
-    if (session.child !== child || session.shuttingDown || !child || hasExited(child)) throw new ProtocolError("stale_request", "Pi changed during the session operation");
+    if (session.child !== child || session.shuttingDown || !child || hasExited(child)) throw new ProtocolError("stale_request", `${agentName} changed during the session operation`);
   }
 
   async function loadHistory({ reset = true } = {}) {
@@ -614,9 +626,19 @@ export function createPiSession({
   async function listCommands() {
     requireReady();
     const data = await piCommand({ type: "get_commands" }, requestTimeouts.commands_list, "could not list commands");
-    const { commands, omitted } = normalizeCommands(data ? data.commands : []);
+    let { commands, omitted } = normalizeCommands(data ? data.commands : []);
     session.helperAvailable = commands.some((command) => command.name === HELPER_COMMAND);
     session.helperChecked = true;
+    if (agent === "omp" && commands.some((command) => command.source === "skill" || command.name.startsWith("skill:"))) {
+      // Native RPC includes hidden slash skills. The admitted helper catalog owns visibility.
+      const state = await helperCall("state");
+      const admitted = new Map((state.skills?.all || []).map((skill) => [skill.name, skill]));
+      commands = commands.flatMap((command) => {
+        if (command.source !== "skill" && !command.name.startsWith("skill:")) return [command];
+        const skill = admitted.get(command.name.replace(/^skill:/, ""));
+        return skill ? [{ ...command, source: "skill", path: skill.filePath || "" }] : [];
+      });
+    }
     if (omitted > 0) emit("notice", { level: "warning", message: `${omitted} commands are not listed (limit ${LIMITS.maxCommands})` });
     // The helper is internal: it never appears in completion or the palette.
     return { commands: commands.filter((command) => command.name !== HELPER_COMMAND), omitted };
@@ -627,7 +649,7 @@ export function createPiSession({
   async function ensureHelper() {
     requireReady();
     if (!session.helperChecked) await listCommands();
-    if (!session.helperAvailable) throw new ProtocolError("unavailable", "The Qt WebUI helper extension is not loaded in this Pi session");
+    if (!session.helperAvailable) throw new ProtocolError("unavailable", `The Qt WebUI helper extension is not loaded in this ${agentName} session`);
   }
 
   // Sends one helper request as a command prompt and waits for the matching prefixed notify.
@@ -635,14 +657,16 @@ export function createPiSession({
   async function helperCall(action, payload = {}) {
     await ensureHelper();
     if (session.active) throw new ProtocolError("busy", "Wait for the current run to finish before changing tools, skills, or sampling");
+    if (agent === "omp" && session.internalPromptIds.size >= LIMITS.maxPendingRequests) throw new ProtocolError("busy", "OMP has too many unsettled internal commands; restart this tab");
     session.helperSerial += 1;
     const requestId = `qt-webui-helper-${session.helperSerial}`;
     const message = `/${HELPER_COMMAND} ${JSON.stringify({ requestId, action, payload })}`;
+    const timeoutMs = action === "snapshot" ? Math.min(helperTimeoutMs, LIMITS.snapshotLoadMs) : helperTimeoutMs;
     const answer = new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         session.helperPending.delete(requestId);
-        reject(new ProtocolError("timeout", `The Qt WebUI helper did not answer ${action} within ${helperTimeoutMs} ms`));
-      }, helperTimeoutMs);
+        reject(new ProtocolError("timeout", `The Qt WebUI helper did not answer ${action} within ${timeoutMs} ms`));
+      }, timeoutMs);
       session.helperPending.set(requestId, { resolve, reject, timer });
     });
     // Observe the helper leg immediately: an error notify may arrive before Pi's prompt response.
@@ -653,7 +677,10 @@ export function createPiSession({
     let commandId = "";
     const commandOutcome = sendCommand(
       { type: "prompt", message },
-      { timeoutMs: requestTimeouts.prompt, onPending: (id) => { commandId = id; } },
+      { timeoutMs: requestTimeouts.prompt, onPending: (id) => {
+        commandId = id;
+        if (agent === "omp") session.internalPromptIds.add(id);
+      } },
     ).then(
       (response) => ({ kind: "command", response }),
       (error) => ({ kind: "command_error", error }),
@@ -671,10 +698,10 @@ export function createPiSession({
         session.helperPending.delete(requestId);
         pending.reject(first.kind === "command_error"
           ? first.error
-          : new ProtocolError("pi_error", first.response.error || `Pi rejected the ${action} request`));
+          : new ProtocolError("pi_error", first.response.error || `${agentName} rejected the ${action} request`));
       }
       const settledAnswer = await answerOutcome;
-      throw settledAnswer.kind === "answer_error" ? settledAnswer.error : new ProtocolError("pi_error", `Pi rejected the ${action} request`);
+      throw settledAnswer.kind === "answer_error" ? settledAnswer.error : new ProtocolError("pi_error", `${agentName} rejected the ${action} request`);
     }
     const settledAnswer = await answerOutcome;
     if (settledAnswer.kind === "answer_error") throw settledAnswer.error;
@@ -722,6 +749,22 @@ export function createPiSession({
     return helperCall("apply", payload);
   }
 
+  async function projectNativeSnapshot(copyPath) {
+    await helperCall("snapshot", { path: copyPath });
+    const file = await open(path.join(path.dirname(copyPath), "projection.json"), "r");
+    try {
+      const bytes = Buffer.alloc(LIMITS.maxSnapshotOutputBytes + 1);
+      let count = 0;
+      while (count < bytes.length) {
+        const result = await file.read(bytes, count, Math.min(64 * 1024, bytes.length - count), null);
+        if (!result.bytesRead) break;
+        count += result.bytesRead;
+      }
+      if (count > LIMITS.maxSnapshotOutputBytes) throw new ProtocolError("limit_exceeded", "Native snapshot projection exceeds its output limit");
+      return JSON.parse(bytes.subarray(0, count).toString("utf8"));
+    } finally { await file.close(); }
+  }
+
   async function abort() {
     if (!session.active || !session.child || hasExited(session.child)) throw new ProtocolError("not_running", "Nothing is running");
     if (session.pendingPromptId && !session.promptLifecycleStarted) session.pendingPromptCancellation = true;
@@ -734,7 +777,7 @@ export function createPiSession({
   // ---- models, thinking, and compaction -------------------------------------------------
 
   function requireReady() {
-    if (!session.child || hasExited(session.child) || !session.ready) throw new ProtocolError("not_ready", "Pi is not ready");
+    if (!session.child || hasExited(session.child) || !session.ready) throw new ProtocolError("not_ready", `${agentName} is not ready`);
   }
 
   function requireIdle(action) {
@@ -750,6 +793,11 @@ export function createPiSession({
 
   async function listModels() {
     requireReady();
+    if (agent === "omp") {
+      const data = await piCommand({ type: "get_model_picker", query: "", limit: LIMITS.maxModels }, requestTimeouts.models_list, "could not read OMP's native model picker");
+      const { models, omitted } = normalizeModels(data?.rows?.map((row) => ({ ...row, reasoning: Array.isArray(row.thinking) && row.thinking.some((level) => level !== "off"), input: [] })));
+      return { models, omitted: Math.max(omitted, (Number(data?.total) || 0) - models.length), scope: { explicit: false, source: "native", count: Number(data?.total) || models.length, unavailable: 0 }, current: { provider: session.runtime.provider, modelId: session.runtime.modelId } };
+    }
     const data = await piCommand({ type: "get_available_models" }, requestTimeouts.models_list, "could not list models");
     if (!session.active) {
       try {
@@ -803,9 +851,13 @@ export function createPiSession({
 
   async function setModel({ provider, modelId }) {
     requireIdle("changing the model");
+    if (agent === "omp") {
+      const { models } = await listModels();
+      if (!models.some((model) => model.provider === provider && model.id === modelId)) throw new ProtocolError("unavailable", "That model is not in OMP's bounded native session picker");
+    }
     const model = await piCommand({ type: "set_model", provider, modelId }, requestTimeouts.model_set, "could not change the model");
     const normalized = normalizeModel(model);
-    if (!normalized) throw new ProtocolError("pi_error", "Pi did not confirm the model change");
+    if (!normalized) throw new ProtocolError("pi_error", `${agentName} did not confirm the model change`);
     // The thinking level can change with the model, so read the whole state instead of guessing.
     await requestState();
     return { model: normalized, thinkingLevel: session.runtime.thinkingLevel };
@@ -1065,7 +1117,7 @@ export function createPiSession({
     session.currentMessage = null;
     if (message.stopReason === "error") {
       session.preserveRunError = true;
-      showError(message.errorMessage || "Pi provider request failed");
+      showError(message.errorMessage || `${agentName} provider request failed`);
     }
   }
 
@@ -1121,6 +1173,14 @@ export function createPiSession({
 
   function handleExtensionRequest(record) {
     const method = typeof record.method === "string" ? record.method : "";
+    if (agent === "omp" && method === "cancel") {
+      const target = String(record.targetId || "");
+      if (session.dialogs.delete(target)) {
+        session.dialogOrder = session.dialogOrder.filter((id) => id !== target);
+        emit("extension.cancelled", { requestId: target, reason: "OMP cancelled the request" });
+      }
+      return;
+    }
     const id = typeof record.id === "string" ? boundedString(record.id, LIMITS.maxRequestIdCharacters) : "";
     if (DIALOG_METHODS.has(method)) {
       if (!id) return;
@@ -1204,7 +1264,7 @@ export function createPiSession({
       response = { value };
     }
     if (!writeRaw({ type: "extension_ui_response", id: dialog.rawId, ...response })) {
-      throw new ProtocolError("not_running", "Pi is not running");
+      throw new ProtocolError("not_running", `${agentName} is not running`);
     }
     session.dialogs.delete(requestId);
     session.dialogOrder = session.dialogOrder.filter((entry) => entry !== requestId);
@@ -1224,8 +1284,16 @@ export function createPiSession({
   }
 
   function handleRecord(record) {
+    if (agent === "omp" && record?.type === "prompt_result" && session.internalPromptIds.delete(record.id)) return;
+    if (agent === "omp") record = adaptOmpEvent(record);
     if (!record || typeof record.type !== "string") return;
     switch (record.type) {
+      case "available_commands_update": {
+        const { commands } = normalizeCommands(record.commands);
+        session.helperAvailable = commands.some((command) => command.name === HELPER_COMMAND);
+        session.helperChecked = true;
+        break;
+      }
       case "response":
         handleResponse(record);
         break;
@@ -1321,7 +1389,7 @@ export function createPiSession({
   }
 
   function start() {
-    if (session.owner || (session.child && !hasExited(session.child))) return false;
+    if (session.startQueued || session.owner || (session.child && !hasExited(session.child))) return false;
     session.stopPromise = null;
     session.shuttingDown = false;
     session.ready = false;
@@ -1335,55 +1403,69 @@ export function createPiSession({
     clearRuntime();
     emit("pi.error", { message: "" });
     setStatus("stopped", "Starting…");
-    let child;
-    try {
-      child = spawnImpl(nodeExecutable, [piCliEntry, "--mode", "rpc", ...(helperExtensionPath && existsSync(helperExtensionPath) ? ["--extension", helperExtensionPath] : [])], { cwd, env });
-    } catch (error) {
-      showError(`Could not start Pi: ${error.message}`);
-      return false;
+    if (agent === "omp") {
+      const generation = ++session.startGeneration;
+      session.startQueued = true;
+      nativeStartupTail = nativeStartupTail.catch(() => {}).then(() => {
+        if (session.shuttingDown || generation !== session.startGeneration) return;
+        session.startQueued = false;
+        return spawnChild();
+      });
+      return true;
     }
-    session.child = child;
-    session.owner = Object.freeze({ child, pgid: child.pid });
-    child.once("error", (error) => {
-      if (session.child !== child) return;
-      onChildExit(null, "spawn_error");
-      showError(`Could not start Pi: ${error.message}`);
-    });
-    child.stdout.setEncoding("utf8");
-    session.reader = attachJsonlReader(child.stdout, {
-      shouldPause: () => session.inputPaused,
-      maxFrameBytes: LIMITS.maxPiFrameBytes,
-      onRecord: (record) => {
-        if (session.child === child) handleRecord(record);
-      },
-      onInvalid: (error) => {
-        if (session.child === child) {
-          showError(`Invalid Pi RPC record: ${error.message}`);
-          emit("notice", { level: "warning", message: "Ignored an invalid Pi RPC record" });
-        }
-      },
-      onOversized: (bytes) => {
-        if (session.child === child) emit("notice", { level: "warning", message: `Ignored an oversized Pi RPC record (${bytes} bytes)` });
-      },
-    });
-    child.stderr.setEncoding("utf8");
-    session.stderrReader = attachJsonlReader(child.stderr, {
-      shouldPause: () => session.inputPaused,
-      maxFrameBytes: LIMITS.maxInboundFrameBytes,
-      onRecord: () => {},
-      onInvalid: (_error, line) => {
-        if (session.child === child && line.trim().length > 0) showError(`Pi: ${line}`);
-      },
-      onOversized: () => {},
-    });
-    child.once("exit", (code, signal) => {
-      if (session.child !== child) return;
-      onChildExit(code, signal);
-    });
-    emit("pi.started", { pid: child.pid });
-    session.awaitingStartupState = true;
-    requestState({ startup: true }).catch(() => {});
-    return true;
+    spawnChild();
+    return Boolean(session.child);
+
+    function spawnChild() {
+      let child;
+      try {
+        child = spawnImpl(agent === "omp" ? ompExecutable : nodeExecutable, [...(agent === "omp" ? [] : [piCliEntry]), "--mode", "rpc", ...(helperExtensionPath && existsSync(helperExtensionPath) ? ["--extension", helperExtensionPath] : [])], { cwd, env });
+      } catch (error) {
+        showError(`Could not start ${agentName}: ${error.message}`);
+        return false;
+      }
+      session.child = child;
+      session.owner = Object.freeze({ child, pgid: child.pid });
+      child.once("error", (error) => {
+        if (session.child !== child) return;
+        onChildExit(null, "spawn_error");
+        showError(`Could not start ${agentName}: ${error.message}`);
+      });
+      child.stdout.setEncoding("utf8");
+      session.reader = attachJsonlReader(child.stdout, {
+        shouldPause: () => session.inputPaused,
+        maxFrameBytes: LIMITS.maxPiFrameBytes,
+        onRecord: (record) => {
+          if (session.child === child) handleRecord(record);
+        },
+        onInvalid: (error) => {
+          if (session.child === child) {
+            showError(`Invalid ${agentName} RPC record: ${error.message}`);
+            emit("notice", { level: "warning", message: `Ignored an invalid ${agentName} RPC record` });
+          }
+        },
+        onOversized: (bytes) => {
+          if (session.child === child) emit("notice", { level: "warning", message: `Ignored an oversized ${agentName} RPC record (${bytes} bytes)` });
+        },
+      });
+      child.stderr.setEncoding("utf8");
+      session.stderrReader = attachJsonlReader(child.stderr, {
+        shouldPause: () => session.inputPaused,
+        maxFrameBytes: LIMITS.maxInboundFrameBytes,
+        onRecord: () => {},
+        onInvalid: (_error, line) => {
+          if (session.child === child && line.trim().length > 0) showError(`${agentName}: ${line}`);
+        },
+        onOversized: () => {},
+      });
+      child.once("exit", (code, signal) => {
+        if (session.child !== child) return;
+        onChildExit(code, signal);
+      });
+      emit("pi.started", { pid: child.pid });
+      session.awaitingStartupState = true;
+      return requestState({ startup: true }).catch(() => {});
+    }
   }
 
   function onChildExit(code, signal) {
@@ -1396,29 +1478,33 @@ export function createPiSession({
     resetRunState();
     session.currentMessage = null;
     session.tools.clear();
-    rejectPending("Pi exited");
-    rejectHelperPending("Pi exited");
-    cancelDialogs("Pi exited");
+    rejectPending(`${agentName} exited`);
+    rejectHelperPending(`${agentName} exited`);
+    cancelDialogs(`${agentName} exited`);
     session.helperAvailable = false;
     session.modelScope = null;
     session.helperChecked = false;
+    session.internalPromptIds.clear();
     clearRuntime();
     session.queues = { steering: [], followUp: [] };
     session.statusRecords.clear();
-    void cleanupOwner().catch(error => showError(`Pi process-group cleanup failed: ${error.message}`));
+    void cleanupOwner().catch(error => showError(`${agentName} process-group cleanup failed: ${error.message}`));
     emit("pi.exit", { code: code ?? null, signal: signal ?? null });
     if (session.restartPending) return;
     if (session.shuttingDown) return;
     session.preserveRunError = false;
     if (code === 0) setStatus("stopped", "Stopped");
     else {
-      setStatus("error", `Pi exited (${code ?? signal ?? "unknown"})`);
-      emit("pi.error", { message: boundedError(`Pi process exited with code ${code ?? signal ?? "unknown"}`) });
+      setStatus("error", `${agentName} exited (${code ?? signal ?? "unknown"})`);
+      emit("pi.error", { message: boundedError(`${agentName} process exited with code ${code ?? signal ?? "unknown"}`) });
     }
   }
 
   async function restart() {
     if (session.restartPending) throw new ProtocolError("busy", "A restart is already in progress");
+    session.startGeneration++;
+    session.startQueued = false;
+    if (agent === "omp") cancelDialogs("OMP is restarting");
     session.awaitingStartupState = false;
     session.ready = false;
     session.active = false;
@@ -1441,6 +1527,8 @@ export function createPiSession({
   function stop() {
     if (session.stopPromise) return session.stopPromise;
     session.shuttingDown = true;
+    session.startGeneration++;
+    session.startQueued = false;
     session.restartPending = false;
     cancelDialogs("Qt WebUI is closing");
     const child = session.child;
@@ -1499,6 +1587,7 @@ export function createPiSession({
     listCommands,
     helperState,
     helperApply,
+    projectNativeSnapshot,
     get helperAvailable() {
       return session.helperAvailable;
     },

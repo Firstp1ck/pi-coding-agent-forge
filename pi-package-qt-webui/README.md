@@ -1,8 +1,10 @@
 # Qt WebUI
 
-Use Pi in a Linux desktop window built with Quickshell and Qt Quick.
+Use Pi or OMP in a Linux desktop window built with Quickshell and Qt Quick.
 
 ## What you can do
+
+- Choose Pi or OMP explicitly, with separate sessions, resource defaults, and saved window state.
 
 - Keep your prompt text until acceptance, and read assistant answers as they stream. Drag to select readable text in transcripts, dialogs, paths, status details, and row metadata, including syntax-highlighted code; Markdown still renders headings, lists, tables, quotes, and links.
 - Attach text files and images to a prompt, complete `/` commands and `@` workspace paths while typing, keep an unsent draft per session, and save prompt sequences you run again later.
@@ -49,6 +51,25 @@ Then enter this command inside Pi:
 ```
 
 The command starts Qt WebUI for Pi's current working directory and returns immediately, leaving Pi open. With the global npm installation, run `qt-webui` from the project directory instead.
+
+### Use OMP
+
+Configure OMP separately and keep `omp` and Node.js on PATH. With a standalone installation, start it from your project:
+
+```bash
+qt-webui --agent omp
+```
+
+For the local OMP candidate, link a retained package checkout at user level, then start a fresh OMP session:
+
+```bash
+omp plugin link /absolute/path/to/pi-package-qt-webui
+omp
+```
+
+Enter `/qt-webui-start` in that OMP session. It selects OMP automatically. Keep the linked checkout available; moving it breaks the link. The OMP candidate and its required local Web UI dependency have not yet been published. See the [OMP reference](TECHNICAL.md#omp-backend) for setup, resource isolation, and current limits.
+
+### Work with sessions
 
 Choose a session from **Working** in the left rail. Use **Search workspaces** above the lists to filter loaded **Working** and **Settled** rows by session title, identifier, or folder. Search is case-insensitive; press `Escape` or choose **×** to restore every row. Selecting a session that is already open switches to its tab; selecting another saved session opens it in a new tab and leaves your current tab intact. If another Pi window saves that session, Qt WebUI refreshes the saved-session list and, while the tab is idle, replaces its transcript with the latest complete saved conversation; a background tab gains an unread marker. Use **Settle** to move an idle session out of the active list. When more than 100 saved sessions remain in **Working**, a floating **Settle All** button moves every eligible idle session to **Settled** and then disappears as the count reaches 100 or fewer. Active runs stay in **Working**, and a notice summarizes skipped sessions. Both lists show compact last-activity labels: minutes or hours below one day, whole days through `30d`, then `dd.mm.yyyy` for older sessions. When an existing session gets new activity, its row stays in place for five minutes. Qt WebUI then moves it into last-activity order, which keeps active rows from jumping around while you work. The **Settled** section starts expanded, can be collapsed, and keeps each row quiet with the title, activity label, and **Restore**. Settled sessions do not send desktop notifications if later background activity finishes or requests input. Restoring never changes the saved conversation. Closing a tab does not settle it, and settling a session does not close its tab. When you close the session you are viewing, the main workspace stays empty instead of selecting or creating another session. Other open sessions remain in **Working** until you choose one.
 
@@ -102,9 +123,9 @@ Saving a QML file while this development command is running lets Quickshell relo
 
 ## Before you start
 
-Qt WebUI requires Linux, a Wayland desktop session, Quickshell 0.3 or newer, Node.js 22.19 or newer, and the `flock` command from util-linux. It uses your existing Pi credentials and settings; it never asks you to enter provider secrets.
+Qt WebUI requires Linux, a Wayland desktop session, Quickshell 0.3 or newer, Node.js 22.19 or newer, and the `flock` command from util-linux. The selected host uses its own credentials and settings; Qt WebUI never asks you to enter provider secrets. OMP additionally requires its installed executable on PATH. The compiled OMP executable does not replace Node.js.
 
-Pi runs with access to the directory where you launch the app. Review prompts, tool cards, extension dialogs, and resource profiles just as you would in Pi's terminal interface, because enabled tools and skills can read or change project files. An empty profile intentionally disables every item in that category; **Inherit** does not. If Pi is using an ephemeral session, Qt WebUI warns that a session profile applies only until that session ends instead of claiming it was saved.
+The selected agent runs with access to the directory where you launch the app. Review prompts, tool cards, extension dialogs, and resource profiles just as you would in Pi's terminal interface, because enabled tools and skills can read or change project files. An empty profile intentionally disables every item in that category; **Inherit** does not. If Pi is using an ephemeral session, Qt WebUI warns that a session profile applies only until that session ends instead of claiming it was saved.
 
 Theme selection stays in Qt WebUI's private settings and never writes Pi's `theme` setting. Theme discovery reads JSON color data only. It ignores arbitrary CSS, gradients, and images from HTML export fields and does not execute package extensions.
 

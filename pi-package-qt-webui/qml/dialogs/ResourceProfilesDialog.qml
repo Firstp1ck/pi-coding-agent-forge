@@ -8,6 +8,7 @@ import "../components"
 AppDialog {
     id: dialog
 
+    readonly property string agentName: bridge.agentName || "Pi"
     required property var bridge
     property string scope: "session" // session | model | global
     property string section: "tools" // tools | skills | sampling
@@ -30,7 +31,7 @@ AppDialog {
     readonly property var visibleInventory: inventoryForSection().slice(0, bridge.maxResourceNames)
     readonly property int visibleCount: visibleInventory.length
     readonly property string unavailableMessage: state && state.error && state.error.message
-        ? String(state.error.message) : "Pi did not report resource capabilities."
+        ? String(state.error.message) : agentName + " did not report resource capabilities."
     readonly property bool samplingDraftValid: samplingProblem().length === 0
     readonly property bool sessionNonDurable: available && scope === "session" && state.sessionDurability
         && state.sessionDurability.durable === false
@@ -39,7 +40,7 @@ AppDialog {
 
     title: "Resource profiles"
     message: available ? "Choose where the profile applies. Changes take effect immediately in this idle tab."
-        : bridge.resourceLoading ? "Loading Pi's tools, skills, and sampling capabilities…" : unavailableMessage
+        : bridge.resourceLoading ? "Loading " + agentName + " tools, skills, and sampling capabilities…" : unavailableMessage
     width: Math.min(parent ? parent.width - 24 : 760, 760)
     initialFocusItem: sessionScopeButton
 
@@ -71,11 +72,11 @@ AppDialog {
     function effectiveSource(field) {
         if (!available || !state.effective) return "unavailable"
         const source = String(state.effective[field + "Source"] || "inherit")
-        return source === "inherit" ? "Pi defaults" : scopeLabel(source)
+        return source === "inherit" ? agentName + " defaults" : scopeLabel(source)
     }
 
     function listSummary(values) {
-        if (values === null || values === undefined) return "Pi defaults"
+        if (values === null || values === undefined) return agentName + " defaults"
         if (!Array.isArray(values) || values.length === 0) return "Intentionally none"
         if (values.length <= 4) return values.join(", ")
         return values.slice(0, 4).join(", ") + " and " + (values.length - 4) + " more"
@@ -85,7 +86,7 @@ AppDialog {
         if (value === "session") return "Session"
         if (value === "model") return "This model"
         if (value === "global") return "Global"
-        return "Pi defaults"
+        return agentName + " defaults"
     }
 
     function setScope(value) {
@@ -178,7 +179,7 @@ AppDialog {
 
     function samplingSource(key) {
         return available && state.effective && state.effective.samplingSources && state.effective.samplingSources[key]
-            ? scopeLabel(String(state.effective.samplingSources[key])) : "Pi defaults"
+            ? scopeLabel(String(state.effective.samplingSources[key])) : agentName + " defaults"
     }
 
     function setSamplingValue(key, value) {
@@ -245,7 +246,7 @@ AppDialog {
             text: "Session"
             active: dialog.scope === "session"
             accessibleName: "Session profile scope"
-            accessibleDescription: "Overrides this Pi session only"
+            accessibleDescription: "Overrides this " + dialog.agentName + " session only"
             enabled: !dialog.bridge.active
             onClicked: dialog.setScope("session")
         }
@@ -326,7 +327,7 @@ AppDialog {
             anchors.fill: parent
             anchors.margins: 8
             theme: dialog.theme
-            text: dialog.bridge.active ? "Pi is working. Resource controls stay disabled until the run ends." : dialog.unavailableMessage
+            text: dialog.bridge.active ? dialog.agentName + " is working. Resource controls stay disabled until the run ends." : dialog.unavailableMessage
             wrapMode: TextEdit.Wrap
             color: dialog.theme.warningPanelForeground
             font.pixelSize: 12
@@ -506,7 +507,7 @@ AppDialog {
                     theme: dialog.theme
                     text: {
                         const effective = dialog.samplingEffective(samplingRow.modelData)
-                        const value = effective === undefined ? "Pi default" : String(effective)
+                        const value = effective === undefined ? dialog.agentName + " default" : String(effective)
                         const stored = dialog.samplingStored(samplingRow.modelData)
                         const preserved = !samplingRow.supported && stored !== undefined ? " · stored here: " + stored + " (preserved)" : ""
                         return "Effective " + value + " · source: " + dialog.samplingSource(samplingRow.modelData) + preserved
@@ -546,7 +547,7 @@ AppDialog {
             variant: "primary"
             text: dialog.bridge.resourceActionPending ? "Saving…" : "Save " + dialog.section
             accessibleName: "Save " + dialog.scopeLabel(dialog.scope).toLowerCase() + " " + dialog.section + " profile"
-            accessibleDescription: dialog.controlsEnabled ? "Applies immediately to this idle tab" : dialog.bridge.active ? "Pi is working" : "Resource controls are unavailable"
+            accessibleDescription: dialog.controlsEnabled ? "Applies immediately to this idle tab" : dialog.bridge.active ? dialog.agentName + " is working" : "Resource controls are unavailable"
             enabled: dialog.controlsEnabled && (dialog.section !== "sampling" || dialog.samplingDraftValid)
             onClicked: dialog.saveCurrent()
         }

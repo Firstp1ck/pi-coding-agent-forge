@@ -44,7 +44,7 @@ function sameFileRevision(left, right) {
   return sessionRevisionKey(left) === sessionRevisionKey(right);
 }
 
-function assertCompleteJsonl(content, filePath) {
+function assertCompleteJsonl(content, filePath, native = false) {
   if (content.length === 0) throw new Error(`Persisted session is empty: ${filePath}`);
   if (content[content.length - 1] !== 0x0a) throw new Error(`Persisted session has an incomplete final line: ${filePath}`);
   const entries = [];
@@ -62,7 +62,7 @@ function assertCompleteJsonl(content, filePath) {
     }
     entries.push(entry);
   }
-  const header = entries[0];
+  const header = native && entries[0]?.type === "title" && entries[0]?.v === 1 ? entries[1] : entries[0];
   if (!header || header.type !== "session" || typeof header.id !== "string") {
     throw new Error(`Persisted session has no valid header: ${filePath}`);
   }
@@ -79,6 +79,7 @@ export async function loadPersistedSessionSnapshotInProcess(sessionPath, {
   SessionManagerClass = SessionManager,
   temporaryRoot = os.tmpdir(),
   temporaryDirectory: ownedDirectory,
+  deferNativeProjection = false,
 } = {}) {
   const resolvedPath = path.resolve(sessionPath);
   const before = revisionFromStats(await filesystem.stat(resolvedPath));
@@ -96,7 +97,7 @@ export async function loadPersistedSessionSnapshotInProcess(sessionPath, {
     if (count > LIMITS.maxSnapshotInputBytes) throw new ProtocolError("limit_exceeded", "Persisted session grew beyond the snapshot input limit");
     content = storage.subarray(0, count);
   } finally { await fd.close(); }
-  const sourceHeader = assertCompleteJsonl(content, resolvedPath);
+  const sourceHeader = assertCompleteJsonl(content, resolvedPath, deferNativeProjection);
   const after = revisionFromStats(await filesystem.stat(resolvedPath));
   if (content.length !== after.size || !sameFileRevision(before, after)) {
     throw new Error(`Persisted session changed while it was being read: ${resolvedPath}`);
@@ -107,6 +108,7 @@ export async function loadPersistedSessionSnapshotInProcess(sessionPath, {
     temporaryDirectory = ownedDirectory ?? await filesystem.mkdtemp(path.join(temporaryRoot, "qt-webui-session-snapshot-"));
     const isolatedPath = path.join(temporaryDirectory, "session.jsonl");
     await filesystem.writeFile(isolatedPath, content, { mode: 0o600 });
+    if (deferNativeProjection) return { path: resolvedPath, copyPath: isolatedPath, revision: after, sourceVersion: Number(sourceHeader.version ?? 1) };
     const manager = SessionManagerClass.open(isolatedPath, temporaryDirectory);
     const context = manager.buildSessionContext();
     const header = manager.getHeader() ?? sourceHeader;
@@ -124,7 +126,7 @@ export async function loadPersistedSessionSnapshotInProcess(sessionPath, {
       projectedVersion: Number(header.version ?? CURRENT_SESSION_VERSION),
     };
   } finally {
-    if (temporaryDirectory) await filesystem.rm(temporaryDirectory, { recursive: true, force: true });
+    if (temporaryDirectory && !deferNativeProjection) await filesystem.rm(temporaryDirectory, { recursive: true, force: true });
   }
 }
 
@@ -155,22 +157,34 @@ function pumpSnapshots() {
         if (job.done) return;
         worker = new Worker(job.options.workerUrl ?? new URL("./snapshot-worker.mjs", import.meta.url), {
           execArgv: [],
-          workerData: { path: job.path, directory },
+          workerData: { path: job.path, directory, deferNativeProjection: typeof job.options.nativeProject === "function" },
           resourceLimits: { maxOldGenerationSizeMb: LIMITS.snapshotWorkerHeapMiB },
         });
         job.cancel = () => { void worker.terminate(); };
         await new Promise(resolve => {
-          worker.once("message", message => {
+          let projecting = false;
+          worker.once("message", async message => {
+            projecting = true;
             if (message.error) job.finish(Object.assign(new Error(message.error.message), { code: message.error.code }));
             else if (job.options.isCurrent && !job.options.isCurrent()) job.finish(new ProtocolError("stale_request", "Snapshot load was superseded"));
             else {
               peakSnapshotRss = Math.max(peakSnapshotRss, process.memoryUsage().rss);
-              try { job.finish(null, JSON.parse(message.json)); } catch (error) { job.finish(error); }
+              try {
+                let result = JSON.parse(message.json);
+                if (job.options.nativeProject) {
+                  const projected = await job.options.nativeProject(result.copyPath);
+                  delete result.copyPath;
+                  if (Buffer.byteLength(JSON.stringify(projected)) > LIMITS.maxSnapshotOutputBytes) throw new ProtocolError("limit_exceeded", "Native snapshot projection exceeds its output limit");
+                  result = { ...result, ...projected };
+                }
+                if (job.options.isCurrent && !job.options.isCurrent()) throw new ProtocolError("stale_request", "Snapshot load was superseded");
+                job.finish(null, result);
+              } catch (error) { job.finish(error); }
             }
             resolve();
           });
           worker.once("error", error => { job.finish(error); resolve(); });
-          worker.once("exit", code => { if (!job.done) job.finish(new ProtocolError("unavailable", `Snapshot worker exited (${code})`)); resolve(); });
+          worker.once("exit", code => { if (projecting) return; if (!job.done) job.finish(new ProtocolError("unavailable", `Snapshot worker exited (${code})`)); resolve(); });
         });
       } catch (error) { job.finish(error); }
       finally {

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 import path from "node:path";
+import { mkdirSync } from "node:fs";
 import { createPortalAppearanceMonitor } from "./appearance.mjs";
 import { openExternalLink, openLocalPath, sendDesktopNotification } from "./desktop.mjs";
 import { createDirectory, listDirectory } from "./directories.mjs";
 import { createWorktree, listWorktrees, planWorktree } from "./git.mjs";
 import { attachJsonlReader } from "./jsonl.mjs";
 import { createPiSession } from "./pi-session.mjs";
+import { agentHost, hostEnvironment } from "./agent-host.mjs";
 import { killProcessTreeNow } from "./process-tree.mjs";
 import {
   LIMITS,
@@ -64,9 +66,13 @@ export function createBackend({
   createTabSession = (options) => createPiSession(options),
   sessionSyncNow = () => Date.now(),
 } = {}) {
+  const agent = agentHost(env.QT_WEBUI_AGENT || "pi");
+  env = hostEnvironment(agent, env);
+  if (agent === "omp") mkdirSync(sessionsDirectory(env), { recursive: true, mode: 0o700 });
   const smokeMode = env.QT_WEBUI_SMOKE_MODE === "1";
   const nodeExecutable = env.QT_WEBUI_NODE_EXECUTABLE || process.execPath;
   const piCliEntry = env.QT_WEBUI_PI_CLI_ENTRY || "";
+  const ompExecutable = env.QT_WEBUI_OMP_EXECUTABLE || "";
   const cwd = env.QT_WEBUI_CALLER_CWD || process.cwd();
   const startupReadinessMs = Number.parseInt(env.QT_WEBUI_PI_STARTUP_TIMEOUT_MS ?? "", 10);
   const piRequestTimeoutMs = smokeMode ? Number.parseInt(env.QT_WEBUI_PI_REQUEST_TIMEOUT_MS ?? "", 10) : Number.NaN;
@@ -198,12 +204,15 @@ export function createBackend({
   const sessionCatalog = createSessionCatalog({ env, now });
   const themes = createThemeService({
     cwd,
+    ...(agent === "omp" ? { unsupportedReason: "OMP theme discovery is unavailable in Qt WebUI. Choose Automatic, Light, or Dark." } : {}),
     settingsStore: settings,
     onChange: (themeState) => emit("themes.changed", { state: themeState }),
   });
   const sessionOptions = {
     nodeExecutable,
     piCliEntry,
+    agent,
+    ompExecutable,
     env,
     ...(Number.isFinite(startupReadinessMs) && startupReadinessMs > 0 ? { startupReadinessMs } : {}),
     ...(Number.isFinite(piRequestTimeoutMs) && piRequestTimeoutMs > 0
@@ -373,7 +382,7 @@ export function createBackend({
 
         let snapshot;
         try {
-          snapshot = await loadSessionSnapshot(pending.path, { isCurrent: () => pendingSessionChanges.get(pending.path) === pending
+          snapshot = await loadSessionSnapshot(pending.path, { ...(agent === "omp" ? { nativeProject: (copyPath) => tab.session.projectNativeSnapshot(copyPath) } : {}), isCurrent: () => pendingSessionChanges.get(pending.path) === pending
             && registryPathGeneration === loadRegistryGeneration && registry.sessionSyncGeneration(tab.id) === loadTabGeneration });
         } catch (error) {
           if (pendingSessionChanges.get(pending.path) !== pending || error.code === "stale_request") continue;
@@ -1272,8 +1281,8 @@ export function createBackend({
   }
 
   function run() {
-    if (!piCliEntry || !path.isAbsolute(piCliEntry)) {
-      emit("backend.fatal", { message: "QT_WEBUI_PI_CLI_ENTRY must be an absolute path" });
+    if (agent === "pi" ? !piCliEntry || !path.isAbsolute(piCliEntry) : !ompExecutable || !path.isAbsolute(ompExecutable)) {
+      emit("backend.fatal", { message: `${agent === "omp" ? "QT_WEBUI_OMP_EXECUTABLE" : "QT_WEBUI_PI_CLI_ENTRY"} must be an absolute path` });
       exit(64);
       return;
     }

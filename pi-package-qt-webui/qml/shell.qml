@@ -147,7 +147,7 @@ ShellRoot {
             ["choose-theme", "Theme: " + root.themeSelectionLabel(), ""], ["cycle-appearance", "Appearance: " + root.appearanceModeLabel(), ""], ["toggle-reduced-motion", bridge.reducedMotion ? "Use standard motion" : "Reduce motion", ""],
             ["session-settle-days", "Automatic settlement: " + bridge.sessionSettleDays + " days", ""],
             ["choose-model", "Choose a model", "Ctrl+M"], ["cycle-model", "Cycle to the next model", "Ctrl+Shift+P"], ["choose-thinking", "Choose the thinking effort", "Ctrl+E"], ["cycle-thinking", "Cycle the thinking effort", "Ctrl+Shift+E"],
-            ["resource-profiles", "Configure tools, skills, and sampling", "Ctrl+Shift+R"], ["compact-context", "Compact the conversation context", ""], ["abort", "Abort the current run", "Ctrl+Shift+X"], ["restart", "Restart Pi in this tab", ""],
+            ["resource-profiles", "Configure tools, skills, and sampling", "Ctrl+Shift+R"], ["compact-context", "Compact the conversation context", ""], ["abort", "Abort the current run", "Ctrl+Shift+X"], ["restart", "Restart " + bridge.agentName + " in this tab", ""],
             ["events", "Show events", "Ctrl+Shift+L"], ["diagnostics", "Show diagnostics", "Ctrl+Shift+D"], ["focus-prompt", "Focus the prompt", "Ctrl+L"],
         ]
     }
@@ -166,7 +166,7 @@ ShellRoot {
         for (const model of paletteModels) push("Model", "model:" + model.provider + "/" + model.id, "Use " + (model.name.length > 0 ? model.name : model.id), model.provider + "/" + model.id + (model.provider === bridge.currentProvider && model.id === bridge.currentModelId ? " · current" : ""))
         for (const session of paletteSessions) push("Session", "session:" + session.path, "Resume " + (session.name && session.name.length > 0 ? session.name : session.firstMessage && session.firstMessage.length > 0 ? session.firstMessage : session.id), ageLabel(session.ageMs) + " · " + session.messageCount + " messages")
         for (const command of bridge.commands) {
-            push("Pi command", "command:" + command.name, "/" + command.name, command.description)
+            push(bridge.agentName + " command", "command:" + command.name, "/" + command.name, command.description)
             if (command.source === "skill" && command.path.length > 0) push("Skill", "skill:" + command.path, "Open skill file " + command.name.replace(/^skill:/, ""), command.path)
         }
         return items
@@ -1365,21 +1365,21 @@ ShellRoot {
                                 visible: bridge.ready
                                 theme: appTheme
                                 variant: "ghost"
-                                text: "Reload Pi"
-                                accessibleName: "Reload Pi resources"
+                                text: "Reload " + bridge.agentName
+                                accessibleName: "Reload " + bridge.agentName + " resources"
                                 enabled: !bridge.active
                                 padding: 4
                                 leftPadding: 8
                                 rightPadding: 8
-                                onClicked: bridge.sendPrompt("/reload", "send")
+                                onClicked: bridge.agentName === "OMP" ? bridge.restartProcess() : bridge.sendPrompt("/reload", "send")
                             }
 
                             AppButton {
                                 visible: root.hasActiveSession || !bridge.backendRunning
                                 theme: appTheme
                                 variant: bridge.backendRunning && bridge.ready ? "ghost" : "warning"
-                                text: bridge.restarting ? "Restarting…" : (bridge.backendRunning ? "Restart Pi" : "Start backend")
-                                accessibleName: bridge.restarting ? "Pi is restarting" : "Restart Pi"
+                                text: bridge.restarting ? "Restarting…" : (bridge.backendRunning ? "Restart " + bridge.agentName : "Start backend")
+                                accessibleName: bridge.restarting ? bridge.agentName + " is restarting" : "Restart " + bridge.agentName
                                 enabled: !bridge.active && !bridge.restarting
                                 padding: 4
                                 leftPadding: 8
@@ -1597,6 +1597,7 @@ ShellRoot {
                                         }
 
                                         delegate: TranscriptRow {
+                                            agentName: bridge.agentName
                                             required property int index
                                             width: transcriptList.width
                                             theme: appTheme
@@ -1672,6 +1673,7 @@ ShellRoot {
                                 }
 
                                 Composer {
+                                    agentName: bridge.agentName
                                     id: composer
                                     visible: root.hasActiveSession
                                     Layout.minimumWidth: implicitMinimumWidth
