@@ -3299,7 +3299,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-verified-final-review-pending",
+      "status": "review-findings-accepted-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-todo-progress-implementation-sol-v1",
       "commit": "a84b5870ed8dcbcc48def7e5decdd6981c79ba40",
       "screenshots": [
@@ -3384,26 +3384,26 @@
               "id": "TODO-ASTRA-R1-01",
               "disposition": "accepted",
               "reason": "Parent traced unanchored marker reader to unknown-kickoff cancellation, abort and Pi rewrite. Raw Pi quote transcript replaced user question and both hosts made0requests; baselineanswered.",
-              "resolution": "Implemented0.3.8; parent checks pass; remaining Astra R2 pending"
+              "resolution": "Verified resolved by Astra R2 on0.3.8"
             },
             {
               "id": "TODO-ASTRA-R1-02",
               "disposition": "accepted",
               "reason": "Parent checked OMP reconciles arbitrary transformed context customitems as message_start; raw before/after waiting checkpoint losesjob androtatesrun solelyafter reference-only custom context.",
-              "resolution": "Implemented0.3.8; parent checks pass; remaining Astra R2 pending"
+              "resolution": "Verified resolved by Astra R2 on0.3.8"
             },
             {
               "id": "TODO-ASTRA-R1-03",
               "disposition": "accepted",
               "reason": "Parent checked toolInputs captures sessiongeneration only, end mutates currentgoal. Raw late-result before/after newgoal revision0to1 with no newwork confirms wrongowner.",
-              "resolution": "Implemented0.3.8; parent checks pass; remaining Astra R2 pending"
+              "resolution": "Unresolved in0.3.8: delayed start delivery captures a newer goal; source/archive two-old-read repro advances progress0to1"
             }
           ]
         },
         {
           "reviewer": "astra",
           "round": 2,
-          "status": "running",
+          "status": "completed-request-changes-parent-confirmed",
           "request": "omp-todo-progress-astra-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-todo-progress-astra-review-r2-v1",
           "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-todo-progress-astra-review-r2-v1",
@@ -3414,7 +3414,26 @@
           "reviewedCommit": "a84b5870ed8dcbcc48def7e5decdd6981c79ba40",
           "reviewedTree": "9b723acf742605740cbad62c2b251764ce81caab",
           "reviewContract": "plans/planned/omp-todo-progress-astra-r2-contract.md",
-          "scope": "Only accepted TODO-ASTRA-R1-01..03, eligible regressions and demonstrated data-loss/security/default-access defects; noSolR3"
+          "scope": "Only accepted TODO-ASTRA-R1-01..03, eligible regressions and demonstrated data-loss/security/default-access defects; noSolR3",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "e71670c065f6c6bddd4b2f5df5a69c9b1cea528993d092a45340d82002c835f5",
+          "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-todo-progress-astra-r2-disposition.json",
+          "findings": [
+            {
+              "id": "TODO-ASTRA-R1-03",
+              "criteria": [
+                1
+              ],
+              "severity": "medium",
+              "disposition": "accepted-unresolved",
+              "reason": "Both old read results precede first durable-goal entry; releasing delayed end permits late start capture and records the second old read on new goal. Parent recomputed digest and verified revision0to1 on source/archive."
+            }
+          ],
+          "resolvedFindings": [
+            "TODO-ASTRA-R1-01",
+            "TODO-ASTRA-R1-02"
+          ],
+          "remainingReviewRounds": 0
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -3483,6 +3502,16 @@
           "archiveMembers": 9,
           "archiveSha256": "28351502f912b6e44afa212f9970b0b75472226f745e4fc896a7b1ed5bea0d02",
           "artifactHashes": 5603
+        },
+        "astraRoundTwo": {
+          "verdict": "REQUEST_CHANGES",
+          "A1": "verified resolved",
+          "A2": "verified resolved",
+          "A3": "accepted unresolved",
+          "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-todo-progress-astra-r2-disposition.json",
+          "sourceTests": 101,
+          "archiveTests": 101,
+          "testsDoNotEstablishAcceptance": true
         }
       },
       "reviewDisposition": "reports/omp-readiness/findings/todo-partial-review-parent-check/disposition.json",
@@ -9504,10 +9533,10 @@
     "reviewed": 74,
     "readiness": "INCOMPLETE",
     "snapshotRevision": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
-    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/remote-webui-011-dashboard/remote-gallery-check.json",
+    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/todo-progress-r2-dashboard/todo-gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "72b28fcdba0ad5a98711b24513479203d98d0abebc768e1be87b3a49862ebb3e",
+    "sha256": "c888d4197aa530de2b161e7996ebc09cd6c3d5a0df2a9d6178dca56b491aeb94",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 527,
@@ -9611,13 +9640,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "7de0ce57",
-    "status": "INCOMPLETE;74 clean accepted packages; Todo0.3.8 remaining AstraR2 running; Remote0.1.11 A1/A2 integrated, A3 blocked, originalR2 reserved",
+    "checkpointRevision": "637991c77f43e00e24bb9ef2a10c1aa1ec6e4370",
+    "status": "INCOMPLETE;74 clean accepted packages; Todo0.3.8 A3 unresolved after final AstraR2; Remote0.1.11 A3 blocked; no active reviews",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-remote-011.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-todo-r2.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",

@@ -1,4 +1,6 @@
-# Todo Progress: remaining Astra round two
+# Todo Progress: Astra round-two result
+
+Completed with REQUEST_CHANGES. A1/A2 are verified resolved; TODO-ASTRA-R1-03 remains open on both source and archive. Parent inspected chronological saved entries and independently recomputed the misattributed second-read digest. See [disposition](../../reports/omp-readiness/waves/sol-astra-replacements/pi-extension-todo-progress-astra-r2-disposition.json). No third round is authorized. This contract stays active as the unresolved acceptance record. The original review brief follows.
 
 This is the single remaining fresh-context Astra R2 slot, against integrated `a84b5870`, Todo Progress 0.3.8, tree `9b723acf742605740cbad62c2b251764ce81caab`. Compare the accepted A1–A3 corrections with reviewed 0.3.7/tree `693059ae2952a9e0da1fd95bd6235f6dd4711f70`. Sol R2 is consumed. Do not start Sol R3, another original review or a third round. Parent owns finding disposition and acceptance and freezes this package during review. Remote WebUI has an isolated unrelated A1/A2 writer.
 
