@@ -37,10 +37,10 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
 | Qt WebUI candidate fails verification | 1 | Full suites remain 316/319; required Neon review, stale lock and dependency gates remain open |
-| Enclosing Skill Lifecycle contract blocked | 1 | User decision on generated relative paths before implementation can resume |
+| Enclosing Skill Lifecycle implementation pending | 1 | Generated-path exception approved; resume implementation and verify the enclosing bundle |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
-The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. Approval of that enumerated exception is still pending. No worker has restarted.
+The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. The user approved that enumerated exception on 29 November 2026. The worker contract has been amended; implementation and bundle acceptance remain pending.
 
 The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
 
