@@ -1,9 +1,9 @@
 import { existsSync } from "node:fs";
+import { execFile } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { detachChildProcess as releaseStartedChild, terminateChildProcess as terminateFailedChild } from "@firstpick/pi-utils/process";
 import { truncate } from "@firstpick/pi-utils/text";
 import {
   DEFAULT_PORT,
@@ -21,8 +21,6 @@ import {
   requiresOpenConfirmation,
   usage,
 } from "./lib/remote-core.mjs";
-
-import { buildWebuiLaunch, startDetachedWebui } from "./lib/webui-process.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = __dirname;
@@ -82,10 +80,19 @@ function resolveWebuiBin(): string {
   throw new Error("Could not locate @firstpick/pi-package-webui/bin/pi-webui.mjs. Install @firstpick/pi-package-webui or run from the pi-coding-agent-forge checkout.");
 }
 
-async function spawnWebui(options: RemoteOptions, ctx: ExtensionCommandContext, agent: "pi" | "omp", controller: RemoteWebuiController): Promise<void> {
-  const launch = buildWebuiLaunch({ agent, webuiBin: resolveWebuiBin(), execPath: process.execPath, cwd: ctx.cwd, ...options });
-  await startDetachedWebui({ ...launch, cwd: ctx.cwd, env: { ...process.env }, port: options.port, controller,
-    releaseChild: releaseStartedChild, terminateChild: (child: Parameters<typeof terminateFailedChild>[0]) => terminateFailedChild(child, { processGroup: true }) });
+async function spawnWebui(options: RemoteOptions, ctx: ExtensionCommandContext, agent: "pi" | "omp"): Promise<void> {
+  // The provider's management helper launches JavaScript with process.execPath.
+  // Run it in Node even when the native host is a compiled OMP executable.
+  const command = agent === "omp" ? "node" : process.execPath;
+  const settings = { agent, webuiBin: resolveWebuiBin(), execPath: process.execPath, cwd: ctx.cwd, ...options };
+  await new Promise<void>((resolve, reject) => {
+    execFile(command, [path.join(packageRoot, "lib", "managed-startup.mjs"), JSON.stringify(settings)], {
+      cwd: ctx.cwd, env: { ...process.env }, timeout: 60_000, maxBuffer: 24_000, windowsHide: true,
+    }, (error, _stdout, stderr) => {
+      if (error) reject(new Error(stderr.trim() || `Cannot start Pi Web UI via ${command}: ${error.message}. OMP requires Node.js on PATH.`));
+      else resolve();
+    });
+  });
 }
 
 function setRemoteStatus(ctx: ExtensionCommandContext, text?: string): void {
@@ -263,7 +270,7 @@ async function handleOpen(options: RemoteOptions, ctx: ExtensionCommandContext, 
   setRemoteStatus(ctx, "opening remote webui…");
   const result = await openRemoteWebui(options, {
     controller,
-    startWebui: async (startOptions: RemoteOptions) => spawnWebui(startOptions, ctx, agent, controller),
+    startWebui: async (startOptions: RemoteOptions) => spawnWebui(startOptions, ctx, agent),
     prepareNetwork: async (network: unknown) => maybeActivateRemoteAuth(options, ctx, controller, network),
   });
   await renderRemoteWidget(ctx, agent, result, widgetRenderer);

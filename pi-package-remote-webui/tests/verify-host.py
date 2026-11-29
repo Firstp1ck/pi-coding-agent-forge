@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Run through t3-build inside unshare -Urn; real host/HTTP/PTY evidence."""
 import argparse,base64,fcntl,http.server,json,os,pathlib,pty,select,signal,socket,struct,subprocess,threading,time,traceback,urllib.request
-p=argparse.ArgumentParser();p.add_argument('--runtime',required=True);p.add_argument('--package',required=True);p.add_argument('--out',required=True);p.add_argument('--host',choices=['omp','pi'],default='omp');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--runtime',required=True);p.add_argument('--package',required=True);p.add_argument('--out',required=True);p.add_argument('--host',choices=['omp','pi'],default='omp');p.add_argument('--agent-dir',help='Short disposable agent directory inside the private runtime');a=p.parse_args()
 r=pathlib.Path(a.runtime).resolve();pkg=pathlib.Path(a.package).resolve();out=pathlib.Path(a.out).resolve();out.mkdir(parents=True,exist_ok=True)
 assert socket.if_nameindex()==[(1,'lo')], 'LAN-binding verification requires loopback-only namespace'
 (out/'network-boundary.json').write_text(json.dumps({'namespace':os.readlink('/proc/self/ns/net'),'interfaces':subprocess.check_output(['ip','-j','address']).decode(),'routes':subprocess.check_output(['ip','-j','route','show','table','all']).decode(),'dummy':'unavailable without module loading: CONFIG_DUMMY=m and /sys/module/dummy absent'},indent=2))
 home=out/'private';work=out/'workspace';work.mkdir(exist_ok=True);home.mkdir(exist_ok=True)
-env=json.loads((r/'env.json').read_text());env.update(HOME=str(home),XDG_CONFIG_HOME=str(home/'config'),XDG_DATA_HOME=str(home/'data'),XDG_CACHE_HOME=str(home/'cache'),XDG_STATE_HOME=str(home/'state'),TMPDIR=str(r/'tmp'),TERM='xterm-256color',LANG='C.UTF-8',PI_WEBUI_RPC_SUPERVISOR='0',PI_WEBUI_SETTINGS_FILE=str(home/'webui-settings.json'),PI_WEBUI_UPDATE_TEST_HOME=str(r/'tmp'/out.name/'updates'),PI_WEBUI_STARTUP_PROBE='1',PI_SKIP_VERSION_CHECK='1',OMP_SKIP_UPDATE_CHECK='1',OMP_SKIP_SETUP='1')
+env=json.loads((r/'env.json').read_text());env.update(HOME=str(home),XDG_CONFIG_HOME=str(home/'config'),XDG_DATA_HOME=str(home/'data'),XDG_CACHE_HOME=str(home/'cache'),XDG_STATE_HOME=str(home/'state'),TMPDIR=str(r/'tmp'),TERM='xterm-256color',LANG='C.UTF-8',PI_WEBUI_SETTINGS_FILE=str(home/'webui-settings.json'),PI_WEBUI_UPDATE_TEST_HOME=str(r/'tmp'/out.name/'updates'),PI_WEBUI_STARTUP_PROBE='1',PI_SKIP_VERSION_CHECK='1',OMP_SKIP_UPDATE_CHECK='1',OMP_SKIP_SETUP='1')
 pathlib.Path(env['TMPDIR']).mkdir(exist_ok=True)
-agent=home/('.omp' if a.host=='omp' else '.pi')/'agent';agent.mkdir(parents=True,exist_ok=True)
+agent=pathlib.Path(a.agent_dir).resolve() if a.agent_dir else home/('.omp' if a.host=='omp' else '.pi')/'agent'
+assert agent.is_relative_to(r) or agent.is_relative_to(out), 'agent directory must be inside this disposable runtime or output'
+assert len(str(agent/'webui-rpc-supervisor'/('x'*24+'.sock')).encode())<108, 'Use --agent-dir with a shorter private runtime path for Unix sockets'
+agent.mkdir(parents=True,exist_ok=True);env['PI_CODING_AGENT_DIR']=str(agent)
 commands=[];http_records=[];requests=[];frames=[];raw=bytearray();host=None;master=None;serverpid=None
 class Provider(http.server.BaseHTTPRequestHandler):
  def log_message(self,*args):pass
@@ -71,6 +74,7 @@ try:
  if a.host=='omp':args+=['--offline','--no-lsp','--no-title']
  master,slave=pty.openpty();fcntl.ioctl(slave,0x5414,struct.pack('HHHH',50,140,0,0));host=subprocess.Popen(args,cwd=work,env=env,stdin=slave,stdout=slave,stderr=slave,start_new_session=True);os.close(slave);commands.append({'command':args,'cwd':str(work),'environment':env,'pid':host.pid})
  pump(4)
+ if a.host=='omp':wait('to change thinking effort',timeout=20)
  command('/remote --port bad','must be a TCP port');frame('invalid')
  # Confirm refusal reaches the actual native dialog, rather than dispatching inference.
  send('/remote --port '+str(port));send('\r');wait('Open Pi Web UI to LAN?');frame('confirmation');send('\x1b');wait('cancelled');assert not requests

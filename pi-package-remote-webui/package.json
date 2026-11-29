@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-remote-webui",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "Pi /remote command that opens the existing Pi Web UI to a trusted LAN and shows a QR code for mobile.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-remote-webui#readme",
@@ -26,7 +26,7 @@
     ]
   },
   "scripts": {
-    "check": "node --check lib/remote-core.mjs && node --check lib/webui-process.mjs && node tests/run-all.mjs",
+    "check": "node --check lib/remote-core.mjs && node --check lib/webui-process.mjs && node --check lib/managed-startup.mjs && node --check lib/process-utilities.mjs && node --check lib/detached-output.mjs && node tests/run-all.mjs",
     "test": "node tests/run-all.mjs"
   },
   "dependencies": {
@@ -35,7 +35,7 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@firstpick/pi-package-webui": ">=0.11.5 <1.0.0",
+    "@firstpick/pi-package-webui": ">=0.11.6 <1.0.0",
     "@oh-my-pi/pi-coding-agent": "^19.2.1",
     "@oh-my-pi/pi-tui": "^19.2.1"
   },

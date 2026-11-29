@@ -4,7 +4,7 @@ Open Pi Web UI from Pi or OMP so devices on a trusted local network can connect.
 
 ## What you can do
 
-- Start Web UI for your current host or reuse its running server.
+- Start Web UI for your current host, clean up failed starts, or reuse its running server.
 - Open LAN access after confirmation and show a mobile QR code.
 - Refuse a different or unidentified backend before opening access.
 - Enable optional PIN protection and refresh the connection details.
@@ -19,7 +19,7 @@ pi install npm:@firstpick/pi-package-webui
 pi install npm:@firstpick/pi-package-remote-webui
 ```
 
-For OMP, use the retained-checkout linking instructions in [TECHNICAL.md](TECHNICAL.md#omp-setup). Restart your host after installation.
+For OMP, use the installation instructions in [TECHNICAL.md](TECHNICAL.md#omp-setup). Restart your host after installation.
 
 ## How to use it
 
@@ -32,7 +32,7 @@ Run `/remote`, review the LAN warning, and choose whether to enable PIN protecti
 
 ## Before you start
 
-Use Web UI 0.11.5 or newer and Node.js 22.19 or newer. OMP also requires Node on PATH. The browser has its own conversation; it does not mirror your terminal conversation.
+Use Web UI 0.11.6 or newer and Node.js 22.19 or newer. OMP also requires Node on PATH. The browser has its own conversation; it does not mirror your terminal conversation.
 
 **Use only on a trusted network.** Connected browsers can control the selected host and run its allowed tools. PIN protection is optional. A QR code may embed the PIN and sign in automatically; keep it private.
 

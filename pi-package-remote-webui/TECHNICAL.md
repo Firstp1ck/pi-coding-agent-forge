@@ -53,13 +53,13 @@ This package connects a phone or tablet to Pi Web UI. It does not mirror the exa
 
 ## OMP setup
 
-Linux OMP 19.2.1 and Pi 1.6.0 are the verification targets. Both require Web UI 0.11.5 or newer (below 1.0) and Node.js 22.19 or newer. OMP must find `node` on PATH even when OMP itself is a compiled executable.
+Linux OMP 19.2.1 and Pi 1.6.0 are the verification targets. Both require Web UI 0.11.6 or newer (below 1.0) and Node.js 22.19 or newer. OMP must find `node` on PATH even when OMP itself is a compiled executable.
 
-The accepted Web UI 0.11.5 and shared utility 0.3.3 are local candidates, not published npm versions. Until both are published, use the prepared dependency graph in a retained checkout; a fresh registry installation is not available. Do not delete or move that checkout after linking it.
+Install the companion and its Web UI peer in the same OMP environment:
 
 ```bash
-omp plugin link /absolute/retained-checkout/pi-package-webui
-omp plugin link /absolute/retained-checkout/pi-package-remote-webui
+omp plugin install npm:@firstpick/pi-package-webui
+omp plugin install npm:@firstpick/pi-package-remote-webui
 ```
 
 Start a fresh OMP session in your project, then run `/remote`. The same command names and options work in both hosts. Each command requires a server reporting the matching backend. Use a separate `--port` for Pi and OMP; a mismatch leaves the other server untouched. Servers too old to identify their backend are refused. A host startup error never falls back to the other host.
@@ -70,7 +70,13 @@ The browser uses native OMP conversations when started from OMP. Consult [Web UI
 
 `--port` selects the server for the current command; its default is 31415. `--name` names the first tab only when starting a server. `PI_WEBUI_PORT` selects the port announced to browser controls. Use `--yes` for explicit noninteractive approval; opening with it also enables PIN protection. `/remote auth on|off --yes` approves that auth change only. Unknown options, invalid ports and missing values are rejected.
 
-Startup waits at most 12 seconds for the requested backend and reports bounded child output on failure. The HTTP server process is terminated if it never becomes ready. A failed supervised startup can still leave its newly created supervisor and backend session running; cleanup of those resources remains unresolved. A successfully started server is detached and can outlive the terminal. `/remote close` closes LAN access and clears the terminal QR card; it does not stop the localhost server. Stop the server through Web UI when finished.
+After preparing supervised startup, Remote waits at most 12 seconds for the requested HTTP backend. It then confirms that readiness belongs to this start before detaching. On failure it stops its HTTP child and cancels only the provisional resources owned by that start. Existing sessions and resources adopted by another controller remain available. HTTP cleanup has a separate three-second bound; supervisor cancellation can take up to 12.5 seconds. A cleanup failure is reported alongside the startup error.
+
+A successfully started server is detached and can outlive the terminal. `/remote close` closes LAN access and clears the terminal QR card; it does not stop the localhost server. Stop the server through Web UI when finished.
+
+Starting a server through Remote requires Web UI's default RPC supervision. If you disabled it, restore the default before starting through `/remote`, or launch Web UI directly and use `/remote` to reuse that ready server.
+
+A retained supervisor from an older Web UI version cannot support safe startup cancellation. Remote refuses that start without taking over or stopping its sessions. Stop the older server explicitly when safe, then retry with Web UI 0.11.6 or newer. Ordinary reuse of an already ready matching HTTP server does not require a new startup.
 
 Web UI owns its settings and session locations. This companion adds no persistent store. Existing Web UI configuration, including its shared preferences and executable settings, still applies; see [Web UI's reference](../pi-package-webui/TECHNICAL.md).
 
