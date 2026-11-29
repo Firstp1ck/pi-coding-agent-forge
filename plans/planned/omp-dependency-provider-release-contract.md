@@ -14,6 +14,14 @@ Transfer only the four provider package changes from the readiness branch, the c
 
 Preserve Pi behavior and each provider's existing OMP contracts. Check every required first-party export against the minimum declared version and use the current utility dependency for providers touched by this release when compatible. Any such range change requires a provider version bump. Preserve the versions already required by consumers; do not silently reduce WebUI below 0.11.5 or Questionnaire below 0.1.2 through the release helper's normal version normalization. Record the exact final package versions and validated tarball identities. Inspect release-tool policy before choosing the upload path, and expose any conflict before publication.
 
+## Release sequence
+
+Ship the dependency-independent Utils 0.3.3, Questionnaire 0.1.2, and Patch MD 0.1.8 candidate first through its own full-send PR and verified publication. This release does not include WebUI. Keeping the three provider trees and tarballs fixed allows their publication while the separate WebUI startup-ownership checks finish.
+
+WebUI follows in a second isolated full-send release from the then-current main branch, after the published utility archive and integrity match the tested input. Its ownership API, complete source/archive checks in the release sibling context, honest final locks, and fresh bounded reviews remain required. The worker's unchanged feature-system-prompt sibling-version assertion is retained as a failed check until the release-context run passes. Do not mark WebUI ready or merge its provisional lock merely because the first three providers ship.
+
+This sequence preserves the four-provider objective and makes the utility prerequisite available before the WebUI lock and registry-install checks. Consumer updates and the all-100 continuation follow both provider releases. Each release must satisfy the full-send review and merge gates; completed historical package reviews are not reopened as a third package round.
+
 ## Validation and delivery
 
 - Verify current registry versions and authentication without exposing secrets.
