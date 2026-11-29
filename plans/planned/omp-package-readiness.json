@@ -2963,7 +2963,7 @@
         {
           "reviewer": "astra",
           "round": 2,
-          "status": "running",
+          "status": "passed-parent-verified",
           "request": "omp-tech-news-astra-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-tech-news-astra-review-r2-v1",
           "provider": "codex",
@@ -2972,7 +2972,11 @@
           "report": "handoffs/omp/reviews/tech-news-astra-r2.md",
           "reviewedCommit": "899ad1b9f468f7dc46588d8bcd020e01d59951b9",
           "reviewedTree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
-          "reviewContract": "plans/planned/omp-tech-news-astra-fixes-contract.md"
+          "reviewContract": "plans/planned/omp-tech-news-astra-fixes-contract.md",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "c6d40e1d686ad0a61fad8d5a03741c64e84cd6314c5c44ce518fd3471e7148fa",
+          "disposition": "Both accepted findings resolved in bounded Astra R2. Parent read full report and checked raw process/disk preference preservation, old-runtime mutation, complete caller-tree snapshots and literal Pi/OMP success bytes. Package awaits Sol R2.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r2-fXPjkK/audit.json"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -2997,7 +3001,8 @@
           "actualHostCases": 6,
           "mainProviderRequests": 16,
           "interceptedFeedRequests": 116,
-          "reviewStatus": "bounded R2 pending"
+          "reviewStatus": "Astra R2 passed-parent-verified; Sol R2 running",
+          "sourceHostQualification": "Three parent source-host records predate final contributor test parameterization; all nine runtime members match. Astra fresh source-host runs verified all15 final target files. Parent63test reruns use final test. Historical records retained."
         }
       },
       "requiredCurrentReviewers": [
@@ -9220,8 +9225,8 @@
       "queuedOriginalSlots": 0,
       "completedOriginalSlots": 17,
       "completedWithFindings": 12,
-      "followupR2Running": 2,
-      "followupR2Completed": 8,
+      "followupR2Running": 1,
+      "followupR2Completed": 9,
       "newLocalAcceptances": [
         "pi-extension-quickshell-wiki-local",
         "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
