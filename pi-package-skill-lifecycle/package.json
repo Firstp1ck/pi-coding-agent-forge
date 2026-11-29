@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-skill-lifecycle",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Self-contained Pi package for skill lifecycle management: memory, skill-bank audit, evaluation, creation, and refinement tools.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle#readme",
@@ -73,6 +73,8 @@
       "vendor/pi-skill-skill-creator/omp/skill-creator.ts",
       "vendor/pi-skill-skill-refinement-loop/extensions"
     ],
-    "skills": ["./skills"]
+    "skills": [
+      "./skills"
+    ]
   }
 }

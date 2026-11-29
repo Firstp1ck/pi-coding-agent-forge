@@ -120,6 +120,27 @@ class OutputRootTests(unittest.TestCase):
         self.assertTrue(target.is_file())
         self.assertIn('name: guard-fixture', target.read_text())
 
+    def test_parent_after_intermediate_alias_reaches_safe_sibling(self):
+        tagged = self.work/'tagged'
+        tagged.mkdir()
+        safe = self.work/'safe'
+        (safe/'subdir').mkdir(parents=True)
+        (tagged/'route').symlink_to(safe/'subdir', target_is_directory=True)
+        output = self.work/'draft'
+        output.mkdir()
+        (output/'kernel-control').symlink_to('../tagged/route/../control.txt')
+        (output/'kernel-control').write_text('ordinary synthetic control\n')
+        self.assertEqual((safe/'control.txt').read_text(), 'ordinary synthetic control\n')
+        self.assertEqual((output/'kernel-control').resolve(), safe/'control.txt')
+        (output/'SKILL.md').symlink_to('../tagged/route/../draft-note.md')
+        result = self.draft(output, overwrite=True, discoveredSkillRoots=[str(tagged)])
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((output/'SKILL.md').resolve(), safe/'draft-note.md')
+        ordinary = self.work/'ordinary-draft'
+        self.assertEqual(self.draft(ordinary).returncode, 0)
+        self.assertEqual((safe/'draft-note.md').read_bytes(), (ordinary/'SKILL.md').read_bytes())
+        self.assertEqual(list(tagged.iterdir()), [tagged/'route'])
+
     def test_blank_custom_roots_do_not_block_safe_skeleton(self):
         result = self.draft(self.work/'safe-package', packageSkeleton=True, discoveredSkillRoots=['', ' ', '\t'])
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -144,6 +165,29 @@ class OutputRootTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         self.assertIn('TypeBox dependency not found', result.stderr)
         self.assertFalse(output.exists())
+
+    def test_wrong_fixture_dependency_fails_before_setup(self):
+        fixture = LIBRARY.parent.parent/'tests/host-runtime.py'
+        cases = [
+            ('unrelated', {'name': 'ordinary-fixture'}, ''),
+            ('missing-entry', {'name': 'typebox', 'exports': './missing.mjs'}, ''),
+            ('wrong-api', {'name': 'typebox', 'type': 'module', 'exports': './index.mjs'}, 'export const Type = {};\n'),
+        ]
+        for name, manifest, entry in cases:
+            with self.subTest(case=name):
+                dependency = self.work/name
+                dependency.mkdir()
+                (dependency/'package.json').write_text(json.dumps(manifest))
+                if entry:
+                    (dependency/'index.mjs').write_text(entry)
+                output = self.work/(name+'-output')
+                env = {**self.env, 'PATH': '/usr/bin:/bin'}
+                result = subprocess.run(['python3', str(fixture), '--package', str(LIBRARY.parent.parent.parent.parent),
+                                         '--host', 'omp', '--out', str(output), '--typebox-dir', str(dependency)],
+                                        cwd=self.work, env=env, text=True, capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('TypeBox dependency', result.stderr)
+                self.assertFalse(output.exists())
 
     def test_cyclic_discovery_link_fails_closed(self):
         self.agent.mkdir(parents=True)

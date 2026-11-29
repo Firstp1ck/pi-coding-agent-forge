@@ -69,3 +69,7 @@ Repository-level `tests/routing/` data is contributor material and is not loaded
 ## Post-install discovery regression
 
 The parent fixture checks Pi’s actual `<available_skills>` catalog after the uninstalled restart and separate explicit draft installation. It requires the exact four bundled names, then those four plus `fixture-amber` at the installed file. Reading the draft by absolute path remains a separate content check and cannot establish discovery. A private Pi launcher that excludes the draft from the final catalog must make the fixture fail. The enclosing 0.1.9 archive also incorporates the independently fixed Refinement Loop 0.1.2; its vendor review and enclosing verification remain separate gates.
+
+## Creator refresh in 0.1.10
+
+This bundle incorporates Creator 0.1.4 and regenerates its library and two contributor checks through the existing synchronizer. Missing-target aliases follow filesystem component order, and the contributor fixture rejects unusable TypeBox selections before setup. All six approved generated-only path replacements and every policy/instruction byte remain unchanged. The enclosing source/archive checks and actual host matrix must be repeated for these final bytes. The original Astra R2 verdict and incomplete Sol R2 slot remain recorded; this parent correction adds no review round or acceptance claim.

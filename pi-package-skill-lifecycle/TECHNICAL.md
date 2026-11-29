@@ -66,7 +66,7 @@ Notes and proposal inputs are local plaintext and may also appear in host/provid
 
 OMP serializes memory write and bank test tools within native batches. This is not a cross-process file lock. Avoid simultaneous writers to the same store. Refinement does not modify production behavior or execute its proposed verification commands.
 
-Updating or rolling back preserves storage locations and Markdown records. Keep backups before manually replacing notes, skills or proposals. This local candidate still requires independent bundle review; delivery does not establish model obedience or generated output quality.
+Updating or rolling back preserves storage locations and Markdown records. Keep backups before manually replacing notes, skills or proposals. The bounded bundle reviews passed, but the required Creator review remains incomplete. Package acceptance and release verification remain open; delivery does not establish model obedience or generated output quality.
 
 ## Troubleshooting
 

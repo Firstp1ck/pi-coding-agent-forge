@@ -36,6 +36,31 @@ if typebox is None:
 if typebox is None or not (typebox / 'package.json').is_file():
  parser.error('TypeBox dependency not found; pass --typebox-dir or PI_TYPEBOX_DIR pointing to an existing TypeBox package')
 typebox = typebox.resolve()
+try:
+ manifest = json.loads((typebox / 'package.json').read_text())
+except (OSError, ValueError):
+ parser.error('TypeBox dependency has an unreadable package.json; select an installed typebox package')
+if not isinstance(manifest, dict) or manifest.get('name') != 'typebox':
+ parser.error('TypeBox dependency must name the installed typebox package')
+try:
+ dependency_check = subprocess.run(['node', '--input-type=module', '-e', '''
+import {createRequire} from 'node:module';
+import {realpathSync} from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+const root=realpathSync(process.argv[1]);
+const entry=realpathSync(createRequire(pathToFileURL(path.join(root,'package.json'))).resolve('typebox'));
+const relative=path.relative(root,entry);
+if(relative==='..'||relative.startsWith('..'+path.sep)||path.isAbsolute(relative))throw Error('Dependency entry outside selected package');
+const {Type}=await import(pathToFileURL(entry).href);
+if(typeof Type?.Object!=='function'||typeof Type?.String!=='function')throw Error('Missing TypeBox builders');
+const schema=Type.Object({value:Type.String()});
+if(schema.type!=='object'||schema.properties?.value?.type!=='string')throw Error('Unusable TypeBox builders');
+''', str(typebox)], capture_output=True, text=True, timeout=5)
+except (OSError, subprocess.TimeoutExpired):
+ parser.error('TypeBox dependency could not be checked with Node before setup')
+if dependency_check.returncode != 0:
+ parser.error('TypeBox dependency has no usable local Type.Object/Type.String entry')
 subprocess.run(['ip', 'link', 'set', 'lo', 'up'], check=True, timeout=5)
 out = a.out.resolve(); out.mkdir(parents=True, exist_ok=False)
 (out / 'executed-fixture.py').write_bytes(Path(__file__).read_bytes())
