@@ -4400,12 +4400,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-full-suite-failed-parent-corrected",
+      "status": "candidate-full-suite-passed-release-gates-open",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
-      "commit": "9dd71b70412bc76c5c288134f2b59d74d271d55d",
+      "commit": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/gui/screenshots/native-confirm.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/gui/screenshots/native-aborted.png"
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/gui/screenshots/native-aborted.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/frames-final/1-Working-dark-idle.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/frames-final/1-Working-dark-hover.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/frames-final/1-Working-dark-pressed.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/frames-final/2-Settled-light-hover.png"
       ],
       "reviews": [
         {
@@ -4494,17 +4498,17 @@
             {
               "id": "ASTRA-R1-A1",
               "disposition": "accepted",
-              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+              "resolution": "Verified resolved at bounded Astra R2."
             },
             {
               "id": "ASTRA-R1-A2",
               "disposition": "accepted",
-              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+              "resolution": "Verified resolved at bounded Astra R2."
             },
             {
               "id": "ASTRA-R1-A3",
               "disposition": "accepted",
-              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+              "resolution": "Unresolved at original Astra R2; parent correction0.2.5 independently exercised and retained. No third review round;0.2.6 full suites pass."
             }
           ]
         },
@@ -4534,10 +4538,10 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "2043b314f466083424a8c18d7999bb8c5484af9a",
-      "packageTree": "2f5adc27dfc18b0392b2375199161a7d0757cb6b",
-      "version": "0.2.5",
+      "packageTree": "ec56b478a297d26fa58dbba463bc023abb728378",
+      "version": "0.2.6",
       "handoff": "handoffs/omp/pi-package-qt-webui.md",
-      "workerOutcome": "integrated-candidate-sol-r2-passed-full-suite-failed-neon-incomplete",
+      "workerOutcome": "integrated-parent-corrected-full-suite-passed-release-gated",
       "workerScope": "One isolated Qt package writer; explicit OMP backend with native session/dialog/resource ownership, actual offscreen Quickshell and source/archive Pi/OMP checks. No live desktop/agent state, cross-package edits/children/private host or policy weakening. Parent owns integration and original Sol/Neon reviews.",
       "workerCommit": "08ea96c1c03f1b9e654dbe80f6a6bbfeb85a5473",
       "reviewContract": "plans/planned/omp-qt-webui-review-contract.md",
@@ -4545,16 +4549,19 @@
         "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/verification.json",
         "oracle": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/archive-native/abort-oracle.json",
         "provenance": "reports/omp-readiness/screenshots/pi-package-qt-webui/provenance.json",
-        "summary": "Parent0.2.5 preserves native isSettled=false ownership. New test fails on0.2.4 and source/archive48focused checks pass. Two stock native delayed-confirmation probes and independent raw oracle pass, zero provider requests/survivors. Archive Pi10checks and11-frame Qt regression pass. Exact122archivebytes/modes. No acceptance; priorfullsuite/lock/dependency gates remain.",
+        "summary": "Parent0.2.6 enables platform-independent workspace scrollbar hover and fixes the worktree fixture environment precedence. Both complete323-test checks pass,122archive members exact,24offscreen state captures and4inspected selections. Native runtime files unchanged. Original review verdicts and failed runs retained; no R3.",
         "fullSuite": {
-          "status": "failed-prior-candidate; final full check outstanding",
-          "version": "0.2.4",
-          "passed": 316,
-          "tests": 322,
-          "fail": 5,
-          "cancelled": 1,
-          "shellExit": 143,
-          "evidence": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/source-full.stdout"
+          "status": "passed-current-private-graph",
+          "version": "0.2.6",
+          "passed": 323,
+          "tests": 323,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "shellExit": 0,
+          "evidence": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/source-full-final.stdout",
+          "seconds": 175.694,
+          "graph": "Private copies of current Qt/WebUI/utils/themes sources with reused third-party dependency graph. Sibling theme fixture supplied. No registry install."
         },
         "releaseGates": [
           "Stale source lock (root0.2.0/WebUI0.11.1/utils0.2.7) unchanged; registry-backed regeneration not run",
@@ -4563,19 +4570,23 @@
         ],
         "abortFix": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/verification.json",
         "fullArchiveSuite": {
-          "status": "failed-prior-candidate; final full check outstanding",
-          "version": "0.2.4",
-          "passed": 316,
-          "tests": 322,
-          "fail": 5,
-          "cancelled": 1,
-          "shellExit": 143,
-          "evidence": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/archive-full.stdout"
+          "status": "passed-current-private-graph",
+          "version": "0.2.6",
+          "passed": 323,
+          "tests": 323,
+          "fail": 0,
+          "cancelled": 0,
+          "skipped": 0,
+          "shellExit": 0,
+          "evidence": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/archive-full-final.stdout",
+          "seconds": 176.98,
+          "graph": "Private copies of current Qt/WebUI/utils/themes sources with reused third-party dependency graph. Sibling theme fixture supplied. No registry install."
         },
         "solRoundTwo": "reports/omp-readiness/waves/qt-webui-sol-r2-parent/disposition.json",
-        "acceptance": "WITHHELD: no third review. Parent correction passes its bounded checks; full local suite, stale lock and release/runtime gates remain open.",
-        "reviewStatus": "Astra final R2 A1/A2 verified, A3 initially unresolved; parent0.2.5 correction revalidated without R3. Full suites still open.",
-        "parentFinalCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/verification.json"
+        "acceptance": "WITHHELD: full checks now pass; stale lock, recorded dependency publication and other release/runtime gates remain.",
+        "reviewStatus": "Original Sol R2 pass and Astra R2 request-changes preserved. A1/A2 resolved at review; A3 separately parent-corrected0.2.5. Current0.2.6 full checks pass; noR3.",
+        "parentFinalCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/verification.json",
+        "fullSuiteParentCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/audit.json"
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
       "fixReviewContract": "plans/archive/omp-qt-webui-r2-review-contract.md",
@@ -4589,7 +4600,7 @@
           "ASTRA-R1-A2",
           "ASTRA-R1-A3"
         ],
-        "state": "integrated-focused-native-passed-r2-pending",
+        "state": "parent-corrected-full-suite-passed-release-gated; historical0.2.4 failures retained",
         "contract": "plans/planned/omp-qt-webui-astra-r2-review-contract.md",
         "proof": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/verification.json",
         "fullSuites": {
@@ -9597,17 +9608,17 @@
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 75,
-    "acceptedScreenshots": 524,
+    "acceptedScreenshots": 528,
     "reviewed": 75,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "10c59f8c0fa75826e36d368ae78487f1690fdd9e",
-    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/todo-progress-039-dashboard/todo-gallery-check.json",
+    "snapshotRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
+    "artifactChecks": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/qt-gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "6da6c91bc0814613fbf3c6fc794858897bf349b5bb41ceaec2e180020b651a32",
+    "sha256": "ddf0587726588f15cb9b0690bd326cdca67dae7f0911b30a27123a11bc816db6",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
-    "screenshots": 524,
+    "screenshots": 528,
     "cleanAcceptedPackages": 75
   },
   "remainingRuntimeRegistrationPreflight": {
@@ -9708,13 +9719,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "10c59f8c0fa75826e36d368ae78487f1690fdd9e",
-    "status": "INCOMPLETE;75 clean accepted packages; Todo0.3.9 A3 parent-corrected with original AstraR2 preserved; Remote0.1.11 A3 blocked; no active reviews",
+    "checkpointRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
+    "status": "INCOMPLETE;75 clean accepted packages; Qt0.2.6 source/archive323checks pass with release gates open; no active reviews",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-todo-039.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-qt-026.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
