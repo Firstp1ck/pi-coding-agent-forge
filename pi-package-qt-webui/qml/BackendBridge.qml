@@ -59,6 +59,11 @@ Scope {
     // Tabs: one Pi session per tab. Only the active tab is materialized here; the backend keeps a
     // bounded mirror of every tab and replays it when the active tab changes.
     property var tabs: []
+    readonly property var closeBlockedTabIds: {
+        const pending = pendingRequestCount > 0 ? Object.values(pendingRequests) : []
+        return tabs.filter(tab => tab.mutating === true
+            || pending.some(entry => entry.originTab === tab.id && entry.type === "resources_state")).map(tab => tab.id)
+    }
     property string activeTabId: ""
     property int selectionGeneration: 0
     readonly property int tabCount: tabs.length
@@ -1297,6 +1302,12 @@ Scope {
     // asks for confirmation before forcing.
     function closeTab(tabId, force, callback) {
         if (!tabById(tabId)) return false
+        if (closeBlockedTabIds.indexOf(tabId) !== -1) {
+            const response = { ok: false, local: true, error: { code: "busy", message: "Wait for this tab's current operation to finish before closing it" } }
+            postNotice("info", response.error.message)
+            if (callback) callback(response)
+            return false
+        }
         request("tab_close", { "tab": tabId, "force": force === true }, response => {
             if (!response.ok) {
                 if (response.error.code !== "busy") postNotice("error", "Could not close the tab: " + response.error.message)

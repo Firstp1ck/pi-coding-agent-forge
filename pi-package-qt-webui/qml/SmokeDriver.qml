@@ -472,10 +472,35 @@ Item {
 
     function startDraftOwnershipChecks() {
         phase = "draft-ownership"
+        waitFor("saved tab resource busy control", () => bridge.resourceLoading
+            && savedTabCloseButton(shell.sessionListItem) !== null, () => {
+            const button = savedTabCloseButton(shell.sessionListItem)
+            if (button.enabled || bridge.closeBlockedTabIds.indexOf(bridge.activeTabId) === -1)
+                return fail("saved tab close control allowed an outstanding resource read")
+            let refusal = null
+            if (bridge.closeTab(bridge.activeTabId, false, response => { refusal = response })
+                    || !refusal || !refusal.local || refusal.error.code !== "busy")
+                return fail("saved tab keyboard close bypassed resource busy control")
+            log("QT_WEBUI_DRAFT_RESOURCE_CLOSE_GUARDED")
+            closeSavedDraft()
+        })
+    }
+
+    function savedTabCloseButton(item) {
+        if (typeof item.accessibleName === "string" && item.accessibleName.indexOf("Close tab ") === 0 && item.visible) return item
+        for (const child of item.children || []) {
+            const button = savedTabCloseButton(child)
+            if (button) return button
+        }
+        return null
+    }
+
+    function closeSavedDraft() {
         waitFor("saved draft owner", () => {
             const tab = bridge.tabs.find(entry => entry.id === bridge.activeTabId)
             return bridge.ready && bridge.draftKey.length > 0 && tab !== undefined
-                && bridge.draftKey === tab.draftFile && tab.mutating === false && waitTicks >= 8
+                && bridge.draftKey === tab.draftFile && tab.mutating === false
+                && bridge.closeBlockedTabIds.indexOf(tab.id) === -1
         }, () => {
             const savedKey = bridge.draftKey
             shell.composerItem.setText("saved edit just before close")
@@ -506,7 +531,8 @@ Item {
                         shell.composerItem.setText("unsaved B")
                         bridge.selectTab(firstTab, selected => {
                             if (!selected.ok) return fail("first unsaved selection refused")
-                            waitFor("first unsaved draft restored", () => shell.composerItem.text === "unsaved A", () => {
+                            waitFor("first unsaved draft restored", () => shell.composerItem.text === "unsaved A"
+                                    && bridge.closeBlockedTabIds.indexOf(firstTab) === -1, () => {
                                 bridge.selectTab(second.data.tab.id, back => {
                                     if (!back.ok) return fail("second unsaved selection refused")
                                     waitFor("second unsaved draft restored", () => shell.composerItem.text === "unsaved B", () => {

@@ -1278,6 +1278,7 @@ ShellRoot {
                             theme: appTheme
                             sessions: bridge.sessionCatalog
                             tabs: bridge.tabs
+                            closeBlockedTabIds: bridge.closeBlockedTabIds
                             pendingSettlements: bridge.sessionSettlementPending
                             settleAllPending: bridge.sessionSettleAllPending
                             activeTabId: bridge.activeTabId

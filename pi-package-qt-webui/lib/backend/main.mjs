@@ -64,6 +64,7 @@ export function createBackend({
   createSessionMonitor = createSessionSyncMonitor,
   loadSessionSnapshot = loadPersistedSessionSnapshot,
   createTabSession = (options) => createPiSession(options),
+  createThemes = createThemeService,
   sessionSyncNow = () => Date.now(),
 } = {}) {
   const agent = agentHost(env.QT_WEBUI_AGENT || "pi");
@@ -202,7 +203,7 @@ export function createBackend({
   const sequences = createSequenceStore({ env });
   const resources = createResourceStore({ env });
   const sessionCatalog = createSessionCatalog({ env, now });
-  const themes = createThemeService({
+  const themes = createThemes({
     cwd,
     ...(agent === "omp" ? { unsupportedReason: "OMP theme discovery is unavailable in Qt WebUI. Choose Automatic, Light, or Dark." } : {}),
     settingsStore: settings,
@@ -753,11 +754,13 @@ export function createBackend({
   const handlers = {
     async hello(request) {
       if (request.attachmentMetadata) attachmentMetadata = true;
+      const themeState = await themes.refresh();
+      // Theme discovery can outlive restore or a selection change. Capture and replay the
+      // selected conversation together only after that asynchronous work has finished.
       const active = registry.active();
       const selectionGeneration = registry.selectionGeneration;
       const tabList = registry.list();
       if (active) registry.replay(active);
-      const themeState = await themes.refresh();
       return {
         protocolVersion: PROTOCOL_VERSION,
         backendPid: process.pid,
