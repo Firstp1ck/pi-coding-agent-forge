@@ -4110,7 +4110,7 @@
       "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
       "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
-      "remainingPrerequisite": "Establish effective native filesystem-root containment and discovery/policy enforcement through supported boundaries before implementing the runner; public API impossibility is not established.",
+      "remainingPrerequisite": "Stock host must preserve network host restrictions through redirects and suppress ambient MCP without disabling an authored model; normal search semantics and remaining target/mode cases also unestablished.",
       "nextStepAnalysis": {
         "status": "source-analysis-complete; executable containment/discovery preflight pending",
         "contract": "plans/archive/omp-workflows-stock-containment-preflight.md",
@@ -4123,13 +4123,16 @@
         "packageUnchanged": true
       },
       "stockContainmentControls": {
-        "status": "public-boundary attempt incomplete; scratch compatibility attempt2 planned",
+        "status": "blocked-under-current-contract; two-attempt unit exhausted",
         "proof": "reports/omp-readiness/waves/workflows-preflight-parent/stock-controls-parent-audit.json",
         "contract": "plans/planned/omp-workflows-stock-containment-controls.md",
         "hostLaunchesUsed": 3,
         "maximumTotalHostLaunches": 12,
-        "parentDisposition": "Public inspectors are not a complete path API. Scratch-only known-key compatibility on verified stock19.2.1 may be tested; no production port or permission change. Mixed/missing URL targets and discovery merge remain unverified.",
-        "countUnchanged": true
+        "parentDisposition": "Rejected for production port under the current contract. Retain scoped positive controls only; do not weaken permissions or narrow supported tasks to claim acceptance.",
+        "countUnchanged": true,
+        "finalProof": "reports/omp-readiness/waves/workflows-preflight-parent/pinned-controls-parent-audit.json",
+        "totalHostLaunches": 11,
+        "automaticContinuation": "No third attempt or package port for this unit."
       }
     },
     {

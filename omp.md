@@ -47,14 +47,15 @@ The archive run uses 57 retained archives and 23 fresh offline packs from tracke
 
 These combined runs check loading, discovery and instruction delivery. They execute no package tools. The archive run made 100 OMP loopback requests, including 98 native skill-description compressions, and two Pi foreground requests. All 2,120 tracked package files and 31 unrelated user-file hashes remain unchanged. One fixture-owned OMP daemon required cleanup; no owned processes remained after verification. The enclosing lifecycle bundle and five user-edited skills are excluded. Package-specific operation evidence remains separate, and final 100-package integration is still required.
 
+Workflows remains open after two bounded prerequisite attempts on unchanged stock OMP19.2.1. The scratch candidate blocks tested outside reads but fails network redirect restrictions and model-preserving MCP suppression, and rejects some normal search forms. All 291 final artifact hashes verify; the redirect-loop fixture defect and request-accounting gaps are retained. No package port or third attempt is accepted. [Final parent disposition](reports/omp-readiness/waves/workflows-preflight-parent/pinned-controls-parent-audit.json)
+
 ## Remaining readiness gates
 
 The rows below partition all 100 applicable packages.
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 82 | Final all-inventory integration and applicable release prerequisites |
-| Accepted review findings awaiting fixes | 1 | Remote WebUI A3 needs safe per-start cleanup ownership; its A1/A2 corrections pass parent checks. |
+| Clean accepted local source | 84 | Final all-inventory integration and applicable release prerequisites |
 | Creator candidate with unresolved review gates | 1 | Parent verified the two Astra corrections. The required Sol slot remains incomplete. |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
@@ -62,8 +63,7 @@ The rows below partition all 100 applicable packages.
 | Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
 | Image Generation pending | 1 | Required trust preflight and authorized worker resumption |
 | Small Model Reliability incomplete | 1 | Continuation ended with provider rejection; no automatic retry or substitute |
-| Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
-| Qt WebUI release prerequisites | 1 | Complete source/archive checks pass; stale lock, dependency publication and other release/runtime gates remain open |
+| Workflows preflight blocked | 1 | Preserve network restrictions through native redirects, suppress MCP without disabling authored models, and preserve normal search |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
 The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. Lifecycle 0.1.9 delivers four complete skills and includes Refinement 0.1.2. Both bounded reviewers independently verified the four → four → five catalog transition after separate explicit draft installation. The old Pi fixture falsely passed when a readable draft was excluded from the catalog; the corrected fixture fails that control and also rejects an advertised draft at the wrong location. All 102 archive members match recorded bytes and modes. Vendor bytes and policy bodies are preserved. Creator's two remaining findings, incomplete Sol slot and release checks still prevent enclosing acceptance.
