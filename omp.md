@@ -4,7 +4,7 @@
 
 **Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 65 clean accepted source packages and 35 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-path-decision-5a4e497e/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 80 evidence sets and 556 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-approved-2f6df620/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 80 evidence sets and 556 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
 
 This checkpoint incorporates the combined archive checks at `99c7fac2` and their documentation commit `ec3b61df`. The full strict artifact audit remains the [saved Qt checkpoint](reports/omp-readiness/waves/current-qt-webui-sol-r2-648b857b/evidence-audit.json); it exits 1 on the five edited skills. Later integration checks confirm the same 80 recorded package trees and unchanged tracked bytes. They do not constitute another full artifact audit.
 
@@ -37,10 +37,10 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
 | Qt WebUI candidate fails verification | 1 | Full suites remain 316/319; required Neon review, stale lock and dependency gates remain open |
-| Enclosing Skill Lifecycle implementation pending | 1 | Generated-path exception approved; resume implementation and verify the enclosing bundle |
+| Enclosing Skill Lifecycle implementation pending | 1 | Generated-path exception approved; isolated implementation resumed, enclosing validation remains |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
-The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. The user approved that enumerated exception on 29 November 2026. The worker contract has been amended; implementation and bundle acceptance remain pending.
+The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. The user approved that enumerated exception on 29 November 2026. The worker contract has been amended and the original isolated worker has resumed. Implementation completion and bundle acceptance remain pending.
 
 The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
 
