@@ -20,6 +20,7 @@ export default function cursorComposerOmp(omp: any) {
     Text: function(text: string) { return jsx("text", { children: text }); },
     serializeProviderContextWithMetadata: serializeNativeContext,
     commandSignal: (ctx: any) => ctx.cursorComposerSignal,
+    providerCwd: (options: any) => options?.cwd,
   });
   extension(new Proxy(omp, { get(target, key) {
     if (key === "registerProvider") return (name: string, config: any) => target.registerProvider(name, {
@@ -40,9 +41,13 @@ export default function cursorComposerOmp(omp: any) {
       },
     });
     if (key === "registerCommand") return (name: string, command: any) => target.registerCommand(name, { ...command, handler: async (args: string, ctx: any) => {
-      try { return await command.handler(args, adaptContext(ctx)); }
+      const signal = lifecycle.signal;
+      try { return await command.handler(args, adaptContext(ctx, signal)); }
       catch (error) {
-        if (error instanceof Error && error.name === "AbortError") { ctx.ui.notify("Cursor Composer operation cancelled.", "warning"); return; }
+        if (error instanceof Error && error.name === "AbortError") {
+          if (!signal.aborted) ctx.ui.notify("Cursor Composer operation cancelled.", "warning");
+          return;
+        }
         throw error;
       }
     } });

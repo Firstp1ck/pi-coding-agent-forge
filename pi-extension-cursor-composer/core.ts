@@ -18,6 +18,7 @@ const CUSTOM_MESSAGE_TYPE = "cursor-composer-result";
 const EXTENSION_DIR = dirname(fileURLToPath(import.meta.url));
 const INSTALL_HINT = `cd ${EXTENSION_DIR} && npm install`;
 const STATUS_KEY = "cursor-composer";
+let activeCommand: symbol | undefined;
 const CURSOR_COMPOSER_CONTEXT_WINDOW = 200_000;
 const CURSOR_COMPOSER_MAX_TOKENS = 16_384;
 const CURSOR_COMPOSER_FAST_COST_PER_MILLION = { input: 3, output: 15 } as const;
@@ -292,7 +293,7 @@ function truncateForTool(text: string): { text: string; truncated: boolean } {
 	if (truncation.truncated) {
 		output += `\n\n[Output truncated: showing ${truncation.outputLines} of ${truncation.totalLines} lines (${formatSize(truncation.outputBytes)} of ${formatSize(truncation.totalBytes)})]`;
 	}
-	return { text: output, truncated: truncation.truncated };
+	return { text: output, truncated: Boolean(truncation.truncated) };
 }
 
 function emptyUsage(): Usage {
@@ -814,12 +815,13 @@ function streamCursorComposerProvider(
 					},
 				];
 			}
-			const apiKey = options?.apiKey ?? resolveApiKey(process.cwd()).apiKey;
+			const cwd = runtime.providerCwd?.(options) ?? process.cwd();
+			const apiKey = options?.apiKey ?? resolveApiKey(cwd).apiKey;
 			if (!apiKey) throw new Error(`${ENV_KEY} is missing. Run /cursor-composer-setup first.`);
 
 			const result = await runCursorComposer({
 				prompt: promptText,
-				cwd: process.cwd(),
+				cwd,
 				apiKey,
 				mode: "agent",
 				thinking,
@@ -1046,6 +1048,7 @@ return function cursorComposerExtension(pi: ExtensionAPI): void {
 		description:
 			"Delegate an explicit prompt to Cursor SDK Composer 2.5. Flags: --plan, --agent, --thinking=high, --sandbox, --no-auto-review, --cwd=subdir",
 		handler: async (args, ctx) => {
+			const signal: AbortSignal | undefined = runtime.commandSignal?.(ctx);
 			const parsed = parseCommandArgs(args);
 			let prompt = parsed.prompt;
 			if (!prompt) {
@@ -1064,28 +1067,41 @@ return function cursorComposerExtension(pi: ExtensionAPI): void {
 			}
 
 			const workspace = resolveWorkspace(ctx.cwd, parsed.workspaceSubdir);
+			signal?.throwIfAborted();
+			const operation = Symbol();
+			activeCommand = operation;
+			const ownsUi = () => activeCommand === operation && !signal?.aborted;
+			const cleanup = () => {
+				if (activeCommand !== operation) return;
+				activeCommand = undefined;
+				ctx.ui.setStatus(STATUS_KEY, undefined);
+				ctx.ui.setWidget(STATUS_KEY, undefined);
+			};
+			signal?.addEventListener("abort", cleanup, { once: true });
 			ctx.ui.setStatus(STATUS_KEY, "Composer 2.5 running");
 			ctx.ui.setWidget(STATUS_KEY, [`Cursor Composer 2.5 running`, `cwd: ${workspace}`, `mode: ${parsed.mode}`]);
 			try {
 				const result = await runCursorComposer({
 					prompt,
-					signal: runtime.commandSignal?.(ctx),
+					signal,
 					cwd: workspace,
 					apiKey,
 					mode: parsed.mode,
 					thinking: parsed.thinking,
 					autoReview: parsed.autoReview,
 					sandbox: parsed.sandbox,
-					onStatus: (message) => ctx.ui.setStatus(STATUS_KEY, message),
+					onStatus: (message) => { if (ownsUi()) ctx.ui.setStatus(STATUS_KEY, message); },
 					onTextDelta: (_delta, accumulated) => {
+						if (!ownsUi()) return;
 						const preview = accumulated.length > 800 ? `…${accumulated.slice(-800)}` : accumulated;
 						ctx.ui.setWidget(STATUS_KEY, [`Cursor Composer 2.5 streaming`, `cwd: ${workspace}`, "", preview]);
 					},
 				});
+				signal?.throwIfAborted();
 				pi.sendMessage({ customType: CUSTOM_MESSAGE_TYPE, content: formatResultMessage(result), display: true, details: result });
 			} finally {
-				ctx.ui.setStatus(STATUS_KEY, undefined);
-				ctx.ui.setWidget(STATUS_KEY, undefined);
+				signal?.removeEventListener("abort", cleanup);
+				cleanup();
 			}
 		},
 	});

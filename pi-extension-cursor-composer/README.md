@@ -51,6 +51,6 @@ OMP 19.2.1 can load the native adapter. Link a retained local copy with its depe
 omp plugin link /absolute/path/to/pi-extension-cursor-composer
 ```
 
-Start a fresh OMP session. Use `/cursor-composer-status`, choose `cursor-composer/composer-2.5` in `/model`, or send an explicit task with `/cursor-composer --plan <request>`. Cursor tasks can execute commands and edit files; the delegated tool asks for confirmation by default.
+Start a fresh OMP session. Use `/cursor-composer-status`, choose `cursor-composer/composer-2.5` in `/model`, or send an explicit task with `/cursor-composer --plan <request>`. Provider runs use your OMP session's workspace. Clearing the session cancels an active command and keeps its result out of the fresh conversation. Cursor tasks can execute commands and edit files; the delegated tool asks for confirmation by default.
 
 Authentication files and the optional Pi scoped-model setup keep their existing Pi locations. OMP model selection uses OMP's own controls. See [compatibility and storage](TECHNICAL.md#omp-compatibility-and-storage) before setup.
