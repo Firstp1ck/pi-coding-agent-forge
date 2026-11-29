@@ -1,4 +1,5 @@
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 
 export function agentBackend(value = "pi") {
@@ -8,6 +9,20 @@ export function agentBackend(value = "pi") {
 
 export function backendAgentDir(backend, env = process.env, home = homedir()) {
   return env.PI_CODING_AGENT_DIR || path.join(home, backend === "omp" ? env.PI_CONFIG_DIR || ".omp" : ".pi", "agent");
+}
+
+export function backendSessionDir(backend, agentDir, env = process.env, home = homedir()) {
+  const local = path.join(agentDir, "sessions");
+  if (backend !== "omp" || process.platform !== "linux" || !path.isAbsolute(env.XDG_DATA_HOME || "")) return local;
+  const configRoot = path.join(home, env.PI_CONFIG_DIR || ".omp");
+  const profile = (env.OMP_PROFILE ?? env.PI_PROFILE ?? "").trim();
+  const parts = profile && profile !== "default" ? ["profiles", profile] : [];
+  if (parts.length && (!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(profile) || profile.endsWith(".") ||
+    /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?$/.test(profile))) return local;
+  // OMP redirects only its standard agent directory after init-xdg created the data root.
+  if (path.resolve(agentDir) !== path.join(configRoot, ...parts, "agent")) return local;
+  const dataRoot = path.join(env.XDG_DATA_HOME, "omp", ...parts);
+  return existsSync(dataRoot) ? path.join(dataRoot, "sessions") : local;
 }
 
 export function ompLaunchArgs({ packageRoot, noSession, args = [] }) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { agentBackend, backendAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
+import { agentBackend, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -4638,6 +4638,7 @@ try {
 }
 
 agentDir = backendAgentDir(options.agent);
+const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
 
 if (options.help) {
   usage();
@@ -8601,7 +8602,7 @@ function sourceInfoFromResolvedResource(resource) {
 }
 
 async function resolveSkillResources(tab) {
-  if (options.agent === "omp") return (await getSkillConfigDataFromRuntime(tab)).skills;
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const { DefaultPackageManager } = await loadPackageManagerModule();
   const settingsManager = SettingsManager.create(tab?.cwd || options.cwd, agentDir);
   const packageManager = new DefaultPackageManager({ cwd: tab?.cwd || options.cwd, agentDir, settingsManager });
@@ -8640,6 +8641,7 @@ function mergeRuntimeAndResolvedSkills(runtimeSkills, resolvedSkills) {
 }
 
 async function getMergedSkillConfigData(tab) {
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const [runtime, resolved] = await Promise.all([
     getSkillConfigDataFromRuntime(tab).catch(() => ({ skills: [] })),
     resolveSkillResources(tab).catch((error) => {
@@ -9054,8 +9056,7 @@ function configuredSessionDir() {
 
 /** Roots that session switch/rename/delete paths must stay inside. */
 function allowedSessionDirs() {
-  const configured = configuredSessionDir();
-  return configured ? [configured] : [path.join(agentDir, "sessions")];
+  return [sessionStorageDir];
 }
 
 function requireAllowedSessionPath(targetPath) {
@@ -9145,20 +9146,20 @@ async function getIntercomConversationsData(tab, conversationId = "") {
     return empty;
   }
 
+  let entries;
   if (options.agent === "omp") {
-    const entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
-    return projectIntercomConversations(entries, projectionOptions);
+    entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
+  } else {
+    let manager;
+    try {
+      manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
+    } catch {
+      throw makeHttpError(400, "Persisted session could not be read");
+    }
+    entries = manager.getBranch();
+    projectionOptions.localSessionId = normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId;
   }
-  let manager;
-  try {
-    manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
-  } catch {
-    throw makeHttpError(400, "Persisted session could not be read");
-  }
-  const data = projectIntercomConversations(manager.getBranch(), {
-    ...projectionOptions,
-    localSessionId: normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId,
-  });
+  const data = projectIntercomConversations(entries, projectionOptions);
   if (conversationId && !data.conversation) throw makeHttpError(404, "Intercom conversation not found");
   return data;
 }

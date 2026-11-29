@@ -70,7 +70,7 @@ Run from the repository root through the host build launcher. The real-host prob
 
 ```bash
 t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
-t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised --xdg
 t3-build npm run check --prefix pi-package-webui
 t3-build npm pack ./pi-package-webui --pack-destination /absolute/artifacts
 ```
