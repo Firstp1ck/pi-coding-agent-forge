@@ -3751,8 +3751,8 @@
         "skills"
       ],
       "applicable": true,
-      "status": "pending",
-      "workerTaskId": null,
+      "status": "implementation-running",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-bundle-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -3763,7 +3763,25 @@
         "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
         "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
         "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop"
-      ]
+      ],
+      "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-bundle-implementation-sol-v1",
+      "workerRequestId": "omp-lifecycle-bundle-implementation-sol-v1",
+      "workerProvider": "codex",
+      "workerModel": "gpt-6.1-sol",
+      "workerBase": "2297f112f209770d384ee0b4c4456acefcb207a7",
+      "workerOutcome": "running-isolated-enclosing-only; vendor files frozen; no integration or acceptance",
+      "implementationPreflight": {
+        "evidence": "reports/omp-readiness/waves/current-lifecycle-bundle-start-2297f112/launch.json",
+        "integratedVendorTrees": {
+          "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper": "aa789cd6e0a393ce59e1f542db3e0bd4ef4690d2",
+          "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager": "b85ac820b938d41afb303f24204cde75b15e08c6",
+          "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator": "af0b20b91ba7ebce6a9aaa3f33a39084087ee6b5",
+          "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+          "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop": "d0c35644a5978130073a0f0efc323f2ba187ef0e"
+        },
+        "sourceHashesVerified": 69,
+        "scope": "The existing enclosing contract requires inspected integrated implementations before launch; Creator/Refinement independent-review gaps remain bundle-acceptance blockers."
+      }
     },
     {
       "path": "pi-package-themes-bundle",
@@ -7841,7 +7859,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-sol-r2-648b857b/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-bundle-start-2297f112/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7995,7 +8013,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-sol-r2-648b857b/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-bundle-start-2297f112/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
