@@ -10692,7 +10692,9 @@
     "supplementalArchiveMembers": 805,
     "recoveredOriginalArchives": 2,
     "containedRecords": 2023,
-    "historicalStrictAuditPreserved": true
+    "historicalStrictAuditPreserved": true,
+    "historicalAfterPromptAliasChanges": true,
+    "currentSupplement": "plans/planned/omp-prompt-aliases-review-checkpoint.json"
   },
   "currentFullInventoryPreflight": {
     "schema": 1,
@@ -10713,5 +10715,44 @@
     "oldStrictAuditUnchanged": true,
     "lock": "plans/planned/omp-coinstallation-preflight-lock.json"
   },
-  "previousReadinessDeclarationsBeforePromptAliases": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json"
+  "previousReadinessDeclarationsBeforePromptAliases": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
+  "promptAliasReview": {
+    "unit": "prompt-coexistence-aliases",
+    "round": 1,
+    "targetCommit": "09fa092d",
+    "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
+    "status": "two-independent-reviews-running",
+    "sourceCounts": {
+      "accepted": 81,
+      "updatedReviewPending": 3,
+      "otherOpen": 16
+    },
+    "slots": [
+      {
+        "reviewer": "sol",
+        "model": "gpt-6.1-sol",
+        "provider": "codex",
+        "reasoningEffort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-sol-r1-v1",
+        "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+        "status": "running"
+      },
+      {
+        "reviewer": "astra",
+        "model": "gpt-6-astra",
+        "provider": "codex",
+        "reasoningEffort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-astra-r1-high-v2",
+        "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
+        "status": "running",
+        "initialConfigurationAttempt": {
+          "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-astra-r1-v1",
+          "returnedOptions": [],
+          "status": "interrupted-after-task-cancel",
+          "availableOutput": "Initial intent message only; parent read terminal interrupted status and activeRunId null. No qualifying verdict.",
+          "reason": "Required high reasoning effort absent from launch response. Same R1 slot restarted with explicit reasoningEffort high and confirmed matching launch response; no model/provider substitution."
+        }
+      }
+    ]
+  }
 }
