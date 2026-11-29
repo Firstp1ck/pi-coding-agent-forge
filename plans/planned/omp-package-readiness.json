@@ -4365,8 +4365,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.9",
         "workingTreeDigest": "4446c6e444bd87e35ee42be3ab4e1a638d2787660528116ddea31aa08da77293",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "e59f8f0780b89ade3b499322a35bb901375d65e4",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -5530,8 +5532,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.6",
         "workingTreeDigest": "c5520216191300479fb9da56a901ed2af7cf40614713f9adc51d7e1348f38004",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "a2d7bc46229d32404deea840665e58f215708ca7",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -5593,8 +5597,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.9",
         "workingTreeDigest": "4f33ed78468fef849877da829d0389f0d870ec7d4f5f3619ed1d642764330a06",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "ee619eb2157d313733bea963c3967f362bdf2595",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -6048,8 +6054,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.4",
         "workingTreeDigest": "ab0a41dc136222ec4b50072958279834cfe0eb13bc4bf108a41ac615b128f5c1",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "1ccb28aff0deab458fa7b66b5bdc3bf903361f23",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -6085,8 +6093,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.2",
         "workingTreeDigest": "2bcc0b4a5912c6ce2f3413c3d89b2fe7a1fcb6615f7825b4bceec9dc967fd8f2",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "a61444f76afa4e44807e59d2997f2e532df1edb3",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -6403,8 +6413,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.1",
         "workingTreeDigest": "091dc103805e103cb5e559c9a0615435a612a10d25c31fca42d84cf5508097c7",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "5919a89331c4a6e43cc9014cb16c7137b692c910",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -7442,8 +7454,10 @@
         "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
         "version": "0.1.3",
         "workingTreeDigest": "198cb5911c3eb3437433a81d29980a64e24c957b9ae516520b60b66efc571fb7",
-        "status": "transport-passed-source-finalization-open",
-        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+        "status": "committed-transport-verified-acceptance-open",
+        "scope": "The committed tree matches the tested snapshot. Independent review of the changed instructions is pending.",
+        "committedTree": "d2c17de4a0b373c31b22876ec84fcd0105fd66f4",
+        "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       }
     },
     {
@@ -9610,6 +9624,12 @@
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
   "latestEvidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
+  "finalMerge": {
+    "target": "main",
+    "condition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
+    "status": "awaiting-readiness",
+    "mainIntegratedLocallyAt": "087a3fad"
+  },
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
