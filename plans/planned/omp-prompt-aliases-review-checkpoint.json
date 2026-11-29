@@ -36,5 +36,15 @@
       "archiveSha256": "55ade4c209af324f417f2f185ddbc0a0db7658f7914247bb732a5b5f34c0e577"
     }
   ],
-  "historicalEvidenceLock": "plans/planned/omp-evidence-lock.json"
+  "historicalEvidenceLock": "plans/planned/omp-evidence-lock.json",
+  "reviewStatus": "sol-r1-recorded-astra-r1-running",
+  "solR1": {
+    "status": "completed-parent-disposition-recorded",
+    "verdict": "no-introduced-package-defects",
+    "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+    "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+    "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json",
+    "parentDispositionSha256": "bfc60bdec8f7edf8be8f644832566b1b9c90ae8904d6fec383c314f18b169b0e",
+    "limitation": "Final reviewer transport verifier exits1 on inherited-sysfs interface assertion; parent checks raw 20 fresh deliveries,10 fail-before cases,47 member records and cleanup separately. No successful final reviewer-verifier exit claimed."
+  }
 }

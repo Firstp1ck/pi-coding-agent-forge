@@ -9924,17 +9924,35 @@
   "finalMerge": {
     "target": "main",
     "requiredHost": "stock OMP 19.2.1",
-    "hostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
-    "condition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
+    "hostDecision": "Stock OMP19.2.1 remains required. Verified missing/broken public host capabilities may justify documented exclusions under explicit user authorization; private host patches remain diagnostic only.",
+    "condition": "All 100 declarations are accounted for as accepted supported packages or evidence-backed documented stock-host exclusions; every supported package passes its existing gates and final combined supported-inventory integration on stock OMP19.2.1.",
     "status": "awaiting-readiness",
-    "mainIntegratedLocallyAt": "2a8e0c6e"
+    "mainIntegratedLocallyAt": "2a8e0c6e",
+    "previousCondition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
+    "previousHostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
+    "exclusionPolicy": {
+      "authorizedBy": "User: ok, if these packages have blockers they can be skipped with resp. documentation why they cannot be adapted to omp.",
+      "sourceThread": "cf8bd669-607d-438b-8b20-23d01274239f",
+      "blockerDefinition": "Required package behavior cannot be adapted without changing OMP source under the current contract.",
+      "plan": "plans/planned/omp-stock-host-exclusions.md",
+      "status": "authorization-recorded; ten-candidate-evidence-assessment-pending",
+      "acceptedExclusions": [],
+      "noWaiver": "No incomplete task, missing review, provider rejection or exhausted preflight is an exclusion; no host patch or retry authorized.",
+      "assessmentTaskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-stock-host-exclusion-evidence-opus-v1",
+      "assessmentModel": {
+        "provider": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "effort": "medium"
+      }
+    }
   },
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
       "status": "failed-current-combined-registration; remaining-ports-and-operations-pending",
-      "requiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate.",
-      "latestPreflight": "reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/parent-audit.json"
+      "requiredEvidence": "All 100 declared units explicitly accounted for. All supported units linked and exercised together at their declared boundaries on stock OMP19.2.1, with command/resource coexistence, declared dependencies and meaningful Pi regression on the final tree. Verified documented host exclusions are listed separately and never counted as passes; current subset/preflight evidence does not satisfy this gate.",
+      "latestPreflight": "reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/parent-audit.json",
+      "previousRequiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate."
     },
     {
       "id": "current-checkout-pi-declared-dependency",
@@ -10721,7 +10739,7 @@
     "round": 1,
     "targetCommit": "09fa092d",
     "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
-    "status": "two-independent-reviews-running",
+    "status": "sol-r1-recorded-astra-r1-running",
     "sourceCounts": {
       "accepted": 81,
       "updatedReviewPending": 3,
@@ -10735,7 +10753,12 @@
         "reasoningEffort": "high",
         "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-sol-r1-v1",
         "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
-        "status": "running"
+        "status": "completed-parent-disposition-recorded",
+        "verdict": "no-introduced-package-defects",
+        "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+        "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json",
+        "parentDispositionSha256": "bfc60bdec8f7edf8be8f644832566b1b9c90ae8904d6fec383c314f18b169b0e",
+        "limitation": "Final reviewer transport verifier exits1 on inherited-sysfs interface assertion; parent checks raw 20 fresh deliveries,10 fail-before cases,47 member records and cleanup separately. No successful final reviewer-verifier exit claimed."
       },
       {
         "reviewer": "astra",

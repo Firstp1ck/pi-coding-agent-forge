@@ -2,7 +2,7 @@
 
 ## Current checkpoint, 29 November 2026
 
-**81 of 100 applicable packages have accepted current local evidence.** Three updated prompt packages await independent review; sixteen other packages and final integration remain open. The final target is stock OMP 19.2.1.
+**81 of 100 applicable packages have accepted current local evidence.** Three updated prompt packages await independent review; sixteen other packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages will be listed as unsupported rather than passed. Ten candidates await evidence assessment under the [exclusion contract](plans/planned/omp-stock-host-exclusions.md); none is excluded yet.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [historical strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
@@ -71,7 +71,7 @@ The rows below partition all 100 applicable packages.
 | Image Generation pending | 1 | Required trust preflight and authorized worker resumption |
 | Small Model Reliability incomplete | 1 | Continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight blocked | 1 | Preserve network restrictions through native redirects, suppress MCP without disabling authored models, and preserve normal search |
-| **Total applicable** | **100** | **All required gates must pass before completion** |
+| **Total applicable** | **100** | **Supported-package gates and verified documented host exclusions must account for every entry** |
 
 The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. Lifecycle 0.1.9 delivers four complete skills and includes Refinement 0.1.2. Both bounded reviewers independently verified the four → four → five catalog transition after separate explicit draft installation. The old Pi fixture falsely passed when a readable draft was excluded from the catalog; the corrected fixture fails that control and also rejects an advertised draft at the wrong location. All 102 archive members match recorded bytes and modes. Vendor bytes and policy bodies are preserved. Creator's two remaining findings, incomplete Sol slot and release checks still prevent enclosing acceptance.
 

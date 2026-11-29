@@ -19,6 +19,10 @@ The user requires one implementation subagent per package and Neon plus Sol as r
 - Two fresh read-only reviews of each integrated implementation wave: Gemini Neon high on Antigravity and GPT Sol high on Codex. At most two rounds per wave, with round two limited to accepted round-one fixes. The parent verifies every finding and records accepted/rejected/deferred dispositions.
 - Final integration checks cover all applicable packages together, duplicate commands, resource discovery and Pi regressions. Completion requires screenshots, review dispositions, current `omp.md`, a self-contained report and archived plan.
 
+## Updated stock-host merge condition
+
+The user now permits documented exclusions for packages whose required behavior needs an OMP source change. Preserve every one of the 100 inventory declarations. An exclusion records unsupported behavior, the missing or broken public stock-19.2.1 capability and evidence; it is never a package pass. All supported packages retain their existing screenshot, verification, review and final combined-inventory gates. Incomplete work and missing reviews are not exclusions. The [exclusion contract](omp-stock-host-exclusions.md) owns the bounded assessment and concrete disposition; no exclusions have been accepted yet. Earlier all-100-supported requirements in this plan describe the prior policy.
+
 ## Architecture and dependency order
 
 1. Foundation: `pi-utils` worker establishes the smallest shared host compatibility support and reproducible headless terminal screenshot tooling. Parent checks the tools against real OMP. Independent prompt/skill packages may proceed without waiting for shared runtime changes.
