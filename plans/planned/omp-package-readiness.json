@@ -8259,10 +8259,10 @@
     }
   ],
   "publishedFirstPartyVersions": {
-    "@firstpick/pi-utils": "0.3.2",
+    "@firstpick/pi-package-questionnaire": "0.1.2",
     "@firstpick/pi-package-webui": "0.11.3",
-    "@firstpick/pi-package-questionnaire": "0.1.1",
-    "@firstpick/pi-skill-patch-md": "0.1.6"
+    "@firstpick/pi-skill-patch-md": "0.1.8",
+    "@firstpick/pi-utils": "0.3.3"
   },
   "publishedDependencyEvidence": {
     "piUtilsArchive": "reports/omp-readiness/baseline/published-pi-utils-0.3.2-manifest.json",
@@ -9694,12 +9694,15 @@
     "artifactChecks": "reports/omp-readiness/waves/full-inventory-e229f670/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "7b880fda06b1feaecfab04dcb8e9471a1740b3065b7866415f09b20799a488b0",
-    "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
+    "sha256": "86fb535ec6babb24790b6225b93cf50343e39b05d34ad5d780c3dd3fa2967b81",
+    "audit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 528,
     "cleanAcceptedPackages": 75,
-    "workingTreeSupplement": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json"
+    "workingTreeSupplement": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+    "previousRegistryAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
+    "registryPublicationReport": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/report.md",
+    "registryPublicationChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/gallery-check.json"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -9717,18 +9720,28 @@
   },
   "currentContract": "plans/planned/omp-current-contract.md",
   "remainingFirstPartyDependencyPreflight": {
-    "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
-    "checkedAt": "2026-11-29T14:21:21.223Z",
-    "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+    "evidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/dependency-audit.json",
+    "checkedAt": "2026-11-29T16:29:10.831518+00:00",
+    "scope": "100 current applicable manifests; direct first-party dependency/optional/peer ranges and anonymous public registry metadata. Distribution verification is separate from consumer host acceptance.",
     "packages": 100,
     "firstPartyEdges": 44,
-    "unavailableEdges": 35,
-    "blockedConsumers": 34,
-    "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+    "unavailableEdges": 2,
+    "blockedConsumers": 2,
+    "conclusion": "Utils 0.3.3, Questionnaire 0.1.2 and Patch MD 0.1.8 are published and anonymous distribution/install verification passes. Only two WebUI ranges remain unavailable, affecting Qt WebUI and Remote WebUI. Consumer host acceptance and locks remain separate.",
     "historical": {
-      "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
-      "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
-      "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+      "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
+      "checkedAt": "2026-11-29T14:21:21.223Z",
+      "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+      "packages": 100,
+      "firstPartyEdges": 44,
+      "unavailableEdges": 35,
+      "blockedConsumers": 34,
+      "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+      "historical": {
+        "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
+        "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
+        "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+      }
     }
   },
   "subagentRoutingDecision": {
@@ -9911,7 +9924,7 @@
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
   },
   "startupOwnershipPrerequisite": {
-    "status": "implementation-running-isolated",
+    "status": "candidate-inspected-separate-release-validation-running",
     "contract": "plans/planned/omp-webui-startup-ownership-contract.md",
     "authorization": "Parent workstream decision under resumed all100 goal and accepted REMOTE-ASTRA-R1-03 cleanup requirement; local implementation only, no broader shutdown/live adoption/publication.",
     "package": "pi-package-webui",
@@ -9934,6 +9947,24 @@
     "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-startup-ownership-implementation-sol-v1",
     "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%253Adelegate-task%253Aomp-webui-startup-ownership-implementation-sol-v1:ordinal:1",
     "isolation": "tool-created-worktree",
-    "completionDelivery": "native parent wake; no polling or duplicate launch"
+    "completionDelivery": "native parent wake; no polling or duplicate launch",
+    "implementationResult": "1d4464cddc54fb93a78099b631245abf1962c83d",
+    "releaseContract": "plans/planned/omp-dependency-provider-release-contract.md",
+    "releaseInput": "Published corrected Utils 0.3.3; replace old provisional integrity before new release checks"
+  },
+  "dependencyProviderRelease": {
+    "authorization": "User requested dependency-provider priority, full-send, publication and continuation; applies only to four providers",
+    "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/43",
+    "mergeCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+    "versions": {
+      "@firstpick/pi-utils": "0.3.3",
+      "@firstpick/pi-package-questionnaire": "0.1.2",
+      "@firstpick/pi-skill-patch-md": "0.1.8"
+    },
+    "registryAndInstallEvidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/publication/anonymous-install-attempt2/result.json",
+    "checkedAt": "2026-11-29T16:29:10.831518+00:00",
+    "webui": "Separate isolated 0.11.6 release candidate in progress using the published Utils input; API reviews and final checks required",
+    "consumerRangesAndLocks": "Deferred until WebUI publication; no consumer acceptance implied",
+    "readinessChanged": false
   }
 }
