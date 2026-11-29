@@ -10188,6 +10188,21 @@
     }
   },
   "dependencyProviderRelease": {
+    "webuiPostPrReview": {
+      "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
+      "round": 1,
+      "status": "changes-requested",
+      "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
+      "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
+      "independentReviews": [
+        "Fable 5.2 hit weekly limit before review. Authorized GPT Astra fallback requested changes.",
+        "Original GPT Astra slot requested changes."
+      ],
+      "uniqueFindings": 8,
+      "disposition": "All eight accepted. A3 is the independently reproduced F2. A1, A2 and A4 fixed and locally verified. Five managed-startup corrections remain in progress.",
+      "contract": "plans/planned/omp-webui-pr46-r1-fixes.md",
+      "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r1-consumers.json"
+    },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",
       "taskId": "node:delegated-task:command%3Amcp%3Aaa6337ca-5e72-46ff-ac61-b1ea563e3c21%3Adelegate-task%3Aomp-webui-0116-provider-prepr-sol-r1",
