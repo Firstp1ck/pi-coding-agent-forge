@@ -8374,7 +8374,7 @@
   ],
   "publishedFirstPartyVersions": {
     "@firstpick/pi-package-questionnaire": "0.1.2",
-    "@firstpick/pi-package-webui": "0.11.3",
+    "@firstpick/pi-package-webui": "0.11.6",
     "@firstpick/pi-skill-patch-md": "0.1.8",
     "@firstpick/pi-utils": "0.3.3"
   },
@@ -9688,7 +9688,7 @@
     "hostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
     "condition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
     "status": "awaiting-readiness",
-    "mainIntegratedLocallyAt": "087a3fad"
+    "mainIntegratedLocallyAt": "2a8e0c6e"
   },
   "integrationChecksPending": [
     {
@@ -9858,27 +9858,37 @@
   },
   "currentContract": "plans/planned/omp-current-contract.md",
   "remainingFirstPartyDependencyPreflight": {
-    "evidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/dependency-audit.json",
-    "checkedAt": "2026-11-29T16:29:10.831518+00:00",
+    "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/dependency-audit-66921ca0.json",
+    "checkedAt": "2026-11-29T19:00:21.779942+00:00",
     "scope": "100 current applicable manifests; direct first-party dependency/optional/peer ranges and anonymous public registry metadata. Distribution verification is separate from consumer host acceptance.",
     "packages": 100,
     "firstPartyEdges": 44,
-    "unavailableEdges": 2,
-    "blockedConsumers": 2,
-    "conclusion": "Utils 0.3.3, Questionnaire 0.1.2 and Patch MD 0.1.8 are published and anonymous distribution/install verification passes. Only two WebUI ranges remain unavailable, affecting Qt WebUI and Remote WebUI. Consumer host acceptance and locks remain separate.",
+    "unavailableEdges": 0,
+    "blockedConsumers": 0,
+    "conclusion": "All 44 first-party ranges resolve. The four authorized provider releases have public distribution and clean installation evidence. Qt and Remote retain their consumer gates.",
     "historical": {
-      "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
-      "checkedAt": "2026-11-29T14:21:21.223Z",
-      "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+      "evidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/dependency-audit.json",
+      "checkedAt": "2026-11-29T16:29:10.831518+00:00",
+      "scope": "100 current applicable manifests; direct first-party dependency/optional/peer ranges and anonymous public registry metadata. Distribution verification is separate from consumer host acceptance.",
       "packages": 100,
       "firstPartyEdges": 44,
-      "unavailableEdges": 35,
-      "blockedConsumers": 34,
-      "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+      "unavailableEdges": 2,
+      "blockedConsumers": 2,
+      "conclusion": "Utils 0.3.3, Questionnaire 0.1.2 and Patch MD 0.1.8 are published and anonymous distribution/install verification passes. Only two WebUI ranges remain unavailable, affecting Qt WebUI and Remote WebUI. Consumer host acceptance and locks remain separate.",
       "historical": {
-        "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
-        "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
-        "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+        "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
+        "checkedAt": "2026-11-29T14:21:21.223Z",
+        "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+        "packages": 100,
+        "firstPartyEdges": 44,
+        "unavailableEdges": 35,
+        "blockedConsumers": 34,
+        "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+        "historical": {
+          "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
+          "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
+          "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+        }
       }
     }
   },
@@ -10191,7 +10201,7 @@
     "webuiPostPrReview": {
       "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
       "round": 2,
-      "status": "upload-accepted-public-registry-pending",
+      "status": "published-distribution-and-install-verified",
       "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
       "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
       "independentReviews": [
@@ -10258,7 +10268,7 @@
       "upload": {
         "exit": 0,
         "submissions": 1,
-        "state": "npm processing",
+        "state": "published and verified",
         "expectedSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62"
       },
       "consumerWorkers": {
@@ -10267,16 +10277,20 @@
       },
       "qtConsumerCheckpoint": {
         "base": "0a762727",
-        "status": "manifest-and-tests-prepared-registry-pending",
+        "status": "frozen-pending-consumer-verification",
         "packageContractTests": {
           "pass": 6,
           "fail": 0
         },
         "handoff": "handoffs/omp/qt-published-webui-registry.md",
         "workerCheckout": "t3-27c4fee6-42b042a12f36cf8a",
-        "lockRegenerated": false,
-        "published": false
-      }
+        "lockRegenerated": true,
+        "published": false,
+        "commit": "7c55ad9aede25b54e64f6a20d4b9ee21db6e821a",
+        "tree": "203d774c26a45d5b13bb348b0cc688e8f61bae89",
+        "verification": "omp-qt-027-published-provider-validation"
+      },
+      "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json"
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",
@@ -10312,12 +10326,13 @@
     "versions": {
       "@firstpick/pi-utils": "0.3.3",
       "@firstpick/pi-package-questionnaire": "0.1.2",
-      "@firstpick/pi-skill-patch-md": "0.1.8"
+      "@firstpick/pi-skill-patch-md": "0.1.8",
+      "@firstpick/pi-package-webui": "0.11.6"
     },
     "registryAndInstallEvidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/publication/anonymous-install-attempt2/result.json",
     "checkedAt": "2026-11-29T16:29:10.831518+00:00",
-    "webui": "0.11.6 merged in PR 46. npm accepted one upload of the retained archive. Public download and anonymous installation are being checked.",
-    "consumerRangesAndLocks": "Deferred until WebUI publication; no consumer acceptance implied",
+    "webui": "0.11.6 merged, published and independently downloaded. All 595 installed files verified.",
+    "consumerRangesAndLocks": "Qt and Remote candidate changes in progress against verified WebUI 0.11.6.",
     "readinessChanged": false,
     "readinessSourceIntegration": {
       "sourceCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
