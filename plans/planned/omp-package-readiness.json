@@ -862,7 +862,7 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "completed-pass-qualified-fixture-timeout",
           "request": "omp-cursor-composer-sol-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-sol-review-r2-v1",
           "provider": "codex",
@@ -872,7 +872,12 @@
           "reviewedCommit": "d601153c",
           "reviewedTree": "19980e489df7fe70ed228bd0307908b286e75072",
           "reviewContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md",
-          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3."
+          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3.",
+          "executedModel": "gpt-6.1-sol",
+          "reportSha256": "4226e9d98ebb80298369dc64bf809a64195ec27deb43a9298f77e17dc909a45f",
+          "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/cursor-composer-sol-r2-disposition.json",
+          "disposition": "All four accepted fixes verified in bounded Sol R2. Three clean fresh hosts; workspace capture remains non-passing after shutdown timeout, with no product cause established. Astra R2 still gates acceptance.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/cursor-sol-r2-KYihQtEG/audit.json"
         },
         {
           "reviewer": "astra",
@@ -920,7 +925,7 @@
           "parentAudit": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/parent-integration/audit.json",
           "historicalArtifactHashesPreserved": 394,
           "artifactHashes": 1160,
-          "acceptance": "pending both remaining bounded R2 reviews"
+          "acceptance": "Sol R2 complete; pending Astra R2"
         }
       },
       "requiredCurrentReviewers": [
@@ -3416,7 +3421,8 @@
         "model": "gpt-6.1-sol",
         "reasoningEffort": "high",
         "base": "39cd254f",
-        "scope": "Accepted TODO-ASTRA-R1-01..03 only; isolated writer; only remaining Astra R2 after integration."
+        "scope": "Accepted TODO-ASTRA-R1-01..03 only; isolated writer; only remaining Astra R2 after integration.",
+        "interfaceDecision": "reports/omp-readiness/waves/sol-astra-replacements/todo-context-provenance-decision.json"
       }
     },
     {
@@ -4687,6 +4693,15 @@
         "handoff": "handoffs/omp/pi-package-remote-webui-astra-fixes.md",
         "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-fixes-sol-20261129",
         "stopReason": "Existing inspected WebUI interfaces lack per-start ownership/cancellation receipts; scope shutdown can affect pre-existing sessions. Supported ownership prerequisite must be resolved before local A3 cleanup."
+      },
+      "astraA1A2Worker": {
+        "status": "contract-ready",
+        "request": "omp-remote-webui-astra-a1-a2-fixes-sol-v1",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high",
+        "contract": "plans/planned/omp-remote-webui-astra-fixes-contract.md",
+        "scope": "A1 and A2 only; A3 shared startup ownership prerequisite remains unresolved; no readiness or new review round."
       }
     },
     {

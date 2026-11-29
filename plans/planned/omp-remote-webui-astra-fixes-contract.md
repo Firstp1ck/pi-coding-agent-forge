@@ -1,5 +1,19 @@
 # Remote WebUI: accepted Astra corrections
 
+## Current split after the ownership preflight
+
+The parent has inspected the completed prerequisite handoff at `handoffs/omp/pi-package-remote-webui-astra-fixes.md` and recorded its disposition in `reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json`. A3 remains blocked on a supported per-start ownership/cancellation interface in WebUI. Do not retry or implement A3 in this package-only continuation, change WebUI, broaden shutdown authority, disable supervision as a fix, or infer ownership from pre/post process state. Its original failed controls remain failures.
+
+The next isolated worker implements only accepted A1 and A2 below. This split is authorized by the parent because both corrections are independent of startup ownership and preserve the already approved behavior. Use the current parent checkpoint and unchanged package 0.1.10/tree `ce103306997e6caefa0c21727d60f447cc64f46b`; the earlier worker's `ff33568d` handoff is a prerequisite record, not an implementation patch. One Sol 6.1 high writer owns only `pi-package-remote-webui/**`, with no children. The parent owns shared files, Todo's isolated worker owns its package and Cursor's reviewer remains read-only.
+
+Deliver a package-only versioned A1/A2 patch, fail-before regressions, separate source/archive checks and actual Pi/OMP post-consent controls with bounded process cleanup. Preserve the production startup deadline, pin choices, backend mismatch refusal, QR privacy and all unaffected parser/storage behavior. Read the A3 handoff and original Astra report first, reuse copied recipes and local immutable dependency copies, and retain all failed attempts. Where ordinary browser/startup flows intentionally use direct supervision-disabled fixtures, label that scope; they do not verify A3. Do not repeat the already conclusive stalled-supervisor diagnostics. Keep the pre-existing supervised failure prominently documented as unresolved, without claiming package readiness.
+
+Use unique ignored `handoffs/omp/pi-package-remote-webui-astra-a1-a2-fixes.md` and `reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/`; preserve the earlier prerequisite directory and canonical evidence. Report exact base/result/tree, changes, commands/exits, byte/mode archive checks, inspected genuine native/browser captures, cleanup, failures and omissions. No new review round is introduced. The original remaining Sol/Astra R2 slots stay reserved until the parent has an integrated reviewable target and dispositions the unresolved A3 prerequisite. Worker checks cannot close A3 or establish acceptance.
+
+The original three-finding contract follows as history and verification detail. Its A3 implementation requirement is suspended for this continuation; every other ownership, isolation and safety restriction remains in force.
+
+## Original three-finding contract
+
 The parent accepted REMOTE-ASTRA-R1-01 through REMOTE-ASTRA-R1-03 after inspecting the actual timeout probe, consent path and supervised startup records. Target `pi-package-remote-webui` 0.1.10, tree `ce103306997e6caefa0c21727d60f447cc64f46b`. Read `handoffs/omp/reviews/remote-webui-astra-r1.md`, the completed Sol report, original worker/review contracts and package guides. Independent recipes are retained under `/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-r1-GUGJd8`; copy them before use.
 
 One isolated GPT Sol 6.1 high implementation worker owns only `pi-package-remote-webui/**`, under the user's implementation-model decision. The parent owns shared plans, ledger, integration and acceptance. Cursor Composer and Todo Progress have separate isolated writers. Preserve all unrelated edits; your checkout starts from the parent commit and excludes uncommitted user changes. No children or shared-tree writes.
