@@ -3,8 +3,7 @@
   "should_trigger": [
     "Implement a new workspace export feature with permissions, CSV generation, and integration tests.",
     "Add a user-facing notification channel and migrate existing preference defaults safely.",
-    "Build this new third-party integration endpoint and deliver the implementation with verification.",
-    "Create a small display toggle that adds the requested behavior to the settings screen."
+    "Build this new third-party integration endpoint and deliver the implementation with verification."
   ],
   "should_not_trigger": [
     "Fix the existing upload crash when the file is empty.",
@@ -13,7 +12,8 @@
     "Research notification providers and recommend one before implementation.",
     "Review this pull request for security vulnerabilities.",
     "Restart the failed deployment and inspect the service logs.",
-    "How would a workspace export feature work if we built one someday?"
+    "How would a workspace export feature work if we built one someday?",
+    "Create a small display toggle that adds the requested behavior to the settings screen."
   ],
   "ambiguous": [
     {
@@ -23,8 +23,8 @@
         "bug-reporter",
         "deployment-automation"
       ],
-      "decision": "Inspect the requested behavior and user intent. Use this skill only when the flag adds a new authorized capability; route a restoration defect or a runtime configuration operation to its dedicated workflow instead.",
-      "reason": "The short request does not establish whether the work is feature delivery, a bug correction, or an operational change.",
+      "decision": "Inspect the intended behavior. A routine toggle uses the normal project workflow; use this skill only if substantial dependencies or risks require coordination.",
+      "reason": "A small feature does not automatically need a dedicated workflow, and routine bug fixes do not require a bug report.",
       "review_status": "reviewed"
     },
     {

@@ -14,7 +14,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Frontmatter divergence from upstream
 
-Upstream uses `description: Cut AI tells from any writing. Must always apply.` This package replaces it with a longer description that names the artifacts agents should apply it to, because Pi matches skills on description text and the four-word upstream version rarely triggers. The `license` and `compatibility` fields follow the convention in `pi-skill-project-readme`.
+Upstream uses `description: Cut AI tells from any writing. Must always apply.` This package narrows discovery to requested editorial work and drafts needing substantial style revision. Routine chat does not require loading the skill. The `license` and `compatibility` fields follow the convention in `pi-skill-project-readme`.
 
 Preserve the approved body below the frontmatter during compatibility work. Review upstream changes separately rather than changing writing policy as part of a host port.
 

@@ -24,7 +24,7 @@ Guide a new capability from a clear idea through implementation, review, and a v
 - Implementation matched to the agreed outcome
 - Verification, review results, and remaining risks
 
-When Pi runs inside T3 Code, the workflow can use T3 Code's own agents for implementation and review. You do not need a separate Pi subagent integration when T3 delegation is available.
+Use one agent for routine work. Substantial work can add independent review or parallel implementation where useful. There are no fixed worker counts, reviewer counts, or required report formats.
 
 ## Keep in mind
 
@@ -46,7 +46,7 @@ With OMP installed, link this package from your local checkout:
 omp plugin link /absolute/path/to/pi-skill-feature-development-workflow
 ```
 
-The link is user-level and works across projects. Keep the checkout available at that path. Start a fresh OMP session in the project you want to change, then try the project-label request above. The portable workflow applies in OMP; its Pi adapter describes Pi-specific mechanics. Complex work still requires the mandated worker and review outcomes.
+The link is user-level and works across projects. Keep the checkout available at that path. Start a fresh OMP session in the project you want to change, then try the project-label request above. The portable workflow applies in OMP and follows the active host's tools. Worker and review effort follows the change's risk and your project requirements.
 
 ## Technical details
 

@@ -5,8 +5,8 @@ argument-hint: "[review-file]"
 Implement suggestions from PR review file: **$1** (or auto-detect latest review in `dev/PR/`).
 
 Process:
-1. Read review suggestions.
-2. Classify each: `apply` or `reject`.
+1. Check each suggestion against the current PR diff, the affected caller, and the intended behavior. A later commit may have addressed it.
+2. Classify each as `apply` or `reject` and cite the reason. When evidence is missing, name the unresolved question in the summary.
 3. Implement only valid, non-regressive suggestions.
 4. Keep changes minimal and aligned with project standards.
 5. Summarize what was applied/rejected and why.
@@ -18,4 +18,4 @@ Output:
 Rules:
 - Skip outdated/incorrect/risky suggestions.
 - Preserve behavior unless change is explicitly required.
-- Run relevant checks/tests when practical, otherwise state what was not run.
+- For each applied fix, report the focused check and observed result against the reviewer's failing case. State what remains unverified.

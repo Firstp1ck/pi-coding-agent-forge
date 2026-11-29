@@ -24,8 +24,14 @@ Build web interfaces with a distinct visual identity and the everyday behavior p
 
 - For a new visual direction, a compact plan for color, type, layout, and one signature element.
 - Visual choices tied to the brief rather than reusable design defaults.
+- Clear first-screen messaging, deliberate color emphasis and visible layering, and appropriate, intentional motion that matches the product, with room for expressive entertainment experiences. Useful interactive samples are considered when they fit your brief.
 - A self-critique before implementation, with generic choices revised or removed.
 - Working interactions with appropriate loading, empty, error, success, and recovery states.
+- Familiar browser navigation, intact text editing, retained answers between form steps, and appropriate behavior for autocomplete, tabs, switches and help when those controls are present.
+- Obvious copying for reusable values such as notes and commands, with honest feedback and preserved secret-access boundaries.
+- Direct headings and useful labels without decorative overlines or repeated implementation commentary.
+- Familiar icons for common utility actions without redundant visible text, with accessible names and clear states.
+- Dropdowns styled to the page, including authored open menus and their interaction states.
 - Mobile and keyboard access, reduced-motion support, and useful interface copy.
 - Task-based checks and an honest report of what could and could not be verified.
 

@@ -14,13 +14,13 @@ This guide is distilled from merged PRs by the T3 Code maintainers (Julius Marmi
 ## Before you write
 
 1. Read the target repo's `CONTRIBUTING.md`, `AGENTS.md`, and `.github/pull_request_template.md`. Their rules win over this guide. Keep the template's headings and delete its comments.
-2. Read the full diff against the base branch, not just your memory of the session. Describe what the diff does.
-3. Check that the PR fixes one problem. If you see two independent fixes, or a fix plus a refactor, say so and suggest a split before writing.
-4. Collect evidence: the command you ran, the test that fails on the base branch and passes here, numbers, screenshots. If you have none, say what is unverified instead of inventing it.
+2. Read the combined diff against the PR's intended base. A stacked PR may target another feature branch. Describe what the final patch delivers.
+3. Identify the outcome that ties the edits together. A store change, translated warning, and regression test can all be necessary to preserve a draft when storage is full. Suggest a split when an edit would still be worth shipping on its own.
+4. Gather the reproduction, checks, and observed results. Attribute evidence supplied by the author, CI, or a reviewer. A test added in the diff tells you what it asserts. A run tells you whether it passed.
 
 ## Title
 
-Use the repo's commit convention, usually `type(scope): summary`, in lowercase plain words.
+Use the repo's commit convention, usually `type(scope): summary`. Choose the scope that owns the behavior. Keep the normal spelling of product names, flags, and errors.
 
 State the outcome a user or reviewer will see, not the code you touched:
 
@@ -30,24 +30,17 @@ State the outcome a user or reviewer will see, not the code you touched:
 - Weak: `fix: update ChatInput component layout logic`
 - Weak: `Improve performance of thread loading`
 
-A plain change description is fine for internal or library work (`fix(tui): shorten image fallback paths and clamp width`). A number belongs in the title only when you measured it. Reverts keep git's default title.
+A plain change description is fine for internal or library work (`fix(tui): shorten image fallback paths and clamp width`). A performance number in the title needs a measurement for the named workload. Reverts keep git's default title.
 
 ## Pick the size of the body
 
-Match the body to the diff, not to how hard the session felt.
-
-- **Trivial** (one-line fix, docs, changelog, revert). One to three sentences, no headings. `Reverts owner/repo#7440` is a complete body.
-- **Small fix**. Two short paragraphs without headings. First the symptom and cause, then the fix and how you checked it. Add a link to a failing CI run if that is how you found it.
-- **Normal**. Four sections: Problem, Change, Scope, Verification. Use the repo template's names when it has one.
-- **Large, performance, or design change**. The four sections plus a measured table, a "Not in this change" list, and a short "Why X and not Y" note when a reviewer will ask about an alternative.
-
-If it does not fit on one screen, check whether the PR is doing too much before you trim words.
+Keep every required template heading, even for a one-line fix. A sentence under each can be enough. Where the repo leaves the format open, a small fix usually needs two short paragraphs covering the symptom, change, and check. For a larger change, the four headings below help reviewers find the reasoning and evidence. Add a table or design note when it answers a specific review question.
 
 ## The four sections
 
 ### Problem
 
-The symptom first, in concrete terms. Then the cause.
+Start with the trigger, what happened, and what should have happened. Explain the cause when the evidence establishes it.
 
 - Name the exact failure: the test name, error string, panic location, timing, memory figure, or the CI runs where it happened.
 - Say how you found it and how often it happens ("5 of 20,000 back-to-back bind/close pairs returned the same port").
@@ -68,7 +61,7 @@ How the diff fixes the problem.
 
 Why this PR exists and is allowed.
 
-- Link the issue with a closing keyword (`Fixes #213`) or the maintainer request that asked for it.
+- Use a closing keyword such as `Fixes #213` when the PR resolves the issue. Use an ordinary link for related work or a maintainer request.
 - For a small obvious fix with no issue, say why it needs none ("the CI runs above show the failure").
 - Point to related or prior PRs that touched the same behavior.
 
@@ -76,12 +69,12 @@ Why this PR exists and is allowed.
 
 What you ran and what you saw. "Tests pass" alone is not evidence.
 
-- Prove the fix against the base branch: the reproduction or test fails on `main` with the original error, and passes on this branch. Give counts ("fails 3 of 3", "passes 5 of 5").
-- For a race or flake, say how you forced the timing, because stress runs that never fail prove nothing.
-- For performance, give a before/after table with the setup (data size, cold or warm, hardware) and confirm both sides return the same result.
+- For a bug fix, give the result of the same reproduction on the actual base and the proposed change when available. Name the path exercised and any part the test simulated.
+- For a race, explain what can produce that timing in the app or CI. A forced pause can reproduce a test failure even when the real listener returns immediately.
+- For performance, give the workload, before/after measurements, and a check that both runs returned equivalent results. A faster server function supports a claim about that function. A claim about UI latency needs a measurement through the UI.
 - For UI, embed before/after screenshots side by side and link a short recording when motion or timing matters. Upload evidence to the PR. Never commit PR-only assets.
 - List the focused checks you ran with their result. Broad repo-wide checks are optional unless the repo requires them.
-- End with **Not checked:** and name what you could not verify and why (no macOS, no real device, no live server).
+- If a material path was unverified, say which one and why. For a cross-platform layout change, name the platforms actually rendered and compared.
 
 ## Optional sections
 
@@ -101,7 +94,7 @@ When an agent did the work, end with one line naming the model and harness, for 
 - Present tense for the new behavior ("The field now has the usual eye icon").
 - Numbers over adjectives. "About 3x less" beats "significantly faster".
 - No emojis, no cheerful filler, no "This PR aims to". Apply the `unslop` skill if it is available.
-- Keep the template's headings. Do not add a heading for one sentence.
+- Keep short answers under the repository's required headings.
 
 ## Do not
 
@@ -116,7 +109,7 @@ When an agent did the work, end with one line naming the model and harness, for 
 
 - [ ] The title states the outcome in the repo's commit format.
 - [ ] The body size matches the diff.
-- [ ] Problem names the concrete symptom and its cause.
+- [ ] Problem names the trigger and observed symptom. Any stated cause has supporting evidence.
 - [ ] Change explains the mechanism and why each part is needed.
 - [ ] The issue or request is linked, or the reason it is not is stated.
 - [ ] Verification shows base-fails and branch-passes evidence, or says what is unverified.

@@ -26,7 +26,7 @@ Strip the tells that make writing read as AI generated, and put a human voice ba
 
 ## Keep in mind
 
-The skill edits prose, not code. It leaves identifiers, commands, and quoted material alone, and you should say so explicitly when a block must stay byte for byte.
+Use it for editorial work or drafts that need substantial style revision. Routine chat does not require loading it. The skill edits prose, not code. It leaves identifiers, commands, and quoted material alone, and you should say so explicitly when a block must stay byte for byte.
 
 Two rules are stricter than most style guides. It bans em dashes outright, including the parentheses and en dashes people reach for instead, and it asks for straight quotes over curly ones. Tell Pi upfront if your house style disagrees.
 

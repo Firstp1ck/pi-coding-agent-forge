@@ -5,7 +5,7 @@ Turn a confusing problem into a clear report that someone can reproduce and fix.
 ## Helpful when
 
 - An app behaves differently from what you expected.
-- A test fails or a feature stopped working.
+- A QA finding needs a reproducible report for tracking.
 - You need to report a problem to a maintainer or teammate.
 
 ## What to share with Pi

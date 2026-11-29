@@ -48,7 +48,7 @@ Both projects have since changed parts of their process. Re-check their current 
 2. The harness's required attribution footer, if any
 3. This skill
 
-For example, T3 Code accepts only bug fixes from outside the team, and Pi auto-closes PRs from contributors a maintainer has not approved. The skill reminds the agent to read those files, but it cannot know rules added after November 2026.
+For example, T3 Code normally accepts bug fixes from outside the team. Its contribution policy also describes maintainer requests and the exception for vouched contributors. Check the target project's current eligibility rules before filing. [T3 Code contribution policy](https://github.com/pingdotgg/t3code/blob/main/CONTRIBUTING.md)
 
 ## Working with other skills and workflows
 
@@ -59,7 +59,7 @@ For example, T3 Code accepts only bug fixes from outside the team, and Pi auto-c
 ## Example
 
 ```text
-User: Write the PR text for my branch. It fixes a test that reuses a port.
+User: Write the PR text for my branch. It fixes the two-account test. CI hit a port collision. I saw 5 duplicates in 20,000 allocations, forced the old test to fail 3/3 times, and ran the fixed file successfully 5/5 times. I didn't check whether another process could take the port before the listener starts.
 Agent: Proposes the title "test(desktop): two-account callback test uses two distinct ports", a Problem section with the CI failure and the 5-in-20,000 port reuse rate, a one-line Change, a Scope line saying no issue is needed, and Verification showing 3/3 failures on main and 5/5 passes on the branch, plus a "Not checked" item.
 ```
 

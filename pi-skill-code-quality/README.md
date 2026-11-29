@@ -1,10 +1,10 @@
 # Code Quality
 
-Improve code as Pi writes it to permanent files, from a one-line fix to a larger implementation.
+Review maintainability, guide substantial cleanup, and collect optional local measurements.
 
 ## Helpful when
 
-- You are creating or changing source, scripts, tests, saved examples or configuration-as-code.
+- You want a dedicated quality review or a substantial cleanup.
 - You want clear control flow, meaningful abstractions and reliable error handling built into the change, not left for a later review.
 - You want to improve maintainability without sacrificing behavior, security checks or useful tests.
 
@@ -18,7 +18,7 @@ Improve code as Pi writes it to permanent files, from a one-line fix to a larger
 
 > Add retry cancellation to `src/import`. Improve the code as you write it, reuse existing error handling, and test cancellation without changing the public API.
 
-Once enabled, the skill instructs Pi to apply it to every permanent code write, including small edits. You do not need to request a separate quality review each time. Use `/skill:code-quality` to load it explicitly when needed.
+Use `/skill:code-quality` for dedicated quality work. Routine edits follow your project's normal coding and verification rules without loading this skill.
 
 ## What you'll get
 
@@ -28,7 +28,7 @@ Once enabled, the skill instructs Pi to apply it to every permanent code write, 
 
 ## Keep in mind
 
-An explicit review-only request stays read-only. The skill does not authorize unrelated rewrites, tool installations or automatic memory/report storage. Its always-apply instruction guides the agent; it is not a hook that intercepts every file write.
+An explicit review-only request stays read-only. The skill does not authorize unrelated rewrites, tool installations or automatic memory/report storage. The skill is guidance and registers no file-write hook.
 
 The scanner is optional and remains read-only. The Git-only scanner path has current Linux evidence. Structural-tool pins have Windows x64 evidence only. Missing or partial measurements are not proof of clean code.
 

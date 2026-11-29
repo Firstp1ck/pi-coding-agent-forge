@@ -7,7 +7,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 ## Additional implementation details
 
 - Adds the `bug-reporter` skill to Pi's skill library.
-- Guides agents to invoke the skill when defects, regressions, failed tests, unexpected behavior, or spec mismatches are found. Produces structured reproducible bug reports with severity, evidence, environment, and actionable next steps.
+- Applies to requested bug reports and tracked QA findings. Routine debugging and intermediate test failures do not require it.
 - Bundles `skills/bug-reporter/SKILL.md` plus any supporting references, scripts, tests, fixtures, or assets used by the skill.
 
 ## Verify OMP delivery

@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-bug-reporter",
   "version": "0.1.6",
-  "description": "Agents should invoke this skill when defects, regressions, failed tests, unexpected behavior, or spec mismatches are found. Produces structured reproducible bug reports with severity, evidence, environment, and actionable next steps.",
+  "description": "Write a reproducible bug report for a requested issue or tracked QA finding. Routine debugging and intermediate test failures do not require a formal report.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-bug-reporter#readme",
   "repository": {

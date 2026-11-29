@@ -1,6 +1,6 @@
 ---
 name: bug-reporter
-description: Agents should invoke this skill when defects, regressions, failed tests, unexpected behavior, or spec mismatches are found. Produces structured reproducible bug reports with severity, evidence, environment, and actionable next steps.
+description: Write a reproducible bug report for a requested issue or tracked QA finding. Routine debugging and intermediate test failures do not require a formal report.
 ---
 
 # Bug Reporter
@@ -9,7 +9,7 @@ Produce clear, actionable, reproducible bug reports.
 
 ## Bug Report Template
 
-Every bug report follows this exact structure:
+Use the repository or issue tracker template when available. Otherwise use the structure below, omitting fields that do not apply:
 
 ```markdown
 ## BUG-<number>: <Short descriptive title>
@@ -62,7 +62,7 @@ Every bug report follows this exact structure:
 - Application crashes or won't start
 - Data loss or corruption
 - Core user flow completely broken (can't login, can't save)
-- Security bypass (flag to Zero as well)
+- Security bypass
 
 ### Critical
 - Major feature doesn't work
@@ -102,7 +102,7 @@ At the top of every QA report, include a summary:
 
 ## Re-test Protocol
 
-When Forge fixes a bug:
+When a reported bug is fixed:
 
 1. Pull the latest code
 2. Reproduce using the original steps — verify the bug is fixed

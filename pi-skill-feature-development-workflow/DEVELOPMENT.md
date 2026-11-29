@@ -6,8 +6,8 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contents
 
-- `skills/feature-development-workflow/SKILL.md` — routing, portable workflow, lightweight path, safety rules, and Pi mapping.
-- `skills/feature-development-workflow/references/COMPLEX-FEATURE-CONTRACT.md` — canonical-plan, implementation, integration, review, report, waiver, and complex-completion requirements.
+- `skills/feature-development-workflow/SKILL.md` — routing, scope, implementation, verification, and authorization guidance.
+- `skills/feature-development-workflow/references/COMPLEX-FEATURE-CONTRACT.md` — planning, compatibility, migration, integration, and recovery guidance for substantial work.
 - `skills/feature-development-workflow/tests/test_skill_contract.py` — standard-library contract test.
 - `tests/routing/feature-development-workflow.json` — positive, negative, and ambiguous routing cases.
 
@@ -26,11 +26,9 @@ npm pack --dry-run --json
 
 Tests require Python 3.10+ and use only the standard library. The package has no npm runtime dependencies.
 
-The adapter contract tests preserve native Pi `subagent` support while accepting T3's app-owned `delegate_task`, including harness-prefixed names. They also require provider/model discovery through `orchestrator_capabilities`, retain fail-closed delegation outcomes and keep harness-specific mechanics outside the portable workflow.
+The tests check frontmatter, packaged resources, routing-fixture structure, and private-data exclusions. They do not establish model adherence or impose specific worker counts, review counts, or document wording.
 
 ## OMP delivery verification
-
-Keep `SKILL.md` and `references/COMPLEX-FEATURE-CONTRACT.md` unchanged when updating host setup guidance. OMP uses the portable core through its native `task` capability, subject to the existing outcome checks. Do not translate the Pi adapter into OMP commands or inject provider/model defaults.
 
 Run OMP 19.2.1 from an empty workspace with a disposable HOME and XDG directories. Use an environment allowlist that excludes authentication and provider variables. On hosts with `t3-build`, run verification and packaging through that launcher and create scratch with `mktemp -d` under its TMPDIR.
 
@@ -44,7 +42,7 @@ omp read skill://feature-development-workflow/references/COMPLEX-FEATURE-CONTRAC
 npm pack --dry-run --ignore-scripts --json /absolute/path/to/pi-skill-feature-development-workflow
 ```
 
-Save each command, stdout, stderr, and exit code. Assert the complete delivered bodies, or at least two independently selected critical passages from each document. Include the lightweight exemption and mandatory capability stop in the skill check, and the implementation-worker and independent-review requirements in the reference check. This verifies discovery and instruction delivery, not model compliance or successful worker execution.
+Compare the delivered bodies with the source files. This verifies discovery and instruction delivery, not model compliance or successful implementation.
 
 From the repository root, validate the routing fixture against this package explicitly:
 
@@ -56,4 +54,4 @@ Also run the existing Python suite, Markdown whitespace, balanced-fence, and loc
 
 ## Slice and migration planning
 
-The complex contract now calls for verifiable vertical slices and explicit blocking edges, with expand-contract or a named atomic integration boundary when independent green slices are impossible. Changed interfaces state applicable invariants, compatibility, ownership, and failure/recovery behavior. Existing worker counts, review gates, provider rules, and report requirements remain intact.
+The complex contract now calls for verifiable vertical slices and explicit blocking edges, with expand-contract or a named atomic integration boundary when independent green slices are impossible. Changed interfaces state applicable invariants, compatibility, ownership, and failure/recovery behavior. Worker and review effort follows risk and explicit user or repository requirements.

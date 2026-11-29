@@ -1,21 +1,8 @@
 ---
 description: Merge latest branch changes into existing PR draft without removing prior content.
 ---
-Update PR draft file with new branch changes.
+Read the existing local draft at `dev/PR/<current-branch>.md`. Compare it with the combined diff against the intended PR base (default branch if unknown). Use recent commits to find what changed since the draft.
 
-Compare:
-- current branch vs the repository default branch (`main`, `master`, or upstream default)
-- recent commits since last PR draft update
+Preserve the author's text and append only missing information under the relevant existing heading or paragraph. Describe the final behavior. If a later commit reversed an earlier claim or a new run superseded a result, append a correction beside the original entry that makes clear which result belongs to the current head. Carry forward older evidence with its original revision or context.
 
-Target file:
-- `dev/PR/<current-branch>.md`
-
-Rules:
-- Append missing updates only
-- Keep additions concise and reviewer-friendly
-- Do **not** delete existing entries already in the PR file
-- Avoid duplicate bullets
-
-Output:
-- Updated PR markdown
-- Short note listing what was newly added
+Use the target repo's template and the `pr-writing` skill when available. Keep the attribution footer last. Save the local draft and briefly report what you added. If the draft is already current, say so.
