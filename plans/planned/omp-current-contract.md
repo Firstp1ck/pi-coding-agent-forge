@@ -2,6 +2,10 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Sol and Astra reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
+## Current user stop boundary
+
+The user requested on 29 November: finish the already-running isolated WebUI provider-release subagent, inspect its handoff, update necessary documentation/dashboard, and stop work. No new review, implementation, PR, merge, publication or remaining-package work may follow that completion. Preserve the candidate and record unfinished gates; do not declare the all-100 goal complete. This latest instruction overrides the earlier unattended continuation after provider release.
+
 ## Resume checkpoint, 29 November 2026
 
 All 100 applicable packages have explicit declarations. The ledger retains 82 accepted local versions: 75 have clean accepted source and seven user-edited packages have passed current transport checks but still require source finalization and acceptance disposition. The [current declarations](../../reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) partition all 100. The saved audit combines the full `dda6de25` scan with later package increments and current source checks. It covers 79 evidence sets and 528 selected frames, with seven user-edited package trees reported as errors. Final inventory integration and registry/release prerequisites remain open.

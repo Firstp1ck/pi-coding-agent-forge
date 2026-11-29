@@ -9567,22 +9567,33 @@
   ],
   "stopAfterCurrentStep": {
     "requestedBy": "user",
-    "instruction": "when this step is finished update docs accordingly and stop work",
-    "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
-    "status": "resumed-by-user",
-    "pendingRequests": [],
-    "readiness": "Existing resumed all100 goal;78 accepted local versions/73 clean sources; five user-edited packages and remaining gates stay open.",
-    "completedRequests": [
-      "omp-writer-implementation-sol-v1",
-      "omp-learnings-sol-review-r1",
-      "omp-wiki-tools-implementation-sol-v1"
+    "instruction": "when subagent is finished, update all nessessary docs accordingly and stop work",
+    "requestedAt": "2026-11-29T16:42:25.312994+00:00",
+    "status": "finish-running-subagent-then-update-docs-and-stop",
+    "pendingRequests": [
+      "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-provider-release-implementation-sol-v1"
     ],
-    "stoppedAt": "2026-11-28T15:10:15+01:00",
-    "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction.",
-    "resumeInstruction": "continue where you left of",
-    "resumedAt": "2026-11-28T15:35:54+01:00",
-    "latestResumeInstruction": "This thread's goal is already set. Do not call create_goal. Start working on it now: all-100 packages are declared for readiness",
-    "latestResumedAt": "2026-11-28T17:06:28+01:00"
+    "scope": "Let the already-running isolated WebUI provider release implementation finish. Inspect its handoff and exact candidate identity; update canonical readiness/release docs and dashboard as necessary. Then stop. Do not launch reviews, new implementation, PR, merge, publication, or further all-100 work. Keep candidate/readiness limits explicit.",
+    "previousStopBoundary": {
+      "requestedBy": "user",
+      "instruction": "when this step is finished update docs accordingly and stop work",
+      "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
+      "status": "resumed-by-user",
+      "pendingRequests": [],
+      "readiness": "Existing resumed all100 goal;78 accepted local versions/73 clean sources; five user-edited packages and remaining gates stay open.",
+      "completedRequests": [
+        "omp-writer-implementation-sol-v1",
+        "omp-learnings-sol-review-r1",
+        "omp-wiki-tools-implementation-sol-v1"
+      ],
+      "stoppedAt": "2026-11-28T15:10:15+01:00",
+      "outcome": "All in-flight children finished. Writer blocker recorded, Learnings Sol pass recorded and isolated Wiki Tools candidate preserved without integration or new reviews. No new task started. Resume requires a new user instruction.",
+      "resumeInstruction": "continue where you left of",
+      "resumedAt": "2026-11-28T15:35:54+01:00",
+      "latestResumeInstruction": "This thread's goal is already set. Do not call create_goal. Start working on it now: all-100 packages are declared for readiness",
+      "latestResumedAt": "2026-11-28T17:06:28+01:00"
+    },
+    "readiness": "Existing all-100 goal remains incomplete; this is a user stop boundary, not completion."
   },
   "implementationModelDecision": {
     "approvedBy": "user",
