@@ -1599,13 +1599,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-findings-accepted-fix-pending",
+      "status": "fixes-verified-final-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
-      "commit": "e5bb23c2",
+      "commit": "73acacd556a7b6f76828cb1a671055bb8dfd92c4",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/01-stale-read-yields.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/02-checklist-completed.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-one-settlement-fix/03-idle-limit.png"
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/01-newer-completed-turn.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/02-refused-replacement-continues.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/03-stale-read-yields.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/04-ordinary-completion.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/05-idle-ceiling.png"
       ],
       "reviews": [
         {
@@ -1671,17 +1673,17 @@
             {
               "id": "A-001",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
             },
             {
               "id": "A-002",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
             },
             {
               "id": "A-003",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
             }
           ]
         }
@@ -1692,8 +1694,8 @@
       "workerModel": "gpt-6.1-sol",
       "workerBase": "918488a5",
       "workerCommit": "1dc793f3b68519b955bd2988b7e310e54eb6d7d3",
-      "version": "0.2.5",
-      "packageTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
+      "version": "0.2.6",
+      "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
       "handoff": "handoffs/omp/pi-extension-plan-executor.md",
       "reviewContract": "plans/planned/omp-plan-executor-review-contract.md",
       "verification": {
@@ -1711,6 +1713,20 @@
           "screenshotsInspected": 3,
           "independentR2": "passed",
           "parentDisposition": "reports/omp-readiness/findings/plan-executor-settlement-r1-fix/sol-r2-disposition.json"
+        },
+        "astraFixes": {
+          "result": "astra-round-one-fixes/result.json",
+          "parent": "astra-round-one-fixes/parent-integration/result.json",
+          "independentOracle": "astra-round-one-fixes/parent-integration/independent-oracle.json",
+          "workerHostsIncludingNegativeControls": 15,
+          "workerRequestsIncludingNegativeControls": 35,
+          "parentFreshHosts": 2,
+          "parentFreshRequests": 4,
+          "testsPerForm": 28,
+          "failBeforeTests": 5,
+          "reviewStatus": "Remaining AstraR2 pending; SolR2 already consumed; noSolR3",
+          "handoff": "handoffs/omp/pi-extension-plan-executor-astra-fixes.md",
+          "handoffSha256": "3afd65b1bab0cd8b4aa71fea338d3eb45cfc112a9a27e7feb7e6624fb3e7bec4"
         }
       },
       "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md",
@@ -1722,15 +1738,17 @@
       "astraFixWorker": {
         "request": "omp-plan-executor-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-r1-fixes-sol-v1",
-        "status": "completed-integration-pending",
+        "status": "integrated-parent-verified",
         "provider": "codex",
         "model": "gpt-6.1-sol",
         "reasoningEffort": "high",
         "base": "dda6de25",
         "scope": "AcceptedA-001/A-002/A-003 only; isolated package writer. AstraR2 remaining; noSolR3.",
         "commit": "fbd23673c2db9a6ee56bc0dbe513068b06e347c3",
-        "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24"
-      }
+        "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
+        "integrationCommit": "73acacd556a7b6f76828cb1a671055bb8dfd92c4"
+      },
+      "astraRoundTwoContract": "plans/planned/omp-plan-executor-astra-r2-contract.md"
     },
     {
       "path": "pi-extension-plan-mode-toggle",
