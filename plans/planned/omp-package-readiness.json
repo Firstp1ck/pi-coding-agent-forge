@@ -10191,7 +10191,7 @@
     "webuiPostPrReview": {
       "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
       "round": 2,
-      "status": "merged-publisher-authorization-pending",
+      "status": "upload-accepted-public-registry-pending",
       "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
       "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
       "independentReviews": [
@@ -10253,6 +10253,17 @@
         "nativeCasesPassed": 16,
         "archiveMembers": 595,
         "archiveSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62"
+      },
+      "consumerPlan": "plans/planned/omp-webui-published-consumers.md",
+      "upload": {
+        "exit": 0,
+        "submissions": 1,
+        "state": "npm processing",
+        "expectedSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62"
+      },
+      "consumerWorkers": {
+        "qt": "omp-qt-webui-provider-0116-registry-terra",
+        "remote": "omp-remote-webui-provider-0116-consumer-a3-sol"
       }
     },
     "webuiPrePrReview": {
@@ -10293,7 +10304,7 @@
     },
     "registryAndInstallEvidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/publication/anonymous-install-attempt2/result.json",
     "checkedAt": "2026-11-29T16:29:10.831518+00:00",
-    "webui": "0.11.6 merged in PR 46. Verified package tree is integrated into the local readiness branch. Public registry and clean install verification pending.",
+    "webui": "0.11.6 merged in PR 46. npm accepted one upload of the retained archive. Public download and anonymous installation are being checked.",
     "consumerRangesAndLocks": "Deferred until WebUI publication; no consumer acceptance implied",
     "readinessChanged": false,
     "readinessSourceIntegration": {
