@@ -5032,7 +5032,7 @@
         "sol",
         "astra"
       ],
-      "astraFixContract": "plans/planned/omp-remote-webui-astra-fixes-contract.md",
+      "astraFixContract": "plans/archive/omp-remote-webui-astra-fixes-contract.md",
       "astraFixWorker": {
         "request": "omp-remote-webui-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-r1-fixes-sol-v1",
@@ -5054,7 +5054,7 @@
         "provider": "codex",
         "model": "gpt-6.1-sol",
         "reasoningEffort": "high",
-        "contract": "plans/planned/omp-remote-webui-astra-fixes-contract.md",
+        "contract": "plans/archive/omp-remote-webui-astra-fixes-contract.md",
         "scope": "A1 and A2 only; A3 shared startup ownership prerequisite remains unresolved; no readiness or new review round.",
         "base": "8caf619e",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-a1-a2-fixes-sol-v1",
