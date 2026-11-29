@@ -780,21 +780,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-findings-accepted-fix-pending",
+      "status": "fixes-verified-final-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
-      "commit": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
+      "commit": "d601153cccd16f56b0b9147311d635dda446854d",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/01-status.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/03-setup-cancel.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/04-scope-confirmed.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/05-no-intent.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/06-tool-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/08-aborted.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots/09-failure.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/05b-declined-tool.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/05c-tool-confirmation.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/06-tool-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/screenshots-short/07-provider-result.png"
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/clear-omp-01-cleared-command.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/clear-omp-02-fresh-provider.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-02-command-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-05c-tool-confirmation.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-06-tool-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-07-provider-result.png"
       ],
       "reviews": [
         {
@@ -871,16 +866,32 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "71520e4381444e894a1066623d45be3b0b26df58",
+      "packageTree": "19980e489df7fe70ed228bd0307908b286e75072",
       "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
       "workerCommit": "65a285754646113238ac09e647970fcb5b974fac",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "handoff": "handoffs/omp/pi-extension-cursor-composer.md",
       "reviewContract": "plans/planned/omp-cursor-composer-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/cursor-composer-parent/audit.json",
         "oracle": "reports/omp-readiness/waves/cursor-composer-parent/oracle.json",
-        "summary": "22 tests each source/archive; 20 source hashes and 20,819 original worker artifact hashes; 19 exact archive members; fresh OMP/Pi packaged workflows, six requests and exact workspace/model/usage/state plus SDK cancellation/disposal. Eleven genuine OMP PNGs inspected. Two parent checker errors retained. Real SDK, full native compilation, registry and independent acceptance unverified."
+        "summary": "22 tests each source/archive; 20 source hashes and 20,819 original worker artifact hashes; 19 exact archive members; fresh OMP/Pi packaged workflows, six requests and exact workspace/model/usage/state plus SDK cancellation/disposal. Eleven genuine OMP PNGs inspected. Two parent checker errors retained. Real SDK, full native compilation, registry and independent acceptance unverified.",
+        "astraCorrections": {
+          "version": "0.2.2",
+          "tree": "19980e489df7fe70ed228bd0307908b286e75072",
+          "sourceTests": 23,
+          "archiveTests": 23,
+          "archiveMembers": 20,
+          "archiveSha256": "55d0b5830456a6621cd45015cbb84db02069a2a5f7a20e59159cebc26035eb9a",
+          "workerHostCases": 10,
+          "workerRequests": 24,
+          "parentFreshStockOmpCases": 2,
+          "parentProviderRequests": 0,
+          "parentAudit": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/parent-integration/audit.json",
+          "historicalArtifactHashesPreserved": 394,
+          "artifactHashes": 1160,
+          "acceptance": "pending both remaining bounded R2 reviews"
+        }
       },
       "requiredCurrentReviewers": [
         "sol",
@@ -890,13 +901,17 @@
       "astraFixWorker": {
         "request": "omp-cursor-composer-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-r1-fixes-sol-v1",
-        "status": "running",
+        "status": "completed-integrated",
         "provider": "codex",
         "model": "gpt-6.1-sol",
         "reasoningEffort": "high",
         "base": "129665a0",
-        "scope": "AcceptedASTRA-R1-01..04only; isolated package writer; remainingSol/AstraR2afterintegration."
-      }
+        "scope": "AcceptedASTRA-R1-01..04only; isolated package writer; remainingSol/AstraR2afterintegration.",
+        "resultCommit": "e6565e34d7e8eeadbf1b34e1550615249a94d3c2",
+        "integratedCommit": "d601153cccd16f56b0b9147311d635dda446854d",
+        "handoff": "handoffs/omp/pi-extension-cursor-composer-astra-fixes.md"
+      },
+      "astraRoundTwoContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md"
     },
     {
       "path": "pi-extension-docx",
