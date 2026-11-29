@@ -9911,7 +9911,7 @@
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
   },
   "startupOwnershipPrerequisite": {
-    "status": "contract-ready",
+    "status": "implementation-running-isolated",
     "contract": "plans/planned/omp-webui-startup-ownership-contract.md",
     "authorization": "Parent workstream decision under resumed all100 goal and accepted REMOTE-ASTRA-R1-03 cleanup requirement; local implementation only, no broader shutdown/live adoption/publication.",
     "package": "pi-package-webui",
@@ -9927,6 +9927,13 @@
       "astra"
     ],
     "reviewRounds": "At most R1 and bounded R2 for this new shared capability. Earlier WebUI reviews remain historical; original Remote R2 slots remain reserved.",
-    "readinessChanged": false
+    "readinessChanged": false,
+    "launchRevision": "9a687b244f16220988a67ede1aedea6103fde044",
+    "request": "omp-webui-startup-ownership-implementation-sol-v1",
+    "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-startup-ownership-implementation-sol-v1",
+    "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-startup-ownership-implementation-sol-v1",
+    "runId": "run:thread:thread%3Adelegated-task%3Acommand%253Amcp%253A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%253Adelegate-task%253Aomp-webui-startup-ownership-implementation-sol-v1:ordinal:1",
+    "isolation": "tool-created-worktree",
+    "completionDelivery": "native parent wake; no polling or duplicate launch"
   }
 }
