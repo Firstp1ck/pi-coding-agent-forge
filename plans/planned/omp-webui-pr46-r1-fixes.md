@@ -29,3 +29,7 @@ The parent verified the reviewed code and the native records for all four findin
 Linux verification used disposable sessions and loopback model fixtures. Both original reviews requested changes. The source and archive suites and bounded reviews of the combined release tree remain outstanding. The first focused and browser runs lacked the update test environment selector in their namespace. Corrected runs used the fixture coordination directory and passed.
 
 [Independent Astra report](../../handoffs/omp/reviews/webui-pr46-astra-r1.md)
+
+## Second review and correction
+
+Astra verified A1 through A4. Fable verified F1 through F5 and found one regression. At `f432e351` the supervisor probes only children owned by the launch. A stopped retained tab remains visible on both stock OMP 19.2.1 and Pi 1.6.0. Both refuse a commit when an owned child has failed the readiness requirement exercised in their applicable tests. The late cancellation of an expired, never-attached receipt can report `ENOENT` after the empty supervisor exits. The contributor guide records that limitation. The original Fable request-changes verdict stands, and the two-round review is complete.

@@ -10191,7 +10191,7 @@
     "webuiPostPrReview": {
       "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
       "round": 2,
-      "status": "verification-in-progress",
+      "status": "round-two-complete-correction-in-validation",
       "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
       "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
       "independentReviews": [
@@ -10227,7 +10227,22 @@
         "sha256": "4eb08629d573445dd28fffe3811ce28eb8a3c8a555b2a5d4dff13ed889537cfe",
         "dryRunExit": 0,
         "status": "complete-suite-replay-and-managed-review-pending"
-      }
+      },
+      "roundTwoFable": {
+        "verdict": "request-changes",
+        "resolved": [
+          "F1",
+          "F2",
+          "F3",
+          "F4",
+          "F5"
+        ],
+        "acceptedRegressionFix": "f432e3516195e53b96b8766f9cc554cba83ed8f0",
+        "documentedLimitation": "R2-2",
+        "report": "handoffs/omp/reviews/webui-pr46-fable-r2.md"
+      },
+      "finalCorrectionHead": "f432e3516195e53b96b8766f9cc554cba83ed8f0",
+      "finalCorrectionEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r2-disposition.json"
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",

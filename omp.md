@@ -10,7 +10,7 @@ Sol and Astra reviewed the seven committed instruction packages. Astra's bounded
 
 Grill Me's lock now installs the published Questionnaire 0.1.2. All 22 tests passed from source and archive. Pi and stock OMP each completed an interview from both forms. The historical checkout with the manually retained 0.1.1 dependency remains a separate environment failure. [Registry and host verification](reports/omp-readiness/waves/grill-published-questionnaire/verification.json)
 
-WebUI 0.11.6 includes corrections for the eight findings from the first review of PR 46. On `ff605065`, all 16 native Pi and stock OMP cases passed across source and archive, and all 595 packed files matched Git. Astra verified all four findings from its first review. The final package at `ee2a839e` replaces workstation paths in two examples. All 16 native cases passed again. The complete suites and the managed-startup recheck are pending. Qt WebUI and Remote WebUI still need the published provider and their own validation. [Provider verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-combined.json)
+Both independent reviews of WebUI 0.11.6 finished. Astra verified all four original findings. Fable verified all five managed-start findings and reproduced a regression when a retained backend had stopped. The correction at `f432e351` restores that launch on stock OMP and Pi. Both hosts kept the stopped tab visible. A backend owned by the new launch must still respond and survive through commit. The complete candidate checks and provider publication remain pending. [Review dispositions](reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r2-disposition.json)
 
 ## Earlier package checkpoints
 
