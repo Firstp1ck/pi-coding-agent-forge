@@ -4619,7 +4619,17 @@
         "sol",
         "astra"
       ],
-      "astraFixContract": "plans/planned/omp-remote-webui-astra-fixes-contract.md"
+      "astraFixContract": "plans/planned/omp-remote-webui-astra-fixes-contract.md",
+      "astraFixWorker": {
+        "request": "omp-remote-webui-astra-r1-fixes-sol-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-r1-fixes-sol-v1",
+        "status": "running",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high",
+        "base": "ff33568d",
+        "scope": "Accepted REMOTE-ASTRA-R1-01..03 only; isolated writer; both remaining Sol/Astra R2 after integration."
+      }
     },
     {
       "path": "pi-package-skill-lifecycle",

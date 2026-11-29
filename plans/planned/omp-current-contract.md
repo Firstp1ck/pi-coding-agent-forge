@@ -18,6 +18,8 @@ The full artifact audit at `dda6de25` is retained. After Plan Executor integrati
 
 Plan Executor 0.2.7 passes 30 tests per source/archive and eight exact packed members. Both ownership regressions fail on 0.2.6; a separate unsafe-finalizer control also fails as expected. Six final native OMP/Pi cases use 17 scripted requests and preserve completion, coalescing, finite idle budget and stale-send protection. The superseded-run control remains a separate expected failure. Astra’s original R2 verdict and parent correction are recorded in the [acceptance record](../../reports/omp-readiness/waves/sol-astra-replacements/pi-extension-plan-executor-acceptance.json). The [completed fix contract](../archive/omp-plan-executor-astra-fixes-contract.md) and [Astra R2 contract](../archive/omp-plan-executor-astra-r2-contract.md) are archived; no third round was added.
 
+Three isolated Sol 6.1 high fix workers are active: [Cursor Composer](omp-cursor-composer-astra-fixes-contract.md), [Todo Progress](omp-todo-progress-astra-fixes-contract.md) and [Remote WebUI](omp-remote-webui-astra-fixes-contract.md). They own only their named package in separate T3-prepared worktrees; the parent remains the shared integration writer. Cursor and Remote retain both bounded R2 slots. Todo retains only Astra R2 because its Sol R2 is consumed. The ledger records exact request identities. No current package acceptance is added by launching a worker.
+
 ## Historical checkpoint records
 
 The following records preserve earlier implementation and verification states. Version counts, unfinished Neon slots and review states below are historical; the resume checkpoint and canonical ledger above control current work.
