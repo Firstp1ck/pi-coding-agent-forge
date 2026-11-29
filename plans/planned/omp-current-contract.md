@@ -8,7 +8,7 @@ Merge the full readiness branch into shared `main` once all 100 applicable packa
 
 The [current declarations](../../omp.md#package-declarations) cover all 100 applicable manifests. Eighty-two packages have accepted local evidence and 18 remain open. Both reviewers completed the seven-package instruction review. The bounded Astra recheck confirmed the corrections to the Code Quality and Unslop guides.
 
-WebUI 0.11.6 includes corrections for the eight findings from the first review of PR 46. On `ff605065`, all 16 native Pi and stock OMP cases passed across source and archive, and all 595 packed files matched Git. Astra verified all four findings from its first review. The managed-startup recheck is still open. Qt WebUI and Remote WebUI still need the published provider and their own validation. [Provider verification](../../reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-combined.json) Grill Me passed its registry install and native interviews on both hosts.
+WebUI 0.11.6 includes corrections for the eight findings from the first review of PR 46. On `ff605065`, all 16 native Pi and stock OMP cases passed across source and archive, and all 595 packed files matched Git. Astra verified all four findings from its first review. The final package at `ee2a839e` replaces workstation paths in two examples. All 16 native cases passed again. The complete suites and the managed-startup recheck are pending. Qt WebUI and Remote WebUI still need the published provider and their own validation. [Provider verification](../../reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-combined.json) Grill Me passed its registry install and native interviews on both hosts.
 
 ## Earlier checkpoints
 

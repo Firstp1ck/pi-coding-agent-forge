@@ -10220,7 +10220,14 @@
         ],
         "report": "handoffs/omp/reviews/webui-pr46-astra-r2.md"
       },
-      "packagingCandidate": "ee2a839eb54b7c2f561dad89e6e6b80f74d5b035"
+      "packagingCandidate": "ee2a839eb54b7c2f561dad89e6e6b80f74d5b035",
+      "packagedVerification": {
+        "members": 595,
+        "nativeCasesPassed": 16,
+        "sha256": "4eb08629d573445dd28fffe3811ce28eb8a3c8a555b2a5d4dff13ed889537cfe",
+        "dryRunExit": 0,
+        "status": "complete-suite-replay-and-managed-review-pending"
+      }
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",
