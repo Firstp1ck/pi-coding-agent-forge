@@ -34,30 +34,42 @@ function pathIsInside(child, parent) {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-function resolvedWithMissingTail(input, symlinkHops = 0) {
-  const absolute = path.resolve(input);
+function resolvedWithMissingTail(input) {
   try {
-    return fsSync.realpathSync(absolute);
+    return fsSync.realpathSync(input);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
+  }
+  const absolute = path.isAbsolute(input) ? input : `${process.cwd()}${path.sep}${input}`;
+  let current = path.parse(absolute).root;
+  let remaining = absolute.slice(current.length).split(path.sep);
+  let symlinkHops = 0;
+  while (remaining.length) {
+    const part = remaining.shift();
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      current = path.dirname(current);
+      continue;
+    }
+    const candidate = path.join(current, part);
     let entry;
     try {
-      entry = fsSync.lstatSync(absolute);
-    } catch (statError) {
-      if (statError.code !== "ENOENT") throw statError;
+      entry = fsSync.lstatSync(candidate);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
     }
-    if (entry?.isSymbolicLink()) {
-      // realpath also reports ENOENT for an existing link to a missing target.
-      if (symlinkHops >= 40) throw Object.assign(new Error(`Too many symbolic links: ${input}`), { code: "ELOOP" });
-      // Relative targets are based on the real containing directory, including aliases above it.
-      const parent = resolvedWithMissingTail(path.dirname(absolute), symlinkHops);
-      return resolvedWithMissingTail(path.resolve(parent, fsSync.readlinkSync(absolute)), symlinkHops + 1);
+    if (!entry?.isSymbolicLink()) {
+      current = candidate;
+      continue;
     }
-    const parent = path.dirname(absolute);
-    if (parent === absolute) throw error;
-    // Draft directories need not exist yet; resolve their existing symlink ancestors.
-    return path.join(resolvedWithMissingTail(parent, symlinkHops), path.basename(absolute));
+    if (++symlinkHops > 40) throw Object.assign(new Error(`Too many symbolic links: ${input}`), { code: "ELOOP" });
+    const target = fsSync.readlinkSync(candidate);
+    const root = path.parse(target).root;
+    if (root) current = root;
+    // A parent component follows the resolved alias, not its lexical location.
+    remaining = target.slice(root.length).split(path.sep).concat(remaining);
   }
+  return current;
 }
 
 export function isDiscoveredSkillPath(candidatePath, { cwd = process.cwd(), discoveredSkillRoots = [] } = {}) {

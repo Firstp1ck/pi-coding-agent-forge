@@ -20,6 +20,8 @@ The guard checks standalone and package-skeleton destinations and resolves exist
 
 The standalone Node commands cannot consult OMP's in-process profile or custom-directory settings. They guard conventional directories and the explicit agent-directory override. Choose an output outside any additional directories you have configured for discovery. An unlinked or inactive plugin with a custom resource layout is not a complete native bank inventory.
 
+Ordinary directory aliases remain supported when the final draft destination is outside the protected roots, including when the output file does not exist yet. The existing overwrite and explicit approval requirements still apply.
+
 The existing explicit approval controls are `allowDiscoveredOutput` for tools and `--allow-discovered-output` for commands. They permit writing into discovered directories and therefore may make the draft available immediately. Use them only after an explicit review and approval decision. There is no automatic settings edit, link, install, or enable step.
 
 Under OMP, `PI_CODING_AGENT_DIR` also redirects host configuration, models, and sessions. It is not a draft-only setting. OMP profiles can establish that override themselves. No content moves when changing hosts or profiles; check the resolved output path returned by the tool.
