@@ -6,6 +6,7 @@ Open Pi Web UI from Pi or OMP so devices on a trusted local network can connect.
 
 - Start Web UI for your current host or reuse its running server.
 - Open LAN access after confirmation and show a mobile QR code.
+- Refuse a different or unidentified backend before opening access.
 - Enable optional PIN protection and refresh the connection details.
 - Close LAN access while keeping the local Web UI available.
 
@@ -22,7 +23,7 @@ For OMP, use the retained-checkout linking instructions in [TECHNICAL.md](TECHNI
 
 ## How to use it
 
-Run `/remote`, review the LAN warning, and choose whether to enable PIN protection. Scan the QR code from a device on the same trusted network.
+Run `/remote`, review the LAN warning, and choose whether to enable PIN protection. If the server becomes unavailable or no longer identifies the expected backend while you answer the PIN prompt, the command refuses to open access. Check `/remote status` and retry with the correct host and port. Scan the QR code from a device on the same trusted network.
 
 - `/remote status` — show server, network and PIN status.
 - `/remote refresh` — redraw the QR code with current connection details.

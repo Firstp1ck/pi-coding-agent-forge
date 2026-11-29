@@ -32,7 +32,7 @@ When PIN protection is off, `/remote` asks whether to enable it before opening L
 
 The QR code can carry the PIN to the sign-in page so a phone can connect without manual typing. The displayed PIN remains available as a fallback.
 
-Localhost access remains available even when PIN protection is enabled.
+Localhost access remains available even when PIN protection is enabled. After your PIN choice, the command checks that the server is ready and still reports the expected backend before changing PIN settings or opening LAN access. A refused check leaves that operation unapplied. This checks backend type, not a unique server-instance identity.
 
 ## Network safety
 
@@ -70,7 +70,7 @@ The browser uses native OMP conversations when started from OMP. Consult [Web UI
 
 `--port` selects the server for the current command; its default is 31415. `--name` names the first tab only when starting a server. `PI_WEBUI_PORT` selects the port announced to browser controls. Use `--yes` for explicit noninteractive approval; opening with it also enables PIN protection. `/remote auth on|off --yes` approves that auth change only. Unknown options, invalid ports and missing values are rejected.
 
-Startup waits at most 12 seconds for the requested backend and reports bounded child output on failure. A server that never becomes ready is terminated. A successfully started server is detached and can outlive the terminal. `/remote close` closes LAN access and clears the terminal QR card; it does not stop the localhost server. Stop the server through Web UI when finished.
+Startup waits at most 12 seconds for the requested backend and reports bounded child output on failure. The HTTP server process is terminated if it never becomes ready. A failed supervised startup can still leave its newly created supervisor and backend session running; cleanup of those resources remains unresolved. A successfully started server is detached and can outlive the terminal. `/remote close` closes LAN access and clears the terminal QR card; it does not stop the localhost server. Stop the server through Web UI when finished.
 
 Web UI owns its settings and session locations. This companion adds no persistent store. Existing Web UI configuration, including its shared preferences and executable settings, still applies; see [Web UI's reference](../pi-package-webui/TECHNICAL.md).
 

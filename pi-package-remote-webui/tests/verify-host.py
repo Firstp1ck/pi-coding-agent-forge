@@ -13,6 +13,7 @@ commands=[];http_records=[];requests=[];frames=[];raw=bytearray();host=None;mast
 class Provider(http.server.BaseHTTPRequestHandler):
  def log_message(self,*args):pass
  def do_POST(self):
+  assert len(requests)<1 and 0<int(self.headers['content-length'])<=2_000_000
   body=json.loads(self.rfile.read(int(self.headers['content-length'])));requests.append({'path':self.path,'body':body});self.send_response(200);self.send_header('content-type','text/event-stream');self.end_headers()
   for delta,finish in [({'role':'assistant','content':'REMOTE_BROWSER_ORACLE_721'},None),({},'stop')]:
    self.wfile.write(('data: '+json.dumps({'id':'remote-fixture','object':'chat.completion.chunk','created':1,'model':'fixture-model','choices':[{'index':0,'delta':delta,'finish_reason':finish}]})+'\n\n').encode())
@@ -35,6 +36,7 @@ def api(route,body=None):
  try:
   with urllib.request.urlopen(req,timeout=4) as f:status=f.status;data=json.load(f)
  except urllib.error.HTTPError as e:status=e.code;data=json.load(e)
+ assert len(http_records)<200
  http_records.append({'route':route,'request':body,'status':status,'response':data});return data
 
 def pump(seconds=.2):
@@ -44,6 +46,7 @@ def pump(seconds=.2):
    try:
     b=os.read(master,65536)
     if not b:return
+    assert len(raw)+len(b)<16_000_000
     raw.extend(b)
     if b'\x1b[6n' in b:os.write(master,b'\x1b[1;1R')
    except OSError:return
@@ -52,7 +55,7 @@ def wait(text,timeout=25,offset=0):
  end=time.monotonic()+timeout
  while time.monotonic()<end:
   pump()
-  if text.encode() in raw[offset:]:return
+  if any(value.encode() in raw[offset:] for value in (text if isinstance(text, tuple) else (text,))):return
  raise AssertionError(f'PTY missing {text!r}; tail {raw[-1600:]!r}')
 def send(text):
  commands.append({'ptyInput':text,'time':time.time()});os.write(master,text.encode());pump(.4)
@@ -71,10 +74,33 @@ try:
  command('/remote --port bad','must be a TCP port');frame('invalid')
  # Confirm refusal reaches the actual native dialog, rather than dispatching inference.
  send('/remote --port '+str(port));send('\r');wait('Open Pi Web UI to LAN?');frame('confirmation');send('\x1b');wait('cancelled');assert not requests
- conflict=http.server.ThreadingHTTPServer(('127.0.0.1',0),http.server.SimpleHTTPRequestHandler)
+ # Separate terminal dispatch from startup: the first health request marks
+ # dispatch; the process-level probe checks the unchanged 12-second deadline.
+ conflict_requests=[]
+ class Occupied(http.server.BaseHTTPRequestHandler):
+  def log_message(self,*args):pass
+  def do_GET(self):
+   assert len(conflict_requests)<200
+   conflict_requests.append({'method':'GET','path':self.path,'time':time.monotonic()})
+   self.send_response(404);self.send_header('content-type','application/json');self.end_headers();self.wfile.write(b'{"ok":false}')
+  def do_POST(self):
+   conflict_requests.append({'method':'POST','path':self.path,'time':time.monotonic()})
+   self.send_error(405)
+ conflict=http.server.ThreadingHTTPServer(('127.0.0.1',0),Occupied)
  threading.Thread(target=conflict.serve_forever,daemon=True).start()
  failed_start=time.monotonic()
- command('/remote --yes --port '+str(conflict.server_port),'exited before startup',timeout=20);assert time.monotonic()-failed_start<18;frame('startup-failure');conflict.shutdown();conflict.server_close()
+ try:
+  command('/remote --yes --port '+str(conflict.server_port),('exited before startup','Timed out waiting for Pi Web UI startup'),timeout=40)
+  failed_end=time.monotonic()
+  assert conflict_requests and all(row['method']=='GET' and row['path']=='/api/health' for row in conflict_requests),conflict_requests
+  dispatch=conflict_requests[0]['time']
+  assert dispatch-failed_start<25
+  assert failed_end-dispatch<18
+  assert not requests
+  (out/'occupied-port.json').write_text(json.dumps({'inputToDispatchSeconds':dispatch-failed_start,'dispatchToFailureSeconds':failed_end-dispatch,'requests':conflict_requests,'readyResponses':0},indent=2))
+  frame('startup-failure')
+ finally:
+  conflict.shutdown();conflict.server_close()
  command('/remote --yes --port '+str(port),'no LAN URL was reported',timeout=40);frame('startup-loopback-no-lan')
  health=api('/api/health');assert health['agent']==a.host,health
  status=api('/api/webui-status?detailed=1')['data'];serverpid=status['webuiPid'];assert status['agent']==a.host;assert status['network']['open'] is True;assert status['network']['networkUrls']==[];assert status['network']['auth']['enabled'] is True

@@ -204,6 +204,11 @@ export class RemoteWebuiController {
   }
 
   async openNetwork(port, timeoutMs = 1_500) {
+    // PIN consent can outlive the server checked before the dialog.
+    if (this.expectedAgent) {
+      const health = await this.probeHealth(port, timeoutMs);
+      if (!health.online) throw new Error("Pi Web UI is not running; LAN access was not opened");
+    }
     const result = await fetchJsonWithTimeout(endpointUrl(port, "/api/network/open"), { method: "POST" }, timeoutMs, this.fetchImpl);
     if (result.ok && result.body?.ok === true) return result.body.data;
     throw new Error(result.body?.error || "Failed to open Pi Web UI to the local network");
