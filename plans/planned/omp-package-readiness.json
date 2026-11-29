@@ -1717,7 +1717,20 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "astraFixContract": "plans/planned/omp-plan-executor-astra-fixes-contract.md",
+      "astraFixWorker": {
+        "request": "omp-plan-executor-astra-r1-fixes-sol-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-r1-fixes-sol-v1",
+        "status": "completed-integration-pending",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high",
+        "base": "dda6de25",
+        "scope": "AcceptedA-001/A-002/A-003 only; isolated package writer. AstraR2 remaining; noSolR3.",
+        "commit": "fbd23673c2db9a6ee56bc0dbe513068b06e347c3",
+        "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24"
+      }
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -6455,7 +6468,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "review-findings-accepted-fix-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-tauri-django-react-implementation-sol-v1",
       "commit": "ad466a7e",
       "screenshots": [
@@ -6491,7 +6504,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "passed-package-evidence-tooling-finding",
+          "status": "passed-package-verifier-fixed-parent-verified",
           "request": "omp-tauri-django-react-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -6511,7 +6524,7 @@
               "disposition": "accepted",
               "scope": "ignored verifier only",
               "reason": "Parent checked producer read-SKILL label while helper opens obsolete SKILL.stdout; fresh12successfulcommands thenFileNotFoundError confirms repeatability defect.",
-              "resolution": "mechanical ignored-verifier correction pending"
+              "resolution": "One-line ignored consumer correction; fresh75command replay passed; historical evidence preserved."
             }
           ]
         }
@@ -6524,7 +6537,38 @@
       "handoff": "handoffs/omp/pi-skill-tauri-django-react.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/tauri-django-react-parent/audit.json",
-        "summary": "Parent8source/173artifact/8archive bytes and4protected baseline hashes pass;75recorded command statuses checked and two archive PTY screenshots inspected. No existing suite; helper source/archive synthetic cases retained."
+        "summary": "Parent8source/173artifact/8archive bytes and4protected baseline hashes pass;75recorded command statuses checked and two archive PTY screenshots inspected. No existing suite; helper source/archive synthetic cases retained.",
+        "verifierFix": {
+          "finding": "TAURI-ASTRA-R1-A1",
+          "disposition": "accepted and resolved",
+          "package": "pi-skill-tauri-django-react",
+          "version": "0.2.4",
+          "packageTree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+          "shippedBytesChanged": false,
+          "canonicalVerifierChange": "One stale read-SKILL consumer filename corrected; no assertion or host command changes.",
+          "privateReplayAdjustments": [
+            "ROOT read-only Git metadata",
+            "OUT fresh empty directory",
+            "SOURCE clean8-file snapshot",
+            "Source hash labels use package-relative snapshot path"
+          ],
+          "commands": 75,
+          "commandExitCounts": {
+            "0": 63,
+            "2": 8,
+            "1": 4
+          },
+          "uniqueOutputPaths": 142,
+          "completeResourceBodies": 12,
+          "archiveMembers": 8,
+          "archiveSha256": "f94f382792b8761a9cb76afcd688629d638c6744065b82753191a6b412c666d1",
+          "historicalArtifactsPreserved": 323,
+          "historicalVerifierRelocation": "verifier-fix/verify-before.py",
+          "retainedFailure": "First parent replay completed75commands then failed solely when labeling snapshot files relative to external repository ROOT. Both stdout/stderr and original isolated recipe retained; final recipe uses equivalent package-relative metadata labels.",
+          "scratch": "/mnt/SSD_NVME_4TB/Development/Reviews/tauri-verifier-fix-sJfQW8",
+          "cleanup": "All actual hosts ran in a private PID/network namespace whose exit tears down its processes; no host adoption.",
+          "scope": "Linux OMP19.2.1/Pi1.6.0 delivery/helpers and evidence repeatability; no desktop builds, generated app execution, model compliance, publication or all-inventory acceptance."
+        }
       },
       "reviewFindings": [
         {
@@ -6538,7 +6582,10 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "version": "0.2.4",
+      "packageTree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+      "acceptance": "reports/omp-readiness/waves/sol-astra-replacements/pi-skill-tauri-django-react-acceptance.json"
     },
     {
       "path": "pi-skill-tech-debt-tracker",
@@ -9086,19 +9133,19 @@
     "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "coverage": 81,
     "applicable": 100,
-    "verifiedLocal": 73,
+    "verifiedLocal": 74,
     "acceptedScreenshots": 535,
-    "reviewed": 73,
+    "reviewed": 74,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "b3814f983d88ddea712a1f537de71b3492d8bac3",
+    "snapshotRevision": "dda6de250ee3fb6b81052cddcf97b1fa218feb8f",
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "07ab1714556d4832d0b3aa20275310129a9e085f0d9dc0e55749982a1a6d2760",
+    "sha256": "ed42bedb88403d0e7896d06a9173bcf201c063d86aa7cd63353c1fa9c1308379",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 81,
     "screenshots": 535,
-    "cleanAcceptedPackages": 73
+    "cleanAcceptedPackages": 74
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
