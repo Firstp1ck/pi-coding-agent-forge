@@ -2391,7 +2391,7 @@
           "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
           "executedModel": "gemini-4-neon-high",
           "verification": "reports/omp-readiness/waves/release-aur-parent/neon-r1-disposition.json",
-          "disposition": "Accepted findings1\u20134 after exact source/raw-probe and canonical crash-log confirmation; minor notes deferred. One bounded fix cycle follows."
+          "disposition": "Accepted findings1–4 after exact source/raw-probe and canonical crash-log confirmation; minor notes deferred. One bounded fix cycle follows."
         },
         {
           "reviewer": "sol",
@@ -2897,7 +2897,7 @@
           "status": "failed-provider-safety-filter-rejection",
           "decisionCommit": "e40750d7",
           "requirements": "Actual essential-control/ordinary-Bash barrier, no alternate command mount, trusted nested receipt correlation and remaining original approval/data-only/lifecycle gates before implementation. Preserve original869 artifacts in separate phase.",
-          "failure": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+          "failure": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you’re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
           "partialArtifactHashes": 227,
           "finalHandoff": null,
           "sourceChanged": false,
@@ -5090,7 +5090,7 @@
           "reviewContract": "plans/planned/omp-lifecycle-bundle-r2-review-contract.md",
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "515c67c9be446ce838d5d7a90403cd6f5d1524021bf4678f7fcb8887e6594ccd",
-          "disposition": "F1 resolved; parent read fresh independent4\u21924\u21925 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
+          "disposition": "F1 resolved; parent read fresh independent4→4→5 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
           "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-astra-r2-e91b0e34-cll7Uuwq/observations.json"
         }
       ],
@@ -8367,7 +8367,7 @@
       "request": "omp-small-model-reliability-essential-continuation-v1",
       "provider": "codex",
       "model": "gpt-6.1-sol",
-      "reason": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+      "reason": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you’re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
       "disposition": "Terminal failed run inspected; parent preserved227partial hashes and all869original hashes; no package edits or commit. No automatic retry, rephrasing, substitution or acceptance.",
       "evidence": "reports/omp-readiness/waves/small-reliability-preflight-parent/continuation-failure/disposition.json"
     }
@@ -10206,6 +10206,14 @@
         "report": "handoffs/omp/reviews/webui-0116-provider-prepr-sol-r2.md",
         "targetCommit": "53e700295cdafed156fdcd5490f08974fb104049",
         "status": "passed-s1-resolved"
+      },
+      "finalVerification": {
+        "releaseHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
+        "packageTree": "7054df25369fec926f51a25f386f0b01be5ba8a4",
+        "archiveSha256": "1e1e96f9208d0ff14bfd09000a245b1751814b004634ace440d28fdb97ce0507",
+        "proof": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-prepr-verification.json",
+        "packageReadiness": "pass",
+        "repositoryReadiness": "failed: pre-existing pi-extension-gui-testing missing ./skills"
       }
     },
     "authorization": "User requested dependency-provider priority, full-send, publication and continuation; applies only to four providers",
