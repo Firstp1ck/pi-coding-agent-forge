@@ -450,7 +450,9 @@ function handle(command) {
     }
     currentModel = model;
     if (!thinkingLevelsFor(model).includes(currentThinkingLevel)) currentThinkingLevel = "off";
-    response(command, true, { data: model });
+    const delay = command.modelId === "fixture-model" ? Number(process.env.QT_WEBUI_FIXTURE_CAPABILITY_MODEL_DELAY_MS) || 0 : 0;
+    if (delay > 0) setTimeout(() => response(command, true, { data: model }), delay);
+    else response(command, true, { data: model });
     return;
   }
 

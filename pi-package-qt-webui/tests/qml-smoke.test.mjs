@@ -477,7 +477,9 @@ test("real Quickshell completes the same scenarios at 200% scaling", { timeout: 
   const skipReason = waylandUnavailableReason() ?? quickshellUnavailableReason();
   if (skipReason) return t.skip(skipReason);
   const workspace = await smokeWorkspace(t);
-  const result = await runLiveSmoke({ ...workspace, extraEnv: { QT_SCALE_FACTOR: "2" } });
+  const delayedPiEntry = path.join(workspace.temporary, "delayed-model-pi.mjs");
+  await writeFile(delayedPiEntry, `process.env.QT_WEBUI_FIXTURE_CAPABILITY_MODEL_DELAY_MS = "4000";\nawait import(${JSON.stringify(pathToFileURL(fixture).href)});\n`);
+  const result = await runLiveSmoke({ ...workspace, piEntry: delayedPiEntry, extraEnv: { QT_SCALE_FACTOR: "2" } });
   const combined = `${result.stdout}\n${result.stderr}`;
   assert.equal(result.code, 0, combined);
   assertHealthyOutput(combined);
