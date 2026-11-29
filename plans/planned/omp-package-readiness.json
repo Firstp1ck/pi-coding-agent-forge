@@ -1610,15 +1610,15 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-verified-final-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
-      "commit": "73acacd556a7b6f76828cb1a671055bb8dfd92c4",
+      "commit": "c21cf84db2019204e8a4839141463c18b19d1584",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/01-newer-completed-turn.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/02-refused-replacement-continues.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/03-stale-read-yields.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/04-ordinary-completion.png",
-        "reports/omp-readiness/screenshots/pi-extension-plan-executor/astra-round-one-fixes/05-idle-ceiling.png"
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/rendered/01-replacement-completes-independently.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/rendered/02-archive-replacement-completes.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/rendered/03-same-run-idle-limit.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/rendered/04-refused-replacement-continues.png",
+        "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/rendered/05-stale-read-yields.png"
       ],
       "reviews": [
         {
@@ -1684,24 +1684,24 @@
             {
               "id": "A-001",
               "disposition": "accepted",
-              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
+              "resolution": "Independently verified resolved inAstraR2on0.2.6; parent0.2.7ownershipcorrectionpreservesguard/currenterror/coalescingbehavior."
             },
             {
               "id": "A-002",
               "disposition": "accepted",
-              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
+              "resolution": "Independently verified resolved inAstraR2on0.2.6; parent0.2.7ownershipcorrectionpreservesguard/currenterror/coalescingbehavior."
             },
             {
               "id": "A-003",
               "disposition": "accepted",
-              "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
+              "resolution": "Independently verified resolved inAstraR2on0.2.6; parent0.2.7ownershipcorrectionpreservesguard/currenterror/coalescingbehavior."
             }
           ]
         },
         {
           "reviewer": "astra",
           "round": 2,
-          "status": "running",
+          "status": "request-changes-parent-corrected",
           "request": "omp-plan-executor-astra-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-review-r2-v1",
           "provider": "codex",
@@ -1710,8 +1710,13 @@
           "report": "handoffs/omp/reviews/plan-executor-astra-r2.md",
           "reviewedCommit": "73acacd5",
           "reviewedTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
-          "reviewContract": "plans/planned/omp-plan-executor-astra-r2-contract.md",
-          "scope": "AcceptedA-001/A-002/A-003 and eligible regressions only; noSolR3."
+          "reviewContract": "plans/archive/omp-plan-executor-astra-r2-contract.md",
+          "scope": "AcceptedA-001/A-002/A-003 and eligible regressions only; noSolR3.",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "5282d481b57b9eaff34dfaf314a6603b8e6ff854ab1a3f8141988d391baa35b0",
+          "finding": "A-R2-001",
+          "disposition": "Accepted replacement ownership regression; correctedc21cf84d0.2.7, bothnewregressionsfailbefore and30tests/form plusnativebefore/source/archivecontrols pass. Originalfailedverdictpreserved; noR3.",
+          "verification": "reports/omp-readiness/screenshots/pi-extension-plan-executor/round-two-ownership-fix/verification.json"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1720,8 +1725,8 @@
       "workerModel": "gpt-6.1-sol",
       "workerBase": "918488a5",
       "workerCommit": "1dc793f3b68519b955bd2988b7e310e54eb6d7d3",
-      "version": "0.2.6",
-      "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
+      "version": "0.2.7",
+      "packageTree": "50dc8a75fd2cf748c52aa93dcf7fdff071abf6cf",
       "handoff": "handoffs/omp/pi-extension-plan-executor.md",
       "reviewContract": "plans/planned/omp-plan-executor-review-contract.md",
       "verification": {
@@ -1753,6 +1758,106 @@
           "reviewStatus": "Remaining AstraR2 pending; SolR2 already consumed; noSolR3",
           "handoff": "handoffs/omp/pi-extension-plan-executor-astra-fixes.md",
           "handoffSha256": "3afd65b1bab0cd8b4aa71fea338d3eb45cfc112a9a27e7feb7e6624fb3e7bec4"
+        },
+        "roundTwoParentCorrection": {
+          "finding": "A-R2-001",
+          "disposition": "accepted and fixed by parent",
+          "commit": "c21cf84db2019204e8a4839141463c18b19d1584",
+          "packageTree": "50dc8a75fd2cf748c52aa93dcf7fdff071abf6cf",
+          "version": "0.2.7",
+          "testsPerForm": 30,
+          "beforeTests": {
+            "pass": 28,
+            "fail": 2
+          },
+          "unsafeFinalizerNegativeControl": "1expectedfailure",
+          "archiveMembers": 8,
+          "archiveSha256": "64875bcbd2012ff7be7d4171eaf34c183e50634781243e935ffb933e27859763",
+          "freshHostCases": 7,
+          "requestsIncludingOldControl": 19,
+          "currentRuntimeCases": 6,
+          "currentRuntimeRequests": 17,
+          "hostOracles": [
+            {
+              "case": "before-successful-replacement",
+              "requests": 2,
+              "sends": 2,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "source-successful-replacement",
+              "requests": 2,
+              "sends": 2,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "archive-successful-replacement",
+              "requests": 2,
+              "sends": 2,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "overlap-incomplete",
+              "requests": 5,
+              "sends": 4,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "refused-replacement",
+              "requests": 2,
+              "sends": 2,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "source-race",
+              "requests": 2,
+              "sends": 1,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            },
+            {
+              "case": "archive-pi-complete",
+              "requests": 4,
+              "sends": 0,
+              "exit": 0,
+              "ownedSurvivors": [],
+              "expectedStateAndBytes": true
+            }
+          ],
+          "retainedFailures": [
+            {
+              "attempt": "before-tests.attempt1",
+              "status": "non-passing, terminated owned test processes",
+              "reason": "First negative-control fixture awaited a replacement read that the old runtime prevents; corrected test asserts read admission before awaiting its completion and drains gates in finally."
+            },
+            {
+              "attempt": "before-tests.*.attempt2 / verify.*.attempt2",
+              "status": "non-passing",
+              "reason": "Initial negative-control environment omitted PI_CODING_AGENT_DIR, adding an unrelated contributor fixture error; rerun under complete private allowlist gives precisely28pass/2expectedfail."
+            }
+          ],
+          "reviewQualification": "Original AstraR2 request-changes retained; final0.2.7 parent correction has no new independent verdict or third review round. Existing reviews establish original findings; parent tests/native controls verify this small ownership correction.",
+          "screenshotsVisuallyInspected": [
+            "01-replacement-completes-independently.png",
+            "03-same-run-idle-limit.png"
+          ],
+          "remainingGates": [
+            "compiler",
+            "registry/minimum-runtime/platforms",
+            "live-model",
+            "final-inventory"
+          ]
         }
       },
       "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md",
@@ -1760,7 +1865,7 @@
         "sol",
         "astra"
       ],
-      "astraFixContract": "plans/planned/omp-plan-executor-astra-fixes-contract.md",
+      "astraFixContract": "plans/archive/omp-plan-executor-astra-fixes-contract.md",
       "astraFixWorker": {
         "request": "omp-plan-executor-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-r1-fixes-sol-v1",
@@ -1774,7 +1879,8 @@
         "packageTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
         "integrationCommit": "73acacd556a7b6f76828cb1a671055bb8dfd92c4"
       },
-      "astraRoundTwoContract": "plans/planned/omp-plan-executor-astra-r2-contract.md"
+      "astraRoundTwoContract": "plans/archive/omp-plan-executor-astra-r2-contract.md",
+      "acceptance": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-plan-executor-acceptance.json"
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -9177,19 +9283,19 @@
     "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
-    "verifiedLocal": 72,
+    "verifiedLocal": 73,
     "acceptedScreenshots": 527,
-    "reviewed": 72,
+    "reviewed": 73,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "351325c744e61586f8449294ef02e15d7ef28ea7",
+    "snapshotRevision": "c21cf84db2019204e8a4839141463c18b19d1584",
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "4a1765bf9e3f5826fb3d0dbd9b1dd9128009f539a0709676f6a58715cd1fa188",
+    "sha256": "5538756f8feeb64bd5904d998d30cff22780b0a2dc0b11de58a50e541b6dfc61",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 527,
-    "cleanAcceptedPackages": 72
+    "cleanAcceptedPackages": 73
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
