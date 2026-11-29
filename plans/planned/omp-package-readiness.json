@@ -10340,7 +10340,27 @@
           "survivors": 0
         }
       },
-      "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json"
+      "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json",
+      "consumerIntegrationSequence": {
+        "requestedBy": "user via side chat e40991f5-297e-45a1-a834-cfc353d3fee0",
+        "verifiedInstruction": "When current work is finished, merge into feat/omp-package-readiness before continuing.",
+        "canonicalBranch": "feat/omp-package-readiness",
+        "canonicalCheckout": "/home/firstpick/npm-packages",
+        "status": "awaiting current Qt correction and both Remote R2 results",
+        "currentTasks": [
+          "omp-qt-027-settlement-recovery-sol",
+          "omp-remote-0112-sol-r2",
+          "omp-remote-0112-astra-r2"
+        ],
+        "integrationPrerequisites": [
+          "Inspect current task handoffs and final package identities.",
+          "Resolve eligible findings under the existing review limits.",
+          "Integrate completed current changes and verify combined state.",
+          "Update canonical readiness records before further package work."
+        ],
+        "remoteAlreadyIntegrated": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
+        "mainGate": "All 100 packages and final inventory integration pass on stock OMP 19.2.1"
+      }
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",

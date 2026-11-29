@@ -2,6 +2,10 @@
 
 The WebUI-only PR 46 merged at `66921ca0`. The readiness branch incorporated its exact package tree at `2a8e0c6e`. Verify the anonymous public tarball and clean installation of WebUI 0.11.6 before using its registry metadata for either lock. The provider archive has 595 members and SHA-256 `465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62`. The minimum Utils version is the published 0.3.3. The parent owns integration and status in the readiness ledger. Consumer changes stay local to the readiness branch until the all-100 stock OMP gate passes.
 
+## Current integration sequence
+
+The user confirmed the integration sequence on 29 November 2026. Finish the current Qt settlement/recovery correction and both reserved Remote R2 reviews. Inspect their results, resolve eligible findings and integrate the completed current work into `feat/omp-package-readiness`, then verify the combined package trees and update the canonical records before further package work. The canonical checkout is `/home/firstpick/npm-packages`. Remote 0.1.12 is already integrated there at `152ebb86`; Qt integration follows its final frozen candidate. Preserve current work and the existing verification and review limits. The full merge into `main` still requires all 100 packages and final integration to pass on stock OMP 19.2.1.
+
 ## Qt WebUI
 
 One isolated writer owns `pi-package-qt-webui/`. Raise the WebUI floor to `^0.11.6`, bump Qt from 0.2.6 to 0.2.7 and regenerate its package lock against the public registry. Preserve unrelated versions and the dependency changes already merged from main. Exercise the real dependency from a clean consumer install. Compare the resolved WebUI and Utils with the verified distributions. Run complete source and packed Qt suites using the existing sibling themes fixture, stock OMP and Pi native host checks and offscreen Qt controls. Compare the tarball to Git in bytes and modes. Report Linux build, minimum runtime and platform constraints separately. Preserve the prior 323/323 runs, original review dispositions and historical failed attempts. This dependency follow-up does not add a review round to the Qt implementation.
