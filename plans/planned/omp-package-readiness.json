@@ -858,6 +858,36 @@
               "resolution": "bounded fix pending"
             }
           ]
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "request": "omp-cursor-composer-sol-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-sol-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/cursor-composer-sol-r2.md",
+          "reviewedCommit": "d601153c",
+          "reviewedTree": "19980e489df7fe70ed228bd0307908b286e75072",
+          "reviewContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md",
+          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3."
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "running",
+          "request": "omp-cursor-composer-astra-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/cursor-composer-astra-r2.md",
+          "reviewedCommit": "d601153c",
+          "reviewedTree": "19980e489df7fe70ed228bd0307908b286e75072",
+          "reviewContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md",
+          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3."
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -4628,7 +4658,15 @@
         "evidence": "reports/omp-readiness/waves/remote-webui-parent/audit.json",
         "oracle": "reports/omp-readiness/waves/remote-webui-parent/oracle.json",
         "commands": "reports/omp-readiness/waves/remote-webui-parent/host-commands.json",
-        "summary": "34 tests each source/archive, Pi typecheck, 17 source/1055 worker artifact hashes, 16 exact archive members. Fresh packaged OMP/Pi browser flows each exit 0 with one provider request, exact saved input/output and zero owned survivors. Seven worker and two parent browser PNGs inspected. No physical LAN, full native compilation, minimum Node, registry or independent acceptance claim."
+        "summary": "34 tests each source/archive, Pi typecheck, 17 source/1055 worker artifact hashes, 16 exact archive members. Fresh packaged OMP/Pi browser flows each exit 0 with one provider request, exact saved input/output and zero owned survivors. Seven worker and two parent browser PNGs inspected. No physical LAN, full native compilation, minimum Node, registry or independent acceptance claim.",
+        "astraFixPreflight": {
+          "packageUnchanged": true,
+          "tree": "ce103306997e6caefa0c21727d60f447cc64f46b",
+          "parentAudit": "reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json",
+          "a1a2": "pending; no partial implementation",
+          "a3": "reproduced unresolved",
+          "remainingSolAstraR2": "unstarted, no candidate to review"
+        }
       },
       "requiredCurrentReviewers": [
         "sol",
@@ -4638,12 +4676,17 @@
       "astraFixWorker": {
         "request": "omp-remote-webui-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-r1-fixes-sol-v1",
-        "status": "running",
+        "status": "stopped-prerequisite",
         "provider": "codex",
         "model": "gpt-6.1-sol",
         "reasoningEffort": "high",
         "base": "ff33568d",
-        "scope": "Accepted REMOTE-ASTRA-R1-01..03 only; isolated writer; both remaining Sol/Astra R2 after integration."
+        "scope": "Accepted REMOTE-ASTRA-R1-01..03 only; isolated writer; both remaining Sol/Astra R2 after integration.",
+        "resultCommit": null,
+        "packageUnchanged": true,
+        "handoff": "handoffs/omp/pi-package-remote-webui-astra-fixes.md",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-fixes-sol-20261129",
+        "stopReason": "Existing inspected WebUI interfaces lack per-start ownership/cancellation receipts; scope shutdown can affect pre-existing sessions. Supported ownership prerequisite must be resolved before local A3 cleanup."
       }
     },
     {
@@ -9321,17 +9364,17 @@
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 73,
-    "acceptedScreenshots": 527,
+    "acceptedScreenshots": 522,
     "reviewed": 73,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "c21cf84db2019204e8a4839141463c18b19d1584",
+    "snapshotRevision": "90dee55c27ca1e977287a0024ecb5ca539d09589",
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "5538756f8feeb64bd5904d998d30cff22780b0a2dc0b11de58a50e541b6dfc61",
+    "sha256": "fe478c971c4d78e3df7fd37164481c1804c3b5d95c3070c5224e2e8680f7ff59",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
-    "screenshots": 527,
+    "screenshots": 522,
     "cleanAcceptedPackages": 73
   },
   "remainingRuntimeRegistrationPreflight": {
