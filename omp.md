@@ -4,7 +4,9 @@
 
 **84 of 100 applicable packages have accepted local evidence.** Sixteen packages and final integration remain open. The final target is stock OMP 19.2.1.
 
-The [package declarations](#package-declarations) cover every applicable manifest. The [strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
+The [package declarations](#package-declarations) cover every applicable manifest. The [historical strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
+
+Current reconciliation matches all 100 package identities and binds all 84 accepted declarations to current source. Two missing archives reproduce their original hashes; the absent review paths refer to unfinished slots with retained replacements, rather than missing completed verdicts. A [tracked evidence lock](plans/planned/omp-evidence-lock.json) pins 2,023 contained proof records and selected artifacts. The seven supplemental archives match all 805 packed files. No runtime or review was repeated; older consumer screenshots keep their original version labels. [Evidence disposition](reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md)
 
 Sol and Astra reviewed the seven committed instruction packages. Astra's bounded recheck confirmed the Code Quality and Unslop guide corrections. The current archives contain 67 verified members across the seven packages. [Current acceptance records](reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json)
 

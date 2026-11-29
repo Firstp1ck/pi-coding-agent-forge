@@ -1,0 +1,748 @@
+{
+  "schema": 1,
+  "canonicalBranch": "feat/omp-package-readiness",
+  "sourceRevision": "c16418e89c1e70dbcdc325bd9fd0209ce67634ff",
+  "hostRequirement": "stock OMP 19.2.1",
+  "declaredAccepted": 84,
+  "declaredOpen": 16,
+  "finalAll100Integration": "open",
+  "runtimeRepeated": false,
+  "bundle": {
+    "directory": "reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/bundle",
+    "manifest": "manifest.json",
+    "manifestSha256": "eea5a237ac93e8f6a6acba47518d8518d33c0bd774cacecade1de2701b5e580e",
+    "files": 2023,
+    "bytes": 130314322,
+    "archive": "reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/evidence-records.tar.gz",
+    "archiveSha256": "e2584e38aaf2fa76780be702f002619598255011eb62d3a3bd8446af23352343"
+  },
+  "bindingMap": {
+    "path": "records/reconciliation/current-binding-map.json",
+    "sha256": "15f4a9605312de5dc372671f3f93ad1e088d4e9c015329b0f41ec07cecde9393"
+  },
+  "supplementalBindings": {
+    "path": "records/parent-repair/supplemental-bindings.json",
+    "sha256": "85ca38b8c23b07346325f047e4a10593c6a1677c397023fc8dbb41c216ee434a"
+  },
+  "missingReferenceDisposition": {
+    "path": "records/parent-repair/missing-reference-disposition.json",
+    "sha256": "e074c4ab5ef5742629a56f836c7b533e120d897be124c1a1685f92485ade0bea"
+  },
+  "limits": [
+    "Digest pinning proves identity and detects later edits, not behavior or model adherence.",
+    "Historical runtime artifacts outside this bundle still require their retained storage.",
+    "Old Qt/Remote/WebUI screenshot provenance and old strict audit are preserved as historical.",
+    "No new screenshot is claimed for current WebUI/Remote by this integrity pass.",
+    "Two exact archive reproductions restore missing compressed bytes without replaying runtime.",
+    "All 16 package blockers and final all-100 source/archive integration remain open."
+  ],
+  "packages": [
+    {
+      "path": "pi-extension-anthropic-auth-recovery",
+      "name": "@firstpick/pi-extension-anthropic-auth-recovery",
+      "version": "0.3.1",
+      "tree": "2c827edb0a6b97b5121fe82beecec30deaf29e8a",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-archwiki-local",
+      "name": "@firstpick/pi-extension-archwiki-local",
+      "version": "0.1.11",
+      "tree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-aur-review",
+      "name": "@firstpick/pi-extension-aur-review",
+      "version": "0.1.6",
+      "tree": "e9bf0bec19e34683c3a0b75a742caeb7b3c89159",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-bang-command-autocomplete",
+      "name": "@firstpick/pi-extension-bang-command-autocomplete",
+      "version": "0.2.4",
+      "tree": "3851ca3074b050a5d826bcbc2a91b90d0301e300",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-brave-search",
+      "name": "@firstpick/pi-extension-brave-search",
+      "version": "0.2.5",
+      "tree": "51c2886d9dcbfd2b992ffd3e0482cf9bffd1538b",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-btw",
+      "name": "@firstpick/pi-extension-btw",
+      "version": "0.1.8",
+      "tree": "7a6b5ca62f675b1ebcebdf58e8b8000f4684b49f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-cd",
+      "name": "@firstpick/pi-extension-cd",
+      "version": "0.1.5",
+      "tree": "e668d8df3f28a27a466b6bf18de108a1beaed860",
+      "readiness": "candidate-fixed-round2-pending-stock-host-blocked"
+    },
+    {
+      "path": "pi-extension-codex-fast-mode",
+      "name": "@firstpick/pi-extension-codex-fast-mode",
+      "version": "0.1.3",
+      "tree": "3e6adb113895e4f9d05247c1291201755334a496",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-conditional-system-prompts",
+      "name": "@firstpick/pi-extension-conditional-system-prompts",
+      "version": "0.1.5",
+      "tree": "9e0518455aa3bf71177fc9f4ec69458a87732b7a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-cursor-composer",
+      "name": "@firstpick/pi-extension-cursor-composer",
+      "version": "0.2.3",
+      "tree": "5dd9a9703ec996c819b491a142978dfaf17adab8",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-docx",
+      "name": "@firstpick/pi-extension-docx",
+      "version": "0.1.7",
+      "tree": "4e2a50a00bb1dda799256fbd43842366c3f8818e",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-feature-system-prompt",
+      "name": "@firstpick/pi-extension-feature-system-prompt",
+      "version": "0.1.8",
+      "tree": "bfa713729ac9b94f010c15460c33dffe53001b5c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-fish-user-bash",
+      "name": "@firstpick/pi-extension-fish-user-bash",
+      "version": "0.2.4",
+      "tree": "9db9c7216744fcb466dcee0490e2f4d408a46598",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-git-footer-status",
+      "name": "@firstpick/pi-extension-git-footer-status",
+      "version": "0.5.5",
+      "tree": "4ec9c956faa1ad17d37d36e120eeecbcf6a2f079",
+      "readiness": "blocked-rendering-prerequisite"
+    },
+    {
+      "path": "pi-extension-git-guided-workflow",
+      "name": "@firstpick/pi-extension-git-guided-workflow",
+      "version": "0.1.8",
+      "tree": "e61db350e07c4e8344718d4d6da9e0ceec76b385",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-grill-me",
+      "name": "@firstpick/pi-extension-grill-me",
+      "version": "0.1.9",
+      "tree": "978389d257ca6b3df5150d4fe11952014cb8db7b",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-hyprland-wiki-local",
+      "name": "@firstpick/pi-extension-hyprland-wiki-local",
+      "version": "0.1.11",
+      "tree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-image-generation",
+      "name": "@firstpick/pi-extension-image-generation",
+      "version": "0.1.0",
+      "tree": "9b1f55134ea27a15319a5c35cffb2a51c4ad1efe",
+      "readiness": "pending"
+    },
+    {
+      "path": "pi-extension-model-research",
+      "name": "@firstpick/pi-extension-model-research",
+      "version": "0.1.0",
+      "tree": "30734d5dfa95eb3876ae43020e5879de6301ad0b",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-nixos-wiki-local",
+      "name": "@firstpick/pi-extension-nixos-wiki-local",
+      "version": "0.1.10",
+      "tree": "e274ce061f9b53a90029076d0ae0e200923006ec",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-notes",
+      "name": "@firstpick/pi-extension-notes",
+      "version": "0.2.6",
+      "tree": "fc4d47fffe4032e72287767804998e7ff3829652",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-plan-executor",
+      "name": "@firstpick/pi-extension-plan-executor",
+      "version": "0.2.7",
+      "tree": "50dc8a75fd2cf748c52aa93dcf7fdff071abf6cf",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-plan-mode-toggle",
+      "name": "@firstpick/pi-extension-plan-mode-toggle",
+      "version": "0.2.1",
+      "tree": "3aed5a19be3a153bf4f7c597f1f0e3f917234729",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-quickshell-wiki-local",
+      "name": "@firstpick/pi-extension-quickshell-wiki-local",
+      "version": "0.2.2",
+      "tree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-raspberrypi-wiki-local",
+      "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
+      "version": "0.1.9",
+      "tree": "6c25ecb4444298f967143879030ffd43ffaf62df",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-release-aur",
+      "name": "@firstpick/pi-extension-release-aur",
+      "version": "0.1.11",
+      "tree": "551566b9097dff15e8caaad70ab99169ef32605a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.5.5",
+      "tree": "5f5f1ff275825633cd7ee3f040da358f156e569c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-reverse-last",
+      "name": "@firstpick/pi-extension-reverse-last",
+      "version": "0.2.4",
+      "tree": "474d7384a0d9152e601b4b8715e7978795ccc7f5",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-review",
+      "name": "@firstpick/pi-extension-review",
+      "version": "0.1.3",
+      "tree": "20086bb4225279208a780589da63f9797cb6a4df",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-safety-guard",
+      "name": "@firstpick/pi-extension-safety-guard",
+      "version": "0.3.3",
+      "tree": "53825b24e71165752002ea41f66b57e22bc24a95",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-extension-setup-skills",
+      "name": "@firstpick/pi-extension-setup-skills",
+      "version": "0.3.2",
+      "tree": "8983d21113512d194a54783b21b42464191613c3",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.1.8",
+      "tree": "d817bc57dbb956719a4f80eebfa03089d20746f6",
+      "readiness": "implementation-incomplete-provider-rejected"
+    },
+    {
+      "path": "pi-extension-stats",
+      "name": "@firstpick/pi-extension-stats",
+      "version": "0.3.7",
+      "tree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-subagent-minimum-fanout",
+      "name": "@firstpick/pi-extension-subagent-minimum-fanout",
+      "version": "0.1.7",
+      "tree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-tech-news",
+      "name": "@firstpick/pi-extension-tech-news",
+      "version": "0.2.4",
+      "tree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-todo-progress",
+      "name": "@firstpick/pi-extension-todo-progress",
+      "version": "0.3.9",
+      "tree": "14e677d58ed442249618a3b39518375105188c9c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-tools",
+      "name": "@firstpick/pi-extension-tools",
+      "version": "0.2.9",
+      "tree": "dc0233a95dcd934269a437bbc649e7b0d8686e38",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-upgrade-extensions",
+      "name": "@firstpick/pi-extension-upgrade-extensions",
+      "version": "0.1.11",
+      "tree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-wiki-tools",
+      "name": "@firstpick/pi-extension-wiki-tools",
+      "version": "0.1.8",
+      "tree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-workbook",
+      "name": "@firstpick/pi-extension-workbook",
+      "version": "0.1.9",
+      "tree": "c965750aa626bee25b7a338bc53821711c4e1833",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "version": "0.2.0",
+      "tree": "a5d49f929fd98057631c91e09f90380d8443fe5f",
+      "readiness": "required-preflight-incomplete"
+    },
+    {
+      "path": "pi-package-learnings",
+      "name": "@firstpick/pi-package-learnings",
+      "version": "0.1.9",
+      "tree": "d433d24009ef707b9a75ce6c11203a0a05672841",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-natural-conversation",
+      "name": "@firstpick/pi-package-natural-conversation",
+      "version": "0.1.5",
+      "tree": "e85bd8dd5e67c39647decb0125f277b97f434419",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-package-prompts-agent-memory",
+      "name": "@firstpick/pi-prompts-agent-memory",
+      "version": "0.1.6",
+      "tree": "e7c7cc3032da41f6b64ffcdbb54cd03151b1c207",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "version": "0.1.9",
+      "tree": "3ef0b167edfc5fb67915f4cce637a670c1850055",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-prompts-git-pr",
+      "name": "@firstpick/pi-prompts-git-pr",
+      "version": "0.1.9",
+      "tree": "e59f8f0780b89ade3b499322a35bb901375d65e4",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-prompts-release-docs",
+      "name": "@firstpick/pi-prompts-release-docs",
+      "version": "0.1.7",
+      "tree": "31b8a2c0f5a71e2c01c45f83b1c567c5343eda9a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-qt-webui",
+      "name": "@firstpick/pi-package-qt-webui",
+      "version": "0.2.7",
+      "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-questionnaire",
+      "name": "@firstpick/pi-package-questionnaire",
+      "version": "0.1.2",
+      "tree": "e084a5072cc8a11ea0bb1bb74b39b778c96a8612",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-remote-webui",
+      "name": "@firstpick/pi-package-remote-webui",
+      "version": "0.1.12",
+      "tree": "b9efcbf5da1f855f4c611a57b1825d4b2eba6acc",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-skill-lifecycle",
+      "name": "@firstpick/pi-package-skill-lifecycle",
+      "version": "0.1.10",
+      "tree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
+      "readiness": "reviews-passed-vendor-gate-pending"
+    },
+    {
+      "path": "pi-package-themes-bundle",
+      "name": "@firstpick/pi-themes-bundle",
+      "version": "0.1.8",
+      "tree": "0a1ebf6a371c971cf6a9716ed0b0d6b9a3083466",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-webui",
+      "name": "@firstpick/pi-package-webui",
+      "version": "0.11.6",
+      "tree": "70c15e63bef736442d169e71b408ba7edcd737f9",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "version": "0.1.0",
+      "tree": "34d6e82f84304facbc0ee6672083d913ed583cd0",
+      "readiness": "blocked-host-prerequisite"
+    },
+    {
+      "path": "pi-skill-acceptance-tester",
+      "name": "@firstpick/pi-skill-acceptance-tester",
+      "version": "0.1.6",
+      "tree": "446242b20fd004263842f9ebf20bb99b0189bb91",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-architecture-review",
+      "name": "@firstpick/pi-skill-architecture-review",
+      "version": "0.1.6",
+      "tree": "68f1762f040ff2f229bf3d009100b0b418431125",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-backup-manager",
+      "name": "@firstpick/pi-skill-backup-manager",
+      "version": "0.1.6",
+      "tree": "8dd528057c112914be7394318a512870016997ec",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-bug-reporter",
+      "name": "@firstpick/pi-skill-bug-reporter",
+      "version": "0.1.6",
+      "tree": "a2d7bc46229d32404deea840665e58f215708ca7",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-code-quality",
+      "name": "@firstpick/pi-skill-code-quality",
+      "version": "0.1.9",
+      "tree": "d111034755afa1420618def6f320e787d020500a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-code-security",
+      "name": "@firstpick/pi-skill-code-security",
+      "version": "0.1.6",
+      "tree": "91f828332066214c7477474983958af248446025",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-competitor-analysis",
+      "name": "@firstpick/pi-skill-competitor-analysis",
+      "version": "0.1.6",
+      "tree": "dfed46323ea5e67ecf20f784f339f1d3769593f0",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-deep-research",
+      "name": "@firstpick/pi-skill-deep-research",
+      "version": "0.1.10",
+      "tree": "76d7dd444ce368dd00927fe3a461f5f31f26313c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-deployment-automation",
+      "name": "@firstpick/pi-skill-deployment-automation",
+      "version": "0.1.6",
+      "tree": "2ac8cadf376b1f8c4578aeb7645af91a10bb668c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-design-patterns",
+      "name": "@firstpick/pi-skill-design-patterns",
+      "version": "0.1.6",
+      "tree": "31830ea86d71e0afd4204415b13714aa4ab4932f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-desktop-visual-design",
+      "name": "@firstpick/pi-skill-desktop-visual-design",
+      "version": "0.1.2",
+      "tree": "ffce17aa71ae6f3a53291fa5e96f465dfc66397e",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-dolt-database-version-control",
+      "name": "@firstpick/pi-skill-dolt-database-version-control",
+      "version": "0.1.5",
+      "tree": "865ef88f3d83946d99b808470cb91b7cde8a0274",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-explainer-video",
+      "name": "@firstpick/pi-skill-explainer-video",
+      "version": "0.2.1",
+      "tree": "b2e4bb0e6ec6e9fff39ccaad50f1441eca42c374",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-feature-development-workflow",
+      "name": "@firstpick/pi-skill-feature-development-workflow",
+      "version": "0.1.4",
+      "tree": "1ccb28aff0deab458fa7b66b5bdc3bf903361f23",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-frontend-design",
+      "name": "@firstpick/pi-skill-frontend-design",
+      "version": "0.1.2",
+      "tree": "a61444f76afa4e44807e59d2997f2e532df1edb3",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-html-report",
+      "name": "@firstpick/pi-skill-html-report",
+      "version": "0.1.4",
+      "tree": "4c8fe66d13bb4f11756a5c111ea50cbc706ff089",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-lab-qc-presentation-theme",
+      "name": "@firstpick/pi-skill-lab-qc-presentation-theme",
+      "version": "0.1.10",
+      "tree": "c683750ee1e2ac7558b2c4f38684ad272b75f9ea",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-network-diagnostics",
+      "name": "@firstpick/pi-skill-network-diagnostics",
+      "version": "0.1.6",
+      "tree": "f52bccc948b052736fc6f0e5c054c01d1b6ecb82",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-paper-summarizer",
+      "name": "@firstpick/pi-skill-paper-summarizer",
+      "version": "0.1.6",
+      "tree": "f519b966e7a8c49a0ea910263702624a7a5134f0",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-patch-md",
+      "name": "@firstpick/pi-skill-patch-md",
+      "version": "0.1.8",
+      "tree": "1c06d2a9a1896af80d065c63181a1877dbc82654",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-performance-optimizer",
+      "name": "@firstpick/pi-skill-performance-optimizer",
+      "version": "0.1.6",
+      "tree": "e90db8912a2c7fbb1353a6d90896b81c2aa50f9e",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-pr-writing",
+      "name": "@firstpick/pi-skill-pr-writing",
+      "version": "0.1.1",
+      "tree": "5919a89331c4a6e43cc9014cb16c7137b692c910",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-project-readme",
+      "name": "@firstpick/pi-skill-project-readme",
+      "version": "0.1.3",
+      "tree": "5366b54b4b84f713de50e3b209050440e309fa6f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-refactoring-advisor",
+      "name": "@firstpick/pi-skill-refactoring-advisor",
+      "version": "0.1.6",
+      "tree": "85b9a1184107d13e332c02d0051401629c592594",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-repo-explorer",
+      "name": "@firstpick/pi-skill-repo-explorer",
+      "version": "0.2.3",
+      "tree": "9feba7f6037a97fe982e878ac0baef8169a7c3e9",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-requirements-engineering",
+      "name": "@firstpick/pi-skill-requirements-engineering",
+      "version": "0.1.2",
+      "tree": "9ebaa7c6f9d49f424b99dcc359b9d742114a42a2",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-research-orchestration",
+      "name": "@firstpick/pi-skill-research-orchestration",
+      "version": "0.1.9",
+      "tree": "50ac6daa9d8fcb40576cc521e8c0fdc46a420ccb",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-rust-rewrite",
+      "name": "@firstpick/pi-skill-rust-rewrite",
+      "version": "0.2.1",
+      "tree": "6db0b9876dd45e093a9ea77af5715ab98c4dbb0a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-sailfishos",
+      "name": "@firstpick/pi-skill-sailfishos",
+      "version": "0.1.1",
+      "tree": "845d01d839f4b17cca49730edaf2278f45f54aa5",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-server-audit",
+      "name": "@firstpick/pi-skill-server-audit",
+      "version": "0.1.6",
+      "tree": "15d6a0cd435e7d5e0a531289db7efbc36a7ad3b2",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-shoo-auth",
+      "name": "@firstpick/pi-skill-shoo-auth",
+      "version": "0.1.5",
+      "tree": "8e2652c57498632b5e6149668226f665407303bb",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-spec-vs-impl-checker",
+      "name": "@firstpick/pi-skill-spec-vs-impl-checker",
+      "version": "0.1.6",
+      "tree": "1454b587cfeffd86c68438dd1788cb6b7858d15f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-stop-slop",
+      "name": "@firstpick/pi-skill-stop-slop",
+      "version": "0.1.1",
+      "tree": "b4469c38188aa30cf984a9f161321bbebccd3e4c",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-subagent-governance",
+      "name": "@firstpick/pi-skill-subagent-governance",
+      "version": "0.1.5",
+      "tree": "c512dfceb0151fd576d192eb397b0ecdefaafc94",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-tauri-django-react",
+      "name": "@firstpick/pi-skill-tauri-django-react",
+      "version": "0.2.4",
+      "tree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-tech-debt-tracker",
+      "name": "@firstpick/pi-skill-tech-debt-tracker",
+      "version": "0.1.6",
+      "tree": "498e47af0b9db217389a95951a50c454f600830e",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-tech-deep-dive",
+      "name": "@firstpick/pi-skill-tech-deep-dive",
+      "version": "0.1.6",
+      "tree": "f8f429a0ea0309ba58b9c64c1ff43ff3e7211246",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-test-plan-generator",
+      "name": "@firstpick/pi-skill-test-plan-generator",
+      "version": "0.1.6",
+      "tree": "9c9177bfc18fbb30e3bd5a4e4e66ff355f77c27a",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-unslop",
+      "name": "@firstpick/pi-skill-unslop",
+      "version": "0.1.3",
+      "tree": "ace398e118ab88cc34a41f60dcba2217b25d9e0f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-skill-vulnerability-scanner",
+      "name": "@firstpick/pi-skill-vulnerability-scanner",
+      "version": "0.1.6",
+      "tree": "d27db398bc265562dec46a58fbbf82ec8d2e960f",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.3",
+      "tree": "90c65b4fc570cce34dc83fc3fd52a974f4b9292d",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
+      "name": "@firstpick/pi-extension-memory-helper",
+      "version": "0.1.10",
+      "tree": "aa789cd6e0a393ce59e1f542db3e0bd4ef4690d2",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
+      "name": "@firstpick/pi-skill-skill-bank-manager",
+      "version": "0.1.1",
+      "tree": "b85ac820b938d41afb303f24204cde75b15e08c6",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
+      "name": "@firstpick/pi-skill-skill-creator",
+      "version": "0.1.4",
+      "tree": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
+      "readiness": "screenshots-verified-review-pending"
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
+      "name": "@firstpick/pi-skill-skill-evaluator",
+      "version": "0.1.1",
+      "tree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+      "readiness": "accepted-local-evidence"
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
+      "name": "@firstpick/pi-skill-skill-refinement-loop",
+      "version": "0.1.2",
+      "tree": "05208803975372db263a033032e23ca0753a91e8",
+      "readiness": "accepted-local-evidence"
+    }
+  ],
+  "parentDisposition": {
+    "path": "report.md",
+    "sha256": "613f05961b14bad405feb8acf60fe36d6f60c41b3bdbb8ac514bd84c829dc5b8",
+    "verifier": "verify-contained.py",
+    "verifierSha256": "0e083848b7166d72fdd6f3d3e2070ce570add44bfaa0af2a8981ee17a0127b05",
+    "root": "reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8"
+  }
+}

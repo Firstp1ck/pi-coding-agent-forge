@@ -4317,6 +4317,12 @@
         "checks": "reports/omp-readiness/waves/memory-prompts/",
         "capture": "real OMP print-mode PTY with scripted loopback provider echo; no tools or memory mutations; model compliance not tested",
         "visualInspection": "both PNGs inspected by parent"
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-package-prompts-agent-memory",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -4753,6 +4759,12 @@
           }
         },
         "parentFinalCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/verification.json"
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-package-qt-webui",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -5115,6 +5127,12 @@
         "integrationCommit": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
         "packageTree": "da64441c0afae52a5b7e141c54d6c2e1855a0a80",
         "handoff": "handoffs/omp/pi-package-remote-webui-astra-a1-a2-fixes.md"
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-package-remote-webui",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -5458,6 +5476,12 @@
         "summary": "WebUI0.11.5: all265testfiles, four independent negative-to-positive policy regressions, real direct/supervised OMP and Pi browser checks, actual592-file archive run,711source hashes and21PNGs verified. Round2 review pending.",
         "limits": "Linux nativeOMP19.2.1/Pi1.6.0; unsupported controls explicitly refuse. No real inference/auth/updates/publishing.",
         "reviewDisposition": "Both scoped round2 reviews passed with no unresolved accepted findings. Parent accepts the verified fixes."
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-package-webui",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -6320,6 +6344,12 @@
         "summary": "13source+archive tests,29archive entries,parent repeated;all7OMPresources,linkedvalidator valid0/invalid1 andPi discovery,parent repeated;4inspectedPNGs;policy unchanged",
         "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-skill-html-report",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -6887,6 +6917,12 @@
         "evidence": "reports/omp-readiness/screenshots/pi-skill-rust-rewrite/provenance.json",
         "summary": "Parent package identity, checks and screenshots match both independent round-one no-findings reviews. Combined45-package native checks pass.",
         "limits": "Linux OMP19.2.1/Pi1.6.0 local delivery/fixtures only; no model compliance or publication."
+      },
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-skill-rust-rewrite",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
       }
     },
     {
@@ -7153,7 +7189,13 @@
         "sol",
         "astra"
       ],
-      "acceptanceEvidence": "reports/omp-readiness/waves/sol-astra-replacements/pi-skill-stop-slop-acceptance.json"
+      "acceptanceEvidence": "reports/omp-readiness/waves/sol-astra-replacements/pi-skill-stop-slop-acceptance.json",
+      "currentEvidenceBinding": {
+        "lock": "plans/planned/omp-evidence-lock.json",
+        "record": "records/parent-repair/supplemental-bindings.json",
+        "package": "pi-skill-stop-slop",
+        "scope": "source/archive identity only; existing runtime/review dispositions unchanged"
+      }
     },
     {
       "path": "pi-skill-subagent-governance",
@@ -10230,7 +10272,8 @@
     },
     "userStopCheckpoint": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md",
     "committedSnapshotCheck": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json",
-    "committedInstructionAcceptance": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json"
+    "committedInstructionAcceptance": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json",
+    "currentEvidenceIntegrity": "plans/planned/omp-evidence-lock.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
@@ -10588,5 +10631,17 @@
       "stoppedAt": "2026-11-29T16:48:33.165443+00:00"
     }
   },
-  "previousEvidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json"
+  "previousEvidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
+  "currentEvidenceIntegrity": {
+    "revision": "c16418e89c1e70dbcdc325bd9fd0209ce67634ff",
+    "status": "PASS_INTEGRITY_ONLY; no runtime or review rerun; 84 local declarations, 16 open; all-100 integration open",
+    "lock": "plans/planned/omp-evidence-lock.json",
+    "report": "reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md",
+    "currentSourceBindings": 84,
+    "supplementalSourceFiles": 943,
+    "supplementalArchiveMembers": 805,
+    "recoveredOriginalArchives": 2,
+    "containedRecords": 2023,
+    "historicalStrictAuditPreserved": true
+  }
 }

@@ -52,6 +52,10 @@ A fresh full inventory audit at `e229f670` rechecked 42,019 artifact digests and
 
 Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite contract](omp-webui-startup-ownership-contract.md). It requires receipts for resources created by one startup, cancellation without controller attachment, preservation after adoption and normal detached success. The parent authorizes this bounded local implementation under the accepted A3 requirement; no broader shutdown, live host change or publication is authorized. One isolated Sol writer owns WebUI; Remote integration follows only after the shared capability is verified. Existing accepted source and all readiness counts remain unchanged until an inspected candidate is integrated. The original Remote Sol/Astra R2 slots remain reserved.
 
+## Current evidence binding
+
+The reconciliation at c16418e8 matches all 100 package identities. Parent supplemental checks bind all 84 accepted declarations to current source, recover the exact two missing archives and verify 805 packed files across seven supplemental archives. The historical audit and screenshots stay unchanged. Missing Neon paths identify unfinished slots already replaced under the user decision; Small Model Reliability produced no final handoff and remains open. A tracked [evidence lock](omp-evidence-lock.json) pins 2,023 contained records/assets. [Disposition](../../reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md). No runtime/review replay or readiness promotion occurred. All 16 blockers and final all-100 source/archive stock OMP 19.2.1 integration remain open.
+
 ## Historical checkpoint records
 
 The following records preserve earlier implementation and verification states. Version counts, unfinished Neon slots and review states below are historical; the resume checkpoint and canonical ledger above control current work.
