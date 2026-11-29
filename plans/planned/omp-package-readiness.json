@@ -4799,9 +4799,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "review-findings-accepted-fix-pending",
+      "status": "integrated-candidate-round2-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
-      "commit": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
+      "commit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/controlled-post-consent-refusal.png",
         "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/controlled-post-consent-qr.png",
@@ -4895,12 +4895,12 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "da64441c0afae52a5b7e141c54d6c2e1855a0a80",
+      "packageTree": "f50487b3dc6d9d89d721a3c822a3b41a9f3ebc63",
       "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
       "fixtureClarification": "Private namespace-only RFC5737 /32 dummy interface permitted for real address/QR verification; no host interface, veth, bridge/NAT/default route, sudo or module loading. Retain loopback failure and label controlled fallback if unavailable.",
       "fixtureAvailability": "No dummy interface or module loading. Fresh real loopback-only wildcard open/close, localhost QR, browser/RPC/status/auth and wrong-backend refusal pass. Phone-reachable LAN discovery and remote-client PIN gate remain unverified.",
       "workerCommit": "c600e7dffcd0697711dbeb5750a8f0d1fe23fe9a",
-      "version": "0.1.11",
+      "version": "0.1.12",
       "handoff": "handoffs/omp/pi-package-remote-webui.md",
       "reviewContract": "plans/planned/omp-remote-webui-review-contract.md",
       "verification": {
@@ -4929,6 +4929,21 @@
           "archiveMembers": 18,
           "A3": "blocked shared startup ownership prerequisite",
           "remainingSolAstraR2": "reserved and unstarted; A3 remains unresolved"
+        },
+        "publishedProviderA3": {
+          "sourceCommit": "dc657449f54ebe256970eee40dc2162001858c99",
+          "integratedCommit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
+          "archiveSha256": "164fcd5c74336a5dcc7f9d17d891bb964f6d780d4d4d38c2d97d40a3952ffd4d",
+          "verifiedArchiveMembers": 21,
+          "publicWebui": "0.11.6",
+          "workerEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-a3-published-20261129/final-evidence.json",
+          "parentMinimumNode": "22.19.0, source and archive each 62/62 with zero namespace survivors",
+          "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f",
+          "limitation": "A provisional cleanup under I/O contention reported failure with supervisor still present before teardown. Serial controls passed.",
+          "roundTwoTasks": [
+            "omp-remote-0112-sol-r2",
+            "omp-remote-0112-astra-r2"
+          ]
         }
       },
       "requiredCurrentReviewers": [
@@ -10277,7 +10292,7 @@
       },
       "qtConsumerCheckpoint": {
         "base": "0a762727",
-        "status": "source-passed-packed-saved-draft-failure",
+        "status": "restored-tab-verified-minimum-node-settlement-and-recovery-open",
         "packageContractTests": {
           "pass": 6,
           "fail": 0
@@ -10291,7 +10306,16 @@
         "verification": "omp-qt-027-published-provider-validation",
         "consumerEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json",
         "installedGui": "Passed on 7c55ad9a with stock Pi and OMP on minimum Node 22.19.0, and stock Pi on Node 26.13.1. Linux x64 virtual display.",
-        "correction": "omp-qt-027-saved-tab-correction-sol"
+        "correction": "omp-qt-027-saved-tab-correction-sol",
+        "restoredTabCorrection": "e0a11e263bdfb3e15c963b41effbbda6d8e50a49",
+        "currentTree": "142797a45b54d377e7540364a58b752dc769817a",
+        "minimumNodeSuiteResults": {
+          "node": "22.19.0",
+          "sourcePassed": 323,
+          "archivePassed": 324,
+          "totalPerForm": 325,
+          "survivors": 0
+        }
       },
       "publishedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-publication.json"
     },
