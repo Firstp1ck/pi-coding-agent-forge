@@ -264,3 +264,7 @@ mkdir -p "$scratch/work" "$scratch/home"
   isolated_omp read skill://architecture-review
 )
 ```
+
+## Return to all-100 readiness
+
+The readiness branch now contains the exact published Utils 0.3.3, Questionnaire 0.1.2 and Patch MD 0.1.8 trees from release `71d2b1e0`, plus its corrected native utility verifier and contributor guide. Fresh seven-suite Utils, 35-test Questionnaire and 25-test Patch MD checks pass on this checkout; the actual private Pi/OMP utility verifier also passes. Canonical provenance preserves the original capture source, screenshots, failed attempts and artifact hashes, while binding the current source and registry archive to the completed release reviews. No screenshot or acceptance count is increased. All 39 modified user files and the untracked reference remain unchanged. WebUI release work remains isolated; its publication and the later Qt/Remote lock updates are still pending.

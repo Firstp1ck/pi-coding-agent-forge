@@ -83,6 +83,8 @@ export default function testExtension(pi) {
       resources.handlers.onPaste({ text: "OMP built-in", raw: "" });
       assert.deepEqual(resources.props().items.map((item) => item.id), ["read", "write", "bash"]);
       assert.match(resources.props().subtitle, /Sort only by Discovery/);
+      key(resources, "ctrl+a"); key(resources, "ctrl+s"); assert.deepEqual(saved.pop(), ["read", "write", "bash"]);
+      key(resources, "ctrl+x"); key(resources, "ctrl+s"); assert.deepEqual(saved.pop(), []);
       key(resources, "ctrl+u");
       resources.handlers.onPaste({ text: "no-such-resource", raw: "" });
       assert.equal(resources.props().items.length, 0);

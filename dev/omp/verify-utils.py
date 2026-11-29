@@ -19,6 +19,13 @@ work = scratch / 'work'
 home = scratch / 'home'
 work.mkdir()
 home.mkdir()
+agent = home / '.omp/agent'
+agent.mkdir(parents=True)
+(agent / 'models.yml').write_text(json.dumps({'providers': {'local-fixture': {
+    'baseUrl': 'http://127.0.0.1:9/v1', 'api': 'openai-completions', 'apiKey': 'fixture-not-a-secret',
+    'models': [{'id': 'local-model', 'name': 'Local fixture', 'contextWindow': 32768,
+                'maxTokens': 2048, 'reasoning': False, 'input': ['text']}],
+}}}) + '\n')
 utils = work / 'pi-utils'
 shutil.copytree(root / 'pi-utils', utils, ignore=shutil.ignore_patterns('node_modules'))
 modules = work / 'node_modules'
@@ -43,7 +50,7 @@ try:
     result = run('pi-suite', ['npm', 'test', '--prefix', str(utils)])
     if result.returncode:
         raise RuntimeError('Pi suite failed: ' + result.stderr[-2000:])
-    flags = ['omp', '--no-extensions', '--no-skills', '--no-rules', '--no-context-files', '--no-lsp', '--no-session', '--mode', 'rpc']
+    flags = ['omp', '--offline', '--model', 'local-fixture/local-model', '--no-extensions', '--no-skills', '--no-rules', '--no-context-files', '--no-lsp', '--no-session', '--mode', 'rpc']
     # A copied real consumer establishes the original failure without touching its source tree.
     consumer = work / 'pi-extension-tools'
     shutil.copytree(root / 'pi-extension-tools', consumer, ignore=shutil.ignore_patterns('node_modules'))
@@ -60,8 +67,13 @@ try:
     source = consumer / 'index.ts'
     source.write_text(source.read_text().replace('@firstpick/pi-utils/scoped-resource-command', '@firstpick/pi-utils/omp/scoped-resource-command'))
     result = run('omp-suite', flags + ['-e', str(consumer / 'index.ts'), '-e', str(utils / 'tests/omp-host.test.ts')], input='')
-    test_result = json.loads(Path(env['OMP_UTILS_TEST_RESULT']).read_text())
-    if result.returncode or 'Failed to load extension' in result.stderr or not test_result['ok']:
+    if result.returncode or 'Failed to load extension' in result.stderr:
+        raise RuntimeError(f'OMP host failed (exit {result.returncode}): ' + result.stderr[-2000:])
+    result_file = Path(env['OMP_UTILS_TEST_RESULT'])
+    if not result_file.is_file():
+        raise RuntimeError('OMP checks failed: native result was not produced. ' + result.stderr[-2000:])
+    test_result = json.loads(result_file.read_text())
+    if not test_result['ok']:
         raise RuntimeError('OMP checks failed: ' + json.dumps(test_result) + result.stderr[-2000:])
     result = run('pack', ['npm', 'pack', '--dry-run', '--json', str(utils)])
     if result.returncode:

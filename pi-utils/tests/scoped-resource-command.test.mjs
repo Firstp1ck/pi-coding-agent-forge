@@ -155,6 +155,24 @@ try {
     assert.deepEqual(steps, [], "Ctrl+C should close from the current screen without opening another one");
     assert.equal(recomputes, 2, "Ctrl+C should close without applying changes");
   }
+  // OMP's discovery keyword remains an ordinary Pi search at the persistence boundary.
+  const tools = ["read", "edit", "bridge"];
+  let toolsCommand;
+  registerScopedResourceCommand({ registerCommand: (_name, value) => { toolsCommand = value; } }, {
+    commandName: "tools", resourceType: "tools", resourceLabel: "Tools", selectionKey: "enabledTools",
+    getVisibleNames: () => tools, getRuntimeNames: () => tools, getEnabledNames: () => tools,
+    getResourcePresentation: () => [{ name: "bridge", description: "Shows OMP built-in tools" }],
+    recompute() {},
+  });
+  const toolsSteps = [
+    { title: "Tools setup", inputs: ["\x1b[B", "\r"] },
+    { title: "Global tools default", inputs: ["\r"] },
+    { title: "Tools Configuration", inputs: ["OMP built-in", "\x18", "\x13"] },
+  ];
+  await toolsCommand.handler("", context(createUi(toolsSteps, notifications)));
+  assert.deepEqual(toolsSteps, []);
+  assert.deepEqual((await readResourceDefaults()).tools.enabledTools, ["read", "edit"],
+    "a Pi search matching one description must not clear unrelated global tool defaults");
 } finally {
   if (previousSettingsFile === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
   else process.env.PI_WEBUI_SETTINGS_FILE = previousSettingsFile;

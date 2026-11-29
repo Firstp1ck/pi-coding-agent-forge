@@ -4675,7 +4675,7 @@
       "applicable": true,
       "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-questionnaire-implementation-sol-v1",
-      "commit": "10c7985f",
+      "commit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-questionnaire/omp-source-flow/clarification-input.png",
         "reports/omp-readiness/screenshots/pi-package-questionnaire/omp-source-flow/clarification-resume.png",
@@ -4768,6 +4768,20 @@
         "summary": "35 tests; 11 worker actual-host and 3 browser cases; final current 9-file archive native/browser flows pass. Source/artifact hashes checked and meaningful screenshots inspected. Both independent reviews required.",
         "evidence": "reports/omp-readiness/screenshots/pi-package-questionnaire",
         "limits": "Linux OMP19.2.1/Pi1.6.0 scripted loopback only. No model-compliance or registry-install claim."
+      },
+      "publishedRelease": {
+        "version": "0.1.2",
+        "sourceCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+        "packageTree": "e084a5072cc8a11ea0bb1bb74b39b778c96a8612",
+        "archiveSha256": "430da81bd97962ea3680692ffe431e0c8590cfd59f9bb3b04f9cb5a6a8db089a",
+        "registryVerified": true,
+        "anonymousInstallVerified": true,
+        "reviews": [
+          "published-provider-release/dependency-provider-release-fable-slot-astra-pr-r2.md",
+          "published-provider-release/dependency-provider-release-astra-pr-r2.md"
+        ],
+        "historicalImplementationCommit": "10c7985f",
+        "sourceChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/checks.json"
       }
     },
     {
@@ -6294,6 +6308,20 @@
       "verification": {
         "summary": "Both fresh round2 reviewers report no findings. Parent and independent real OMP/Pi before/after scheduling, deadline cancellation, normal approval/refusal, archive lifecycle,25tests and current source/artifact hashes pass.27screenshots inspected. No model-compliance claim.",
         "limits": "Linux OMP19.2.1/Pi1.6.0; no model compliance,external inference,push or publishing."
+      },
+      "publishedRelease": {
+        "version": "0.1.8",
+        "sourceCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+        "packageTree": "1c06d2a9a1896af80d065c63181a1877dbc82654",
+        "archiveSha256": "ffb0b5afd6664b81a68c8142f6a313e8728e3d5e133fe3a0b3d5a96e1167d4a9",
+        "registryVerified": true,
+        "anonymousInstallVerified": true,
+        "reviews": [
+          "published-provider-release/dependency-provider-release-fable-slot-astra-pr-r2.md",
+          "published-provider-release/dependency-provider-release-astra-pr-r2.md"
+        ],
+        "historicalImplementationCommit": "7ae8f4fe",
+        "sourceChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/checks.json"
       }
     },
     {
@@ -7508,7 +7536,7 @@
       "applicable": true,
       "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-utils-implementation-sol-v1",
-      "commit": "8b517762",
+      "commit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-utils/01-scope-menu.png",
         "reports/omp-readiness/screenshots/pi-utils/02-unsaved-selection.png",
@@ -7537,7 +7565,21 @@
         "parentChecks": "reports/omp-readiness/waves/foundation-parent/",
         "result": "seven Pi suites, real OMP native widget/scoped persistence checks and packaging passed",
         "capture": "actual copied consumer scope/draft/save behavior; utility and artifact hashes independently matched",
-        "dependency": "optional OMP peers19.2.1 verified on npm; pi-utils0.3.3 not yet published; consumer migrations must require^0.3.3"
+        "dependency": "Published pi-utils0.3.3 matches current root source and exact reviewed archive; anonymous install verified. UI consumers require^0.3.3 and explicit /omp entries."
+      },
+      "publishedRelease": {
+        "version": "0.3.3",
+        "sourceCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+        "packageTree": "90c65b4fc570cce34dc83fc3fd52a974f4b9292d",
+        "archiveSha256": "8518171320ff86747a0b4fc66659c3f0851250fba708304f6f72e178572f3c8f",
+        "registryVerified": true,
+        "anonymousInstallVerified": true,
+        "reviews": [
+          "published-provider-release/dependency-provider-release-fable-slot-astra-pr-r2.md",
+          "published-provider-release/dependency-provider-release-astra-pr-r2.md"
+        ],
+        "historicalImplementationCommit": "8b517762",
+        "sourceChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/checks.json"
       }
     },
     {
@@ -9965,6 +10007,22 @@
     "checkedAt": "2026-11-29T16:29:10.831518+00:00",
     "webui": "Separate isolated 0.11.6 release candidate in progress using the published Utils input; API reviews and final checks required",
     "consumerRangesAndLocks": "Deferred until WebUI publication; no consumer acceptance implied",
-    "readinessChanged": false
+    "readinessChanged": false,
+    "readinessSourceIntegration": {
+      "sourceCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+      "packages": [
+        "@firstpick/pi-utils",
+        "@firstpick/pi-package-questionnaire",
+        "@firstpick/pi-skill-patch-md"
+      ],
+      "tooling": [
+        "dev/omp/README.md",
+        "dev/omp/verify-utils.py"
+      ],
+      "checks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/checks.json",
+      "userFilesPreserved": 40,
+      "status": "published source integrated; fresh package/native checks pass; artifact audit follows",
+      "captureCountsChanged": false
+    }
   }
 }

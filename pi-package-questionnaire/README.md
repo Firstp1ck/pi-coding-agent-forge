@@ -1,11 +1,11 @@
 # Questionnaires for Pi and OMP
 
-Answer single- and multiple-choice questions in Pi or OMP's terminal and Web UI.
+Answer single- and multiple-choice questions in Pi or OMP.
 
 ## What you can do
 
 - Shows clear single-choice and multiple-choice questions.
-- Works in Pi and OMP terminals and the integrated Web UI.
+- Works in Pi and OMP terminals and Pi's integrated Web UI. OMP browser use requires the separate WebUI 0.11.6 release or later.
 - Supports an “Other” answer when fixed options are not enough.
 - Lets Pi explain a question and resume without losing earlier answers.
 
@@ -19,13 +19,13 @@ pi install npm:@firstpick/pi-package-questionnaire
 
 Restart Pi if the package does not appear in your current session.
 
-For OMP 19.2.1, link your local checkout:
+For OMP 19.2.1, install Questionnaire 0.1.2 or later:
 
 ```bash
-omp plugin link /absolute/path/to/pi-package-questionnaire
+omp plugin install npm:@firstpick/pi-package-questionnaire
 ```
 
-The link is user-level and works across projects. Keep the checkout available at its linked path and start a fresh OMP session.
+Start a fresh OMP session after installation.
 
 ## How to use it
 
@@ -38,6 +38,8 @@ Answer in the terminal or Web UI. Pi resumes the original task with your selecte
 ## Before you start
 
 Answers are visible to the model and saved in the session. Do not enter passwords, API keys, tokens, or other secrets.
+
+OMP browser support depends on the separate WebUI 0.11.6 release. WebUI 0.11.3 supports Pi only; use the OMP terminal while that backend-capable release is unavailable.
 
 ## Technical details
 

@@ -18,23 +18,20 @@ Restart or reload Pi afterward. Remove it with:
 pi remove npm:@firstpick/pi-package-questionnaire
 ```
 
-For OMP, link a local checkout:
-
-```bash
-omp plugin link /absolute/path/to/pi-package-questionnaire
-omp read skill://questionnaire
-```
-
-The link is user-level and applies across projects. Keep the checkout at its linked path and start a fresh OMP session after linking or updating it. The read command checks instruction delivery without asking questions or contacting a model. Pi installation is independent.
-
-After the compatible version is published, registry installation and removal use:
+OMP requires package version 0.1.2 or later. Registry installation and removal use:
 
 ```bash
 omp plugin install npm:@firstpick/pi-package-questionnaire
 omp plugin uninstall @firstpick/pi-package-questionnaire
 ```
 
-Start a fresh OMP session after installation. The package has no settings to configure. Use the integrated Web UI's OMP backend for browser questionnaires in OMP.
+Start a fresh OMP session after installation. Check instruction delivery without asking questions or contacting a model:
+
+```bash
+omp read skill://questionnaire
+```
+
+Pi installation is independent. The package has no settings to configure. OMP terminal support is available with Questionnaire 0.1.2. OMP browser questionnaires additionally require the separate WebUI 0.11.6 release or later; that backend is not included in this package. WebUI 0.11.3 has no OMP backend. Use the OMP terminal while the backend-capable WebUI release is unavailable.
 
 ## How questions appear
 

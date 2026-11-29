@@ -2,12 +2,12 @@ function normalizeSortValue(value) {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-export function getSortPreference(query, enabled, discoveryLabel) {
+export function getSortPreference(query, enabled, discoveryLabel, additionalDiscoveryLabel) {
   const value = normalizeSortValue(query);
   if (value === "enabled" || value === "disabled") {
     return { column: "Status", matches: (name) => enabled.has(name) === (value === "enabled") };
   }
-  if (value === "auto" || value === "pi built-in" || value === "omp built-in") {
+  if (value === "auto" || value === "pi built-in" || value === additionalDiscoveryLabel) {
     return { column: "Discovery", matches: (name) => normalizeSortValue(discoveryLabel(name)) === value };
   }
   return undefined;
