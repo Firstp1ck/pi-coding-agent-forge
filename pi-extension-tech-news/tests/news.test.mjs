@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, mkdtempSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir, homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import extension from "../core.ts";
 import { newsPreview } from "../omp-render.ts";
 import { installFetch, responseFor, cve } from "./fixtures.mjs";
+
+// Resolve package storage only after replacing the caller's paths with owned test state.
+const testRoot = mkdtempSync(join(tmpdir(), "tech-news-tests-"));
+process.env.HOME = join(testRoot, "home");
+process.env.PI_CODING_AGENT_DIR = join(testRoot, "agent");
+for (const kind of ["CONFIG", "CACHE", "DATA", "STATE"]) process.env[`XDG_${kind}_HOME`] = join(testRoot, kind.toLowerCase());
+for (const dir of [process.env.HOME, process.env.PI_CODING_AGENT_DIR]) mkdirSync(dir, { recursive: true });
+const { default: extension } = await import("../core.ts");
+test.after(() => rmSync(testRoot, { recursive: true, force: true }));
 
 const envKeys = ["DAILY_DEV_TOKEN", "DAILY_DEV_COOKIE", "DAILY_DEV_AUTHORIZATION", "X_BEARER_TOKEN", "REDDIT_SESSION", "TOKEN_V2", "NITTER_BASE_URL", "NITTER_ACCOUNTS"];
 const envFile = join(process.env.PI_CODING_AGENT_DIR, ".env");
@@ -211,6 +219,29 @@ test("native previews retain all source/evidence labels and expand byte-exact to
   assert.match(newsPreview(text, { entries: [{ source: "vuln", cve: "CVE-2026-11111", severity: "HIGH", title: "Independent fixture" }] }, false), /CVE-2026-11111 \(HIGH\) — Independent fixture/);
   assert.equal(newsPreview(text, details, true), text);
 });
+
+for (const [choices, answers] of [
+  [["daily.dev", "Enter API token"], ["synthetic-daily-token"]],
+  [["daily.dev", "Enter session headers"], ["synthetic-cookie", "synthetic-authorization"]],
+  [["Reddit cookies", "Enter cookies"], ["synthetic-session", "synthetic-token-v2"]],
+  [["Twitter/X + Nitter", "Enter X Bearer Token"], ["synthetic-x-token"]],
+  [["Twitter/X + Nitter", "Configure Nitter fallback"], ["https://nitter.invalid", "fixture-account"]],
+]) {
+  test(`${choices.join(" / ")} setup checks cancellation at the settings commit after the final answer settles`, async () => {
+    clear();
+    const controller = new AbortController(), ctx = context();
+    ctx.signal = controller.signal;
+    ctx.ui.select = async () => choices.shift();
+    ctx.ui.input = async () => {
+      const value = answers.shift();
+      if (!answers.length) controller.abort(new DOMException("Fixture transition", "AbortError"));
+      return value;
+    };
+    await assert.rejects(host().commands.get("news-setup").handler("", ctx), /Fixture transition/);
+    assert.equal(readFileSync(envFile, "utf8"), "");
+    for (const key of envKeys) assert.equal(process.env[key], undefined, key);
+  });
+}
 
 test("native dialog Escape and every actual lifecycle boundary reject settled stale answers", async () => {
   const file = fileURLToPath(new URL("../omp.ts", import.meta.url));

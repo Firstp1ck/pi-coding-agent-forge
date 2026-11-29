@@ -19,6 +19,8 @@ pi install npm:@firstpick/pi-extension-tech-news
 - `/news-sec-save` — show and save the security feed.
 - `/news-setup` — configure optional signed-in sources.
 
+In OMP, cancelling setup or changing sessions before the settings are saved discards the unfinished answers, including an answer that has just closed its dialog. Saved settings from an earlier completed setup remain in place.
+
 Examples:
 
 ```text

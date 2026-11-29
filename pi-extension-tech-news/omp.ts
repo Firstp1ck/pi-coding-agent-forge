@@ -50,7 +50,7 @@ export default function ompTechNews(omp: ExtensionAPI) {
             return value;
           };
           try {
-            await command.handler(args, { ...ctx, ui: { ...ui,
+            await command.handler(args, { ...ctx, signal, ui: { ...ui,
               select: (title: string, options: string[]) => dialog(() => ctx.ui.select(title, options, { signal })),
               input: (title: string, placeholder?: string) => dialog(() => ctx.ui.input(title, placeholder, {
                 signal, secret: !title.includes("Nitter"),

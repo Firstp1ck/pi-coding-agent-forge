@@ -285,6 +285,7 @@ type CveRecordResponse = { cveMetadata?: { cveId?: string; state?: string; dateP
 type OsvVulnerability = { id?: string; aliases?: string[]; summary?: string; details?: string; modified?: string; published?: string; affected?: Array<{ ranges?: Array<{ events?: Array<{ fixed?: string }> }> }> };
 
 type SetupUiContext = {
+  signal?: AbortSignal;
   ui: {
     input(title: string, placeholder?: string): Promise<string | undefined>;
     select(title: string, options: string[]): Promise<string | undefined>;
@@ -1417,6 +1418,7 @@ async function setupDailyDev(ctx: SetupUiContext): Promise<void> {
     }
 
     const filePath = getAgentEnvPath();
+    ctx.signal?.throwIfAborted();
     upsertEnvValue(filePath, DAILY_DEV_TOKEN_ENV, token);
     process.env[DAILY_DEV_TOKEN_ENV] = token;
     ctx.ui.notify(`daily.dev API token saved to ${filePath}`, "success");
@@ -1432,6 +1434,7 @@ async function setupDailyDev(ctx: SetupUiContext): Promise<void> {
     }
 
     const filePath = getAgentEnvPath();
+    ctx.signal?.throwIfAborted();
     if (cookie) {
       upsertEnvValue(filePath, DAILY_DEV_COOKIE_ENV, cookie);
       process.env[DAILY_DEV_COOKIE_ENV] = cookie;
@@ -1471,6 +1474,7 @@ async function setupReddit(ctx: SetupUiContext): Promise<void> {
 
   const tokenV2 = (await ctx.ui.input("Reddit token_v2 cookie (optional)", existingTokenV2.value ? "Paste replacement token_v2 or leave blank to keep unset" : "Paste token_v2 cookie value, or leave blank"))?.trim();
   const filePath = getAgentEnvPath();
+  ctx.signal?.throwIfAborted();
   upsertEnvValue(filePath, REDDIT_SESSION_ENV, redditSession);
   process.env[REDDIT_SESSION_ENV] = redditSession;
   if (tokenV2) {
@@ -1497,6 +1501,7 @@ async function setupTwitter(ctx: SetupUiContext): Promise<void> {
       return;
     }
     const filePath = getAgentEnvPath();
+    ctx.signal?.throwIfAborted();
     upsertEnvValue(filePath, X_BEARER_TOKEN_ENV, token);
     process.env[X_BEARER_TOKEN_ENV] = token;
     ctx.ui.notify(`X Bearer Token saved to ${filePath}`, "success");
@@ -1514,6 +1519,7 @@ async function setupTwitter(ctx: SetupUiContext): Promise<void> {
       return;
     }
     const filePath = getAgentEnvPath();
+    ctx.signal?.throwIfAborted();
     upsertEnvValue(filePath, NITTER_BASE_URL_ENV, baseUrl.replace(/\/+$/, ""));
     upsertEnvValue(filePath, NITTER_ACCOUNTS_ENV, accounts);
     process.env[NITTER_BASE_URL_ENV] = baseUrl.replace(/\/+$/, "");
