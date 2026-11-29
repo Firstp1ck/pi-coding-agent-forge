@@ -9884,8 +9884,9 @@
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
-      "status": "pending-remaining-ports-and-reviews",
-      "requiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate."
+      "status": "failed-current-combined-registration; remaining-ports-and-operations-pending",
+      "requiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate.",
+      "latestPreflight": "reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/parent-audit.json"
     },
     {
       "id": "current-checkout-pi-declared-dependency",
@@ -10643,5 +10644,24 @@
     "recoveredOriginalArchives": 2,
     "containedRecords": 2023,
     "historicalStrictAuditPreserved": true
+  },
+  "currentFullInventoryPreflight": {
+    "schema": 1,
+    "sourceRevision": "97e31dd350ca5118c441204bee5629dcbf64103d",
+    "recordRoot": "reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3",
+    "manifest": "record-manifest.json",
+    "manifestSha256": "882e79cf76e5ddce10763d7a2e68d1f2f93865f44e471d69cb126e94df25051a",
+    "records": 5611,
+    "parentAudit": "parent-audit.json",
+    "parentAuditSha256": "2cd71820a563f0bd9f4aac09506ede73e4141d02e40c2398c4dbaf865b003a6f",
+    "status": "FAIL_COMBINED_GATE",
+    "cumulativeNativeLaunches": 7,
+    "syntheticRequests": 86,
+    "acceptedDeclarations": 84,
+    "openDeclarations": 16,
+    "runtimeCoverage": "Registration and one prompt dispatch only; no package tool execution.",
+    "enclosingOwnership": "95 top-level installations cover all 100 manifests via five enclosed vendors.",
+    "oldStrictAuditUnchanged": true,
+    "lock": "plans/planned/omp-coinstallation-preflight-lock.json"
   }
 }

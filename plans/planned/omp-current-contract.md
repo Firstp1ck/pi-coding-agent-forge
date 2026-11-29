@@ -56,6 +56,10 @@ Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite cont
 
 The reconciliation at c16418e8 matches all 100 package identities. Parent supplemental checks bind all 84 accepted declarations to current source, recover the exact two missing archives and verify 805 packed files across seven supplemental archives. The historical audit and screenshots stay unchanged. Missing Neon paths identify unfinished slots already replaced under the user decision; Small Model Reliability produced no final handoff and remains open. A tracked [evidence lock](omp-evidence-lock.json) pins 2,023 contained records/assets. [Disposition](../../reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md). No runtime/review replay or readiness promotion occurred. All 16 blockers and final all-100 source/archive stock OMP 19.2.1 integration remain open.
 
+## Current full-inventory registration
+
+The preflight at 97e31dd3 verifies all 100 identities and 2,267 exact archived files but fails the combined gate. Five already-open packages fail stock OMP loading. The single parent fixture correction honors the Lifecycle parent-only installation contract: 95 installations cover all 100 manifests; corrected Pi archive startup has no extension errors. Both Pi forms expose five extension/prompt slash collisions, and review is handled before prompt expansion. Seven dependency edges reflect missing/mismatched reused fixture copies. No package tool execution, readiness promotion or third review round occurred. [Disposition](../../reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/report.md) and [proof lock](omp-coinstallation-preflight-lock.json). No further automatic retry belongs to this preflight.
+
 ## Historical checkpoint records
 
 The following records preserve earlier implementation and verification states. Version counts, unfinished Neon slots and review states below are historical; the resume checkpoint and canonical ledger above control current work.
