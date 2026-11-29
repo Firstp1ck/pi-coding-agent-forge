@@ -9899,6 +9899,40 @@
       "refinementSol": "Original R1 completed with no findings; parent verified raw host/byte evidence. Neon remains unstarted at quota."
     }
   },
+  "committedInstructionReview": {
+    "targetCommit": "1d3bbffba5673494493ae0ffb8cb81bde7b4d995",
+    "scope": "First independent review of committed changes to instructions and their package evidence. Historical reviews retain their original targets.",
+    "packages": [
+      "pi-package-prompts-git-pr",
+      "pi-skill-bug-reporter",
+      "pi-skill-code-quality",
+      "pi-skill-feature-development-workflow",
+      "pi-skill-frontend-design",
+      "pi-skill-pr-writing",
+      "pi-skill-unslop"
+    ],
+    "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json",
+    "slots": [
+      {
+        "model": "gpt-6.1-sol",
+        "provider": "codex",
+        "round": 1,
+        "status": "requested",
+        "request": "omp-committed-seven-1d3bbffb-sol-r1",
+        "taskId": "node:delegated-task:command%3Amcp%3Aaa6337ca-5e72-46ff-ac61-b1ea563e3c21%3Adelegate-task%3Aomp-committed-seven-1d3bbffb-sol-r1",
+        "report": "handoffs/omp/reviews/committed-seven-1d3bbffb-sol-r1.md"
+      },
+      {
+        "model": "gpt-6.2-astra",
+        "provider": "codex",
+        "round": 1,
+        "status": "requested",
+        "request": "omp-committed-seven-1d3bbffb-astra-r1",
+        "taskId": "node:delegated-task:command%3Amcp%3Aaa6337ca-5e72-46ff-ac61-b1ea563e3c21%3Adelegate-task%3Aomp-committed-seven-1d3bbffb-astra-r1",
+        "report": "handoffs/omp/reviews/committed-seven-1d3bbffb-astra-r1.md"
+      }
+    ]
+  },
   "currentReport": {
     "artifact": "omp.md",
     "checkpointRevision": "1d3bbffba5673494493ae0ffb8cb81bde7b4d995",
