@@ -2872,7 +2872,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-verified-final-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-tech-news-implementation-sol-v1",
       "commit": "899ad1b9f468f7dc46588d8bcd020e01d59951b9",
       "screenshots": [
@@ -2932,7 +2932,7 @@
               ],
               "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r1-4R5RiW/out/omp-prefs-state/storage.json",
               "reason": "Parent traced native dialog return through a further await to synchronous settings writes; real session_clear trace and persisted public Nitter bytes confirm abort precedes commit. Recheck signal at commit boundary; preserve Pi.",
-              "resolution": "fixed899ad1b9; source/archive and real host verification pass; bounded R2 pending"
+              "resolution": "fixed899ad1b9; both bounded R2 pass and parent verified"
             },
             {
               "id": "TECH-ASTRA-R1-02",
@@ -2942,14 +2942,14 @@
               ],
               "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/tn-astra-r1-4R5RiW/out/contributor-test.json",
               "reason": "Parent checked tests/news.test.mjs resolves caller PI_CODING_AGENT_DIR then truncates its env file. Exact npm test passed57 while private36byte sentinel became empty. Suite must own child environment before imports.",
-              "resolution": "fixed899ad1b9; source/archive and real host verification pass; bounded R2 pending"
+              "resolution": "fixed899ad1b9; both bounded R2 pass and parent verified"
             }
           ]
         },
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "running",
+          "status": "passed-parent-verified",
           "request": "omp-tech-news-sol-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-tech-news-sol-review-r2-v1",
           "provider": "codex",
@@ -2958,7 +2958,11 @@
           "report": "handoffs/omp/reviews/tech-news-sol-r2.md",
           "reviewedCommit": "899ad1b9f468f7dc46588d8bcd020e01d59951b9",
           "reviewedTree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
-          "reviewContract": "plans/planned/omp-tech-news-astra-fixes-contract.md"
+          "reviewContract": "plans/archive/omp-tech-news-astra-fixes-contract.md",
+          "executedModel": "gpt-6.1-sol",
+          "reportSha256": "22142a9bd3017b80a420e95b14b12d8ffa7d119ed764c6bc825e379b0315d2f8",
+          "disposition": "Both accepted findings resolved. Parent read full report, independent probe assertions, fresh commands and raw native orderings. Existing settings/env and caller trees preserved; old runtime/test controls fail. No third round.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/tech-news-sol-r2-JYoq0c8m/out/final-audit.json"
         },
         {
           "reviewer": "astra",
@@ -2972,7 +2976,7 @@
           "report": "handoffs/omp/reviews/tech-news-astra-r2.md",
           "reviewedCommit": "899ad1b9f468f7dc46588d8bcd020e01d59951b9",
           "reviewedTree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
-          "reviewContract": "plans/planned/omp-tech-news-astra-fixes-contract.md",
+          "reviewContract": "plans/archive/omp-tech-news-astra-fixes-contract.md",
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "c6d40e1d686ad0a61fad8d5a03741c64e84cd6314c5c44ce518fd3471e7148fa",
           "disposition": "Both accepted findings resolved in bounded Astra R2. Parent read full report and checked raw process/disk preference preservation, old-runtime mutation, complete caller-tree snapshots and literal Pi/OMP success bytes. Package awaits Sol R2.",
@@ -3001,7 +3005,7 @@
           "actualHostCases": 6,
           "mainProviderRequests": 16,
           "interceptedFeedRequests": 116,
-          "reviewStatus": "Astra R2 passed-parent-verified; Sol R2 running",
+          "reviewStatus": "Sol and Astra bounded R2 passed-parent-verified",
           "sourceHostQualification": "Three parent source-host records predate final contributor test parameterization; all nine runtime members match. Astra fresh source-host runs verified all15 final target files. Parent63test reruns use final test. Historical records retained."
         }
       },
@@ -3009,7 +3013,17 @@
         "sol",
         "astra"
       ],
-      "roundTwoContract": "plans/planned/omp-tech-news-astra-fixes-contract.md"
+      "roundTwoContract": "plans/archive/omp-tech-news-astra-fixes-contract.md",
+      "reviewAcceptance": {
+        "scope": "Recorded Linux OMP19.2.1/Pi1.6.0 fix contract; no release/registry readiness",
+        "evidence": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-tech-news-acceptance.json",
+        "reviewers": [
+          "sol",
+          "astra"
+        ],
+        "version": "0.2.4",
+        "packageTree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868"
+      }
     },
     {
       "path": "pi-extension-todo-progress",
@@ -8921,7 +8935,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "resumed-by-user",
     "pendingRequests": [],
-    "readiness": "Existing resumed all100 goal;77 accepted local versions/72 clean sources; five user-edited packages and remaining gates stay open.",
+    "readiness": "Existing resumed all100 goal;78 accepted local versions/73 clean sources; five user-edited packages and remaining gates stay open.",
     "completedRequests": [
       "omp-writer-implementation-sol-v1",
       "omp-learnings-sol-review-r1",
@@ -9072,19 +9086,19 @@
     "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "coverage": 81,
     "applicable": 100,
-    "verifiedLocal": 72,
+    "verifiedLocal": 73,
     "acceptedScreenshots": 535,
-    "reviewed": 72,
+    "reviewed": 73,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "899ad1b9f468f7dc46588d8bcd020e01d59951b9",
+    "snapshotRevision": "b3814f983d88ddea712a1f537de71b3492d8bac3",
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "022b8d7cf1dfc55dcc0fd54c958df65dd7299b9859d1e24e179aa862d7b15d82",
+    "sha256": "07ab1714556d4832d0b3aa20275310129a9e085f0d9dc0e55749982a1a6d2760",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 81,
     "screenshots": 535,
-    "cleanAcceptedPackages": 72
+    "cleanAcceptedPackages": 73
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -9225,8 +9239,8 @@
       "queuedOriginalSlots": 0,
       "completedOriginalSlots": 17,
       "completedWithFindings": 12,
-      "followupR2Running": 1,
-      "followupR2Completed": 9,
+      "followupR2Running": 0,
+      "followupR2Completed": 10,
       "newLocalAcceptances": [
         "pi-extension-quickshell-wiki-local",
         "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
@@ -9234,7 +9248,8 @@
         "pi-extension-aur-review",
         "pi-skill-stop-slop",
         "pi-skill-subagent-governance",
-        "pi-extension-notes"
+        "pi-extension-notes",
+        "pi-extension-tech-news"
       ]
     },
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
