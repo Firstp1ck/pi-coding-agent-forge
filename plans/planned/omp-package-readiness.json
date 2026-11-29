@@ -10190,8 +10190,8 @@
   "dependencyProviderRelease": {
     "webuiPostPrReview": {
       "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
-      "round": 1,
-      "status": "changes-requested",
+      "round": 2,
+      "status": "verification-in-progress",
       "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
       "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
       "independentReviews": [
@@ -10199,9 +10199,28 @@
         "Original GPT Astra slot requested changes."
       ],
       "uniqueFindings": 8,
-      "disposition": "All eight accepted. A3 is the independently reproduced F2. A1, A2 and A4 fixed and locally verified. Five managed-startup corrections remain in progress.",
+      "disposition": "All eight distinct findings accepted. A3 duplicates F2. Consumer and managed-startup fixes are on the combined review head.",
       "contract": "plans/planned/omp-webui-pr46-r1-fixes.md",
-      "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r1-consumers.json"
+      "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r1-consumers.json",
+      "roundOneStatus": "changes-requested",
+      "combinedHead": "ff605065f0fa7ad12f6aaddf28fc31ac26e0529e",
+      "packageTree": "843deda90f0446b3ba7d08d64fb2308b5f0e6d06",
+      "combinedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-combined.json",
+      "roundTwoReviewSlots": {
+        "fable": "webui-pr46-fable-r2",
+        "astra": "webui-pr46-astra-r2"
+      },
+      "roundTwoAstra": {
+        "verdict": "pass",
+        "resolved": [
+          "A1",
+          "A2",
+          "A3",
+          "A4"
+        ],
+        "report": "handoffs/omp/reviews/webui-pr46-astra-r2.md"
+      },
+      "packagingCandidate": "ee2a839eb54b7c2f561dad89e6e6b80f74d5b035"
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",
