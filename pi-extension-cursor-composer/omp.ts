@@ -44,8 +44,9 @@ export default function cursorComposerOmp(omp: any) {
       const signal = lifecycle.signal;
       try { return await command.handler(args, adaptContext(ctx, signal)); }
       catch (error) {
+        if (signal.aborted) return;
         if (error instanceof Error && error.name === "AbortError") {
-          if (!signal.aborted) ctx.ui.notify("Cursor Composer operation cancelled.", "warning");
+          ctx.ui.notify("Cursor Composer operation cancelled.", "warning");
           return;
         }
         throw error;

@@ -45,9 +45,10 @@ extension({ on(name, handler) { hooks.set(name, [...(hooks.get(name) ?? []), han
   registerTool(value) { tool = value; }, registerMessageRenderer() {}, sendMessage(value) { messages.push(value); } });
 globalThis.controls = [];
 function control() {
-  let started, finish; const ready = new Promise(resolve => started = resolve);
-  const result = new Promise(resolve => finish = resolve);
-  const value = { started, ready, result, finish(text = "complete") { finish({ status: "finished", requestId: "synthetic-id", result: text }); } };
+  let started, finish, reject; const ready = new Promise(resolve => started = resolve);
+  const result = new Promise((resolve, fail) => { finish = resolve; reject = fail; });
+  const value = { started, ready, result, reject, finish(text = "complete") { finish({ status: "finished", requestId: "synthetic-id", result: text }); },
+    fail(text) { finish({ status: "error", requestId: "synthetic-id", result: text }); } };
   globalThis.controls.push(value); return value;
 }
 const model = { id: "composer-2.5", api: "cursor-sdk", provider: "cursor-composer", cost: { input: 3, output: 15, cacheRead: 3, cacheWrite: 3 } };
@@ -80,6 +81,29 @@ test("cleared commands cannot publish or overwrite the next command's progress",
   second.finish("NEW_COMMAND_RESULT"); await newer;
   assert.equal(messages.length, 1); assert.match(messages[0].content, /NEW_COMMAND_RESULT/); assert.ok(second.disposed);
 });
+test("late SDK failures from cleared commands stay silent while current failures remain visible", async () => {
+  for (const failure of ["result", "rejection"]) {
+    const first = control(); const pending = commands.get("cursor-composer").handler("old error command", ctx);
+    await first.ready; await new Promise(resolve => setImmediate(resolve));
+    for (const hook of hooks.get("session_clear")) hook({}, ctx);
+    const second = control(); const newer = commands.get("cursor-composer").handler("fresh command", ctx);
+    await second.ready; second.finish("FRESH_COMMAND_FINISHED"); await newer;
+    const updateCount = updates.length, messageCount = messages.length;
+    if (failure === "result") first.fail("STALE_SDK_ERROR");
+    else first.reject(new Error("STALE_SDK_REJECTION"));
+    await assert.doesNotReject(pending, "the native host must not receive a stale command rejection");
+    assert.equal(updates.length, updateCount); assert.equal(messages.length, messageCount);
+    assert.ok(first.cancelled); assert.ok(first.disposed); assert.ok(second.disposed);
+  }
+  const current = control(); const pending = commands.get("cursor-composer").handler("current error command", ctx);
+  await current.ready; current.fail("CURRENT_SDK_ERROR");
+  await assert.rejects(pending, /Cursor Composer run failed.*synthetic-id.*CURRENT_SDK_ERROR/s);
+  assert.ok(current.disposed);
+  const noticeCount = updates.length;
+  await commands.get("cursor-composer").handler("", { ...ctx, ui: { ...ctx.ui, editor: async () => undefined } });
+  assert.equal(updates.length, noticeCount + 1);
+  assert.deepEqual(updates.at(-1), ["notice", "Cursor Composer operation cancelled.", "warning"]);
+});
 test("native tool serialization retains false and true truncation booleans", async () => {
   for (const [text, expected] of [["short result", false], ["large output\\n".repeat(4000), true]]) {
     const run = control(); const pending = tool.execute("test", { prompt: "Explicit Cursor task" }, undefined, undefined, ctx);
@@ -98,5 +122,5 @@ test("guide counts five slash commands and a distinct tool", () => {
     cwd: directory, env, encoding: "utf8", timeout: 20_000, maxBuffer: 1_000_000,
   });
   assert.equal(result.status, 0, `${result.error ?? ""}\n${result.stdout}\n${result.stderr}\nRetained fixture: ${directory}`);
-  assert.match(result.stdout, /tests 4/);
+  assert.match(result.stdout, /tests 5/);
 });
