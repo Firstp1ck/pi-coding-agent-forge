@@ -2,7 +2,7 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 82 package versions have accepted local evidence; seven now contain user edits that have not been revalidated. That leaves 75 clean accepted source packages and 25 packages with open gates. No release or fresh registry-install readiness is claimed.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 82 package versions have accepted local evidence; seven contain user edits with current transport checks but unfinished source finalization and acceptance disposition. That leaves 75 clean accepted source packages and 25 packages with open gates. No release or fresh registry-install readiness is claimed.
 
 The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 79 evidence sets and 528 selected captures. Captures prove only the behavior described by their evidence.
 
@@ -44,7 +44,7 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
 | Clean accepted local source | 75 | Final all-inventory integration and applicable release prerequisites |
-| Previously accepted, now user-edited | 7 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design, Unslop, Git PR Prompts and PR Writing without overwriting user changes |
+| Previously accepted, now user-edited | 7 | Frozen source/archive transport checks pass; finalize source and disposition changed instructions without overwriting user edits |
 | Accepted review findings awaiting fixes | 1 | Remote WebUI A3 needs safe per-start cleanup ownership; its A1/A2 corrections pass parent checks. |
 | Creator candidate with unresolved review gates | 1 | Two bounded Astra findings and the incomplete Sol slot |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
@@ -66,6 +66,8 @@ Historical quota and provider failures remain recorded after all 17 original Ast
 ## Using this checkout
 
 Follow the [local OMP installation guide](README.md#use-this-checkout-with-omp) and each package's README for supported commands and limitations. Local linking is the verified installation route. Shared utility 0.3.3 and other named prerequisites remain unpublished, so dependent registry installation and publication are not established. The [current contract](plans/planned/omp-current-contract.md) describes implementation and review boundaries. The plan stays under `plans/planned/` until all acceptance gates pass.
+
+Current working-file verification covers Bug Reporter, Code Quality, Feature Workflow, Frontend Design, Unslop, Git PR Prompts and PR Writing without changing any package files. Seven fresh archives match 67 source members; 38 OMP body reads, 24 Pi catalog/path assertions, 30 prompt expansions and both linked scanner cases pass. Code Quality passes 80 tests per form with eight platform skips; the other declared checks pass. Two existing Git PR documentation links require repository layout. The [working-file report](reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.md) retains exact 94-file snapshots, failures and two inspected native prompt captures. These checks do not replace historical review targets or finalize the edited source. The strict audit remains at 75 clean accepted packages, seven source errors and 25 open declarations.
 
 ## Historical compatibility probe, 27 November 2026
 

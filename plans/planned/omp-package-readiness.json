@@ -4360,6 +4360,13 @@
         "summary": "37fullbody checks including7interactiveOMP,Pi regression,archive;parent source/hash/assertion audit,rerender7PNGs",
         "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.9",
+        "workingTreeDigest": "4446c6e444bd87e35ee42be3ab4e1a638d2787660528116ddea31aa08da77293",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -5493,7 +5500,14 @@
         "review": "passed-with-small-doc-fixes-revalidated",
         "finalPackageTree": "matches-provenance"
       },
-      "acceptedFixCommit": "1be800bb"
+      "acceptedFixCommit": "1be800bb",
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.6",
+        "workingTreeDigest": "c5520216191300479fb9da56a901ed2af7cf40614713f9adc51d7e1348f38004",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
+      }
     },
     {
       "path": "pi-skill-code-quality",
@@ -5549,6 +5563,13 @@
         "packageSuite": "passed-worker-where-present",
         "screenshots": "captured-final-package-tree-matches",
         "modelCompliance": "not-claimed"
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.9",
+        "workingTreeDigest": "4f33ed78468fef849877da829d0389f0d870ec7d4f5f3619ed1d642764330a06",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -5997,6 +6018,13 @@
         "parent": "current package tree and both instruction hashes match; two PNGs visually inspected; parent recorded four artifact hashes",
         "combined": "reports/omp-readiness/waves/portable-3-final/ includes actual OMP delivery, Pi RPC discovery, unchanged policy and packaging",
         "limits": "delivery only, no model compliance/native delegation execution"
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.4",
+        "workingTreeDigest": "ab0a41dc136222ec4b50072958279834cfe0eb13bc4bf108a41ac615b128f5c1",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -6027,6 +6055,13 @@
         "summary": "Parent bumped0.1.2 after worker leftversionunchanged;11tests,completeOMPskill+reference across2projects,Pi discovery,archive,recaptured2PNGs pass;policy unchanged",
         "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.2",
+        "workingTreeDigest": "2bcc0b4a5912c6ce2f3413c3d89b2fe7a1fcb6615f7825b4bceec9dc967fd8f2",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -6324,6 +6359,13 @@
         "summary": "Parent repeated34assertions:completeOMPbody/reference,crossprojectread,Pi discovery,all7archivebytes,docschecks;parent verified7source/6artifacthashes and inspected3PNGs",
         "limits": "No model compliance,PR operations,live providers or otherplatforms",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.1",
+        "workingTreeDigest": "091dc103805e103cb5e559c9a0615435a612a10d25c31fca42d84cf5508097c7",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -7356,6 +7398,13 @@
       "reviewContract": "plans/planned/omp-portable-10-review-contract.md",
       "reviewVerification": {
         "acceptance": "Both requested reviewers passed within two rounds. Parent accepted bounded launcher-path correction and preserved baseline policy/archive/runtime evidence. Linux instruction delivery only; no model-compliance or all100 claim."
+      },
+      "workingTreeRevalidation": {
+        "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+        "version": "0.1.3",
+        "workingTreeDigest": "198cb5911c3eb3437433a81d29980a64e24c957b9ae516520b60b66efc571fb7",
+        "status": "transport-passed-source-finalization-open",
+        "scope": "Current uncommitted snapshot; historical acceptance and review targets unchanged; no model compliance claim"
       }
     },
     {
@@ -9612,14 +9661,15 @@
     "reviewed": 75,
     "readiness": "INCOMPLETE",
     "snapshotRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
-    "artifactChecks": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/qt-gallery-check.json",
+    "artifactChecks": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "ddf0587726588f15cb9b0690bd326cdca67dae7f0911b30a27123a11bc816db6",
+    "sha256": "ed304255752747a5b891c8d2fe74bc70ede6238fcca895742beb851dcfff1ca0",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 528,
-    "cleanAcceptedPackages": 75
+    "cleanAcceptedPackages": 75,
+    "workingTreeSupplement": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -9720,12 +9770,33 @@
   "currentReport": {
     "artifact": "omp.md",
     "checkpointRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
-    "status": "INCOMPLETE;75 clean accepted packages; Qt0.2.6 source/archive323checks pass with release gates open; no active reviews",
+    "status": "INCOMPLETE;75 clean accepted packages; seven user-edited snapshots pass current transport checks but finalization/disposition stays open; no active reviews",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-qt-026.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-working-files.json",
+    "workingTreeRevalidation": {
+      "summary": "Seven edited packages passed frozen source/archive transport checks. Source finalization and acceptance disposition remain open; historical reviews retain their original targets.",
+      "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.md",
+      "json": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
+      "screenshots": [
+        "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/host-prompts/source-omp-interactive-pr-plain.png",
+        "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/host-prompts/archive-omp-interactive-pr-plain.png"
+      ],
+      "packages": [
+        "pi-skill-bug-reporter",
+        "pi-skill-code-quality",
+        "pi-skill-feature-development-workflow",
+        "pi-skill-frontend-design",
+        "pi-skill-unslop",
+        "pi-package-prompts-git-pr",
+        "pi-skill-pr-writing"
+      ],
+      "snapshot": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/snapshot.json",
+      "revision": "32f36fa33983e9c48ef933645b0f4f11f484450f",
+      "cleanAcceptedCountChanged": false
+    }
   },
   "reviewerModelDecision": {
     "approvedBy": "user",

@@ -32,6 +32,26 @@ def link(relative):
 
 
 sections = []
+supplement = audit.get('workingTreeRevalidation')
+supplement_html = ''
+if supplement:
+    report = Path(os.path.relpath(ROOT / supplement['report'], args.output.parent)).as_posix()
+    captures = []
+    for name in supplement.get('screenshots', []):
+        relative = Path(os.path.relpath(ROOT / name, args.output.parent)).as_posix()
+        captures.append(
+            f'<figure><a href="{link(relative)}"><img loading="lazy" src="{link(relative)}" '
+            f'alt="{escape(Path(name).name, quote=True)}"></a>'
+            f'<figcaption>{escape(Path(name).name)}</figcaption></figure>'
+        )
+    supplement_html = (
+        '<aside id="working-tree-revalidation"><h2>Current working files</h2>'
+        f'<p>{escape(supplement["summary"])}</p>'
+        f'<p><a href="{link(report)}">Working-file verification report</a>. '
+        'These supplementary checks do not change the accepted package or screenshot counts above.</p>'
+        f'<details><summary>{len(captures)} supplementary prompt captures</summary>'
+        f'<div class="gallery">{"".join(captures)}</div></details></aside>'
+    )
 for row in rows:
     package = row['package']
     evidence = Path(os.path.relpath(ROOT / 'reports/omp-readiness/screenshots' / Path(package).name,
@@ -75,7 +95,7 @@ figcaption{{overflow-wrap:anywhere;font-size:.85rem}}li{{overflow-wrap:anywhere}
 Screenshots do not establish model compliance. Platform, runtime and release limits remain in each package's evidence.</p>
 <p>Recorded audit revision: <code>{escape(audit['revision'])}</code>. This is a saved evidence snapshot, not a live installation check.
 Regenerate the audit after package or evidence changes.</p></header>
-<main><h2>Packages with evidence</h2>{''.join(sections)}
+<main>{supplement_html}<h2>Packages with evidence</h2>{''.join(sections)}
 <h2>Applicable packages absent from this audit ({len(missing_packages)})</h2><ul>{missing}</ul>
 <h2>Audit errors</h2>{'<ul>' + errors + '</ul>' if errors else '<p>None in this recorded audit.</p>'}</main>
 </html>

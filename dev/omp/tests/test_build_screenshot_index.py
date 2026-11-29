@@ -87,6 +87,27 @@ class ScreenshotIndexTests(unittest.TestCase):
                 self.assertFalse(json.loads(result.stdout)['complete'])
                 self.audit[field] = []
 
+    def test_working_file_checks_do_not_clear_missing_acceptance(self):
+        self.audit['status'] = 'partial'
+        self.audit['errors'] = [{'error': 'Uncommitted package source: pi-first'}]
+        self.audit['packages'] = []
+        self.audit['pngCount'] = 0
+        self.audit['workingTreeRevalidation'] = {
+            'summary': 'Delivery passed; <acceptance> remains open.',
+            'report': 'reports/current files/report.md',
+            'screenshots': ['reports/current files/prompt.png'],
+        }
+        result, output = self.generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(json.loads(result.stdout)['complete'])
+        self.assertEqual(json.loads(result.stdout)['verified'], 0)
+        html = output.read_text()
+        self.assertIn('Incomplete: 0 of 1', html)
+        self.assertIn('Delivery passed; &lt;acceptance&gt; remains open.', html)
+        self.assertIn('../reports/current%20files/report.md', html)
+        self.assertIn('1 supplementary prompt captures', html)
+        self.assertIn('Uncommitted package source: pi-first', html)
+
 
 if __name__ == '__main__':
     unittest.main()
