@@ -3361,7 +3361,8 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "astraFixContract": "plans/planned/omp-todo-progress-astra-fixes-contract.md"
     },
     {
       "path": "pi-extension-tools",
