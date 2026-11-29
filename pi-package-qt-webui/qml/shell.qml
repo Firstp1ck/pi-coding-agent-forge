@@ -676,8 +676,8 @@ ShellRoot {
         if (!tab) return false
         if (tab.active) {
             confirmDialogItem.present({
-                title: "Close tab while Pi is working?",
-                message: "Closing " + bridge.tabLabel(tab) + " aborts the current run and stops its Pi process.",
+                title: "Close tab while " + bridge.agentName + " is working?",
+                message: "Closing " + bridge.tabLabel(tab) + " aborts the current run and stops its " + bridge.agentName + " process.",
                 detail: String(tab.cwd), confirmLabel: "Abort and close", destructive: true, context: { action: "close-tab", tabId: tabId }
             })
             return true
@@ -688,7 +688,7 @@ ShellRoot {
     function renameActiveTab() {
         const tab = bridge.activeTab
         if (!tab) return false
-        inputDialogItem.present({ title: "Rename tab", message: "The name is also stored as the Pi session name.", placeholder: "Tab name", prefill: bridge.tabLabel(tab), maxCharacters: 64,
+        inputDialogItem.present({ title: "Rename tab", message: "The name is also stored as the " + bridge.agentName + " session name.", placeholder: "Tab name", prefill: bridge.tabLabel(tab), maxCharacters: 64,
                                   validate: text => text.trim().length === 0 ? "Enter a name" : "", context: { action: "rename-tab", tabId: tab.id } })
         return true
     }

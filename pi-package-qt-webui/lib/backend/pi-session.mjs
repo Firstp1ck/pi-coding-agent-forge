@@ -274,6 +274,7 @@ export function createPiSession({
     helperSerial: 0,
     internalPromptIds: new Set(),
     nativeRunAborted: false,
+    nativeCommandName: "",
     startQueued: false,
     startGeneration: 0,
     modelScope: null,
@@ -396,6 +397,7 @@ export function createPiSession({
 
   function resetRunState() {
     session.nativeRunAborted = false;
+    session.nativeCommandName = "";
     session.pendingPromptId = "";
     session.promptLifecycleStarted = false;
     session.pendingPromptCancellation = false;
@@ -485,6 +487,7 @@ export function createPiSession({
     if (mode === "send") {
       resetRunState();
       session.promptGeneration += 1;
+      if (agent === "omp") session.nativeCommandName = /^\/([^\s]+)/.exec(text)?.[1] ?? "";
       session.preserveRunError = false;
       session.active = true;
       clearError();
@@ -1370,7 +1373,13 @@ export function createPiSession({
       case "auto_retry_end":
         if (record.success === false) emit("notice", { level: "error", message: `Retries exhausted: ${boundedString(record.finalError, LIMITS.maxNoticeCharacters, "unknown error")}` });
         break;
+      case "command_output":
+        if (agent === "omp") emit("notice", { level: "info", message: boundedString(stripAnsi(record.text), LIMITS.maxNoticeCharacters, "") });
+        break;
       case "extension_error":
+        if (agent === "omp" && session.active && session.nativeCommandName && record.event === "command" && record.extensionPath === `command:${session.nativeCommandName}`) {
+          session.preserveRunError = true;
+        }
         showError(record.error || "Extension error");
         break;
       case "extension_ui_request":

@@ -1257,3 +1257,16 @@ test("prompt attachment reconciliation uses consumed ids scoped to the originati
   assert.match(functionBody(bridge, "updateAttachment"), /attachmentLocked\(attachmentId\)/);
   assert.match(composer, /enabled: composer\.lockedAttachmentIds\.indexOf\(String\(chip\.modelData\.id\)\) === -1/);
 });
+
+test("close and rename dialogs identify the selected host", () => {
+  for (const agentName of ["Pi", "OMP"]) {
+    const presented = [];
+    const bridge = { agentName, activeTab: { id: "tab", active: true, cwd: "/fixture" }, tabById: () => bridge.activeTab, tabLabel: () => "Fixture" };
+    const dialog = { present: (value) => presented.push(value) };
+    new Function("tabId", "bridge", "confirmDialogItem", functionBody(shell, "closeTab"))("tab", bridge, dialog);
+    new Function("bridge", "inputDialogItem", functionBody(shell, "renameActiveTab"))(bridge, dialog);
+    assert.equal(presented[0].title, `Close tab while ${agentName} is working?`);
+    assert.equal(presented[0].message, `Closing Fixture aborts the current run and stops its ${agentName} process.`);
+    assert.equal(presented[1].message, `The name is also stored as the ${agentName} session name.`);
+  }
+});

@@ -350,3 +350,7 @@ Use `qt-webui dev` for the globally installed package. Edit the QML files select
 ## Contributor information
 
 Implementation architecture, environment contracts, and validation commands are in [DEVELOPMENT.md](DEVELOPMENT.md).
+
+### OMP command feedback
+
+OMP built-ins such as `/model` show their answers in the current tab’s notices even when no model turn runs. A failed extension command reports a failed run; a later successful command starts with a fresh outcome. Close and rename dialogs name the selected host.

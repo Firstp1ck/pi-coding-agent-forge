@@ -374,3 +374,7 @@ npm install --package-lock-only --ignore-scripts
 ```
 
 Do not publish or change Pi settings as part of repository validation.
+
+## Native command output and failures
+
+OMP `command_output` records become bounded tab-scoped info notices, including built-ins that settle without an agent turn. The active foreground slash name is tracked until settlement. Only its matching `extension_error` (`event=command`, `extensionPath=command:<name>`) retains the failed outcome; unrelated background/helper errors do not mark a later command as failed. Each new user send resets that binding. Close and rename dialogs take their host label from `bridge.agentName`. Native event replay and actual host/QML checks cover output, failure followed by success, and both host labels.

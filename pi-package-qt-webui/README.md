@@ -5,6 +5,7 @@ Use Pi or OMP in a Linux desktop window built with Quickshell and Qt Quick.
 ## What you can do
 
 - Choose Pi or OMP explicitly, with separate sessions, resource defaults, and saved window state.
+- Read OMP command answers in notices and see failed commands reported as failures.
 
 - Keep your prompt text until acceptance, and read assistant answers as they stream. Drag to select readable text in transcripts, dialogs, paths, status details, and row metadata, including syntax-highlighted code; Markdown still renders headings, lists, tables, quotes, and links.
 - Attach text files and images to a prompt, complete `/` commands and `@` workspace paths while typing, keep an unsent draft per session, and save prompt sequences you run again later.

@@ -199,3 +199,44 @@ test("native abort outcome survives settlement without helper or next-run contam
   frame({ type: "session_settled" });
   assert.deepEqual(events.filter((event) => event.type === "run.end").map((event) => event.aborted), [true, false]);
 });
+
+async function nativeCommandReplay(t) {
+  const events = [];
+  const child = new EventEmitter();
+  const frame = (record) => child.stdout.write(JSON.stringify(record) + "\n");
+  Object.assign(child, { exitCode: null, signalCode: null, stdout: new PassThrough(), stderr: new PassThrough() });
+  child.stdin = new Writable({ write(chunk, _encoding, callback) {
+    const command = JSON.parse(chunk);
+    queueMicrotask(() => frame({ type: "response", id: command.id, command: command.type, success: true,
+      data: command.type === "get_state" ? { isStreaming: false } : undefined }));
+    callback();
+  } });
+  const session = createPiSession({ agent: "omp", ompExecutable: "/native/omp", cwd: "/fixture/project", emit: (type, data) => events.push({ type, ...data }), spawnImpl: () => child, helperExtensionPath: "" });
+  t.after(async () => { child.exitCode = 0; child.emit("exit", 0, null); await session.stop(); });
+  session.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  return { session, frame, events };
+}
+
+test("native built-in command answers remain visible after non-agent settlement", async (t) => {
+  const { session, frame, events } = await nativeCommandReplay(t);
+  await session.prompt({ message: "/model", mode: "send" });
+  // Captured stock OMP emits the answer after the non-agent prompt result.
+  frame({ type: "prompt_result", agentInvoked: false, status: "completed", sessionSettled: true });
+  frame({ type: "command_output", text: "Current model: fixture/allowed" });
+  assert.deepEqual(events.filter((e) => e.type === "notice"), [{ type: "notice", level: "info", message: "Current model: fixture/allowed" }]);
+  assert.equal(events.find((e) => e.type === "run.end").ok, true);
+});
+
+test("native command failure belongs to the matching foreground command and resets for the next send", async (t) => {
+  const { session, frame, events } = await nativeCommandReplay(t);
+  await session.prompt({ message: "/qt-demo-error", mode: "send" });
+  frame({ type: "extension_error", extensionPath: "command:qt-demo-error", event: "command", error: "ASTRA command could not finish" });
+  frame({ type: "prompt_result", agentInvoked: false, status: "completed", sessionSettled: true });
+  assert.equal(events.filter((e) => e.type === "run.end").at(-1).ok, false);
+  await session.prompt({ message: "/model", mode: "send" });
+  frame({ type: "extension_error", extensionPath: "command:background-command", event: "command", error: "Unrelated command failed" });
+  frame({ type: "extension_error", extensionPath: "command:model", event: "session_start", error: "Unrelated lifecycle error" });
+  frame({ type: "prompt_result", agentInvoked: false, status: "completed", sessionSettled: true });
+  assert.deepEqual(events.filter((e) => e.type === "run.end").map((e) => e.ok), [false, true]);
+});
