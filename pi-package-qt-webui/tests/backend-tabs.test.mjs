@@ -254,6 +254,43 @@ test("catalog refresh automatically settles exact-threshold sessions while exclu
   await backend.waitForEvent("run.end", (event) => event.tab === running.data.tab.id);
 });
 
+test("catalog settlement preserves actual millisecond and fractional-millisecond cutoff sides", async (t) => {
+  const cwd = await temporary(t, "qt-webui-cutoff-cwd-");
+  const agentDir = await temporary(t, "qt-webui-cutoff-agent-");
+  const now = 2_000_000_000_000;
+  const cutoff = now - 30 * 24 * 60 * 60 * 1000;
+  const env = { PI_CODING_AGENT_DIR: agentDir, QT_WEBUI_SMOKE_NOW_MS: String(now) };
+  const directory = sessionDirectoryFor(cwd, env);
+  const cases = [
+    ["younger-fraction", 0.25, false], ["younger-ms", 1, false],
+    ["exact", 0, true],
+    ["older-fraction", -0.25, true], ["older-ms", -1, true],
+  ];
+  const mtimes = new Map();
+  for (const [id, delta] of cases) {
+    const file = await writeSession(directory, `${id}.jsonl`, { id, cwd });
+    // Integer seconds pin the exact boundary without Date-to-seconds rounding on Node 22/26.
+    const seconds = cutoff / 1000 + delta / 1000;
+    await utimes(file, seconds, seconds);
+    const actual = await stat(file, { bigint: true });
+    const difference = actual.mtimeNs - BigInt(cutoff) * 1_000_000n;
+    assert.equal(Math.sign(Number(difference)), Math.sign(delta), `${id}: fixture must be on the intended side of the real cutoff`);
+    mtimes.set(id, (await stat(file)).mtimeMs);
+    t.diagnostic(`${id}: actual mtime ${actual.mtimeNs} ns, cutoff difference ${difference} ns, reported ${mtimes.get(id)} ms`);
+  }
+  const backend = await readyBackend(t, { cwd, env });
+  for (let refresh = 0; refresh < 2; refresh++) {
+    const response = await backend.send("sessions_list", { scope: "all" });
+    assert.equal(response.ok, true);
+    for (const [id, , expected] of cases) {
+      const row = response.data.sessions.find(session => session.id === id);
+      assert.equal(row.settled, expected, `${id}: inclusive cutoff on refresh ${refresh}`);
+      assert.equal(row.modified, mtimes.get(id), `${id}: preserve filesystem precision on refresh ${refresh}`);
+      assert.equal(row.ageMs, now - mtimes.get(id), `${id}: use actual elapsed time`);
+    }
+  }
+});
+
 test("catalog refresh excludes startup resumes and explicit session-switch targets for their full transitions", async (t) => {
   const cwd = await temporary(t, "qt-webui-transition-cwd-");
   const agentDir = await temporary(t, "qt-webui-transition-agent-");

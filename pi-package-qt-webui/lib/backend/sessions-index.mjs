@@ -60,7 +60,8 @@ function scanSessionFile(candidate, maxBytes, signal, native = false) {
     stream.once("end", () => {
       line(buffer);
       if (!header || invalid) { resolve({ row: null, bytes }); return; }
-      const modified = Math.floor(candidate.mtimeMs);
+      // Flooring makes a file strictly younger than the settlement cutoff eligible early.
+      const modified = candidate.mtimeMs;
       resolve({ bytes, row: {
         path: candidate.filePath, identity: candidate.identity,
         id: boundedString(header.id, LIMITS.maxRuntimeInfoCharacters, path.basename(candidate.filePath, ".jsonl")),
