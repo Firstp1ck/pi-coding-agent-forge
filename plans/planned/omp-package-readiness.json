@@ -2253,7 +2253,7 @@
       ],
       "applicable": true,
       "status": "implementation-running",
-      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
+      "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-small-model-reliability-essential-continuation-v1",
       "commit": null,
       "screenshots": [],
       "reviews": [],
@@ -2266,8 +2266,29 @@
       "version": "0.1.8",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerOutcome": "running-required-native-approval-receipt-preflight",
-      "handoff": "handoffs/omp/pi-extension-small-modal-reliability.md"
+      "workerOutcome": "bounded-continuation-running; essential-exclusive-owned-controls-and-nested-receipt-preflight",
+      "handoff": "handoffs/omp/pi-extension-small-modal-reliability.md",
+      "originalWorkerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
+      "parentAudit": "reports/omp-readiness/waves/small-reliability-preflight-parent/audit.json",
+      "nativePresentationDecision": "plans/planned/omp-small-model-reliability-worker-contract.md#native-presentation-decision-after-scheduling-preflight",
+      "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-small-modal-reliability/preflight",
+      "preflightPhases": [
+        {
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
+          "status": "completed-diagnostic-only; no package edits",
+          "handoff": "handoffs/omp/pi-extension-small-modal-reliability.preflight-v1.md",
+          "sourceFiles": 98,
+          "artifactHashes": 869,
+          "summary": "Discoverable exclusive command calls overlap and counter ends1vs2. Direct controls serialize. Nested events have outer-only persisted results; valid receipt adaptation unresolved. Baseline258tests/typecheck use Pi0.85.1 peer; no Pi1.6 package-operation acceptance.",
+          "parentDisposition": "Accepted diagnostic failure. Essential/exclusive owned controls use public native presentation; default command transport stays enabled for other tools. No product data-loss or API-impossibility claim."
+        },
+        {
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-small-model-reliability-essential-continuation-v1",
+          "status": "running-preflight",
+          "decisionCommit": "e40750d7",
+          "requirements": "Actual essential-control/ordinary-Bash barrier, no alternate command mount, trusted nested receipt correlation and remaining original approval/data-only/lifecycle gates before implementation. Preserve original869 artifacts in separate phase."
+        }
+      ]
     },
     {
       "path": "pi-extension-stats",
