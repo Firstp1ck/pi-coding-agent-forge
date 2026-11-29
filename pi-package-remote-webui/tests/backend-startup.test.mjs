@@ -130,3 +130,38 @@ test("detached HTTP logging survives closure of the startup helper's diagnostic 
     }
   }
 });
+
+for (const permanent of [false, true]) {
+  test(`rejected startup cancellation ${permanent ? "retains both errors after one retry" : "retries the same receipt before returning"}`, async () => {
+    const events = [];
+    const prepare = prepared(events);
+    let cancelCalls = 0;
+    let pid;
+    const startupError = new Error("startup readiness fixture failed");
+    await assert.rejects(startDetachedWebui({ command: process.execPath,
+      args: ["-e", "setInterval(()=>{},1000)"], port: 31501, timeoutMs: 1000,
+      controller: { probeHealth: async () => { throw startupError; } },
+      prepareStartup: async () => {
+        const handle = await prepare();
+        const cancel = handle.cancel;
+        handle.cancel = async () => {
+          cancelCalls++;
+          if (cancelCalls === 1) throw new Error("first cleanup fixture rejection");
+          if (permanent) throw new Error("second cleanup fixture rejection");
+          return cancel();
+        };
+        return handle;
+      },
+      releaseChild: () => assert.fail("failed startup must retain ownership"),
+      terminateChild: child => { pid = child.pid; child.kill(); },
+    }), error => {
+      assert.match(error.message, /startup readiness fixture failed/);
+      if (permanent) assert.match(error.message, /Startup cleanup failed: first cleanup fixture rejection; cancellation retry failed: second cleanup fixture rejection/);
+      else assert.doesNotMatch(error.message, /Startup cleanup failed/);
+      return true;
+    });
+    assert.equal(cancelCalls, 2, "exactly two calls on the same prepared handle");
+    assert.equal(events.filter(event => event === "prepare").length, 1);
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+  });
+}

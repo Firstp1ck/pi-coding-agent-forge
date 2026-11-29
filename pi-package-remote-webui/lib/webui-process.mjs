@@ -65,7 +65,7 @@ export async function startDetachedWebui({ command, args, cwd, env, port, contro
     releaseChild(child);
   } catch (error) {
     const cleanup = await Promise.allSettled([
-      stopOwnedChild(child, terminateChild), startup.cancel(),
+      stopOwnedChild(child, terminateChild), cancelOwnedStartup(startup),
     ]);
     const failures = cleanup.filter((result) => result.status === "rejected").map((result) => result.reason?.message || String(result.reason));
     throw new Error(`${error.message}${failures.length ? `\nStartup cleanup failed: ${failures.join("; ")}` : ""}`, { cause: error });
@@ -87,4 +87,19 @@ async function stopOwnedChild(child, terminateChild) {
     child.once("exit", done);
     try { terminateChild(child); } catch (error) { clearTimeout(timer); child.off("exit", done); reject(error); }
   });
+}
+
+async function cancelOwnedStartup(startup) {
+  try {
+    return await startup.cancel();
+  } catch (firstError) {
+    // The provider keeps a rejected receipt usable while its child may still be exiting.
+    try {
+      return await startup.cancel();
+    } catch (retryError) {
+      throw new Error(`${firstError?.message || firstError}; cancellation retry failed: ${retryError?.message || retryError}`, {
+        cause: new AggregateError([firstError, retryError], "Startup cancellation failed twice"),
+      });
+    }
+  }
 }
