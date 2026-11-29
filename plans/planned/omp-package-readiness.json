@@ -4333,7 +4333,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "verified-local",
+      "status": "implementation-complete-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-workflow-prompts-implementation-sol-v1",
       "commit": "abc0c28d",
       "screenshots": [
@@ -4355,6 +4355,22 @@
         "summary": "18completebody checks,Pi9catalog,interactivefirstpick-review/native-review,4PNGs,parentrerun;canonicaloriginalpolicies unchanged;docs sum-issue host difference corrected",
         "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "acceptanceBeforePromptAliases": {
+        "declarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
+        "name": "@firstpick/pi-prompts-code-workflows",
+        "version": "0.1.9",
+        "packageTree": "3ef0b167edfc5fb67915f4cce637a670c1850055",
+        "declaredReadiness": "accepted-local-evidence"
+      },
+      "version": "0.1.10",
+      "packageTree": "1427cdf979921904636156ef28bab95a7bfea895",
+      "currentAcceptance": {
+        "status": "pending-independent-reviews",
+        "commit": "09fa092d",
+        "tree": "1427cdf979921904636156ef28bab95a7bfea895",
+        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
       }
     },
     {
@@ -4365,7 +4381,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "verified-local",
+      "status": "implementation-complete-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-git-pr-prompts-implementation-sol-v1",
       "commit": "ae36ebc7",
       "screenshots": [
@@ -4396,14 +4412,30 @@
         "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       },
       "currentAcceptance": {
-        "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json",
+        "status": "pending-independent-reviews",
+        "commit": "09fa092d",
+        "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
+      },
+      "acceptanceBeforePromptAliases": {
+        "declarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
+        "name": "@firstpick/pi-prompts-git-pr",
+        "version": "0.1.9",
         "packageTree": "e59f8f0780b89ade3b499322a35bb901375d65e4",
-        "reviews": [
-          "handoffs/omp/reviews/committed-seven-1d3bbffb-sol-r1.md",
-          "handoffs/omp/reviews/committed-seven-1d3bbffb-astra-r1.md"
-        ],
-        "scope": "Linux Pi and stock OMP instruction delivery"
-      }
+        "declaredReadiness": "accepted-local-evidence",
+        "currentAcceptance": {
+          "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json",
+          "packageTree": "e59f8f0780b89ade3b499322a35bb901375d65e4",
+          "reviews": [
+            "handoffs/omp/reviews/committed-seven-1d3bbffb-sol-r1.md",
+            "handoffs/omp/reviews/committed-seven-1d3bbffb-astra-r1.md"
+          ],
+          "scope": "Linux Pi and stock OMP instruction delivery"
+        }
+      },
+      "version": "0.1.10",
+      "packageTree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30"
     },
     {
       "path": "pi-package-prompts-release-docs",
@@ -4413,7 +4445,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "verified-local",
+      "status": "implementation-complete-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-release-docs-prompts-implementation-sol-v1",
       "commit": "1bf50bc3",
       "screenshots": [
@@ -4433,6 +4465,22 @@
         "summary": "56fullbody/dispatch checks,bothhosts print+interactive;12archive entries;parent source/hash audit and inspected2PNGs;final worker checks isolated;preliminary inheritedHOME deviations recorded",
         "limits": "Linux Pi1.6.0 andOMP19.2.1;instruction/scripted-provider delivery,not model compliance;no publish/push/liveconfiguration changes",
         "reviewDisposition": "Both round-one reviews complete; only minor documented setup omission accepted and rechecked by parent. No blockers."
+      },
+      "acceptanceBeforePromptAliases": {
+        "declarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
+        "name": "@firstpick/pi-prompts-release-docs",
+        "version": "0.1.7",
+        "packageTree": "31b8a2c0f5a71e2c01c45f83b1c567c5343eda9a",
+        "declaredReadiness": "accepted-local-evidence"
+      },
+      "version": "0.1.8",
+      "packageTree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+      "currentAcceptance": {
+        "status": "pending-independent-reviews",
+        "commit": "09fa092d",
+        "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
       }
     },
     {
@@ -10110,7 +10158,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
+  "currentReadinessDeclarations": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -10207,8 +10255,8 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "6c3cea430026588930e63e763bbc3bcead1cda04",
-    "status": "INCOMPLETE. 84 packages accepted locally, 16 open. Final combined stock OMP 19.2.1 integration is pending.",
+    "checkpointRevision": "09fa092d972ef75a634bdd78694d77098bb8445e",
+    "status": "INCOMPLETE. 81 current accepted packages, three prompt versions awaiting independent review and sixteen original open gates. Final stock OMP19.2.1 integration is failed/incomplete.",
     "evidenceAudit": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
@@ -10274,7 +10322,8 @@
     "userStopCheckpoint": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md",
     "committedSnapshotCheck": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json",
     "committedInstructionAcceptance": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json",
-    "currentEvidenceIntegrity": "plans/planned/omp-evidence-lock.json"
+    "currentEvidenceIntegrity": "plans/planned/omp-evidence-lock.json",
+    "promptAliasReviewCheckpoint": "plans/planned/omp-prompt-aliases-review-checkpoint.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
@@ -10663,5 +10712,6 @@
     "enclosingOwnership": "95 top-level installations cover all 100 manifests via five enclosed vendors.",
     "oldStrictAuditUnchanged": true,
     "lock": "plans/planned/omp-coinstallation-preflight-lock.json"
-  }
+  },
+  "previousReadinessDeclarationsBeforePromptAliases": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json"
 }

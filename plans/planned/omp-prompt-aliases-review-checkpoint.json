@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "unit": "prompt-coexistence-aliases",
+  "commit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+  "base": "db32cd15",
+  "status": "PARENT_INTEGRITY_PASS_REVIEW_PENDING",
+  "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
+  "recordRoot": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d",
+  "parentAudit": "parent-audit.json",
+  "parentAuditSha256": "26601a39c71ee6f14f7e7fb09645334fa0276bfe9210a66022a26713d5f87939",
+  "declarations": "review-pending-declarations.json",
+  "declarationsSha256": "7c9f5f244cdd6e3bbfafab73b13049efa4e0b521f577d37310e214eb97f88f32",
+  "currentAcceptedCount": 81,
+  "updatedPackagesReviewPending": 3,
+  "otherOpenPackages": 16,
+  "packages": [
+    {
+      "package": "pi-package-prompts-code-workflows",
+      "version": "0.1.10",
+      "tree": "1427cdf979921904636156ef28bab95a7bfea895",
+      "archive": "firstpick-pi-prompts-code-workflows-0.1.10.tgz",
+      "archiveSha256": "a832a439f76b41115dc39252269ff83a6794f70ac83e1c56148d884b4722be79"
+    },
+    {
+      "package": "pi-package-prompts-git-pr",
+      "version": "0.1.10",
+      "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+      "archive": "firstpick-pi-prompts-git-pr-0.1.10.tgz",
+      "archiveSha256": "9e6cb5b016bd2ff48c20a5a735847e9a88714d7d1523c081a58c54a924b2a0ac"
+    },
+    {
+      "package": "pi-package-prompts-release-docs",
+      "version": "0.1.8",
+      "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+      "archive": "firstpick-pi-prompts-release-docs-0.1.8.tgz",
+      "archiveSha256": "55ade4c209af324f417f2f185ddbc0a0db7658f7914247bb732a5b5f34c0e577"
+    }
+  ],
+  "historicalEvidenceLock": "plans/planned/omp-evidence-lock.json"
+}

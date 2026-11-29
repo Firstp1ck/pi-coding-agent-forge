@@ -2,11 +2,11 @@
 
 ## Current checkpoint, 29 November 2026
 
-**84 of 100 applicable packages have accepted local evidence.** Sixteen packages and final integration remain open. The final target is stock OMP 19.2.1.
+**81 of 100 applicable packages have accepted current local evidence.** Three updated prompt packages await independent review; sixteen other packages and final integration remain open. The final target is stock OMP 19.2.1.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [historical strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
-Current reconciliation matches all 100 package identities and binds all 84 accepted declarations to current source. Two missing archives reproduce their original hashes; the absent review paths refer to unfinished slots with retained replacements, rather than missing completed verdicts. A [tracked evidence lock](plans/planned/omp-evidence-lock.json) pins 2,023 contained proof records and selected artifacts. The seven supplemental archives match all 805 packed files. No runtime or review was repeated; older consumer screenshots keep their original version labels. [Evidence disposition](reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md)
+The reconciliation at `c16418e8` matches that checkpoint's 100 package identities and binds its 84 accepted declarations to source. Two missing archives reproduce their original hashes; the absent review paths refer to unfinished slots with retained replacements, rather than missing completed verdicts. A [tracked evidence lock](plans/planned/omp-evidence-lock.json) pins 2,023 contained proof records and selected artifacts. The seven supplemental archives match all 805 packed files. No runtime or review was repeated; older consumer screenshots keep their original version labels. [Evidence disposition](reports/omp-readiness/waves/current-evidence-reconciliation-c16418e8/report.md)
 
 Sol and Astra reviewed the seven committed instruction packages. Astra's bounded recheck confirmed the Code Quality and Unslop guide corrections. The current archives contain 67 verified members across the seven packages. [Current acceptance records](reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json)
 
@@ -19,6 +19,8 @@ Remote WebUI 0.1.12 is accepted for the recorded local scope at `f59f2680`. Both
 Qt WebUI 0.2.7 at `3708f70f` is accepted for the recorded Linux local scope. Source and exact archive each pass 326/326 on Node 22.19.0 with no skips or namespace survivors. All 123 packed and installed files match; fresh installed stock Pi 1.6.0 and OMP 19.2.1 restore the saved history and preserve the unsent edit after close. The smoke driver now checks sampling state after the model request settles; a controlled four-second reply fails before and passes after that correction. All original deadlines and assertions remain. Earlier untraced draft/recovery timeouts, scripts-disabled installation and virtual-display limits remain recorded. [Qt verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json)
 
 The current all-100 preflight fails the combined gate. Five already-open extensions fail to load on stock OMP. Correcting the fixture to install Lifecycle through its parent removes the Pi archive tool conflicts; both Pi forms register 79 skills, 31 prompts, 133 extension commands and 120 tools. Five extension/prompt slash names still collide, and `/review` is consumed by the extension. Seven dependency edges remain unresolved in the reused private graph; tool execution and remaining prompt delivery are unverified. [Parent disposition](reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/report.md) · [Tracked proof lock](plans/planned/omp-coinstallation-preflight-lock.json)
+
+The five general prompt aliases are implemented at `09fa092d`: `/code-review-prompt`, `/git-pr-prompt`, `/git-branch-name-prompt`, `/git-staged-msg-prompt` and `/summary-prompt`. The previous personal-name review alias is removed under the user naming decision. All 23 original templates and extension commands remain unchanged; 47 archive files and 21 recorded complete-body deliveries pass parent integrity checks. These three new package versions await independent reviews. [Review checkpoint](plans/planned/omp-prompt-aliases-review-checkpoint.json)
 
 ## Earlier package checkpoints
 
@@ -59,7 +61,8 @@ The rows below partition all 100 applicable packages.
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 84 | Final all-inventory integration and applicable release prerequisites |
+| Clean accepted local source | 81 | Final all-inventory integration and applicable release prerequisites |
+| Updated prompt versions awaiting review | 3 | Fresh Sol/Astra reviews of general aliases; original templates and transport checks pass |
 | Creator candidate with unresolved review gates | 1 | Parent verified the two Astra corrections. The required Sol slot remains incomplete. |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
@@ -142,9 +145,9 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-package-learnings | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-package-natural-conversation | 0.1.5 | blocked-host-prerequisite |
 | @firstpick/pi-prompts-agent-memory | 0.1.6 | accepted-local-evidence |
-| @firstpick/pi-prompts-code-workflows | 0.1.9 | accepted-local-evidence |
-| @firstpick/pi-prompts-git-pr | 0.1.9 | accepted-local-evidence |
-| @firstpick/pi-prompts-release-docs | 0.1.7 | accepted-local-evidence |
+| @firstpick/pi-prompts-code-workflows | 0.1.10 | implementation-complete-review-pending |
+| @firstpick/pi-prompts-git-pr | 0.1.10 | implementation-complete-review-pending |
+| @firstpick/pi-prompts-release-docs | 0.1.8 | implementation-complete-review-pending |
 | @firstpick/pi-package-qt-webui | 0.2.7 | integrated-candidate-source-draft-timeout-open |
 | @firstpick/pi-package-questionnaire | 0.1.2 | accepted-local-evidence |
 | @firstpick/pi-package-remote-webui | 0.1.12 | accepted-local-evidence |
