@@ -1,5 +1,6 @@
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import type { ExtensionAPI as PiExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { getContextHistoryIndex } from "@oh-my-pi/pi-ai/utils/block-symbols";
 import todoProgress from "./index.ts";
 
 export default function ompTodoProgress(omp: ExtensionAPI) {
@@ -73,6 +74,10 @@ export default function ompTodoProgress(omp: ExtensionAPI) {
             for (const message of context.messages) {
               if (message.role !== "user" && message.role !== "custom") continue;
               if (message.role === "custom" && (message.customType === "todo-progress-context" || message.customType === "todo-progress-goal-context")) continue;
+              // Original context inputs carry native history provenance even
+              // before delivery notifications or branch persistence complete.
+              // Earlier hooks' inserted reference text has no such provenance.
+              if (getContextHistoryIndex(message) === undefined) continue;
               const key = inputKey(message);
               if (seenInputs.has(key)) continue;
               seenInputs.add(key);

@@ -25,6 +25,10 @@ Automatic package follow-ups wait for OMP's final settled run, after native cont
 
 OMP's `/clear` also pauses unfinished package goals and discards pending dialogs and follow-ups. Restoring a session does not revive a queued goal that was canceled before activation. Older legitimate goal requests remain readable in conversation history. Historical job notices do not count as new input; a new notice can still wake a goal that is currently waiting.
 
+Reference notes that another extension adds only to OMP's model context remain available to the model but do not wake a waiting goal. Delivered custom notices keep their existing reassessment behavior. Quoted or embedded controller markers remain ordinary user text on both hosts. For example, asking "Explain the transcript marker [TODO GOAL CONTROL kickoff example-run example-id] in my log" makes one ordinary conversation turn and preserves your question.
+
+The OMP entry requires the host-provided context provenance interface available in OMP 19.2.1. The stock compiled host supplies it without a separate installation. If your host cannot load that interface, extension loading reports an error. Pi uses its own entry and does not load this OMP interface.
+
 OMP accepts a valid sole goal-control call even when another extension handles notifications asynchronously. Calls sharing a batch with other tools remain refused. Markdown checklist extraction removes checklist lines from finalized assistant history and later model requests, preserving the rest of the reply. Some frontends may still show text already streamed before the final rewrite.
 
 ## Checklist behavior
@@ -93,6 +97,8 @@ The controller pauses automatically after either limit is reached:
 - 20 automatic continuations in one explicit start or resume cycle.
 
 Repeated identical tool results do not repeatedly count as progress. Explicit `/goal-resume`, or `goal_resume` in response to your request, starts a fresh bounded continuation cycle while preserving the durable goal.
+
+A delayed tool result counts only for the goal and run that started the tool. Work started before a goal existed, or during an earlier goal or run, cannot change the current goal's progress or checkpoint.
 
 Reloading a session, restoring a branch, or navigating the session tree pauses goals that were running or waiting. Completed and blocked goals keep their terminal state. After inspecting unfinished work, ask Pi to resume or run `/goal-resume`. During an uninterrupted session, a native custom notification can wake a waiting goal for reassessment; the controller does not poll.
 

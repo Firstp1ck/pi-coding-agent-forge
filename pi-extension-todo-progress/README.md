@@ -46,6 +46,8 @@ In OMP, the agent uses `firstpick_goal`. Start a package goal yourself with `/fi
 
 OMP's `/clear` pauses unfinished package goals and cancels pending package work. Resume explicitly when you want to continue. A queued goal canceled before it starts stays canceled when you restore the session.
 
+You can quote controller markers when asking about a transcript. Quoted text stays ordinary conversation. In OMP, reference notes added only to model context leave a waiting goal unchanged; a delivered notice or explicit resume can wake it.
+
 To set the goal yourself in Pi:
 
 1. Run `/goal <one-sentence goal>` or use `/goal` and enter the goal when prompted.

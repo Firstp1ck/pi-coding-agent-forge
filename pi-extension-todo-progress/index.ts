@@ -176,14 +176,14 @@ function assistantText(message: any): string {
     .trim();
 }
 
-function userText(message: any): string {
-  if (typeof message?.content === "string") return message.content.trim();
+function userText(message: any, trim = true): string {
+  if (typeof message?.content === "string") return trim ? message.content.trim() : message.content;
   if (!Array.isArray(message?.content)) return "";
-  return message.content
+  const text = message.content
     .filter((part: any) => part?.type === "text" && typeof part.text === "string")
     .map((part: any) => part.text)
-    .join("\n")
-    .trim();
+    .join("\n");
+  return trim ? text.trim() : text;
 }
 
 function assistantHasToolCalls(message: any): boolean {
@@ -552,13 +552,13 @@ function controllerPrompt(kind: "kickoff" | "continuation", goalId: string, runI
 
 function controllerMessage(message: any): any | undefined {
   if (message?.role !== "user") return undefined;
-  const text = userText(message);
-  const match = /\[TODO GOAL CONTROL (kickoff|continuation) ([\w-]+) ([\w-]+)\]\s*/.exec(text);
+  const text = userText(message, false);
+  const match = /^\[TODO GOAL CONTROL (kickoff|continuation) ([\w-]+) ([\w-]+)\]\n/.exec(text);
   if (!match) return undefined;
   return {
     role: "custom",
     customType: match[1] === "kickoff" ? GOAL_KICKOFF_KEY : GOAL_CONTINUATION_KEY,
-    content: text.replace(match[0], ""),
+    content: text.slice(match[0].length),
     display: false,
     timestamp: message.timestamp,
     details: { goalId: match[2], runId: match[3] },
@@ -604,7 +604,7 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
   let checkpointAgentSequence = -1;
   let lastAgentStopReason: string | undefined;
   const toolBatchSizes = new Map<string, number>();
-  const toolInputs = new Map<string, { name: string; args: unknown; generation: number }>();
+  const toolInputs = new Map<string, { name: string; args: unknown; generation: number; goalId?: string; runId?: string }>();
   let observedAbortSignals = new WeakMap<AbortSignal, Set<string>>();
   const abortDisposers = new Set<() => void>();
   let sessionGeneration = 0;
@@ -1229,14 +1229,18 @@ export default function todoProgress(pi: ExtensionAPI, host: "pi" | "omp" = "pi"
 
   pi.on("tool_execution_start", async (event, ctx) => {
     captureAbortSignal(ctx);
-    toolInputs.set(event.toolCallId, { name: event.toolName, args: event.args, generation: sessionGeneration });
+    toolInputs.set(event.toolCallId, {
+      name: event.toolName, args: event.args, generation: sessionGeneration,
+      goalId: goalState?.goalId, runId: goalState?.runId,
+    });
     if (!checkpointPreservingTools.has(event.toolName)) invalidateTerminalCheckpoint();
   });
 
   pi.on("tool_execution_end", async (event, ctx) => {
     const input = toolInputs.get(event.toolCallId);
     toolInputs.delete(event.toolCallId);
-    if (!input || input.generation !== sessionGeneration) return;
+    if (!input || input.generation !== sessionGeneration ||
+        input.goalId !== goalState?.goalId || input.runId !== goalState?.runId) return;
     captureAbortSignal(ctx);
     // Display-only snapshots neither reopen execution nor count their acknowledgements as progress.
     if (checkpointPreservingTools.has(event.toolName)) return;

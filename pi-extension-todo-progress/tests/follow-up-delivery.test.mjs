@@ -1585,7 +1585,10 @@ test("native Pi startup preserves hooks and pause cancels a delayed continuation
         pi.on("input", (event) => {
           assert.equal(event.images, undefined, "This fixture exercises text-only startup");
           inputs.push({ text: event.text, source: event.source });
-          return { action: "transform", text: `Fixture input policy\n${event.text}`, images: event.images };
+          // Transform the body while preserving the outer controller transport.
+          const envelope = /^(\[TODO GOAL CONTROL [^\n]+\]\n)([\s\S]*)$/.exec(event.text);
+          const text = envelope ? `${envelope[1]}Fixture input policy\n${envelope[2]}` : `Fixture input policy\n${event.text}`;
+          return { action: "transform", text, images: event.images };
         });
         pi.on("before_agent_start", async () => { await startupGate?.(); });
       } },
@@ -1708,4 +1711,63 @@ test("R1 Pi restoration retains all legitimate historical goal activations", asy
   assert.ok(result.messages.some(m => m.content === "First legitimate goal"));
   assert.ok(result.messages.some(m => m.content === "Second legitimate goal"));
   assert.equal(latestGoal(h).status, "paused");
+});
+
+test('A1 embedded and quoted controller markers remain ordinary user text', async () => {
+  for (const text of [
+    'Explain the transcript marker [TODO GOAL CONTROL kickoff example-run example-id] in my log.',
+    'Quoted log:\n[TODO GOAL CONTROL kickoff example-run example-id]\nLeave this example intact.',
+    '> [TODO GOAL CONTROL continuation example-run example-id]\nQuoted notice',
+    '    [TODO GOAL CONTROL kickoff example-run example-id]\nIndented example',
+    '[TODO GOAL CONTROL kickoff example-run example-id] is a marker, not an envelope.',
+  ]) {
+    const h = createHarness(await loadExtension());
+    const message = userMessage(text);
+    await h.emit('agent_start', {});
+    await h.emit('message_start', { message });
+    assert.equal(h.runtime.abortCount, 0);
+    assert.equal(await h.emit('message_end', { message }), undefined);
+    const result = await h.emit('context', { messages: [message] });
+    assert.deepEqual(result?.messages[0] ?? message, message);
+    assert.equal(latestGoal(h), undefined);
+  }
+});
+
+test('A3 delayed tool results keep their original goal and run, including no-goal origins', async () => {
+  for (const origin of ['none', 'previous-goal', 'previous-run']) {
+    for (const terminal of [false, true]) {
+      const h = createHarness(await loadExtension());
+      if (origin !== 'none') await startGoalRun(h, 'Original work');
+      await h.emit('tool_execution_start', { toolCallId: 'old-read', toolName: 'read', args: { path: 'old.txt' } });
+      if (origin === 'previous-run') {
+        await h.emit('agent_start', {});
+      } else {
+        await startGoalRun(h, 'Replacement work');
+      }
+      if (terminal) {
+        await executeCheckpoint(h, 'new-checkpoint', {
+          ...latestGoal(h), status: 'completed', summary: 'New work checked', coverage: ['Replacement work'], verificationEvidence: ['Independent fixture evidence'],
+        });
+      }
+      const before = structuredClone(latestGoal(h));
+      await h.emit('tool_execution_end', { toolCallId: 'old-read', toolName: 'read', result: { content: [{ type: 'text', text: 'Old result' }] }, isError: false });
+      assert.deepEqual(latestGoal(h), before, `${origin}, terminal=${terminal}`);
+    }
+  }
+});
+
+test('A3 same-owner successful work records exactly once and still invalidates premature completion', async () => {
+  const h = createHarness(await loadExtension());
+  await startGoalRun(h, 'Inspect current work');
+  const event = { toolCallId: 'read-current', toolName: 'read', args: { path: 'current.txt' } };
+  await h.emit('tool_execution_start', event);
+  await executeCheckpoint(h, 'premature', { ...latestGoal(h), status: 'completed', summary: 'Checked', coverage: ['Current work'], verificationEvidence: ['Fixture evidence'] });
+  const result = { ...event, result: { content: [{ type: 'text', text: 'Current result' }] }, isError: false };
+  await h.emit('tool_execution_end', result);
+  assert.equal(latestGoal(h).status, 'running');
+  assert.equal(latestGoal(h).checkpoint, undefined);
+  assert.equal(latestGoal(h).progressRevision, 1);
+  const before = structuredClone(latestGoal(h));
+  await h.emit('tool_execution_end', result);
+  assert.deepEqual(latestGoal(h), before);
 });

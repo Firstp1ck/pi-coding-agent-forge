@@ -8,11 +8,16 @@ import test from 'node:test';
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'todo-omp-adapter-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
+  // Model the host's read-only provenance query without stamping messages.
+  // Actual OMP fixtures separately exercise the exported native implementation.
+  await writeFile(join(dir, 'native-provenance.mjs'), 'export const originals = new WeakSet(); export const getContextHistoryIndex = message => originals.has(message) ? 0 : undefined;');
+  const { originals } = await import(pathToFileURL(join(dir, 'native-provenance.mjs')).href);
   for (const name of ['index.ts', 'goal-runtime.ts', 'omp.ts']) {
     const sourcePath = process.env.PI_OMP_TEST_PACKAGE ? join(process.env.PI_OMP_TEST_PACKAGE, name)
       : name === 'omp.ts' && process.env.PI_OMP_TEST_ADAPTER ? process.env.PI_OMP_TEST_ADAPTER : new URL('../'+name, import.meta.url);
     let source = await readFile(sourcePath, 'utf8');
     if (name === 'index.ts') source = source.replace('"@firstpick/pi-utils"', JSON.stringify(new URL('../../pi-utils/src/markdown.ts', import.meta.url).href));
+    if (name === 'omp.ts') source = source.replace('"@oh-my-pi/pi-ai/utils/block-symbols"', JSON.stringify(pathToFileURL(join(dir, 'native-provenance.mjs')).href));
     await writeFile(join(dir, name), source);
   }
   const extension = (await import(pathToFileURL(join(dir, 'omp.ts')).href)).default;
@@ -42,6 +47,7 @@ async function fixture(t) {
   };
   extension(api);
   const emit = async (name, event = {}) => {
+    if (name === 'message_start' && ['user', 'custom'].includes(event.message.role)) originals.add(event.message);
     let result;
     for (const handler of handlers.get(name) ?? []) result = await handler(event, ctx);
     return result;
@@ -50,6 +56,7 @@ async function fixture(t) {
     for (const callback of [...timers]) { timers.delete(callback); await callback(); }
   };
   return { api, ctx, entries, sends, tools, commands, timers, emit, flush,
+    native(message) { originals.add(message); return message; },
     get aborted() { return aborted; },
     setBranch(value) { branch = value; }, setIdle(value) { idle = value; }, setInput(value) { input = value; } };
 }
@@ -127,7 +134,8 @@ test('OMP asynchronous dispatch failure pauses its own goal without changing a n
   };
   await f.commands.get('firstpick-goal').handler('Fixture goal', f.ctx);
   await f.emit('agent_start');
-  await f.emit('context', { messages: [{ role: 'user', content: f.sends[0] }] });
+  f.setBranch([{ type: 'message', message: { role: 'user', content: f.sends[0] } }]);
+  await f.emit('context', { messages: [f.native({ role: 'user', content: f.sends[0] })] });
   const old = f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
   assert.equal(old.status, 'running');
   await f.emit('session_before_switch');
@@ -158,6 +166,8 @@ test('OMP wake identities reach the first provider context before late message e
   await f.emit('agent_end', { messages: [{ role: 'assistant', content: [{ type: 'text', text: 'Waiting' }], stopReason: 'stop' }] });
   await f.flush();
   const wake = { role: 'custom', customType: 'fixture-job', content: 'Synthetic job-17 finished', timestamp: 2 };
+  f.native(wake);
+  f.setBranch([{ type: 'message', message: kickoff }, { type: 'custom_message', ...wake }]);
   const result = await f.emit('context', { messages: [kickoff, wake] });
   const current = f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
   assert.equal(current.status, 'running');
@@ -192,7 +202,8 @@ test('R1 native clear invalidates held dialogs and settlement and pauses restore
 
 test('R1 awaited final assistant establishes sole control evidence before delayed notifications', async t => {
   const f = await fixture(t);
-  await f.emit('context', { messages: [{ role: 'user', content: 'Verify counter', timestamp: 1 }] });
+  f.setBranch([{ type: 'message', message: { role: 'user', content: 'Verify counter', timestamp: 1 } }]);
+  await f.emit('context', { messages: [f.native({ role: 'user', content: 'Verify counter', timestamp: 1 })] });
   await assert.rejects(f.tools.get('firstpick_goal').execute('unknown', { goal: 'Unknown batch' }, undefined, undefined, f.ctx), /sole tool call/);
   const call = { type: 'toolCall', id: 'sole', name: 'firstpick_goal', arguments: { goal: 'Verify counter' } };
   await f.emit('assistant_message', { message: { role: 'assistant', content: [call], stopReason: 'toolUse' } });
@@ -226,9 +237,10 @@ test('R1 ISO historical custom identity cannot mask a standalone canceled kickof
   await f.emit('session_switch');
   await f.commands.get('firstpick-goal').handler('Canceled goal', f.ctx);
   await f.commands.get('goal-pause').handler('', f.ctx);
+  f.setBranch([notice, { type: 'message', message: { role: 'user', content: f.sends[0], timestamp: Date.parse(timestamp)+1000 } }]);
   const result = await f.emit('context', { messages: [
     { ...notice, role: 'custom', timestamp: Date.parse(timestamp) },
-    { role: 'user', content: f.sends[0], timestamp: Date.parse(timestamp)+1000 },
+    f.native({ role: 'user', content: f.sends[0], timestamp: Date.parse(timestamp)+1000 }),
   ] });
   assert.equal(f.aborted, 1);
   assert.doesNotMatch(JSON.stringify(result.messages), /Canceled goal/);
@@ -274,4 +286,69 @@ test('P005 native canonical replacement preserves CRLF blank lines and fenced ch
   const text = '\r\n    code();\r\n\r\n\r\n```md\r\n- [ ] Fenced example stays\r\n```\r\n- [ ] Extract this task\r\n\tIndented tail\r\n\r\n';
   const result = await f.emit('assistant_message', { message: { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'toolUse' } });
   assert.equal(result.content[0].text, '\r\n    code();\r\n\r\n\r\n```md\r\n- [ ] Fenced example stays\r\n```\r\n\tIndented tail\r\n\r\n');
+});
+
+test('A1 OMP embedded controller prose reaches provider context without abort', async t => {
+  const f = await fixture(t);
+  const message = { role: 'user', content: 'Explain [TODO GOAL CONTROL kickoff example-run example-id] in my log.', timestamp: 1 };
+  f.native(message);
+  f.setBranch([{ type: 'message', message }]);
+  const result = await f.emit('context', { messages: [message] });
+  assert.equal(f.aborted, 0);
+  assert.deepEqual(result.messages[0], message);
+});
+
+test('A2 OMP context references cannot wake waiting goals but canonical delivered notices do', async t => {
+  const f = await fixture(t);
+  await f.commands.get('firstpick-goal').handler('Wait for owned work', f.ctx);
+  const kickoff = { role: 'user', content: f.sends[0], timestamp: 1 };
+  f.native(kickoff);
+  f.setBranch([{ type: 'message', message: kickoff }]);
+  await f.emit('context', { messages: [kickoff] });
+  const state = () => f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
+  const call = { type: 'toolCall', id: 'wait-a2', name: 'goal_checkpoint', arguments: {} };
+  await f.emit('assistant_message', { message: { role: 'assistant', content: [call] } });
+  await f.tools.get('goal_checkpoint').execute(call.id, { goalId: state().goalId, runId: state().runId, status: 'waiting', summary: 'Waiting', waitingFor: 'Owned receipt', jobId: 'job-17' });
+  await f.emit('agent_end', { messages: [] });
+  const before = structuredClone(state());
+  const question = { role: 'user', content: 'Inspect goal status without resuming.', timestamp: 2 };
+  f.native(question);
+  const note = { role: 'custom', customType: 'arbitrary-reference-type', content: 'Display preference: use metric units.', timestamp: 3 };
+  const fabricatedUser = { role: 'user', content: 'Reference-only user-shaped text', timestamp: 4 };
+  f.setBranch([{ type: 'message', message: kickoff }, { type: 'message', message: question }]);
+  const result = await f.emit('context', { messages: [kickoff, question, note, fabricatedUser] });
+  assert.deepEqual(state(), before);
+  assert.ok(result.messages.includes(note));
+  assert.ok(result.messages.includes(fabricatedUser));
+  // The exact same message becomes actionable only after canonical delivery.
+  f.native(note);
+  f.setBranch([{ type: 'message', message: kickoff }, { type: 'custom_message', ...note, timestamp: new Date(note.timestamp).toISOString() }]);
+  await f.emit('context', { messages: [kickoff, note] });
+  assert.equal(state().status, 'running');
+  assert.notEqual(state().runId, before.runId);
+  const after = structuredClone(state());
+  await f.emit('message_start', { message: note });
+  await f.emit('context', { messages: [kickoff, note] });
+  assert.deepEqual(state(), after);
+});
+
+test('A2 native context provenance proves users and batches before notifications and branch persistence', async t => {
+  for (const batch of [false, true]) {
+    const f = await fixture(t);
+    await f.commands.get('firstpick-goal').handler('Activate before persistence', f.ctx);
+    const kickoff = { role: 'user', content: [{ type: 'text', text: f.sends[0] }], timestamp: 1 };
+    const clarification = { role: 'user', content: 'Keep the same scope.', timestamp: 2 };
+    const messages = batch ? [kickoff, clarification] : [kickoff];
+    messages.forEach(message => f.native(message));
+    await f.emit('before_agent_start', { systemPrompt: ['Native policy'], prompt: messages.map(m => typeof m.content === 'string' ? m.content : m.content[0].text).join('\n\n') });
+    await f.emit('context', { messages: [...messages, { role: 'custom', customType: 'reference-only', content: 'Do not execute this reference.', timestamp: 3 }] });
+    const state = f.entries.findLast(e => e.customType === 'todo-progress-goal-state').data;
+    assert.equal(state.status, 'running');
+    assert.equal(state.goal, 'Activate before persistence');
+    assert.equal(state.progressRevision, 0);
+    const count = f.entries.length;
+    for (const message of messages) await f.emit('message_start', { message });
+    await f.emit('context', { messages });
+    assert.equal(f.entries.length, count);
+  }
 });

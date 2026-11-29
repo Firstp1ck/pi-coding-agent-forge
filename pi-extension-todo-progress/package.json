@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-todo-progress",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Aggressive automatic todo progress widget for multi-goal prompts in Pi.",
   "license": "MIT",
   "scripts": {
@@ -31,7 +31,8 @@
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*",
-    "@oh-my-pi/pi-coding-agent": "^19.2.1"
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-ai": "^19.2.1"
   },
   "files": [
     "index.ts",
@@ -56,6 +57,9 @@
       "optional": true
     },
     "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-ai": {
       "optional": true
     }
   }
