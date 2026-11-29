@@ -10,19 +10,19 @@ Review maintainability, guide substantial cleanup, and collect optional local me
 
 ## What to share with Pi
 
-- The behavior to implement and the files or module you want changed.
+- The code you want reviewed or cleaned up and the behavior it needs to preserve.
 - Repository conventions, relevant checks and compatibility requirements.
 - Any protected files or existing work that must remain untouched.
 
 ## Try asking
 
-> Add retry cancellation to `src/import`. Improve the code as you write it, reuse existing error handling, and test cancellation without changing the public API.
+> Review how `src/import` handles cancellation during retries. Which paths could leave an import running? Show the relevant code and suggest a focused cleanup. Keep this review read-only.
 
 Use `/skill:code-quality` for dedicated quality work. Routine edits follow your project's normal coding and verification rules without loading this skill.
 
 ## What you'll get
 
-- Code improved directly within the requested scope.
+- Findings with code references for a review, or scoped changes when you request a cleanup.
 - Relevant checks and a concise account of any unresolved risks.
 - Optional before/after evidence when a larger change warrants measurement.
 

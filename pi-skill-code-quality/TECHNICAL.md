@@ -8,7 +8,7 @@ Advanced user commands, optional tools, compatibility, privacy, and troubleshoot
 
 OMP 19.2.1 can load this skill from a local checkout with `omp plugin link /path/to/pi-skill-code-quality`. The link is stored at user level and works across projects. Keep the checkout available while using the link. The instructions guide the agent but do not guarantee model compliance. The optional scanner requirements and platform limits below still apply.
 
-## Always-applied writing behavior
+## When to use the skill
 
 Use this skill for dedicated quality review, substantial cleanup, or optional scanner measurements. Routine edits follow project coding and verification rules without loading it. `/skill:code-quality` loads the guidance explicitly.
 

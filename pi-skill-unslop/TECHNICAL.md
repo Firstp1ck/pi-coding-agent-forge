@@ -31,7 +31,7 @@ The read command displays the instructions without a model request or prose-file
 
 The skill is guidance only. It ships no scripts, tools, or dependencies, and loading it does not change any file. Edits happen when you ask Pi or OMP to apply them, through the host's existing file tools. Reading the instructions requires no provider credentials. Any model request follows your host's provider and privacy settings.
 
-The `description` field tells agents to apply the skill to all written output. If you only want it on request, say so in the prompt or narrow the trigger in your own copy of `skills/unslop/SKILL.md`.
+Use Unslop when you ask for an editorial pass or a draft needs substantial style revision. Routine chat replies follow the normal conversation style. To request an edit explicitly, use `/skill:unslop` in Pi or ask OMP to use Unslop on a specific passage.
 
 ## Two rules that override common house styles
 
