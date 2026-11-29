@@ -9661,6 +9661,12 @@
       "status": "verified-local-subset-private-dependency-graph",
       "evidence": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
       "summary": "80 extracted current archives (57 retained,23 fresh offline ignore-scripts packs from tracked copies),1804 member byte/mode comparisons. All first-party runtime links point to extracted archives; external dependencies reused. Two OMP profiles:50skills/105tools/154commands/16themes. Pi:50skills/183commands/104configured/98wiretools, one Questionnaire and Grill family.102 loopback requests,0tool executions; one native daemon cleaned,0survivors.2120source/31user files unchanged. Enclosing bundle/five dirty skills excluded; no full100, review acceptance or registry-install claim."
+    },
+    {
+      "id": "current-lifecycle-bundle-vendor-discovery",
+      "status": "verified-local-source-discovery-only",
+      "evidence": "reports/omp-readiness/waves/full-inventory-e229f670/coexist-oracle.json",
+      "summary": "Two stock OMP startup cases link the enclosing bundle and all five vendors in opposite orders. All16 expected tools appear exactly once;22 command names and8 automatically disambiguated skill names are unique. No prompt or tool operation. One fixture-owned process per case required harness cleanup;none remain. This does not satisfy full100 or archive/Pi runtime integration."
     }
   ],
   "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/",
@@ -9684,11 +9690,11 @@
     "acceptedScreenshots": 528,
     "reviewed": 75,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "c209aa526cc9165df97464770061a0101465cf62",
-    "artifactChecks": "reports/omp-readiness/waves/registry-prerequisites-17653181/gallery-check.json",
+    "snapshotRevision": "e229f670481e88a334b5bb747f394f21fe252a4d",
+    "artifactChecks": "reports/omp-readiness/waves/full-inventory-e229f670/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "67511c075f09d2f07ffacf33870cb24020adc884159ddcabf6b2e171ec4be66c",
+    "sha256": "7b880fda06b1feaecfab04dcb8e9471a1740b3065b7866415f09b20799a488b0",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 528,
@@ -9803,13 +9809,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "c209aa526cc9165df97464770061a0101465cf62",
+    "checkpointRevision": "e229f670481e88a334b5bb747f394f21fe252a4d",
     "status": "INCOMPLETE;75clean accepted packages; Creator0.1.4 and enclosing0.1.10 parent checks pass but required Sol review incomplete; seven edited-source finalizations and other gates remain; no active reviews",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/registry-prerequisites-17653181/documentation-checks.json",
+    "documentationChecks": "reports/omp-readiness/waves/full-inventory-e229f670/documentation-checks.json",
     "workingTreeRevalidation": {
       "summary": "Seven edited packages passed frozen source/archive transport checks. Source finalization and acceptance disposition remain open; historical reviews retain their original targets.",
       "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.md",
@@ -9843,6 +9849,17 @@
       "sourceRevision": "1765318179353e4a07d4552b863e7e8e195d5dd0",
       "acceptanceCountsChanged": false,
       "publicationAuthorized": false
+    },
+    "fullInventoryRevalidation": {
+      "report": "reports/omp-readiness/waves/full-inventory-e229f670/report.md",
+      "raw": "reports/omp-readiness/waves/full-inventory-e229f670/evidence-audit-contained.json",
+      "sourceRevision": "e229f670481e88a334b5bb747f394f21fe252a4d",
+      "artifactHashes": 42019,
+      "sourceHashes": 2074,
+      "previousSavedAudit": "reports/omp-readiness/waves/full-inventory-e229f670/evidence-audit-previous.json",
+      "scope": "Fresh full artifact/source integrity audit; no package runtime or acceptance changes.",
+      "retainedFailedAudit": "reports/omp-readiness/waves/full-inventory-e229f670/evidence-audit.json",
+      "evidenceContainmentRepair": "reports/omp-readiness/waves/full-inventory-e229f670/containment-repair.json"
     }
   },
   "reviewerModelDecision": {
