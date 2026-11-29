@@ -3460,7 +3460,7 @@
       "applicable": true,
       "status": "candidate-verification-failed-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
-      "commit": "756a65c267906531d20ea87cac82402cbd2b5d9b",
+      "commit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
       "screenshots": [
         "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/prompt-tool.png",
         "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/models.png",
@@ -3469,20 +3469,31 @@
         "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-confirm.png",
         "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-input.png",
         "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-cancellation-pending.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-cancelled.png"
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-cancelled.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-aborted.png"
       ],
       "reviews": [
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "completed-request-changes",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "request": "omp-qt-webui-sol-review-r1",
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-sol-review-r1",
           "reviewedCommit": "756a65c267906531d20ea87cac82402cbd2b5d9b",
           "reviewedTree": "259d181af953f5e680b6a20406f79ca5310d277c",
-          "report": "handoffs/omp/reviews/qt-webui-sol-r1.md"
+          "report": "handoffs/omp/reviews/qt-webui-sol-r1.md",
+          "findings": [
+            {
+              "id": "F1",
+              "disposition": "accepted",
+              "problem": "Native aborted prompt outcome lost before Qt settlement; finished notification incorrect",
+              "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/disposition.json",
+              "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
+              "parentVerification": "7/7 focused tests, independent native before failure/after pass, 38 packaged native checks, Pi10 and actual offscreen QML stopped notification"
+            }
+          ]
         },
         {
           "reviewer": "neon",
@@ -3491,6 +3502,19 @@
           "provider": "antigravity",
           "model": "gemini-4-neon",
           "disposition": "Required original slot remains incomplete at recorded quota; no retry, substitution or extra pass."
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "running",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "request": "omp-qt-webui-sol-review-r2",
+          "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-sol-review-r2",
+          "reviewedCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
+          "reviewedTree": "b8b458d8665d93a07f6b55be1267f825853e5cd9",
+          "report": "handoffs/omp/reviews/qt-webui-sol-r2.md",
+          "scope": "Only accepted R1 F1, fix regressions and demonstrable data-loss/security/default-access defects; final round."
         }
       ],
       "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
@@ -3499,30 +3523,39 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "2043b314f466083424a8c18d7999bb8c5484af9a",
-      "packageTree": "259d181af953f5e680b6a20406f79ca5310d277c",
-      "version": "0.2.2",
+      "packageTree": "b8b458d8665d93a07f6b55be1267f825853e5cd9",
+      "version": "0.2.3",
       "handoff": "handoffs/omp/pi-package-qt-webui.md",
-      "workerOutcome": "candidate-integrated-full-suite-failed-original-review-pending",
+      "workerOutcome": "integrated-candidate-sol-r1-abort-fix-verified-full-suite-failed",
       "workerScope": "One isolated Qt package writer; explicit OMP backend with native session/dialog/resource ownership, actual offscreen Quickshell and source/archive Pi/OMP checks. No live desktop/agent state, cross-package edits/children/private host or policy weakening. Parent owns integration and original Sol/Neon reviews.",
       "workerCommit": "08ea96c1c03f1b9e654dbe80f6a6bbfeb85a5473",
       "reviewContract": "plans/planned/omp-qt-webui-review-contract.md",
       "verification": {
-        "evidence": "reports/omp-readiness/waves/qt-webui-parent/audit.json",
-        "oracle": "reports/omp-readiness/waves/qt-webui-parent/oracle.json",
+        "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/verification.json",
+        "oracle": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/archive-native/abort-oracle.json",
         "provenance": "reports/omp-readiness/screenshots/pi-package-qt-webui/provenance.json",
-        "summary": "131 source files, 24263 original artifacts and 287 symlinks verified; exact 122-member source/archive byte/mode identity and byte-identical fresh pack. Parent actual OMP36, Pi10 and real offscreen Qt native extension launch/dialog/cancellation pass with zero owned survivors; eight parent images inspected. Full parent check FAIL 315/318, retained source intermittent saved-tab busy failure unresolved. No readiness acceptance.",
+        "summary": "0.2.3 fixes accepted Sol F1; independent correlated native/Qt oracle fails before and passes after, 7/7 focused tests and final-archive OMP38/Pi10 pass. Nine actual offscreen Qt frames inspected; QML chooses OMP stopped, three provider requests and zero owned survivors. All122 archive bytes/modes match; original0.2.2 evidence retained. Full source FAIL316/319. Sol bounded R2 pending, Neon unfilled; no readiness acceptance.",
         "fullSuite": {
           "status": "failed",
-          "passed": 315,
-          "tests": 318,
-          "evidence": "reports/omp-readiness/waves/qt-webui-parent/integrated-source/provenance.json"
+          "passed": 316,
+          "tests": 319,
+          "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/source-suite/provenance.json"
         },
         "releaseGates": [
           "Stale source lock (root0.2.0/WebUI0.11.1/utils0.2.7) unchanged; registry-backed regeneration not run",
           "WebUI0.11.5 and utils0.3.3 unpublished; fresh registry install unverified",
           "Full native compilation, minimum runtime, other platforms/live compositor/browser/provider attachment boundary unverified"
-        ]
-      }
+        ],
+        "abortFix": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/verification.json",
+        "fullArchiveSuite": {
+          "status": "failed",
+          "passed": 316,
+          "tests": 319,
+          "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/archive-suite/provenance.json"
+        }
+      },
+      "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
+      "fixReviewContract": "plans/planned/omp-qt-webui-r2-review-contract.md"
     },
     {
       "path": "pi-package-questionnaire",
@@ -7794,7 +7827,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-756a65c2/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-d9cc43ab/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7895,15 +7928,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-756a65c2/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-d9cc43ab/evidence-audit.json",
     "coverage": 80,
     "applicable": 100,
     "verifiedLocal": 65,
-    "acceptedScreenshots": 555,
+    "acceptedScreenshots": 556,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "756a65c267906531d20ea87cac82402cbd2b5d9b",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-756a65c2/index-check.json",
+    "snapshotRevision": "d9cc43ab720d949f63d765d81a526478a228a8e5",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-d9cc43ab/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7948,7 +7981,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-756a65c2/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-qt-webui-d9cc43ab/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
