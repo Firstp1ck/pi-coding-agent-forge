@@ -61,7 +61,7 @@ OMP snapshots never pass through Pi's session parser. A bounded worker validates
 
 Native cancellation identifies the original raw request through `targetId`. Pending dialogs remain in their original session instance; wrong-tab and replaced-instance answers are stale. Restart/shutdown send cancellation before clearing the owned requests. QML labels follow the selected host. OMP reload intentionally uses restart/resume, and external Pi theme discovery is refused with a visible diagnostic.
 
-The candidate requires unpublished local Web UI 0.11.5. Validation must use exact private dependency fixtures and distinguish them from registry installation. Do not fabricate registry integrity or claim `npm ci` readiness before the first-party release chain is available. Keep all third-party version changes outside this adapter's scope.
+The package requires Web UI 0.11.6 or later within the 0.11 series. Validate registry installation against the published dependency and distinguish it from fixture-based tests. Keep unrelated dependency changes outside this adapter’s scope.
 
 ## Backend protocol (version 1)
 

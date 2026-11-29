@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-qt-webui",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "A Quickshell and Qt Quick desktop client for Pi and OMP coding agents with rich transcript output, extension dialogs, and a supervised local backend.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-qt-webui#readme",
@@ -39,7 +39,7 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.5.2",
-    "@firstpick/pi-package-webui": "^0.11.5"
+    "@firstpick/pi-package-webui": "^0.11.6"
   },
   "files": [
     "bin",

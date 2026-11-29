@@ -83,7 +83,7 @@ export class DefaultPackageManager {
 
   await writeFile(path.join(fakeWebuiRoot, "package.json"), JSON.stringify({
     name: "@firstpick/pi-package-webui",
-    version: "0.11.5",
+    version: "0.11.6",
     type: "module",
     files: ["lib"],
   }));
