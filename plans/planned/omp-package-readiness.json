@@ -780,16 +780,16 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "fixes-verified-final-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
-      "commit": "d601153cccd16f56b0b9147311d635dda446854d",
+      "commit": "461c6182ce453638f6a524d1b7c82e9046af24b5",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/clear-omp-01-cleared-command.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/clear-omp-02-fresh-provider.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-02-command-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-05c-tool-confirmation.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-06-tool-result.png",
-        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/screenshots/omp-07-provider-result.png"
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/01-cleared-command.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/02-fresh-provider.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/02-command-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/05c-tool-confirmation.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/06-tool-result.png",
+        "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/rendered-final/07-provider-result.png"
       ],
       "reviews": [
         {
@@ -840,22 +840,22 @@
             {
               "id": "ASTRA-R1-01",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "verified locally at0.2.3; R2 remainder and parent correction retained"
             },
             {
               "id": "ASTRA-R1-02",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "verified locally at0.2.3; R2 remainder and parent correction retained"
             },
             {
               "id": "ASTRA-R1-03",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "verified locally at0.2.3; R2 remainder and parent correction retained"
             },
             {
               "id": "ASTRA-R1-04",
               "disposition": "accepted",
-              "resolution": "bounded fix pending"
+              "resolution": "verified locally at0.2.3; R2 remainder and parent correction retained"
             }
           ]
         },
@@ -871,18 +871,18 @@
           "report": "handoffs/omp/reviews/cursor-composer-sol-r2.md",
           "reviewedCommit": "d601153c",
           "reviewedTree": "19980e489df7fe70ed228bd0307908b286e75072",
-          "reviewContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md",
+          "reviewContract": "plans/archive/omp-cursor-composer-astra-r2-contract.md",
           "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3.",
           "executedModel": "gpt-6.1-sol",
           "reportSha256": "4226e9d98ebb80298369dc64bf809a64195ec27deb43a9298f77e17dc909a45f",
           "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/cursor-composer-sol-r2-disposition.json",
-          "disposition": "All four accepted fixes verified in bounded Sol R2. Three clean fresh hosts; workspace capture remains non-passing after shutdown timeout, with no product cause established. Astra R2 still gates acceptance.",
+          "disposition": "All four accepted fixes verified in bounded Sol R2. Three clean fresh hosts; workspace capture remains non-passing after shutdown timeout, with no product cause established. Astra R2 still gates acceptance. Astra R2 subsequently found the late-error remainder; parent0.2.3 correction is separately verified without changing this original verdict.",
           "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/cursor-sol-r2-KYihQtEG/audit.json"
         },
         {
           "reviewer": "astra",
           "round": 2,
-          "status": "running",
+          "status": "request-changes-parent-corrected",
           "request": "omp-cursor-composer-astra-review-r2-v1",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-review-r2-v1",
           "provider": "codex",
@@ -891,8 +891,13 @@
           "report": "handoffs/omp/reviews/cursor-composer-astra-r2.md",
           "reviewedCommit": "d601153c",
           "reviewedTree": "19980e489df7fe70ed228bd0307908b286e75072",
-          "reviewContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md",
-          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3."
+          "reviewContract": "plans/archive/omp-cursor-composer-astra-r2-contract.md",
+          "scope": "Accepted ASTRA-R1-01..04 and eligible regressions only; no R3.",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "0846ee9ee48d6d322ae9e46792e4828913e6525df04ed7230d9ad881c33c2598",
+          "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-cursor-composer-acceptance.json",
+          "disposition": "ASTRA-R1-02 late-error remainder accepted. Parent0.2.3 returns from the aborted native catch before UI forwarding; regression fails0.2.2,23tests/form and4freshstockhost controls pass. Original request-changes verdict preserved; noR3.",
+          "verification": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/verification.json"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -901,10 +906,10 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "19980e489df7fe70ed228bd0307908b286e75072",
+      "packageTree": "5dd9a9703ec996c819b491a142978dfaf17adab8",
       "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
       "workerCommit": "65a285754646113238ac09e647970fcb5b974fac",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "handoff": "handoffs/omp/pi-extension-cursor-composer.md",
       "reviewContract": "plans/planned/omp-cursor-composer-review-contract.md",
       "verification": {
@@ -925,14 +930,60 @@
           "parentAudit": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/astra-round-one-fixes/parent-integration/audit.json",
           "historicalArtifactHashesPreserved": 394,
           "artifactHashes": 1160,
-          "acceptance": "Sol R2 complete; pending Astra R2"
+          "acceptance": "Historical0.2.2 correction; final0.2.3 parent acceptance recorded separately"
+        },
+        "roundTwoParentCorrection": {
+          "commit": "461c6182ce453638f6a524d1b7c82e9046af24b5",
+          "packageTree": "5dd9a9703ec996c819b491a142978dfaf17adab8",
+          "version": "0.2.3",
+          "testsPerForm": 23,
+          "nestedNativeCases": 5,
+          "archive": {
+            "version": "0.2.3",
+            "archive": "/mnt/SSD_NVME_4TB/Development/Reviews/cursor-r2-error-4naEJa/pack/firstpick-pi-extension-cursor-composer-0.2.3.tgz",
+            "sha256": "774f42a6eabdeea5d5fd7965e7c69759fa802c3cba38f6d576eda934555cd577",
+            "memberCount": 20,
+            "memberVerification": "reports/omp-readiness/screenshots/pi-extension-cursor-composer/round-two-error-fix/verification.json"
+          },
+          "freshHostCases": 4,
+          "loopbackProviderRequests": 10,
+          "sdkAgents": 15,
+          "historicalArtifactHashesPreserved": 1160,
+          "userHashesPreserved": 39,
+          "failedAttempts": [
+            {
+              "name": "prepare-final",
+              "reason": "npm12 pack JSON keyed object parsed as array; successful pack retained and reused."
+            },
+            {
+              "name": "archive-tests",
+              "reason": "Started after failed preparation; missing archive-tests directory, no product execution."
+            },
+            {
+              "name": "finish-pack",
+              "reason": "Attempted to copy tests already shipped in archive; completed byte/mode validation and extraction retained, metadata resumed separately."
+            },
+            {
+              "name": "record",
+              "reason": "Metadata refresh stopped on a legacy provenance key; package proof and acceptance had been written. Resumed with the existing canonical source-map variants; all2072source hashes pass."
+            }
+          ],
+          "reviewQualification": "Original Astra R2 request-changes retained; parent correction verified with regression and real stock-host controls. No third review or new independent verdict.",
+          "limits": [
+            "full native compilation",
+            "fresh registry install with unpublished utility0.3.3",
+            "minimum runtime and other platforms",
+            "real Cursor SDK/account/inference",
+            "active tree/switch/branch host navigation",
+            "final combined inventory"
+          ]
         }
       },
       "requiredCurrentReviewers": [
         "sol",
         "astra"
       ],
-      "astraFixContract": "plans/planned/omp-cursor-composer-astra-fixes-contract.md",
+      "astraFixContract": "plans/archive/omp-cursor-composer-astra-fixes-contract.md",
       "astraFixWorker": {
         "request": "omp-cursor-composer-astra-r1-fixes-sol-v1",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-r1-fixes-sol-v1",
@@ -946,7 +997,8 @@
         "integratedCommit": "d601153cccd16f56b0b9147311d635dda446854d",
         "handoff": "handoffs/omp/pi-extension-cursor-composer-astra-fixes.md"
       },
-      "astraRoundTwoContract": "plans/planned/omp-cursor-composer-astra-r2-contract.md"
+      "astraRoundTwoContract": "plans/archive/omp-cursor-composer-astra-r2-contract.md",
+      "acceptance": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-cursor-composer-acceptance.json"
     },
     {
       "path": "pi-extension-docx",
@@ -9381,19 +9433,19 @@
     "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
-    "verifiedLocal": 73,
+    "verifiedLocal": 74,
     "acceptedScreenshots": 522,
-    "reviewed": 73,
+    "reviewed": 74,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "90dee55c27ca1e977287a0024ecb5ca539d09589",
-    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
+    "snapshotRevision": "461c6182ce453638f6a524d1b7c82e9046af24b5",
+    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/cursor-composer-023-dashboard/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "fe478c971c4d78e3df7fd37164481c1804c3b5d95c3070c5224e2e8680f7ff59",
+    "sha256": "2a2484135bcf92c3788915ffb4469e7f70bfa801504051033880c10ad3a9880e",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 522,
-    "cleanAcceptedPackages": 73
+    "cleanAcceptedPackages": 74
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -9493,13 +9545,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "fa1b1d27373c26b9a2a79540087213648e7789d2",
-    "status": "INCOMPLETE; Sol/Astra replaces unfinished Neon; accepted Cursor/Plan/Manual Git fixes and Qt/full-suite/vendor gates open",
+    "checkpointRevision": "461c6182ce453638f6a524d1b7c82e9046af24b5",
+    "status": "INCOMPLETE;74 clean accepted packages, seven user-edited revalidation gates, nineteen other package gates; Todo/Remote bounded workers remain",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-cursor-023.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
