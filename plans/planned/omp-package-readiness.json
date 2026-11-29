@@ -4121,6 +4121,15 @@
         "modelDisposition": "Preserve explicitly authored baseline task.model; no new enumeration or settings-based parent-scope reconstruction. Essential active-scope gates of other packages remain open.",
         "discovery": "Child MCP and ambient discovery suppression not established.",
         "packageUnchanged": true
+      },
+      "stockContainmentControls": {
+        "status": "public-boundary attempt incomplete; scratch compatibility attempt2 planned",
+        "proof": "reports/omp-readiness/waves/workflows-preflight-parent/stock-controls-parent-audit.json",
+        "contract": "plans/planned/omp-workflows-stock-containment-controls.md",
+        "hostLaunchesUsed": 3,
+        "maximumTotalHostLaunches": 12,
+        "parentDisposition": "Public inspectors are not a complete path API. Scratch-only known-key compatibility on verified stock19.2.1 may be tested; no production port or permission change. Mixed/missing URL targets and discovery merge remain unverified.",
+        "countUnchanged": true
       }
     },
     {
