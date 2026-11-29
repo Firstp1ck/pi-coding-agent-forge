@@ -9593,7 +9593,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -9725,26 +9725,27 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 75,
     "acceptedScreenshots": 528,
     "reviewed": 75,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "e229f670481e88a334b5bb747f394f21fe252a4d",
-    "artifactChecks": "reports/omp-readiness/waves/full-inventory-e229f670/gallery-check.json",
+    "snapshotRevision": "ab67ad2c6007c2b69996a3ce24c71827f70cbb42",
+    "artifactChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "86fb535ec6babb24790b6225b93cf50343e39b05d34ad5d780c3dd3fa2967b81",
-    "audit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/evidence-audit.json",
+    "sha256": "ab4125dc3ae7f234c2e6a8151ace166a13eb3cf3239b863b145d0d05a4ea7313",
+    "audit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit-with-supplements.json",
     "evidencePackages": 79,
     "screenshots": 528,
     "cleanAcceptedPackages": 75,
     "workingTreeSupplement": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.json",
     "previousRegistryAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "registryPublicationReport": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/report.md",
-    "registryPublicationChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/gallery-check.json"
+    "registryPublicationChecks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/gallery-check.json",
+    "previousAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/evidence-audit.json"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -9864,9 +9865,9 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "e229f670481e88a334b5bb747f394f21fe252a4d",
+    "checkpointRevision": "ab67ad2c6007c2b69996a3ce24c71827f70cbb42",
     "status": "INCOMPLETE;75clean accepted packages; Creator0.1.4 and enclosing0.1.10 parent checks pass but required Sol review incomplete; seven edited-source finalizations and other gates remain; no active reviews",
-    "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
+    "evidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
@@ -9893,17 +9894,29 @@
       "cleanAcceptedCountChanged": false
     },
     "registryPrerequisites": {
-      "summary": "The registry has no published match for 35 first-party dependency ranges across 34 packages. Required utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 are unpublished. Qt\u2019s lockfile refresh fails on WebUI ^0.11.5; no source lock was changed.",
-      "checkedAt": "2026-11-29T14:21:21.223Z",
-      "report": "reports/omp-readiness/waves/registry-prerequisites-17653181/report.md",
-      "json": "reports/omp-readiness/waves/registry-prerequisites-17653181/report.json",
-      "applicablePackages": 100,
+      "evidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-refresh/dependency-audit.json",
+      "checkedAt": "2026-11-29T16:29:10.831518+00:00",
+      "scope": "100 current applicable manifests; direct first-party dependency/optional/peer ranges and anonymous public registry metadata. Distribution verification is separate from consumer host acceptance.",
+      "packages": 100,
       "firstPartyEdges": 44,
-      "unavailableEdges": 35,
-      "blockedConsumers": 34,
-      "sourceRevision": "1765318179353e4a07d4552b863e7e8e195d5dd0",
-      "acceptanceCountsChanged": false,
-      "publicationAuthorized": false
+      "unavailableEdges": 2,
+      "blockedConsumers": 2,
+      "conclusion": "Utils 0.3.3, Questionnaire 0.1.2 and Patch MD 0.1.8 are published and anonymous distribution/install verification passes. Only two WebUI ranges remain unavailable, affecting Qt WebUI and Remote WebUI. Consumer host acceptance and locks remain separate.",
+      "historical": {
+        "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
+        "checkedAt": "2026-11-29T14:21:21.223Z",
+        "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+        "packages": 100,
+        "firstPartyEdges": 44,
+        "unavailableEdges": 35,
+        "blockedConsumers": 34,
+        "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+        "historical": {
+          "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
+          "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
+          "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+        }
+      }
     },
     "fullInventoryRevalidation": {
       "report": "reports/omp-readiness/waves/full-inventory-e229f670/report.md",
@@ -9992,7 +10005,8 @@
     "completionDelivery": "native parent wake; no polling or duplicate launch",
     "implementationResult": "1d4464cddc54fb93a78099b631245abf1962c83d",
     "releaseContract": "plans/planned/omp-dependency-provider-release-contract.md",
-    "releaseInput": "Published corrected Utils 0.3.3; replace old provisional integrity before new release checks"
+    "releaseInput": "Published corrected Utils 0.3.3; replace old provisional integrity before new release checks",
+    "releaseTaskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-provider-release-implementation-sol-v1"
   },
   "dependencyProviderRelease": {
     "authorization": "User requested dependency-provider priority, full-send, publication and continuation; applies only to four providers",
@@ -10021,8 +10035,12 @@
       ],
       "checks": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/checks.json",
       "userFilesPreserved": 40,
-      "status": "published source integrated; fresh package/native checks pass; artifact audit follows",
-      "captureCountsChanged": false
+      "status": "exact released trees integrated; source/native checks pass; complete artifact audit retains only seven existing user-source errors",
+      "captureCountsChanged": false,
+      "audit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
+      "artifactHashesChecked": 42040,
+      "sourceHashesChecked": 2074
     }
-  }
+  },
+  "previousEvidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json"
 }
