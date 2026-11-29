@@ -7,8 +7,8 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
   type Handler = (event: any, ctx: ExtensionContext, canSettle?: () => boolean) => any;
   let generation = 0;
   let lifetime = new AbortController();
-  let settlingGeneration: number | undefined;
-  let pendingSettlement: (() => Promise<void>) | undefined;
+  type Settlement = { generation?: number; pending?: () => Promise<void> };
+  let settlement: Settlement = {};
   const cancelSelection = () => {
     lifetime.abort();
     lifetime = new AbortController();
@@ -17,11 +17,12 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
   const invalidate = () => {
     generation += 1;
     cancelSelection();
-    pendingSettlement = undefined;
+    // A replacement must not wait for storage owned by the superseded run.
+    settlement = {};
     clearSettlement?.();
     clearSettlement = undefined;
   };
-  omp.on("agent_start", () => { generation += 1; pendingSettlement = undefined; clearSettlement?.(); clearSettlement = undefined; });
+  omp.on("agent_start", () => { generation += 1; settlement.pending = undefined; clearSettlement?.(); clearSettlement = undefined; });
   const adapted = new Proxy(omp, {
     get(target, key) {
       if (key === "registerTool") return (tool: Parameters<ExtensionAPI["registerTool"]>[0]) => {
@@ -58,18 +59,19 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
               if (!canSettle()) return;
               const settle = async (): Promise<void> => {
                 if (!canSettle()) return;
-                if (settlingGeneration !== undefined) {
+                const owner = settlement;
+                if (owner.generation !== undefined) {
                   // Only a newer native turn needs another checklist read.
-                  if (current !== settlingGeneration) pendingSettlement = settle;
+                  if (current !== owner.generation) owner.pending = settle;
                   return;
                 }
-                settlingGeneration = current;
+                owner.generation = current;
                 try {
                   await handler(end, ctx, canSettle);
                 } finally {
-                  settlingGeneration = undefined;
-                  const pending = pendingSettlement;
-                  pendingSettlement = undefined;
+                  owner.generation = undefined;
+                  const pending = owner.pending;
+                  owner.pending = undefined;
                   await pending?.();
                 }
               };

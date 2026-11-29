@@ -160,3 +160,51 @@ for(const boundary of ['stop-plan','session_tree','replacement'])test(`queued na
   assert.equal(f.sends.length,3);assert.match(f.sends[2][0],/Continue executing other.md/);
  }
 });
+
+test('completed replacement settles before the superseded read returns',async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ const directory=join(f.ctx.cwd,'replacement'),plan=join(directory,'PLAN.md'),marker=join(directory,'.plan-executor-complete');
+ await fsPromises.mkdir(directory);await writeFile(plan,'- [ ] Replacement\r\n');
+ await holdFirstRead(f,async(ready,release)=>{
+  await f.emit('agent_end');const old=f.flush();await ready;
+  try{
+   await f.commands.get('execute-plan').handler(plan,f.ctx);await f.emit('agent_start');
+   await writeFile(plan,'- [x] Replacement\r\n');await f.emit('agent_end');await f.flush();
+   assert.equal((await f.tools.get('plan_executor_status').execute()).details.active,false);
+   const completed=await fsPromises.readFile(marker,'utf8');assert.match(completed,/^completedAt=/);
+   assert.equal(f.sends.length,2);
+   release();await old;
+   assert.equal(await fsPromises.readFile(marker,'utf8'),completed);assert.equal(f.sends.length,2);
+  }finally{release();await old;}
+ });
+});
+
+test('late superseded read cannot release the replacement read or lose its queued final',async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ const plan=join(f.ctx.cwd,'replacement.md');await writeFile(plan,'- [ ] Replacement\n');
+ const original=fsPromises.readFile;let replacementReads=0;
+ const held=new Map([join(f.ctx.cwd,'PLAN.md'),plan].map(path=>{
+  let enter,release;const ready=new Promise(resolve=>{enter=resolve;}),gate=new Promise(resolve=>{release=resolve;});
+  return [path,{ready,gate,enter,release,first:true}];
+ }));
+ fsPromises.readFile=async(...args)=>{
+  if(args[0]===plan)replacementReads++;
+  const value=await original(...args),entry=held.get(args[0]);
+  if(entry?.first){entry.first=false;entry.enter();await entry.gate;}
+  return value;
+ };syncBuiltinESMExports();
+ let old,replacement;
+ try{
+  await f.emit('agent_end');old=f.flush();await held.get(join(f.ctx.cwd,'PLAN.md')).ready;
+  await f.commands.get('execute-plan').handler(plan,f.ctx);await f.emit('agent_start');await f.emit('agent_end');
+  replacement=f.flush();assert.equal(replacementReads,1,'replacement starts its own read while the superseded read is held');await held.get(plan).ready;
+  await f.emit('agent_start');await f.emit('agent_end');await f.flush();
+  held.get(join(f.ctx.cwd,'PLAN.md')).release();await old;
+  assert.equal(replacementReads,1);assert.equal(f.sends.length,2);
+  held.get(plan).release();await replacement;
+  assert.equal(replacementReads,2);assert.equal(f.sends.length,3);assert.match(f.sends[2][0],/Remaining checklist items: 1\/1/);
+  assert.equal((await f.tools.get('plan_executor_status').execute()).details.idleTurns,1);
+ }finally{
+  for(const entry of held.values())entry.release();await Promise.allSettled([old,replacement]);fsPromises.readFile=original;syncBuiltinESMExports();
+ }
+});
