@@ -73,6 +73,20 @@ Item {
 
     function fail(reason) {
         log("QT_WEBUI_SMOKE_FAILURE " + reason)
+        const tab = bridge.tabs.find(entry => entry.id === bridge.activeTabId)
+        log("QT_WEBUI_SMOKE_OPERATION_STATE " + JSON.stringify({
+            ready: bridge.ready,
+            tabReady: tab ? tab.ready : null,
+            mutating: tab ? tab.mutating : null,
+            draftKeyMatches: tab ? bridge.draftKey === tab.draftFile : false,
+            draftKeyLength: bridge.draftKey.length,
+            draftFileLength: tab ? String(tab.draftFile || "").length : 0,
+            closeBlocked: bridge.closeBlockedTabIds.indexOf(bridge.activeTabId) !== -1,
+            resourceLoading: bridge.resourceLoading,
+            pendingRequests: Object.values(bridge.pendingRequests).map(entry => ({
+                type: entry.type, originTab: entry.originTab, timedOut: entry.timedOut
+            }))
+        }))
         const rows = []
         for (let index = 0; index < bridge.transcriptModel.count; index++) {
             const row = bridge.transcriptModel.get(index)
