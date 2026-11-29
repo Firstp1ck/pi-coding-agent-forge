@@ -131,6 +131,23 @@ await test("F4 readiness rejects exited and silent backends within a finite boun
   }
 });
 
+await test("managed readiness preserves a stopped retained tab while proving a new child", async () => {
+  const s = await scope();
+  const original = await discoverStartAttachRpcSupervisor(s.options);
+  clients.push(original);
+  const stopped = await create(original, "retained", "process.exit(0)");
+  await until(() => !alive(stopped.pid));
+
+  const p = await prepare(s);
+  const controller = await attach(s, p);
+  const started = await create(controller, "requested");
+  const startup = await controller.request("startup_ready", { tabIds: [stopped.id, started.id] });
+  assert.equal((await p.handle.commit({ ok: true, startup })).status, "committed");
+  const { tabs } = await controller.prepareHandoff();
+  assert.equal(tabs.find(tab => tab.id === stopped.id)?.running, false);
+  assert.equal((await controller.command(started.id, { type: "get_state" })).success, true);
+});
+
 await test("F4 commit refuses a proven child that exits or is replaced; empty remains valid", async () => {
   for (const mode of ["exit", "replace", "empty"]) {
     const s = await scope(), p = await prepare(s), c = await attach(s, p);

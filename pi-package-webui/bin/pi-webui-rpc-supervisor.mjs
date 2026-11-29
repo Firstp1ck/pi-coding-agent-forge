@@ -311,17 +311,16 @@ class SupervisorHost {
     }
   }
 
-  async proveStartupReady(startup, tabIds = []) {
+  async proveStartupReady(startup) {
     this.startups.assertResource(startup);
     if (!startup || startup.status !== "pending") throw new Error("No pending startup receipt attached");
     startup.ready = false;
-    const tabs = new Set([...this.tabs.values()].filter(tab => tab.startupOwner === startup));
-    for (const id of tabIds) tabs.add(this.requireTab(id));
-    const proven = new Map([...tabs].map(tab => [tab, tab.child]));
+    const tabs = [...this.tabs.values()].filter(tab => tab.startupOwner === startup);
+    const proven = new Map(tabs.map(tab => [tab, tab.child]));
     let timer;
     try {
       await Promise.race([
-        Promise.all([...tabs].map(async (tab) => {
+        Promise.all(tabs.map(async (tab) => {
           const response = await this.queueTabCommand(tab.id, () => this.command({ tabId: tab.id,
             requestId: randomUUID(), command: { type: "get_state" }, timeoutMs: STARTUP_NATIVE_READINESS_TIMEOUT_MS }), true);
           if (response?.success !== true || response.command !== "get_state" || !response.data || typeof response.data !== "object") {
@@ -504,7 +503,7 @@ class SupervisorHost {
         READ_ONLY_RPC_COMMANDS.has(request.command?.type));
       case "write": return this.queueTabMutation(request.tabId, () => this.write(request));
       case "startup_configure": return this.configureStartupAdmission(request.roots, startup, request.recoveryUrl);
-      case "startup_ready": return this.proveStartupReady(startup, request.tabIds);
+      case "startup_ready": return this.proveStartupReady(startup);
       case "ack": return { cursor: request.cursor };
       case "prepare_handoff": return { epoch: this.epoch, latestSeq: this.sequence.toString(), tabs: this.attachableTabs().map(tabSnapshot) };
       case "detach": return { detached: true };
