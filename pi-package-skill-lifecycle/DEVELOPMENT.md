@@ -46,6 +46,8 @@ For local Pi development, `pi install ./pi-package-skill-lifecycle` installs the
 
 Pack a real archive after checking drift. Unpack outside the checkout with explicit private dependencies, then compare every archived vendor file's bytes and modes to integrated source. Check parent-installed evaluator bin links from an unrelated caller directory, all guides, four complete skill bodies, every reference and the Bank Manager helper through the reported symlink path. Reject caches, build products and accidental ancestor-module resolution.
 
+The manifest excludes Python caches explicitly because its `files` allowlist takes precedence over the root `.npmignore`. Check packaging from a checkout containing an existing vendor cache as well as a clean tracked copy; neither archive may contain that cache.
+
 Parent host fixtures verify exactly-once registration, every tool/command family, synthetic memory/audit/evaluation/draft/refinement outputs, refusal/opt-in/cancellation boundaries and drafts absent after restart. Test Pi separately with nested discovery and shared storage. Retain literal expected bytes or independent baseline output; do not duplicate component business rules in bundle glue. Discovery-only reads are insufficient.
 
 `tests/host-runtime.py` runs that parent-only matrix against an explicitly supplied source or installed archive package. It requires existing private dependencies, a parent-installed evaluator bin directory, Bun, Python, the selected host and Linux user/network namespaces. For example, from the package directory:

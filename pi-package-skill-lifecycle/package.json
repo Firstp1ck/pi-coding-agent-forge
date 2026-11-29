@@ -55,7 +55,9 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__/**",
+    "!**/*.py[cod]"
   ],
   "scripts": {
     "sync:skills": "python3 -B scripts/sync-skills.py --write",
