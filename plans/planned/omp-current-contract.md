@@ -2,13 +2,11 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Sol and Astra reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
-## Current user stop boundary
+## Active checkpoint, 29 November 2026
 
-The user requested on 29 November: finish the already-running isolated WebUI provider-release subagent, inspect its handoff, update necessary documentation/dashboard, and stop work. No new review, implementation, PR, merge, publication or remaining-package work may follow that completion. Preserve the candidate and record unfinished gates; do not declare the all-100 goal complete. This latest instruction overrides the earlier unattended continuation after provider release. The worker has now finished, its handoff and archive identity have been inspected, and documentation is updated. Work is stopped. No active child or PR watch remains; resumption requires a new user instruction.
+The user resumed the all-100 goal after the WebUI implementation checkpoint. WebUI 0.11.6 at `77dce89f` is the next provider release candidate for independent review. Qt WebUI and Remote WebUI still depend on its publication.
 
-## Resume checkpoint, 29 November 2026
-
-All 100 applicable packages have explicit declarations. The ledger retains 82 accepted local versions: 75 have clean accepted source and seven user-edited packages have passed current transport checks but still require source finalization and acceptance disposition. The [current declarations](../../reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) partition all 100. The saved audit combines the full `dda6de25` scan with later package increments and current source checks. It covers 79 evidence sets and 528 selected frames, with seven user-edited package trees reported as errors. Final inventory integration and registry/release prerequisites remain open.
+The [package declarations](../../omp.md#package-declarations) cover every applicable manifest at `1d3bbffb`. Seventy-five packages have accepted local evidence. Seven of the 25 open packages now have committed sources identical to the 94 files used for their earlier transport checks. Acceptance of the changed instructions remains open. The earlier stop, evidence audits and review verdicts below describe their recorded checkpoints.
 
 All 17 original replacements have returned under the [Sol/Astra contract](omp-sol-astra-review-replacement-contract.md). Completed historical reviews and original round limits remain intact. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now have accepted local evidence alongside Quickshell, Refinement and Reviewer Diversity. No third round is authorized. Parent remains sole source writer; reviewers are read-only.
 

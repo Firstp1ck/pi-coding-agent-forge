@@ -2,11 +2,11 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 82 package versions have accepted local evidence; seven contain user edits with current transport checks but unfinished source finalization and acceptance disposition. That leaves 75 clean accepted source packages and 25 packages with open gates. No release or fresh registry-install readiness is claimed.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 82 package versions have accepted local evidence; seven now match committed source with verified transport and await acceptance of their changed instructions. That leaves 75 clean accepted source packages and 25 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 79 evidence sets and 528 selected captures. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](#package-declarations) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 79 evidence sets and 528 selected captures. Captures prove only the behavior described by their evidence.
 
-The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) retains the full `dda6de25` artifact scan with later package increments and current source validation. It reports seven user-edited package trees; those packages remain outside current acceptance. Earlier audit snapshots and superseded captures remain retained.
+The [last full artifact audit](reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json) checked 42,040 artifact hashes and 2,074 source hashes. It recorded seven source mismatches. The subsequent commit preserves the tested files for those seven packages. Their changed instructions still await acceptance.
 
 All 17 original replacements for unfinished Neon slots have returned. The current lineup is Sol and Astra through Codex at high effort, following the user's decision. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now join Quickshell, Refinement Loop and Reviewer Diversity with accepted local evidence. Notes passed both bounded documentation reviews. Completed historical reviews remain recorded; the model change does not waive a gate or add a third round.
 
@@ -44,7 +44,7 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
 | Clean accepted local source | 75 | Final all-inventory integration and applicable release prerequisites |
-| Previously accepted, now user-edited | 7 | Frozen source/archive transport checks pass; finalize source and disposition changed instructions without overwriting user edits |
+| Committed changes awaiting acceptance | 7 | All 94 committed files match the tested source snapshots. The changed instructions still need an acceptance disposition |
 | Accepted review findings awaiting fixes | 1 | Remote WebUI A3 needs safe per-start cleanup ownership; its A1/A2 corrections pass parent checks. |
 | Creator candidate with unresolved review gates | 1 | Two bounded Astra findings and the incomplete Sol slot |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
@@ -76,6 +76,113 @@ PR [43](https://github.com/Firstp1ck/pi-coding-agent-forge/pull/43) merged as `7
 A fresh full inventory audit at `e229f670` rechecked 42,019 artifact digests and 2,074 source hashes across 79 evidence groups and 528 selected frames. It initially rejected Remote’s A1/A2 evidence directory because it was an external symlink. A contained snapshot preserves all 1,307 affected digests and modes; the original link and target remain retained. The unchanged strict auditor now reports only the seven existing user-source errors. All 141 selected manifest paths exist. Two stock OMP startup checks with the Lifecycle bundle and its five vendors in opposite orders expose all 16 expected tools once, 22 unique commands and eight skill names after native disambiguation. These are source discovery checks, with no model turn or tool execution; each required cleanup of one fixture-owned process. Local acceptance remains 75 packages with 25 open declarations. See the [full inventory report](reports/omp-readiness/waves/full-inventory-e229f670/report.md) for the raw audits, repair, failed fixture attempts and remaining gates.
 
 Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite contract](plans/planned/omp-webui-startup-ownership-contract.md). It requires receipts for resources created by one startup, cancellation without controller attachment, preservation after adoption and normal detached success. The parent authorizes this bounded local implementation under the accepted A3 requirement; no broader shutdown, live host change or publication is authorized. One isolated Sol writer owns WebUI; Remote integration follows only after the shared capability is verified. Existing accepted source and all readiness counts remain unchanged until an inspected candidate is integrated. The original Remote Sol/Astra R2 slots remain reserved.
+
+## Package declarations
+
+At `1d3bbffb`, all 100 applicable manifests match their declared names and versions. Of those, 93 retain the recorded Git trees. Seven changed trees match the previously tested files, including their modes. The GUI Testing scaffold is excluded because it has no implementation. The table covers local OMP readiness. [Committed snapshot check](reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json)
+
+| Package | Version | OMP declaration |
+| --- | --- | --- |
+| @firstpick/pi-extension-anthropic-auth-recovery | 0.3.1 | blocked-host-prerequisite |
+| @firstpick/pi-extension-archwiki-local | 0.1.11 | accepted-local-evidence |
+| @firstpick/pi-extension-aur-review | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-extension-bang-command-autocomplete | 0.2.4 | accepted-local-evidence |
+| @firstpick/pi-extension-brave-search | 0.2.5 | accepted-local-evidence |
+| @firstpick/pi-extension-btw | 0.1.8 | accepted-local-evidence |
+| @firstpick/pi-extension-cd | 0.1.5 | candidate-fixed-round2-pending-stock-host-blocked |
+| @firstpick/pi-extension-codex-fast-mode | 0.1.3 | accepted-local-evidence |
+| @firstpick/pi-extension-conditional-system-prompts | 0.1.5 | accepted-local-evidence |
+| @firstpick/pi-extension-cursor-composer | 0.2.3 | accepted-local-evidence |
+| @firstpick/pi-extension-docx | 0.1.7 | accepted-local-evidence |
+| @firstpick/pi-extension-feature-system-prompt | 0.1.8 | accepted-local-evidence |
+| @firstpick/pi-extension-fish-user-bash | 0.2.4 | blocked-host-prerequisite |
+| @firstpick/pi-extension-git-footer-status | 0.5.5 | blocked-rendering-prerequisite |
+| @firstpick/pi-extension-git-guided-workflow | 0.1.8 | blocked-host-prerequisite |
+| @firstpick/pi-extension-grill-me | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-extension-hyprland-wiki-local | 0.1.11 | accepted-local-evidence |
+| @firstpick/pi-extension-image-generation | 0.1.0 | pending |
+| @firstpick/pi-extension-model-research | 0.1.0 | blocked-host-prerequisite |
+| @firstpick/pi-extension-nixos-wiki-local | 0.1.10 | accepted-local-evidence |
+| @firstpick/pi-extension-notes | 0.2.6 | accepted-local-evidence |
+| @firstpick/pi-extension-plan-executor | 0.2.7 | accepted-local-evidence |
+| @firstpick/pi-extension-plan-mode-toggle | 0.2.1 | blocked-host-prerequisite |
+| @firstpick/pi-extension-quickshell-wiki-local | 0.2.2 | accepted-local-evidence |
+| @firstpick/pi-extension-raspberrypi-wiki-local | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-extension-release-aur | 0.1.11 | accepted-local-evidence |
+| @firstpick/pi-extension-release-npm | 0.5.5 | accepted-local-evidence |
+| @firstpick/pi-extension-reverse-last | 0.2.4 | accepted-local-evidence |
+| @firstpick/pi-extension-review | 0.1.3 | blocked-host-prerequisite |
+| @firstpick/pi-extension-safety-guard | 0.3.3 | blocked-host-prerequisite |
+| @firstpick/pi-extension-setup-skills | 0.3.2 | accepted-local-evidence |
+| @firstpick/pi-extension-small-modal-reliability | 0.1.8 | implementation-incomplete-provider-rejected |
+| @firstpick/pi-extension-stats | 0.3.7 | accepted-local-evidence |
+| @firstpick/pi-extension-subagent-minimum-fanout | 0.1.7 | accepted-local-evidence |
+| @firstpick/pi-extension-tech-news | 0.2.4 | accepted-local-evidence |
+| @firstpick/pi-extension-todo-progress | 0.3.9 | accepted-local-evidence |
+| @firstpick/pi-extension-tools | 0.2.9 | accepted-local-evidence |
+| @firstpick/pi-extension-upgrade-extensions | 0.1.11 | accepted-local-evidence |
+| @firstpick/pi-extension-wiki-tools | 0.1.8 | accepted-local-evidence |
+| @firstpick/pi-extension-workbook | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-extension-workflows | 0.2.0 | required-preflight-incomplete |
+| @firstpick/pi-package-learnings | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-package-natural-conversation | 0.1.5 | blocked-host-prerequisite |
+| @firstpick/pi-prompts-agent-memory | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-prompts-code-workflows | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-prompts-git-pr | 0.1.9 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-prompts-release-docs | 0.1.7 | accepted-local-evidence |
+| @firstpick/pi-package-qt-webui | 0.2.6 | candidate-full-suite-passed-release-gates-open |
+| @firstpick/pi-package-questionnaire | 0.1.2 | accepted-local-evidence |
+| @firstpick/pi-package-remote-webui | 0.1.11 | review-findings-accepted-fix-pending |
+| @firstpick/pi-package-skill-lifecycle | 0.1.10 | reviews-passed-vendor-gate-pending |
+| @firstpick/pi-themes-bundle | 0.1.8 | accepted-local-evidence |
+| @firstpick/pi-package-webui | 0.11.5 | accepted-local-evidence |
+| @firstpick/pi-package-writer | 0.1.0 | blocked-host-prerequisite |
+| @firstpick/pi-skill-acceptance-tester | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-architecture-review | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-backup-manager | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-bug-reporter | 0.1.6 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-code-quality | 0.1.9 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-code-security | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-competitor-analysis | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-deep-research | 0.1.10 | accepted-local-evidence |
+| @firstpick/pi-skill-deployment-automation | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-design-patterns | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-desktop-visual-design | 0.1.2 | accepted-local-evidence |
+| @firstpick/pi-skill-dolt-database-version-control | 0.1.5 | accepted-local-evidence |
+| @firstpick/pi-skill-explainer-video | 0.2.1 | accepted-local-evidence |
+| @firstpick/pi-skill-feature-development-workflow | 0.1.4 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-frontend-design | 0.1.2 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-html-report | 0.1.4 | accepted-local-evidence |
+| @firstpick/pi-skill-lab-qc-presentation-theme | 0.1.10 | accepted-local-evidence |
+| @firstpick/pi-skill-network-diagnostics | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-paper-summarizer | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-patch-md | 0.1.8 | accepted-local-evidence |
+| @firstpick/pi-skill-performance-optimizer | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-pr-writing | 0.1.1 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-project-readme | 0.1.3 | accepted-local-evidence |
+| @firstpick/pi-skill-refactoring-advisor | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-repo-explorer | 0.2.3 | accepted-local-evidence |
+| @firstpick/pi-skill-requirements-engineering | 0.1.2 | accepted-local-evidence |
+| @firstpick/pi-skill-research-orchestration | 0.1.9 | accepted-local-evidence |
+| @firstpick/pi-skill-rust-rewrite | 0.2.1 | accepted-local-evidence |
+| @firstpick/pi-skill-sailfishos | 0.1.1 | accepted-local-evidence |
+| @firstpick/pi-skill-server-audit | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-shoo-auth | 0.1.5 | accepted-local-evidence |
+| @firstpick/pi-skill-spec-vs-impl-checker | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-stop-slop | 0.1.1 | accepted-local-evidence |
+| @firstpick/pi-skill-subagent-governance | 0.1.5 | accepted-local-evidence |
+| @firstpick/pi-skill-tauri-django-react | 0.2.4 | accepted-local-evidence |
+| @firstpick/pi-skill-tech-debt-tracker | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-tech-deep-dive | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-test-plan-generator | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-unslop | 0.1.3 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-vulnerability-scanner | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-utils | 0.3.3 | accepted-local-evidence |
+| @firstpick/pi-extension-memory-helper | 0.1.10 | accepted-local-evidence |
+| @firstpick/pi-skill-skill-bank-manager | 0.1.1 | accepted-local-evidence |
+| @firstpick/pi-skill-skill-creator | 0.1.4 | screenshots-verified-review-pending |
+| @firstpick/pi-skill-skill-evaluator | 0.1.1 | accepted-local-evidence |
+| @firstpick/pi-skill-skill-refinement-loop | 0.1.2 | accepted-local-evidence |
 
 ## Historical compatibility probe, 27 November 2026
 

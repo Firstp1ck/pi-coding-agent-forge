@@ -9569,7 +9569,7 @@
     "requestedBy": "user",
     "instruction": "when subagent is finished, update all nessessary docs accordingly and stop work",
     "requestedAt": "2026-11-29T16:42:25.312994+00:00",
-    "status": "stopped-after-documentation-update",
+    "status": "resumed-by-user",
     "pendingRequests": [],
     "scope": "Let the already-running isolated WebUI provider release implementation finish. Inspect its handoff and exact candidate identity; update canonical readiness/release docs and dashboard as necessary. Then stop. Do not launch reviews, new implementation, PR, merge, publication, or further all-100 work. Keep candidate/readiness limits explicit.",
     "previousStopBoundary": {
@@ -9596,7 +9596,9 @@
       "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-webui-provider-release-implementation-sol-v1"
     ],
     "stoppedAt": "2026-11-29T16:48:33.165443+00:00",
-    "outcome": "Completed isolated candidate inspected; documentation and dashboard updated. No integration, review, PR, merge, publication or further package work. Existing all-100 goal remains incomplete and paused."
+    "outcome": "Completed isolated candidate inspected; documentation and dashboard updated. No integration, review, PR, merge, publication or further package work. Existing all-100 goal remains incomplete and paused.",
+    "resumedAt": "2026-11-29T16:55:28.133683+00:00",
+    "resumeInstruction": "Start working on it now: all-100 packages are declared for readiness of omp"
   },
   "implementationModelDecision": {
     "approvedBy": "user",
@@ -9827,7 +9829,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.json",
+  "currentReadinessDeclarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -9879,8 +9881,8 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "ab67ad2c6007c2b69996a3ce24c71827f70cbb42",
-    "status": "INCOMPLETE; user-stopped after isolated WebUI candidate handoff; 75 clean accepted packages and 25 open declarations; no active reviews or implementation. Existing seven user-source errors and other acceptance gates remain.",
+    "checkpointRevision": "1d3bbffba5673494493ae0ffb8cb81bde7b4d995",
+    "status": "INCOMPLETE. Work resumed. 75 accepted local packages and 25 open declarations. Seven committed packages match earlier transport evidence and await acceptance disposition.",
     "evidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
@@ -9943,7 +9945,8 @@
       "retainedFailedAudit": "reports/omp-readiness/waves/full-inventory-e229f670/evidence-audit.json",
       "evidenceContainmentRepair": "reports/omp-readiness/waves/full-inventory-e229f670/containment-repair.json"
     },
-    "userStopCheckpoint": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md"
+    "userStopCheckpoint": "reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md",
+    "committedSnapshotCheck": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
@@ -10060,6 +10063,18 @@
     }
   },
   "dependencyProviderRelease": {
+    "webuiPrePrReview": {
+      "request": "omp-webui-0116-provider-prepr-sol-r1",
+      "taskId": "node:delegated-task:command%3Amcp%3Aaa6337ca-5e72-46ff-ac61-b1ea563e3c21%3Adelegate-task%3Aomp-webui-0116-provider-prepr-sol-r1",
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "targetCommit": "77dce89ff1d5f6834a61bd710e70c9a5a29d1921",
+      "base": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
+      "round": 1,
+      "status": "requested",
+      "report": "handoffs/omp/reviews/webui-0116-provider-prepr-sol-r1.md"
+    },
     "authorization": "User requested dependency-provider priority, full-send, publication and continuation; applies only to four providers",
     "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/43",
     "mergeCommit": "71d2b1e0efb0fc6db3d2eddd82017a538cb80932",
