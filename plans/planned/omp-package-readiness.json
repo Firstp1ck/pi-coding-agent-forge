@@ -4799,7 +4799,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "integrated-candidate-round2-pending",
+      "status": "round2-a3-unresolved-parent-correction-prepared",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
       "commit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
       "screenshots": [
@@ -4891,13 +4891,16 @@
         {
           "reviewer": "sol",
           "round": 2,
-          "status": "in-progress",
+          "status": "completed-request-changes-a3-unresolved",
           "request": "omp-remote-0112-sol-r2",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "reasoningEffort": "high",
           "reviewedCommit": "152ebb86c2f80f02c969194ec0153a9a195bcdb5",
-          "reviewedTree": "f50487b3dc6d9d89d721a3c822a3b41a9f3ebc63"
+          "reviewedTree": "f50487b3dc6d9d89d721a3c822a3b41a9f3ebc63",
+          "report": "handoffs/omp/reviews/remote-webui-0112-sol-r2.md",
+          "finding": "A3: one rejected startup cancellation leaves the authenticated receipt and owned supervisor stranded after delayed backend exit.",
+          "parentDisposition": "accepted; bounded same-handle retry prepared outside the reviewed target; await original Astra R2 before integration; no third review round"
         },
         {
           "reviewer": "astra",
@@ -4966,7 +4969,17 @@
             "omp-remote-0112-sol-r2",
             "omp-remote-0112-astra-r2"
           ],
-          "parentFreshInstall": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f/min-install-proof.json"
+          "parentFreshInstall": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-r2-parent-sard5f/min-install-proof.json",
+          "parentRetryCorrection": {
+            "status": "prepared outside reviewed target",
+            "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-cancel-fix-SlEy71",
+            "files": 21,
+            "minimumNodeSourceTests": 64,
+            "minimumNodeArchiveTests": 64,
+            "regressions": "Two rejected-cancellation regressions fail before; all 16 startup tests pass after. Unchanged public ownership class control with real child processes passes owned cleanup and retained-child preservation.",
+            "limits": "Provider cancellation rejection is deterministic in the control. Real supervisor idle exit and final native matrices on this prepared candidate remain unverified.",
+            "candidateSha256": "20131f743210f9b65c7c7326f0738fe72ada5bb34e250d1acc20330083f27123"
+          }
         }
       },
       "requiredCurrentReviewers": [
