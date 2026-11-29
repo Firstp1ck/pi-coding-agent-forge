@@ -50,6 +50,7 @@ Rectangle {
         id: bar
         required property QtObject theme
         policy: ScrollBar.AsNeeded
+        hoverEnabled: true
         implicitWidth: theme.spaceXl
         padding: theme.spaceXxs
         minimumSize: Math.min(1, theme.space4Xl / Math.max(1, height))

@@ -142,6 +142,7 @@ Item {
             const view = data.settled ? workspaces.testSettled : workspaces.testWorking
             const bar = data.settled ? workspaces.testSettledBar : workspaces.testWorkingBar
             wait(100)
+            verify(bar.hoverEnabled, "workspace scrollbar hover must not depend on the platform style")
             compare(bar.contentItem.color, theme.accent)
             verifyContrast(bar)
             verify(view.currentItem.width <= view.width - bar.width, "scrollbar must not cover row controls")

@@ -1233,7 +1233,7 @@ test("session settlement persists, reverses, and refuses to newly settle an acti
 test("directories and worktrees are served over the protocol and a worktree opens in a new tab", async (t) => {
   const { base, root } = await makeRepository(t);
   const stateHome = await temporary(t, "qt-webui-state-");
-  const backend = await readyBackend(t, { cwd: root, env: { XDG_STATE_HOME: stateHome, ...GIT_ENV } });
+  const backend = await readyBackend(t, { cwd: root, env: { ...GIT_ENV, XDG_STATE_HOME: stateHome } });
   const listing = await backend.send("directory_list", { path: base });
   assert.equal(listing.ok, true, JSON.stringify(listing));
   assert.deepEqual(listing.data.entries.map((entry) => [entry.name, entry.git]), [["repo", true]]);
