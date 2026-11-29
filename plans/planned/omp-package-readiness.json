@@ -3399,6 +3399,22 @@
               "resolution": "Implemented0.3.8; parent checks pass; remaining Astra R2 pending"
             }
           ]
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "running",
+          "request": "omp-todo-progress-astra-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-todo-progress-astra-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-todo-progress-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/todo-progress-astra-r2.md",
+          "reviewedCommit": "a84b5870ed8dcbcc48def7e5decdd6981c79ba40",
+          "reviewedTree": "9b723acf742605740cbad62c2b251764ce81caab",
+          "reviewContract": "plans/planned/omp-todo-progress-astra-r2-contract.md",
+          "scope": "Only accepted TODO-ASTRA-R1-01..03, eligible regressions and demonstrated data-loss/security/default-access defects; noSolR3"
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -4642,15 +4658,15 @@
       "applicable": true,
       "status": "review-findings-accepted-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-remote-webui-implementation-sol-v1",
-      "commit": "560215c249481c9fa76d8b9d53199317a980f17c",
+      "commit": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/confirmation.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/refresh-loopback.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/backend-mismatch.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-v2/browser-prompt.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-pi-v2/refresh-loopback.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-pi-v2/browser-prompt.png",
-        "reports/omp-readiness/screenshots/pi-package-remote-webui/archive-omp-pin-opt-in/pin-opt-in.png"
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/controlled-post-consent-refusal.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/controlled-post-consent-qr.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-pi/startup-failure.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/browser-prompt.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-pi/browser-prompt.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/refresh-loopback.png",
+        "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-fixes/host-final-archive-omp/close.png"
       ],
       "reviews": [
         {
@@ -4705,7 +4721,7 @@
               ],
               "evidence": "handoffs/omp/reviews/remote-webui-astra-r1.md",
               "reason": "Parent checked verify-host.py77 asserts only early child exit and18s despite legitimate12s startup deadline and asynchronous host dispatch. Preserve process-bound deadline and accept documented bounded timeout.",
-              "resolution": "bounded fix pending"
+              "resolution": "Implemented0.1.11; parent checks pass; original bounded R2 reserved"
             },
             {
               "id": "REMOTE-ASTRA-R1-02",
@@ -4715,7 +4731,7 @@
               ],
               "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-r1-GUGJd8/consent-order.json",
               "reason": "Parent traced index.ts declined PIN returns old network and remote-core openNetwork posts without identity refresh after awaited consent. Raw call sequence confirms no health revalidation; require matching ready backend immediately before mutation.",
-              "resolution": "bounded fix pending"
+              "resolution": "Implemented0.1.11; parent checks pass; original bounded R2 reserved"
             },
             {
               "id": "REMOTE-ASTRA-R1-03",
@@ -4725,7 +4741,7 @@
               ],
               "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/remote-webui-astra-r1-GUGJd8/stalled-rpc.json",
               "reason": "Parent checked startDetachedWebui invokes terminateChild on HTTP process only. Native supervised timeout record shows newly created supervisor and OMP groups remain after HTTP gone. Ownership-aware cleanup needs bounded design preserving preexisting shared state.",
-              "resolution": "bounded fix pending"
+              "resolution": "A3 remains blocked on supported per-start ownership/cancellation"
             }
           ]
         }
@@ -4736,12 +4752,12 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "1205f39b33e20465c6ab8ee31101d5db6e7c4c15",
-      "packageTree": "ce103306997e6caefa0c21727d60f447cc64f46b",
+      "packageTree": "da64441c0afae52a5b7e141c54d6c2e1855a0a80",
       "workerScope": "Single isolated package writer under existing approved contract; no children/shared/live edits. Native source/archive workflows and independent byte evidence required; no reduced review quorum.",
       "fixtureClarification": "Private namespace-only RFC5737 /32 dummy interface permitted for real address/QR verification; no host interface, veth, bridge/NAT/default route, sudo or module loading. Retain loopback failure and label controlled fallback if unavailable.",
       "fixtureAvailability": "No dummy interface or module loading. Fresh real loopback-only wildcard open/close, localhost QR, browser/RPC/status/auth and wrong-backend refusal pass. Phone-reachable LAN discovery and remote-client PIN gate remain unverified.",
       "workerCommit": "c600e7dffcd0697711dbeb5750a8f0d1fe23fe9a",
-      "version": "0.1.10",
+      "version": "0.1.11",
       "handoff": "handoffs/omp/pi-package-remote-webui.md",
       "reviewContract": "plans/planned/omp-remote-webui-review-contract.md",
       "verification": {
@@ -4753,9 +4769,23 @@
           "packageUnchanged": true,
           "tree": "ce103306997e6caefa0c21727d60f447cc64f46b",
           "parentAudit": "reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json",
-          "a1a2": "pending; no partial implementation",
+          "a1a2": "superseded by 0.1.11 integrated A1/A2; original stopped preflight unchanged",
           "a3": "reproduced unresolved",
           "remainingSolAstraR2": "unstarted, no candidate to review"
+        },
+        "astraA1A2": {
+          "version": "0.1.11",
+          "parentAudit": "reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-parent/audit.json",
+          "sourceTests": 54,
+          "archiveTests": 54,
+          "startupOraclePerForm": 2,
+          "actualOccupiedPort": "fresh archive OMP launch with no initial tab; bounded failure, zero ready/detach, HTTP PID absent; not A3 evidence",
+          "auditedNativeFlows": 4,
+          "consentCases": 40,
+          "workerArtifacts": 1306,
+          "archiveMembers": 18,
+          "A3": "blocked shared startup ownership prerequisite",
+          "remainingSolAstraR2": "reserved and unstarted; A3 remains unresolved"
         }
       },
       "requiredCurrentReviewers": [
@@ -4779,7 +4809,7 @@
         "stopReason": "Existing inspected WebUI interfaces lack per-start ownership/cancellation receipts; scope shutdown can affect pre-existing sessions. Supported ownership prerequisite must be resolved before local A3 cleanup."
       },
       "astraA1A2Worker": {
-        "status": "running",
+        "status": "integrated-parent-verified",
         "request": "omp-remote-webui-astra-a1-a2-fixes-sol-v1",
         "provider": "codex",
         "model": "gpt-6.1-sol",
@@ -4788,7 +4818,11 @@
         "scope": "A1 and A2 only; A3 shared startup ownership prerequisite remains unresolved; no readiness or new review round.",
         "base": "8caf619e",
         "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-a1-a2-fixes-sol-v1",
-        "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-a1-a2-fixes-sol-v1"
+        "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-remote-webui-astra-a1-a2-fixes-sol-v1",
+        "workerCommit": "6a6f7688330b3a5a201ee1a72e5eeff865f2d127",
+        "integrationCommit": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
+        "packageTree": "da64441c0afae52a5b7e141c54d6c2e1855a0a80",
+        "handoff": "handoffs/omp/pi-package-remote-webui-astra-a1-a2-fixes.md"
       }
     },
     {
@@ -9469,11 +9503,11 @@
     "acceptedScreenshots": 527,
     "reviewed": 74,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "a84b5870ed8dcbcc48def7e5decdd6981c79ba40",
-    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/todo-progress-038-dashboard/todo-gallery-check.json",
+    "snapshotRevision": "7de0ce57532d6fc271a2bcfd0f01b7bc4c9d7dbd",
+    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/remote-webui-011-dashboard/remote-gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "ecb5cc43c6b24a98d7c7e18e735a3dca3439507aea52a7117fb6089ac31b2d53",
+    "sha256": "72b28fcdba0ad5a98711b24513479203d98d0abebc768e1be87b3a49862ebb3e",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 527,
@@ -9577,13 +9611,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "a84b5870ed8dcbcc48def7e5decdd6981c79ba40",
-    "status": "INCOMPLETE;74 clean accepted packages; Todo0.3.8 parent-verified awaiting Astra R2; Remote A1/A2 delivery awaiting integration; A3 blocked",
+    "checkpointRevision": "7de0ce57",
+    "status": "INCOMPLETE;74 clean accepted packages; Todo0.3.8 remaining AstraR2 running; Remote0.1.11 A1/A2 integrated, A3 blocked, originalR2 reserved",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-todo-038.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-remote-011.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",

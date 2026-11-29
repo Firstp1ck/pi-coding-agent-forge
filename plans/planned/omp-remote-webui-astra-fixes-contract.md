@@ -1,5 +1,11 @@
 # Remote WebUI: accepted Astra corrections
 
+## Integrated A1/A2 checkpoint
+
+Version 0.1.11 is integrated at `7de0ce57`, package tree `da64441c0afae52a5b7e141c54d6c2e1855a0a80`. The completed isolated writer is `6a6f7688`. Fresh parent source/archive checks pass 54 tests per form and two startup-oracle cases per form. An actual archived occupied-port launch fails within the unchanged production deadline, never acquires readiness or detaches, and leaves no HTTP child. Parent intake also checks all 18 archive members, 19 source hashes, 1,306 retained worker artifacts, four recorded native flows and 40 post-consent cases. See [parent evidence](../../reports/omp-readiness/screenshots/pi-package-remote-webui/astra-a1-a2-parent/audit.json).
+
+A3 remains blocked on the supported startup ownership prerequisite. The original supervised failures remain failures, and direct-mode browser checks cannot close that finding. Both original bounded Sol/Astra R2 slots remain reserved and unstarted. This checkpoint adds neither a review round nor package acceptance. Keep this contract active while those gates remain open.
+
 ## Current split after the ownership preflight
 
 The parent has inspected the completed prerequisite handoff at `handoffs/omp/pi-package-remote-webui-astra-fixes.md` and recorded its disposition in `reports/omp-readiness/waves/sol-astra-replacements/remote-startup-prerequisite.json`. A3 remains blocked on a supported per-start ownership/cancellation interface in WebUI. Do not retry or implement A3 in this package-only continuation, change WebUI, broaden shutdown authority, disable supervision as a fix, or infer ownership from pre/post process state. Its original failed controls remain failures.
