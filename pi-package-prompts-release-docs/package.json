@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-release-docs",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Reusable Pi prompt templates for release notes, announcements, README updates, and wiki updates.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-release-docs#readme",
@@ -26,9 +26,15 @@
   },
   "files": [
     "commands",
+    "scripts",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "sync:aliases": "node scripts/sync-prompt-aliases.mjs",
+    "test": "node scripts/sync-prompt-aliases.mjs --check",
+    "prepack": "npm test"
+  }
 }

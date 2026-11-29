@@ -26,11 +26,11 @@ For OMP, link this checkout from the repository root:
 omp plugin link ./pi-package-prompts-code-workflows
 ```
 
-This creates a user-level link. Keep the checkout at that path and start a fresh OMP session. Use `/firstpick-review` for this package's review prompt. OMP reserves `/review` for its built-in reviewer.
+This creates a user-level link. Keep the checkout at that path and start a fresh OMP session. Use `/code-review-prompt` for this package's review prompt. OMP reserves `/review` for its built-in reviewer.
 
 ## How to use it
 
-Start a fresh session in the repository you want to work on. In Pi, try `/review src/storage.ts`; in OMP, use `/firstpick-review src/storage.ts`. Both deliver the same review instructions. Use `/fix` or `/incident` for repair and triage work, with the relevant issue or error as context.
+Start a fresh session in the repository you want to work on and try `/code-review-prompt src/storage.ts`. It works the same way in Pi and OMP. In Pi, `/review src/storage.ts` sends the same instructions unless the Review extension is installed. That extension also registers `/review`, and Pi runs extension commands before prompt templates. Use `/fix` or `/incident` for repair and triage work, with the relevant issue or error as context.
 
 - `/fix` — fix a reported issue end-to-end with verification.
 - `/project <outcome>` — start, update, or resume a project. For example, `/project Resume the storage migration from the active plan.`
@@ -39,7 +39,7 @@ Start a fresh session in the repository you want to work on. In Pi, try `/review
 - `/issue-new` — draft a clean maintainer-friendly issue.
 - `/land-page` — build five landing-page concepts for a second-brain note-taking app at `/1` through `/5`, with a switcher between them.
 - `/recomended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them.
-- Pi `/review`, OMP `/firstpick-review` — review code for correctness, security, performance, and maintainability.
+- `/code-review-prompt` — review code for correctness, security, performance, and maintainability. Pi also accepts `/review` when no extension claims that name.
 - `/sum-issue` — summarize current feature/fix state and next step.
 
 For example, `/recomended 2 "documentation changes"` implements the other recommendations but skips recommendation 2 and any documentation changes. Run `/recomended` without arguments to implement every actionable recommendation.

@@ -30,7 +30,7 @@ This creates a user-level link. Keep the checkout at that path while using it, t
 
 ## How to use it
 
-Open Pi or OMP in your project and try `/summary` to summarize recent commits and changed files. Review the result against the actual changes.
+Open Pi or OMP in your project and try `/summary` to summarize recent commits and changed files. Review the result against the actual changes. If you also use the WebUI package, its own `/summary` command runs instead in Pi. Use `/summary-prompt` for this template; it works the same on both hosts.
 
 For release material, supply the version:
 
@@ -44,14 +44,14 @@ For release material, supply the version:
 - `/readme-update` updates your project's README in place.
 - `/release-new <version>` saves notes under `dev/RELEASES/`.
 - `/ship [change/context]` prepares verification, release notes, commit drafts, and risks.
-- `/summary` explains recent work and unresolved items.
+- `/summary` explains recent work and unresolved items. `/summary-prompt` sends the same template.
 - `/update-wiki` updates wiki Markdown files from branch changes.
 
 ## Before you start
 
 These prompts ask the agent to inspect your repository. Some also ask it to write documentation or run checks. Review the changes before committing or publishing them, and follow your project's approval rules. The package supplies instructions; it cannot guarantee factual output or enforce approvals.
 
-Use `/announce-branch`, `/readme-update`, `/summary`, and `/update-wiki` without arguments for consistent behavior across hosts. OMP appends extra arguments to those prompts; Pi ignores them.
+Use `/announce-branch`, `/readme-update`, `/summary` (or `/summary-prompt`), and `/update-wiki` without arguments for consistent behavior across hosts. OMP appends extra arguments to those prompts; Pi ignores them.
 
 ## Technical details
 

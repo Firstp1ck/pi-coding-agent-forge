@@ -1,9 +1,11 @@
 {
   "name": "@firstpick/pi-prompts-git-pr",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Reusable Pi prompt templates for commits, pull requests, and PR review workflows.",
   "scripts": {
-    "test": "node tests/git-staged-msg.test.mjs"
+    "sync:aliases": "node scripts/sync-prompt-aliases.mjs",
+    "test": "node scripts/sync-prompt-aliases.mjs --check && node tests/git-staged-msg.test.mjs",
+    "prepack": "npm test"
   },
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-git-pr#readme",
@@ -29,6 +31,8 @@
   },
   "files": [
     "commands",
+    "scripts",
+    "tests",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",

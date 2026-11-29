@@ -41,6 +41,8 @@ Start Pi or OMP in your Git repository. Stage the changes you want a commit mess
 
 Run `/pr` on your feature branch, then review the saved draft before posting it. It explains the reason for the change, what changed, and what was verified without forcing a report-style layout. Required repository templates still take precedence. Use `/pr de` for German.
 
+If you also use Guided Git Workflow, its own `/pr`, `/git-branch-name`, and `/git-staged-msg` commands run instead of these templates in Pi. Use `/git-pr-prompt`, `/git-branch-name-prompt`, and `/git-staged-msg-prompt` to reach the templates, for example `/git-staged-msg-prompt en auto`. They send the same instructions and take the same arguments on Pi and OMP.
+
 ## Before you start
 
 These prompts guide an agent that can read your repository and write files. `/pr-review-implement` asks it to change code. Check the selected command and follow your host's tool permissions. The package does not add a sandbox or enforce the prompt's instructions.

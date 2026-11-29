@@ -13,7 +13,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `/issue-new` — draft a clean maintainer-friendly issue.
 - `/land-page` — build five distinct landing-page concepts at `/1` through `/5`.
 - `/recomended` — implement the latest agent recommendations, excluding any points supplied as arguments.
-- Pi `/review`, OMP `/firstpick-review` — review code for correctness, security, performance, and maintainability.
+- `/code-review-prompt` on both hosts, plus Pi `/review` — review code for correctness, security, performance, and maintainability.
 - `/sum-issue` — summarize current feature/fix state and next step.
 
 ## `/land-page` prompt contract
@@ -49,31 +49,33 @@ t3-build npm test
 t3-build npm pack --dry-run --json
 ```
 
-The test compares the complete alias file byte for byte against the canonical review template. `prepack` runs that check before packaging. Confirm that all nine original templates, the OMP alias, the generator, and all three documentation layers appear in the archive. There are no runtime or first-party dependencies to update.
+The test compares the complete alias file byte for byte against the canonical review template and checks that `pi.prompts` lists the alias. `prepack` runs that check before packaging. Confirm that all nine original templates, the alias, the generator, and all three documentation layers appear in the archive. There are no runtime or first-party dependencies to update.
 
 ## `/fix` evidence contract
 
 The prompt distinguishes observed failures, baseline failures, and inferred causes. It preserves dirty work, derives independent regression expectations, validates the original scenario after fixing, and removes temporary instrumentation. Production-only failures can use captured evidence with explicit limits instead of inventing a successful reproduction. No delegation or new dependency is mandatory.
 
-## OMP command ownership
+## Review alias ownership
 
-Keep `commands/review.md` canonical. OMP 19.2.1 intercepts `/review` in both interactive and print modes. It discovers the generated `commands/firstpick-review.md` alongside the original templates. Pi's explicit `pi.prompts` list includes only the nine original files. This preserves Pi's command catalog and keeps the OMP alias out of Pi. No OMP manifest is needed.
+Keep `commands/review.md` canonical. Two hosts can take `/review` before the template expands. OMP 19.2.1 intercepts it in both interactive and print modes. In Pi 1.6.0, the Review extension registers the same name, and Pi dispatches extension commands before prompt templates. The generated `commands/code-review-prompt.md` gives both hosts a name that no known extension or built-in claims. Pi's explicit `pi.prompts` list names the nine original files and the alias. OMP discovers the alias in `commands/` alongside the original templates. No OMP manifest is needed.
+
+The alias replaced the earlier OMP-only `commands/firstpick-review.md` in 0.1.10. Do not reintroduce that name.
 
 OMP's linked-package sub-discovery scans the conventional `commands/` directory. Merely adding an OMP manifest with a path outside that directory did not expose the alias in the installed 19.2.1 host. Keep the generated file in `commands/`, and include new shared templates in Pi's explicit resource list.
 
-After editing the canonical review template, regenerate the alias:
+`scripts/sync-prompt-aliases.mjs` holds the canonical-to-alias map. After editing the canonical review template, regenerate the alias:
 
 ```bash
-t3-build npm run sync:omp
+t3-build npm run sync:aliases
 t3-build npm test
 ```
 
-Do not edit the generated alias independently or add a runtime command framework. The other eight original names remain unchanged.
+The check fails when the alias is missing, differs by any byte, or is absent from `pi.prompts`. Do not edit the generated alias independently or add a runtime command framework. The other eight original names remain unchanged. The Git and PR and the Release and Docs prompt packages use the same script shape with their own maps.
 
 ## Host delivery verification
 
 Use disposable HOME, XDG directories, and a workspace with an environment allowlist. Link the package in that isolated OMP home, install it in that isolated Pi home, and start fresh processes. Never load live credentials, settings, sessions, or memory.
 
-For each of the nine commands, send multiword context through the installed host to a scripted loopback SSE provider. Compare the complete received user prompt with the canonical body after `$ARGUMENTS` and `$@` expansion. Verify fixed-body templates too. This proves delivery, not model obedience. The provider must return only a labeled echo and never call tools or execute the requested workflow.
+For each of the nine commands and the alias, send multiword context through the installed host to a scripted loopback SSE provider. Compare the complete received user prompt with the canonical body after `$ARGUMENTS` and `$@` expansion. Verify fixed-body templates too. This proves delivery, not model obedience. The provider must return only a labeled echo and never call tools or execute the requested workflow.
 
-Also exercise native `/review` and `/firstpick-review` in a real interactive OMP terminal. Confirm native review routing and that the alias delivers the complete package body. Preserve raw PTY bytes and render them with the repository's pinned xterm.js 6.0.0 headless renderer. Record host versions, exact commands, exits, full requests, source hashes, package tree, and artifact hashes. Compare every original template against the pre-change Git revision to prevent accidental policy changes.
+Also exercise `/code-review-prompt` in a real interactive OMP terminal and in Pi with the Review extension installed. Confirm that the alias delivers the complete package body while the extension and OMP's native `/review` stay registered. Do not invoke the extension or native reviewer in delivery checks. Preserve raw PTY bytes and render them with the repository's pinned xterm.js 6.0.0 headless renderer. Record host versions, exact commands, exits, full requests, source hashes, package tree, and artifact hashes. Compare every original template against the pre-change Git revision to prevent accidental policy changes.

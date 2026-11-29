@@ -27,7 +27,7 @@ The documented OMP route uses a checkout; the Pi npm installation command is not
 
 ## Command reference
 
-The command names are identical on both verified hosts.
+The command names are identical on both verified hosts. `/summary-prompt` is an alias that sends the identical `/summary` template.
 
 | Command | Arguments | Requested result |
 | --- | --- | --- |
@@ -37,6 +37,7 @@ The command names are identical on both verified hosts.
 | `/release-new <version>` | First positional argument | Save notes to `dev/RELEASES/RELEASE_v<version>.md`, covering highlights, full changes, and any breaking changes or upgrade notes. |
 | `/ship [change/context]` | All supplied arguments | Verify checks and draft release notes, conventional commit messages, deployment risks, and rollback notes. |
 | `/summary` | None | Summarize recent commits and changed files, their impact, risks, and follow-ups. |
+| `/summary-prompt` | None | The same template as `/summary`, under a name no extension claims. |
 | `/update-wiki` | None | Update existing wiki Markdown sections and summarize the pages or sections touched. |
 
 These are instructions to the agent. File creation, check execution, and correctness depend on the agent and its permissions. `/ship` asks for commit message drafts; it does not instruct the agent to commit or publish.
@@ -47,7 +48,7 @@ Use a single version token such as `/release-new 1.2.0`. The two version command
 
 `/ship "documentation updates" scope=release` passes the joined context `documentation updates scope=release`. Quotes group words and are removed during expansion. With no arguments, the context is empty.
 
-The four commands with no argument field have different trailing-argument behavior. In OMP 19.2.1, `/summary extra context` appends `extra context` after the fixed prompt. Pi 1.6.0 keeps the fixed body and ignores those words. This also applies to `/announce-branch`, `/readme-update`, and `/update-wiki`. Use these four without arguments for the same prompt on both hosts.
+The four commands with no argument field have different trailing-argument behavior. In OMP 19.2.1, `/summary extra context` appends `extra context` after the fixed prompt. Pi 1.6.0 keeps the fixed body and ignores those words. This also applies to `/summary-prompt`, `/announce-branch`, `/readme-update`, and `/update-wiki`. Use these four without arguments for the same prompt on both hosts.
 
 ## Security and privacy
 
@@ -59,7 +60,7 @@ Announcement and release prompts ask for factual changes, and documentation prom
 
 - If commands are missing, verify the installation or `omp plugin list`, keep the linked checkout accessible, and start a fresh session.
 - OMP's `--no-extensions` option also suppresses linked prompt discovery. Omit it when using this package.
-- If a command reaches an unexpected built-in or another package, inspect your installed command names and remove the conflicting installation. All seven names reached these templates in both tested hosts and modes with this package linked alone.
+- If a command reaches an unexpected built-in or another package, inspect your installed command names. Pi runs an extension command before a prompt template with the same name. The WebUI package (`@firstpick/pi-package-webui`) registers `/summary`, so with WebUI installed use `/summary-prompt`; you do not need to remove either package. All seven original names reached these templates in both tested hosts and modes with this package linked alone, and `/summary-prompt` also reached it next to WebUI.
 - If a version is missing in output or a target path, pass it as the first argument.
 - If trailing context disappears in Pi, use the documented command arguments. Commands without placeholders retain their fixed body there.
 - If release comparisons are incomplete, fetch the relevant history or provide the missing prior release reference to the agent.

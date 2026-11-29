@@ -8,7 +8,15 @@ Reusable prompt templates for commit messages, pull request descriptions, and br
 
 ## Commands and output
 
-All seven names are the same in Pi and OMP.
+All seven names are the same in Pi and OMP. Three of them also have a `-prompt` alias that sends the identical template with the same arguments:
+
+| Original command | Alias |
+| --- | --- |
+| `/pr` | `/git-pr-prompt` |
+| `/git-branch-name` | `/git-branch-name-prompt` |
+| `/git-staged-msg` | `/git-staged-msg-prompt` |
+
+Use an alias when an extension command with the original name is installed, as described under Configuration.
 
 | Command | Arguments | Requested result |
 | --- | --- | --- |
@@ -22,7 +30,7 @@ All seven names are the same in Pi and OMP.
 
 Quote a file path containing spaces, for example `/pr-review-implement "dev/PR/review feature.md"`. `/check-pr` receives all supplied arguments. The other commands with arguments use their first or second positional value.
 
-The fixed templates `/git-branch-name`, `/pr-review-branch`, and `/pr-update` have no argument placeholders. OMP appends any trailing text to their instructions; Pi ignores it. Invoke these three commands without arguments for matching delivery in both hosts.
+The fixed templates `/git-branch-name` (and its alias), `/pr-review-branch`, and `/pr-update` have no argument placeholders. OMP appends any trailing text to their instructions; Pi ignores it. Invoke these three commands without arguments for matching delivery in both hosts.
 
 ## Install
 
@@ -55,7 +63,7 @@ No package settings or environment variables are required. After installation, t
 /pr [language: en|de]
 ```
 
-If Guided Git Workflow is installed, its same-named extension commands take precedence over these templates. Its `/pr` has a separate native implementation; see its [technical reference](../pi-extension-git-guided-workflow/TECHNICAL.md) for behavior and input limits.
+If Guided Git Workflow is installed, its same-named extension commands take precedence over these templates: Pi runs `/pr`, `/git-branch-name`, and `/git-staged-msg` in that extension, and the templates never reach the model. Its `/pr` has a separate native implementation; see its [technical reference](../pi-extension-git-guided-workflow/TECHNICAL.md) for behavior and input limits. Keep both packages installed and use `/git-pr-prompt`, `/git-branch-name-prompt`, or `/git-staged-msg-prompt` when you want this package's template.
 
 This package's `/pr` template defaults to English. It follows the repository's contribution guidance and required PR template. Otherwise, it uses a few short paragraphs without mandatory headings or bullet lists. Small changes usually need no more than 100 to 200 words. Verification notes distinguish actual results from tests that were merely added or not run; relevant risks and limitations stay in the draft.
 
@@ -73,12 +81,12 @@ The templates contain instructions, not enforcement. Review and draft prompts te
 
 Verified on Linux with OMP 19.2.1 and Pi 1.6.0. All seven commands deliver their complete expanded instructions, including positional arguments, in both hosts. OMP interactive and print invocations were checked. Other host versions and operating systems have not been verified.
 
-These checks establish prompt delivery. They do not establish model compliance, Git correctness, or successful PR operations. No OMP-specific prompt policy or alternate command names are needed.
+These checks establish prompt delivery. They do not establish model compliance, Git correctness, or successful PR operations. No OMP-specific prompt policy is needed. The three `-prompt` aliases were also checked on both hosts with Guided Git Workflow installed in Pi.
 
 ## Troubleshooting
 
 - If OMP cannot find a command, check `omp plugin list`, confirm the checkout still exists, and start a fresh session. Do not launch with `--no-extensions`, which suppresses linked prompt discovery in OMP 19.2.1.
-- If a command behaves differently, check for a same-named extension command or another prompt bundle. Guided Git Workflow takes precedence where installed, as described above.
+- If a command behaves differently, check for a same-named extension command or another prompt bundle. Guided Git Workflow takes precedence where installed, as described above; use the matching `-prompt` alias instead.
 - If a review path contains spaces, quote the whole path. For `/git-staged-msg`, supply the language before the scope, for example `/git-staged-msg de never`.
 - If Git inspection fails, check that you started in a repository and staged the intended changes. `/git-staged-msg` requires the agent to stop if it cannot resolve the repository root.
 

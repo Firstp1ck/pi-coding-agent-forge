@@ -22,7 +22,8 @@ Commands accept trailing context through their argument placeholders. `/sum-issu
 
 | Pi command | OMP command | Use |
 | --- | --- | --- |
-| `/review [files/context]` | `/firstpick-review [files/context]` | Review selected code and report prioritized findings. |
+| `/code-review-prompt [files/context]` | Same | Review selected code and report prioritized findings. |
+| `/review [files/context]` | Not available; OMP's built-in reviewer owns it | The same review template under its original Pi name. |
 | `/fix [issue/context]` | Same | Diagnose and repair an issue, then verify it. |
 | `/project <outcome>` | Same | Start, update, or resume work. |
 | `/incident [issue/context]` | Same | Triage impact, mitigation, and investigation. |
@@ -81,7 +82,13 @@ omp plugin list
 
 The link is user-level, so these prompts are available in your other OMP projects too. Keep the checkout at the linked path for as long as you use it. After an update, start a fresh session so OMP discovers the current resources. Moving or removing the checkout breaks the link; link its new location before starting another session.
 
-Use `/firstpick-review` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other eight command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
+Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other eight command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
+
+## Same-named extension commands
+
+Pi runs an extension command before a prompt template with the same name. When the Review extension (`@firstpick/pi-extension-review`) is installed, `/review` opens that extension and this package's template never reaches the model. `/code-review-prompt` always sends the template, with the same text and the same `[files/context]` argument. Both commands stay available, so you can keep the extension and still use the prompt.
+
+Version 0.1.10 replaces the earlier OMP-only `/firstpick-review` with `/code-review-prompt`. If you typed `/firstpick-review` before, use `/code-review-prompt` now. The prompt text is unchanged.
 
 ## Safety and privacy
 
