@@ -4,7 +4,7 @@ The outcome is readiness for all 100 applicable packages, with real package scre
 
 ## Active checkpoint, 29 November 2026
 
-Finish the active Qt correction and both Remote R2 reviews, then integrate the completed current work into canonical `feat/omp-package-readiness` and verify the combined state. Continue further package work on `feat/omp-package-readiness`. The [consumer integration sequence](omp-webui-published-consumers.md#current-integration-sequence) records the user’s instruction.
+The Qt correction and both original Remote R2 reviews finished, and their completed work is integrated into canonical `feat/omp-package-readiness`. Remote is locally accepted after parent verification; Qt final verification continues there. Continue further package work on `feat/omp-package-readiness`. The [consumer integration sequence](omp-webui-published-consumers.md#current-integration-sequence) records the user’s instruction.
 
 Merge the full readiness branch into shared `main` once all 100 applicable packages and the final inventory integration pass on stock OMP 19.2.1. The user selected the stock release as the final target. Packages that depend on a private host patch remain open. Local merge `087a3fad` incorporates the provider release history from `main` while package verification continues.
 
@@ -14,7 +14,7 @@ WebUI 0.11.6 is published from PR 46’s verified package tree. Both full suites
 
 Remote WebUI 0.1.12 is accepted for the recorded local scope at `f59f2680`. Both original R2 reviews verified A1/A2 and requested a correction to A3. The parent added one retry using the same authenticated cancellation handle. Source, archive and fresh installation each pass 64/64 on Node 22.19.0. Eight native ownership/preservation cases and normal installed startup/shutdown on stock Pi and OMP pass. A second rejected cancellation still reports unconfirmed cleanup. The original contended failure, failed Pi occupied-port observation and platform/LAN limits remain recorded. [Parent acceptance](../../reports/omp-readiness/waves/committed-declarations-1d3bbffb/remote-0112-parent-correction.json)
 
-Qt WebUI 0.2.7 is integrated on `feat/omp-package-readiness`. Its cutoff correction passes on Node 22.19 and 26, and the frozen archive passed 326/326. Installed stock Pi/OMP restore, edit and close passed. The full-source saved-draft timeout and earlier recovery timeout remain open. Failure-only state capture at `422434d3` preserves the existing assertions and deadlines; one complete source run is in progress. [Qt verification](../../reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json)
+Qt WebUI 0.2.7 is integrated on `feat/omp-package-readiness`. Its cutoff correction passes on Node 22.19 and 26. The earlier frozen archive passed 326/326 and installed stock Pi/OMP restore, edit and close passed. A subsequent source run passed the draft and recovery checks but returned 325/326 after a model-state timeout. A controlled four-second reply reproduced that timeout; `3708f70f` starts the visible-state check after request settlement and passes the same control. Final source/archive checks are running with all deadlines and assertions preserved. Earlier untraced draft and recovery failures remain recorded. [Qt verification](../../reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-consumer-verification.json)
 
 ## Earlier checkpoints
 

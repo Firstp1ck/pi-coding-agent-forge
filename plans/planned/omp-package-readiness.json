@@ -2391,7 +2391,7 @@
           "reviewedTree": "f2c38e97b09c959b38264e81362098a81d778e8e",
           "executedModel": "gemini-4-neon-high",
           "verification": "reports/omp-readiness/waves/release-aur-parent/neon-r1-disposition.json",
-          "disposition": "Accepted findings1–4 after exact source/raw-probe and canonical crash-log confirmation; minor notes deferred. One bounded fix cycle follows."
+          "disposition": "Accepted findings1\u20134 after exact source/raw-probe and canonical crash-log confirmation; minor notes deferred. One bounded fix cycle follows."
         },
         {
           "reviewer": "sol",
@@ -2897,7 +2897,7 @@
           "status": "failed-provider-safety-filter-rejection",
           "decisionCommit": "e40750d7",
           "requirements": "Actual essential-control/ordinary-Bash barrier, no alternate command mount, trusted nested receipt correlation and remaining original approval/data-only/lifecycle gates before implementation. Preserve original869 artifacts in separate phase.",
-          "failure": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you’re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+          "failure": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
           "partialArtifactHashes": 227,
           "finalHandoff": null,
           "sourceChanged": false,
@@ -4414,7 +4414,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "integrated-candidate-source-draft-timeout-open",
+      "status": "integrated-candidate-final-suites-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
       "commit": "422434d3230b6dd329cea27bb5dbe5751e968639",
       "screenshots": [
@@ -4637,8 +4637,17 @@
         "failureStateCapture": {
           "commit": "422434d3230b6dd329cea27bb5dbe5751e968639",
           "tree": "715810a7f7e86291b5d9deea14b084bf0510049f",
-          "purpose": "Failure-only diagnostics for full-source saved-draft/recovery timeout. Existing assertions/deadlines preserved. One complete source run in progress.",
+          "purpose": "Complete source finished 325/326: draft and recovery passed; 200% smoke failed with model_set pending within its request budget.",
           "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM"
+        },
+        "samplingSettlement": {
+          "commit": "3708f70f613776ffe6f8d9c1bdbc7bd0de177b88",
+          "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
+          "regression": "Controlled four-second capability-model reply fails before the driver correction and passes afterward. Visible-state check now starts after request settlement. All original deadlines and assertions preserved.",
+          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM",
+          "finalProof": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-final-parent-zGqfuM/settled-final/proof.json",
+          "status": "final source/archive checks in progress",
+          "historicalTimeouts": "No cause established for earlier untraced draft or recovery failures."
         }
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
@@ -5187,7 +5196,7 @@
           "reviewContract": "plans/planned/omp-lifecycle-bundle-r2-review-contract.md",
           "executedModel": "gpt-6.2-astra",
           "reportSha256": "515c67c9be446ce838d5d7a90403cd6f5d1524021bf4678f7fcb8887e6594ccd",
-          "disposition": "F1 resolved; parent read fresh independent4→4→5 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
+          "disposition": "F1 resolved; parent read fresh independent4\u21924\u21925 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
           "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-astra-r2-e91b0e34-cll7Uuwq/observations.json"
         }
       ],
@@ -8464,7 +8473,7 @@
       "request": "omp-small-model-reliability-essential-continuation-v1",
       "provider": "codex",
       "model": "gpt-6.1-sol",
-      "reason": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you’re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+      "reason": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
       "disposition": "Terminal failed run inspected; parent preserved227partial hashes and all869original hashes; no package edits or commit. No automatic retry, rephrasing, substitution or acceptance.",
       "evidence": "reports/omp-readiness/waves/small-reliability-preflight-parent/continuation-failure/disposition.json"
     }
@@ -10374,7 +10383,7 @@
       },
       "qtConsumerCheckpoint": {
         "base": "0a762727",
-        "status": "integrated-full-source-state-capture-in-progress",
+        "status": "integrated-final-source-archive-checks-in-progress",
         "packageContractTests": {
           "pass": 6,
           "fail": 0
@@ -10406,7 +10415,7 @@
         "verifiedInstruction": "When current work is finished, merge into feat/omp-package-readiness before continuing.",
         "canonicalBranch": "feat/omp-package-readiness",
         "canonicalCheckout": "/home/firstpick/npm-packages",
-        "status": "completed current changes integrated; Remote locally accepted, Qt full-source state capture in progress",
+        "status": "completed current changes integrated; Remote locally accepted, Qt proven smoke ordering correction in final source/archive checks",
         "currentTasks": [
           "omp-qt-027-settlement-recovery-sol",
           "omp-remote-0112-sol-r2",
