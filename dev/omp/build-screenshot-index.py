@@ -32,6 +32,17 @@ def link(relative):
 
 
 sections = []
+registry_html = ''
+registry = audit.get('registryPrerequisites')
+if registry:
+    report = Path(os.path.relpath(ROOT / registry['report'], args.output.parent)).as_posix()
+    registry_html = (
+        '<aside id="registry-prerequisites"><h2>Registry installation gates</h2>'
+        f'<p>{escape(registry["summary"])}</p>'
+        f'<p>Registry checked: <time>{escape(registry["checkedAt"])}</time>. '
+        f'<a href="{link(report)}">Dependency and lockfile evidence</a>. '
+        'Local review and screenshot counts remain separate from registry availability.</p></aside>'
+    )
 supplement = audit.get('workingTreeRevalidation')
 supplement_html = ''
 if supplement:
@@ -87,6 +98,7 @@ summary span{{display:block;margin-left:20px;font-size:.9rem;opacity:.8}}
 .gallery{{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}}
 figure{{margin:0}}img{{display:block;width:100%;height:260px;object-fit:contain;background:#10141b}}
 figcaption{{overflow-wrap:anywhere;font-size:.85rem}}li{{overflow-wrap:anywhere}}
+code{{overflow-wrap:anywhere}}
 </style>
 <header><h1>OMP package verification</h1>
 <p class="status"><strong>{title}: {len(rows)} of {len(packages)} applicable packages have evidence in this audit.</strong><br>
@@ -95,7 +107,7 @@ figcaption{{overflow-wrap:anywhere;font-size:.85rem}}li{{overflow-wrap:anywhere}
 Screenshots do not establish model compliance. Platform, runtime and release limits remain in each package's evidence.</p>
 <p>Recorded audit revision: <code>{escape(audit['revision'])}</code>. This is a saved evidence snapshot, not a live installation check.
 Regenerate the audit after package or evidence changes.</p></header>
-<main>{supplement_html}<h2>Packages with evidence</h2>{''.join(sections)}
+<main>{registry_html}{supplement_html}<h2>Packages with evidence</h2>{''.join(sections)}
 <h2>Applicable packages absent from this audit ({len(missing_packages)})</h2><ul>{missing}</ul>
 <h2>Audit errors</h2>{'<ul>' + errors + '</ul>' if errors else '<p>None in this recorded audit.</p>'}</main>
 </html>

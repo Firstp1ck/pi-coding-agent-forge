@@ -108,6 +108,25 @@ class ScreenshotIndexTests(unittest.TestCase):
         self.assertIn('1 supplementary prompt captures', html)
         self.assertIn('Uncommitted package source: pi-first', html)
 
+    def test_registry_observation_preserves_incomplete_local_acceptance(self):
+        self.audit['status'] = 'partial'
+        self.audit['packages'][0]['reviewStatus'] = 'review-pending'
+        self.audit['reviewIncomplete'] = ['pi-first']
+        self.audit['registryPrerequisites'] = {
+            'summary': 'Published ranges checked; <local review> is separate.',
+            'checkedAt': '2026-11-29T14:20:00Z',
+            'report': 'reports/release gates/report.md',
+        }
+        result, output = self.generate()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(json.loads(result.stdout)['complete'])
+        self.assertEqual(json.loads(result.stdout)['verified'], 0)
+        html = output.read_text()
+        self.assertIn('Published ranges checked; &lt;local review&gt; is separate.', html)
+        self.assertIn('../reports/release%20gates/report.md', html)
+        self.assertIn('2026-11-29T14:20:00Z', html)
+        self.assertIn('0.1.0 · review-pending', html)
+
 
 if __name__ == '__main__':
     unittest.main()

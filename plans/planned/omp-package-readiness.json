@@ -4571,7 +4571,7 @@
           "graph": "Private copies of current Qt/WebUI/utils/themes sources with reused third-party dependency graph. Sibling theme fixture supplied. No registry install."
         },
         "releaseGates": [
-          "Stale source lock (root0.2.0/WebUI0.11.1/utils0.2.7) unchanged; registry-backed regeneration not run",
+          "Stale source lock remains; fresh private registry-backed regeneration failed ETARGET for WebUI^0.11.5. Source lock untouched; see registry prerequisite proof.",
           "WebUI0.11.5 and utils0.3.3 unpublished; fresh registry install unverified",
           "Full native compilation, minimum runtime, other platforms/live compositor/browser/provider attachment boundary unverified"
         ],
@@ -4593,7 +4593,14 @@
         "acceptance": "WITHHELD: full checks now pass; stale lock, recorded dependency publication and other release/runtime gates remain.",
         "reviewStatus": "Original Sol R2 pass and Astra R2 request-changes preserved. A1/A2 resolved at review; A3 separately parent-corrected0.2.5. Current0.2.6 full checks pass; noR3.",
         "parentFinalCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-r2-parent-correction/verification.json",
-        "fullSuiteParentCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/audit.json"
+        "fullSuiteParentCorrection": "reports/omp-readiness/screenshots/pi-package-qt-webui/full-suite-parent-026/audit.json",
+        "lockfileRefresh": {
+          "status": "failed-unpublished-first-party-range",
+          "error": "ETARGET: no matching @firstpick/pi-package-webui@^0.11.5",
+          "sourceChanged": false,
+          "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/minimum-audit.json",
+          "raw": "reports/omp-readiness/waves/registry-prerequisites-17653181/qt-lock-refresh.stderr"
+        }
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
       "fixReviewContract": "plans/archive/omp-qt-webui-r2-review-contract.md",
@@ -9678,10 +9685,10 @@
     "reviewed": 75,
     "readiness": "INCOMPLETE",
     "snapshotRevision": "c209aa526cc9165df97464770061a0101465cf62",
-    "artifactChecks": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/gallery-check.json",
+    "artifactChecks": "reports/omp-readiness/waves/registry-prerequisites-17653181/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "c12a0a16eef8f7607f71851b6125debaf96f53926d2527598e3d84b117410b8b",
+    "sha256": "67511c075f09d2f07ffacf33870cb24020adc884159ddcabf6b2e171ec4be66c",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 528,
@@ -9704,9 +9711,19 @@
   },
   "currentContract": "plans/planned/omp-current-contract.md",
   "remainingFirstPartyDependencyPreflight": {
-    "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
-    "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
-    "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+    "evidence": "reports/omp-readiness/waves/registry-prerequisites-17653181/dependency-audit.json",
+    "checkedAt": "2026-11-29T14:21:21.223Z",
+    "scope": "All100 applicable current manifests; direct first-party dependency/optional/peer ranges only. Public unauthenticated registry responses. Third-party graph, installability, package acceptance and publication not inferred.",
+    "packages": 100,
+    "firstPartyEdges": 44,
+    "unavailableEdges": 35,
+    "blockedConsumers": 34,
+    "conclusion": "Current local provider sources are integrated, but registry ranges for utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 remain unavailable. No fresh registry-install or release readiness; no publication authorized.",
+    "historical": {
+      "evidence": "reports/omp-readiness/baseline/remaining-first-party-dependencies/manifest-edges.json",
+      "scope": "Manifest graph only, including50packages not fully reviewed and33declared first-party dependency edges; not an export/runtime or fresh registry-install check.",
+      "conclusion": "Declared first-party prerequisites are already integrated. Enclosing lifecycle bundle additionally waits for five isolated vendor ports; Qt/Remote must use the minimum WebUI release providing their OMP behavior."
+    }
   },
   "subagentRoutingDecision": {
     "approvedBy": "user",
@@ -9792,7 +9809,7 @@
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-creator-final.json",
+    "documentationChecks": "reports/omp-readiness/waves/registry-prerequisites-17653181/documentation-checks.json",
     "workingTreeRevalidation": {
       "summary": "Seven edited packages passed frozen source/archive transport checks. Source finalization and acceptance disposition remain open; historical reviews retain their original targets.",
       "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.md",
@@ -9813,6 +9830,19 @@
       "snapshot": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/snapshot.json",
       "revision": "32f36fa33983e9c48ef933645b0f4f11f484450f",
       "cleanAcceptedCountChanged": false
+    },
+    "registryPrerequisites": {
+      "summary": "The registry has no published match for 35 first-party dependency ranges across 34 packages. Required utilities 0.3.3, WebUI 0.11.5 and Questionnaire 0.1.2 are unpublished. Qt\u2019s lockfile refresh fails on WebUI ^0.11.5; no source lock was changed.",
+      "checkedAt": "2026-11-29T14:21:21.223Z",
+      "report": "reports/omp-readiness/waves/registry-prerequisites-17653181/report.md",
+      "json": "reports/omp-readiness/waves/registry-prerequisites-17653181/report.json",
+      "applicablePackages": 100,
+      "firstPartyEdges": 44,
+      "unavailableEdges": 35,
+      "blockedConsumers": 34,
+      "sourceRevision": "1765318179353e4a07d4552b863e7e8e195d5dd0",
+      "acceptanceCountsChanged": false,
+      "publicationAuthorized": false
     }
   },
   "reviewerModelDecision": {
