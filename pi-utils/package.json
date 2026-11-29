@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-utils",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Shared utilities for Firstpick Pi extension packages.",
   "main": "index.ts",
   "exports": {
@@ -31,7 +31,12 @@
     "./resource-management": "./src/resource-management.mjs",
     "./tui-resource-selector": "./src/tui-resource-selector.mjs",
     "./tui-model-profile-selector": "./src/tui-model-profile-selector.mjs",
-    "./scoped-resource-command": "./src/scoped-resource-command.mjs"
+    "./scoped-resource-command": "./src/scoped-resource-command.mjs",
+    "./omp/tui-setup-option-selector": "./src/omp/tui-setup-option-selector.mjs",
+    "./omp/tui-resource-selector": "./src/omp/tui-resource-selector.mjs",
+    "./omp/tui-model-profile-selector": "./src/omp/tui-model-profile-selector.mjs",
+    "./omp/scoped-resource-command": "./src/omp/scoped-resource-command.mjs",
+    "./tui-setup-option-selector": "./src/tui-setup-option-selector.mjs"
   },
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-utils#readme",
@@ -56,12 +61,30 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-tui": "^19.2.1"
   },
   "files": [
     "index.ts",
     "src",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
+      "optional": true
+    }
+  }
 }

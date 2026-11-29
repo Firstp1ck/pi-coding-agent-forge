@@ -39,7 +39,7 @@ export const QuestionnaireParameters = Type.Object({
 
 const executeQuestionnaire = createQuestionnaireRuntime();
 
-export default function questionnaireExtension(pi: ExtensionAPI): void {
+export function registerQuestionnaire(pi: ExtensionAPI, concurrency?: "exclusive"): void {
   pi.registerTool<typeof QuestionnaireParameters, QuestionnaireDetails>({
     name: "questionnaire",
     label: "Questionnaire",
@@ -52,6 +52,8 @@ export default function questionnaireExtension(pi: ExtensionAPI): void {
     ],
     parameters: QuestionnaireParameters,
     executionMode: "sequential",
+    // OMP schedules native dialogs with concurrency; Pi uses executionMode.
+    ...(concurrency ? { concurrency } : {}),
     async execute(_toolCallId, params, signal, _onUpdate, ctx: ExtensionContext) {
       const questionnaireContext: QuestionnaireContext = {
         hasUI: ctx.hasUI,
@@ -62,6 +64,10 @@ export default function questionnaireExtension(pi: ExtensionAPI): void {
       return executeQuestionnaire(params, signal, questionnaireContext);
     },
   });
+}
+
+export default function questionnaireExtension(pi: ExtensionAPI): void {
+  registerQuestionnaire(pi);
 }
 
 export * from "./src/runtime.ts";
