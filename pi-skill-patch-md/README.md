@@ -1,6 +1,6 @@
 # PATCH.md
 
-Package a code change as a repeatable, reviewable patch with checks and rollback guidance.
+Package a code change in Pi or OMP as a repeatable, reviewable patch with checks and rollback guidance.
 
 ## Helpful when
 
@@ -23,10 +23,11 @@ Package a code change as a repeatable, reviewable patch with checks and rollback
 - A complete patch package saved in the app's configuration directory when patching an app
 - Checks for unexpected file changes
 - Apply, verify, and rollback instructions
+- A native approval dialog bound to the exact plan you reviewed
 
 ## Keep in mind
 
-Applying a patch can change many files. Review the plan and target paths before approving any write operation.
+Applying a patch can change many files. Review the plan and target paths before approving any write operation. OMP needs Node.js available as `node` on its PATH to run the patch lifecycle scripts.
 
 ## Install
 
@@ -34,8 +35,14 @@ Applying a patch can change many files. Review the plan and target paths before 
 pi install npm:@firstpick/pi-skill-patch-md
 ```
 
-Restart Pi if the skill does not appear in your current session.
+For OMP:
+
+```bash
+omp plugin install @firstpick/pi-skill-patch-md
+```
+
+Restart your host after installation. Ask it to use the `patch-md` skill to inspect a PATCH.md package and show a fresh plan. Review the targets and risks, then ask it to call `patch_apply_with_approval` with that plan's exact hash. Select **Yes** in the native dialog only when you approve those writes. **No** or **Cancel** leaves the target files unchanged.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-patch-md/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

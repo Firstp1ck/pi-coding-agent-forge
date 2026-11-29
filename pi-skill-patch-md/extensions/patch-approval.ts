@@ -18,7 +18,7 @@ function cleanInputPath(value: string): string {
   return value.trim().replace(/^@+/u, "");
 }
 
-export default function patchApprovalExtension(pi: ExtensionAPI): void {
+export function registerPatchApproval(pi: ExtensionAPI, executable: string, concurrency?: "exclusive"): void {
   pi.registerTool({
     name: "patch_apply_with_approval",
     label: "Approve and Apply Patch",
@@ -30,6 +30,8 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
     ],
     parameters: PatchApprovalParams,
     executionMode: "sequential",
+    // OMP uses concurrency instead of Pi's executionMode for the same safeguard.
+    ...(concurrency ? { concurrency } : {}),
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
       if (!ctx.hasUI) throw new Error("Patch apply refused: no interactive UI is available for explicit confirmation");
@@ -38,7 +40,8 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
       const executePatchctl = async (action: "plan" | "apply", planHash?: string) => {
         const args = [patchctlPath, action, "--patch", patchPath];
         if (action === "apply") args.push("--plan-hash", String(planHash || ""));
-        const result = await pi.exec(process.execPath, args, { cwd: ctx.cwd, timeout: 120_000, signal });
+        signal?.throwIfAborted();
+        const result = await pi.exec(executable, args, { cwd: ctx.cwd, timeout: 120_000, signal });
         return parsePatchctlResult(action, result);
       };
 
@@ -46,7 +49,11 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
         patchPath,
         reviewedPlanHash: params.planHash,
         requestPlan: () => executePatchctl("plan"),
-        requestApproval: ({ title, message }) => ctx.ui.confirm(title, message),
+        requestApproval: async ({ title, message }) => {
+          const approved = await ctx.ui.confirm(title, message, { signal });
+          signal?.throwIfAborted();
+          return approved;
+        },
         applyPlan: (planHash) => executePatchctl("apply", planHash),
       });
 
@@ -76,4 +83,8 @@ export default function patchApprovalExtension(pi: ExtensionAPI): void {
       };
     },
   });
+}
+
+export default function patchApprovalExtension(pi: ExtensionAPI): void {
+  registerPatchApproval(pi, process.execPath);
 }

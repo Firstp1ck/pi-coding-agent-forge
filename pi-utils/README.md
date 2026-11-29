@@ -1,10 +1,12 @@
-# Shared Pi extension utilities
+# Shared extension utilities
 
-Shared building blocks used by Firstpick’s Pi extensions. Most users do not need to install this package directly.
+Shared building blocks for Firstpick extensions running in Pi or OMP. Most users receive this package through an extension and do not need to install it directly.
 
-## Who it is for
+## What you can do
 
-This package is mainly for people building or maintaining Firstpick Pi extensions. End users normally receive it through another package.
+- Reuse file, process, text, token-estimation and configuration helpers.
+- Choose resources and model profiles in searchable terminal menus.
+- Save session, global or exact-model resource selections with the same storage rules across supported hosts.
 
 ## Install
 
@@ -16,8 +18,14 @@ npm install @firstpick/pi-utils
 
 ## How to use it
 
-Import the required helper from the root package or a documented subpath. See the [development guide](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-utils/DEVELOPMENT.md) for the current export list and contributor verification commands.
+Install the extension that needs these utilities, then follow that extension's command guide. In resource menus, choose a scope, edit the selection and press Ctrl+S to save. Esc goes back without saving; Ctrl+C closes the flow.
+
+Extension authors should use the entry points for their host. Pi keeps its existing imports. OMP 19.2.1 uses the OMP selector and command entries described in the [development guide](DEVELOPMENT.md#omp-entry-points). General helpers remain available from the package root.
+
+## Before you start
+
+Global and model defaults are shared with Pi/WebUI by default. Saving them can affect other extensions using that configuration. Session-only changes stay in the current session.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-utils/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for host requirements, storage, compatibility and troubleshooting.

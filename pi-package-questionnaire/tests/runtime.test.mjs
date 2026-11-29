@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import ompQuestionnaireExtension from "../omp.ts";
 
 import questionnaireExtension, {
   LIMITS,
@@ -119,6 +120,20 @@ test("registers exactly one sequential Google-compatible questionnaire tool", ()
   assert.deepEqual(questionSchema.properties.type.enum, ["single", "multi"]);
   assert.equal(questionSchema.properties.options.items.additionalProperties, false);
   assert.equal("anyOf" in QuestionnaireParameters.properties.action, false);
+});
+
+test("OMP registers the same public tool with exclusive native dialog scheduling", () => {
+  const piTools = [];
+  const ompTools = [];
+  questionnaireExtension({ registerTool: (tool) => piTools.push(tool) });
+  ompQuestionnaireExtension({ registerTool: (tool) => ompTools.push(tool) });
+  assert.equal(ompTools.length, 1);
+  const [tool] = ompTools;
+  assert.equal(tool.concurrency, "exclusive");
+  assert.equal(piTools[0].concurrency, undefined);
+  for (const property of ["name", "parameters", "promptSnippet", "promptGuidelines"]) {
+    assert.deepEqual(tool[property], piTools[0][property]);
+  }
 });
 
 test("package metadata declares runtime and future skill resources with shared test discovery", () => {
@@ -324,6 +339,19 @@ test("clarification at a middle multi question persists prior answers and draft 
   ]);
   assert.equal(resumed.details.clarifications[0].response, "Beta is the second choice.");
   assert.equal(resumedUi.calls.every((call) => call.kind === "select"), true);
+});
+
+test("reverse-order multi toggles remain resumable in original option order", async () => {
+  const { result: suspended } = await executeStart([multi("checks")], [
+    choose("Beta"), choose("Alpha"), choose("Ask Pi to clarify"), typeText("Explain the choices."),
+  ]);
+  assert.deepEqual(suspended.details.draftAnswer.selectedOptionIds, ["checks-a", "checks-b"]);
+  const resumedUi = fixture([choose("Continue with 2")], { branch: [branchResult(suspended.details)] });
+  const resumed = await runtime()({ action: "resume", questionnaireId: suspended.details.questionnaireId,
+    revision: 1, clarificationResponse: "Both are synthetic checks." }, undefined, resumedUi.ctx);
+  resumedUi.done();
+  assert.equal(resumed.details.status, "completed");
+  assert.deepEqual(resumed.details.answers, [{ questionId: "checks", selectedOptionIds: ["checks-a", "checks-b"] }]);
 });
 
 for (const location of [0, 1, 2]) {

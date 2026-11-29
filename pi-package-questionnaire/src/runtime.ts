@@ -430,6 +430,8 @@ async function runMulti(state: ActiveState, ui: NativeQuestionnaireUi, signal: A
       instruction = `Cannot add selection: maximum ${question.maxSelections} reached.`;
     } else {
       draft.selectedOptionIds.push(optionId);
+      // Persisted drafts use the same original option order as completed answers.
+      draft.selectedOptionIds = question.options.filter((option) => draft.selectedOptionIds.includes(option.id)).map((option) => option.id);
       instruction = "Selection added. Toggle options or Continue.";
     }
   }

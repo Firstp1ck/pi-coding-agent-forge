@@ -1,11 +1,11 @@
-# Questionnaires for Pi
+# Questionnaires for Pi and OMP
 
-Lets Pi ask clear single- and multiple-choice questions in the terminal and Web UI.
+Answer single- and multiple-choice questions in Pi or OMP.
 
 ## What you can do
 
 - Shows clear single-choice and multiple-choice questions.
-- Works in both the Pi terminal and Web UI.
+- Works in Pi and OMP terminals and Pi's integrated Web UI. OMP browser use requires the separate WebUI 0.11.6 release or later.
 - Supports an “Other” answer when fixed options are not enough.
 - Lets Pi explain a question and resume without losing earlier answers.
 
@@ -19,6 +19,14 @@ pi install npm:@firstpick/pi-package-questionnaire
 
 Restart Pi if the package does not appear in your current session.
 
+For OMP 19.2.1, install Questionnaire 0.1.2 or later:
+
+```bash
+omp plugin install npm:@firstpick/pi-package-questionnaire
+```
+
+Start a fresh OMP session after installation.
+
 ## How to use it
 
 Ask Pi to present a decision as a questionnaire and provide the choices you want shown. For example:
@@ -27,6 +35,12 @@ Ask Pi to present a decision as a questionnaire and provide the choices you want
 
 Answer in the terminal or Web UI. Pi resumes the original task with your selected result.
 
+## Before you start
+
+Answers are visible to the model and saved in the session. Do not enter passwords, API keys, tokens, or other secrets.
+
+OMP browser support depends on the separate WebUI 0.11.6 release. WebUI 0.11.3 supports Pi only; use the OMP terminal while that backend-capable release is unavailable.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-questionnaire/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.

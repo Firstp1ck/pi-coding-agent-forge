@@ -1,13 +1,10 @@
 import { DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { Container, fuzzyFilter, getKeybindings, Input, Key, matchesKey, Spacer, Text, visibleWidth } from "@earendil-works/pi-tui";
+import { filterResources, getSortPreference } from "./resource-selector-search.mjs";
 
 function keyMatches(data, keybinding, fallback) {
   const keybindings = getKeybindings();
   return keybindings.matches(data, keybinding) || matchesKey(data, fallback);
-}
-
-function normalizeSortValue(value) {
-  return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 export class TuiResourceSelectorComponent extends Container {
@@ -84,39 +81,11 @@ export class TuiResourceSelectorComponent extends Container {
   }
 
   getSortPreference(query) {
-    const value = normalizeSortValue(query);
-    if (value === "enabled" || value === "disabled") {
-      return { column: "Status", matches: (name) => this.enabled.has(name) === (value === "enabled") };
-    }
-    if (value === "auto" || value === "pi built-in") {
-      return { column: "Discovery", matches: (name) => normalizeSortValue(this.discoveryLabel(name)) === value };
-    }
-    return undefined;
+    return getSortPreference(query, this.enabled, (name) => this.discoveryLabel(name));
   }
 
   filterResources(query) {
-    if (!query.trim()) return [...this.resources];
-    const preference = this.getSortPreference(query);
-    if (preference) {
-      return [...this.resources].sort((a, b) => Number(preference.matches(b)) - Number(preference.matches(a)));
-    }
-
-    let remaining = this.resources.map((name) => {
-      const item = this.presentation.get(name);
-      return {
-        name,
-        fields: [[name, item?.label].filter(Boolean).join(" "), item?.discovery, item?.description],
-      };
-    });
-    const ranked = [];
-    // Cumulative fields preserve queries whose terms span name, source, and description.
-    for (let fieldCount = 1; fieldCount <= 3; fieldCount++) {
-      const matches = fuzzyFilter(remaining, query, (item) => item.fields.slice(0, fieldCount).filter(Boolean).join(" "));
-      const matchedNames = new Set(matches.map((item) => item.name));
-      ranked.push(...matchedNames);
-      remaining = remaining.filter((item) => !matchedNames.has(item.name));
-    }
-    return ranked;
+    return filterResources(this.resources, this.presentation, query, this.getSortPreference(query), fuzzyFilter);
   }
 
   refresh(selectedName) {
