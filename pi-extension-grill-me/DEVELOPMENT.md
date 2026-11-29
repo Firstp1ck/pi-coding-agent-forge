@@ -133,7 +133,7 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 
 ## Dependency and release order
 
-Version 0.1.9 bundles exact Questionnaire 0.1.2. The registry dependency remains `0.1.2`, with registry URL and archive integrity in the lockfile. Local readiness uses the parent's verified Questionnaire archive without publishing it. Extract that archive into `node_modules/@firstpick/pi-package-questionnaire` before packing this package, and compare every bundled dependency file with it. Publish Questionnaire before publishing Grill Me when publication is separately authorized.
+Grill Me 0.1.9 bundles the published Questionnaire 0.1.2. Run `npm ci` in the package directory before packing. The lockfile pins the registry tarball and its integrity. Compare every bundled Questionnaire file with that tarball, including file modes. A checkout linked before the dependency update can still contain 0.1.1, which lacks the registration function Grill Me calls.
 
 The archive must ship both entries, all three guides, and the complete bundled Questionnaire runtime. Tests remain source-only. A source checkout also needs Pi's coding-agent module and TypeBox for Node checks, even when only OMP is tested, because the shared mutation queue import retains Pi compatibility.
 
