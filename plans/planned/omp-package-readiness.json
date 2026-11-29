@@ -885,7 +885,18 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "astraFixContract": "plans/planned/omp-cursor-composer-astra-fixes-contract.md",
+      "astraFixWorker": {
+        "request": "omp-cursor-composer-astra-r1-fixes-sol-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-r1-fixes-sol-v1",
+        "status": "running",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high",
+        "base": "129665a0",
+        "scope": "AcceptedASTRA-R1-01..04only; isolated package writer; remainingSol/AstraR2afterintegration."
+      }
     },
     {
       "path": "pi-extension-docx",
@@ -9174,7 +9185,7 @@
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "ed42bedb88403d0e7896d06a9173bcf201c063d86aa7cd63353c1fa9c1308379",
+    "sha256": "4a1765bf9e3f5826fb3d0dbd9b1dd9128009f539a0709676f6a58715cd1fa188",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 527,
