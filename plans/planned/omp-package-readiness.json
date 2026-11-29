@@ -164,7 +164,9 @@
           "status": "not-started-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Original slot remains unfilled while quota blocks capacity. No immediate retry or Pi route."
+          "reason": "Original slot remains unfilled while quota blocks capacity. No immediate retry or Pi route.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-aur-review-astra-review-r1-replacement-v1"
         },
         {
           "reviewer": "sol",
@@ -180,6 +182,20 @@
           "report": "handoffs/omp/reviews/aur-review-sol-r2.md",
           "verification": "Parent read full report and checked raw fresh native approve/decline rollback outcomes: both stay pending, timestamps advance1ms, Git bytes unchanged,zero provider requests. 41 source/archive tests and exact15-member pack independently verified. Required Neon remains incomplete.",
           "disposition": "accepted bounded Sol fix verification; no whole-unit acceptance while required Neon R1 is unfilled"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-aur-review-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/aur-review-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "be0c2ff18bc2de474f9b0cd69f40908b0bff96d4",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -208,7 +224,11 @@
           "parentDisposition": "reports/omp-readiness/findings/aur-review-clock-r1-fix/sol-r2-disposition.json"
         }
       },
-      "roundTwoContract": "plans/planned/omp-manual-git-review-r2-contract.md"
+      "roundTwoContract": "plans/planned/omp-manual-git-review-r2-contract.md",
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-bang-command-autocomplete",
@@ -467,7 +487,23 @@
           "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
           "report": "handoffs/omp/reviews/cd-neon-r2.md",
-          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-cd-astra-review-r2-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-cd-astra-review-r2-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/cd-astra-r2.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "e668d8df3f28a27a466b6bf18de108a1beaed860",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerRequestId": "omp-cd-implementation-sol-v1",
@@ -554,7 +590,11 @@
         }
       ],
       "fixCommit": "a2b5dd23",
-      "workerFixCommit": "cd31f08c"
+      "workerFixCommit": "cd31f08c",
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -703,7 +743,23 @@
           "status": "unstarted-quota-blocked",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "disposition": "Required original slot remains incomplete at recorded provider quota; no launch, substitution or extra review pass."
+          "disposition": "Required original slot remains incomplete at recorded provider quota; no launch, substitution or extra review pass.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-cursor-composer-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-cursor-composer-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/cursor-composer-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "71520e4381444e894a1066623d45be3b0b26df58",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -722,7 +778,11 @@
         "evidence": "reports/omp-readiness/waves/cursor-composer-parent/audit.json",
         "oracle": "reports/omp-readiness/waves/cursor-composer-parent/oracle.json",
         "summary": "22 tests each source/archive; 20 source hashes and 20,819 original worker artifact hashes; 19 exact archive members; fresh OMP/Pi packaged workflows, six requests and exact workspace/model/usage/state plus SDK cancellation/disposal. Eleven genuine OMP PNGs inspected. Two parent checker errors retained. Real SDK, full native compilation, registry and independent acceptance unverified."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-docx",
@@ -1312,7 +1372,23 @@
           "request": "omp-notes-neon-review-r1-pi",
           "report": "handoffs/omp/reviews/notes-neon-r1.md",
           "taskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-notes-neon-review-r1-pi",
-          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-notes-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-notes-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/notes-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "f89cbf1198cf0acadb586fcbdfcb4c40707fd542",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerRequestId": "omp-notes-implementation-sol-v1",
@@ -1329,7 +1405,11 @@
       "reviewVerification": {
         "solRound1": "Parent read report and inspected reviewer integrity.json, independent-result.json and wire-audit.json:11source/329artifact/10archive hashes,68 independent byte assertions across4variants,8complete prompt/wire comparisons; no introduced finding. Neon remains required and queued.",
         "evidence": "/mnt/SSD_NVME_4TB/Build/tmp/notes-sol-r1-DuKe7qRt"
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-plan-executor",
@@ -1368,7 +1448,9 @@
           "status": "not-started-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Required original slot unfilled at quota; no immediate retry or Pi route."
+          "reason": "Required original slot unfilled at quota; no immediate retry or Pi route.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-plan-executor-astra-review-r1-replacement-v1"
         },
         {
           "reviewer": "sol",
@@ -1384,6 +1466,20 @@
           "report": "handoffs/omp/reviews/plan-executor-sol-r2.md",
           "verification": "Parent read full report and checked exact target tree/source plus five fresh raw OMP/Pi cases:16requests,19tests per form,exact bytes/prompt blocks and clean owned shutdowns. S-001 fixed with no eligible regression.",
           "disposition": "Accepted bounded fix verification; required Neon R1 remains unfilled, no whole-package acceptance."
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-plan-executor-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/plan-executor-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1413,7 +1509,11 @@
           "parentDisposition": "reports/omp-readiness/findings/plan-executor-settlement-r1-fix/sol-r2-disposition.json"
         }
       },
-      "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md"
+      "roundTwoContract": "plans/planned/omp-plan-executor-r2-contract.md",
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-plan-mode-toggle",
@@ -1628,7 +1728,9 @@
           "verification": "Parent inspected terminal settled thread, exact quota messages and partial raw artifacts. No final report or qualifying verdict; no live run or immediate replacement.",
           "executedModel": "gemini-4-neon-high",
           "reportExists": false,
-          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
+          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-quickshell-wiki-local-astra-review-r1-replacement-v1"
         },
         {
           "reviewer": "sol",
@@ -1643,6 +1745,20 @@
           "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
           "findings": 0,
           "verification": "Parent read full report and independent summary/hash records; current package tree unchanged. Source/archive29Bun+11Python, baseline schema/results comparison, fail-before real-reader proof and21actualhostcases passed. Neon slot remains incomplete; no final acceptance."
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-quickshell-wiki-local-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/quickshell-wiki-local-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -1658,7 +1774,11 @@
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/audit-results.json",
         "summary": "Parent corrected required patch version, corrupt-profile branch-pin bypass and generated-cache packaging. Corrected native test fails before; source/archive29Bun+11Python and corpus suites pass. Six actual final-archive Pi/OMP cases pass; three current frames inspected. Original worker43cases and25complete earlier parent cases remain historical; interrupted matrix and readiness timeout remain failed attempts. Independent reviews pending."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-raspberrypi-wiki-local",
@@ -2484,7 +2604,23 @@
           "status": "not-started-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Quota blocked; no immediate retry or Pi route. Original slot remains unfilled."
+          "reason": "Quota blocked; no immediate retry or Pi route. Original slot remains unfilled.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-subagent-minimum-fanout-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-subagent-minimum-fanout-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/subagent-minimum-fanout-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-reviewer-diversity-worker-contract.md",
@@ -2499,7 +2635,11 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/reviewer-diversity-parent/audit.json",
         "summary": "Parent17tests,check/smoke,exact6-member pack,8source/368artifact hashes,protected policy/public analyses and5actualsource/archive OMP/Pi flows pass.20worker scenarios audited;6PNGs inspected. Removed installed self-link verified absent; setup incident and failures retained. Independent review incomplete."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-tech-news",
@@ -2541,7 +2681,23 @@
           "status": "not-started-provider-quota",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Required original slot pending existing Antigravity quota; no immediate retry, Pi route or unauthorized fallback."
+          "reason": "Required original slot pending existing Antigravity quota; no immediate retry, Pi route or unauthorized fallback.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-tech-news-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-tech-news-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/tech-news-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "dd5f9da0f6e4983065cb3fa719d372fce3bbd813",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -2559,7 +2715,11 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/tech-news-parent/audit.json",
         "summary": "57tests per form,14source/515artifact hashes,9archive members,2fresh archive Pi/OMP flows with8provider/58feed requests;all6nominated frames inspected"
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-todo-progress",
@@ -2592,7 +2752,9 @@
           "verification": "Parent inspected terminal settled thread, exact quota messages and partial raw artifacts. No final report or qualifying verdict; no live run or immediate replacement.",
           "executedModel": "gemini-4-neon-high",
           "reportExists": false,
-          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json"
+          "evidence": "reports/omp-readiness/waves/neon-quota-quickshell-todo-6e4dbb47/partial-audit.json",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-todo-progress-astra-review-r1-replacement-v1"
         },
         {
           "reviewer": "sol",
@@ -2623,6 +2785,20 @@
           "finding": "R2-P005-1",
           "verification": "Parent read complete review and raw semantic-result: valid checklist rewrite trimmed unrelated indentation in canonical history and provider request. P001-P004 passed. Original verdict preserved.",
           "disposition": "Accepted and parent-corrected atd415f749/0.3.7;95tests per source/archive,2fail-before tests,4fresh actual source/archive OMP/Pi flows and one final archive PTY frame pass. No R3. Required Neon still incomplete."
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-todo-progress-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/todo-progress-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "693059ae2952a9e0da1fd95bd6235f6dd4711f70",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-conversation-writing-worker-contract.md",
@@ -2688,7 +2864,11 @@
         "finalPackageTree": "693059ae2952a9e0da1fd95bd6235f6dd4711f70"
       },
       "packageTree": "693059ae2952a9e0da1fd95bd6235f6dd4711f70",
-      "roundTwoContract": "plans/planned/omp-todo-progress-r2-review-contract.md"
+      "roundTwoContract": "plans/planned/omp-todo-progress-r2-review-contract.md",
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-extension-tools",
@@ -3513,7 +3693,9 @@
           "status": "unstarted-quota-blocked",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "disposition": "Required original slot remains incomplete at recorded quota; no retry, substitution or extra pass."
+          "disposition": "Required original slot remains incomplete at recorded quota; no retry, substitution or extra pass.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-qt-webui-astra-review-r1-replacement-v1"
         },
         {
           "reviewer": "sol",
@@ -3537,6 +3719,20 @@
             "independent": 5
           },
           "acceptance": "withheld; full suites failed and required Neon incomplete"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-qt-webui-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/qt-webui-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "b8b458d8665d93a07f6b55be1267f825853e5cd9",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
@@ -3579,7 +3775,11 @@
         "acceptance": "WITHHELD: full source/archive suites failed; required Neon incomplete; stale lock, unpublished dependency chain and unverified runtime gates remain open."
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
-      "fixReviewContract": "plans/archive/omp-qt-webui-r2-review-contract.md"
+      "fixReviewContract": "plans/archive/omp-qt-webui-r2-review-contract.md",
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-package-questionnaire",
@@ -3728,7 +3928,23 @@
           "status": "unstarted-quota-blocked",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "disposition": "Required original slot incomplete at recorded provider quota; no launch, substitution or extra review pass."
+          "disposition": "Required original slot incomplete at recorded provider quota; no launch, substitution or extra review pass.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-remote-webui-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-remote-webui-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/remote-webui-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "ce103306997e6caefa0c21727d60f447cc64f46b",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-remote-webui-worker-contract.md",
@@ -3750,7 +3966,11 @@
         "oracle": "reports/omp-readiness/waves/remote-webui-parent/oracle.json",
         "commands": "reports/omp-readiness/waves/remote-webui-parent/host-commands.json",
         "summary": "34 tests each source/archive, Pi typecheck, 17 source/1055 worker artifact hashes, 16 exact archive members. Fresh packaged OMP/Pi browser flows each exit 0 with one provider request, exact saved input/output and zero owned survivors. Seven worker and two parent browser PNGs inspected. No physical LAN, full native compilation, minimum Node, registry or independent acceptance claim."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-package-skill-lifecycle",
@@ -3807,7 +4027,23 @@
           "status": "unfilled-quota-blocked",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "reason": "Original required slot remains unfilled; prior Antigravity quota reported109h20m. No substitute or immediate failing retry."
+          "reason": "Original required slot remains unfilled; prior Antigravity quota reported109h20m. No substitute or immediate failing retry.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-lifecycle-bundle-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-lifecycle-bundle-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/lifecycle-bundle-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "2158bf6d1813ef08b1c43019caaad7608140f052",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-bundle-worker-contract.md",
@@ -3895,7 +4131,11 @@
         "parentPackagingCorrection": "3651ee88; initial cache-containing pack retained;102 final members match current bytes/modes",
         "summary": "Local parent final-archive checks and original Sol R1 pass. No findings. Required Neon and Creator/Refinement reviews, release and full-inventory gates remain incomplete; no package acceptance.",
         "solRoundOne": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json"
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-package-themes-bundle",
@@ -5560,7 +5800,23 @@
           "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
           "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
-          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-stop-slop-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-stop-slop-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/stop-slop-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "b4469c38188aa30cf984a9f161321bbebccd3e4c",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerRequestId": "omp-stop-slop-implementation-sol-v1",
@@ -5572,7 +5828,11 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/stop-slop-parent/audit.json",
         "summary": "Parent23source/400artifact/17archive checks and19protected baseline files pass; linked CLI comparison PNG inspected; existing45-test suite rerun. Worker source/archive OMP/Pi delivery and CLI success/gate/invalid statuses0/1/2 retained."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-skill-subagent-governance",
@@ -5605,7 +5865,23 @@
           "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
           "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
-          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-subagent-governance-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-subagent-governance-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/subagent-governance-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "c512dfceb0151fd576d192eb397b0ecdefaafc94",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerRequestId": "omp-subagent-governance-implementation-sol-v1",
@@ -5618,7 +5894,11 @@
       "verification": {
         "evidence": "reports/omp-readiness/waves/subagent-governance-parent/audit.json",
         "summary": "Parent11source/95artifact/11archive bytes and protected baseline exception checks pass;17existing tests rerun and two archive PTY screenshots inspected. Worker full skill/three references source/archive two-workspace delivery and Pi discovery retained."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     },
     {
       "path": "pi-skill-tauri-django-react",
@@ -5657,7 +5937,23 @@
           "status": "interrupted-provider-restricted",
           "request": "omp-portable9-r1-cd-r2-neon-review-pi-v1",
           "report": "handoffs/omp/reviews/portable-9-neon-r1.md",
-          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete."
+          "reason": "User forbids Pi routing and restricts subagents to Claude Code, Codex and Antigravity; task_cancel confirmed interrupted. Review slot remains incomplete.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-tauri-django-react-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-tauri-django-react-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/tauri-django-react-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerRequestId": "omp-tauri-django-react-implementation-sol-v1",
@@ -5678,6 +5974,10 @@
           "evidence": "reports/omp-readiness/waves/portable-9-tauri-read-supplement/result.json",
           "resolution": "Original overwritten read records preserved; four complete source/archive resource outputs independently matched and retained under resource-read-supplement; future read labels separated; shipped package unchanged."
         }
+      ],
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
       ]
     },
     {
@@ -6389,7 +6689,23 @@
           "reviewedTree": "ba9669100ae8975a20cea0c6d4cbc1445628e5a1",
           "error": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 109h20m2s.",
           "disposition": "Terminal attempt inspected. No retry or substitution; no final independent verdict.",
-          "partialEvidence": null
+          "partialEvidence": null,
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-skill-creator-astra-review-r2-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-skill-creator-astra-review-r2-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/skill-creator-astra-r2.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "af0b20b91ba7ebce6a9aaa3f33a39084087ee6b5",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -6430,6 +6746,10 @@
           "beforeEvidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json",
           "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json"
         }
+      ],
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
       ]
     },
     {
@@ -6562,7 +6882,23 @@
           "status": "unstarted-quota-unavailable",
           "provider": "antigravity",
           "model": "gemini-4-neon",
-          "disposition": "Latest Creator Neon attempt failed at global individual quota, reset109h20m2s. No fresh launch or model substitute."
+          "disposition": "Latest Creator Neon attempt failed at global individual quota, reset109h20m2s. No fresh launch or model substitute.",
+          "replacementAuthorizedBy": "User: skip neon validation, use sol and astra instead.",
+          "replacementRequest": "omp-skill-refinement-loop-astra-review-r1-replacement-v1"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "status": "queued-user-authorized-replacement",
+          "request": "omp-skill-refinement-loop-astra-review-r1-replacement-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/skill-refinement-loop-astra-r1.md",
+          "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
+          "reviewedTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
+          "replaces": "unfinished Neon slot; historical attempt retained",
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -6594,7 +6930,11 @@
         "evidence": "reports/omp-readiness/waves/skill-refinement-loop-parent/audit.json",
         "independentBytes": "reports/omp-readiness/waves/skill-refinement-loop-parent/independent-byte-oracle.json",
         "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5parent complete byte comparisons and10inspected PNGs pass. Sol R1 passed with44additional actual-host requests/16byte comparisons; parent verified. Neon and enclosing bundle gates open."
-      }
+      },
+      "requiredCurrentReviewers": [
+        "sol",
+        "astra"
+      ]
     }
   ],
   "failedAttempts": [
@@ -8143,14 +8483,19 @@
       "all other subagent providers"
     ],
     "neonProvider": "antigravity",
-    "neonFallback": "none; report unavailable slot if Antigravity fails",
+    "neonFallback": "No new Neon validation; use queued Astra replacements under user authorization",
     "interruptedRequests": [
       "omp-notes-neon-review-r1-pi",
       "omp-plan-model-scope-host-neon-review-r1-pi",
       "omp-portable9-r1-cd-r2-neon-review-pi-v1"
     ],
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
-    "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
+    "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs.",
+    "currentReviewers": [
+      "Codex GPT Sol high",
+      "Codex GPT Astra high"
+    ],
+    "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
   "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/readiness-declarations.json",
   "reviewRecoveryDecisions": {
@@ -8211,5 +8556,34 @@
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
     "documentationChecks": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/documentation-checks.json"
+  },
+  "reviewerModelDecision": {
+    "approvedBy": "user",
+    "instruction": "skip neon validation, use sol and astra instead.",
+    "date": "2026-11-29",
+    "scope": "Replace unfinished Neon validation with Astra while retaining qualifying completed Sol reviews. Preserve all completed historical reviews and existing round numbers; no blanket rerun or acceptance waiver.",
+    "reviewers": [
+      {
+        "name": "sol",
+        "provider": "codex",
+        "model": "gpt-6.1-sol",
+        "reasoningEffort": "high"
+      },
+      {
+        "name": "astra",
+        "provider": "codex",
+        "model": "gpt-6.2-astra",
+        "reasoningEffort": "high"
+      }
+    ],
+    "providerDiversity": "Two model reviewers through Codex/OpenAI; user explicitly replaces the former Neon/Sol lineup.",
+    "concurrency": "At most3read-only children plus parent; parent is sole source/plan writer.",
+    "roundLimit": 2,
+    "slots": "reports/omp-readiness/waves/sol-astra-replacements/replacement-plan.json",
+    "unchangedRestrictions": [
+      "No Pi route",
+      "Do not replace or retry a cyber-filtered Sol attempt under this Neon substitution",
+      "No third review round, source edits by reviewers, host adoption, registry publication or acceptance waiver"
+    ]
   }
 }

@@ -1,6 +1,6 @@
 # Current OMP integration contract
 
-The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Neon and Sol reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
+The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Sol and Astra reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
 ## Resume checkpoint
 
@@ -22,7 +22,7 @@ Release AUR 0.1.11 at `4991dafa` (tree `551566b9097dff15e8caaad70ab99169ef32605a
 
 ## Allowed subagent providers
 
-The user restricts subagents to Claude Code, Codex and Antigravity. Never route Neon through Pi, OpenRouter via Pi, or another provider. Neon uses Antigravity only; if unavailable, leave its review slot incomplete. GPT Sol high remains the user-approved implementation model for this goal. Three Pi review attempts were interrupted after this change; preserve completed historical reviews and partial evidence without counting interrupted runs as passes.
+The user restricts subagents to Claude Code, Codex and Antigravity. On29November2026 the user replaced unfinished Neon validation with Sol and Astra through Codex, both at high effort. Retain completed historical reviews and all accepted findings; fill the17unfinished Neon slots with fresh Astra replacements under [the replacement contract](omp-sol-astra-review-replacement-contract.md). Earlier statements below about required Neon or forbidden reviewer substitution are historical and superseded by this decision for those slots only. No new Neon validation or Pi route. Completed Sol reviews remain valid; the failed Creator Sol R2 is not silently converted into a pass or retried. GPT Sol high remains the implementation model. Keep the same original round numbers and two-round limit.
 
 ## Built interfaces
 

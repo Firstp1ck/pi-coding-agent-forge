@@ -8,6 +8,8 @@ The [package ledger](plans/planned/omp-package-readiness.json) owns package stat
 
 This checkpoint adds the enclosing Skill Lifecycle 0.1.8 candidate at `3651ee88` to the earlier combined 80-package checks. The [current strict artifact audit](reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs. It still exits 1 on the five edited skills. Lifecycle has passed local checks and its original Sol review; required Neon and vendor review gaps still prevent acceptance.
 
+The current review lineup is Sol and Astra through Codex at high effort, following the user decision of29November2026. The17unfinished Neon slots are queued for Astra replacement under the [review replacement contract](plans/planned/omp-sol-astra-review-replacement-contract.md). Completed historical reviews and findings remain recorded. Review requirements are changing models, not being waived; package acceptance counts stay unchanged until results are verified.
+
 ## Verified combined behavior
 
 | Configuration | Observed result | Evidence |
