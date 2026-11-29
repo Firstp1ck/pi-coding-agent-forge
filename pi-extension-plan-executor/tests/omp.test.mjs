@@ -12,12 +12,13 @@ async function fixture(t){
  await writeFile(join(cwd,'PLAN.md'),'- [ ] Native fixture\n');
  const handlers=new Map(),commands=new Map(),tools=new Map(),timers=new Set(),sends=[];
  let pending=false,idle=true,custom;
+ const notifications=[];
  const ctx={cwd,hasUI:true,mode:'tui',isIdle:()=>idle,hasPendingMessages:()=>pending,
   setTimeout(cb){timers.add(cb);return cb;},clearTimer(id){timers.delete(id);},
-  ui:{theme:{fg:(_,t)=>t},notify(){},setStatus(){},onTerminalInput(){return ()=>{};},custom:(factory,opts)=>custom(factory,opts)}};
+  ui:{theme:{fg:(_,t)=>t},notify(message){notifications.push(message);},setStatus(){},onTerminalInput(){return ()=>{};},custom:(factory,opts)=>custom(factory,opts)}};
  const api={on(n,h){handlers.set(n,[...(handlers.get(n)??[]),h]);},registerCommand(n,c){commands.set(n,c);},registerTool(t){tools.set(t.name,t);},sendUserMessage(...args){sends.push(args);}};
  ompExecutor(api);
- return {ctx,commands,tools,timers,sends,
+ return {ctx,commands,tools,timers,sends,notifications,
   emit:async(n,e={})=>{for(const h of handlers.get(n)??[])await h(e,ctx);},
   flush:async()=>{for(const cb of [...timers]){timers.delete(cb);await cb();}},
   custom:set=>{custom=set;},pending:set=>{pending=set;},idle:set=>{idle=set;}};
@@ -80,4 +81,82 @@ test('native stop tool closes a pending picker without an active loop',async t=>
  const pending=f.commands.get('execute-plan').handler('',f.ctx);
  await f.tools.get('stop_plan_executor').execute('stop',{},undefined,()=>{},f.ctx);
  assert.equal(signal.aborted,true);settle(undefined);await pending;assert.equal(f.sends.length,0);
+});
+
+// Hold delivery, not the filesystem operation: errors and bytes are genuine.
+async function holdFirstRead(f, action) {
+ const original=fsPromises.readFile;let release,entered,first=true;
+ const ready=new Promise(resolve=>{entered=resolve;});
+ const gate=new Promise(resolve=>{release=resolve;});
+ fsPromises.readFile=async(...args)=>{
+  if(args[0]!==join(f.ctx.cwd,'PLAN.md')||!first)return original(...args);
+  first=false;
+  try{const value=await original(...args);entered();await gate;return value;}
+  catch(error){entered();await gate;throw error;}
+ };syncBuiltinESMExports();
+ try{await action(ready,release);}
+ finally{release();fsPromises.readFile=original;syncBuiltinESMExports();}
+}
+for(const complete of [false,true])test(`newer native final during old read settles ${complete?'completed':'unfinished'} checklist once`,async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ await holdFirstRead(f,async(ready,release)=>{
+  await f.emit('agent_end');const old=f.flush();await ready;
+  await f.emit('agent_start');
+  if(complete)await writeFile(join(f.ctx.cwd,'PLAN.md'),'- [x] Native fixture\n');
+  // Several finished turns coalesce to the latest eligible check.
+  await f.emit('agent_end');await f.flush();
+  await f.emit('agent_start');await f.emit('agent_end');await f.flush();
+  assert.equal(f.sends.length,1);
+  release();await old;
+ });
+ const state=(await f.tools.get('plan_executor_status').execute()).details;
+ assert.equal(state.active,!complete);assert.equal(state.idleTurns,complete?0:1);
+ assert.equal(f.sends.length,complete?1:2);
+ if(complete){
+  const marker=await fsPromises.readFile(join(f.ctx.cwd,'.plan-executor-complete'),'utf8');
+  assert.match(marker,new RegExp('^completedAt=\\d{4}-[^\\n]+\\nplan='+join(f.ctx.cwd,'PLAN.md')+'\\n$'));
+ }else assert.match(f.sends[1][0],/Remaining checklist items: 1\/1/);
+});
+for(const mode of ['refused path','dismissed picker'])test(`abandoned replacement (${mode}) preserves original settlement`,async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ await holdFirstRead(f,async(ready,release)=>{
+  await f.emit('agent_end');const old=f.flush();await ready;
+  f.custom(async()=>undefined);
+  await f.commands.get('execute-plan').handler(mode==='refused path'?'missing.md':'',f.ctx);
+  release();await old;
+ });
+ assert.equal(f.sends.length,2);assert.match(f.sends[1][0],/Continue executing PLAN.md/);
+ assert.equal((await f.tools.get('plan_executor_status').execute()).details.idleTurns,1);
+});
+for(const obsolete of [true,false])test(`${obsolete?'obsolete':'current'} real read failure ${obsolete?'yields to newer final':'stops and explains'}`,async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ await rm(join(f.ctx.cwd,'PLAN.md'));
+ await holdFirstRead(f,async(ready,release)=>{
+  await f.emit('agent_end');const old=f.flush();await ready;
+  await writeFile(join(f.ctx.cwd,'PLAN.md'),'- [ ] Native fixture\n');
+  if(obsolete){await f.emit('agent_start');await f.emit('agent_end');await f.flush();}
+  release();await old;
+ });
+ const state=(await f.tools.get('plan_executor_status').execute()).details;
+ assert.equal(state.active,obsolete);assert.equal(f.sends.length,obsolete?2:1);
+ assert.equal(f.notifications.some(m=>m.includes('Could not read or mark')), !obsolete);
+});
+for(const boundary of ['stop-plan','session_tree','replacement'])test(`queued native final is invalidated by ${boundary}`,async t=>{
+ const f=await fixture(t);await f.commands.get('execute-plan').handler('PLAN.md',f.ctx);
+ await holdFirstRead(f,async(ready,release)=>{
+  await f.emit('agent_end');const old=f.flush();await ready;
+  await f.emit('agent_start');await f.emit('agent_end');await f.flush();
+  if(boundary==='stop-plan')await f.commands.get('stop-plan').handler('',f.ctx);
+  else if(boundary==='replacement'){
+   await writeFile(join(f.ctx.cwd,'other.md'),'- [ ] Replacement\n');
+   await f.commands.get('execute-plan').handler('other.md',f.ctx);
+  }else await f.emit(boundary);
+  release();await old;
+ });
+ assert.equal(f.sends.length,boundary==='replacement'?2:1);
+ assert.equal((await f.tools.get('plan_executor_status').execute()).details.idleTurns,0);
+ if(boundary==='replacement'){
+  await f.emit('agent_start');await f.emit('agent_end');await f.flush();
+  assert.equal(f.sends.length,3);assert.match(f.sends[2][0],/Continue executing other.md/);
+ }
 });

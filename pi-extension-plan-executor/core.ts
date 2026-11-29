@@ -231,7 +231,7 @@ function parsePlanProgress(markdown: string) {
   return { total, done, remaining };
 }
 
-export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (data: string, key: any) => boolean) {
+export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (data: string, key: any) => boolean, onStart?: () => void) {
   const state: PlanRuntimeState = {
     active: false,
     planPath: DEFAULT_PATH,
@@ -287,6 +287,7 @@ export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (dat
     const progress = parsePlanProgress(readFileSync(resolution.readPath, "utf8"));
     if (!progress.total) throw new Error(`No checklist items found in ${resolution.displayPath}.`);
     if (!progress.remaining) throw new Error(`Plan already complete: ${resolution.displayPath}`);
+    onStart?.();
     generation += 1;
     selectionGeneration += 1;
     const current = generation;
@@ -465,7 +466,7 @@ export default function planExecutorExtension(pi: ExtensionAPI, matchesKey: (dat
         if (generation === current && state.active) stopExecutor(ctx, `Could not continue ${state.planPath}. Plan executor stopped.`);
       });
     } catch {
-      if (generation === current && state.active) stopExecutor(ctx, `Could not read or mark ${state.planPath}. Plan executor stopped.`);
+      if (generation === current && state.active && canSettle?.() !== false) stopExecutor(ctx, `Could not read or mark ${state.planPath}. Plan executor stopped.`);
     } finally {
       if (generation === current) checking = false;
     }

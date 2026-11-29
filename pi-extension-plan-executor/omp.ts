@@ -7,15 +7,21 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
   type Handler = (event: any, ctx: ExtensionContext, canSettle?: () => boolean) => any;
   let generation = 0;
   let lifetime = new AbortController();
+  let settlingGeneration: number | undefined;
+  let pendingSettlement: (() => Promise<void>) | undefined;
+  const cancelSelection = () => {
+    lifetime.abort();
+    lifetime = new AbortController();
+  };
   let clearSettlement: (() => void) | undefined;
   const invalidate = () => {
     generation += 1;
-    lifetime.abort();
-    lifetime = new AbortController();
+    cancelSelection();
+    pendingSettlement = undefined;
     clearSettlement?.();
     clearSettlement = undefined;
   };
-  omp.on("agent_start", () => { generation += 1; clearSettlement?.(); clearSettlement = undefined; });
+  omp.on("agent_start", () => { generation += 1; pendingSettlement = undefined; clearSettlement?.(); clearSettlement = undefined; });
   const adapted = new Proxy(omp, {
     get(target, key) {
       if (key === "registerTool") return (tool: Parameters<ExtensionAPI["registerTool"]>[0]) => {
@@ -23,14 +29,15 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
         // although 19.2.1's extension ToolDefinition omits this AgentTool field.
         const native = { ...tool, concurrency: "exclusive" as const, execute: async (...args: Parameters<typeof tool.execute>) => {
           const result = await tool.execute(...args);
-          if (tool.name === "start_plan_executor" || tool.name === "stop_plan_executor") invalidate();
+          if (tool.name === "stop_plan_executor") invalidate();
           return result;
         } };
         target.registerTool(native);
       };
       if (key === "registerCommand") return (name: string, command: any) => {
         target.registerCommand(name, { ...command, handler: async (args: string, ctx: ExtensionContext) => {
-          if (name === "stop-plan" || name === "execute-plan") invalidate();
+          if (name === "stop-plan") invalidate();
+          else if (name === "execute-plan") cancelSelection();
           const signal = lifetime.signal;
           return command.handler(args, { ...ctx, ui: { ...ctx.ui,
             custom: (factory: any) => ctx.ui.custom(factory, { signal }),
@@ -49,7 +56,24 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
               clearSettlement = undefined;
               const canSettle = () => current === generation && ctx.isIdle() && !ctx.hasPendingMessages();
               if (!canSettle()) return;
-              await handler(end, ctx, canSettle);
+              const settle = async (): Promise<void> => {
+                if (!canSettle()) return;
+                if (settlingGeneration !== undefined) {
+                  // Only a newer native turn needs another checklist read.
+                  if (current !== settlingGeneration) pendingSettlement = settle;
+                  return;
+                }
+                settlingGeneration = current;
+                try {
+                  await handler(end, ctx, canSettle);
+                } finally {
+                  settlingGeneration = undefined;
+                  const pending = pendingSettlement;
+                  pendingSettlement = undefined;
+                  await pending?.();
+                }
+              };
+              await settle();
             }, 0);
             clearSettlement = () => ctx.clearTimer(timer);
           });
@@ -69,5 +93,5 @@ export default function ompPlanExecutor(omp: ExtensionAPI) {
   planExecutor(adapted as unknown as PiExtensionAPI, (data, key) => {
     const decoded = decodeKey(data, { kitty: true, backspaceIsCtrl: false });
     return decoded?.kind !== "release" && decoded?.id === (key === "return" ? "enter" : key);
-  });
+  }, invalidate);
 }
