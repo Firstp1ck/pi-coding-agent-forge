@@ -133,7 +133,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "review-findings-accepted-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-aur-review-implementation-sol-v1",
       "commit": "675de9ee",
       "screenshots": [
@@ -186,7 +186,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "running-user-authorized-replacement",
+          "status": "completed-request-changes-parent-confirmed",
           "request": "omp-aur-review-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -204,7 +204,28 @@
           "workState": "working",
           "launchOptions": {
             "reasoningEffort": "high"
-          }
+          },
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "4134461689586a08582b4ea9a21fab64b8920e53a13f72fb04e8264d15f14e52",
+          "parentDisposition": "accepted",
+          "findings": [
+            {
+              "id": "AUR-ASTRA-R1-01",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "AUR-ASTRA-R1-02",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "AUR-ASTRA-R1-03",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            }
+          ],
+          "disposition": "Menu discards displayed snapshot before editor; raw staged/unstaged diffs differ; guide says wait but handler refuses."
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -715,7 +736,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "review-findings-accepted-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-cursor-composer-implementation-sol-v1",
       "commit": "7a0ab826eeadcba1fe665a4e6d78a21536530fd2",
       "screenshots": [
@@ -759,7 +780,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "completed-request-changes-parent-confirmed",
           "request": "omp-cursor-composer-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -768,7 +789,36 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "71520e4381444e894a1066623d45be3b0b26df58",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-cursor-composer-astra-review-r1-replacement-v1",
+          "launchedAt": "2026-11-29T10:13:15.049074+00:00",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "d617dabca407d5c5431d7216e2299c439c23714338ee48d7e2f4069675752879",
+          "parentDisposition": "accepted",
+          "disposition": "process.cwd SDK input, unconditional post-await publication, omitted boolean and command count match independent workspace/stale/result-field records.",
+          "findings": [
+            {
+              "id": "ASTRA-R1-01",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "ASTRA-R1-02",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "ASTRA-R1-03",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "ASTRA-R1-04",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            }
+          ]
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1428,7 +1478,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "review-findings-accepted-fix-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-plan-executor-implementation-sol-v1",
       "commit": "e5bb23c2",
       "screenshots": [
@@ -1479,7 +1529,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "completed-request-changes-parent-confirmed",
           "request": "omp-plan-executor-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -1488,7 +1538,31 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "5ffd21d06bd05ff707a6ddc8ec61ccc2461958e7",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-review-r1-replacement-v1",
+          "launchedAt": "2026-11-29T10:13:15.049074+00:00",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "69d0245163f73126dde4cd9f2050a609019476214ebf6d3189ab600bbbe040d5",
+          "parentDisposition": "accepted",
+          "disposition": "Checking early return, pre-replacement invalidation and stale catch match independent native FIFO/current-error controls.",
+          "findings": [
+            {
+              "id": "A-001",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "A-002",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            },
+            {
+              "id": "A-003",
+              "disposition": "accepted",
+              "resolution": "bounded fix pending"
+            }
+          ]
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1713,7 +1787,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-quickshell-wiki-implementation-sol-v1",
       "commit": "ac7d809f",
       "screenshots": [
@@ -1758,7 +1832,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "pass-parent-verified",
           "request": "omp-quickshell-wiki-local-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -1767,7 +1841,14 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-quickshell-wiki-local-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-quickshell-wiki-local-astra-review-r1-replacement-v1",
+          "launchedAt": "2026-11-29T10:13:15.049074+00:00",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "a98bee84bc5e4b1c236e03403a0b9fa4e7c2cfe7b5438f158743800d9a3384e9",
+          "disposition": "Sol R1 and fresh Astra pass. Parent checked independent batch passages/call IDs, setup pointer preservation and routing matrices;27actual scenarios,29Bun11Python7corpus each form,21members.",
+          "parentDisposition": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-quickshell-wiki-local-acceptance.json"
         }
       ],
       "workerContract": "plans/planned/omp-local-wiki-worker-contract.md",
@@ -1782,12 +1863,15 @@
       "reviewDisposition": "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/disposition.json",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-extension-quickshell-wiki-local/final-package/audit-results.json",
-        "summary": "Parent corrected required patch version, corrupt-profile branch-pin bypass and generated-cache packaging. Corrected native test fails before; source/archive29Bun+11Python and corpus suites pass. Six actual final-archive Pi/OMP cases pass; three current frames inspected. Original worker43cases and25complete earlier parent cases remain historical; interrupted matrix and readiness timeout remain failed attempts. Independent reviews pending."
+        "summary": "Parent corrected required patch version, corrupt-profile branch-pin bypass and generated-cache packaging. Corrected native test fails before; source/archive29Bun+11Python and corpus suites pass. Six actual final-archive Pi/OMP cases pass; three current frames inspected. Original worker43cases and25complete earlier parent cases remain historical; interrupted matrix and readiness timeout remain failed attempts. Independent reviews pending.",
+        "acceptance": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-quickshell-wiki-local-acceptance.json"
       },
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "packageTree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+      "acceptanceEvidence": "reports/omp-readiness/waves/sol-astra-replacements/pi-extension-quickshell-wiki-local-acceptance.json"
     },
     {
       "path": "pi-extension-raspberrypi-wiki-local",
@@ -3657,19 +3741,12 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-verification-failed-neon-incomplete",
+      "status": "candidate-verification-failed-r2-unresolved",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-qt-webui-implementation-sol-v1",
-      "commit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
+      "commit": "fa1b1d27373c26b9a2a79540087213648e7789d2",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/prompt-tool.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/models.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/resources.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-select.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-confirm.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-input.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-cancellation-pending.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-cancelled.png",
-        "reports/omp-readiness/screenshots/pi-package-qt-webui/archive-gui/screenshots/native-aborted.png"
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/source-gui/screenshots/close-active.png",
+        "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/source-gui/screenshots/rename-active.png"
       ],
       "reviews": [
         {
@@ -3732,7 +3809,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "running-user-authorized-replacement",
+          "status": "completed-request-changes",
           "request": "omp-qt-webui-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -3750,7 +3827,46 @@
           "workState": "working",
           "launchOptions": {
             "reasoningEffort": "high"
-          }
+          },
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "9e409f3fef98d1af8f0657e6130eaf884aa31ed732bcdd5f8bd7f05a64813e8e",
+          "parentDisposition": "accepted",
+          "findings": [
+            {
+              "id": "ASTRA-R1-A1",
+              "disposition": "accepted",
+              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+            },
+            {
+              "id": "ASTRA-R1-A2",
+              "disposition": "accepted",
+              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+            },
+            {
+              "id": "ASTRA-R1-A3",
+              "disposition": "accepted",
+              "resolution": "parent fix in progress; source checks fail before/pass after, final archive/runtime verification pending"
+            }
+          ]
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "completed-request-changes-parent-confirmed",
+          "request": "omp-qt-webui-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r2-v1",
+          "report": "handoffs/omp/reviews/qt-webui-astra-r2.md",
+          "reviewedCommit": "fa1b1d27373c26b9a2a79540087213648e7789d2",
+          "reviewedTree": "e6f44efb89e4030304bef23a3d6e14716ea508da",
+          "reviewContract": "plans/planned/omp-qt-webui-astra-r2-review-contract.md",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "9552507f1bcf2b39521ec5b7ea311c057708a1c753436f680fb1b5b4b5b78c2e",
+          "disposition": "A1/A2 resolved; A3 remains reproducible after native confirmation pause: idle reconciliation clears command ownership, matching exception ends ok:true. No third review round. Full suites remain non-green.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/qt-astra-r2-OeIcZv/normal-oracle.log"
         }
       ],
       "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
@@ -3759,8 +3875,8 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "2043b314f466083424a8c18d7999bb8c5484af9a",
-      "packageTree": "b8b458d8665d93a07f6b55be1267f825853e5cd9",
-      "version": "0.2.3",
+      "packageTree": "e6f44efb89e4030304bef23a3d6e14716ea508da",
+      "version": "0.2.4",
       "handoff": "handoffs/omp/pi-package-qt-webui.md",
       "workerOutcome": "integrated-candidate-sol-r2-passed-full-suite-failed-neon-incomplete",
       "workerScope": "One isolated Qt package writer; explicit OMP backend with native session/dialog/resource ownership, actual offscreen Quickshell and source/archive Pi/OMP checks. No live desktop/agent state, cross-package edits/children/private host or policy weakening. Parent owns integration and original Sol/Neon reviews.",
@@ -3790,14 +3906,69 @@
           "evidence": "reports/omp-readiness/findings/qt-webui-abort-r1-fix/archive-suite/provenance.json"
         },
         "solRoundTwo": "reports/omp-readiness/waves/qt-webui-sol-r2-parent/disposition.json",
-        "acceptance": "WITHHELD: full source/archive suites failed; required Neon incomplete; stale lock, unpublished dependency chain and unverified runtime gates remain open."
+        "acceptance": "WITHHELD: full source/archive suites failed; required Neon incomplete; stale lock, unpublished dependency chain and unverified runtime gates remain open.",
+        "reviewStatus": "Astra R2 confirms A1/A2; A3 unresolved with delayed confirmation. Full source/archive suites each316/322, five failures and one cancellation; no acceptance."
       },
       "fixCommit": "d9cc43ab720d949f63d765d81a526478a228a8e5",
       "fixReviewContract": "plans/archive/omp-qt-webui-r2-review-contract.md",
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "acceptedAstraFix": {
+        "findings": [
+          "ASTRA-R1-A1",
+          "ASTRA-R1-A2",
+          "ASTRA-R1-A3"
+        ],
+        "state": "integrated-focused-native-passed-r2-pending",
+        "contract": "plans/planned/omp-qt-webui-astra-r2-review-contract.md",
+        "proof": "reports/omp-readiness/screenshots/pi-package-qt-webui/astra-round-one-fixes/verification.json",
+        "fullSuites": {
+          "source-full": {
+            "shellExit": 143,
+            "summary": {
+              "tests": "322",
+              "pass": "316",
+              "fail": "5",
+              "cancelled": "1",
+              "skipped": "0",
+              "duration_ms": "258079.108431"
+            },
+            "status": "FAILED; not waived",
+            "failures": [
+              "test at tests/discovery-bounds.test.mjs:57:1",
+              "test at tests/qml-smoke.test.mjs:409:1",
+              "test at tests/qml-smoke.test.mjs:422:1",
+              "test at tests/qml-workspace-scroll.test.mjs:8:29",
+              "test at tests/qml-workspace-scroll.test.mjs:8:29",
+              "test at tests/themes.test.mjs:112:1"
+            ],
+            "limits": "This private run omitted the sibling themes fixture. New and historical timing/QML failures remain non-passing; not all attributed to baseline."
+          },
+          "archive-full": {
+            "shellExit": 143,
+            "summary": {
+              "tests": "322",
+              "pass": "316",
+              "fail": "5",
+              "cancelled": "1",
+              "skipped": "0",
+              "duration_ms": "258108.757876"
+            },
+            "status": "FAILED; not waived",
+            "failures": [
+              "test at tests/discovery-bounds.test.mjs:57:1",
+              "test at tests/qml-smoke.test.mjs:409:1",
+              "test at tests/qml-smoke.test.mjs:422:1",
+              "test at tests/qml-workspace-scroll.test.mjs:8:29",
+              "test at tests/qml-workspace-scroll.test.mjs:8:29",
+              "test at tests/themes.test.mjs:112:1"
+            ],
+            "limits": "This private run omitted the sibling themes fixture. New and historical timing/QML failures remain non-passing; not all attributed to baseline."
+          }
+        }
+      }
     },
     {
       "path": "pi-package-questionnaire",
@@ -3999,18 +4170,12 @@
         "skills"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "reviews-passed-vendor-gate-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-bundle-implementation-sol-v1",
-      "commit": "3651ee88",
+      "commit": "ad657bb84530e04da8f46c66b7f6d3f494227470",
       "screenshots": [
-        "approved-generated-paths/final2-source-omp/00-parent-skill-body.png",
-        "approved-generated-paths/final2-source-omp/02-sensitive-refusal.png",
-        "approved-generated-paths/final2-source-omp/03-audit-and-plan-no-execution.png",
-        "approved-generated-paths/final2-source-omp/08-draft-absent-after-restart.png",
-        "approved-generated-paths/final2-archive-omp/05-evaluation-and-installed-clis.png",
-        "approved-generated-paths/final2-archive-omp/06-disabled-drafts-and-native-root-refusal.png",
-        "approved-generated-paths/final2-archive-omp/07-refinement-proposal-no-production-edit.png",
-        "approved-generated-paths/final2-archive-pi/09-separate-explicit-fixture-install.png"
+        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/rendered-omp/07-refinement-proposal-no-production-edit.png",
+        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/rendered/09-separate-explicit-fixture-install.png"
       ],
       "reviews": [
         {
@@ -4052,7 +4217,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "running-user-authorized-replacement",
+          "status": "completed-request-changes",
           "request": "omp-lifecycle-bundle-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -4070,7 +4235,56 @@
           "workState": "working",
           "launchOptions": {
             "reasoningEffort": "high"
-          }
+          },
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "47c78f32ed1c715f35288b6686afd4db017b83121130da03ede564bfd2ca653c",
+          "parentDisposition": "accepted",
+          "findings": [
+            {
+              "id": "ASTRA-R1-F1",
+              "criterion": 3,
+              "disposition": "accepted",
+              "resolution": "parent fix verifies exact catalog; original off-catalog control passes and new control fails as required"
+            }
+          ]
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "passed-parent-verified",
+          "request": "omp-lifecycle-bundle-sol-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "reasoningEffort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-sol-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-sol-review-r2-v1",
+          "report": "handoffs/omp/reviews/lifecycle-bundle-sol-r2.md",
+          "reviewedCommit": "ad657bb84530e04da8f46c66b7f6d3f494227470",
+          "reviewedTree": "e91b0e34b47766bdb571878cb8cf6249b1a71e89",
+          "reviewContract": "plans/planned/omp-lifecycle-bundle-r2-review-contract.md",
+          "executedModel": "gpt-6.1-sol",
+          "reportSha256": "aa171f9e3cb8d872e1c30fe0d0becb96a45d0d2ec6f3cb2bbdff30f36e7a35ce",
+          "disposition": "Astra F1 resolved: parent checked fresh exact 4/4/5 catalogs, old control false-positive and corrected control rejection; 102 archive members. Creator review and release gates remain open.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-sol-r2-ad657bb8-6TWgiU/host-oracle.json"
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "passed-parent-verified",
+          "request": "omp-lifecycle-bundle-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r2-v1",
+          "report": "handoffs/omp/reviews/lifecycle-bundle-astra-r2.md",
+          "reviewedCommit": "ad657bb84530e04da8f46c66b7f6d3f494227470",
+          "reviewedTree": "e91b0e34b47766bdb571878cb8cf6249b1a71e89",
+          "reviewContract": "plans/planned/omp-lifecycle-bundle-r2-review-contract.md",
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "515c67c9be446ce838d5d7a90403cd6f5d1524021bf4678f7fcb8887e6594ccd",
+          "disposition": "F1 resolved; parent read fresh independent4\u21924\u21925 catalogs and old/new/wrong-location controls, exact102bytes/modes and generated27 files. Enclosing acceptance waits for SolR2 and Creator gate.",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/lifecycle-astra-r2-e91b0e34-cll7Uuwq/observations.json"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-bundle-worker-contract.md",
@@ -4130,10 +4344,10 @@
         "boundary": "same clean isolated worker checkout; enclosing paths only; vendor/** frozen; amended generated-only exception",
         "outcome": "completed implementation; integrated at22c2288f; parent packaging correction3651ee88"
       },
-      "version": "0.1.8",
+      "version": "0.1.9",
       "workerCommit": "2aad29f4b3435db38fc8b879ffcc4cbcdcf08d4e",
       "integrationCommit": "22c2288f",
-      "packageTree": "2158bf6d1813ef08b1c43019caaad7608140f052",
+      "packageTree": "e91b0e34b47766bdb571878cb8cf6249b1a71e89",
       "handoff": "handoffs/omp/pi-package-skill-lifecycle.md",
       "reviewContract": "plans/planned/omp-lifecycle-bundle-review-contract.md",
       "verification": {
@@ -4144,25 +4358,36 @@
         "archiveMembers": 102,
         "vendorBytesUnchanged": true,
         "approvedExceptionOnly": true,
-        "reviewStatus": "Original enclosing Sol R1 passed and parent-confirmed; required Neon unavailable at recorded Antigravity quota; Creator/Refinement review gaps remain",
+        "reviewStatus": "Enclosing Sol and Astra R2 pass; Creator required review remains incomplete; no enclosing acceptance.",
         "releaseGates": [
           "Full native compilation and other/minimum runtimes/platforms unverified",
           "Utility0.3.3 unpublished; no fresh registry installation or publication",
           "Final full-inventory integration remains incomplete"
         ],
         "parentOracle": "reports/omp-readiness/waves/lifecycle-bundle-parent/oracle.json",
-        "finalArchive": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/parent-packaging-fix/firstpick-pi-package-skill-lifecycle-0.1.8.tgz",
-        "finalArchiveSha256": "af69d6906e8eda65a9687f0c7c4ca5a2a6b980920be4b72ab376b489878e251e",
+        "finalArchive": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/firstpick-pi-package-skill-lifecycle-0.1.9.tgz",
+        "finalArchiveSha256": "75aa0784c63de9a07c0d57b118ded249d71a9225796dbd06cbde357523430f04",
         "parentFinalArchiveRequests": 174,
         "parentOwnedProcessSurvivors": [],
         "parentPackagingCorrection": "3651ee88; initial cache-containing pack retained;102 final members match current bytes/modes",
-        "summary": "Local parent final-archive checks and original Sol R1 pass. No findings. Required Neon and Creator/Refinement reviews, release and full-inventory gates remain incomplete; no package acceptance.",
+        "summary": "Current 0.1.9 fixture independently verifies catalog admission and installed path. Both bounded reviews pass. Creator and release/full-inventory gates remain open.",
         "solRoundOne": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json"
       },
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "acceptedFindingFix": {
+        "id": "ASTRA-R1-F1",
+        "state": "resolved-both-bounded-reviews",
+        "contract": "plans/planned/omp-lifecycle-bundle-r2-review-contract.md",
+        "proof": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/verification.json",
+        "normalOmpPiRequests": 174,
+        "negativeControlRequests": 170,
+        "beforeExit": 0,
+        "afterExit": 1,
+        "archiveMembers": 102
+      }
     },
     {
       "path": "pi-package-themes-bundle",
@@ -6873,20 +7098,11 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "screenshots-verified-review-pending",
+      "status": "verified-local",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-refinement-loop-implementation-sol-v1",
-      "commit": "26bf4133",
+      "commit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/01-default-proposal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/02-dry-run.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/03-overwrite-refusal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/04-concurrent-protection.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/source-omp-final/05-policy-delivery.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/01-default-proposal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/02-dry-run.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/03-overwrite-refusal.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/04-concurrent-protection.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/archive-omp/05-policy-delivery.png"
+        "reports/omp-readiness/screenshots/pi-skill-skill-refinement-loop/round-one-fixes/archive-omp-attempt2/01-equal-destination-refusal.png"
       ],
       "reviews": [
         {
@@ -6946,11 +7162,48 @@
               "disposition": "accepted",
               "criterion": 1,
               "problem": "Equal resolved proposal and memory destinations concatenate distinct document formats and report success.",
-              "resolution": "private bounded fix prepared; not integrated while enclosing bundle R1 reads the frozen vendor",
-              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json"
+              "resolution": "fixed in0.1.2; both bounded R2 reviews pass and parent inspected raw audits",
+              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
+              "fixCommit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb"
             }
           ],
-          "acceptance": "withheld pending integrated fix and bounded R2 verification"
+          "acceptance": "vendor review complete; enclosing bundle and release gates separate"
+        },
+        {
+          "reviewer": "sol",
+          "round": 2,
+          "status": "pass-parent-verified",
+          "request": "omp-skill-refinement-loop-sol-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-sol-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-sol-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.1-sol",
+          "executedModel": "gpt-6.1-sol",
+          "reasoningEffort": "high",
+          "reviewedCommit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb",
+          "reviewedTree": "05208803975372db263a033032e23ca0753a91e8",
+          "report": "handoffs/omp/reviews/skill-refinement-loop-sol-r2.md",
+          "reportSha256": "5b2626d45f9b205bcf4b90a2560da3a4943cdf4462c17601f1f0df4632099b69",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/skill-refinement-loop-sol-r2-xMdWoFXz/final-audit.json",
+          "disposition": "F1 resolved; no eligible regression; parent read report and independent byte/native audit. No third round."
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "pass-parent-verified",
+          "request": "omp-skill-refinement-loop-astra-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r2-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "executedModel": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "reviewedCommit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb",
+          "reviewedTree": "05208803975372db263a033032e23ca0753a91e8",
+          "report": "handoffs/omp/reviews/skill-refinement-loop-astra-r2.md",
+          "reportSha256": "42fd3d40d4f7538ff7483d3efd821f1ff87ea33efe57df08fae72d921f1ee2e3",
+          "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-astra-r2-sMQiG9r8/final-audit.json",
+          "disposition": "F1 resolved; no eligible regression; parent read report and independent byte/native audit. No third round."
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -6975,13 +7228,14 @@
       "handoff": "handoffs/omp/lifecycle-skill-refinement-loop.md",
       "workerScope": "Exactly selected approved lifecycle vendor row; isolated package-only writer, no children or shared/live changes. Actual source/archive Pi/OMP proposal/memory/overwrite/concurrency and plan-only checks required.",
       "workerCommit": "3418aec12b57d478f364ad83262b4e48ff8f5bec",
-      "version": "0.1.1",
-      "packageTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
+      "version": "0.1.2",
+      "packageTree": "05208803975372db263a033032e23ca0753a91e8",
       "reviewContract": "plans/planned/omp-skill-refinement-loop-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/waves/skill-refinement-loop-parent/audit.json",
         "independentBytes": "reports/omp-readiness/waves/skill-refinement-loop-parent/independent-byte-oracle.json",
-        "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5parent complete byte comparisons and10inspected PNGs pass. Sol R1 passed with44additional actual-host requests/16byte comparisons; parent verified. Neon and enclosing bundle gates open."
+        "summary": "Source/archive suites,9source/644artifact hashes,9archive members,22fresh parent OMP requests,5parent complete byte comparisons and10inspected PNGs pass. Sol R1 passed with44additional actual-host requests/16byte comparisons; parent verified. Neon and enclosing bundle gates open.",
+        "acceptance": "reports/omp-readiness/waves/sol-astra-replacements/pi-skill-skill-refinement-loop-acceptance.json"
       },
       "requiredCurrentReviewers": [
         "sol",
@@ -6989,13 +7243,16 @@
       ],
       "acceptedFindingFix": {
         "contract": "plans/planned/omp-skill-refinement-loop-r1-fix-contract.md",
-        "state": "private-candidate-prepared-awaiting-enclosing-review-freeze",
+        "state": "accepted-bounded-local-evidence",
         "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e",
-        "sourceUnchanged": true,
+        "sourceUnchanged": false,
         "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/private-verification.json",
         "privateCandidateVersion": "0.1.2",
-        "checks": "Regression fails on0.1.1 and passes in private candidate and extracted archive; two actual archive host probes pass8main requests and preserve absence/bytes, no owned survivors. Source integration and R2 remain pending."
-      }
+        "checks": "Regression fails on0.1.1; current source/archive and both native hosts pass. Sol40fresh requests/22complete-byte comparisons; Astra44fresh main requests/30complete comparisons, zero survivors. Enclosing and release gates remain separate.",
+        "commit": "44cc5692b4a9143155fe05f6ffa2b3e11c041aeb",
+        "packageTree": "05208803975372db263a033032e23ca0753a91e8"
+      },
+      "acceptanceEvidence": "reports/omp-readiness/waves/sol-astra-replacements/pi-skill-skill-refinement-loop-acceptance.json"
     }
   ],
   "failedAttempts": [
@@ -8352,7 +8609,7 @@
     "scope": "Finish only already-running Wiki Tools implementation and Learnings Sol review; preserve and inspect their handoffs, update current docs/status and stop. Writer preflight is settled and recorded. Do not launch Upgrade Extensions or another implementation/review.",
     "status": "resumed-by-user",
     "pendingRequests": [],
-    "readiness": "Existing all-100 goal resumed;70historical accepted versions/65clean accepted sources. Current declarations distinguish evidence from implementation/review/host and registry gates.",
+    "readiness": "Existing resumed all-100 goal;72 accepted local package versions/67 clean accepted sources; five user-edited packages and other gates remain open.",
     "completedRequests": [
       "omp-writer-implementation-sol-v1",
       "omp-learnings-sol-review-r1",
@@ -8374,7 +8631,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/evidence-audit.json",
+  "latestEvidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -8500,17 +8757,18 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json",
+    "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "coverage": 81,
     "applicable": 100,
-    "verifiedLocal": 65,
-    "acceptedScreenshots": 564,
-    "reviewed": 65,
+    "verifiedLocal": 67,
+    "acceptedScreenshots": 542,
+    "reviewed": 67,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "3651ee88377533c15f573d71380eac9beb5939dd",
-    "artifactChecks": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/index-check.json",
+    "snapshotRevision": "fa1b1d27373c26b9a2a79540087213648e7789d2",
+    "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
-    "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
+    "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
+    "sha256": "bc61126317c67873407c0ea264c92e5327fb3fe1f1e20c68fba4a85db41fa898"
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",
@@ -8558,7 +8816,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/readiness-declarations.json",
+  "currentReadinessDeclarations": "reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -8610,13 +8868,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "f727710f015095589a328864435eb930c5c4c23c",
-    "status": "INCOMPLETE; lifecycle original Sol R1 passed; Neon/vendor review gates remain",
-    "evidenceAudit": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json",
+    "checkpointRevision": "fa1b1d27373c26b9a2a79540087213648e7789d2",
+    "status": "INCOMPLETE; Sol/Astra replaces unfinished Neon; accepted Cursor/Plan/Manual Git fixes and Qt/full-suite/vendor gates open",
+    "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/documentation-checks.json"
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks.json"
   },
   "reviewerModelDecision": {
     "approvedBy": "user",
@@ -8647,11 +8905,16 @@
       "No third review round, source edits by reviewers, host adoption, registry publication or acceptance waiver"
     ],
     "batchState": {
-      "running": 3,
-      "queued": 13,
-      "completed": 1,
-      "completedWithAcceptedFindings": 1,
-      "acceptanceCountsUnchanged": true
+      "runningOriginalSlots": 0,
+      "queuedOriginalSlots": 10,
+      "completedOriginalSlots": 7,
+      "completedWithFindings": 6,
+      "followupR2Running": 0,
+      "followupR2Completed": 5,
+      "newLocalAcceptances": [
+        "pi-extension-quickshell-wiki-local",
+        "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop"
+      ]
     },
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
   }

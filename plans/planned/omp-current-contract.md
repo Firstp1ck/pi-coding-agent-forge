@@ -2,7 +2,25 @@
 
 The outcome is readiness for all 100 applicable packages, with real package screenshots and independent Sol and Astra reviews. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
-## Resume checkpoint
+## Resume checkpoint, 29 November 2026
+
+All 100 applicable packages have explicit declarations. The ledger retains 72 accepted local package versions: 67 have clean accepted source and five user-edited skills require revalidation. The [current declarations](../../reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) partition all 100. The strict audit checks 81 evidence sets and 542 selected frames, exiting 1 only for those five user-edited skills. Historical source and capture snapshots remain retained. Final all-inventory integration and registry/release prerequisites remain open.
+
+The user replaced unfinished Neon slots with Astra, retaining qualifying Sol and historical reviews. Seven original replacements are complete and ten remain queued under the [replacement contract](omp-sol-astra-review-replacement-contract.md). All five launched bounded R2 slots have returned. No third review round is authorized. Parent is the sole source writer; reviewers remain read-only and source trees are frozen during their runs.
+
+Quickshell 0.2.2 and Refinement Loop 0.1.2 are accepted for their recorded Linux scope. Refinement's equal proposal/memory destination defect is fixed; Sol and Astra R2 both pass. Enclosing Lifecycle 0.1.9 also passes both bounded reviews: exact catalogs and installed location are verified independently of reading the draft file. Creator's required review remains incomplete, so the enclosing bundle is not accepted.
+
+Accepted Astra findings await bounded fixes in Manual Git Review 0.1.5, Plan Executor 0.2.5 and Cursor Composer 0.2.1. Manual Git and Plan already consumed Sol R2; only Astra R2 remains for their new findings. Cursor can use its final Sol and Astra round. Preserve the earlier findings and fixed behavior.
+
+Qt WebUI 0.2.4 resolves native command output and host labels. Astra R2 leaves command failure settlement unresolved after a normal confirmation pause. Both final full suites remain non-green: 316/322, five failures and one cancellation, with stale lock and dependency gates. Retain the failed result; a parent correction does not authorize another review round or waive the suite.
+
+Nine stock-host prerequisite blockers, CD's private-host boundary, Git Footer rendering, Image Generation preflight, provider-rejected Reliability continuation and Workflows effective-target containment remain open. The approved Safety Guard fresh-human policy remains required; approval must bind to actual native targets. No live host adoption, credentials, registry publication or unrestricted model accessor is authorized.
+
+## Historical checkpoint records
+
+The following records preserve earlier implementation and verification states. Version counts, unfinished Neon slots and review states below are historical; the resume checkpoint and canonical ledger above control current work.
+
+### Earlier resume checkpoint
 
 The all-100 goal remains active after the user's resume. The ledger records 70 locally accepted package versions; 65 have clean accepted source in this checkout. All 100 applicable packages have an explicit current declaration. The latest full strict audit at `waves/current-lifecycle-bundle-3651ee88` validates 81 evidence sets and 564 current frames, then exits 1 on five externally edited skill packages: Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop. Frontend Design became dirty during the final review-status audit; the preceding71-set/490-frame snapshot is retained. Those user edits remain untouched. The older 70-package/487-frame/57-review-pair gallery and the intervening 498/488-frame audits are historical selections. A smaller current frame count replaces superseded Todo and Plan captures; no historical artifact was removed. Keep the unfinished plan under `plans/planned/`.
 

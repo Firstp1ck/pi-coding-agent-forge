@@ -2,13 +2,15 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 65 clean accepted source packages and 35 packages with open gates. No release or fresh registry-install readiness is claimed.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy-two package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 67 clean accepted source packages and 33 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 564 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 542 selected captures, with 67 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
 
-This checkpoint adds the enclosing Skill Lifecycle 0.1.8 candidate at `3651ee88` to the earlier combined 80-package checks. The [current strict artifact audit](reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs. It still exits 1 on the five edited skills. Lifecycle has passed local checks and its original Sol review; required Astra and vendor review gaps still prevent acceptance.
+The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs. It exits 1 on the five edited skills. Its original integrity snapshot is retained separately; subsequent updates change only review dispositions after confirming the same package trees. Historical captures remain retained when a newer version replaces the selected images.
 
-The current review lineup is Sol and Astra through Codex at high effort, following the user decision of 29 November 2026. Of the 17 unfinished Neon slots, Astra reviews are running for enclosing Skill Lifecycle, Qt WebUI and Manual Git Review; 13 replacements remain queued. Refinement Loop R1 found an accepted same-destination write defect; its bounded fix is prepared outside the checkout under the [review replacement contract](plans/planned/omp-sol-astra-review-replacement-contract.md). Completed historical reviews and findings remain recorded. Review requirements are changing models, not being waived; package acceptance counts stay unchanged until results are verified.
+The current review lineup is Sol and Astra through Codex at high effort, following the user decision of 29 November 2026. Seven of the 17 replacements for unfinished Neon slots are complete; ten remain queued. Both bounded fix reviews pass for Refinement Loop 0.1.2 and enclosing Skill Lifecycle 0.1.9. Quickshell 0.2.2 and Refinement Loop now have accepted local evidence. Enclosing Lifecycle still requires the unfinished Creator review. Completed historical reviews and findings remain recorded; the model change does not waive a gate or add a third review round.
+
+Astra found accepted defects in Manual Git Review, Plan Executor and Cursor Composer; their fixes remain pending. Qt WebUI 0.2.4 passes the command-output and host-label fixes, but a delayed native confirmation still lets a failed command end as successful. Its final source and archive suites each report 316 passes from 322 tests, five failures and one cancellation. These failures and the stale lockfile remain open.
 
 ## Verified combined behavior
 
@@ -29,19 +31,20 @@ The rows below partition the full applicable inventory. Historical acceptance is
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 65 | Final all-inventory integration and applicable release prerequisites |
+| Clean accepted local source | 67 | Final all-inventory integration and applicable release prerequisites |
 | Previously accepted, now user-edited | 5 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop without overwriting user changes |
-| Candidate evidence with incomplete required reviews | 15 | Complete the original review slots when permitted; quota failures, interrupted reviews and rejected attempts remain incomplete |
+| Candidates with outstanding review or vendor gates | 10 | Nine candidates need their required reviews; enclosing Lifecycle has both bounded reviews but still depends on Creator |
+| Accepted review findings awaiting fixes | 3 | Manual Git Review record binding and staged guidance; Plan Executor overlapping settlement; Cursor workspace, cancellation and result metadata |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
 | CD candidate with private host prerequisite | 1 | Supported host adoption decision, stock-host behavior and the unfinished bounded review |
 | Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
 | Image Generation pending | 1 | Required trust preflight and authorized worker resumption; its cancelled launch is not implementation |
 | Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
-| Qt WebUI candidate fails verification | 1 | Full suites remain 316/319; required Astra review, stale lock and dependency gates remain open |
+| Qt WebUI candidate fails verification | 1 | Astra R2 leaves the delayed-command error open; full suites remain 316/322, with stale lock and dependency gates |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
-The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. The bundle delivers four complete skills through the parent package and preserves all vendor and policy bytes. Parent checks pass for 27 generated files, all 102 packed files, installed evaluator binaries and meaningful OMP/Pi operations. The initial checkout pack included an ignored Python cache because the manifest allowlist overrode root ignore rules; explicit exclusions fixed it without deleting or changing vendor files. Final archive OMP/Pi runs made 174 loopback requests with no surviving owned processes. The [parent oracle](reports/omp-readiness/waves/lifecycle-bundle-parent/oracle.json) retains exact stored-output checks and the failed pack. The original [Sol review](handoffs/omp/reviews/lifecycle-bundle-sol-r1.md) passed with no findings. Parent checked its fresh OMP/Pi records and source hashes. Required enclosing Astra, Creator/Refinement review gaps and utility publication still block acceptance.
+The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. Lifecycle 0.1.9 delivers four complete skills and includes Refinement 0.1.2. Both bounded reviewers independently verified the four → four → five catalog transition after separate explicit draft installation. The old Pi fixture falsely passed when a readable draft was excluded from the catalog; the corrected fixture fails that control and also rejects an advertised draft at the wrong location. All 102 archive members match recorded bytes and modes. Vendor bytes and policy bodies are preserved. Creator's unfinished review and release checks still prevent enclosing acceptance.
 
 The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
 
