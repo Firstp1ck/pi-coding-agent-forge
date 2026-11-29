@@ -4638,7 +4638,6 @@ try {
 }
 
 agentDir = backendAgentDir(options.agent);
-const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
 
 if (options.help) {
   usage();
@@ -4656,6 +4655,8 @@ try {
   usage();
   process.exit(2);
 }
+
+const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
 
 await initializeWebuiShellRollout({
   additionalEvidencePaths: [

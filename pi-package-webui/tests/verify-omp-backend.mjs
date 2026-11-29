@@ -113,7 +113,9 @@ try {
   // Observe actual native frames without altering them. The executable override
   // is a transparent local proxy to the installed OMP, never a Pi fallback.
   await writeFile(path.join(output, "native-rpc.jsonl"), "");
-  const proxy = path.join(scratch, "omp-proxy.mjs");
+  const proxyDir = path.join(scratch, "host");
+  await mkdir(proxyDir);
+  const proxy = path.join(proxyDir, "rpc-proxy.mjs");
   await writeFile(proxy, `#!/usr/bin/node\nimport {spawn} from 'node:child_process';import {appendFileSync} from 'node:fs';const log=${JSON.stringify(path.join(output, "native-rpc.jsonl"))};const child=spawn('${host}',process.argv.slice(2),{stdio:['pipe','pipe','inherit'],env:process.env});appendFileSync(log,JSON.stringify({direction:'spawn',pid:child.pid,args:process.argv.slice(2)})+'\\n');process.stdin.on('data',x=>{appendFileSync(log,JSON.stringify({direction:'in',text:x.toString()})+'\\n');child.stdin.write(x)});child.stdout.on('data',x=>{appendFileSync(log,JSON.stringify({direction:'out',text:x.toString()})+'\\n');process.stdout.write(x)});child.on('exit',(code)=>process.exit(code??1));process.on('SIGTERM',()=>child.kill('SIGTERM'));\n`, { mode: 0o755 });
   const port = 32300 + Math.floor(Math.random() * 500);
   base = `http://127.0.0.1:${port}`;
