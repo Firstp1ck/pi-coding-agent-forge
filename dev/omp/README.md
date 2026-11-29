@@ -1,5 +1,5 @@
 # OMP utility verification
-The current review lineup is Sol and Astra through Codex at high effort, following the user decision of 29 November 2026. Of the 17 unfinished Neon slots, Astra reviews are running for enclosing Skill Lifecycle, Refinement Loop and Qt WebUI; 14 replacements remain queued under the [review replacement contract](../../plans/planned/omp-sol-astra-review-replacement-contract.md). Completed historical reviews and findings remain recorded. Review requirements are changing models, not being waived; package acceptance counts stay unchanged until results are verified.
+The current review lineup is Sol and Astra through Codex at high effort, following the user decision of 29 November 2026. Of the 17 unfinished Neon slots, Astra reviews are running for enclosing Skill Lifecycle, Qt WebUI and Manual Git Review; 13 replacements remain queued. Refinement Loop R1 found an accepted same-destination write defect; its bounded fix is prepared outside the checkout under the [review replacement contract](../../plans/planned/omp-sol-astra-review-replacement-contract.md). Completed historical reviews and findings remain recorded. Review requirements are changing models, not being waived; package acceptance counts stay unchanged until results are verified.
 
 
 ## Readiness checkpoint, 29 November 2026

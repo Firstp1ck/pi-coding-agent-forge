@@ -186,7 +186,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "running-user-authorized-replacement",
           "request": "omp-aur-review-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -195,7 +195,16 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "be0c2ff18bc2de474f9b0cd69f40908b0bff96d4",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1",
+          "link": "[OMP Manual Git Review: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-aur-review-astra-review-r1-replacement-v1)",
+          "launchedAt": "2026-11-29T09:57:45.003617+00:00",
+          "launchStatus": "starting",
+          "workState": "working",
+          "launchOptions": {
+            "reasoningEffort": "high"
+          }
         }
       ],
       "workerContract": "plans/planned/omp-manual-git-review-worker-contract.md",
@@ -6907,7 +6916,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "running-user-authorized-replacement",
+          "status": "completed-request-changes",
           "request": "omp-skill-refinement-loop-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -6925,7 +6934,23 @@
           "workState": "working",
           "launchOptions": {
             "reasoningEffort": "high"
-          }
+          },
+          "executedModel": "gpt-6.2-astra",
+          "reportSha256": "25df774656e6765f6caecde6895954d09e83ece4abb80c49e2f07a0ec206d3eb",
+          "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json",
+          "verdict": "One accepted criterion-1 blocking finding: proposal and memory share a destination and report success with combined formats.",
+          "findings": [
+            {
+              "id": "ASTRA-R1-F1",
+              "reviewerId": "F1",
+              "disposition": "accepted",
+              "criterion": 1,
+              "problem": "Equal resolved proposal and memory destinations concatenate distinct document formats and report success.",
+              "resolution": "private bounded fix prepared; not integrated while enclosing bundle R1 reads the frozen vendor",
+              "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/parent-review-audit.json"
+            }
+          ],
+          "acceptance": "withheld pending integrated fix and bounded R2 verification"
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -6961,7 +6986,16 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "acceptedFindingFix": {
+        "contract": "plans/planned/omp-skill-refinement-loop-r1-fix-contract.md",
+        "state": "private-candidate-prepared-awaiting-enclosing-review-freeze",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e",
+        "sourceUnchanged": true,
+        "verification": "/mnt/SSD_NVME_4TB/Development/Reviews/refinement-r1-fix-a3c56d4e/private-verification.json",
+        "privateCandidateVersion": "0.1.2",
+        "checks": "Regression fails on0.1.1 and passes in private candidate and extracted archive; two actual archive host probes pass8main requests and preserve absence/bytes, no owned survivors. Source integration and R2 remain pending."
+      }
     }
   ],
   "failedAttempts": [
@@ -8614,8 +8648,9 @@
     ],
     "batchState": {
       "running": 3,
-      "queued": 14,
-      "completed": 0,
+      "queued": 13,
+      "completed": 1,
+      "completedWithAcceptedFindings": 1,
       "acceptanceCountsUnchanged": true
     },
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
