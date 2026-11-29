@@ -86,7 +86,18 @@ These are source-checkout tests. They require installed Pi type/keybinding files
 
 OMP uses the native `select`/`input` contract and the same version: 1 results. Its `executionMode` compatibility field does not control scheduling. The OMP entry sets `concurrency: "exclusive"`; the Pi entry retains `executionMode: "sequential"`. Consumers that dynamically import `index.ts` keep the Pi registration and all existing runtime exports. Dialog calls forward the tool's abort signal and check it again after settling, so a deadline cannot become an answer.
 
-In isolated HOME/XDG/workspace directories, run `omp plugin link /absolute/path/to/pi-package-questionnaire` and start a fresh OMP session. Verify the complete skill with `omp read skill://questionnaire`, then exercise the actual native tool and browser dialogs. Repeat from a second project to verify user-level scope. Registry installation is a separate release check; local readiness uses the retained checkout or final unpacked archive.
+### Local OMP linking
+
+Before version 0.1.2 is published, use the retained checkout or final unpacked archive for OMP verification. In isolated HOME/XDG/workspace directories, run:
+
+```bash
+omp plugin link /absolute/path/to/pi-package-questionnaire
+omp read skill://questionnaire
+```
+
+The link is user-level and applies across projects. Keep the checkout at its linked path and start a fresh OMP session after linking or updating it. The read command checks instruction delivery without asking questions or contacting a model. Pi installation is independent.
+
+Then exercise the actual native tool and browser dialogs. Repeat from a second project to verify user-level scope. Registry installation is a separate release check.
 
 The test suite drives the runtime with scripted native dialogs in both `tui` and `rpc` modes, asserts that only `select`/`input` are used, and checks that this README and the bundled skill stay aligned with the runtime's actual limits, statuses, and markers.
 
