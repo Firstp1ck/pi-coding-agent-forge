@@ -321,7 +321,7 @@ async function configureSafetyGuardSetup(
   }
 
   const host = await loadUiHost({ ui: ctx.ui });
-  const result = await ctx.ui.custom<"save" | undefined>((tui, theme, _keybindings, done) => {
+  const result = await ctx.ui.custom<"save" | undefined>((tui, theme, keybindings, done) => {
     const items = [
       { id: "enabled", label: "General · Guard enabled", currentValue: onOff(values.enabled), values: ["on", "off"] },
       { id: "autoReview.enabled", label: "Auto-review · Review matched calls with a model", currentValue: onOff(values.autoReview.enabled), values: ["on", "off"] },
@@ -339,6 +339,7 @@ async function configureSafetyGuardSetup(
     const overlay = host.createSettingsOverlay({
       theme,
       items,
+      keys: keybindings,
       title: `${theme.fg("accent", theme.bold("Safety guard setup"))}\n${theme.fg("dim", `Saved globally in ${safetyGuardConfigFile()}`)}`,
       footer: theme.fg("dim", "  ↑/↓ move · Enter/Space change · Ctrl+S save · Esc cancel"),
       onChange(id, newValue) {

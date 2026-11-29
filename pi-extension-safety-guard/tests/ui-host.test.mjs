@@ -3,14 +3,15 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createRowsUiHost, isOmpUiHost, loadUiHost, resetUiHostForTests, setUiHostForTests } from "../src/ui-host.ts";
+import { createRowsUiHost, isOmpUiHost, loadUiHost, resetUiHostForTests, setUiHostForTests, visibleWidth, wrapAnsi } from "../src/ui-host.ts";
 import { showBashPrompt } from "../src/bash-dialog.ts";
 import { buildBashPrompt } from "../src/bash-prompt.ts";
+import { decodeTerminalKey } from "../src/terminal-keys.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("published sources do not statically import upstream pi-tui", async () => {
-  const files = ["index.ts", "src/bash-dialog.ts", "src/ui-host.ts", "src/auto-review.ts"];
+  const files = ["index.ts", "src/bash-dialog.ts", "src/ui-host.ts", "src/terminal-keys.ts", "src/auto-review.ts"];
   for (const file of files) {
     const source = await readFile(join(root, file), "utf8");
     assert.doesNotMatch(source, /from\s+["']@earendil-works\/pi-tui["']/);
@@ -80,4 +81,55 @@ test("pi-tui peer loads the component host when installed", async () => {
   resetUiHostForTests();
   const host = await loadUiHost();
   assert.equal(host.kind, "pi");
+});
+
+test("terminal width and wrapping treat emoji like the host", () => {
+  const sample = 'echo "🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀" && rm -rf /important';
+  assert.ok(visibleWidth(sample) >= 48);
+  assert.ok(wrapAnsi(sample, 40).length > 1);
+});
+
+test("decodeTerminalKey understands CSI-u and application arrows", () => {
+  assert.equal(decodeTerminalKey("\x1b[115;5u"), "ctrl+s");
+  assert.equal(decodeTerminalKey("\x1b[13u"), "enter");
+  assert.equal(decodeTerminalKey("\x1bOB"), "down");
+});
+
+test("rows select honors remapped host key bindings", () => {
+  const host = createRowsUiHost();
+  const remapped = {
+    keysFor: (action) => (action === "tui.select.down" ? ["j"] : action === "tui.select.confirm" ? ["space"] : []),
+    matchesId: (id, action) => (id === "j" && action === "tui.select.down") || (id === "space" && action === "tui.select.confirm"),
+  };
+  let picked = "";
+  const list = host.createSelectList(
+    [{ value: "Block", label: "Block" }, { value: "Allow", label: "Allow" }],
+    2,
+    {},
+    { keys: remapped },
+  );
+  list.onSelect = (item) => { picked = item.value; };
+  list.handleInput("j");
+  list.handleInput(" ");
+  assert.equal(picked, "Allow");
+});
+
+test("rows setup reserves value width on narrow terminals", () => {
+  const host = createRowsUiHost();
+  const items = [{ id: "auto", label: "Auto-review · Review matched calls", currentValue: "off", values: ["on", "off"] }];
+  const overlay = host.createSettingsOverlay({
+    theme: { fg: (_tone, text) => text, bold: (text) => text },
+    items,
+    title: "setup",
+    footer: "",
+    onChange: () => { },
+    onCancel: () => { },
+    onSave: () => { },
+  });
+  const row = overlay.render(45).find((line) => line.includes("Auto-review"));
+  assert.ok(row?.endsWith("off"));
+  items[0].currentValue = "on";
+  const toggled = overlay.render(45).find((line) => line.includes("Auto-review"));
+  assert.ok(toggled?.endsWith("on"));
+  assert.notEqual(row, toggled);
 });

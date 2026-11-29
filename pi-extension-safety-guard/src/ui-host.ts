@@ -5,6 +5,7 @@
  * omp 19.2 rejects a static pi-tui import at load time.
  */
 import * as codingAgent from "@earendil-works/pi-coding-agent";
+import { decodeTerminalKey } from "./terminal-keys.ts";
 
 export interface ThemeLike {
   fg(tone: string, text: string): string;
@@ -48,11 +49,16 @@ export interface OverlayComponent {
   dispose?(): void;
 }
 
+export interface SelectListOptions {
+  keys?: unknown;
+}
+
 export interface SettingsOverlayOptions {
   theme: ThemeLike;
   items: SettingRow[];
   title: string;
   footer: string;
+  keys?: unknown;
   onChange: (id: string, value: string) => void;
   onCancel: () => void;
   onSave: () => void;
@@ -68,7 +74,7 @@ export interface UiHost {
   wrap(text: string, width: number): string[];
   visibleWidth(text: string): number;
   isSaveKey(data: string): boolean;
-  createSelectList(items: SelectItem[], maxVisible: number, theme: SelectTheme): SelectListLike;
+  createSelectList(items: SelectItem[], maxVisible: number, theme: SelectTheme, options?: SelectListOptions): SelectListLike;
   createSettingsOverlay(options: SettingsOverlayOptions): OverlayComponent;
 }
 
@@ -124,22 +130,8 @@ const DEFAULT_KEYS: Record<string, string[]> = {
   "tui.select.confirm": ["enter"],
   "tui.select.cancel": ["escape", "ctrl+c"],
 };
-const RAW_KEYS: Record<string, string> = {
-  "\r": "enter",
-  "\n": "enter",
-  "\x1b": "escape",
-  "\x03": "ctrl+c",
-  "\x13": "ctrl+s",
-  "\x1b[A": "up",
-  "\x1b[B": "down",
-  "\x1b[C": "right",
-  "\x1b[D": "left",
-  "\x1b[5~": "pageUp",
-  "\x1b[6~": "pageDown",
-  "\x1b[H": "home",
-  "\x1b[F": "end",
-  " ": "space",
-};
+const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+declare const Bun: { stringWidth?: (value: string) => number } | undefined;
 
 export interface HostProbe {
   ui?: object | null;
@@ -182,14 +174,7 @@ export function terminalRows(ui: { terminal?: { rows?: number }; size?: () => { 
 }
 
 export function decodeRawKey(data: string): string | undefined {
-  const named = RAW_KEYS[data];
-  if (named) return named;
-  if (data.length === 1) {
-    const code = data.charCodeAt(0);
-    if (code >= 1 && code <= 26) return `ctrl+${String.fromCharCode(96 + code)}`;
-    if (data >= " " && data <= "~") return data;
-  }
-  return undefined;
+  return decodeTerminalKey(data);
 }
 
 export function adaptKeys(keys: unknown): KeyAdapter {
@@ -227,32 +212,39 @@ export function stripAnsi(text: string): string {
   return text.replace(ANSI, "");
 }
 
-export function visibleWidth(text: string): number {
+const emojiWidthPattern = /\p{Extended_Pictographic}|\p{Emoji_Presentation}/u;
+
+function segmentWidth(segment: string): number {
+  if (typeof Bun !== "undefined" && typeof Bun.stringWidth === "function") {
+    return Bun.stringWidth(segment);
+  }
   let width = 0;
-  for (const char of stripAnsi(text)) {
-    const code = char.codePointAt(0) ?? 0;
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue;
-    width += isWide(code) ? 2 : 1;
+  for (const { segment: grapheme } of graphemeSegmenter.segment(segment)) {
+    if (emojiWidthPattern.test(grapheme)) {
+      width += 2;
+      continue;
+    }
+    for (const char of grapheme) {
+      const code = char.codePointAt(0) ?? 0;
+      if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) continue;
+      const wide =
+        (code >= 0x1100 && code <= 0x115f) ||
+        (code >= 0x2e80 && code <= 0xa4cf && code !== 0x303f) ||
+        (code >= 0xac00 && code <= 0xd7a3) ||
+        (code >= 0x1f000);
+      width += wide ? 2 : 1;
+    }
   }
   return width;
 }
 
-function isWide(code: number): boolean {
-  return (
-    (code >= 0x1100 && code <= 0x115f) ||
-    code === 0x2329 ||
-    code === 0x232a ||
-    (code >= 0x2e80 && code <= 0xa4cf && code !== 0x303f) ||
-    (code >= 0xac00 && code <= 0xd7a3) ||
-    (code >= 0xf900 && code <= 0xfaff) ||
-    (code >= 0xfe10 && code <= 0xfe19) ||
-    (code >= 0xfe30 && code <= 0xfe6f) ||
-    (code >= 0xff00 && code <= 0xff60) ||
-    (code >= 0xffe0 && code <= 0xffe6) ||
-    (code >= 0x1f300 && code <= 0x1f64f) ||
-    (code >= 0x1f900 && code <= 0x1f9ff) ||
-    (code >= 0x20000 && code <= 0x3fffd)
-  );
+export function visibleWidth(text: string): number {
+  const plain = stripAnsi(text);
+  let width = 0;
+  for (const { segment } of graphemeSegmenter.segment(plain)) {
+    width += segmentWidth(segment);
+  }
+  return width;
 }
 
 export function wrapAnsi(text: string, width: number): string[] {
@@ -272,14 +264,14 @@ export function wrapAnsi(text: string, width: number): string[] {
         open = token === "\x1b[0m" || token === "\x1b[m" ? "" : open + token;
         continue;
       }
-      for (const char of token) {
-        const charWidth = visibleWidth(char) || 1;
+      for (const { segment } of graphemeSegmenter.segment(token)) {
+        const charWidth = segmentWidth(segment) || 1;
         if (currentWidth + charWidth > limit && currentWidth > 0) {
           lines.push(`${current}\x1b[0m`);
           current = open;
           currentWidth = 0;
         }
-        current += char;
+        current += segment;
         currentWidth += charWidth;
       }
     }
@@ -326,7 +318,7 @@ function createPiHost(mod: PiTuiModule, settingsTheme: (() => SettingsTheme) | n
     wrap: (text, width) => new mod.Text(text, 0, 0).render(width),
     visibleWidth: (text) => mod.visibleWidth(text),
     isSaveKey: (data) => mod.matchesKey(data, mod.Key.ctrl("s")),
-    createSelectList: (items, maxVisible, theme) => {
+    createSelectList: (items, maxVisible, theme, _options) => {
       const list = new mod.SelectList(items, maxVisible, theme);
       return {
         render: (width) => list.render(width),
@@ -348,8 +340,8 @@ function createOmpHost(): UiHost {
     kind: "omp",
     wrap: wrapAnsi,
     visibleWidth,
-    isSaveKey: (data) => data === "\x13" || decodeRawKey(data) === "ctrl+s",
-    createSelectList: (items, _maxVisible, theme) => createRowsSelectList(items, theme),
+    isSaveKey: (data) => decodeTerminalKey(data) === "ctrl+s",
+    createSelectList: (items, _maxVisible, theme, options) => createRowsSelectList(items, theme, options?.keys),
     createSettingsOverlay: (options) => createRowsSettings(options),
   };
 }
@@ -383,7 +375,8 @@ function createPiSettings(
   };
 }
 
-function createRowsSelectList(items: SelectItem[], theme: SelectTheme): SelectListLike {
+function createRowsSelectList(items: SelectItem[], theme: SelectTheme, keys?: unknown): SelectListLike {
+  const keybindings = adaptKeys(keys);
   let index = 0;
   const list: SelectListLike = {
     render(width: number) {
@@ -396,17 +389,17 @@ function createRowsSelectList(items: SelectItem[], theme: SelectTheme): SelectLi
     invalidate() { },
     getSelectedItem: () => items[index] ?? null,
     handleInput(data: string) {
-      const id = decodeRawKey(data);
-      if (id === "down") index = Math.min(items.length - 1, index + 1);
-      else if (id === "up") index = Math.max(0, index - 1);
-      else if (id === "enter") list.onSelect?.(items[index]!);
-      else if (id === "escape" || id === "ctrl+c") list.onCancel?.();
+      if (keybindings.matches(data, "tui.select.down")) index = Math.min(items.length - 1, index + 1);
+      else if (keybindings.matches(data, "tui.select.up")) index = Math.max(0, index - 1);
+      else if (keybindings.matches(data, "tui.select.confirm")) list.onSelect?.(items[index]!);
+      else if (keybindings.matches(data, "tui.select.cancel")) list.onCancel?.();
     },
   };
   return list;
 }
 
 function createRowsSettings(options: SettingsOverlayOptions): OverlayComponent {
+  const keybindings = adaptKeys(options.keys);
   let index = 0;
   const maxVisible = Math.min(options.items.length + 2, 18);
   return {
@@ -415,21 +408,21 @@ function createRowsSettings(options: SettingsOverlayOptions): OverlayComponent {
       const end = Math.min(options.items.length, start + maxVisible);
       const rows = options.items.slice(start, end).map((item, offset) => {
         const selected = start + offset === index;
-        const line = truncatePlain(`${selected ? "→ " : "  "}${item.label}  ${item.currentValue}`, width);
+        const line = formatSettingRow(selected, item.label, item.currentValue, width);
         return selected ? options.theme.fg("accent", options.theme.bold(line)) : line;
       });
       return [...wrapAnsi(options.title, width), "", ...rows, "", ...wrapAnsi(options.footer, width)];
     },
     invalidate() { },
     handleInput(data: string) {
-      if (data === "\x13" || decodeRawKey(data) === "ctrl+s") {
+      if (decodeTerminalKey(data) === "ctrl+s") {
         options.onSave();
         return;
       }
-      if (data === "j" || data === "\u001b[B") index = Math.min(options.items.length - 1, index + 1);
-      else if (data === "k" || data === "\u001b[A") index = Math.max(0, index - 1);
-      else if (data === "\r" || data === " " || data === "\n") cycleSetting(options, index);
-      else if (data === "\x1b" || data === "\x03") options.onCancel();
+      if (keybindings.matches(data, "tui.select.down")) index = Math.min(options.items.length - 1, index + 1);
+      else if (keybindings.matches(data, "tui.select.up")) index = Math.max(0, index - 1);
+      else if (keybindings.matches(data, "tui.select.confirm") || decodeTerminalKey(data) === "space") cycleSetting(options, index);
+      else if (keybindings.matches(data, "tui.select.cancel")) options.onCancel();
     },
   };
 }
@@ -452,14 +445,24 @@ function fallbackSettingsTheme(theme: ThemeLike): SettingsTheme {
   };
 }
 
+function formatSettingRow(selected: boolean, label: string, value: string, width: number): string {
+  const prefix = selected ? "→ " : "  ";
+  const valuePart = `  ${value}`;
+  const valueWidth = visibleWidth(valuePart);
+  const labelBudget = Math.max(0, width - visibleWidth(prefix) - valueWidth);
+  const labelPart = truncatePlain(label, labelBudget);
+  return `${prefix}${labelPart}${valuePart}`;
+}
+
 function truncatePlain(text: string, width: number): string {
+  if (width <= 0) return "";
   if (visibleWidth(text) <= width) return text;
   let out = "";
   let used = 0;
-  for (const char of text) {
-    const charWidth = visibleWidth(char) || 1;
+  for (const { segment } of graphemeSegmenter.segment(text)) {
+    const charWidth = segmentWidth(segment) || 1;
     if (used + charWidth > width) break;
-    out += char;
+    out += segment;
     used += charWidth;
   }
   return out;

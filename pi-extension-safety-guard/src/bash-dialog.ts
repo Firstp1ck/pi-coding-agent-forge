@@ -29,13 +29,18 @@ export async function showBashPrompt(ctx: ExtensionContext, prompt: BashPrompt):
       // The signal can change between entering custom() and constructing the component.
       if (ctx.signal?.aborted) queueMicrotask(abort);
 
-      const list = host.createSelectList(options.map((value) => ({ value, label: value })), options.length, {
-        selectedPrefix: (text) => theme.fg("accent", text),
-        selectedText: (text) => theme.fg("accent", theme.bold(text)),
-        description: (text) => theme.fg("muted", text),
-        scrollInfo: (text) => theme.fg("dim", text),
-        noMatch: (text) => theme.fg("warning", text),
-      });
+      const list = host.createSelectList(
+        options.map((value) => ({ value, label: value })),
+        options.length,
+        {
+          selectedPrefix: (text) => theme.fg("accent", text),
+          selectedText: (text) => theme.fg("accent", theme.bold(text)),
+          description: (text) => theme.fg("muted", text),
+          scrollInfo: (text) => theme.fg("dim", text),
+          noMatch: (text) => theme.fg("warning", text),
+        },
+        { keys },
+      );
       list.onSelect = ({ value }) => finish(value);
       list.onCancel = () => finish();
       const keybindings = adaptKeys(keys);
