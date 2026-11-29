@@ -3778,7 +3778,7 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "running",
+          "status": "passed",
           "request": "omp-lifecycle-bundle-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
@@ -3786,7 +3786,20 @@
           "reviewedCommit": "3651ee88",
           "reviewedTree": "2158bf6d1813ef08b1c43019caaad7608140f052",
           "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-sol-review-r1",
-          "launchEvidence": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/sol-review-launch.json"
+          "launchEvidence": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/sol-review-launch.json",
+          "verdict": "No demonstrated change-caused findings within original enclosing contract",
+          "reportSha256": "acf01fcf61eb876e0f113e9ecf3662cb175ab0267bfbb7091a70516b7dcc08bb",
+          "parentDisposition": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json",
+          "freshChecks": {
+            "sourceTests": 3,
+            "archiveTests": 3,
+            "replacementCountRefusals": 12,
+            "nativeOmpRequests": 89,
+            "piRequests": 85,
+            "sourceHashesVerified": 107,
+            "artifactHashesAudited": 690
+          },
+          "acceptance": "withheld; required enclosing Neon and Creator/Refinement slots incomplete; documented release gates remain"
         },
         {
           "reviewer": "neon",
@@ -3810,7 +3823,7 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "2297f112f209770d384ee0b4c4456acefcb207a7",
-      "workerOutcome": "integrated-candidate-local-checks-passed-enclosing-and-vendor-review-gates-open",
+      "workerOutcome": "integrated-candidate-sol-r1-passed-neon-and-vendor-reviews-incomplete",
       "implementationPreflight": {
         "evidence": "reports/omp-readiness/waves/current-lifecycle-bundle-start-2297f112/launch.json",
         "integratedVendorTrees": {
@@ -3868,7 +3881,7 @@
         "archiveMembers": 102,
         "vendorBytesUnchanged": true,
         "approvedExceptionOnly": true,
-        "reviewStatus": "Original enclosing Sol R1 running; Neon unavailable at recorded Antigravity quota; Creator/Refinement required-review gaps remain",
+        "reviewStatus": "Original enclosing Sol R1 passed and parent-confirmed; required Neon unavailable at recorded Antigravity quota; Creator/Refinement review gaps remain",
         "releaseGates": [
           "Full native compilation and other/minimum runtimes/platforms unverified",
           "Utility0.3.3 unpublished; no fresh registry installation or publication",
@@ -3880,7 +3893,8 @@
         "parentFinalArchiveRequests": 174,
         "parentOwnedProcessSurvivors": [],
         "parentPackagingCorrection": "3651ee88; initial cache-containing pack retained;102 final members match current bytes/modes",
-        "summary": "Local parent checks pass on final102-member archive after enclosing cache exclusion. Original independent Sol/Neon reviews and Creator/Refinement gates remain incomplete; no acceptance."
+        "summary": "Local parent final-archive checks and original Sol R1 pass. No findings. Required Neon and Creator/Refinement reviews, release and full-inventory gates remain incomplete; no package acceptance.",
+        "solRoundOne": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json"
       }
     },
     {
@@ -7959,7 +7973,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -8138,7 +8152,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -8190,12 +8204,12 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "3651ee88377533c15f573d71380eac9beb5939dd",
-    "status": "INCOMPLETE; lifecycle0.1.8 local checks passed; required original enclosing reviews incomplete",
+    "checkpointRevision": "f727710f015095589a328864435eb930c5c4c23c",
+    "status": "INCOMPLETE; lifecycle original Sol R1 passed; Neon/vendor review gates remain",
     "evidenceAudit": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/documentation-checks.json"
+    "documentationChecks": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/documentation-checks.json"
   }
 }
