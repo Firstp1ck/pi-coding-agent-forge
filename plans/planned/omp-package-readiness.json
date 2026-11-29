@@ -9909,5 +9909,24 @@
       ]
     },
     "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
+  },
+  "startupOwnershipPrerequisite": {
+    "status": "contract-ready",
+    "contract": "plans/planned/omp-webui-startup-ownership-contract.md",
+    "authorization": "Parent workstream decision under resumed all100 goal and accepted REMOTE-ASTRA-R1-03 cleanup requirement; local implementation only, no broader shutdown/live adoption/publication.",
+    "package": "pi-package-webui",
+    "sourceVersion": "0.11.5",
+    "sourceTree": "5cac5ddbfcface687004a75427e48a2a1f0c75f4",
+    "baseRevision": "2d3d83171d3808ba9ea51f691e913b16bbfcdca4",
+    "implementationProvider": "codex",
+    "implementationModel": "gpt-6.1-sol",
+    "reasoningEffort": "high",
+    "ownership": "One isolated writer owns WebUI only; parent owns shared files. Remote consumer follows sequentially.",
+    "requiredReviewers": [
+      "sol",
+      "astra"
+    ],
+    "reviewRounds": "At most R1 and bounded R2 for this new shared capability. Earlier WebUI reviews remain historical; original Remote R2 slots remain reserved.",
+    "readinessChanged": false
   }
 }
