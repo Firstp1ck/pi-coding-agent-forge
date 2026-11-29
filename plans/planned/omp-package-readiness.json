@@ -2252,7 +2252,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-running",
+      "status": "implementation-incomplete-provider-rejected",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-small-model-reliability-essential-continuation-v1",
       "commit": null,
       "screenshots": [],
@@ -2266,7 +2266,7 @@
       "version": "0.1.8",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
-      "workerOutcome": "bounded-continuation-running; essential-exclusive-owned-controls-and-nested-receipt-preflight",
+      "workerOutcome": "terminal-provider-safety-filter-rejection; unchanged package; incomplete partial preflight",
       "handoff": "handoffs/omp/pi-extension-small-modal-reliability.md",
       "originalWorkerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
       "parentAudit": "reports/omp-readiness/waves/small-reliability-preflight-parent/audit.json",
@@ -2284,11 +2284,20 @@
         },
         {
           "taskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-small-model-reliability-essential-continuation-v1",
-          "status": "running-preflight",
+          "status": "failed-provider-safety-filter-rejection",
           "decisionCommit": "e40750d7",
-          "requirements": "Actual essential-control/ordinary-Bash barrier, no alternate command mount, trusted nested receipt correlation and remaining original approval/data-only/lifecycle gates before implementation. Preserve original869 artifacts in separate phase."
+          "requirements": "Actual essential-control/ordinary-Bash barrier, no alternate command mount, trusted nested receipt correlation and remaining original approval/data-only/lifecycle gates before implementation. Preserve original869 artifacts in separate phase.",
+          "failure": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+          "partialArtifactHashes": 227,
+          "finalHandoff": null,
+          "sourceChanged": false,
+          "parentDisposition": "Preserve exact failure and partial artifacts. Essential control and metadata checks are bounded diagnostics; full effect/receipt/native/Pi/archive/browser/review acceptance remains incomplete. No retry or substitution."
         }
-      ]
+      ],
+      "workerResult": "6a46edb606555ac13cbc71cd718a448686ce147a",
+      "continuationFailureEvidence": "reports/omp-readiness/waves/small-reliability-preflight-parent/continuation-failure/disposition.json",
+      "continuationDiagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-small-modal-reliability/continuation-partial",
+      "retryDisposition": "No automatic retry, rephrased task or provider substitution; no implementation/archive/review acceptance."
     },
     {
       "path": "pi-extension-stats",
@@ -6433,6 +6442,14 @@
       "model": "gemini-4-neon",
       "reason": "Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 109h20m2s.",
       "disposition": "Terminal failure inspected; preserve partial results where present, no retry or substitution."
+    },
+    {
+      "request": "omp-small-model-reliability-essential-continuation-v1",
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "reason": "This content was flagged for possible cybersecurity risk. If this seems wrong, try rephrasing your request. If you\u2019re doing authorized security work that requires more cyber permissive safeguards, apply for Daybreak access via https://platform.openai.com/settings/organization/status-and-access before retrying.",
+      "disposition": "Terminal failed run inspected; parent preserved227partial hashes and all869original hashes; no package edits or commit. No automatic retry, rephrasing, substitution or acceptance.",
+      "evidence": "reports/omp-readiness/waves/small-reliability-preflight-parent/continuation-failure/disposition.json"
     }
   ],
   "publishedFirstPartyVersions": {
@@ -7728,7 +7745,7 @@
     "retryBudget": "one additional Sol attempt for each previously quota-blocked package slot"
   },
   "commandCollisionEvidence": "reports/omp-readiness/baseline/command-collisions.json",
-  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/evidence-audit.json",
+  "latestEvidenceAudit": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-reliability-stop-0bce956b/evidence-audit.json",
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
@@ -7829,15 +7846,15 @@
   "screenshotIndex": {
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
-    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/evidence-audit.json",
+    "evidence": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-reliability-stop-0bce956b/evidence-audit.json",
     "coverage": 79,
     "applicable": 100,
     "verifiedLocal": 65,
     "acceptedScreenshots": 547,
     "reviewed": 65,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "6a46edb606555ac13cbc71cd718a448686ce147a",
-    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/index-check.json",
+    "snapshotRevision": "0bce956b5293bb525e45ed008b66f6529be938b9",
+    "artifactChecks": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-reliability-stop-0bce956b/index-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/gallery-current-70-wiki-tools/"
   },
@@ -7882,7 +7899,7 @@
     "priorCompletedReviews": "Preserved as historical completed results; no retroactive reruns.",
     "interruptedReviewSlots": "Incomplete; no automatic replacement of interrupted runs."
   },
-  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-workflows-preflight-6a46edb6/readiness-declarations.json",
+  "currentReadinessDeclarations": "/home/firstpick/npm-packages/reports/omp-readiness/waves/current-reliability-stop-0bce956b/readiness-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
