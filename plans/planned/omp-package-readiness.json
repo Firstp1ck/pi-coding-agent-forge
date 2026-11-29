@@ -4951,10 +4951,10 @@
       "applicable": true,
       "status": "reviews-passed-vendor-gate-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-bundle-implementation-sol-v1",
-      "commit": "ad657bb84530e04da8f46c66b7f6d3f494227470",
+      "commit": "c209aa526cc9165df97464770061a0101465cf62",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/rendered-omp/07-refinement-proposal-no-production-edit.png",
-        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/rendered/09-separate-explicit-fixture-install.png"
+        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/creator-refresh-0110/bundle-rendered/06-disabled-drafts-and-native-root-refusal.png",
+        "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/creator-refresh-0110/bundle-rendered/09-separate-explicit-fixture-install.png"
       ],
       "reviews": [
         {
@@ -5123,10 +5123,10 @@
         "boundary": "same clean isolated worker checkout; enclosing paths only; vendor/** frozen; amended generated-only exception",
         "outcome": "completed implementation; integrated at22c2288f; parent packaging correction3651ee88"
       },
-      "version": "0.1.9",
+      "version": "0.1.10",
       "workerCommit": "2aad29f4b3435db38fc8b879ffcc4cbcdcf08d4e",
       "integrationCommit": "22c2288f",
-      "packageTree": "e91b0e34b47766bdb571878cb8cf6249b1a71e89",
+      "packageTree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
       "handoff": "handoffs/omp/pi-package-skill-lifecycle.md",
       "reviewContract": "plans/planned/omp-lifecycle-bundle-review-contract.md",
       "verification": {
@@ -5135,22 +5135,26 @@
         "workerSourceArchiveRequests": 348,
         "generatedFiles": 27,
         "archiveMembers": 102,
-        "vendorBytesUnchanged": true,
+        "vendorBytesUnchanged": false,
         "approvedExceptionOnly": true,
-        "reviewStatus": "Enclosing Sol and Astra R2 pass; Creator required review remains incomplete; no enclosing acceptance.",
+        "reviewStatus": "Own bounded Sol/AstraR2 passed; parent refresh0.1.10 verified; Creator required SolR2 remains incomplete.",
         "releaseGates": [
           "Full native compilation and other/minimum runtimes/platforms unverified",
           "Utility0.3.3 unpublished; no fresh registry installation or publication",
           "Final full-inventory integration remains incomplete"
         ],
         "parentOracle": "reports/omp-readiness/waves/lifecycle-bundle-parent/oracle.json",
-        "finalArchive": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/round-one-astra-fix/firstpick-pi-package-skill-lifecycle-0.1.9.tgz",
-        "finalArchiveSha256": "75aa0784c63de9a07c0d57b118ded249d71a9225796dbd06cbde357523430f04",
+        "finalArchive": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/creator-refresh-0110/firstpick-pi-package-skill-lifecycle-0.1.10.tgz",
+        "finalArchiveSha256": "5511fce14bda3308da7651a14d020f3bb733287ece72e00d6c7d1e54503a3321",
         "parentFinalArchiveRequests": 174,
         "parentOwnedProcessSurvivors": [],
         "parentPackagingCorrection": "3651ee88; initial cache-containing pack retained;102 final members match current bytes/modes",
-        "summary": "Current 0.1.9 fixture independently verifies catalog admission and installed path. Both bounded reviews pass. Creator and release/full-inventory gates remain open.",
-        "solRoundOne": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json"
+        "summary": "Lifecycle0.1.10 refreshes only Creator0.1.4 vendor/generated copies and documentation/manifest. Three generation tests per form,102exact archive members and348actual source/archive Pi/OMP requests pass; policy/resource wording and six approved path exceptions unchanged. Creator required independent review remains incomplete.",
+        "solRoundOne": "reports/omp-readiness/waves/current-lifecycle-sol-r1-f727710f/disposition.json",
+        "currentParentCorrection": "reports/omp-readiness/screenshots/pi-package-skill-lifecycle/creator-refresh-0110/bundle-audit.json",
+        "currentBlockers": "Creator required SolR2 incomplete; release and final-inventory gates remain open. No R3 or acceptance.",
+        "parentCurrentSourceArchiveRequests": 348,
+        "vendorChange": "Creator0.1.4 only; all other vendor bytes unchanged"
       },
       "requiredCurrentReviewers": [
         "sol",
@@ -7735,12 +7739,12 @@
       "applicable": true,
       "status": "screenshots-verified-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-lifecycle-skill-creator-implementation-sol-v1",
-      "commit": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
+      "commit": "c209aa526cc9165df97464770061a0101465cf62",
       "screenshots": [
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/source-omp/03-explicit-fixture-installation.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/source-omp/04-static-alias-and-root-refusals.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/archive-omp/03-explicit-fixture-installation.png",
-        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/archive-omp/04-static-alias-and-root-refusals.png"
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/rendered/archive-omp-01-draft-notes-patch.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/rendered/archive-omp-04-static-alias-and-root-refusals.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/rendered/archive-omp-05-safe-alias-parent-order.png",
+        "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/rendered/source-omp-retry-05-safe-alias-parent-order.png"
       ],
       "reviews": [
         {
@@ -7843,16 +7847,16 @@
               "id": "NEON-R1-001-R2-regression",
               "disposition": "accepted",
               "reason": "Parent inspected resolver lexically normalizes .. before intermediate alias traversal; independent kernel safe sibling and public generator refusal confirm safe-output regression.",
-              "resolution": "parent correction pending; noR3"
+              "resolution": "Parent correction0.1.4 reproduced fail-before and passed current source/archive/host checks; original review verdict preserved. No R3; separate SolR2 remains incomplete."
             },
             {
               "id": "NEON-R1-004-R2",
               "disposition": "accepted",
               "reason": "Parent checked fixture preflight validates only package.json existence, not identity/entry; raw wrong-package exits1 after outputCreated true contradicts documented early rejection.",
-              "resolution": "parent correction pending; noR3"
+              "resolution": "Parent correction0.1.4 reproduced fail-before and passed current source/archive/host checks; original review verdict preserved. No R3; separate SolR2 remains incomplete."
             }
           ],
-          "disposition": "R1-002/003 resolved; R1-001 safe alias regression andR1-004 wrong-package preflight remain; SolR2 separateproviderfailure not retried."
+          "disposition": "Original R1-002/003 passed; R2 R1-001/R1-004 subsequently corrected by parent0.1.4. Original request-changes verdict retained. Separate failed SolR2 incomplete."
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -7877,13 +7881,14 @@
       "handoff": "handoffs/omp/lifecycle-skill-creator.md",
       "workerScope": "Exactly selected row of approved lifecycle vendor contract; isolated package-only writer; no children/shared or live state changes. Source/archive actual OMP/Pi behavior, private synthetic configured bank and independent byte oracles required.",
       "workerCommit": "22e759312899a7dae56f0689810f758412b7e3d4",
-      "version": "0.1.3",
-      "packageTree": "af0b20b91ba7ebce6a9aaa3f33a39084087ee6b5",
+      "version": "0.1.4",
+      "packageTree": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
       "reviewContract": "plans/planned/omp-skill-creator-r2-review-contract.md",
       "verification": {
         "evidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json",
-        "summary": "Parent correction: 23 tests per form; new regression fails before; 150 actual host requests; nine complete baseline trees; 22 archive members; eight protected files; four inspected PNGs; Pi strict typecheck pass. Required R2 attempts remain failed/incomplete; no R3 or acceptance.",
-        "currentBlockers": "Two parent-confirmed AstraR2 findings; failed separate SolR2 remains incomplete. NoR3; enclosing Lifecycle remains open."
+        "summary": "Creator0.1.4:25tests per form; four fail-before cases;202host requests,16complete original-generator comparisons,22archive members,eight protected files,strict Pi typecheck and4inspected captures. Two retained AstraR2 findings corrected by parent; required SolR2 remains incomplete.",
+        "currentBlockers": "Creator required SolR2 incomplete; release and final-inventory gates remain open. No R3 or acceptance.",
+        "currentParentCorrection": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json"
       },
       "unresolvedFindings": [],
       "parentCorrectedFindings": [
@@ -7893,6 +7898,18 @@
           "commit": "c333d8cae31f57841b821df49e1dfe33d557c5fe",
           "beforeEvidence": "reports/omp-readiness/waves/skill-creator-parent/round-two-partial/disposition.json",
           "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-r2-correction/verification.json"
+        },
+        {
+          "id": "NEON-R1-001-R2-regression",
+          "disposition": "parent-correction-verified-independent-review-incomplete",
+          "commit": "c209aa526cc9165df97464770061a0101465cf62",
+          "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json"
+        },
+        {
+          "id": "NEON-R1-004-R2",
+          "disposition": "parent-correction-verified-independent-review-incomplete",
+          "commit": "c209aa526cc9165df97464770061a0101465cf62",
+          "afterEvidence": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/audit.json"
         }
       ],
       "requiredCurrentReviewers": [
@@ -9660,11 +9677,11 @@
     "acceptedScreenshots": 528,
     "reviewed": 75,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
-    "artifactChecks": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/gallery-check.json",
+    "snapshotRevision": "c209aa526cc9165df97464770061a0101465cf62",
+    "artifactChecks": "reports/omp-readiness/screenshots/pi-skill-skill-creator/parent-final-correction-014/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
-    "sha256": "ed304255752747a5b891c8d2fe74bc70ede6238fcca895742beb851dcfff1ca0",
+    "sha256": "c12a0a16eef8f7607f71851b6125debaf96f53926d2527598e3d84b117410b8b",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "evidencePackages": 79,
     "screenshots": 528,
@@ -9769,13 +9786,13 @@
   },
   "currentReport": {
     "artifact": "omp.md",
-    "checkpointRevision": "aeb33c93aa8299de13e1c9c452161224ae7eff9f",
-    "status": "INCOMPLETE;75 clean accepted packages; seven user-edited snapshots pass current transport checks but finalization/disposition stays open; no active reviews",
+    "checkpointRevision": "c209aa526cc9165df97464770061a0101465cf62",
+    "status": "INCOMPLETE;75clean accepted packages; Creator0.1.4 and enclosing0.1.10 parent checks pass but required Sol review incomplete; seven edited-source finalizations and other gates remain; no active reviews",
     "evidenceAudit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
     "sourceIntegration": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
     "archiveIntegration": "reports/omp-readiness/waves/current-80-archive-coexistence/audit.json",
     "historicalProbePreserved": true,
-    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-working-files.json",
+    "documentationChecks": "reports/omp-readiness/waves/sol-astra-replacements/documentation-checks-creator-final.json",
     "workingTreeRevalidation": {
       "summary": "Seven edited packages passed frozen source/archive transport checks. Source finalization and acceptance disposition remain open; historical reviews retain their original targets.",
       "report": "reports/omp-readiness/waves/user-source-revalidation-32f36fa3/report.md",
