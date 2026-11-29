@@ -79,7 +79,7 @@ Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite cont
 
 ## Package declarations
 
-The full merge into shared `main` is scheduled after all 100 packages pass their readiness gates and final integration.
+The full merge into shared `main` is scheduled after all 100 packages pass their readiness gates and final integration on stock OMP 19.2.1. The model-selection and directory-change host patches remain diagnostic.
 
 At `1d3bbffb`, all 100 applicable manifests match their declared names and versions. Of those, 93 retain the recorded Git trees. Seven changed trees match the previously tested files, including their modes. The GUI Testing scaffold is excluded because it has no implementation. The table covers local OMP readiness. [Committed snapshot check](reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json)
 

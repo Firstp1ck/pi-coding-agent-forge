@@ -9626,6 +9626,8 @@
   "latestEvidenceAudit": "reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json",
   "finalMerge": {
     "target": "main",
+    "requiredHost": "stock OMP 19.2.1",
+    "hostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
     "condition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
     "status": "awaiting-readiness",
     "mainIntegratedLocallyAt": "087a3fad"

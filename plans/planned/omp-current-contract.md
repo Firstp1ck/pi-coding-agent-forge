@@ -4,7 +4,7 @@ The outcome is readiness for all 100 applicable packages, with real package scre
 
 ## Active checkpoint, 29 November 2026
 
-Merge the full readiness branch into shared `main` once all 100 applicable packages and the final inventory integration pass. Local merge `087a3fad` incorporates the provider release history from `main` while package verification continues.
+Merge the full readiness branch into shared `main` once all 100 applicable packages and the final inventory integration pass on stock OMP 19.2.1. The user selected the stock release as the final target. Packages that depend on a private host patch remain open. Local merge `087a3fad` incorporates the provider release history from `main` while package verification continues.
 
 The user resumed the all-100 goal after the WebUI implementation checkpoint. WebUI 0.11.6 at `77dce89f` is the next provider release candidate for independent review. Qt WebUI and Remote WebUI still depend on its publication.
 
