@@ -4,9 +4,9 @@
 
 **Readiness is incomplete.** All 100 applicable packages have explicit declarations. Seventy package versions have accepted local evidence, but five of those packages now contain user edits that have not been revalidated. That leaves 65 clean accepted source packages and 35 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-approved-2f6df620/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 80 evidence sets and 556 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns package status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 564 selected captures, with 65 packages completing their required reviews on clean recorded source. Captures prove only the behavior described by their evidence.
 
-This checkpoint incorporates the combined archive checks at `99c7fac2` and their documentation commit `ec3b61df`. The full strict artifact audit remains the [saved Qt checkpoint](reports/omp-readiness/waves/current-qt-webui-sol-r2-648b857b/evidence-audit.json); it exits 1 on the five edited skills. Later integration checks confirm the same 80 recorded package trees and unchanged tracked bytes. They do not constitute another full artifact audit.
+This checkpoint adds the enclosing Skill Lifecycle 0.1.8 candidate at `3651ee88` to the earlier combined 80-package checks. The [current strict artifact audit](reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs. It still exits 1 on the five edited skills. Lifecycle has passed local checks and awaits independent reviews; it is not accepted.
 
 ## Verified combined behavior
 
@@ -29,7 +29,7 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | --- | ---: | --- |
 | Clean accepted local source | 65 | Final all-inventory integration and applicable release prerequisites |
 | Previously accepted, now user-edited | 5 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop without overwriting user changes |
-| Candidate evidence with incomplete required reviews | 14 | Complete the original review slots when permitted; quota failures, interrupted reviews and rejected attempts remain incomplete |
+| Candidate evidence with incomplete required reviews | 15 | Complete the original review slots when permitted; quota failures, interrupted reviews and rejected attempts remain incomplete |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
 | CD candidate with private host prerequisite | 1 | Supported host adoption decision, stock-host behavior and the unfinished bounded review |
 | Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
@@ -37,10 +37,9 @@ The rows below partition the full applicable inventory. Historical acceptance is
 | Small Model Reliability incomplete | 1 | Required continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight incomplete | 1 | Establish complete effective-target containment before implementing the native runner |
 | Qt WebUI candidate fails verification | 1 | Full suites remain 316/319; required Neon review, stale lock and dependency gates remain open |
-| Enclosing Skill Lifecycle implementation pending | 1 | Generated-path exception approved; isolated implementation resumed, enclosing validation remains |
 | **Total applicable** | **100** | **All required gates must pass before completion** |
 
-The [lifecycle path proposal](plans/planned/omp-lifecycle-generated-path-decision.md) changes six generated path strings and adds generated policy copies while preserving vendor and policy bytes. Its source/archive resource probes pass, but the [worker contract](plans/planned/omp-lifecycle-bundle-worker-contract.md) explicitly requires byte-identical generated instruction bodies. The user approved that enumerated exception on 29 November 2026. The worker contract has been amended and the original isolated worker has resumed. Implementation completion and bundle acceptance remain pending.
+The approved [lifecycle path exception](plans/planned/omp-lifecycle-generated-path-decision.md) is implemented. The bundle delivers four complete skills through the parent package and preserves all vendor and policy bytes. Parent checks pass for 27 generated files, all 102 packed files, installed evaluator binaries and meaningful OMP/Pi operations. The initial checkout pack included an ignored Python cache because the manifest allowlist overrode root ignore rules; explicit exclusions fixed it without deleting or changing vendor files. Final archive OMP/Pi runs made 174 loopback requests with no surviving owned processes. The [parent oracle](reports/omp-readiness/waves/lifecycle-bundle-parent/oracle.json) retains exact stored-output checks and the failed pack. Required enclosing Sol/Neon reviews, Creator/Refinement review gaps and utility publication still block acceptance.
 
 The reviewed private model-scope candidate is not installed-host adoption. No live OMP binary or configuration has been replaced. Safety Guard's approved fresh-human delete/move policy remains required, but actual-target binding is still unestablished. The Workflows and Reliability diagnostic results do not prove a general native API impossibility or a completed port.
 
