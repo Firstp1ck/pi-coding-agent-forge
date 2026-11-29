@@ -31,7 +31,7 @@ Use a simple editor executable with optional space-separated arguments. Quoted a
 | `/note <title> :: <content>` | Save a named note. Saving the same normalized title replaces its content while retaining its creation time. |
 | `/note <content>` | Generate a title from the first two words and local timestamp. |
 | `/note-list` | List up to 30 notes, newest first. |
-| `/note-read [slug or query]` | Read the closest title/filename match, or choose from a selector. |
+| `/note-read [slug or query]` | Read the closest title/slug match, or choose from a selector. |
 | `/note-update` | Choose title/filename or content, then select a note. |
 | `/note-title-update [query]` | Choose or find a note, then enter a new title. |
 | `/note-title-update <query> :: <new title>` | Rename directly. A title that collides with another note is refused. |
@@ -41,13 +41,15 @@ Use a simple editor executable with optional space-separated arguments. Quoted a
 | `/notes-rules` | Select ON or OFF and persist rule inclusion. Requires interactive UI. |
 | `/note-status` | Show the notes directory, rule inclusion and setting source. |
 
-Selectors show at most 40 notes and argument completion offers at most 25. Lookup prioritizes exact filename, exact title, filename prefix, title prefix, filename substring and title substring, then newest update time. It does not search content or correct spelling.
+Selectors show at most 40 notes and argument completion offers at most 25. Lookup prioritizes exact slug, exact title, slug prefix, title prefix, slug substring and title substring, then newest update time. A slug is the filename without `.md`; use `/note-read protected` for `protected.md`. Lookup does not search content or correct spelling.
 
 The assistant can list, read, update content and delete through note tools. Deletion requires explicit user intent and an explicit confirmation flag; interactive tools also ask for confirmation. A refused or cancelled OMP confirmation leaves the note unchanged. OMP serializes mutation tool calls in a batch. This is not a cross-process storage lock; avoid concurrent writers from separate sessions.
 
 ## Rule inclusion and privacy
 
-A title or content starting with `rule`, ignoring case and leading whitespace, classifies the note as a rule. There is no separate approval flag per rule note. With inclusion enabled, up to 20 newest rule notes with readable, nonempty content are appended to the system prompt for the next turn. A missing or empty rule contributes no text. Ordinary notes are omitted. OMP preserves its original system-prompt blocks and adds a separate rule block; Pi retains its string prompt behavior.
+A title or content starting with `rule`, ignoring case and leading whitespace, classifies the note as a rule. There is no separate approval flag per rule note. With inclusion enabled, up to 20 newest rule notes with readable, nonempty content are appended to the system prompt for the next turn. A rule that is missing or empty when first read contributes no text. Ordinary notes are omitted. OMP preserves its original system-prompt blocks and adds a separate rule block; Pi retains its string prompt behavior.
+
+Rule content is cached during the session. After a rule has been read, deleting or emptying its file outside the host can leave the cached text in later prompts. Turn inclusion off with `/notes-rules` or restart the host after external changes before sending another prompt. Restarting clears the cache; it does not erase earlier conversation history.
 
 Notes are local unencrypted files. Rule content reaches your selected provider when enabled. Keep secrets out of rule notes. Turn inclusion off with `/notes-rules` when you only want storage. Changing the setting does not remove instructions or note text already present in conversation history.
 

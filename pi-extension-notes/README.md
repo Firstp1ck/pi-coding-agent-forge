@@ -5,7 +5,7 @@ Keep small local notes and optionally include rule notes in your assistant's ins
 ## What you can do
 
 - Create, read, update and delete Markdown notes.
-- Find notes with part of a title or filename.
+- Find notes with part of a title or slug, the filename without `.md`.
 - Write longer notes in your configured text editor.
 - Enable rule notes explicitly when you want them included in prompts.
 
@@ -41,6 +41,8 @@ Save a short note with `/note Backup plan :: Compare local backup drives`, then 
 Pi and OMP deliberately share the same default notes directory, `~/.pi/agent/memory/notes`, and Pi's global `.env` for the rule setting. Use `PI_NOTES_DIR` to choose a separate notes folder. It does not isolate the rule setting.
 
 Rule inclusion is off by default. A title or content beginning with `rule`, ignoring case, classifies a note as a rule. Enable inclusion only for notes you trust. Included content is sent to the selected model provider; ordinary notes are not automatically included. This supplies instructions and does not guarantee that a model follows them.
+
+Removing or emptying a rule file outside the host can leave its cached text in later prompts during the same session. Turn rule inclusion off or restart after external changes. Turning it off does not remove text already in conversation history.
 
 ## Technical details
 

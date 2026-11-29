@@ -75,7 +75,7 @@ test("OMP refuses deletion after a native dialog settles with an aborted signal"
 	} finally { f.cleanup(); }
 });
 
-test("OMP appends opt-in rules without changing original system blocks; missing and ordinary notes add nothing", async () => {
+test("OMP appends opt-in rules without changing original system blocks; no rules and ordinary notes add nothing", async () => {
 	const f = fixture();
 	try {
 		const blocks = ["  native one\n", "native two\u0000end"];
