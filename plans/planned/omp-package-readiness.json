@@ -993,7 +993,16 @@
       },
       "knownLimitations": [
         "Local standalone source linking/packing requires extracting exact bundled Questionnaire0.1.2 as documented; an older existing node_modules copy0.1.1 is insufficient. Final archive and both linked load orders were verified. Questionnaire0.1.2 must publish before GrillMe0.1.9."
-      ]
+      ],
+      "currentCheckoutDependencyPreflight": {
+        "status": "unsatisfied-installed-dependency",
+        "declaredQuestionnaire": "0.1.2",
+        "installedNestedQuestionnaire": "0.1.1",
+        "observedError": "registerQuestionnaire is not a function",
+        "evidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/pi-attempt-03/state/assessment.json",
+        "privateDeclaredDependencyProof": "reports/omp-readiness/waves/current-80-checkout-coexistence/pi/audit.json",
+        "sourceStatus": "unchanged; source dependency declaration already requires correct version; no implementation defect inferred"
+      }
     },
     {
       "path": "pi-extension-gui-testing",
@@ -7876,6 +7885,12 @@
       "id": "full-applicable-inventory",
       "status": "pending-remaining-ports-and-reviews",
       "requiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate."
+    },
+    {
+      "id": "current-checkout-pi-declared-dependency",
+      "status": "failed-environment-dependency",
+      "evidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/pi-attempt-03/state/assessment.json",
+      "requiredEvidence": "Grill Me requires Questionnaire0.1.2, but the existing package-local copy is0.1.1 and lacks registerQuestionnaire. A correctly prepared source or final-archive dependency graph must load without extension errors. Private corrected-dependency result does not make the unchanged checkout pass."
     }
   ],
   "promptBaselineEvidence": {
@@ -7961,6 +7976,12 @@
       "status": "verified-local-subset",
       "evidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/audit.json",
       "summary": "Two actual stock OMP profiles pass with80 clean evidenced source packages,50 skills,105 tools,154 commands and16 themes. Complete prompt/scoped governance and returned-name uniqueness pass.100 loopback requests comprise98 native compression+2foreground.2120 tracked source files unchanged. One residual native daemon cleaned up; none remain. Initial eight-request fixture-cap failure retained. This does not satisfy full100 or combined Pi runtime gates."
+    },
+    {
+      "id": "current-80-pi-private-dependency-coexistence",
+      "status": "verified-local-subset-private-dependency-fixture",
+      "evidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/pi/audit.json",
+      "summary": "80 local Pi installs; private byte-identical Grill Me source copy resolves declared local Questionnaire0.1.2 and installed Pi/typebox peers, other79 source paths unchanged. Pi1.6 RPC discovers50 skills/183commands; default catalogs expose104tools/98wiretools, one questionnaire and Grill family. Two separate one-request prompt runs execute zero tools. No survivors or tracked source/user-file changes. As-is checkout still fails due nested0.1.1; Qt peer/lock warning persists. No full100 or registry/archive-combination pass."
     }
   ],
   "currentCoInstallationEvidence": "reports/omp-readiness/waves/current-80-checkout-coexistence/",
