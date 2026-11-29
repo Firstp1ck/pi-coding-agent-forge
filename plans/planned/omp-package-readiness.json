@@ -4333,7 +4333,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "implementation-complete-review-pending",
+      "status": "accepted-local-evidence",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-code-workflow-prompts-implementation-sol-v1",
       "commit": "abc0c28d",
       "screenshots": [
@@ -4344,7 +4344,29 @@
       ],
       "reviews": [
         "handoffs/omp/reviews/prompt-4-sol-r1.md",
-        "handoffs/omp/reviews/prompt-4-neon-r1.md"
+        "handoffs/omp/reviews/prompt-4-neon-r1.md",
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "1427cdf979921904636156ef28bab95a7bfea895",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
+          "reportSha256": "da9df3037a7dd9e0acc1759947adeb489861ee212c476190cfc5023c0414008a",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "1427cdf979921904636156ef28bab95a7bfea895",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/astra-r1-disposition.json"
+        }
       ],
       "workerRequestId": "omp-code-workflow-prompts-implementation-sol-v1",
       "workerProvider": "codex",
@@ -4366,11 +4388,17 @@
       "version": "0.1.10",
       "packageTree": "1427cdf979921904636156ef28bab95a7bfea895",
       "currentAcceptance": {
-        "status": "pending-independent-reviews",
+        "status": "accepted-local-evidence",
         "commit": "09fa092d",
         "tree": "1427cdf979921904636156ef28bab95a7bfea895",
-        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
-        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
+        "contract": "plans/archive/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json",
+        "evidence": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
+        "reviews": [
+          "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md"
+        ],
+        "scope": "Linux stock Pi1.6.0 and OMP19.2.1 source/archive static prompt delivery and owner coexistence, no model adherence or final inventory acceptance"
       }
     },
     {
@@ -4381,7 +4409,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "implementation-complete-review-pending",
+      "status": "accepted-local-evidence",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-git-pr-prompts-implementation-sol-v1",
       "commit": "ae36ebc7",
       "screenshots": [
@@ -4390,7 +4418,29 @@
       ],
       "reviews": [
         "handoffs/omp/reviews/prompt-4-sol-r1.md",
-        "handoffs/omp/reviews/prompt-4-neon-r1.md"
+        "handoffs/omp/reviews/prompt-4-neon-r1.md",
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
+          "reportSha256": "da9df3037a7dd9e0acc1759947adeb489861ee212c476190cfc5023c0414008a",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/astra-r1-disposition.json"
+        }
       ],
       "workerRequestId": "omp-git-pr-prompts-implementation-sol-v1",
       "workerProvider": "codex",
@@ -4412,11 +4462,17 @@
         "committedEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/package-evidence.json"
       },
       "currentAcceptance": {
-        "status": "pending-independent-reviews",
+        "status": "accepted-local-evidence",
         "commit": "09fa092d",
         "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
-        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
-        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
+        "contract": "plans/archive/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json",
+        "evidence": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
+        "reviews": [
+          "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md"
+        ],
+        "scope": "Linux stock Pi1.6.0 and OMP19.2.1 source/archive static prompt delivery and owner coexistence, no model adherence or final inventory acceptance"
       },
       "acceptanceBeforePromptAliases": {
         "declarations": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/consumer-integration-declarations.json",
@@ -4445,7 +4501,7 @@
         "prompts"
       ],
       "applicable": true,
-      "status": "implementation-complete-review-pending",
+      "status": "accepted-local-evidence",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-release-docs-prompts-implementation-sol-v1",
       "commit": "1bf50bc3",
       "screenshots": [
@@ -4454,7 +4510,29 @@
       ],
       "reviews": [
         "handoffs/omp/reviews/prompt-4-sol-r1.md",
-        "handoffs/omp/reviews/prompt-4-neon-r1.md"
+        "handoffs/omp/reviews/prompt-4-neon-r1.md",
+        {
+          "reviewer": "sol",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json"
+        },
+        {
+          "reviewer": "astra",
+          "round": 1,
+          "unit": "prompt-coexistence-aliases",
+          "status": "completed-scoped-no-introduced-defect",
+          "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
+          "reportSha256": "da9df3037a7dd9e0acc1759947adeb489861ee212c476190cfc5023c0414008a",
+          "reviewedCommit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+          "reviewedTree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+          "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/astra-r1-disposition.json"
+        }
       ],
       "workerCommit": "95895d15",
       "workerRequestId": "omp-release-docs-prompts-implementation-sol-v1",
@@ -4476,11 +4554,17 @@
       "version": "0.1.8",
       "packageTree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
       "currentAcceptance": {
-        "status": "pending-independent-reviews",
+        "status": "accepted-local-evidence",
         "commit": "09fa092d",
         "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
-        "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
-        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json"
+        "contract": "plans/archive/omp-prompt-coexistence-aliases.md",
+        "parentAudit": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/parent-audit.json",
+        "evidence": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
+        "reviews": [
+          "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+          "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md"
+        ],
+        "scope": "Linux stock Pi1.6.0 and OMP19.2.1 source/archive static prompt delivery and owner coexistence, no model adherence or final inventory acceptance"
       }
     },
     {
@@ -10176,7 +10260,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json",
+  "currentReadinessDeclarations": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -10738,11 +10822,11 @@
     "unit": "prompt-coexistence-aliases",
     "round": 1,
     "targetCommit": "09fa092d",
-    "contract": "plans/planned/omp-prompt-coexistence-aliases.md",
-    "status": "sol-r1-recorded-astra-r1-running",
+    "contract": "plans/archive/omp-prompt-coexistence-aliases.md",
+    "status": "two-r1-reviews-complete-parent-local-acceptance",
     "sourceCounts": {
-      "accepted": 81,
-      "updatedReviewPending": 3,
+      "accepted": 84,
+      "updatedReviewPending": 0,
       "otherOpen": 16
     },
     "slots": [
@@ -10767,15 +10851,28 @@
         "reasoningEffort": "high",
         "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-astra-r1-high-v2",
         "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
-        "status": "running",
+        "status": "completed-parent-disposition-recorded",
         "initialConfigurationAttempt": {
           "taskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-prompt-aliases-astra-r1-v1",
           "returnedOptions": [],
           "status": "interrupted-after-task-cancel",
           "availableOutput": "Initial intent message only; parent read terminal interrupted status and activeRunId null. No qualifying verdict.",
           "reason": "Required high reasoning effort absent from launch response. Same R1 slot restarted with explicit reasoningEffort high and confirmed matching launch response; no model/provider substitution."
-        }
+        },
+        "verdict": "no-introduced-package-defects; native-revalidation-incomplete",
+        "reportSha256": "da9df3037a7dd9e0acc1759947adeb489861ee212c476190cfc5023c0414008a",
+        "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/astra-r1-disposition.json",
+        "parentDispositionSha256": "4db52a221985f8ddb2191a3594fd028e8376dcbd81198caa004a9f438245a820",
+        "limitation": "No fresh native sessions; reviewer audit stopped on owner executable-mode assumption and retained-body oracle newline error. Focused6 suites and14 drift/prepack refusals pass. Parent accepts scoped review, not a complete Astra native-verification pass."
       }
-    ]
-  }
+    ],
+    "previousSourceCounts": {
+      "accepted": 81,
+      "updatedReviewPending": 3,
+      "otherOpen": 16
+    },
+    "acceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
+    "acceptanceSha256": "e01bd80767d015f82370707b94694ad1283e56f3674dbe97cf35a63434747d57"
+  },
+  "previousReadinessDeclarationsBeforeAliasAcceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json"
 }
