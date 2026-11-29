@@ -4,6 +4,51 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Managed startup API
+
+`lib/rpc-supervisor-client.mjs` exports `prepareWebuiStartup`, `attachWebuiStartup`, `consumeWebuiStartupEnvironment`, and `WEBUI_STARTUP_CLEANUP_TIMEOUT_MS`. Integrations use `prepareWebuiStartup({ agentDir, port, environment? })` before spawning HTTP. It discovers or starts the detached supervisor without attaching a controller, then returns an in-memory handle with public `id` and `environment()`, `commit(health)`, and `cancel()` methods.
+
+```js
+const childEnvironment = { ...launchEnvironment, PI_CODING_AGENT_DIR: agentDir };
+const startup = await prepareWebuiStartup({ agentDir, port, environment: childEnvironment });
+try {
+  // Keep the returned environment private. Spawn and health polling must have
+  // their own finite bounds; the established companion deadline is 12 seconds.
+  child = spawn(node, [webuiEntry, "--port", String(port)], {
+    env: { ...childEnvironment, ...startup.environment() },
+    detached: true,
+  });
+  const health = await waitForMatchingReadyHealth(child, port, 12_000);
+  const result = await startup.commit(health);
+  if (result.status !== "committed") throw new Error(`Startup ${result.status}`);
+  releaseOwnedHttpChild(child);
+} catch (error) {
+  await stopOwnedHttpChild(child);
+  await startup.cancel(); // propagate cleanup errors alongside the start error
+  throw error;
+}
+```
+
+Managed RPC children use the resolved scope's `agentDir` as `PI_CODING_AGENT_DIR`, including when reusing a supervisor whose original environment selected another profile. The tab retains that profile binding for replacements after commit or adoption. Supply the remaining child environment with preparation's `environment` option and HTTP's spawn options. A new supervisor inherits that environment; a reused supervisor retains its existing environment apart from the managed child's profile binding. Preparation does not replace a retained host's credentials or other environment values.
+
+The example's spawn/health/termination helpers belong to the integration. Cancellation controls supervisor resources only. The caller owns its HTTP child until commit succeeds and must not swallow commit or cleanup failures. This API alone does not update Remote WebUI's consumer or close its outstanding startup finding.
+
+`environment()` returns a private `PI_WEBUI_STARTUP` envelope. The HTTP entry consumes and removes it before spawning any children. It binds the scope and supervisor incarnation plus a random startup ID, private secret and public readiness nonce. Only the public ID and readiness nonce appear in health, under `startup`. `commit(health)` requires `ok: true` and both exact public values. The supervisor also requires its attached startup controller to have sent `startup_ready` after initial tab restoration. The supervisor probes each provisional child owned by this startup with native `get_state` within a shared 5-second budget. A retained tab whose backend has stopped remains available in the reopened Web UI. Only a successful response proves readiness. It retains exact tab/child identities and commit synchronously refuses changed or exited children, new unproven resources, or unfinished resource work. Intentional empty starts need no native response. A forged or unrelated health response alone cannot commit a pending receipt. Committed, adopted and cancelled results are terminal. The public handle shares in-flight cancellation and caches successful terminal responses; direct transport retries return their terminal status while the record remains, and forgotten records fail authentication.
+
+The existing authenticated local socket and protocol 1.3 remain compatible. State and attach responses advertise `startupOwnership: 1`; managed preparation checks it before attachment. New first frames of type `startup_manage` carry request ID, protocol version, scope ID, instance ID, existing supervisor token and action `prepare`, `commit` or `cancel`. Prepare returns a supervisor-generated ID/secret/readiness receipt. Commit/cancel authenticate that receipt. An optional private bootstrap token supplied in the new supervisor's environment establishes which preparation created that supervisor. Until a preparation claims a receipt, the empty supervisor uses the ordinary idle grace period. This lets a late supervisor exit if its caller already timed out. If an unattached receipt expires and its empty supervisor exits, a later commit or cancellation can report `ENOENT` when connecting to the retired socket. Management connections never attach, receive replay, adopt resources or fence a controller. Startup-bound attach adds `startup` and `instanceId`; a settled or already attached receipt is refused before any controller fencing.
+
+`lib/rpc-startup-ownership.mjs` owns volatile receipt records. Resource ownership is assigned to the tab object before the first asynchronous create step and never persisted, inferred from PIDs, or reassigned from a pre-existing tab. A different controller atomically adopts pending resources before fencing the prior controller. Unattached prepared receipts remain usable but lose any claim over an adopted supervisor. Commit releases provisional ownership. Cancel atomically marks its receipt cancelling before awaiting resource work. Tab FIFO admission and the final pre-spawn check reject cancelled work; accepted in-flight create/replace/configuration operations remain in the receipt's work set until settled. Cancellation waits that set and then stops only its still-owned tab children in parallel. A pending startup cannot replace or close a retained tab until commit, so cancellation cannot strand a replacement of pre-existing work. Attach and handoff snapshots exclude cancelling and cancelled provisional tabs, so a later HTTP controller cannot restore them while their child exits. Adopted or committed controllers continue normal resource operations.
+
+A bootstrap-created supervisor refuses resource creation until `startup_configure` registers the native update roots already established by HTTP startup. Configuration also forwards the HTTP server's scope-bound loopback recovery URL. RPC children receive the existing derived recovery credential, and both private startup environment keys are removed. It uses the same participant registration, fence acknowledgements and `assertEffectAdmission` checks as direct startup. Replacement under an update retains the existing durable restart authorization. Old direct clients can still attach; if they reach an unconfigured prepared host, resource creation fails closed.
+
+The supervisor only retires under its startup receipt when every tab belongs to that receipt, no other pending receipt exists and no foreign controller has adopted the host. It first blocks new attachment, waits child exits, persists the result, removes its own incarnation's state, unregisters update admission, then closes its listener once. Already-admitted management waiters each receive the shared result before their connections close. It never routes cancellation through scope shutdown. Exact child exit failures retain the tab and cancelling record and return an explicit cleanup error. The work deadline is 8 seconds; client connection plus response budgets total at most 12.5 seconds. A timed-out asynchronous filesystem step must still pass the cancellation guard before it can spawn a child. Retried cancellation cannot claim another tab or successor incarnation.
+
+At most 128 active and terminal records are retained. Terminal records are evicted first; random supervisor-issued identities cannot be registered again through commit/cancel. Outstanding capacity fails closed. Disconnection never commits. An unattached preparation expires after 12 seconds: it becomes cancelled and releases its empty-host keepalive, allowing the normal 1.5-second idle grace. Attachment clears this lease; it never expires claimed work or stops another controller's retained resources. Expired handles cannot attach and report cancelled on settlement while their record remains. No receipt secret appears in argv, health, event replay, journal, or persisted tab/session metadata. Both private startup environment keys are stripped from RPC child environments; the public isolated-probe flag remains available for contributor checks.
+
+`tests/rpc-startup-corrections.test.mjs` covers profile binding on new/reused hosts, cancellation-before-attach with a usable retained sibling, concurrent public and independent transport cancellation, exited/silent/changed backend refusal, empty success, and lost preparation replies with concurrent adoption.
+
+`tests/rpc-startup-ownership.test.mjs` exercises the real authenticated detached supervisor, concurrent receipts, retained tabs, commit/replay, wrong capability/incarnation, refusal before attachment, burst creation, replacement/adoption races, capacity eviction and explicit cleanup failure. Resistant-child probes need a private PID/mount/network namespace with loopback only and an init/reaper. Execute through `t3-build` with private HOME/XDG/TMPDIR and isolated update coordination. Observe product cleanup before namespace teardown. The separate retained Remote timeout recipes remain historical failure evidence; consumer integration and independent review are separate gates.
+
 ## Pi and OMP boundary
 
 `--agent pi|omp` is explicit and defaults to Pi. `lib/agent-backend.mjs` validates selection, chooses the state root and constructs OMP RPC arguments. `--pi` remains the executable override. Pi retains its canonical runtime validation, curated discovery and launcher migration. OMP bypasses Pi runtime pointers and leaves resource admission to OMP, adding only the browser helper and summary extension. The OMP manifest replaces the Pi manifest, so both extension resources are listed explicitly.
@@ -30,7 +75,7 @@ Run from the repository root through the host build launcher. The real-host prob
 
 ```bash
 t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/direct
-t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised
+t3-build node pi-package-webui/tests/verify-omp-backend.mjs /absolute/evidence/supervised --supervised --xdg
 t3-build npm run check --prefix pi-package-webui
 t3-build npm pack ./pi-package-webui --pack-destination /absolute/artifacts
 ```
@@ -249,6 +294,12 @@ node tests/syntax-highlighting-static.test.mjs
 ```
 
 `tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, asset/cache revision coherence, and documentation coverage. When changing browser assets, advance `styles.css?v=`, `app.js?v=`, and `CACHE_NAME` together; several static tests assert those exact values.
+
+## Queue assertion performance
+
+`tests/queue-edit-reorder-static.test.mjs` checks the activity queue's `onBeforeOpen` callback before accepting its competing-menu closures. The previous global greedy regex took 44.021 seconds in an isolated assertion profile because it searched the full application for eight ordered calls. The check now extracts the named controller and its flat callback body, then checks each complete call line in order. The focused test completes in about 0.1 seconds on the same host.
+
+Negative controls remove each of the eight calls, move it to another callback or controller, and swap each adjacent pair. Every control must fail the same assertion used for the real source. The extractor deliberately rejects nested callback blocks; a future callback restructuring must update this check explicitly. This is a source-wiring check, not browser interaction coverage. Product code and the complete-suite assertions are unchanged.
 
 ## RPC delta and final-message contracts
 
@@ -949,7 +1000,7 @@ You can install any published companion separately from a terminal with its exac
 pi install npm:@firstpick/pi-extension-stats
 ```
 
-Replace the package name with the companion listed below. Re-running the same `pi install npm:<package>` command is the supported update path. `@firstpick/pi-extension-aur-review` is not published yet; from this workspace, use `pi install /home/firstpick/pi-coding-agent-forge/pi-extension-aur-review` until its npm source becomes available.
+Replace the package name with the companion listed below. Re-running the same `pi install npm:<package>` command is the supported update path. `@firstpick/pi-extension-aur-review` is not published yet; from the repository root, use `pi install ./pi-extension-aur-review` until its npm source becomes available.
 
 Optional companions:
 
@@ -960,7 +1011,7 @@ Optional companions:
 - `@firstpick/pi-extension-git-guided-workflow` — cross-surface `/git-guided-workflow` launcher plus native `/git-staged-msg`, `/git-branch-name`, and `/pr` generation; WebUI consumes its transient start request and keeps the browser renderer/server workflow local.
 - `@firstpick/pi-extension-release-npm` — NPM publish menu and release widgets.
 - `@firstpick/pi-extension-release-aur` — AUR publish menu and release widgets.
-- `@firstpick/pi-extension-aur-review` — Deterministic manual repository/Git review with working-tree standalone snapshots, staged Guided Git snapshots, and a specialized browser card. Install from `/home/firstpick/pi-coding-agent-forge/pi-extension-aur-review` locally for now; npm installation is valid only after publication.
+- `@firstpick/pi-extension-aur-review` — Deterministic manual repository/Git review with working-tree standalone snapshots, staged Guided Git snapshots, and a specialized browser card. For local installation, run `pi install ./pi-extension-aur-review` from the repository root; npm installation is valid only after publication.
 - `@firstpick/pi-extension-workflows` — `/workflow` runtime with non-blocking Web UI subprocess-output widgets.
 - `@firstpick/pi-extension-feature-system-prompt` — feature-request classification and routing, with lightweight/complex decisions shown in the Web UI composer.
 - `@firstpick/pi-extension-safety-guard` — configurable guardrails for dangerous bash commands and protected file edits, with native `/safety-guard-setup` controls.

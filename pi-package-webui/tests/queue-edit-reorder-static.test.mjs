@@ -98,7 +98,49 @@ assert.match(queue, /follow-up-queue-remove-button[\s\S]*remove\(index, item, co
 assert.match(css, /\.follow-up-queue-remove-button \{[\s\S]*color:\s*var\(--ctp-red\)/, "queue removal should have a distinct destructive visual treatment");
 assert.match(app, /setFollowUpQueueOpen\(false, \{ restoreFocus: true \}\)/, "outside close and Escape should request queue-focus restoration");
 assert.match(queue, /restoreFocusTarget[\s\S]*target\?\.focus\(\{ preventScroll: true \}\)/, "closing restores captured focus");
-assert.match(app, /onBeforeOpen\(\) \{[\s\S]*setComposerActionsOpen\(false\)[\s\S]*setPublishMenuOpen\(false\)[\s\S]*setNativeCommandMenuOpen\(false\)[\s\S]*setAppRunnerMenuOpen\(false\)[\s\S]*setOptionsMenuOpen\(false\)[\s\S]*setConversationVoiceMenuOpen\(false\)[\s\S]*setBusyPromptBehaviorMenuOpen\(false\)[\s\S]*closeDraftWorkspacePicker\(\)/, "opening closes competing dropdown surfaces");
+const competingMenuClosures = [
+  "setComposerActionsOpen(false);",
+  "setPublishMenuOpen(false);",
+  "setNativeCommandMenuOpen(false);",
+  "setAppRunnerMenuOpen(false);",
+  "setOptionsMenuOpen(false);",
+  "setConversationVoiceMenuOpen(false);",
+  "setBusyPromptBehaviorMenuOpen(false);",
+  "closeDraftWorkspacePicker();",
+];
+function assertQueueClosesCompetingMenus(source) {
+  const controller = source.match(/^const activityQueue = createActivityQueueController\(\{\n([\s\S]*?)^\}\);/m);
+  assert.ok(controller, "the activity queue controller must be present");
+  // Refuse nested blocks here rather than letting a match consume another callback.
+  const callback = controller[1].match(/^  onBeforeOpen\(\) \{\n([^{}]*)^  \},/m);
+  assert.ok(callback, "the activity queue onBeforeOpen must have an explicit flat body");
+  const lines = callback[1].split("\n").map(line => line.trim());
+  let previous = -1;
+  for (const call of competingMenuClosures) {
+    const index = lines.indexOf(call);
+    assert.ok(index > previous, `opening closes competing dropdown surfaces in order: ${call}`);
+    previous = index;
+  }
+}
+assertQueueClosesCompetingMenus(app);
+const queueControllerSource = app.match(/^const activityQueue = createActivityQueueController\(\{\n[\s\S]*?^\}\);/m)[0];
+for (const call of competingMenuClosures) {
+  const omitted = queueControllerSource.replace(`    ${call}\n`, "");
+  assert.notEqual(omitted, queueControllerSource, `the omission control must remove ${call}`);
+  assert.throws(() => assertQueueClosesCompetingMenus(omitted), assert.AssertionError, `omitting ${call} must fail`);
+  const wrongCallback = omitted.replace("  onAfterClose:", `  unrelatedCallback() {\n    ${call}\n  },\n  onAfterClose:`);
+  assert.notEqual(wrongCallback, omitted, "the wrong-callback control must contain the displaced call");
+  assert.throws(() => assertQueueClosesCompetingMenus(wrongCallback), assert.AssertionError, `${call} in another callback must fail`);
+  const wrongController = `${omitted}\n${queueControllerSource.replace("const activityQueue =", "const unrelatedQueue =")}`;
+  assert.throws(() => assertQueueClosesCompetingMenus(wrongController), assert.AssertionError, `${call} in another controller must fail`);
+}
+for (let index = 1; index < competingMenuClosures.length; index++) {
+  const before = competingMenuClosures[index - 1];
+  const after = competingMenuClosures[index];
+  const reordered = queueControllerSource.replace(`    ${before}\n    ${after}`, `    ${after}\n    ${before}`);
+  assert.notEqual(reordered, queueControllerSource, "the order control must swap adjacent calls");
+  assert.throws(() => assertQueueClosesCompetingMenus(reordered), assert.AssertionError, `swapping ${before} and ${after} must fail`);
+}
 assert.match(queue, /defer\("follow-up-queue", renderOverlay\)/, "queue rendering defers during pointer activation");
 assert.match(app, /function switchTab\(tabId\)[\s\S]*setFollowUpQueueOpen\(false\)[\s\S]*activityQueue\.setStatus\(""\)/, "tab switching closes and clears queue UI");
 assert.match(queue, /renderQueueGroup\("Follow-up", followUp, "follow-up", \{ removable: !snapshot\.draining, context \}\)/, "deck removal supports every mutable source");

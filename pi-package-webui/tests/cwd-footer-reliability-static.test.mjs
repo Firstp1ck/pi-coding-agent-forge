@@ -88,9 +88,9 @@ assert.match(
   /queueTabCommand\(tabId, operation, readOnly = false\)[\s\S]*?tab\.mutationTail = admission\.catch[\s\S]*?return admission\.then\(\(\) => response\)[\s\S]*?case "command": return this\.queueTabCommand[\s\S]*?case "write": return this\.queueTabMutation/,
   "commands should release their FIFO admission barrier before the full Pi response while writes remain serialized",
 );
-const dispatchBeforeQueue = supervisor.slice(supervisor.indexOf("  async perform(request) {"), supervisor.indexOf("    switch (request.type)", supervisor.indexOf("  async perform(request) {")));
+const dispatchBeforeQueue = supervisor.slice(supervisor.indexOf("  async perform(request, startup) {"), supervisor.indexOf("    switch (request.type)", supervisor.indexOf("  async perform(request, startup) {")));
 assert.doesNotMatch(dispatchBeforeQueue, /\bawait\b/, "asynchronous admission must not reorder requests before they enter the tab FIFO");
-assert.match(supervisor, /host\.requests\.values\(\)[\s\S]*request\.mutating && !request\.settled/, "an unpublished or queued mutation must prevent an idle update acknowledgement");
+assert.match(supervisor, /this\.requests\.values\(\)[\s\S]*request\.mutating && !request\.settled/, "an unpublished or queued mutation must prevent an idle update acknowledgement");
 assert.doesNotMatch(
   supervisor,
   /async afterTabMutation\(/,
@@ -98,7 +98,7 @@ assert.doesNotMatch(
 );
 assert.match(
   supervisor,
-  /async spawnChildCandidate\(child\)[\s\S]*?return \{ processChild, cwd, startedAt[\s\S]*?commitChild\(tab/,
+  /async spawnChildCandidate\(child, startup, retainedProfile\)[\s\S]*?return \{ processChild, cwd, startedAt[\s\S]*?commitChild\(tab/,
   "replacement children should be spawned privately before atomic publication",
 );
 assert.match(

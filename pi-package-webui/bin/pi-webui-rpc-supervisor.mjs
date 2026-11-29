@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { StartupOwnership } from "../lib/rpc-startup-ownership.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:net";
@@ -39,6 +40,7 @@ const ATTACH_TIMEOUT_MS = 2_500;
 const EMPTY_IDLE_GRACE_MS = 1_500;
 const CHILD_STOP_GRACE_MS = 3_000;
 const CHILD_STDIN_WRITE_TIMEOUT_MS = 2_000;
+const STARTUP_NATIVE_READINESS_TIMEOUT_MS = 5_000;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const READ_ONLY_RPC_COMMANDS = new Set(["get_state", "get_messages", "get_session_stats", "get_available_models", "get_commands", "get_available_commands"]);
 
@@ -90,7 +92,10 @@ function exitPromise(child, timeoutMs = CHILD_STOP_GRACE_MS) {
 }
 
 class SupervisorHost {
-  constructor(paths) {
+  constructor(paths, port, agentDir) {
+    this.port = port;
+    this.agentDir = path.resolve(agentDir);
+    this.childRecoveryUrl = process.env.PI_WEBUI_RECOVERY_URL;
     this.paths = paths;
     this.token = newSupervisorToken();
     this.instanceId = randomUUID();
@@ -108,6 +113,11 @@ class SupervisorHost {
     this.persistQueue = Promise.resolve();
     this.updateParticipant = null;
     this.updateStateRoot = null;
+    this.startups = new StartupOwnership(this, process.env.PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN);
+    delete process.env.PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN;
+    this.admissionConfiguration = null;
+    this.managementReplies = new Set();
+    this.retirement = null;
   }
 
   async start() {
@@ -204,9 +214,13 @@ class SupervisorHost {
 
   async handleFrame(client, frame) {
     const request = validateClientFrame(frame);
+    if (request.type === "startup_manage") return this.manageStartup(client, request);
     if (request.type === "attach") return this.attach(client, request);
     if (!client.attached || this.controller?.client !== client || this.controller?.controllerId !== client.controllerId) {
       throw Object.assign(new Error("This RPC supervisor connection is not the active controller"), { code: "RPC_SUPERVISOR_FENCED" });
+    }
+    if (["cancelling", "cancelled"].includes(client.startup?.status) && !["ack", "detach"].includes(request.type)) {
+      throw Object.assign(new Error("Startup receipt no longer admits controller operations"), { code: "RPC_SUPERVISOR_STARTUP_SETTLED" });
     }
     await this.operation(client, request);
   }
@@ -216,6 +230,10 @@ class SupervisorHost {
     if (request.scopeId !== this.paths.scopeId || !constantTimeTokenEqual(request.token, this.token)) {
       throw Object.assign(new Error("RPC supervisor authentication failed"), { code: "RPC_SUPERVISOR_AUTH" });
     }
+    if (request.startup && request.instanceId !== this.instanceId) {
+      throw Object.assign(new Error("Startup supervisor incarnation changed"), { code: "RPC_SUPERVISOR_STARTUP_STALE" });
+    }
+    client.startup = this.startups.attach(request.startup);
     if (this.controller && this.controller.client !== client) {
       this.send(this.controller.client, { type: "fenced", reason: "A newer server controller attached" });
       this.controller.client.attached = false;
@@ -229,14 +247,138 @@ class SupervisorHost {
     this.send(client, {
       type: "attached",
       version: RPC_SUPERVISOR_PROTOCOL,
+      startupOwnership: 1,
       scopeId: this.paths.scopeId,
       epoch: this.epoch,
-      tabs: [...this.tabs.values()].map(tabSnapshot),
+      tabs: this.attachableTabs().map(tabSnapshot),
       earliestSeq: this.events.length ? this.events[0].seq : this.sequence.toString(),
       latestSeq: this.sequence.toString(),
       gap: replay.gap,
       replay: replay.events,
     });
+  }
+
+  async manageStartup(client, request) {
+    assertProtocolCompatible(request.version);
+    if (request.scopeId !== this.paths.scopeId || request.instanceId !== this.instanceId || !constantTimeTokenEqual(request.token, this.token)) {
+      throw Object.assign(new Error("Startup management authentication failed"), { code: "RPC_SUPERVISOR_STARTUP_AUTH" });
+    }
+    if (client.attached) throw new Error("Startup management requires a separate connection");
+    if (client.attachTimer) clearTimeout(client.attachTimer);
+    client.attachTimer = null;
+    this.managementReplies.add(client);
+    try {
+      const data = request.action === "prepare" ? this.startups.prepare(request.bootstrapToken) :
+        request.action === "commit" ? this.startups.commit(this.startups.authenticate(request.startup), request.readiness) :
+        await this.startups.cancel(this.startups.authenticate(request.startup));
+      if (data.supervisorRetiring) await this.retireStartupHost();
+      this.send(client, { type: "result", requestId: request.requestId, ok: true, data });
+      if (this.closing) client.socket.end();
+    } finally { this.managementReplies.delete(client); }
+  }
+
+  retireStartupHost() {
+    if (!this.retirement) this.retirement = this.performStartupRetirement();
+    return this.retirement;
+  }
+
+  async performStartupRetirement() {
+    if (!this.startups.retiring || this.tabs.size) throw new Error("Startup retirement lost its exclusive empty receipt");
+    this.closing = true;
+    this.cancelIdleExit();
+    await this.persistQueue;
+    await removeSupervisorState(this.paths, { removeSocket: true, instanceId: this.instanceId });
+    if (this.updateParticipant) await unregisterUpdateParticipant(this.updateParticipant);
+    // Every admitted cancellation must flush the shared result before exit.
+    for (const client of this.clients) if (!this.managementReplies.has(client)) client.socket.destroy();
+    this.server.close(() => process.exit(0));
+  }
+
+  attachableTabs() {
+    return [...this.tabs.values()].filter((tab) => !["cancelling", "cancelled"].includes(tab.startupOwner?.status));
+  }
+
+  assertStartupReady(startup) {
+    const proven = startup.readyChildren;
+    const owned = [...this.tabs.values()].filter((tab) => tab.startupOwner === startup);
+    const live = (tab, child) => {
+      if (this.tabs.get(tab.id) !== tab || tab.child !== child || !tabRunning(tab)) return false;
+      try { process.kill(child.pid, 0); return true; } catch { return false; }
+    };
+    if (!proven || startup.work.size || owned.some(tab => !proven.has(tab)) ||
+        [...proven].some(([tab, child]) => !live(tab, child))) {
+      throw Object.assign(new Error("Startup backend exited, changed, or has not proved native readiness"), { code: "RPC_SUPERVISOR_STARTUP_NOT_READY" });
+    }
+  }
+
+  async proveStartupReady(startup) {
+    this.startups.assertResource(startup);
+    if (!startup || startup.status !== "pending") throw new Error("No pending startup receipt attached");
+    startup.ready = false;
+    const tabs = [...this.tabs.values()].filter(tab => tab.startupOwner === startup);
+    const proven = new Map(tabs.map(tab => [tab, tab.child]));
+    let timer;
+    try {
+      await Promise.race([
+        Promise.all(tabs.map(async (tab) => {
+          const response = await this.queueTabCommand(tab.id, () => this.command({ tabId: tab.id,
+            requestId: randomUUID(), command: { type: "get_state" }, timeoutMs: STARTUP_NATIVE_READINESS_TIMEOUT_MS }), true);
+          if (response?.success !== true || response.command !== "get_state" || !response.data || typeof response.data !== "object") {
+            throw new Error("Backend did not return a successful native state response");
+          }
+        })),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Native startup readiness exceeded 5000ms")), STARTUP_NATIVE_READINESS_TIMEOUT_MS); }),
+      ]);
+      this.startups.assertResource(startup);
+      startup.readyChildren = proven;
+      // The current readiness operation is still tracked until its reply.
+      if ([...proven].some(([tab, child]) => this.tabs.get(tab.id) !== tab || tab.child !== child || !tabRunning(tab))) {
+        throw new Error("Startup backend changed during native readiness");
+      }
+      startup.ready = true;
+      return { id: startup.id, readiness: startup.readiness };
+    } catch (error) {
+      throw Object.assign(new Error(`Startup native readiness failed: ${publicError(error)}`), { code: "RPC_SUPERVISOR_STARTUP_NOT_READY" });
+    } finally { clearTimeout(timer); }
+  }
+
+  async configureStartupAdmission(roots, startup, recoveryUrl) {
+    if (recoveryUrl !== undefined) {
+      if (recoveryUrl) {
+        const url = new URL(recoveryUrl);
+        if (url.protocol !== "http:" || !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+            Number(url.port || 80) !== this.port || url.pathname !== "/api/recovery/plan" || url.username || url.password || url.search || url.hash) {
+          throw new Error("Startup recovery URL must identify this scope's loopback recovery endpoint");
+        }
+      }
+      this.childRecoveryUrl = recoveryUrl;
+    }
+    if (this.updateParticipant || !this.startups.needsAdmission) { this.startups.needsAdmission = false; return { configured: true }; }
+    if (!this.admissionConfiguration) {
+      this.admissionConfiguration = (async () => {
+        this.updateStateRoot = await sharedUpdateRoot();
+        this.startups.assertResource(startup);
+        this.updateParticipant = await registerUpdateParticipant(this.updateStateRoot, { kind: "rpc-supervisor", roots });
+        this.startups.needsAdmission = false;
+        this.monitorUpdateAdmission();
+      })().catch((error) => { this.admissionConfiguration = null; throw error; });
+    }
+    await this.admissionConfiguration;
+    return { configured: true };
+  }
+
+  monitorUpdateAdmission() {
+    setInterval(async () => {
+      try {
+        for (const effect of this.updateParticipant.canonicalRoots) {
+          const lock = await effectLockForRoot(this.updateStateRoot, effect);
+          if (!lock) continue;
+          const idle = ![...this.requests.values()].some((request) => request.mutating && !request.settled) &&
+            [...this.tabs.values()].every((tab) => tab.working === false && tab.pending.size === 0 && tab.child?.exitCode === null);
+          await acknowledgeUpdateFence(this.updateParticipant, { token: lock.token, effects: [effect] }, idle);
+        }
+      } catch (error) { console.warn(`Update admission acknowledgement failed: ${publicError(error)}`); }
+    }, 250).unref();
   }
 
   replayFor(cursor) {
@@ -297,7 +439,18 @@ class SupervisorHost {
     const mutating = !["ack", "prepare_handoff", "detach", "shutdown"].includes(request.type) &&
       !(request.type === "command" && READ_ONLY_RPC_COMMANDS.has(request.command?.type));
     const entry = { settled: false, promise: null, mutating };
-    entry.promise = Promise.resolve().then(() => this.perform(request));
+    const startup = client.startup;
+    if (startup?.status === "pending" && ["close", "replace", "replace_update"].includes(request.type) &&
+        this.tabs.get(request.tabId)?.startupOwner !== startup) {
+      throw Object.assign(new Error("Commit startup before replacing or closing a retained tab"), { code: "RPC_SUPERVISOR_STARTUP_RETAINED" });
+    }
+    const resourceWork = ["create", "replace", "replace_update", "startup_configure", "startup_ready"].includes(request.type);
+    entry.promise = Promise.resolve().then(() => {
+      if (resourceWork) this.startups.assertResource(startup);
+      if (resourceWork && request.type !== "startup_configure" && this.startups.needsAdmission) throw new Error("Prepared supervisor requires native update admission before resource creation");
+      return this.perform(request, startup);
+    });
+    if (resourceWork) this.startups.track(startup, entry.promise);
     entry.promise.then(() => { entry.settled = true; }, () => { entry.settled = true; });
     this.requests.set(request.requestId, entry);
     try { this.send(client, { type: "result", requestId: request.requestId, ok: true, data: await entry.promise }); }
@@ -308,7 +461,7 @@ class SupervisorHost {
     const tab = this.requireTab(tabId);
     const previous = tab.mutationTail || Promise.resolve();
     const result = previous.catch(() => {}).then(async () => {
-      if (this.tabs.get(tabId) !== tab) throw new Error(`Managed tab is no longer available: ${tabId}`);
+      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw new Error(`Managed tab is no longer available: ${tabId}`);
       if (this.updateParticipant && !updateRestart) await assertEffectAdmission(this.updateStateRoot, this.updateParticipant.canonicalRoots);
       return operation();
     });
@@ -321,7 +474,7 @@ class SupervisorHost {
     const previous = tab.mutationTail || Promise.resolve();
     let response;
     const admission = previous.catch(() => {}).then(async () => {
-      if (this.tabs.get(tabId) !== tab) throw new Error(`Managed tab is no longer available: ${tabId}`);
+      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw new Error(`Managed tab is no longer available: ${tabId}`);
       if (this.updateParticipant && !readOnly) await assertEffectAdmission(this.updateStateRoot, this.updateParticipant.canonicalRoots);
       // command() registers the pending response and writes to stdin
       // synchronously before returning its response promise. Release the FIFO
@@ -333,14 +486,14 @@ class SupervisorHost {
     return admission.then(() => response);
   }
 
-  async perform(request) {
+  async perform(request, startup) {
     // Enter the tab's FIFO before any asynchronous fence check. Otherwise a
     // later replacement can overtake a write while both inspect the filesystem.
     switch (request.type) {
-      case "create": return this.create(request);
+      case "create": return this.create(request, startup);
       case "update": return this.queueTabMutation(request.tabId, () => this.update(request));
-      case "replace": return this.queueTabMutation(request.tabId, () => this.replace(request));
-      case "replace_update": return this.queueTabMutation(request.tabId, () => this.replaceUnderUpdate(request), true);
+      case "replace": return this.queueTabMutation(request.tabId, () => this.replace(request, startup));
+      case "replace_update": return this.queueTabMutation(request.tabId, () => this.replaceUnderUpdate(request, startup), true);
       case "close": return this.queueTabMutation(request.tabId, () => this.closeTab(request.tabId));
       // Commands take a FIFO admission position, but their full response must
       // not hold the queue: prompts can wait for extension-ui writes. Metadata
@@ -349,8 +502,10 @@ class SupervisorHost {
       case "command": return this.queueTabCommand(request.tabId, () => this.command(request),
         READ_ONLY_RPC_COMMANDS.has(request.command?.type));
       case "write": return this.queueTabMutation(request.tabId, () => this.write(request));
+      case "startup_configure": return this.configureStartupAdmission(request.roots, startup, request.recoveryUrl);
+      case "startup_ready": return this.proveStartupReady(startup);
       case "ack": return { cursor: request.cursor };
-      case "prepare_handoff": return { epoch: this.epoch, latestSeq: this.sequence.toString(), tabs: [...this.tabs.values()].map(tabSnapshot) };
+      case "prepare_handoff": return { epoch: this.epoch, latestSeq: this.sequence.toString(), tabs: this.attachableTabs().map(tabSnapshot) };
       case "detach": return { detached: true };
       case "shutdown":
         setImmediate(() => this.shutdown("explicit shutdown"));
@@ -359,17 +514,17 @@ class SupervisorHost {
     }
   }
 
-  async create({ tabId, metadata, child }) {
+  async create({ tabId, metadata, child }, startup) {
     if (this.tabs.has(tabId)) throw new Error(`Managed tab already exists: ${tabId}`);
     if (this.tabs.size >= RPC_SUPERVISOR_TAB_LIMIT) throw new Error(`Managed tab limit is ${RPC_SUPERVISOR_TAB_LIMIT}`);
-    const tab = { id: tabId, metadata, child: null, pending: new Map(), working: true, startedAt: new Date().toISOString(), mutationTail: Promise.resolve() };
+    const tab = { startupOwner: startup?.status === "pending" ? startup : null, id: tabId, metadata, child: null, pending: new Map(), working: true, startedAt: new Date().toISOString(), mutationTail: Promise.resolve() };
     this.tabs.set(tabId, tab);
     try {
       if (this.updateParticipant) await assertEffectAdmission(this.updateStateRoot, this.updateParticipant.canonicalRoots);
-      const candidate = await this.spawnChildCandidate(child);
+      const candidate = await this.spawnChildCandidate(child, startup);
       this.commitChild(tab, candidate);
     } catch (error) {
-      this.tabs.delete(tabId);
+      if (!tabRunning(tab)) this.tabs.delete(tabId);
       throw error;
     }
     await this.persist("create");
@@ -383,17 +538,18 @@ class SupervisorHost {
     return tabSnapshot(tab);
   }
 
-  async replace({ tabId, metadata, child }) {
+  async replace({ tabId, metadata, child }, startup) {
+    this.startups.assertResource(startup);
     const tab = this.requireTab(tabId);
     await this.stopChild(tab, "replace");
-    const candidate = await this.spawnChildCandidate(child);
+    const candidate = await this.spawnChildCandidate(child, startup, tab.profileAgentDir);
     if (metadata !== undefined) tab.metadata = metadata;
     this.commitChild(tab, candidate);
     await this.persist("replace");
     return tabSnapshot(tab);
   }
 
-  async replaceUnderUpdate(request) {
+  async replaceUnderUpdate(request, startup) {
     if (!this.updateParticipant || !this.updateStateRoot) throw new Error("Update restart requires a registered RPC owner.");
     const { tabId, restart, metadata, child } = request;
     const tab = this.requireTab(tabId);
@@ -423,7 +579,7 @@ class SupervisorHost {
     try { await lstat(usedPath); throw new Error("Restart authorization was already used."); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
     await rename(markerPath, usedPath);
-    return this.replace(request);
+    return this.replace(request, startup);
   }
 
   async closeTab(tabId) {
@@ -441,10 +597,21 @@ class SupervisorHost {
     return tab;
   }
 
-  async spawnChildCandidate(child) {
+  async spawnChildCandidate(child, startup, retainedProfile) {
     const cwd = await realpath(child.cwd).catch(() => child.cwd);
+    this.startups.assertResource(startup);
     const env = sanitizedSupervisorEnvironment(process.env);
-    if (env.PI_WEBUI_RECOVERY_URL) env.PI_WEBUI_RECOVERY_TOKEN = deriveSupervisorRecoveryToken(this.token);
+    // A reused host may predate this preparer. Its launch environment cannot
+    // select the profile of a startup-owned child in this scope.
+    const profileAgentDir = startup ? this.agentDir : retainedProfile;
+    if (profileAgentDir) env.PI_CODING_AGENT_DIR = profileAgentDir;
+    if (this.childRecoveryUrl) {
+      env.PI_WEBUI_RECOVERY_URL = this.childRecoveryUrl;
+      env.PI_WEBUI_RECOVERY_TOKEN = deriveSupervisorRecoveryToken(this.token);
+    } else {
+      delete env.PI_WEBUI_RECOVERY_URL;
+      delete env.PI_WEBUI_RECOVERY_TOKEN;
+    }
     const processChild = spawn(child.command, child.args, {
       cwd,
       env,
@@ -456,11 +623,12 @@ class SupervisorHost {
       processChild.once("spawn", resolve);
       processChild.once("error", reject);
     });
-    return { processChild, cwd, startedAt: new Date().toISOString() };
+    return { processChild, cwd, startedAt: new Date().toISOString(), profileAgentDir };
   }
 
-  commitChild(tab, { processChild, cwd, startedAt }) {
+  commitChild(tab, { processChild, cwd, startedAt, profileAgentDir }) {
     tab.child = processChild;
+    tab.profileAgentDir = profileAgentDir;
     tab.startedAt = startedAt;
     processChild.on("error", (error) => {
       if (tab.child !== processChild) return;
@@ -635,7 +803,7 @@ class SupervisorHost {
   }
 
   scheduleIdleExit() {
-    if (this.closing || this.tabs.size || this.clients.size || this.idleTimer) return;
+    if (this.closing || this.tabs.size || this.clients.size || this.startups.keepsAlive() || this.idleTimer) return;
     this.idleTimer = setTimeout(() => this.shutdown("idle"), EMPTY_IDLE_GRACE_MS);
     this.idleTimer.unref?.();
   }
@@ -664,24 +832,15 @@ class SupervisorHost {
 
 const options = cliOptions(process.argv.slice(2));
 const paths = await supervisorPaths(options);
-const host = new SupervisorHost(paths);
+const host = new SupervisorHost(paths, options.port, options.agentDir);
 const effects = (() => {
   try { return JSON.parse(process.env.PI_WEBUI_UPDATE_EFFECT_ROOTS || "[]"); } catch { return []; }
 })();
 if (Array.isArray(effects) && effects.length && effects.every((root) => typeof root === "string")) {
   host.updateStateRoot = await sharedUpdateRoot();
   host.updateParticipant = await registerUpdateParticipant(host.updateStateRoot, { kind: "rpc-supervisor", roots: effects });
-  setInterval(async () => {
-    try {
-      for (const effect of host.updateParticipant.canonicalRoots) {
-        const lock = await effectLockForRoot(host.updateStateRoot, effect);
-        if (!lock) continue;
-        const idle = ![...host.requests.values()].some((request) => request.mutating && !request.settled) &&
-          [...host.tabs.values()].every((tab) => tab.working === false && tab.pending.size === 0 && tab.child?.exitCode === null);
-        await acknowledgeUpdateFence(host.updateParticipant, { token: lock.token, effects: [effect] }, idle);
-      }
-    } catch (error) { console.warn(`Update admission acknowledgement failed: ${publicError(error)}`); }
-  }, 250).unref();
+  host.startups.needsAdmission = false;
+  host.monitorUpdateAdmission();
 }
 try { await host.start(); }
 catch (error) {

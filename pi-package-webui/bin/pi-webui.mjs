@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { agentBackend, backendAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
+import { agentBackend, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -51,7 +51,7 @@ import {
 } from "../lib/webui-workspaces.mjs";
 import { allocateNoProjectWorkspace, resolveNoProjectWorkspace, validateNoProjectCreateIntent, noProjectPiArgs } from "../lib/server/no-project-workspaces.mjs";
 import { nativeExportDownloadPayload } from "../lib/native-export-payload.mjs";
-import { discoverStartAttachRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
+import { attachWebuiStartup, consumeWebuiStartupEnvironment, discoverStartAttachRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
 import { deriveSupervisorRecoveryToken } from "../lib/rpc-supervisor-protocol.mjs";
 import { readSupervisorState, supervisorPaths } from "../lib/rpc-supervisor-state.mjs";
 import {
@@ -189,6 +189,9 @@ import {
 } from "../lib/git-worktrees.mjs";
 import { createGitLiveWatcher } from "../lib/git-live-watcher.mjs";
 import { createWorkspaceFilesLiveWatcher } from "../lib/workspace-files-live-watcher.mjs";
+
+const webuiStartupEnvelope = consumeWebuiStartupEnvironment();
+let webuiStartupReadiness = null;
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -4653,6 +4656,8 @@ try {
   process.exit(2);
 }
 
+const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
+
 await initializeWebuiShellRollout({
   additionalEvidencePaths: [
     path.dirname(legacyWebuiSettingsFile()),
@@ -5467,6 +5472,7 @@ function rpcSupervisorDisabled() {
 
 async function initializeRpcSupervisor() {
   if (rpcSupervisorDisabled()) {
+    if (webuiStartupEnvelope) throw new Error("Managed startup requires RPC supervision");
     const paths = await supervisorPaths({ agentDir, port: options.port });
     const state = await readSupervisorState(paths);
     if (state?.tabs?.length) {
@@ -5474,6 +5480,7 @@ async function initializeRpcSupervisor() {
     }
     return null;
   }
+  if (webuiStartupEnvelope) return attachWebuiStartup(webuiStartupEnvelope, { agentDir, port: options.port, cursor: supervisorAttachCursor });
   return discoverStartAttachRpcSupervisor({
     agentDir,
     port: options.port,
@@ -8596,7 +8603,7 @@ function sourceInfoFromResolvedResource(resource) {
 }
 
 async function resolveSkillResources(tab) {
-  if (options.agent === "omp") return (await getSkillConfigDataFromRuntime(tab)).skills;
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const { DefaultPackageManager } = await loadPackageManagerModule();
   const settingsManager = SettingsManager.create(tab?.cwd || options.cwd, agentDir);
   const packageManager = new DefaultPackageManager({ cwd: tab?.cwd || options.cwd, agentDir, settingsManager });
@@ -8635,6 +8642,7 @@ function mergeRuntimeAndResolvedSkills(runtimeSkills, resolvedSkills) {
 }
 
 async function getMergedSkillConfigData(tab) {
+  if (options.agent === "omp") return getSkillConfigDataFromRuntime(tab);
   const [runtime, resolved] = await Promise.all([
     getSkillConfigDataFromRuntime(tab).catch(() => ({ skills: [] })),
     resolveSkillResources(tab).catch((error) => {
@@ -9049,8 +9057,7 @@ function configuredSessionDir() {
 
 /** Roots that session switch/rename/delete paths must stay inside. */
 function allowedSessionDirs() {
-  const configured = configuredSessionDir();
-  return configured ? [configured] : [path.join(agentDir, "sessions")];
+  return [sessionStorageDir];
 }
 
 function requireAllowedSessionPath(targetPath) {
@@ -9140,20 +9147,20 @@ async function getIntercomConversationsData(tab, conversationId = "") {
     return empty;
   }
 
+  let entries;
   if (options.agent === "omp") {
-    const entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
-    return projectIntercomConversations(entries, projectionOptions);
+    entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
+  } else {
+    let manager;
+    try {
+      manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
+    } catch {
+      throw makeHttpError(400, "Persisted session could not be read");
+    }
+    entries = manager.getBranch();
+    projectionOptions.localSessionId = normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId;
   }
-  let manager;
-  try {
-    manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
-  } catch {
-    throw makeHttpError(400, "Persisted session could not be read");
-  }
-  const data = projectIntercomConversations(manager.getBranch(), {
-    ...projectionOptions,
-    localSessionId: normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId,
-  });
+  const data = projectIntercomConversations(entries, projectionOptions);
   if (conversationId && !data.conversation) throw makeHttpError(404, "Intercom conversation not found");
   return data;
 }
@@ -11105,6 +11112,7 @@ const server = createServer(async (req, res) => {
       sendJson(res, optionalFeatureStartupReady ? 200 : 503, {
         ok: optionalFeatureStartupReady,
         bootIdentity,
+        ...(webuiStartupReadiness ? { startup: webuiStartupReadiness } : {}),
         startupPhase: optionalFeatureAuditCoordinator.current().phase,
         agent: status.agent,
         agentExecutable: status.agentExecutable,
@@ -12321,6 +12329,9 @@ if (options.migrationDryRun) {
 
 // The detached supervisor inherits registered roots before its first Pi child.
 rpcSupervisor = await initializeRpcSupervisor();
+if (rpcSupervisor?.snapshot?.startupOwnership === 1) {
+  await rpcSupervisor.request("startup_configure", { roots: nativeAdmissionState.participant.canonicalRoots, recoveryUrl: recoveryLoopbackUrl() });
+}
 if (rpcSupervisor?.state?.token) recoveryEndpointTokens.add(deriveSupervisorRecoveryToken(rpcSupervisor.state.token));
 rpcSupervisorSnapshot = rpcSupervisor?.snapshot || null;
 installRpcSupervisorEventDispatch(rpcSupervisorSnapshot);
@@ -12352,6 +12363,7 @@ if (restartTransaction || restartToken) {
   await persistSharedJob(stateRoot, { ...job, phase: job.outcome || "success", successorBootIdentity: bootIdentity });
   if (!initialTabs.length && options.cwdExplicit) await createTab();
 }
+if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
 startupProbeReady = true;
 setInterval(async () => {
   try {

@@ -46,6 +46,24 @@ Settle is unavailable while a session is working or awaiting input. A new run, p
 
 A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. Settle never stops work or closes a session. If browser storage is unavailable, changes last for the current page and the app reports that they could not be saved.
 
+## Managed startup and retained sessions
+
+Launch integrations can opt into startup receipts in Web UI 0.11.6. The integration prepares a receipt before launching its HTTP server, then confirms that the ready server belongs to that startup. Successful confirmation transfers its sessions to normal retained-session management. A later cancellation does nothing to those sessions.
+
+If readiness fails, the integration must stop its HTTP child and cancel its receipt. Cancellation uses a separate local connection, so a paused or unresponsive HTTP process does not prevent it. It stops only provisional sessions recorded for that startup. Existing sessions and sessions adopted by another server are preserved. An empty supervisor created for the cancelled startup also exits when no other startup or controller owns work there. Cancellation never takes over as the active server.
+
+A populated managed start must receive a successful native backend response before it is ready. Confirmation also checks that the same backend is still running; a missing model configuration or exited backend cannot become detached success. Intentional empty launches remain supported.
+
+An unused preparation expires after 12 seconds if no HTTP controller attached. An otherwise empty, unused supervisor then exits after its normal 1.5-second idle grace. This also recovers a lost preparation reply. Attached startups and sessions adopted by another controller are preserved.
+
+The integration's existing readiness deadline remains 12 seconds. Cleanup has a separate budget: at most 2.5 seconds to connect and 10 seconds for a management response. The supervisor bounds provisional cleanup work to 8 seconds, with exact-child SIGTERM followed by SIGKILL after 3 seconds and a further 1-second exit wait. Cleanup errors or deadlines mean completion is unconfirmed; an integration must report failure and may retry the same receipt. They never mean the server detached successfully. Files already written by a provisional session remain on disk; cancellation does not delete session history or roll back settings.
+
+A running supervisor from an older build can lack this feature even after the package files are updated. Managed preparation refuses it before controller attachment and leaves its sessions running. Explicitly shut down that older Web UI when you are ready to end its sessions, then start the new build. Ordinary launches and previously saved session files keep their existing behavior.
+
+Disconnecting does not confirm readiness or cancel a receipt. Integrations must settle receipts explicitly. Outstanding receipts are bounded to 128 per supervisor. If abandoned starts fill that limit, preparation refuses further work; finish their cleanup or explicitly end that isolated supervisor. Completed receipts may be forgotten when capacity is needed, and requests using forgotten receipts are refused. Receipts cannot be transferred to a successor supervisor. Their private launch environment must not be logged or saved in session settings.
+
+The library contract and integration example are in the [contributor guide](DEVELOPMENT.md#managed-startup-api). Existing companion packages do not opt into this capability merely because Web UI was updated.
+
 ## Requirements
 
 - Node.js 22.19 or newer
@@ -131,7 +149,7 @@ pi-webui --agent omp --pi /path/to/omp --cwd /path/to/project
 
 OMP discovers its own linked commands, prompts, skills and extensions. Native-excluded skills remain excluded from browser resource controls. Hidden skills remain outside the model catalog. Use OMP configuration to enable them, then reload or restart the session. Tools and Skills retain Session, Global and exact Model selections. An empty selection disables all selectable resources. OMP can retain its host-owned safety tools. Tool choices apply by the next prompt; provider declaration filtering covers the supported OpenAI, Anthropic and Google request shapes. The host can still block an operation independently.
 
-OMP sessions and supervisor state use `~/.omp/agent` by default. `PI_CONFIG_DIR` selects another OMP configuration directory and `PI_CODING_AGENT_DIR` overrides the agent directory. For a named profile, start the launcher with that profile's explicit `PI_CODING_AGENT_DIR`; forwarded `--profile` is refused because Web UI must know the session root before starting children. `--session-dir` and `--no-session` remain available after `--` and as a Web UI option respectively. Keep the Pi and OMP session directories separate. No session format conversion is performed.
+OMP sessions and supervisor state use `~/.omp/agent` by default. On Linux, `omp config init-xdg` moves the default location for new sessions to `$XDG_DATA_HOME/omp/sessions`. Web UI uses that location for session selection and resume. `PI_CONFIG_DIR` selects another OMP configuration directory and `PI_CODING_AGENT_DIR` overrides the agent directory. For a named profile, start the launcher with that profile's explicit `PI_CODING_AGENT_DIR`; forwarded `--profile` is refused because Web UI must know the session root before starting children. `--session-dir` and `--no-session` remain available after `--` and as a Web UI option respectively. Keep the Pi and OMP session directories separate. No session format conversion is performed.
 
 Shared Web UI preferences, including Global and Model resource defaults, remain in `~/.pi/webui/settings.json`. `PI_WEBUI_SETTINGS_FILE` overrides that location for both hosts. Selecting OMP does not migrate these defaults into OMP's native configuration.
 

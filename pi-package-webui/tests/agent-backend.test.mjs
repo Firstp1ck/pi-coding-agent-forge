@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { agentBackend, backendFromArgs, backendAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
+import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { agentBackend, backendFromArgs, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { deniedSkillRead, filterOmpToolPayload, filterOmpSkillPrompt, loadedOmpSkills } from "../lib/omp-resources.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 
@@ -12,6 +15,28 @@ assert.throws(() => agentBackend("auto"), /pi or omp/);
 assert.equal(backendAgentDir("pi", {}, "/fixture"), "/fixture/.pi/agent");
 assert.equal(backendAgentDir("omp", {}, "/fixture"), "/fixture/.omp/agent");
 assert.equal(backendAgentDir("omp", { PI_CODING_AGENT_DIR: "/isolated" }, "/fixture"), "/isolated");
+if (process.platform === "linux") {
+  const home = await mkdtemp(path.join(tmpdir(), "webui-xdg-"));
+  try {
+    const env = { XDG_DATA_HOME: path.join(home, "data") };
+    const agent = backendAgentDir("omp", env, home);
+    const dataRoot = path.join(env.XDG_DATA_HOME, "omp");
+    assert.equal(backendSessionDir("omp", agent, env, home), path.join(agent, "sessions"));
+    await mkdir(dataRoot, { recursive: true });
+    assert.equal(backendSessionDir("omp", agent, env, home), path.join(dataRoot, "sessions"));
+    const customAgent = path.join(home, "custom");
+    assert.equal(backendSessionDir("omp", customAgent, env, home), path.join(customAgent, "sessions"));
+    assert.equal(backendSessionDir("pi", agent, env, home), path.join(agent, "sessions"));
+    const profileAgent = path.join(home, ".omp", "profiles", "work", "agent");
+    const profileData = path.join(dataRoot, "profiles", "work");
+    const profileEnv = { ...env, OMP_PROFILE: "work", PI_CODING_AGENT_DIR: profileAgent };
+    assert.equal(backendSessionDir("omp", profileAgent, profileEnv, home), path.join(profileAgent, "sessions"));
+    await mkdir(profileData, { recursive: true });
+    assert.equal(backendSessionDir("omp", profileAgent, profileEnv, home), path.join(profileData, "sessions"));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+}
 const args = ompLaunchArgs({ packageRoot: "/package", noSession: true, args: ["--model", "fixture/model"] });
 assert.ok(args.includes("--no-session"));
 assert.ok(!args.includes("--no-extensions"), "native linked resource discovery must stay enabled");

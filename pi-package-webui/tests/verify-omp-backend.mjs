@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const host = process.argv.includes("--pi-backend") ? "pi" : "omp";
+const xdgSessions = host === "omp" && process.argv.includes("--xdg");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const output = path.resolve(process.argv[2]);
 await mkdir(output, { recursive: true });
@@ -22,7 +23,7 @@ await mkdir(nativeAgentDir, { recursive: true });
 const env = { PATH: process.env.PATH || "/usr/bin:/bin", HOME: home,
   XDG_CONFIG_HOME: path.join(home, "config"), XDG_DATA_HOME: path.join(home, "data"),
   XDG_CACHE_HOME: path.join(home, "cache"), XDG_STATE_HOME: path.join(home, "state"),
-  TMPDIR: tmpdir(), LANG: "C.UTF-8", TERM: "xterm-256color", PI_WEBUI_RPC_SUPERVISOR: process.argv.includes("--supervised") ? "1" : "0",
+  TMPDIR: tmpdir(), NODE_ENV: "test", LANG: "C.UTF-8", TERM: "xterm-256color", PI_WEBUI_RPC_SUPERVISOR: process.argv.includes("--supervised") ? "1" : "0",
   PI_WEBUI_SETTINGS_FILE: path.join(home, "webui-settings.json"), PI_WEBUI_UPDATE_TEST_HOME: path.join(home, "update-state") };
 const requests = [];
 const checks = [];
@@ -106,12 +107,15 @@ async function api(route, body, method = body === undefined ? "GET" : "POST") {
 }
 try {
   await command(host, ["--version"]);
+  if (xdgSessions) await command(host, ["config", "init-xdg"]);
   await command(host, host === "omp" ? ["plugin", "link", fixture] : ["install", fixture]);
   await command(host, host === "omp" ? ["plugin", "link", root] : ["install", root]);
   // Observe actual native frames without altering them. The executable override
   // is a transparent local proxy to the installed OMP, never a Pi fallback.
   await writeFile(path.join(output, "native-rpc.jsonl"), "");
-  const proxy = path.join(scratch, "omp-proxy.mjs");
+  const proxyDir = path.join(scratch, "host");
+  await mkdir(proxyDir);
+  const proxy = path.join(proxyDir, "rpc-proxy.mjs");
   await writeFile(proxy, `#!/usr/bin/node\nimport {spawn} from 'node:child_process';import {appendFileSync} from 'node:fs';const log=${JSON.stringify(path.join(output, "native-rpc.jsonl"))};const child=spawn('${host}',process.argv.slice(2),{stdio:['pipe','pipe','inherit'],env:process.env});appendFileSync(log,JSON.stringify({direction:'spawn',pid:child.pid,args:process.argv.slice(2)})+'\\n');process.stdin.on('data',x=>{appendFileSync(log,JSON.stringify({direction:'in',text:x.toString()})+'\\n');child.stdin.write(x)});child.stdout.on('data',x=>{appendFileSync(log,JSON.stringify({direction:'out',text:x.toString()})+'\\n');process.stdout.write(x)});child.on('exit',(code)=>process.exit(code??1));process.on('SIGTERM',()=>child.kill('SIGTERM'));\n`, { mode: 0o755 });
   const port = 32300 + Math.floor(Math.random() * 500);
   base = `http://127.0.0.1:${port}`;
@@ -150,6 +154,8 @@ try {
   const skills = await api("/api/skills" + query);
   await writeFile(path.join(output, "resources.json"), JSON.stringify({ tools, skills }, null, 2));
   assert.ok(skills.data.skills.some((skill) => skill.name === "visible-fixture"));
+  const skillFile = await api("/api/skill-file" + query + "&name=visible-fixture");
+  assert.match(skillFile.data.content, /WEBUI_SKILL_BODY visible-fixture/);
   assert.ok(!skills.data.skills.some((skill) => skill.name === "excluded-fixture"), "native exclusions must remain excluded");
   browser = await chromium.launch({ headless: true, executablePath: "/usr/bin/chromium", args: ["--no-sandbox"], env });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -309,7 +315,9 @@ try {
   await writeFile(env.PI_WEBUI_SETTINGS_FILE, savedSettings);
   checks.push({ assertion: "policy-read failure aborts before provider dispatch and pending-dialog ownership stays with its native child", status: 0 });
   const beforeNew = (await api("/api/state" + query)).data;
-  assert.ok(beforeNew.sessionFile.startsWith(path.join(home, ".omp", "agent", "sessions")), "OMP session storage must remain isolated from Pi");
+  const expectedRoot = xdgSessions ? path.join(env.XDG_DATA_HOME, "omp", "sessions") : path.join(nativeAgentDir, "sessions");
+  assert.ok(beforeNew.sessionFile.startsWith(expectedRoot + path.sep), "the session must use the active OMP storage layout");
+  await assert.rejects(api("/api/intercom/conversations" + query + "&conversation=conv_" + "a".repeat(24)), /404.*Intercom conversation not found/);
   const sessions = await api("/api/sessions" + query);
   assert.ok(sessions.data.sessions.some((session) => session.path === beforeNew.sessionFile));
   const sessionDialog = api("/api/prompt", { tab, message: "/fixture-dialog" });
