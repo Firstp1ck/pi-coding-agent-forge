@@ -1,13 +1,14 @@
-# Skill Lifecycle for Pi
+# Skill Lifecycle for Pi and OMP
 
-Bundles the tools used to review, create, organize, and improve Pi skills.
+Remember skill feedback, audit your skill bank, evaluate skills, and prepare disabled drafts or refinement proposals in Pi or OMP.
 
 ## What you can do
 
-- Bundles tools for auditing and organizing installed skills.
-- Evaluates whether a skill package is ready to use.
-- Helps draft new reusable skills.
-- Turns real feedback into safe refinement proposals.
+- Keep daily notes and per-skill observations in your configured Pi memory store.
+- Audit installed skills and review overlap or cleanup plans.
+- Evaluate skill structure, routing examples, safety guidance, and selected tests.
+- Draft reusable skills without enabling them automatically.
+- Turn failure evidence into refinement proposals that require separate review.
 
 ## Install
 
@@ -19,17 +20,31 @@ pi install npm:@firstpick/pi-package-skill-lifecycle
 
 Restart Pi if the package does not appear in your current session.
 
+For OMP, retain a local package directory and link it:
+
+```bash
+omp plugin link /absolute/path/to/pi-package-skill-lifecycle
+```
+
+The link is user-level across projects. Keep the directory and its dependencies available, then start a fresh OMP session. This local candidate needs utility 0.3.3, which is not yet published; fresh registry installation is not verified.
+
 ## How to use it
 
-Ask Pi for the outcome you need. For example:
+Run `/memory-helper-status` first to check the memory destination. Then ask your agent for the outcome you need:
 
 - “Audit my installed skills and show duplicates or stale packages.”
 - “Evaluate this skill before I enable it.”
 - “Draft a reusable skill from this repeated workflow.”
 - “Prepare a refinement proposal from this failed skill run.”
 
-Pi selects the matching bundled workflow and keeps production skill changes separate from review or proposal work.
+Start with `/skillbank-audit ./skill-bank-audit.md` for a read-only report. Use `skill_eval_run /path/to/draft/SKILL.md --skip-tests` from your shell to inspect an untrusted draft without executing its tests.
+
+## Before you start
+
+Pi and OMP share the configured Pi memory and skill bank; this package does not migrate or enumerate the whole native OMP bank. Keep credentials and private customer data out of notes, evidence, and drafts.
+
+Drafts stay disabled. Reports and proposals do not authorize source edits, deletion, pruning, enablement, installation, or publication. Evaluator tests and explicitly requested bank test runs execute target code; inspect that code first or skip execution.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-skill-lifecycle/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, security, and troubleshooting.

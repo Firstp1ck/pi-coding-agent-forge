@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-skill-lifecycle",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Self-contained Pi package for skill lifecycle management: memory, skill-bank audit, evaluation, creation, and refinement tools.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle#readme",
@@ -39,7 +39,7 @@
     "skill_eval_all": "vendor/pi-skill-skill-evaluator/bin/skill_eval_all"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.1.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
@@ -49,7 +49,28 @@
   "files": [
     "vendor",
     "references",
+    "skills",
+    "scripts",
+    "tests",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "sync:skills": "python3 -B scripts/sync-skills.py --write",
+    "check:skills": "python3 -B scripts/sync-skills.py --check",
+    "test": "python3 -B -m unittest discover -s tests -p 'test_*.py'",
+    "prepack": "npm run check:skills"
+  },
+  "omp": {
+    "extensions": [
+      "vendor/pi-extension-memory-helper/omp.ts",
+      "vendor/pi-skill-skill-bank-manager/omp.ts",
+      "vendor/pi-skill-skill-evaluator/extensions",
+      "vendor/pi-skill-skill-creator/omp/skill-creator.ts",
+      "vendor/pi-skill-skill-refinement-loop/extensions"
+    ],
+    "skills": ["./skills"]
+  }
 }
