@@ -3778,13 +3778,15 @@
         {
           "reviewer": "sol",
           "round": 1,
-          "status": "pending-launch",
+          "status": "running",
           "request": "omp-lifecycle-bundle-sol-review-r1",
           "provider": "codex",
           "model": "gpt-6.1-sol",
           "report": "handoffs/omp/reviews/lifecycle-bundle-sol-r1.md",
           "reviewedCommit": "3651ee88",
-          "reviewedTree": "2158bf6d1813ef08b1c43019caaad7608140f052"
+          "reviewedTree": "2158bf6d1813ef08b1c43019caaad7608140f052",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-sol-review-r1",
+          "launchEvidence": "reports/omp-readiness/waves/current-lifecycle-bundle-3651ee88/sol-review-launch.json"
         },
         {
           "reviewer": "neon",
@@ -3866,7 +3868,7 @@
         "archiveMembers": 102,
         "vendorBytesUnchanged": true,
         "approvedExceptionOnly": true,
-        "reviewStatus": "required original enclosing Sol R1 pending launch; Neon unavailable at recorded Antigravity quota; Creator/Refinement required-review gaps remain",
+        "reviewStatus": "Original enclosing Sol R1 running; Neon unavailable at recorded Antigravity quota; Creator/Refinement required-review gaps remain",
         "releaseGates": [
           "Full native compilation and other/minimum runtimes/platforms unverified",
           "Utility0.3.3 unpublished; no fresh registry installation or publication",
