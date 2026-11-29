@@ -454,7 +454,8 @@ export function createPiSession({
       // A newer prompt was sent while this state read was in flight; its activity answer is stale.
       return session.runtime;
     }
-    session.active = data.isStreaming === true || data.isCompacting === true;
+    // OMP remains unsettled while a native command awaits a dialog without streaming.
+    session.active = data.isStreaming === true || data.isCompacting === true || agent === "omp" && data.isSettled === false;
     if (!session.active) resetRunState();
     if (session.preserveRunError && !session.active) setStatus("error", "Error");
     else setStatus(session.active ? "running" : "ready", session.active ? "Running" : "Ready");

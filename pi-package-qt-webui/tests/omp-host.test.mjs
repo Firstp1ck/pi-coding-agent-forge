@@ -200,7 +200,7 @@ test("native abort outcome survives settlement without helper or next-run contam
   assert.deepEqual(events.filter((event) => event.type === "run.end").map((event) => event.aborted), [true, false]);
 });
 
-async function nativeCommandReplay(t) {
+async function nativeCommandReplay(t, state = { isStreaming: false }) {
   const events = [];
   const child = new EventEmitter();
   const frame = (record) => child.stdout.write(JSON.stringify(record) + "\n");
@@ -208,7 +208,7 @@ async function nativeCommandReplay(t) {
   child.stdin = new Writable({ write(chunk, _encoding, callback) {
     const command = JSON.parse(chunk);
     queueMicrotask(() => frame({ type: "response", id: command.id, command: command.type, success: true,
-      data: command.type === "get_state" ? { isStreaming: false } : undefined }));
+      data: command.type === "get_state" ? state : undefined }));
     callback();
   } });
   const session = createPiSession({ agent: "omp", ompExecutable: "/native/omp", cwd: "/fixture/project", emit: (type, data) => events.push({ type, ...data }), spawnImpl: () => child, helperExtensionPath: "" });
@@ -239,4 +239,23 @@ test("native command failure belongs to the matching foreground command and rese
   frame({ type: "extension_error", extensionPath: "command:model", event: "session_start", error: "Unrelated lifecycle error" });
   frame({ type: "prompt_result", agentInvoked: false, status: "completed", sessionSettled: true });
   assert.deepEqual(events.filter((e) => e.type === "run.end").map((e) => e.ok), [false, true]);
+});
+
+test("native idle streaming state cannot settle a command still awaiting confirmation", async (t) => {
+  const state = { isStreaming: false, isCompacting: false, isSettled: true };
+  const { session, frame, events } = await nativeCommandReplay(t, state);
+  await session.prompt({ message: "/qt-demo-error", mode: "send" });
+  state.isSettled = false;
+  await session.requestState();
+  assert.equal(session.snapshot().active, true, "stock OMP reports an awaiting command as unsettled");
+  assert.throws(() => session.assertPromptAllowed("send"), /already running/);
+  frame({ type: "extension_error", extensionPath: "command:qt-demo-error", event: "command", error: "ASTRA command could not finish" });
+  frame({ type: "prompt_result", agentInvoked: false, status: "completed", sessionSettled: true });
+  assert.equal(events.filter((event) => event.type === "run.end").at(-1).ok, false);
+  state.isSettled = true;
+  await session.prompt({ message: "/model", mode: "send" });
+  frame({ type: "command_output", text: "Current model: fixture/allowed" });
+  await session.requestState();
+  assert.equal(session.snapshot().active, false, "a completed built-in needs no terminal prompt frame");
+  assert.equal(session.snapshot().statusKind, "ready");
 });

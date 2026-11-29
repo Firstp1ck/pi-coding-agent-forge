@@ -66,7 +66,7 @@ OMP owns command and skill discovery. Only its admitted, visible model-invocable
 
 The model picker uses OMP's current scoped picker and lists at most 256 models. Native scope ordering is owned by OMP, so Qt does not offer its Pi-specific drag reordering. Native picker rows do not provide context-window or image-input metadata; those details remain unavailable in that list. Model selection refuses entries outside the displayed native scope. Thinking controls use levels reported by OMP. Native extension select, confirm and input dialogs remain tied to their originating tab and request; cancellation, tab restart, and shutdown never grant approval.
 
-Aborting a native run reports it as stopped, including its completion notification. A later successful run reports finished.
+Aborting a native run reports it as stopped, including its completion notification. A later successful run reports finished. A native command remains busy while you answer its confirmation; if it fails afterward, the tab reports the failure.
 
 New sessions, resume, history and external saved-session refresh use OMP sessions. **Reload OMP** restarts and resumes the tab because Qt cannot send Pi's `/reload` command to OMP. Automatic, Light and Dark appearances work; external Pi JSON theme discovery is unavailable in OMP mode and the theme picker reports that limitation. Host-specific commands remain subject to OMP's own command and extension support. OMP TUI-only custom widgets are not converted into Qt widgets.
 
