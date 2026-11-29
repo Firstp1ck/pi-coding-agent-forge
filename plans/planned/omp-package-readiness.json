@@ -1686,6 +1686,21 @@
               "resolution": "Implemented0.2.6; parent28tests/form, exact archive and native overlap/replacement controls pass; remainingAstraR2pending."
             }
           ]
+        },
+        {
+          "reviewer": "astra",
+          "round": 2,
+          "status": "running",
+          "request": "omp-plan-executor-astra-review-r2-v1",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-plan-executor-astra-review-r2-v1",
+          "provider": "codex",
+          "model": "gpt-6.2-astra",
+          "reasoningEffort": "high",
+          "report": "handoffs/omp/reviews/plan-executor-astra-r2.md",
+          "reviewedCommit": "73acacd5",
+          "reviewedTree": "c619895e794bd49216879e4d42c7db41fb5a9e24",
+          "reviewContract": "plans/planned/omp-plan-executor-astra-r2-contract.md",
+          "scope": "AcceptedA-001/A-002/A-003 and eligible regressions only; noSolR3."
         }
       ],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -9149,21 +9164,21 @@
     "artifact": "reports/omp-readiness/index.html",
     "generator": "dev/omp/build-screenshot-index.py",
     "evidence": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
-    "coverage": 81,
+    "coverage": 79,
     "applicable": 100,
-    "verifiedLocal": 74,
-    "acceptedScreenshots": 535,
-    "reviewed": 74,
+    "verifiedLocal": 72,
+    "acceptedScreenshots": 527,
+    "reviewed": 72,
     "readiness": "INCOMPLETE",
-    "snapshotRevision": "dda6de250ee3fb6b81052cddcf97b1fa218feb8f",
+    "snapshotRevision": "351325c744e61586f8449294ef02e15d7ef28ea7",
     "artifactChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "generatorReviewStatus": "round-2-sol-neon-passed",
     "previousBrowserChecks": "reports/omp-readiness/waves/sol-astra-replacements/gallery-check.json",
     "sha256": "ed42bedb88403d0e7896d06a9173bcf201c063d86aa7cd63353c1fa9c1308379",
     "audit": "reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json",
-    "evidencePackages": 81,
-    "screenshots": 535,
-    "cleanAcceptedPackages": 74
+    "evidencePackages": 79,
+    "screenshots": 527,
+    "cleanAcceptedPackages": 72
   },
   "remainingRuntimeRegistrationPreflight": {
     "evidence": "reports/omp-readiness/baseline/pending-runtime-registration/",

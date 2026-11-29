@@ -2,19 +2,19 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 79 package versions have accepted local evidence; five now contain user edits that have not been revalidated. That leaves 74 clean accepted source packages and 26 packages with open gates. No release or fresh registry-install readiness is claimed.
+**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 79 package versions have accepted local evidence; seven now contain user edits that have not been revalidated. That leaves 72 clean accepted source packages and 28 packages with open gates. No release or fresh registry-install readiness is claimed.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 81 evidence sets and 535 selected captures. Captures prove only the behavior described by their evidence.
+The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](reports/omp-readiness/waves/sol-astra-replacements/readiness-declarations.md) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 79 evidence sets and 527 selected captures. Captures prove only the behavior described by their evidence.
 
-The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) checks current package trees, source bytes, recorded artifacts and PNGs at `dda6de25`, including Notes 0.2.6 and Tech News 0.2.4. It exits 1 on the five user-edited skills. Earlier audit snapshots and superseded captures remain retained.
+The [current strict artifact audit](reports/omp-readiness/waves/sol-astra-replacements/evidence-audit.json) retains the full `dda6de25` artifact scan with fresh Plan Executor 0.2.6 checks and current source validation. It reports seven user-edited package trees; those packages remain outside current acceptance. Earlier audit snapshots and superseded captures remain retained.
 
 All 17 original replacements for unfinished Neon slots have returned. The current lineup is Sol and Astra through Codex at high effort, following the user's decision. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now join Quickshell, Refinement Loop and Reviewer Diversity with accepted local evidence. Notes passed both bounded documentation reviews. Completed historical reviews remain recorded; the model change does not waive a gate or add a third round.
 
-Tech News 0.2.4 prevents cancelled setup answers from reaching the settings commit and isolates contributor tests from caller storage. All 63 tests pass from source and archive; five commit regressions fail against the old runtime. Two actual OMP ordering cases per form preserve absent settings, and all four ordinary Pi/OMP source/archive flows pass. Both Sol and Astra bounded R2 pass on the final source and archive. Tech News is accepted for the recorded local scope; broader compiler, security-fallback and registry limits remain explicit. Plan Executor, Cursor Composer, Todo Progress and Remote WebUI still require accepted fixes. Tauri 0.2.4 is accepted after correcting its ignored verifier and passing a fresh 75-command replay. Shipped bytes and all historical artifacts remain preserved. Creator's bounded review leaves a valid output refusal and contributor preflight finding unresolved; the required Sol slot also remains incomplete. Enclosing Lifecycle cannot be accepted while Creator remains open.
+Tech News 0.2.4 prevents cancelled setup answers from reaching the settings commit and isolates contributor tests from caller storage. All 63 tests pass from source and archive; five commit regressions fail against the old runtime. Two actual OMP ordering cases per form preserve absent settings, and all four ordinary Pi/OMP source/archive flows pass. Both Sol and Astra bounded R2 pass on the final source and archive. Tech News is accepted for the recorded local scope; broader compiler, security-fallback and registry limits remain explicit. Plan Executor 0.2.6 awaits its remaining Astra R2; Cursor Composer, Todo Progress and Remote WebUI still require accepted fixes. Tauri 0.2.4 is accepted after correcting its ignored verifier and passing a fresh 75-command replay. Shipped bytes and all historical artifacts remain preserved. Creator's bounded review leaves a valid output refusal and contributor preflight finding unresolved; the required Sol slot also remains incomplete. Enclosing Lifecycle cannot be accepted while Creator remains open.
 
 Qt WebUI 0.2.5 passes parent delayed-command settlement checks, with the original failed Astra R2 preserved and no third round. Final full-suite verification, stale lock and dependency gates remain open. CD passes its bounded fixes on the reviewed private candidate; the fresh stock OMP 19.2.1 control still rejects the directory switch. No candidate host has been adopted.
 
-The full artifact audit was repeated at `dda6de25` after Tauri's verifier correction. It validates 81 evidence sets and 535 selected screenshots, with only the five preserved user-edited skill trees reported as errors. Runtime checks remain scoped to their recorded package runs.
+The full artifact audit at `dda6de25` is retained. After Plan Executor integration, its 1,968 artifacts and five PNGs were checked again alongside 2,071 source hashes across all 79 clean evidence groups. Two newly user-edited packages, Git PR Prompts and PR Writing, are excluded alongside the five previously edited skills. The dashboard now selects 527 screenshots and reports seven source errors. Runtime checks remain scoped to their recorded package runs.
 
 ## Verified combined behavior
 
@@ -35,9 +35,10 @@ The rows below partition the full applicable inventory. Historical acceptance is
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 74 | Final all-inventory integration and applicable release prerequisites |
-| Previously accepted, now user-edited | 5 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design and Unslop without overwriting user changes |
-| Accepted review findings awaiting fixes | 4 | Plan Executor, Cursor Composer, Todo Progress and Remote WebUI |
+| Clean accepted local source | 72 | Final all-inventory integration and applicable release prerequisites |
+| Previously accepted, now user-edited | 7 | Revalidate Bug Reporter, Code Quality, Feature Workflow, Frontend Design, Unslop, Git PR Prompts and PR Writing without overwriting user changes |
+| Accepted review findings awaiting fixes | 3 | Cursor Composer, Todo Progress and Remote WebUI |
+| Plan Executor final review | 1 | Parent fixes pass; remaining Astra R2 is running |
 | Creator candidate with unresolved review gates | 1 | Two bounded Astra findings and the incomplete Sol slot |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
