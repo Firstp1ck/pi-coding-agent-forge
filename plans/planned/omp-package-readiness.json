@@ -10191,7 +10191,7 @@
     "webuiPostPrReview": {
       "pr": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/46",
       "round": 2,
-      "status": "round-two-complete-correction-in-validation",
+      "status": "merged-publisher-authorization-pending",
       "reviewedHead": "7a3db91609aff6b89e23b6cb4958948daf2a40e9",
       "consumerFixHead": "724275c5ae3baa4d209fdb12177f728f9935b938",
       "independentReviews": [
@@ -10200,7 +10200,7 @@
       ],
       "uniqueFindings": 8,
       "disposition": "All eight distinct findings accepted. A3 duplicates F2. Consumer and managed-startup fixes are on the combined review head.",
-      "contract": "plans/planned/omp-webui-pr46-r1-fixes.md",
+      "contract": "plans/archive/omp-webui-pr46-r1-fixes.md",
       "evidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r1-consumers.json",
       "roundOneStatus": "changes-requested",
       "combinedHead": "ff605065f0fa7ad12f6aaddf28fc31ac26e0529e",
@@ -10242,7 +10242,18 @@
         "report": "handoffs/omp/reviews/webui-pr46-fable-r2.md"
       },
       "finalCorrectionHead": "f432e3516195e53b96b8766f9cc554cba83ed8f0",
-      "finalCorrectionEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r2-disposition.json"
+      "finalCorrectionEvidence": "reports/omp-readiness/waves/committed-declarations-1d3bbffb/webui-pr46-r2-disposition.json",
+      "mergeCommit": "66921ca0c8ccf8ca956ca409267af56e202d3bfd",
+      "readinessMergeCommit": "2a8e0c6ec7908e1e50b725188b509e74db897fea",
+      "validatedHead": "f432e3516195e53b96b8766f9cc554cba83ed8f0",
+      "releasePackageTree": "70c15e63bef736442d169e71b408ba7edcd737f9",
+      "releaseVerification": {
+        "sourceFilesPassed": 267,
+        "archiveFilesPassed": 267,
+        "nativeCasesPassed": 16,
+        "archiveMembers": 595,
+        "archiveSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62"
+      }
     },
     "webuiPrePrReview": {
       "request": "omp-webui-0116-provider-prepr-sol-r1",
@@ -10282,7 +10293,7 @@
     },
     "registryAndInstallEvidence": "reports/omp-readiness/waves/provider-release-71d2b1e0/publication/anonymous-install-attempt2/result.json",
     "checkedAt": "2026-11-29T16:29:10.831518+00:00",
-    "webui": "0.11.6 at 53e70029. Both bounded pre-PR rounds completed. The late-supervisor leak is fixed. Release verification and post-PR reviews are separate gates.",
+    "webui": "0.11.6 merged in PR 46. Verified package tree is integrated into the local readiness branch. Public registry and clean install verification pending.",
     "consumerRangesAndLocks": "Deferred until WebUI publication; no consumer acceptance implied",
     "readinessChanged": false,
     "readinessSourceIntegration": {
