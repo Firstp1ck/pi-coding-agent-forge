@@ -6,9 +6,11 @@ The outcome is readiness for all 100 applicable packages, with real package scre
 
 Merge the full readiness branch into shared `main` once all 100 applicable packages and the final inventory integration pass on stock OMP 19.2.1. The user selected the stock release as the final target. Packages that depend on a private host patch remain open. Local merge `087a3fad` incorporates the provider release history from `main` while package verification continues.
 
-The user resumed the all-100 goal after the WebUI implementation checkpoint. WebUI 0.11.6 at `77dce89f` is the next provider release candidate for independent review. Qt WebUI and Remote WebUI still depend on its publication.
+The [current declarations](../../omp.md#package-declarations) cover all 100 applicable manifests. Eighty-two packages have accepted local evidence and 18 remain open. Both reviewers completed the seven-package instruction review. The bounded Astra recheck confirmed the corrections to the Code Quality and Unslop guides.
 
-The [package declarations](../../omp.md#package-declarations) cover every applicable manifest at `1d3bbffb`. Seventy-five packages have accepted local evidence. Seven of the 25 open packages now have committed sources identical to the 94 files used for their earlier transport checks. Acceptance of the changed instructions remains open. The earlier stop, evidence audits and review verdicts below describe their recorded checkpoints.
+WebUI 0.11.6 at `53e70029` passed the bounded pre-PR review of its preparation-timeout fix. Qt WebUI and Remote WebUI still require their own validation. Grill Me now passes a fresh registry-backed install and real Pi and stock OMP interviews in both source and archive form.
+
+## Earlier checkpoints
 
 All 17 original replacements have returned under the [Sol/Astra contract](omp-sol-astra-review-replacement-contract.md). Completed historical reviews and original round limits remain intact. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now have accepted local evidence alongside Quickshell, Refinement and Reviewer Diversity. No third round is authorized. Parent remains sole source writer; reviewers are read-only.
 

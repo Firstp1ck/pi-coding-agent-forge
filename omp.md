@@ -2,11 +2,17 @@
 
 ## Current checkpoint, 29 November 2026
 
-**Readiness is incomplete.** All 100 applicable packages have explicit declarations. 82 package versions have accepted local evidence; seven now match committed source with verified transport and await acceptance of their changed instructions. That leaves 75 clean accepted source packages and 25 packages with open gates. No release or fresh registry-install readiness is claimed.
+**82 of 100 applicable packages have accepted local evidence.** Eighteen packages and final integration remain open. The final target is stock OMP 19.2.1.
 
-The [package ledger](plans/planned/omp-package-readiness.json) owns status and review dispositions. The [all-100 declarations](#package-declarations) list each package's current state. The [screenshot index](reports/omp-readiness/index.html) contains 79 evidence sets and 528 selected captures. Captures prove only the behavior described by their evidence.
+The [package declarations](#package-declarations) cover every applicable manifest. The [strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
-The [last full artifact audit](reports/omp-readiness/waves/provider-release-71d2b1e0/readiness-integration/evidence-audit.json) checked 42,040 artifact hashes and 2,074 source hashes. It recorded seven source mismatches. The subsequent commit preserves the tested files for those seven packages. Their changed instructions still await acceptance.
+Sol and Astra reviewed the seven committed instruction packages. Astra's bounded recheck confirmed the Code Quality and Unslop guide corrections. The current archives contain 67 verified members across the seven packages. [Current acceptance records](reports/omp-readiness/waves/committed-declarations-1d3bbffb/acceptance.json)
+
+Grill Me's lock now installs the published Questionnaire 0.1.2. All 22 tests passed from source and archive. Pi and stock OMP each completed an interview from both forms. The historical checkout with the manually retained 0.1.1 dependency remains a separate environment failure. [Registry and host verification](reports/omp-readiness/waves/grill-published-questionnaire/verification.json)
+
+The WebUI 0.11.6 provider candidate at `53e70029` fixes a supervisor that could outlive failed preparation. The focused regression failed on the preceding candidate, and a bounded independent review confirmed cleanup and retained-session behavior. Qt WebUI and Remote WebUI still have separate dependency and acceptance gates.
+
+## Earlier package checkpoints
 
 All 17 original replacements for unfinished Neon slots have returned. The current lineup is Sol and Astra through Codex at high effort, following the user's decision. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now join Quickshell, Refinement Loop and Reviewer Diversity with accepted local evidence. Notes passed both bounded documentation reviews. Completed historical reviews remain recorded; the model change does not waive a gate or add a third round.
 
@@ -39,17 +45,16 @@ These combined runs check loading, discovery and instruction delivery. They exec
 
 ## Remaining readiness gates
 
-The rows below partition the full applicable inventory. Historical acceptance is retained for the seven edited packages, but it does not validate their current source.
+The rows below partition all 100 applicable packages.
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 75 | Final all-inventory integration and applicable release prerequisites |
-| Committed changes awaiting acceptance | 7 | All 94 committed files match the tested source snapshots. The changed instructions still need an acceptance disposition |
+| Clean accepted local source | 82 | Final all-inventory integration and applicable release prerequisites |
 | Accepted review findings awaiting fixes | 1 | Remote WebUI A3 needs safe per-start cleanup ownership; its A1/A2 corrections pass parent checks. |
-| Creator candidate with unresolved review gates | 1 | Two bounded Astra findings and the incomplete Sol slot |
+| Creator candidate with unresolved review gates | 1 | Parent verified the two Astra corrections. The required Sol slot remains incomplete. |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
 | Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
-| CD private host prerequisite | 1 | Supported host adoption decision and stock-host behavior; bounded private-host review passes |
+| CD stock-host prerequisite | 1 | Stock 19.2.1 rejects the directory change. The reviewed private patch is diagnostic. |
 | Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
 | Image Generation pending | 1 | Required trust preflight and authorized worker resumption |
 | Small Model Reliability incomplete | 1 | Continuation ended with provider rejection; no automatic retry or substitute |
@@ -81,7 +86,7 @@ Remote’s A3 startup cleanup now has a separate [shared WebUI prerequisite cont
 
 The full merge into shared `main` is scheduled after all 100 packages pass their readiness gates and final integration on stock OMP 19.2.1. The model-selection and directory-change host patches remain diagnostic.
 
-At `1d3bbffb`, all 100 applicable manifests match their declared names and versions. Of those, 93 retain the recorded Git trees. Seven changed trees match the previously tested files, including their modes. The GUI Testing scaffold is excluded because it has no implementation. The table covers local OMP readiness. [Committed snapshot check](reports/omp-readiness/waves/committed-declarations-1d3bbffb/source-check.json)
+At `bc126e9e`, all 100 applicable manifests match their declared names and versions. The GUI Testing scaffold is excluded because it has no implementation. [Machine-readable declarations](reports/omp-readiness/waves/committed-declarations-1d3bbffb/accepted-declarations.json)
 
 | Package | Version | OMP declaration |
 | --- | --- | --- |
@@ -130,7 +135,7 @@ At `1d3bbffb`, all 100 applicable manifests match their declared names and versi
 | @firstpick/pi-package-natural-conversation | 0.1.5 | blocked-host-prerequisite |
 | @firstpick/pi-prompts-agent-memory | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-prompts-code-workflows | 0.1.9 | accepted-local-evidence |
-| @firstpick/pi-prompts-git-pr | 0.1.9 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-prompts-git-pr | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-prompts-release-docs | 0.1.7 | accepted-local-evidence |
 | @firstpick/pi-package-qt-webui | 0.2.6 | candidate-full-suite-passed-release-gates-open |
 | @firstpick/pi-package-questionnaire | 0.1.2 | accepted-local-evidence |
@@ -142,8 +147,8 @@ At `1d3bbffb`, all 100 applicable manifests match their declared names and versi
 | @firstpick/pi-skill-acceptance-tester | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-architecture-review | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-backup-manager | 0.1.6 | accepted-local-evidence |
-| @firstpick/pi-skill-bug-reporter | 0.1.6 | committed-transport-verified-acceptance-open |
-| @firstpick/pi-skill-code-quality | 0.1.9 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-bug-reporter | 0.1.6 | accepted-local-evidence |
+| @firstpick/pi-skill-code-quality | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-skill-code-security | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-competitor-analysis | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-deep-research | 0.1.10 | accepted-local-evidence |
@@ -152,15 +157,15 @@ At `1d3bbffb`, all 100 applicable manifests match their declared names and versi
 | @firstpick/pi-skill-desktop-visual-design | 0.1.2 | accepted-local-evidence |
 | @firstpick/pi-skill-dolt-database-version-control | 0.1.5 | accepted-local-evidence |
 | @firstpick/pi-skill-explainer-video | 0.2.1 | accepted-local-evidence |
-| @firstpick/pi-skill-feature-development-workflow | 0.1.4 | committed-transport-verified-acceptance-open |
-| @firstpick/pi-skill-frontend-design | 0.1.2 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-feature-development-workflow | 0.1.4 | accepted-local-evidence |
+| @firstpick/pi-skill-frontend-design | 0.1.2 | accepted-local-evidence |
 | @firstpick/pi-skill-html-report | 0.1.4 | accepted-local-evidence |
 | @firstpick/pi-skill-lab-qc-presentation-theme | 0.1.10 | accepted-local-evidence |
 | @firstpick/pi-skill-network-diagnostics | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-paper-summarizer | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-patch-md | 0.1.8 | accepted-local-evidence |
 | @firstpick/pi-skill-performance-optimizer | 0.1.6 | accepted-local-evidence |
-| @firstpick/pi-skill-pr-writing | 0.1.1 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-pr-writing | 0.1.1 | accepted-local-evidence |
 | @firstpick/pi-skill-project-readme | 0.1.3 | accepted-local-evidence |
 | @firstpick/pi-skill-refactoring-advisor | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-repo-explorer | 0.2.3 | accepted-local-evidence |
@@ -177,7 +182,7 @@ At `1d3bbffb`, all 100 applicable manifests match their declared names and versi
 | @firstpick/pi-skill-tech-debt-tracker | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-tech-deep-dive | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-test-plan-generator | 0.1.6 | accepted-local-evidence |
-| @firstpick/pi-skill-unslop | 0.1.3 | committed-transport-verified-acceptance-open |
+| @firstpick/pi-skill-unslop | 0.1.3 | accepted-local-evidence |
 | @firstpick/pi-skill-vulnerability-scanner | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-utils | 0.3.3 | accepted-local-evidence |
 | @firstpick/pi-extension-memory-helper | 0.1.10 | accepted-local-evidence |
