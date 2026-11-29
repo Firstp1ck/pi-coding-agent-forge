@@ -12,7 +12,7 @@ The Typebox schema requires `skill` and `failure`. Optional fields are `evidence
 
 The planner resolves Pi bank paths through `getAgentDir` and names through `slugify`, both verified against local `pi-utils` 0.3.3. No native OMP bank discovery or storage migration is introduced. An optional evaluator is detected on PATH, never invoked.
 
-Proposal creation takes the host's file mutation queue and uses exclusive `wx` creation unless overwrite was explicitly requested. Exclusive creation protects against other processes that do not share the queue. Existing-file refusal retains the previous error message. Only a successful proposal write proceeds to the separately queued memory append. The queue is not a multi-file transaction: append failure can leave the proposal present. OMP's built-in edit/write tools do not take this extension queue. Explicit overwrite retains existing path semantics.
+Proposal creation takes the host's file mutation queue and uses exclusive `wx` creation unless overwrite was explicitly requested. Exclusive creation protects against other processes that do not share the queue. Existing-file refusal retains the previous error message. Before either write, the planner refuses equal resolved proposal and memory paths when memory is enabled. Dry-run and no-memory controls retain their existing behavior. Only a successful proposal write proceeds to the separately queued memory append. The queue is not a multi-file transaction: append failure can leave the proposal present. OMP's built-in edit/write tools do not take this extension queue. Explicit overwrite retains existing path semantics.
 
 ## Tests
 
@@ -22,7 +22,7 @@ Run commands through `~/.local/bin/t3-build` on the development host. Use dispos
 ~/.local/bin/t3-build bun tests/mocktest.ts
 ```
 
-The original suite verifies creation, memory, refusal, and dry run. Added assertions verify refusal leaves memory unchanged, a concurrent pair produces exactly one proposal and matching memory entry, explicit no-memory and overwrite controls, retained memory on dry run, and blank-skill rejection. The refusal-memory assertion fails on 0.1.0. Run this suite from both a disposable source copy and the final extracted archive.
+The original suite verifies creation, memory, refusal, and dry run. Added assertions verify refusal leaves memory unchanged, a concurrent pair produces exactly one proposal and matching memory entry, explicit no-memory and overwrite controls, retained memory on dry run, and blank-skill rejection. The refusal-memory assertion fails on 0.1.0. Equal-destination assertions cover absent and existing targets, relative paths, explicit overwrite, unchanged bytes on refusal, dry-run preview and proposal-only writes; the first refusal assertion fails on 0.1.1. Run this suite from both a disposable source copy and the final extracted archive.
 
 `tests/host-runtime.py` drives the installed hosts with a finite-budget loopback OpenAI-compatible provider and real PTY input. It requires Python 3, iproute2, user/network namespaces, installed `omp` and `pi`, and a separately supplied parent lifecycle policy. Run it from the repository root with absolute inputs when using an extracted archive:
 
@@ -47,4 +47,4 @@ Evidence includes PTY bytes, commands/cwd/allowlisted environment/status, reques
 
 The manifest ships the extension, skill, tests, license, and all three guides. Pack with `npm pack --json --pack-destination <private-directory>`, extract outside the checkout, compare every member with source, and rerun both hosts and the suite with disposable dependencies. Do not rely on source-only tests for archive acceptance.
 
-Release `@firstpick/pi-utils` 0.3.3 before this 0.1.1 vendor or an enclosing bundle depending on it. The local graph is verified; no npm publication, fresh registry install, complete native compiler graph, other-platform behavior, or enclosing-bundle acceptance is claimed. Parent integration and independent reviews remain separate gates.
+Release `@firstpick/pi-utils` 0.3.3 before this 0.1.2 vendor or an enclosing bundle depending on it. The local graph is verified; no npm publication, fresh registry install, complete native compiler graph, other-platform behavior, or enclosing-bundle acceptance is claimed. Parent integration and independent reviews remain separate gates.

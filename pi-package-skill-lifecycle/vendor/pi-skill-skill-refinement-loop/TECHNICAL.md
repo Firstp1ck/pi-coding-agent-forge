@@ -12,6 +12,8 @@ Ask the agent to call `skill_refinement_plan` with a non-empty skill name and fa
 - `overwrite=true` permits replacing the selected proposal. The default refuses an existing path, including concurrent creation by another process. Use a separate destination for each proposal you want to retain.
 - `skillPackagePath` identifies the affected package root, skill directory, or skill document. Leading `@` and `~/` are accepted. Otherwise the tool looks for the named skill in the configured Pi agent's skills directory. Location discovery adds paths to the proposal; it does not change enablement.
 
+When memory is enabled, a proposal destination equal to the skill’s memory path is refused before either write. Choose a separate proposal path. Dry runs still preview without writing, and `writeMemory=false` saves only the selected proposal.
+
 The tool returns at most 12,000 proposal characters in its visible result. Saved files retain the complete proposal. No evaluator or test is executed by this tool; an available `skill_eval_run` command is suggested as a later verification step. Without it, review the package's available checks and routing expectations manually.
 
 ## Bank and memory locations
@@ -34,7 +36,7 @@ Local synthetic workflows were verified on Linux with OMP 19.2.1 and Pi 1.6.0. T
 
 This vendor needs the enclosing lifecycle bundle for its shared policy reference. A standalone vendor archive does not supply that parent policy. Install or retain the full bundle for the complete workflow.
 
-Version 0.1.1 requires `@firstpick/pi-utils` 0.3.3 or newer within the 0.3 series. That utility version is currently unpublished in this repository's release sequence; fresh registry installation is not verified. Update the utility before releasing a dependent package. Existing storage locations and proposal format are retained; no migration is needed. Back up files you explicitly intend to overwrite.
+Version 0.1.2 requires `@firstpick/pi-utils` 0.3.3 or newer within the 0.3 series. That utility version is currently unpublished in this repository's release sequence; fresh registry installation is not verified. Update the utility before releasing a dependent package. Existing storage locations and proposal format are retained; no migration is needed. Back up files you explicitly intend to overwrite.
 
 ## Troubleshooting
 

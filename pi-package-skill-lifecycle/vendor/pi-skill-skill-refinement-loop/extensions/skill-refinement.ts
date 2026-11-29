@@ -270,6 +270,9 @@ export default function skillRefinementLoop(pi: ExtensionAPI) {
       const memoryEntry = buildMemoryEntry(input);
 
       if (!dryRun) {
+        if (writeMemory && path.resolve(outputPath) === path.resolve(memoryFile)) {
+          throw new Error(`Proposal outputPath must differ from the skill memory file: ${memoryFile}`);
+        }
         // A refused proposal must not leave a memory entry claiming it was created.
         await writeQueued(outputPath, proposal, params.overwrite === true);
         if (writeMemory) await appendQueued(memoryFile, memoryEntry);

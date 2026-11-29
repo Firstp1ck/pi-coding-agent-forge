@@ -28,7 +28,7 @@ The agent uses `skill_refinement_plan`. Start with `dryRun=true` to preview. Run
 
 ## Keep in mind
 
-Planning does not approve or apply skill edits, enablement, pruning, or publishing. Avoid secrets in evidence: saved proposals and memory contain the supplied text. Choose proposal paths outside your active skill files.
+Planning does not approve or apply skill edits, enablement, pruning, or publishing. Avoid secrets in evidence: saved proposals and memory contain the supplied text. Choose proposal paths outside your active skill files and separate from the skill’s memory file.
 
 Both hosts maintain your configured **Pi/Agent Skills bank** and shared Pi memory. This package does not enumerate or migrate your complete native OMP bank. Memory defaults to `~/.pi/agent/memory/skills/`; `PI_CODING_AGENT_DIR` selects a different shared bank.
 

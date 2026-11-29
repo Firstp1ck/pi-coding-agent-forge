@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-skill-refinement-loop",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Skill refinement workflow and planning tool for turning Pi skill failures into PATCH.md proposals.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop#readme",

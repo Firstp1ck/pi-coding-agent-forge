@@ -112,5 +112,27 @@ await assert.rejects(() => readFile(dryRunOutput, "utf8"));
 assert.equal(await readFile(memoryFile, "utf8"), afterBatch);
 await assert.rejects(() => tool.execute("invalid", { skill: "  ", failure: "Invalid skill" }, undefined, undefined, ctx), /skill must be a non-empty string/);
 
+// Proposal and memory have different formats and cannot share one destination.
+const collision = path.join(agentDir, "memory", "skills", "alias-demo.md");
+const collisionParams = { skill: "alias-demo", failure: "Missing citation", outputPath: collision };
+await assert.rejects(() => tool.execute("alias-absent", collisionParams, undefined, undefined, ctx), /outputPath must differ from the skill memory file/);
+await assert.rejects(() => readFile(collision), { code: "ENOENT" });
+const relativeCollision = path.relative(ctx.cwd, collision);
+await assert.rejects(() => tool.execute("alias-relative", { ...collisionParams, outputPath: relativeCollision, overwrite: true }, undefined, undefined, ctx), /outputPath must differ from the skill memory file/);
+await assert.rejects(() => readFile(collision), { code: "ENOENT" });
+const previewAlias = await tool.execute("alias-preview", { ...collisionParams, dryRun: true }, undefined, undefined, ctx);
+assert.equal(previewAlias.details.dryRun, true);
+assert.equal(previewAlias.details.memoryUpdated, false);
+await assert.rejects(() => readFile(collision), { code: "ENOENT" });
+const proposalOnlyAlias = await tool.execute("alias-no-memory", { ...collisionParams, writeMemory: false }, undefined, undefined, ctx);
+assert.equal(proposalOnlyAlias.details.memoryUpdated, false);
+const aliasBytes = await readFile(collision);
+assert.ok(aliasBytes.toString().startsWith("# PATCH.md"));
+assert.ok(proposalOnlyAlias.content[0].text.endsWith(aliasBytes.toString()));
+for (const overwrite of [false, true]) {
+  await assert.rejects(() => tool.execute("alias-existing", { ...collisionParams, overwrite }, undefined, undefined, ctx), /outputPath must differ from the skill memory file/);
+  assert.deepEqual(await readFile(collision), aliasBytes);
+}
+
 await rm(tempRoot, { recursive: true, force: true });
 console.log("skill refinement loop mock tests passed");
