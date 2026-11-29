@@ -3723,7 +3723,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "running-user-authorized-replacement",
           "request": "omp-qt-webui-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -3732,7 +3732,16 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "b8b458d8665d93a07f6b55be1267f825853e5cd9",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1",
+          "link": "[OMP Qt WebUI: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-qt-webui-astra-review-r1-replacement-v1)",
+          "launchedAt": "2026-11-29T09:48:36.489574+00:00",
+          "launchStatus": "starting",
+          "workState": "working",
+          "launchOptions": {
+            "reasoningEffort": "high"
+          }
         }
       ],
       "workerContract": "plans/planned/omp-qt-webui-worker-contract.md",
@@ -4034,7 +4043,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "running-user-authorized-replacement",
           "request": "omp-lifecycle-bundle-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -4043,7 +4052,16 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "2158bf6d1813ef08b1c43019caaad7608140f052",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1",
+          "link": "[OMP Lifecycle Bundle: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-lifecycle-bundle-astra-review-r1-replacement-v1)",
+          "launchedAt": "2026-11-29T09:48:36.489574+00:00",
+          "launchStatus": "starting",
+          "workState": "working",
+          "launchOptions": {
+            "reasoningEffort": "high"
+          }
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-bundle-worker-contract.md",
@@ -6889,7 +6907,7 @@
         {
           "reviewer": "astra",
           "round": 1,
-          "status": "queued-user-authorized-replacement",
+          "status": "running-user-authorized-replacement",
           "request": "omp-skill-refinement-loop-astra-review-r1-replacement-v1",
           "provider": "codex",
           "model": "gpt-6.2-astra",
@@ -6898,7 +6916,16 @@
           "reviewedCommit": "01f42df1aca7c2d42a4e12637ae18bf9bf01f2cc",
           "reviewedTree": "d0c35644a5978130073a0f0efc323f2ba187ef0e",
           "replaces": "unfinished Neon slot; historical attempt retained",
-          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md"
+          "reviewContract": "plans/planned/omp-sol-astra-review-replacement-contract.md",
+          "taskId": "node:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1",
+          "threadId": "thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1",
+          "link": "[OMP Refinement Loop: Astra original review](t3-thread://v2/a8694e2f-59a2-4dd3-bee8-cccf18238b92/thread:delegated-task:command%3Amcp%3A3531bb9c-e9bb-4cef-bf76-0250a3eb717c%3Adelegate-task%3Aomp-skill-refinement-loop-astra-review-r1-replacement-v1)",
+          "launchedAt": "2026-11-29T09:48:36.489574+00:00",
+          "launchStatus": "starting",
+          "workState": "working",
+          "launchOptions": {
+            "reasoningEffort": "high"
+          }
         }
       ],
       "workerContract": "plans/planned/omp-lifecycle-vendor-worker-contract.md",
@@ -8577,13 +8604,20 @@
       }
     ],
     "providerDiversity": "Two model reviewers through Codex/OpenAI; user explicitly replaces the former Neon/Sol lineup.",
-    "concurrency": "At most3read-only children plus parent; parent is sole source/plan writer.",
+    "concurrency": "At most 3 read-only children plus parent; parent is sole source/plan writer.",
     "roundLimit": 2,
     "slots": "reports/omp-readiness/waves/sol-astra-replacements/replacement-plan.json",
     "unchangedRestrictions": [
       "No Pi route",
       "Do not replace or retry a cyber-filtered Sol attempt under this Neon substitution",
       "No third review round, source edits by reviewers, host adoption, registry publication or acceptance waiver"
-    ]
+    ],
+    "batchState": {
+      "running": 3,
+      "queued": 14,
+      "completed": 0,
+      "acceptanceCountsUnchanged": true
+    },
+    "launchEvidence": "reports/omp-readiness/waves/sol-astra-replacements/batch-01-launches.json"
   }
 }
