@@ -273,6 +273,7 @@ export function createPiSession({
     helperPending: new Map(),
     helperSerial: 0,
     internalPromptIds: new Set(),
+    nativeRunAborted: false,
     startQueued: false,
     startGeneration: 0,
     modelScope: null,
@@ -394,6 +395,7 @@ export function createPiSession({
   }
 
   function resetRunState() {
+    session.nativeRunAborted = false;
     session.pendingPromptId = "";
     session.promptLifecycleStarted = false;
     session.pendingPromptCancellation = false;
@@ -1285,6 +1287,8 @@ export function createPiSession({
 
   function handleRecord(record) {
     if (agent === "omp" && record?.type === "prompt_result" && session.internalPromptIds.delete(record.id)) return;
+    // OMP reports the prompt outcome before a separate outcome-free session_settled frame.
+    if (agent === "omp" && session.active && record?.type === "prompt_result" && record.status === "aborted") session.nativeRunAborted = true;
     if (agent === "omp") record = adaptOmpEvent(record);
     if (!record || typeof record.type !== "string") return;
     switch (record.type) {
@@ -1309,14 +1313,16 @@ export function createPiSession({
           sendCommand({ type: "abort" }, { timeoutMs: requestTimeouts.abort }).catch(() => {});
         }
         break;
-      case "agent_settled":
+      case "agent_settled": {
+        const aborted = record.aborted === true || session.nativeRunAborted;
         finishStreamingParts();
         session.currentMessage = null;
         session.active = false;
         resetRunState();
         setStatus(session.preserveRunError ? "error" : "ready", session.preserveRunError ? "Error" : "Ready");
-        emit("run.end", { ok: !session.preserveRunError, aborted: record.aborted === true });
+        emit("run.end", { ok: !session.preserveRunError, aborted });
         break;
+      }
       case "message_start":
         if (record.message && record.message.role === "assistant") beginMessage();
         break;

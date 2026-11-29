@@ -156,3 +156,46 @@ test("native startup waits for readiness and a closed queued tab never spawns", 
   await tick();
   assert.equal(children.length, 3, "closing a queued tab invalidates its pending launch");
 });
+
+test("native abort outcome survives settlement without helper or next-run contamination", async (t) => {
+  const events = [], commands = [];
+  const child = new EventEmitter();
+  const frame = (record) => child.stdout.write(JSON.stringify(record) + "\n");
+  Object.assign(child, { exitCode: null, signalCode: null, stdout: new PassThrough(), stderr: new PassThrough() });
+  child.stdin = new Writable({ write(chunk, _encoding, callback) {
+    const command = JSON.parse(chunk);
+    commands.push(command);
+    queueMicrotask(() => {
+      const data = command.type === "get_state" ? { isStreaming: false }
+        : command.type === "get_available_commands" ? { commands: [{ name: "qt-webui-helper" }] } : undefined;
+      frame({ type: "response", id: command.id, command: command.type, success: true, data });
+      if (command.message?.startsWith("/qt-webui-helper ")) {
+        const request = JSON.parse(command.message.slice("/qt-webui-helper ".length));
+        frame({ type: "extension_ui_request", id: "helper-answer", method: "notify", message: RESPONSE_PREFIX + JSON.stringify({ requestId: request.requestId, ok: true, data: {} }), notifyType: "info" });
+      }
+    });
+    callback();
+  } });
+  const session = createPiSession({ agent: "omp", ompExecutable: "/native/omp", cwd: "/fixture/project", emit: (type, data) => events.push({ type, ...data }), spawnImpl: () => child, helperExtensionPath: "" });
+  t.after(async () => { child.exitCode = 0; child.emit("exit", 0, null); await session.stop(); });
+  session.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  await session.helperState();
+  const helper = commands.find((command) => command.message?.startsWith("/qt-webui-helper "));
+
+  await session.prompt({ message: "abort this run", mode: "send" });
+  const prompt = commands.at(-1);
+  frame({ type: "agent_start" });
+  frame({ type: "prompt_result", id: helper.id, agentInvoked: false, status: "aborted", sessionSettled: true });
+  frame({ type: "agent_end", isTerminal: true, yielded: true });
+  frame({ type: "prompt_result", id: prompt.id, agentInvoked: true, status: "aborted", sessionSettled: true });
+  assert.equal(events.filter((event) => event.type === "run.end").length, 0, "only final settlement ends a native agent run");
+  frame({ type: "session_settled" });
+  assert.deepEqual(events.filter((event) => event.type === "run.end"), [{ type: "run.end", ok: true, aborted: true }]);
+
+  await session.prompt({ message: "a successful next run", mode: "send" });
+  frame({ type: "agent_start" });
+  frame({ type: "prompt_result", id: commands.at(-1).id, agentInvoked: true, status: "completed", sessionSettled: true });
+  frame({ type: "session_settled" });
+  assert.deepEqual(events.filter((event) => event.type === "run.end").map((event) => event.aborted), [true, false]);
+});

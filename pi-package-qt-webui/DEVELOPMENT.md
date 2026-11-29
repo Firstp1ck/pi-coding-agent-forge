@@ -4,6 +4,10 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Native abort settlement
+
+OMP sends the correlated `prompt_result.status` before a separate `session_settled` frame with no outcome field. The Qt session retains an aborted outcome until settlement, then clears it with the run state. Internal helper results are excluded before outcome tracking. The native-frame regression checks exactly one aborted completion and a successful next run; actual-host verification compares native and Qt terminal records. Pi keeps its existing `agent_settled.aborted` behavior.
+
 ## Architecture
 
 The package manifest loads `extensions/qt-webui-start.mjs` when Pi installs the package. Its `/qt-webui-start` handler passes `ctx.cwd` through the canonical `prepareLaunch()` path, spawns Quickshell with an argument array and `shell: false`, then detaches and unreferences the child so the Pi command returns without owning the window. Synchronous preparation errors and process spawn errors become bounded Pi notifications.
