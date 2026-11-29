@@ -118,5 +118,8 @@ export class StartupOwnership {
     return record.cancellation;
   }
 
-  keepsAlive() { return !!this.bootstrapToken || [...this.records.values()].some((record) => !terminal(record)); }
+  keepsAlive() {
+    // A preparer can time out before claiming its bootstrap token.
+    return [...this.records.values()].some((record) => !terminal(record));
+  }
 }

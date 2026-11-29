@@ -53,6 +53,19 @@ async function raw(state, payload) {
   });
 }
 try {
+  const delayedScript = path.join(work, "delayed-supervisor.mjs");
+  const supervisorUrl = new URL("../bin/pi-webui-rpc-supervisor.mjs", import.meta.url).href;
+  await writeFile(delayedScript, `await new Promise(resolve => setTimeout(resolve, 200));\nawait import(${JSON.stringify(supervisorUrl)});\n`);
+  const slow = { agentDir: path.join(work, "unclaimed"), port: 34781, runtimeDir: path.join(work, "late") };
+  await mkdir(slow.agentDir);
+  const latePaths = await supervisorPaths(slow);
+  scopes.push({ options: slow, paths: latePaths });
+  await assert.rejects(prepareWebuiStartup({ ...slow, supervisorScript: delayedScript, startupTimeoutMs: 20 }), /did not publish state/);
+  let lateState;
+  await eventually(async () => { lateState = await readSupervisorState(latePaths); return !!lateState; });
+  assert.ok(alive(lateState.pid));
+  await eventually(async () => !alive(lateState.pid) && !(await readSupervisorState(latePaths)));
+
   const owned = await prepare("owned");
   const owner = await attach(owned);
   const lock = await acquireEffectLocks(await sharedUpdateRoot(), [root], "startup-fence");
