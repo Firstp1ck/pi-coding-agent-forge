@@ -1,8 +1,8 @@
 {
-  "status": "round-one-findings-confirmed-parent-fix-pending",
+  "status": "round-one-fixes-verified-round-two-pending",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
-  "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
-  "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450",
+  "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+  "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
   "archiveFiles": 55,
   "retainedArtifactFiles": 842,
   "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X",
@@ -53,7 +53,7 @@
   "readinessChanged": false,
   "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
   "initialCandidateRecordPreservedIn": "git:8b63efe2:plans/planned/omp-workflows-acp-port-parent-lock.json",
-  "integratedRevision": "00d88b5a11ddca124905115dbc696c474a2a5900",
+  "integratedRevision": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
   "parentCompletionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
   "parentCompletionManifestSha256": "eba7f7a2270ca353ac2a93efff988013cc8cbbcefbbe74fab2fa796204869cea",
   "parentCompletionFiles": {
@@ -109,5 +109,12 @@
       ]
     }
   ],
-  "roundOneDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json"
+  "roundOneDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
+  "previousIntegratedCandidate": {
+    "integratedRevision": "00d88b5a11ddca124905115dbc696c474a2a5900",
+    "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
+    "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450"
+  },
+  "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+  "roundOneFixManifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4"
 }

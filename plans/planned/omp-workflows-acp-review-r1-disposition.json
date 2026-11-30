@@ -1,5 +1,5 @@
 {
-  "status": "both-round-one-reviews-confirmed-fixes-authorized",
+  "status": "all-four-fixes-verified-round-two-pending",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
@@ -18,28 +18,32 @@
       "disposition": "accepted",
       "property": "Exact UTF-8 text must survive arbitrary legal telemetry pipe read boundaries",
       "reproduction": "unicode-split succeeds but changes before \ud83e\uddea after to before \ufffd\ufffd\ufffd\ufffd after; unsplit control exact",
-      "minimumFix": "Incremental UTF-8 decoding or byte framing; preserve byte limits and incomplete-frame failure."
+      "minimumFix": "Incremental UTF-8 decoding or byte framing; preserve byte limits and incomplete-frame failure.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
     },
     {
       "id": "ASTRA-R1-A2",
       "disposition": "accepted",
       "property": "Decoded below-cap replies must not lose text and usage through JSON escape expansion",
       "reproduction": "48,000 byte ASCII succeeds; same-sized quote and newline-rich replies fail frame limit with empty usage",
-      "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap."
+      "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
     },
     {
       "id": "SOL-R1-1",
       "disposition": "accepted",
       "property": "Existing literal @name is a valid in-root edit source; no sibling requirement",
       "reproduction": "Both guards checked: @notes.txt exists alone, edit incorrectly blocked. Stock Rust path policy preserves plain @name.",
-      "minimumFix": "Restrict @ prefix normalization to native absolute/home/drive forms, retaining outside alias refusal and missing-source recovery denial."
+      "minimumFix": "Restrict @ prefix normalization to native absolute/home/drive forms, retaining outside alias refusal and missing-source recovery denial.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
     },
     {
       "id": "SOL-R1-2",
       "disposition": "accepted",
       "property": "Grep must refuse URL targets under the approved Pi-equivalent policy",
       "reproduction": "Both guards admit missing www.example.test with network:false; pinned stock source resolves absent fuzzy URL as an external fetch.",
-      "minimumFix": "Refuse missing www. grep targets before native execution, preserving existing local-path precedence and normal local glob searches."
+      "minimumFix": "Refuse missing www. grep targets before native execution, preserving existing local-path precedence and normal local glob searches.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
     }
   ],
   "nonblockingNotes": [
@@ -54,7 +58,7 @@
       "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts."
     }
   ],
-  "packageFrozen": false,
+  "packageFrozen": true,
   "reviewRound": 1,
   "roundLimit": 2,
   "readinessChanged": false,
@@ -65,5 +69,16 @@
     "sourceTraceSha256": "311c3ba37455ab59aef18c0e356ac0975c95d0f5c64647a58987ed68338246c3",
     "parentReproduction": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/guard-before.json",
     "parentReproductionSha256": "2aaa5ed43e1a487afae80b44c8c871c27ab0c8fc7126a7fd1a280847e033af36"
+  },
+  "fixCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+  "fixedPackageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+  "finalEvidence": {
+    "root": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+    "manifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4",
+    "files": 54,
+    "reportSha256": "d5105a8ca0a1d14c40214a9ed924b907a32028e0f196d502bd2b75e637f1b955",
+    "bindingSha256": "af20ceab66062f4c8d14065a1f260a2d458461bf8da4e3773ebb2c476242c14f",
+    "summarySha256": "d3a5135ecfae3f29410594b18f0b718d19f5750a02ebe7d5a455d52d7d600df4",
+    "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
   }
 }

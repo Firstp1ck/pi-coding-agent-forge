@@ -4220,7 +4220,7 @@
       "applicable": true,
       "status": "implementation-review-pending",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
-      "commit": "00d88b5a11ddca124905115dbc696c474a2a5900",
+      "commit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-workflows-worker-contract.md",
@@ -4229,9 +4229,9 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "99a9a5d319cb7ab5a9538c01b788383a34704add",
-      "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
+      "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
       "version": "0.2.1",
-      "workerOutcome": "ACP/private-channel candidate integrated; independent reviews and acceptance open",
+      "workerOutcome": "Integrated ACP candidate with four independently reproduced round-one fixes; round two and acceptance open",
       "handoff": "handoffs/omp/pi-extension-workflows.md",
       "workerScope": "Isolated package-only port preserving sandbox, explicit native subprocess policy, trust result, snapshots/receipts/budgets/replay/schedules/worktrees and Pi behavior; actual compiled OMP preflight before extraction. No ambient permission broadening, children or shared/live edits. Parent integration and original Sol/Neon reviews required.",
       "preflightObservation": {
@@ -10465,7 +10465,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
+  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -11331,7 +11331,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "round-one-findings-confirmed-parent-fix-pending",
+    "status": "round-one-fixes-verified-round-two-pending",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11385,12 +11385,12 @@
       "reviewRoundsConsumed": 0,
       "status": "completed-partial-budget-failed"
     },
-    "integratedRevision": "00d88b5a11ddca124905115dbc696c474a2a5900",
-    "integratedPackageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
-    "finalArchiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450",
+    "integratedRevision": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+    "integratedPackageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+    "finalArchiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
     "completionWorkerBudget": "failed 99/96 native starts; no compliant-run claim",
     "parentCleanupEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
-    "currentDeclarationsSha256": "60fa0d60b79657e069ac122e3a1768650c907793baf9ab0ce51b7bf3d0254c85",
+    "currentDeclarationsSha256": "f95d98b782a1b26e19c74a853b3a7627cc282c194ac5b6c118071b4293825d6d",
     "reviewContract": "plans/planned/omp-workflows-acp-review-contract.md",
     "reviews": [
       {
@@ -11426,7 +11426,10 @@
         ]
       }
     ],
-    "reviewDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json"
+    "reviewDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
+    "fixCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+    "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+    "packageFrozenForRoundTwo": true
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
@@ -11475,5 +11478,6 @@
     "parentCheckpointVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
     "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4"
   },
-  "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json"
+  "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
+  "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json"
 }
