@@ -11088,7 +11088,7 @@
     "handoffSha256": "cc782469af9d1df2d45c18b25caf54af17d7f5fadba474b814fcc7a2599add28"
   },
   "piEquivalentAdaptationPreflight": {
-    "status": "authorized-preparing-bounded-probes",
+    "status": "running-bounded-scratch-diagnostics",
     "base": "c667a4309e2f8da6038895a9a771c02942d68f06",
     "contract": "plans/planned/omp-pi-equivalent-adaptation-preflight.md",
     "userDecision": {
@@ -11112,6 +11112,27 @@
       "remainingOpen": 6,
       "total": 100
     },
-    "workers": []
+    "workers": [
+      {
+        "package": "pi-extension-safety-guard",
+        "requestId": "omp-safety-guard-pi-equivalent-preflight-opus-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3A50d98263-b3bc-4645-9b67-604e6e632ca2%3Adelegate-task%3Aomp-safety-guard-pi-equivalent-preflight-opus-v1",
+        "provider": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "status": "starting",
+        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits."
+      },
+      {
+        "package": "pi-extension-workflows",
+        "requestId": "omp-workflows-pi-equivalent-preflight-opus-v1",
+        "taskId": "node:delegated-task:command%3Amcp%3A50d98263-b3bc-4645-9b67-604e6e632ca2%3Adelegate-task%3Aomp-workflows-pi-equivalent-preflight-opus-v1",
+        "provider": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "effort": "medium",
+        "status": "starting",
+        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits."
+      }
+    ]
   }
 }
