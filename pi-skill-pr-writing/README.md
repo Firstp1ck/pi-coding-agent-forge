@@ -8,7 +8,7 @@ Write pull request titles and descriptions that a busy maintainer can review in 
 - A repo like T3 Code or Pi closes PRs that lack evidence, and you want yours to show the failing-before, passing-after proof.
 - You have a perf change and need a before/after table that says how you measured it.
 
-## What to share with Pi
+## What to share with your agent
 
 - The branch or diff, and the base branch
 - The issue or maintainer request the PR answers
@@ -35,8 +35,23 @@ The skill only writes text. It does not open, push, or edit a PR. Pair it with y
 pi install npm:@firstpick/pi-skill-pr-writing
 ```
 
-Restart Pi if the skill does not appear in your current session.
+Start a fresh Pi session after installation. Ask Pi to use `pr-writing` with your branch, base branch, and actual verification results, or invoke `/skill:pr-writing`.
+
+### OMP 19.2.1
+
+With a local checkout of this package, run:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-pr-writing
+omp read skill://pr-writing
+```
+
+The link applies to your OMP user across projects. Keep the checkout at that path while you use it. Start a fresh OMP session in your target repository, then ask:
+
+> Use pr-writing to draft the title and description for this branch against main. Follow the repository's PR template, include only the checks I actually ran, and name anything unverified. Leave the result as text for review.
+
+The read command displays the instructions without contacting a model. Using an agent to draft text needs your separately configured provider.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-pr-writing/TECHNICAL.md) for the sources, the full rule set, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for the sources, the full rule set, compatibility, and limitations.

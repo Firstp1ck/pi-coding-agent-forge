@@ -18,7 +18,8 @@ export type ReviewRequestOptions = {
 let lastTimestampMs = 0;
 function now(after?: string): string {
   const afterMs = after ? Date.parse(after) : 0;
-  const timestamp = Math.max(Date.now(), Number.isFinite(afterMs) ? afterMs : 0, lastTimestampMs + 1);
+  // A different process may refresh a dialog's record after wall time moves back.
+  const timestamp = Math.max(Date.now(), Number.isFinite(afterMs) ? afterMs + 1 : 0, lastTimestampMs + 1);
   lastTimestampMs = timestamp;
   return new Date(timestamp).toISOString();
 }
@@ -150,19 +151,21 @@ export async function assertCurrentFingerprint(cwd: string, reviewed: ReviewSnap
   });
 }
 
-async function pendingReviewForDecision(cwd: string): Promise<{ repoRoot: string; expected: ReviewSnapshot }> {
+async function pendingReviewForDecision(cwd: string, displayed?: ReviewSnapshot): Promise<{ repoRoot: string; expected: ReviewSnapshot }> {
   const repoRoot = await resolveGitRepoRoot(cwd);
-  const expected = await readReviewSnapshot(repoRoot);
+  const expected = displayed ?? await readReviewSnapshot(repoRoot);
   if (!expected || expected.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree. Run /aur-review start first.");
   return { repoRoot, expected };
 }
 
-export async function approveReview(cwd: string): Promise<ReviewSnapshot> {
-  const { repoRoot, expected } = await pendingReviewForDecision(cwd);
+export async function approveReview(cwd: string, displayed?: ReviewSnapshot, signal?: AbortSignal): Promise<ReviewSnapshot> {
+  const { repoRoot, expected } = await pendingReviewForDecision(cwd, displayed);
   return await withReviewMutation(repoRoot, async () => {
+    signal?.throwIfAborted();
     const reviewed = await expectedCurrent(repoRoot, expected);
     if (reviewed.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree. Run /aur-review start first.");
     await assertCurrentFingerprintForSnapshot(repoRoot, reviewed);
+    signal?.throwIfAborted();
     const decidedAt = now(reviewed.updatedAt);
     const approved: ReviewSnapshot = {
       ...reviewed,
@@ -174,20 +177,22 @@ export async function approveReview(cwd: string): Promise<ReviewSnapshot> {
         ...(reviewed.scope === "staged" && reviewed.stagedContentHash ? { reviewedStagedContentHash: reviewed.stagedContentHash } : {}),
       },
     };
-    await writeReviewSnapshot(approved);
+    await writeReviewSnapshot(approved, signal);
     return approved;
   });
 }
 
-export async function declineReview(cwd: string, comments: string): Promise<ReviewSnapshot> {
+export async function declineReview(cwd: string, comments: string, displayed?: ReviewSnapshot, signal?: AbortSignal): Promise<ReviewSnapshot> {
   const cleaned = comments.trim();
   if (!cleaned) throw new Error("Decline comments are required.");
   if (cleaned.length > 20_000) throw new Error("Decline comments must be 20,000 characters or fewer.");
-  const { repoRoot, expected } = await pendingReviewForDecision(cwd);
+  const { repoRoot, expected } = await pendingReviewForDecision(cwd, displayed);
   return await withReviewMutation(repoRoot, async () => {
+    signal?.throwIfAborted();
     const reviewed = await expectedCurrent(repoRoot, expected);
     if (reviewed.decision.state !== "pending") throw new Error("No pending repository review exists for this Git working tree. Run /aur-review start first.");
     await assertCurrentFingerprintForSnapshot(repoRoot, reviewed);
+    signal?.throwIfAborted();
     const decidedAt = now(reviewed.updatedAt);
     const declined: ReviewSnapshot = {
       ...reviewed,
@@ -200,7 +205,7 @@ export async function declineReview(cwd: string, comments: string): Promise<Revi
         ...(reviewed.scope === "staged" && reviewed.stagedContentHash ? { reviewedStagedContentHash: reviewed.stagedContentHash } : {}),
       },
     };
-    await writeReviewSnapshot(declined);
+    await writeReviewSnapshot(declined, signal);
     return declined;
   });
 }

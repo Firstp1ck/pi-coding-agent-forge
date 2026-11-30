@@ -14,6 +14,21 @@ pi install npm:@firstpick/<package-name>
 
 Open a package below for its exact install command and a short usage guide.
 
+## Use this checkout with OMP
+
+Pi and Oh My Pi maintain separate package links. Linking a package in Pi does not make it available in OMP. From this repository root, link each package that documents OMP support. For example:
+
+```bash
+omp plugin link "$PWD/pi-skill-acceptance-tester"
+omp read skill://acceptance-tester
+```
+
+The second command displays the installed skill instructions. Start a fresh OMP session to use the skill in a conversation. OMP 19.2.1 stores this link for your user, so it works across projects. Keep the checkout at the linked path.
+
+Stock OMP 19.2.1 support covers 86 of the 100 declared packages. Follow each package's README for its supported commands and limitations. The [theme bundle](pi-package-themes-bundle/README.md) requires an explicit palette installation; linking it alone does not install OMP themes. The [compatibility and readiness report](omp.md) records current verification limits and preserves the original probe as historical evidence.
+
+Eleven packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. The user also excluded the unfinished Image Generation, Small Model Reliability and Workflows adaptations from this OMP release. These three are scope exclusions, without a claim that changing OMP source is necessary. All fourteen packages remain in the Pi regression inventory.
+
 ## Find what you need
 
 ### Packages
@@ -39,8 +54,8 @@ Packages bundle larger features, prompt collections, themes, or related tools.
 Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 
 - **[Anthropic Auth Recovery for Pi](pi-extension-anthropic-auth-recovery/README.md)** — Helps you recover from a narrow class of Anthropic compatibility errors without changing anything automatically.
-- **[ArchWiki Local for Pi](pi-extension-archwiki-local/README.md)** — Lets Pi search your local ArchWiki copy before reaching for the public web.
-- **[AUR Review for Pi](pi-extension-aur-review/README.md)** — Adds a careful review checkpoint before AUR-related Git changes move forward.
+- **[ArchWiki Local for Pi and OMP](pi-extension-archwiki-local/README.md)** — Searches your local ArchWiki copy before reaching for the public web.
+- **[Manual Git Review for Pi and OMP](pi-extension-aur-review/README.md)** — Records your approval or requested changes for an exact working-tree or staged Git snapshot.
 - **[Bang Command Autocomplete for Pi](pi-extension-bang-command-autocomplete/README.md)** — Suggests shell commands when you type `!` or `!!` in Pi.
 - **[Brave Search for Pi](pi-extension-brave-search/README.md)** — Lets Pi search the current web through the Brave Search API.
 - **[BTW for Pi](pi-extension-btw/README.md)** — Ask a quick side question without derailing the main conversation.
@@ -49,34 +64,34 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Conditional System Prompts for Pi](pi-extension-conditional-system-prompts/README.md)** — Loads only the extra system guidance that matches the current platform and enabled tools.
 - **[Cursor Composer for Pi](pi-extension-cursor-composer/README.md)** — Connects Cursor Composer 2.5 to Pi as both a model provider and an explicitly requested coding agent.
 - **[DOCX for Pi](pi-extension-docx/README.md)** — Lets Pi inspect and carefully edit Word documents while keeping validation and rollback in the workflow.
-- **[Feature System Prompt for Pi](pi-extension-feature-system-prompt/README.md)** — Recognizes feature requests and loads the feature workflow only when it is actually needed.
+- **[Feature System Prompt for Pi and OMP](pi-extension-feature-system-prompt/README.md)** — Recognizes feature requests and loads the feature workflow only when it is actually needed.
 - **[Fish User Bash for Pi](pi-extension-fish-user-bash/README.md)** — Runs Pi’s `!` and `!!` commands through Fish instead of the default shell.
 - **[Git Footer Status for Pi](pi-extension-git-footer-status/README.md)** — Shows Git state, token use, context use, and model information in Pi’s footer.
 - **[Guided Git workflow for Pi](pi-extension-git-guided-workflow/README.md)** — Guides staged changes through message, commit, and push with explicit safety checks and confirmations.
 - **[Grill Me for Pi](pi-extension-grill-me/README.md)** — Turns an early idea into a focused design interview so important decisions are made before implementation.
 - **[GUI Testing for Pi](pi-extension-gui-testing/README.md)** — Lets Pi run your desktop app in a private container, SSH host, or cloud sandbox, click through it, and check screenshots without touching your desktop (in development).
-- **[Hyprland Wiki Local for Pi](pi-extension-hyprland-wiki-local/README.md)** — Lets Pi search a local copy of the official Hyprland Wiki first.
+- **[Hyprland Wiki Local for Pi and OMP](pi-extension-hyprland-wiki-local/README.md)** — Searches a local copy of the official Hyprland Wiki first.
 - **[Image generation for Pi](pi-extension-image-generation/README.md)** lets you configure OpenRouter image defaults and privacy, choose a model, confirm the prompt, and save the image locally.
 - **[Model Research for Pi](pi-extension-model-research/README.md)** — Compare any two model names with configured research workers, exchange evidence-linked reviews, and create an uninstalled skill draft with task-by-task model choices in Pi TUI or T3 Code.
-- **[NixOS Wiki Local for Pi](pi-extension-nixos-wiki-local/README.md)** — Lets Pi search local NixOS and Nix documentation before using the public web.
+- **[NixOS Wiki Local for Pi and OMP](pi-extension-nixos-wiki-local/README.md)** — Searches local NixOS and Nix documentation before using the public web.
 - **[Notes for Pi](pi-extension-notes/README.md)** — Keep small local notes inside Pi and optionally use selected notes as operating rules.
-- **[Plan Executor for Pi](pi-extension-plan-executor/README.md)** — Works through a PLAN.md checklist and keeps going until the plan is complete or needs your input.
+- **[Plan Executor for Pi and OMP](pi-extension-plan-executor/README.md)** — Continues a PLAN.md checklist until completion, explicit stop or a bounded idle limit.
 - **[Plan Mode Toggle for Pi](pi-extension-plan-mode-toggle/README.md)** — Adds a planning mode for thinking through a change before code is written.
 - **[Quickshell Docs Local for Pi](pi-extension-quickshell-wiki-local/README.md)** lets Pi search the newest published Quickshell guides and API alongside core Qt references, with local citations and the `quickshell-local` skill.
-- **[Raspberry Pi Wiki Local for Pi](pi-extension-raspberrypi-wiki-local/README.md)** — Lets Pi search a local Raspberry Pi documentation collection.
-- **[Release AUR for Pi](pi-extension-release-aur/README.md)** — Guides AUR setup, review, and publishing with explicit safety checks and confirmation.
-- **[Release npm for Pi](pi-extension-release-npm/README.md)** — Checks changed npm packages, shows live progress, and confirms publication while independent packages continue after failures.
+- **[Raspberry Pi Wiki Local for Pi and OMP](pi-extension-raspberrypi-wiki-local/README.md)** — Searches a local Raspberry Pi documentation collection.
+- **[Release AUR for Pi and OMP](pi-extension-release-aur/README.md)** — Guides AUR setup, review, and publishing with explicit safety checks and confirmation.
+- **[Release npm for Pi and OMP](pi-extension-release-npm/README.md)** — Checks changed npm packages, shows live progress, and confirms publication while independent packages continue after failures.
 - **[Deterministic review for Pi](pi-extension-review/README.md)** tracks which frozen file versions and line ranges a reviewer has read, resumes incomplete reviews, and saves findings with coverage reports.
 - **[Reverse Last for Pi](pi-extension-reverse-last/README.md)** — Undo the most recent changes made through Pi’s write and edit tools.
-- **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Adds confirmation and path protection around commands and edits that could cause serious damage.
+- **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Adds confirmation and path protection around commands and edits that could cause serious damage. Unsupported on stock OMP 19.2.1.
 - **[Setup Skills for Pi](pi-extension-setup-skills/README.md)** — Choose which local Pi skills are enabled from one interactive list.
 - **[Small Model Reliability for Pi](pi-extension-small-modal-reliability/README.md)** — Adds bounded task, evidence, scope, verification, and checkpoint-handoff controls for safer small-model work.
-- **[Stats for Pi](pi-extension-stats/README.md)** — See where your Pi tokens and model costs are going over time.
-- **[Subagent Review Diversity for Pi](pi-extension-subagent-minimum-fanout/README.md)** — Checks reviewer model diversity without restricting worker or workflow fanout.
-- **[Tech News for Pi](pi-extension-tech-news/README.md)** — Bring technology news from several sources into Pi for browsing and summaries.
+- **[Stats for Pi and OMP](pi-extension-stats/README.md)** — See where your session tokens and model costs are going over time.
+- **[Subagent Review Diversity for Pi and OMP](pi-extension-subagent-minimum-fanout/README.md)** — Adds reviewer-diversity guidance when delegation tools are active, while preserving existing prompt context.
+- **[Tech News for Pi and OMP](pi-extension-tech-news/README.md)** — Browse and save technology and security feeds from several sources.
 - **[Todo Progress for Pi](pi-extension-todo-progress/README.md)** — Tracks multi-step work with live checklists and durable goals started by you or Pi.
 - **[Tools for Pi](pi-extension-tools/README.md)** — Turn Pi tools on or off from an interactive selector.
-- **[Upgrade Extensions for Pi](pi-extension-upgrade-extensions/README.md)** — Check and update npm-installed Pi extensions from inside Pi.
+- **[Upgrade Extensions for Pi and OMP](pi-extension-upgrade-extensions/README.md)** — Choose npm package updates inside either host, keeping OMP local links and marketplace plugins separate.
 - **[Wiki Tools for Pi](pi-extension-wiki-tools/README.md)** — Create and maintain local documentation-search extensions from a reusable template.
 - **[Workbook for Pi](pi-extension-workbook/README.md)** — Lets Pi inspect and carefully edit Excel workbooks with visual checks and validation, including user-approved macro edits on Windows.
 - **[Workflows for Pi](pi-extension-workflows/README.md)** — Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt.
@@ -89,7 +104,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Architecture Review](pi-skill-architecture-review/README.md)** — Review a system design before implementation and spot coupling, layering, or boundary problems.
 - **[Backup Manager](pi-skill-backup-manager/README.md)** — Check backup health, test restore readiness, and find gaps before an emergency.
 - **[Bug Reporter](pi-skill-bug-reporter/README.md)** — Turn a defect or failed test into a clear, reproducible bug report.
-- **[Code Quality](pi-skill-code-quality/README.md)** — Improve code whenever it is written or edited in permanent files, including small changes, while keeping explicit review-only requests read-only.
+- **[Code Quality](pi-skill-code-quality/README.md)** — Review code for maintainability, guide a substantial cleanup, or measure how a refactor changes complexity.
 - **[Code Security](pi-skill-code-security/README.md)** — Look for security flaws, leaked secrets, risky dependencies, and unsafe coding patterns.
 - **[Competitor Analysis](pi-skill-competitor-analysis/README.md)** — Compare products, tools, or approaches using clear criteria and practical trade-offs.
 - **[Deep Research](pi-skill-deep-research/README.md)** — Research complex or high-stakes questions with multiple sources and explicit verification.
@@ -103,7 +118,6 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[HTML Report](pi-skill-html-report/README.md)** — Create polished, self-contained HTML reports for complex explanations and investigations.
 - **[Lab QC Presentation Theme](pi-skill-lab-qc-presentation-theme/README.md)** — Create modern green presentations for chemical production and quality-control teams.
 - **[Network Diagnostics](pi-skill-network-diagnostics/README.md)** — Troubleshoot DNS, routing, ports, firewalls, TLS, and general connectivity problems.
-- **[Omarchy Plugin](pi-skill-omarchy-plugin/README.md)** — Develop, validate, review, and prepare Omarchy Quattro plugins for Marketplace submission.
 - **[Paper Summarizer](pi-skill-paper-summarizer/README.md)** — Read technical or academic papers and explain their findings, limits, and practical value.
 - **[Patch MD](pi-skill-patch-md/README.md)** — Create and manage reproducible PATCH.md packages with validation and rollback guidance.
 - **[Performance Optimizer](pi-skill-performance-optimizer/README.md)** — Find why software is slow or resource-heavy before recommending optimizations.

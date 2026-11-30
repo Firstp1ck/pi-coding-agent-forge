@@ -1,13 +1,13 @@
-# Quickshell docs local for Pi
+# Quickshell docs local for Pi and OMP
 
-Give Pi offline Quickshell and Qt documentation to build panels, widgets and the services behind a desktop shell.
+Give Pi or Oh My Pi, OMP, offline Quickshell and Qt documentation to build panels, widgets and the services behind a desktop shell.
 
 ## What you can do
 
 - Search Quickshell's guides and complete published API reference, including audio, media, battery, tray, notifications and compositor integrations.
 - Look up Qt QML, Quick, Controls, Layouts and related UI references alongside Quickshell types.
 - Download the newest published Quickshell documentation release automatically.
-- Extract specific properties, methods and signals with local citations and source versions.
+- Extract specific properties, methods and signals with local citations and source versions in Pi or native OMP sessions.
 - Keep your previous download usable if an update fails, or restore it without network access.
 
 ## Install
@@ -20,9 +20,17 @@ pi install npm:@firstpick/pi-extension-quickshell-wiki-local
 
 You need Pi and Python 3.10 or newer. Setup downloads text documentation from the official Quickshell and Qt sites. Lookups work offline afterward. See the [development guide](DEVELOPMENT.md) for local-checkout installation.
 
+For OMP 19.2.1, use a retained local checkout with the locally prepared `@firstpick/pi-utils` 0.3.3 dependency available:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-quickshell-wiki-local
+```
+
+The link applies to your OMP user across projects. Keep that checkout and start a fresh OMP session. The utility dependency is not published yet, so fresh registry installation is not verified. Linking does not download the documentation.
+
 ## How to use it
 
-1. Run `/quickshell-wiki-local-setup` in Pi. This downloads the newest published Quickshell guides and API, plus core Qt references. Allow several minutes.
+1. Run `/quickshell-wiki-local-setup` in Pi or OMP. This downloads the newest published Quickshell guides and API, plus core Qt references. Allow several minutes.
 2. Run `/quickshell-wiki-status` to see source versions, page counts and any unavailable upstream links.
 3. Run `/quickshell-wiki-smoke-test` to check retrieval.
 4. Ask:

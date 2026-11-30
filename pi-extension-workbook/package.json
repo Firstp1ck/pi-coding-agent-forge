@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-workbook",
-  "version": "0.1.7",
+  "version": "0.1.9",
   "description": "High-fidelity, fail-closed XLSX/XLSM inspection, rendering, editing, diffing, and validation tools for Pi agents, with user-approved VBA module editing on Windows Excel.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,7 @@
     "pack:dry": "npm pack --dry-run"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.3.2",
+    "@firstpick/pi-utils": "^0.3.3",
     "@xmldom/xmldom": "^0.9.10",
     "fflate": "^0.8.3"
   },
@@ -67,9 +67,19 @@
     "scripts",
     "docs",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
   ],
   "engines": {
     "node": ">=24.0.0"
+  },
+  "omp": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
   }
 }

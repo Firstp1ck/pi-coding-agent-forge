@@ -1,6 +1,6 @@
 ---
 name: code-quality
-description: Agents should invoke this skill whenever they write or edit code in permanent files, including source, scripts, tests, examples, migrations, notebooks, and configuration-as-code. Apply it before and throughout every such write, regardless of language or change size. Improve the code directly within the authorized task, not just review it afterward. Also use for explicit code-quality reviews, keeping review-only requests read-only.
+description: Review code quality, guide substantial cleanup, or collect optional local scanner measurements. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.
 license: MIT
 compatibility: Requires access to the code being written. Guidance works without analyzers. The optional scanner needs Node.js; Git comparisons need Git. The Git-only path has Linux evidence. Optional structural evidence remains Windows x64-pinned only.
 ---
@@ -9,17 +9,7 @@ compatibility: Requires access to the code being written. Guidance works without
 
 Write code that is correct, clear, and easy to change. Improve it as you write it, rather than leaving avoidable problems for a later review.
 
-## Always apply to permanent code
-
-Load this skill before creating or editing code that will remain in a file. Apply it throughout the task and to every subsequent code write. A one-line fix is not exempt. You do not need to reload unchanged instructions before each write.
-
-Permanent means intended to survive the task, whether tracked by Git or not. This includes application and library source, scripts, tests and fixtures, saved examples, migrations, notebook code cells, configuration-as-code, and code embedded in retained HTML, templates or documentation. Apply it when promoting a temporary prototype into a permanent file, too.
-
-The writing method does not matter: direct writes, edits, patches, generated code and delegated implementation all follow the same standard. Give delegated writers this requirement within their assigned scope. For generated or vendored output, respect repository policy and improve the authorized source or generator instead of hand-editing protected artifacts.
-
-Prose-only changes, explanations or code snippets shown only in chat, and disposable scratch experiments with no retained code do not require this skill. Explicit code-quality reviews still use its inspection criteria.
-
-This is an always-apply instruction for the agent, not a filesystem hook. The skill does not intercept writes or guarantee that a model invokes it. It does not require a scanner run, extra edits or a formal report for every save.
+Use for a requested quality review, a substantial cleanup, or optional scanner measurements. Routine code edits follow the project's normal coding and verification rules without loading this skill.
 
 ## Work inside the requested task
 
@@ -41,7 +31,7 @@ Choose the smallest coherent change and the checks that can verify it. For a sma
 
 ### 2. Write and improve together
 
-Apply these criteria while composing every permanent code change:
+Use these criteria within the requested review or cleanup:
 
 - **Keep correctness first.** Implement the requested behavior, including failure cases. Do not remove validation, security checks, error handling or compatibility guards to shorten the code.
 - **Make control flow explicit.** Prefer straightforward branches, clear names and cohesive functions over clever expressions or layers of forwarding wrappers.
@@ -53,7 +43,7 @@ Apply these criteria while composing every permanent code change:
 - **Use comments for reasons.** Explain non-obvious constraints and trade-offs, not what each line does. Remove stale comments and debugging residue from task-owned code.
 - **Write meaningful tests.** Verify behavior and important edge cases. Keep characterization tests when behavior must be preserved; do not weaken tests to make a cleanup pass.
 
-When writing or substantially changing tests, read [test boundaries, independent assertions, and justified doubles](references/testing.md). Keep the chosen checks proportional to the behavior and failure risk.
+For detailed test guidance, read [test boundaries, independent assertions, and justified doubles](references/testing.md). Keep the chosen checks proportional to the behavior and failure risk.
 
 A useful temporary variable, wrapper, explicit type or extra branch can improve clarity or safety. Fewer lines are not automatically better code.
 
@@ -61,7 +51,7 @@ A useful temporary variable, wrapper, explicit type or extra branch can improve 
 
 Read the resulting diff and changed code before declaring completion. Correct concrete problems you introduced or touched within scope rather than merely listing them as suggestions.
 
-If additional local cleanup is justified, make **one focused pass** addressing at most **three confirmed findings** beyond the requested implementation. This bounds extra cleanup, not the quality practices applied while writing. Ask before a second extra pass or a broader redesign. Do not force a change when the code is already clear.
+Keep cleanup within the authorized scope. Ask before unrelated changes or a broader redesign. Do not force a change when the code is already clear.
 
 Run the relevant authorized project tests, type checks, lint checks, formatter checks or build. Rerun affected checks after an improvement. **Failed checks take priority** over optional structural cleanup. Tests and check-mode tools can execute code or write caches; choose actual project commands and respect their authorization. Do not run a modifying formatter in a read-only review.
 
@@ -75,7 +65,7 @@ Do not save workspace memory or a separate report unless the user requests a des
 
 ## Optional measurement feedback
 
-The writing process is mandatory for permanent code; measurement is optional. Use the local scanner when scoped evidence can clarify a larger change, suspected duplication or a growing responsibility. Missing tools do not block writing good code.
+Measurement is optional. Use the local scanner when scoped evidence can clarify a larger change, suspected duplication or a growing responsibility. Missing tools do not block writing good code.
 
 When useful, capture or describe **S0** before task-owned edits, **S1** after implementation, and **S2** after a justified cleanup. Keep scope, tools and definitions compatible so feature cost and cleanup effects remain distinct. If no pre-task S0 exists, say so; do not reconstruct it from a dirty `HEAD` comparison.
 
@@ -93,7 +83,7 @@ Treat increases as prompts to inspect, not automatic defects or merge blockers. 
 
 ## Related workflows and references
 
-An available architecture-review skill can help with broad design decisions, refactoring-advisor with planning a refactor, and code-security with a dedicated security assessment. None replaces applying code-quality when the resulting code is written. They are optional workflows, not dependencies or automatic handoffs.
+An available architecture-review skill can help with broad design decisions, refactoring-advisor with planning a refactor, and code-security with a dedicated security assessment. They are optional workflows, not dependencies or automatic handoffs.
 
 - [Opt-in language checks and security guidance](references/language-checks.md)
 - [How to interpret measurements](references/measurement-guide.md)

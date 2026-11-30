@@ -12,6 +12,21 @@ pi install npm:@firstpick/pi-skill-research-orchestration
 
 The workflow uses available source-reading, search, and retrieval tools under the active host policy. It requires no private workspace files or particular delegation integration. If tools or sources are unavailable, provide material directly and keep the resulting evidence limits explicit.
 
+## OMP compatibility and first use
+
+The packaged instructions support Pi and OMP. Local linking and instruction delivery were verified with Pi 1.6.0 and OMP 19.2.1 on Linux. No OMP-specific dependency or configuration is required.
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-research-orchestration
+omp read skill://research-orchestration
+```
+
+The link is stored at user level and applies across projects. Keep the checkout at its linked path. Start a fresh OMP session after linking or updating it. In another project, start a fresh session and ask OMP to load `research-orchestration` before giving your question, source material, and output boundaries.
+
+The read command displays instructions without doing research, contacting a model, or granting permission to delegate. Instruction delivery does not prove that a model follows the workflow. Research still depends on your available tools, sources, permissions, and model access. The optional local helpers require Python 3 and do not retrieve sources or call a model.
+
+If OMP cannot find the skill, check that the checkout still exists, repeat the link using its absolute path, and retry the read in a fresh process. If the read succeeds but an existing session lacks the skill, restart that session. Pi installation remains independent of OMP linking.
+
 ## When to use it
 
 Use this skill for engineering documentation/API questions and broad investigations needing multiple evidence passes or a citation audit. A narrow lookup stays a direct, bounded pass. More specialized comparison or paper-summary skills can be used when available and a better fit.

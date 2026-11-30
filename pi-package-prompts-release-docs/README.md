@@ -1,42 +1,58 @@
-# Prompts Release Docs for Pi
+# Release and documentation prompts
 
-Adds ready-made prompts for release notes, announcements, README updates, and wiki updates.
+Prepare release notes, announcements, and documentation updates from real repository changes in Pi or Oh My Pi.
 
 ## What you can do
 
-- Creates release notes and announcements.
-- Updates README and wiki content from real changes.
-- Summarizes branches and versions for publication.
-- Keeps generated release material in predictable project folders.
+- Draft release notes and short branch or version announcements.
+- Update README and wiki content while preserving their structure.
+- Summarize recent work, risks, and follow-ups.
+- Prepare verification notes, commit message drafts, and rollback advice.
 
 ## Install
 
-Install it through Pi:
+In Pi:
 
 ```bash
 pi install npm:@firstpick/pi-prompts-release-docs
 ```
 
-Restart Pi if the package does not appear in your current session.
+Start a fresh Pi session after installing.
 
-With Oh My Pi (OMP), link this checkout from the repository root and start a new OMP session.
+In Oh My Pi 19.2.1, link this package from a local repository checkout:
 
 ```bash
-omp plugin link ./pi-package-prompts-release-docs
+omp plugin link /absolute/path/to/npm-packages/pi-package-prompts-release-docs
+omp plugin list
 ```
+
+This creates a user-level link. Keep the checkout at that path while using it, then start a fresh OMP session in the repository you want to document. Passing `--scope project` does not make the link project-only in OMP 19.2.1.
 
 ## How to use it
 
-Choose the prompt for the document you need, such as `/announce-version` or `/readme-update`, and point Pi at the real changes or release information.
+Open Pi or OMP in your project and try `/summary` to summarize recent commits and changed files. Review the result against the actual changes. If you also use the WebUI package, its own `/summary` command runs instead in Pi. Use `/summary-prompt` for this template; it works the same on both hosts.
 
-- `/announce-branch` — create a short user-facing branch announcement.
-- `/announce-version` — create a short user-facing version announcement.
-- `/readme-update` — update README content from actual branch changes.
-- `/release-new` — generate release notes for a version.
-- `/ship` — prepare verification notes, release notes, commits, and risks.
-- `/summary` — summarize recent repository work.
-- `/update-wiki` — update wiki docs from branch changes.
+For release material, supply the version:
+
+```text
+/release-new 1.2.0
+/announce-version 1.2.0
+```
+
+- `/announce-branch` saves a short announcement under `dev/ANNOUNCEMENTS/`.
+- `/announce-version <version>` saves a version announcement in the same folder.
+- `/readme-update` updates your project's README in place.
+- `/release-new <version>` saves notes under `dev/RELEASES/`.
+- `/ship [change/context]` prepares verification, release notes, commit drafts, and risks.
+- `/summary` explains recent work and unresolved items. `/summary-prompt` sends the same template.
+- `/update-wiki` updates wiki Markdown files from branch changes.
+
+## Before you start
+
+These prompts ask the agent to inspect your repository. Some also ask it to write documentation or run checks. Review the changes before committing or publishing them, and follow your project's approval rules. The package supplies instructions; it cannot guarantee factual output or enforce approvals.
+
+Use `/announce-branch`, `/readme-update`, `/summary` (or `/summary-prompt`), and `/update-wiki` without arguments for consistent behavior across hosts. OMP appends extra arguments to those prompts; Pi ignores them.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-prompts-release-docs/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, argument behavior, installation scope, security, and troubleshooting information.

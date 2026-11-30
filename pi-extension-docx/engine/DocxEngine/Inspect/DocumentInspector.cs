@@ -9,7 +9,8 @@ public static class DocumentInspector
     {
         using var document = WordprocessingDocument.Open(sourcePath, false);
         var main = document.MainDocumentPart ?? throw new InvalidDataException("MainDocumentPart is missing.");
-        var body = main.Document.Body ?? throw new InvalidDataException("Document body is missing.");
+        var root = main.Document ?? throw new InvalidDataException("Main document XML is missing.");
+        var body = root.Body ?? throw new InvalidDataException("Document body is missing.");
         return new
         {
             paragraphs = body.Descendants<Paragraph>().Count(),

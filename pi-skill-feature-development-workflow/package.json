@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-feature-development-workflow",
-  "version": "0.1.3",
-  "description": "Feature implementation workflow for authorized new capabilities. Use to classify a feature as lightweight or complex, resolve blocking decisions, and govern implementation, integration, review, reporting, and completion without applying complex gates to non-feature work.",
+  "version": "0.1.4",
+  "description": "Plan and deliver substantial new capabilities that need coordination, compatibility decisions, migration planning, or risk-based review. Routine features and bug fixes use the normal project workflow.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-feature-development-workflow#readme",
   "repository": {

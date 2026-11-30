@@ -1,6 +1,6 @@
 ---
 name: unslop
-description: Agents should invoke this skill whenever they write or edit prose for people, including READMEs, docs, commit messages, PR descriptions, changelogs, release notes, comments, and chat replies, to cut AI tells and restore human voice. Apply it to all written output.
+description: Edit prose to remove formulaic AI phrasing and restore a natural voice. Use for requested editorial work or a draft that needs substantial style revision; routine chat does not require this skill.
 license: MIT
 compatibility: Portable Agent Skills-style skill. Guidance only. No tools, scripts, or dependencies, and it never modifies files by itself.
 ---

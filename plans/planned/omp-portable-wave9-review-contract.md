@@ -1,0 +1,19 @@
+# Portable wave nine review contract
+
+Review the integrated packages below against baseline `54ed2bac` and their portable worker contracts. One fresh Sol review and one fresh Neon review form round one for this wave. The parent verifies and dispositions findings. Reviewers remain read-only and do not delegate.
+
+| Package | Integrated commit | Version | Concrete contract |
+| --- | --- | --- | --- |
+| `pi-skill-stop-slop` | `5219b350` | `0.1.1` | Preserve all nineteen protected files. Deliver the full policy and resources, keep source-only tests explicit, and run the real linked CLI with synthetic prose, baseline comparison, intentional gate failure and invalid input. Input bytes stay unchanged. No model-quality claim. |
+| `pi-skill-subagent-governance` | `d6745527` | `0.1.5` | Preserve policy and all three references, including portable/Pi-adapter separation. The sole authorized test change adds the two shipped guide names to the exact archive-list expectation. All policy and routing assertions stay intact. Source and archive each pass seventeen tests. No actual delegation or package enablement is part of verification. |
+| `pi-skill-tauri-django-react` | `ad466a7e` | `0.2.4` | Preserve policy, both helpers and license. Deliver complete bodies through OMP. Real linked helpers exercise help, dry-run no writes, independently specified generated paths/fields, existing-file preservation, validator success and refusal. Expected warning/skip describe an incomplete synthetic app. No generated start/release/build script or dependency installation runs. No package suite exists. |
+
+Read `omp-current-contract.md`, `omp-portable-skill-worker-contract.md` and the assigned rows in `omp-portable-skills-remaining-contract.md`. Inspect actual package diffs and evidence, not just handoff claims. Parent integrity records are under `reports/omp-readiness/waves/{stop-slop,subagent-governance,tauri-django-react}-parent/`. Canonical package provenance and PNGs are under `reports/omp-readiness/screenshots/<package>/`. Each directory retains a verified local archive. The 53-package checkout coexistence run is under `reports/omp-readiness/waves/current-53-checkout-links/`, including real packaged governance rather than a synthetic substitute.
+
+Verify patch versions, guide layers and links, retained Pi discovery, user-level OMP linking from a second project, fresh-session/retained-checkout guidance, complete instruction/resource delivery, final archive byte identity and current source/tree/artifact hashes. Inspect actual PNGs against raw terminal output. Delivery is distinct from model compliance. Keep baseline weaknesses separate from introduced or newly reachable defects.
+
+Follow all thirteen AGENTS review criteria in priority order. Findings need a concrete input/state/code path, violated requirement, file/line or failing check, severity and smallest useful remediation. Sol checks the contract and ordinary regressions; Neon checks bounded unusual inputs and failure paths within that same contract. No hypothetical future caller redesign or extra review round.
+
+New checks run only through `~/.local/bin/t3-build` before an allowlisted disposable environment, private HOME/XDG/agent/projects on NVMe, `PYTHONDONTWRITEBYTECODE=1` and disabled implicit providers. Copy any retained verifier to scratch and redirect every output before running it. Do not change canonical evidence, plans, source or other child work. No live state/auth, external inference, operational scans, generated app execution, foreground windows, global host replacement, push, publishing or CI. Retain failed reviewer attempts with their corrected scratch-only reruns.
+
+Each reviewer writes only its ignored `handoffs/omp/reviews/portable-9-{sol,neon}-r1.md`, recording target, scoped verdict, exact checks/statuses, findings, omissions and scratch paths. Parent acceptance and the full 100-package completion gate remain separate.

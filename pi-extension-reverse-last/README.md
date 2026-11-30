@@ -1,34 +1,36 @@
-# Reverse Last for Pi
+# Reverse Last
 
-Undo the most recent changes made through Pi’s write and edit tools.
+Undo recent text-file changes made through Pi or OMP's write and edit tools.
 
 ## What you can do
 
-- Tracks changes made through Pi’s write and edit tools.
-- Shows which recent change can be undone.
-- Restores one or several recent change steps.
-- Keeps undo limited to changes it can safely identify.
+- Select particular changes or undo several recent operations.
+- Restore overwritten text and remove files created by a captured operation.
+- Undo native OMP edits across several files, including moves and deletions.
+- Keep a separate history for each session.
 
 ## Install
-
-Install it through Pi:
 
 ```bash
 pi install npm:@firstpick/pi-extension-reverse-last
 ```
 
-Restart Pi if the package does not appear in your current session.
+For OMP 19.2.1, link a local package directory with `omp plugin link /absolute/path/to/pi-extension-reverse-last`, retain that directory, and start a fresh session. The package requires `@firstpick/pi-utils` 0.3.3, which must be published before a fresh registry installation can work.
 
 ## How to use it
 
-Run `/reverse-last` to preview and undo the latest Pi file change. Add a number when you need to reverse several recent change steps together.
+After the agent changes a text file, run `/reverse-last`. Select the operations you want to undo, then apply the selection. In Pi, Space toggles a row and Enter applies. In OMP, Enter toggles a row and Ctrl+S applies. Escape cancels.
 
-- `/reverse-last [count]` — undo last successful file changes in current session.
+Run `/reverse-last 2` to undo the two most recent captured operations. An operation can include several files.
+
+In OMP RPC mode, `/reverse-last` without a count undoes one operation.
 
 ## Before you start
 
-No setup is required. Undo history is kept only for the current Pi session unless you configure another state directory.
+Undo replaces the current file with its captured contents. Later manual changes can be lost. This is not a backup system.
+
+Undo history contains the previous file contents in plain text. Keep its directory private. Bash commands, external editors, and non-file URL actions are outside the captured history. See the reference for text-file limits.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-reverse-last/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for commands, storage, compatibility, limitations, and troubleshooting.

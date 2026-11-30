@@ -10,6 +10,7 @@ Rectangle {
     required property QtObject theme
     property var sessions: []
     property var tabs: []
+    property var closeBlockedTabIds: []
     property var pendingSettlements: ({})
     property bool settleAllPending: false
     property string activeTabId: ""
@@ -50,6 +51,7 @@ Rectangle {
         id: bar
         required property QtObject theme
         policy: ScrollBar.AsNeeded
+        hoverEnabled: true
         implicitWidth: theme.spaceXl
         padding: theme.spaceXxs
         minimumSize: Math.min(1, theme.space4Xl / Math.max(1, height))
@@ -594,6 +596,8 @@ Rectangle {
                             variant: "ghost"
                             text: "×"
                             accessibleName: "Close tab " + workingRow.modelData.title
+                            enabled: sessionList.closeBlockedTabIds.indexOf(workingRow.modelData.openTabId) === -1
+                            accessibleDescription: enabled ? "Close this tab" : "Waiting for this tab's current operation to finish"
                             padding: 0
                             onClicked: sessionList.closeRequested(workingRow.modelData.openTabId)
                         }

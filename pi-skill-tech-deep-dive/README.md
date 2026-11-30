@@ -8,7 +8,7 @@ Compare technologies against your real needs and choose with evidence instead of
 - Several options look similar.
 - The long-term ecosystem and maintenance risk matter.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - The decision and options being considered
 - Must-have needs and deal-breakers
@@ -26,9 +26,11 @@ Compare technologies against your real needs and choose with evidence instead of
 
 ## Keep in mind
 
-A recommendation can change when priorities change. Make important constraints explicit so the comparison reflects your situation.
+A recommendation can change when priorities change. Make important constraints explicit so the comparison reflects your situation. Check sources and stated uncertainty before acting. Loading the skill does not authorize purchases, migrations, installations, or delegation beyond your runtime's permissions.
 
 ## Install
+
+For Pi:
 
 ```bash
 pi install npm:@firstpick/pi-skill-tech-deep-dive
@@ -36,6 +38,20 @@ pi install npm:@firstpick/pi-skill-tech-deep-dive
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, keep a local copy of this package and link its directory:
+
+```bash
+omp plugin link /path/to/pi-skill-tech-deep-dive
+```
+
+This creates a user-level link available across projects. Keep the linked directory in place and start a fresh OMP session. You can check that OMP can read the instructions without starting a research task:
+
+```bash
+omp read skill://tech-deep-dive
+```
+
+Then ask Pi or OMP to use `tech-deep-dive` with your candidates, constraints, and chosen depth. For example: "Use tech-deep-dive at standard depth to compare SQLite and PostgreSQL for an offline desktop app. State gaps in the evidence. Produce a report only; do not install or migrate anything."
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-tech-deep-dive/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

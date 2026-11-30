@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-requirements-engineering",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Elicits, documents, checks, and agrees on requirements with users and stakeholders. Separates problem, requirement, and solution, and keeps evidence, agreement, and approval apart. Use this skill for requirements, specifications, user stories, feature requests, stakeholder interviews, workshops, surveys, requirements analysis, acceptance criteria, prioritization, changes to agreed requirements, and conflicting wishes. This applies even without the term \"requirements engineering\", for example \"customers want X\", \"help me prepare the interview\", \"what do users actually need\", \"we need to agree on scope\", \"REQ-17 changed\", or when evaluating meeting notes and transcripts.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-requirements-engineering#readme",

@@ -1,0 +1,58 @@
+{
+  "status": "creator-and-lifecycle-accepted-local-final-integration-pending",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "packageTrees": {
+    "creator": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
+    "bundle": "53d9b358870cb8e39765407d65dab5eaa544c6ac"
+  },
+  "proof": {
+    "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/audit.json",
+    "auditSha256": "c4f115c9d58f89ffdba479421e45d3dba2e3bd75187930eb4315e124d9334b3a",
+    "verifierSha256": "ced5035b0a442f0618f81576844d53e73d0c55cd3954d983513d71e80cafd0b6",
+    "reviewRecordsSha256": "e96131ffcf4c3c42281e0485c10966da60462aee0af542db5b32e354a0ae5f19",
+    "manifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/SHA256SUMS",
+    "manifestSha256": "b96239e706e8e687367b3a383b9703fac1bdb2b3fc3039e23b535b2af5bb9915",
+    "retainedFiles": 8,
+    "report": "/home/firstpick/npm-packages/handoffs/omp/reviews/skill-creator-sol-r2-user-completion.md",
+    "reportSha256": "077c79b23be26a178eb2ba2021026f275db2cb1192bd0acafd99c523316e7ed4",
+    "nativeSessions": 2,
+    "nativeRequests": 27,
+    "sourceTests": 25,
+    "archiveTests": 25,
+    "packedFiles": 124,
+    "generatedResources": 15,
+    "newReviewRound": false,
+    "parentNativeLaunches": 0,
+    "parentVerifierFailures": "Ignored pycache included by filesystem enumeration, then source .npmignore counted as a packed resource; corrected to exact tracked archive-member enumeration. Both failed scripts preserved; no product assertion weakened."
+  },
+  "originalFindings": {
+    "NEON-R1-001": {
+      "disposition": "accepted",
+      "resolution": "resolved; explicit user-renewed SolR2 passed and parent independently audited current bindings"
+    },
+    "NEON-R1-002": {
+      "disposition": "accepted",
+      "resolution": "resolved; explicit user-renewed SolR2 passed and parent independently audited current bindings"
+    },
+    "NEON-R1-003": {
+      "disposition": "accepted",
+      "resolution": "resolved; explicit user-renewed SolR2 passed and parent independently audited current bindings"
+    },
+    "NEON-R1-004": {
+      "disposition": "accepted",
+      "resolution": "resolved; explicit user-renewed SolR2 passed and parent independently audited current bindings"
+    }
+  },
+  "retainedVerdicts": "Original failed Sol attempt and Astra request-changes remain historical; this new successful result completes only the missing explicitly renewed SolR2 slot. Enclosing Lifecycle own reviews unchanged.",
+  "acceptanceScope": "Current local source/archive/host evidence, same scope as other accepted-local-evidence entries. Full Pi and supported OMP combined gates pending. No release/publication or other-runtime/platform/model-adherence claim.",
+  "currentDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-creator-final-parent-AqVdM3a7/current-declarations.json",
+  "currentDeclarationsSha256": "532917a74f98ba0d51aac00fa2e0bf71094bd2a45286c3f507b1d2a4a0ff943f",
+  "counts": {
+    "declared": 100,
+    "acceptedLocal": 86,
+    "excludedStockHost": 11,
+    "excludedUserScope": 3,
+    "remainingPackageLocalOpen": 0
+  },
+  "pendingIntegrationTask": "node:delegated-task:command%3Amcp%3A683f4758-3845-43a5-a19d-e3299d124d34%3Adelegate-task%3Aomp-final-pi-and-supported-inventory-opus-v1"
+}

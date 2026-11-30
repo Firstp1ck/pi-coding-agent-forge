@@ -4,6 +4,8 @@ Shows Git state, token use, context use, and model information in Pi’s footer.
 
 ![Status bar with metrics and git context](https://unpkg.com/@firstpick/pi-extension-git-footer-status/images/Statusbar_v0.1.5.png)
 
+> **OMP 19.2.1:** Footer replacement is unsupported on OMP 19.2.1: the host ignores custom footer registrations. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Shows the current Git branch and changed-file state.

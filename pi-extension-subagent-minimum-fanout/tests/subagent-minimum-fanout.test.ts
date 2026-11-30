@@ -14,7 +14,7 @@ import subagentMinimumFanout, {
 
 type ToolCallHandler = (event: ToolCallEvent) => ToolCallEventResult | undefined;
 
-type BeforeAgentStartHandler = (event: { systemPrompt: string }) => { systemPrompt: string } | undefined;
+type BeforeAgentStartHandler = (event: { systemPrompt: string | string[] }) => { systemPrompt: string | string[] } | undefined;
 
 function createHarness(activeTools = ["subagent"]) {
 	let handler: ToolCallHandler | undefined;
@@ -27,13 +27,14 @@ function createHarness(activeTools = ["subagent"]) {
 		},
 	} as unknown as ExtensionAPI);
 	if (!beforeStart) throw new Error("before_agent_start handler was not registered");
+	const startHandler = beforeStart;
 
 	return {
 		call(toolName: string, input: unknown) {
 			return handler?.({ type: "tool_call", toolCallId: "test", toolName, input } as ToolCallEvent);
 		},
-		start(systemPrompt = "Existing instructions") {
-			return beforeStart({ systemPrompt });
+		start(systemPrompt: string | string[] = "Existing instructions") {
+			return startHandler({ systemPrompt });
 		},
 	};
 }
@@ -330,4 +331,19 @@ test("independent single-child calls, malformed input, and non-subagent tools pa
 	assert.equal(harness.call("subagent", null), undefined);
 	assert.equal(harness.call("subagent", {}), undefined);
 	assert.equal(harness.call("read", { path: "README.md" }), undefined);
+});
+
+
+test("OMP keeps every system block and activates native task guidance without changing Pi applicability", () => {
+	const original = ["Static instructions\n\n", "", "Project suffix: café, literal comma, and trailing space "];
+	for (const tools of [["subagent"], ["subagent_gate"], ["task"], ["task", "subagent"]]) {
+		const result = createHarness(tools).start(original);
+		assert.deepEqual(result, { systemPrompt: [...original, REVIEWER_DIVERSITY_GUIDANCE] });
+		assert.deepEqual(original, ["Static instructions\n\n", "", "Project suffix: café, literal comma, and trailing space "]);
+	}
+	assert.equal(createHarness(["read", "bash"]).start(original), undefined);
+	assert.equal(createHarness(["task"]).start("Pi instructions"), undefined);
+	assert.deepEqual(createHarness(["subagent"]).start("Pi instructions\n\n"), {
+		systemPrompt: `Pi instructions\n\n\n\n${REVIEWER_DIVERSITY_GUIDANCE}`,
+	});
 });

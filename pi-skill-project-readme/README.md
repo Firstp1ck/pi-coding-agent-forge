@@ -42,6 +42,16 @@ pi install npm:@firstpick/pi-skill-project-readme
 
 Restart Pi if the skill does not appear in your current session.
 
+### OMP
+
+With OMP 19.2.1 installed, keep a local checkout of this package and link it:
+
+```bash
+omp plugin link /path/to/pi-skill-project-readme
+```
+
+Start a fresh OMP session in the project you want to document, then try the request above. The link is user-wide and works across projects. Keep the checkout available while linked. OMP follows the same companion-document approval rules described above.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-project-readme/TECHNICAL.md) for advanced usage, compatibility, safety, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, compatibility, safety, and limitations.

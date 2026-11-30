@@ -2,6 +2,7 @@ import type { Message } from "@earendil-works/pi-ai";
 
 export type SideThread = {
   messages: Message[];
+  latestTurn?: { question: string; answer: string; model: string };
   tail: Promise<void>;
   cancelled: boolean;
   controllers: Set<AbortController>;
@@ -22,11 +23,16 @@ function abortError(): Error {
   return error;
 }
 
+/** Abort pending work while keeping completed history available for the next question. */
+export function abortSideThreadRuns(sideThread: SideThread): void {
+  for (const controller of sideThread.controllers) controller.abort();
+}
+
 /** Cancel both active and queued work. A new extension factory gets a new thread. */
 export function cancelSideThread(sideThread: SideThread): void {
   if (sideThread.cancelled) return;
   sideThread.cancelled = true;
-  for (const controller of sideThread.controllers) controller.abort();
+  abortSideThreadRuns(sideThread);
 }
 
 export function buildSideQuestionMessages(

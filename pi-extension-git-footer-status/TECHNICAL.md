@@ -8,6 +8,12 @@ Enhanced Pi footer with git health and model/token telemetry.
 
 ![Status bar with metrics and git context](https://unpkg.com/@firstpick/pi-extension-git-footer-status/images/Statusbar_v0.1.5.png)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 ignores extension footer replacement. Its status rows can show information, but they retain the native bar, collapse alignment padding and follow the host’s global status visibility. They do not preserve this package’s replacement layout or visibility controls. A different status-row presentation would be a separate adaptation; it is not implemented or approved as equivalent.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Install
 
 ```bash

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { parseArguments, runCli, writeExplicitOutput } from "../skills/code-quality/scripts/scan.mjs";
 import { collectGitInputs } from "../skills/code-quality/scripts/lib/capture.mjs";
 import { ScanDeadline } from "../skills/code-quality/scripts/lib/runner.mjs";
@@ -11,6 +13,33 @@ function stream() {
   let value = "";
   return { write(chunk) { value += String(chunk); }, value: () => value };
 }
+
+test("linked skill CLI runs snapshots and rejects invalid arguments", async () => {
+  const root = await temporaryDirectory();
+  const scriptDirectory = fileURLToPath(new URL("../skills/code-quality/scripts/", import.meta.url));
+  const linkedDirectory = path.join(root, "linked-skill-scripts");
+  try {
+    await writeFixture(root, "src/value.js", "export const value = 1;\n");
+    await fs.symlink(scriptDirectory, linkedDirectory, process.platform === "win32" ? "junction" : "dir");
+    const scanner = path.join(linkedDirectory, "scan.mjs");
+    const output = path.join(root, "reports", "snapshot.json");
+    const options = { cwd: root, encoding: "utf8", timeout: 15_000, maxBuffer: 1024 * 1024 };
+    const snapshot = spawnSync(process.execPath, [scanner, "snapshot", "--scope", "src", "--format", "json", "--out", output], options);
+    assert.equal(snapshot.error, undefined);
+    assert.equal(snapshot.status, 0, snapshot.stderr);
+    assert.equal(snapshot.stderr, "");
+    assert.equal(JSON.parse(snapshot.stdout).snapshot.current.physicalLines.total, 1);
+    assert.equal(JSON.parse(await fs.readFile(output, "utf8")).snapshot.current.physicalLines.total, 1);
+
+    const invalid = spawnSync(process.execPath, [scanner, "--bogus"], options);
+    assert.equal(invalid.error, undefined);
+    assert.equal(invalid.status, 2);
+    assert.match(invalid.stderr, /code-quality scanner:/u);
+    assert.equal(invalid.stdout, "");
+  } finally {
+    await removeDirectory(root);
+  }
+});
 
 test("CLI accepts only explicit scan/snapshot/compare contracts", () => {
   assert.deepEqual(parseArguments(["scan", "--base", "HEAD", "--scope", "src", "--scope=lib", "--include-untracked", "--format", "json"]), {

@@ -36,6 +36,18 @@ pi install npm:@firstpick/pi-skill-server-audit
 
 Restart Pi if the skill does not appear in your current session.
 
+### Use with OMP
+
+Link a local checkout of this package:
+
+```bash
+omp plugin link /path/to/pi-skill-server-audit
+```
+
+Keep that checkout available. OMP stores the link for your user, so the skill is available across projects. Start a fresh OMP session, then ask:
+
+> Use server-audit to review the SSH configuration I provide. Report risks and proposed fixes only. Do not run commands or change the server.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-server-audit/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

@@ -1,11 +1,11 @@
-# Subagent Review Diversity for Pi
+# Subagent Review Diversity for Pi and OMP
 
-Guides Pi to use different reviewer providers when usable alternatives exist, without blocking reviews when they do not.
+Guides Pi and OMP to use different reviewer providers when usable alternatives exist, without blocking reviews when they do not.
 
 ## What you can do
 
-- Launch one worker or several workers as the task requires.
-- Run sequential or parallel workers through normal subagent workflows.
+- Receive the same reviewer guidance with Pi delegation tools or OMP’s native task tool.
+- Keep worker counts and normal sequential or parallel workflows unrestricted.
 - Use different reviewer providers when suitable models are available and unblocked.
 - Continue with the same provider or model when alternatives are unavailable, blocked, or fail.
 
@@ -19,14 +19,24 @@ pi install npm:@firstpick/pi-extension-subagent-minimum-fanout
 
 Restart Pi if the package does not appear in your current session.
 
+For OMP, keep a local checkout of this package and link its directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-subagent-minimum-fanout
+```
+
+The link is user-level and available across projects. Retain the linked checkout and start a fresh OMP session.
+
 ## How to use it
 
-There is no setup for everyday use. Ask Pi to review your change with independent reviewers. It receives guidance to check which providers are usable and record why a fallback was needed.
+There is no setup for everyday use. Ask your agent to review your change with independent reviewers. With a delegation tool active, it receives guidance to check which providers are usable and record why a fallback was needed.
 
 Worker and workflow launch counts are not restricted. If your workflow requires two reviewers, keep two separate, read-only, fresh-context runs even when they use the same provider or model. Provider reuse needs no waiver.
 
-This is guidance, not an availability detector or a hard review gate. Reload or restart Pi after updating from the previous blocking version.
+## Before you start
+
+This is guidance, not an availability detector or a hard review gate. Start a fresh OMP session or reload/restart Pi after updating from the previous blocking version.
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-subagent-minimum-fanout/TECHNICAL.md) for complete commands, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, compatibility, security, and troubleshooting information.

@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-tech-news",
-  "version": "0.2.2",
-  "description": "Tech news tools and commands for Pi using Hacker News, Reddit, Socket.dev, and daily.dev sources.",
+  "version": "0.2.4",
+  "description": "Tech news tools and commands for Pi and OMP using Hacker News, Reddit, Socket.dev, and daily.dev sources.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-tech-news#readme",
   "repository": {
@@ -25,14 +25,45 @@
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-tui": "^19.2.1"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "files": [
     "index.ts",
+    "core.ts",
+    "omp.ts",
+    "omp-render.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
+      "optional": true
+    }
+  }
 }

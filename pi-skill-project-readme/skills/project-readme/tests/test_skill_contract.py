@@ -29,6 +29,8 @@ EXPECTED_FILES = [
     "skills/project-readme/tests/test_skill_contract.py",
     "tests/routing/project-readme.json",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE",
 ]
 PRIVATE_PATH = re.compile(r"(?i)(?:[A-Z]:\\Users\\[^\\\s]+|/(?:home|Users)/[A-Za-z0-9._-]+)")
@@ -382,8 +384,8 @@ class ProjectReadmeContractTests(unittest.TestCase):
         ]:
             self.assertIn(heading, readme)
         self.assertIn(f"pi install npm:{PACKAGE_NAME}", readme)
-        # TECHNICAL.md is not in the npm tarball, so the README must link to the repository copy.
-        self.assertIn("[TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-project-readme/TECHNICAL.md)", readme)
+        # The advanced user guide ships alongside the README.
+        self.assertIn("[TECHNICAL.md](TECHNICAL.md)", readme)
         self.assertNotRegex(readme, r"(?mi)^##+\s+(?:Architecture|Technology|Project structure|Development|Testing|Publishing)\s*$")
         self.assertNotIn("npm test", readme)
 

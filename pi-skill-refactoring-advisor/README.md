@@ -38,6 +38,18 @@ pi install npm:@firstpick/pi-skill-refactoring-advisor
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-refactoring-advisor
+```
+
+This user-level link works across projects. Keep the checkout available at that path and start a fresh OMP session after linking.
+
+In Pi or OMP, open the project you want to refactor and ask:
+
+> Use refactoring-advisor to plan a refactor of the request parser. Preserve its public inputs, errors, and cancellation behavior. Inspect the callers and existing tests first; do not edit files yet.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

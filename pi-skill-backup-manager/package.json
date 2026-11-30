@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-backup-manager",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Agents should invoke this skill for backup health checks, restore testing, NAS/Gitea backup integrity, 3-2-1 strategy review, backup script audits, or verifying repositories and archives can be restored safely.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-backup-manager#readme",

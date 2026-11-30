@@ -1,0 +1,138 @@
+{
+  "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "sourceBase": "1315f54db50108dff15292892ddcebe603ef7c45",
+  "inputGraphLock": "plans/planned/omp-host-pinned-dependency-lock.json",
+  "inputGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49",
+  "contract": "plans/archive/omp-host-pinned-clean-installation.md",
+  "contractSha256": "ad3557cade6d8a47c105abc4f084487ee238c45d6a53d30ee621225219c06eb6",
+  "counts": {
+    "declarations": 100,
+    "acceptedLocal": 84,
+    "excludedStockHost": 11,
+    "open": 5
+  },
+  "summary": {
+    "status": "passed-script-disabled-installed-byte-verification",
+    "elapsedSeconds": 6.366,
+    "umask": "0o22",
+    "installedPackages": 739,
+    "filesVerified": 65782,
+    "bytesVerified": 1114141328,
+    "candidatePackageCopies": 179,
+    "candidatePackedFilesVerified": 4231,
+    "registryArchives": 277,
+    "skippedPlatformOptionalCopies": 14,
+    "modeNormalizations": 229,
+    "scriptBearingCopiesNotExecuted": 8,
+    "vendorCopies": 10,
+    "issues": [],
+    "fixtures": {
+      "pi": {
+        "packages": 378,
+        "candidateCopies": 95,
+        "candidatePackedFiles": 2201
+      },
+      "omp": {
+        "packages": 361,
+        "candidateCopies": 84,
+        "candidatePackedFiles": 2030
+      }
+    },
+    "nativeHostLaunches": 0,
+    "runtimeAcceptance": false
+  },
+  "installationCommands": [
+    {
+      "fixture": "pi",
+      "argv": [
+        "npm",
+        "ci",
+        "--ignore-scripts",
+        "--strict-peer-deps",
+        "--no-audit",
+        "--no-fund",
+        "--omit=dev",
+        "--loglevel=http",
+        "--logs-dir=/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/npm-logs-pi"
+      ],
+      "cwd": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-pi",
+      "exitCode": 0,
+      "elapsedSeconds": 17.143,
+      "stopReason": null,
+      "allocatedBytes": 656830464,
+      "peakSampledAllocatedBytes": 656506880,
+      "survivorsBeforeCleanup": [],
+      "manifestUnchanged": true,
+      "lockUnchanged": true
+    },
+    {
+      "fixture": "omp",
+      "argv": [
+        "npm",
+        "ci",
+        "--ignore-scripts",
+        "--strict-peer-deps",
+        "--no-audit",
+        "--no-fund",
+        "--omit=dev",
+        "--loglevel=http",
+        "--logs-dir=/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/npm-logs-omp"
+      ],
+      "cwd": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-omp",
+      "exitCode": 0,
+      "elapsedSeconds": 7.259,
+      "stopReason": null,
+      "allocatedBytes": 648785920,
+      "peakSampledAllocatedBytes": 636104704,
+      "survivorsBeforeCleanup": [],
+      "manifestUnchanged": true,
+      "lockUnchanged": true
+    }
+  ],
+  "evidence": {
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/expected.json": "2c8774373e1afbaeddd0fbba5ea03d451e2f60bbf41300a414091522694ddb56",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/commands.json": "a2985ecdf9eaf58d61fdcd3a79ba5396cbecaa37ff5598d211040f9d2660e226",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/install-complete.json": "fa8e26d3259a74a2a13c54fc3ba221d9b363c1c6d81ed4bf0fc2ee5f98766683",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/installed-archive-inputs.json": "077d862b16ea457398e7e24273713688c071b0c72fca05103ec2f76fadcdf207",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verification.json": "a6dde13dc5db95943293b682064a6fb37efc9b1df36efa876bcc6061bf82ee48",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/installed-byte-bindings.json": "4461dd5247c57df4523a1a6e10d0f2d7cc398bfb3dc149855424689219f13482",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/mode-normalizations.json": "9f7348d611be2b1cd961e18e6ff7d5c2f04301ee05da499fa1d272320f51b8a1",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/skipped-optional.json": "dc17ad67dc652a5138ec49172dff64492634a1818cf12737b42f66e1b5a1d5fb",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/disabled-install-scripts.json": "6546ccb5239222e6afdca0f0d516cb18f7ae3aca37fc96b62899d96e8e5cd7a1",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/vendor-layout.json": "08153dbd02662fc2f205117061152bedd5a2b43bb1b222377ae3ab4e373f0421",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/install.py": "3d4cce548af5f1a65993322c27c726872b3d276a06458cc1513d85e6648edd35",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/cache-archives.cjs": "0a266aad2ca650fd8c11db93bdb8e5d943462b63c8bef68bd9d626a26df5b1d1",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verify_installed.py": "d35696f61bdbb5350a1685b98b16c6a52060c1d2db76ec1f5795d0a30371c65d",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/cache-archives-attempt-1.cjs": "fefb36a31f03a36817ede606acc312182b9975d651d8115408eb3d5b2f9c7168",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/cache-archive-failure.txt": "1c92178e9180c856cb1bd627af4c000bba87cb76a6cfd54cace0df59b980f96c",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verify-installed-attempt-1.py": "7444cef50f6bd2353a5109b7bcaf6898013a610df9d984a164762da0322f5461",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verification-attempt-1.stderr.log": "3c8c3696b71066d82329d70c133e8f5d4fb21d9b253da500660f06f9c60cf00c",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verification.stdout.log": "26b6406512d63e857fa3cffd0729b471c00bf9c1847c058688f4a1f39f738aae",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verification.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/pi.stdout.log": "fb2bc3f6aefe27b1806c41f52fcae6d8977432b176ae514bafe944a2dbe76c2b",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/pi.stderr.log": "574b02259b6ddad90fcb377c82e6ef6bcc66a5b0c70b61bbc3f800704fbca2ec",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/omp.stdout.log": "066c2113fcab7271f6c8bb608bf7ca7f25fd6f8c7d9f79ccfde27cf3e80ea838",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/omp.stderr.log": "483696084d90baef1d787e74da49ec5e789f3980d0ddf52bece0f6756214fa5c",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/checkpoint.py": "92ee4e87b2824ec663f0b31f16440fe5dbe8b286467049ffc746573683fbda7b",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/verify_checkpoint.py": "4a5f1223ebaaa3eec5372aaefb090a78b23bff2feaf39c3262284bd7ed051829"
+  },
+  "fixtureInputs": {
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-pi/package.json": "8b5a532b25efae2ec0911e5427045b8fd12e8ae4c1c5f3e7a4a46e1c04f6e8ef",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-pi/package-lock.json": "265f0e8cf94938c26b021f020b9914fd8262946a20ca28d4891eb1617cd6bcfb",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-omp/package.json": "6d44ee49488fb3fc43f21478729cad627e74162c34f8fb1379790c5a6ba76e16",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/fixture-omp/package-lock.json": "13ff82424c691dacdcf5307cdc95ece54543aa4e0f773225e5f23164cf3c78aa"
+  },
+  "npmExtractionSource": {
+    "path": "/home/firstpick/.npm-global/lib/node_modules/npm/node_modules/pacote/lib/fetcher.js",
+    "sha256": "b7d5a642322323017f778d113729a87dd340d4155bab90c44089b8b0ffced486",
+    "scope": "Source evidence for executable-bin and extraction-mode normalization, not product runtime proof."
+  },
+  "limitations": [
+    "All lifecycle scripts disabled; native dependency behavior not verified.",
+    "No package/SDK/OMP/Pi/tool execution or new host module binding proof.",
+    "Fixture packs skip packaging lifecycle scripts and are not release archives.",
+    "Other operating systems and architectures not installed.",
+    "Final combined supported-inventory and all remaining package/review gates remain open."
+  ]
+}

@@ -10,7 +10,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 pi install npm:@firstpick/pi-skill-deep-research
 ```
 
-No configuration is required for normal use.
+OMP 19.2.1 can use a local checkout via `omp plugin link /path/to/pi-skill-deep-research`. The link is user-level and works across projects; keep the checkout available. No configuration is required for normal use.
 
 ## Using the skill
 

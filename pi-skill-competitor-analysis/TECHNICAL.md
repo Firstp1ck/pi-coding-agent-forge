@@ -12,6 +12,10 @@ A Pi skill for tasks involving comparing competing products, services, libraries
 pi install npm:@firstpick/pi-skill-competitor-analysis
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can use this skill through a local checkout linked with `omp plugin link /path/to/pi-skill-competitor-analysis`. The link is user-level and works across projects. Keep the checkout available while using the link. Pi installation remains supported.
+
 ## Requirements and fallback
 
 Current comparisons require host-provided web search/fetch access; this package does not bundle retrieval tools. When web access is unavailable, provide the source documents directly and treat time-sensitive claims as unverified rather than inventing current data.

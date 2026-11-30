@@ -120,7 +120,7 @@ DAILY_DEV_COOKIE="..."                 # full Cookie request header
 DAILY_DEV_AUTHORIZATION="Bearer ..."   # optional; full header or token-only value accepted
 ```
 
-Auth precedence for `/news dailydev` is:
+Auth precedence for `/news dailydev` is documented in [the user reference](TECHNICAL.md#dailydev-setup).
 
 Treat session headers like passwords. They authenticate your browser session and may expire.
 
@@ -175,3 +175,33 @@ Treat these cookie values like passwords. They authenticate your Reddit browser 
 ## Install locally
 
 Then run `/reload` in Pi.
+
+## Native OMP entry
+
+The Pi manifest retains `index.ts`; OMP's separate manifest loads `omp.ts`. `core.ts` owns the unchanged feed URLs, filtering, ranking, authentication, Markdown and save behavior. Pi creates its original Box/Text message view. OMP uses native JSX text components and `omp-render.ts` previews, keeping all source labels visible when collapsed and the complete content when expanded. Neither rendering path writes notes.
+
+Native tools use exclusive scheduling, avoiding overlap on this package's working indicator. The shared indicator remains owned by pi-utils and is not modified here. Setup uses native `select` and `input` with an abort signal, checks that signal again after each dialog settles, and aborts on session start, switch, branch, tree, clear and shutdown. Shared setup also checks the native signal immediately before the first synchronous environment-file or process-environment mutation, after the final awaited answer. This covers a transition after the dialog adapter has returned. Pi setup supplies no signal and retains its existing behavior. Undefined native answers cancel the whole unfinished setup; an explicitly submitted empty optional input remains optional. Credential fields request native secret masking. No system prompt hook is installed.
+
+## Offline verification
+
+The package had no existing test suite before the native port. The new `tests/news.test.mjs` exercises the public registration and tool/command boundary with private fetch interceptors. Expected `tests/socket.md` and `tests/security.md` are independent literal byte fixtures. Production URLs and authentication precedence are not rewritten for tests. `tests/fixtures.mjs` rejects unknown transports and supplies bounded, synthetic feed and security records. No real credentials, feeds or CVE lookup are used.
+
+The test suite creates its own child HOME, XDG and agent paths before importing storage code. It preserves the caller's environment file and news directories. The isolation regression runs a public feed/save case with a seeded caller file and checks its exact bytes. Cancellation regressions cover all five setup commit paths, preserving both file and process environment after the last answer settles.
+
+Use a disposable dependency graph for tests. On this Linux host all test, dependency, pack and render commands run below `~/.local/bin/t3-build` followed by `env -i` with an allowlisted environment. Use NVMe scratch, `PYTHONDONTWRITEBYTECODE=1` and disabled update/telemetry/provider discovery. With the package and local pi-utils 0.3.3 available in that private graph:
+
+```bash
+npm test
+```
+
+`tests/host-runtime.py` runs actual Pi 1.6.0 or OMP 19.2.1 with a loopback scripted provider, a private feed interceptor, finite request/time budgets and owned-process cleanup. Run it inside `unshare -Urn` with only loopback up, below the same launcher/environment boundary. Arguments are `--package`, `--utils`, `--out`, `--host pi|omp` and optional OMP `--linked`. Render the captured raw terminal frames with the repository's `dev/omp/render-terminal.mjs` using pinned xterm.js 6.0.0 and headless Chromium. Test files are contributor resources and are not required in the package archive.
+
+The native dialog unit tests replace only JSX construction with a plain value to exercise callback settlement; actual host tests verify native loading, command/tool dispatch and rendering separately. Feed APIs use caller cancellation where provided; tests inject timeout failures rather than asserting a nonexistent package request timer.
+
+### Preserved limitations
+
+The old source declares comment-tree depth/count schemas, but registers no item/comment tool and implements no comment-tree traversal. Feed tests verify that Hacker News child IDs are never fetched; no comment-tree feature is added or claimed.
+
+Version 0.2.2's nonempty Reddit/Socket security fallback reaches a CVE-only formatter and throws when source metadata is missing. The native port preserves that behavior and retains a baseline reproduction; changing its output/security interpretation is outside this port. Empty fallback results still report no confirmed CVEs. Repeated save commands write again while suppressing another custom message; result redraws never save. Existing timestamp-based filenames and loaded-extension display suppression are unchanged.
+
+Native full typechecking, fresh registry installation with unpublished pi-utils 0.3.3, other platforms, current security intelligence and real model synthesis remain separate gates. A local host fixture or archive test does not establish those claims.

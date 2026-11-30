@@ -73,3 +73,19 @@ Cursor local-agent runs may execute commands and edit files. Pi asks for confirm
 - The available model list depends on the signed-in Cursor account.
 - Token and cost values may be estimated when Cursor does not provide final usage.
 - Long prior tool output may be shortened before it is sent to Cursor to avoid repeatedly resending large logs.
+
+## OMP compatibility and storage
+
+The native adapter targets OMP 19.2.1 on Linux; Pi 1.6.0 remains supported through the original entry. The pinned Cursor SDK stays at **1.2.0** and requires Node.js 22.13 or newer. You must keep the linked package and its dependencies available, then start a fresh session after linking or updating. A local dependency graph is verified; fresh registry installation awaits publication of the required `@firstpick/pi-utils` 0.3.3.
+
+All five `/cursor-composer*` slash commands and the separate `cursor_composer_agent` tool keep their names. Select `cursor-composer/composer-2.5` using OMP `/model` for a normal streamed conversation. Selecting that provider authorizes Cursor's local agent for your conversation, with its own tools; OMP's declared tools are not forwarded to Cursor. The standalone command is an explicit task request. The delegated tool still requires confirmation unless you deliberately disable it with the existing setting.
+
+Native provider runs use the OMP session's workspace, including when it differs from the process directory. The same workspace supplies the fallback `.env` lookup. Calls without a session workspace use the process directory.
+
+Authentication precedence stays: `CURSOR_API_KEY`, workspace `.env`, then `~/.pi/agent/.env`. Setup's global save target remains the Pi file, including under OMP. The status command reports the source and path, never the key. After importing a file key into the process, later resolution reports the environment source; restart to reload a changed file.
+
+The optional scoped-model confirmation and `/cursor-composer-add-scoped-model` still change **Pi's** `~/.pi/agent/settings.json` `enabledModels` list. They preserve existing entries and unrelated settings. They do not configure OMP's active model scope. Use OMP's model controls for that. No settings or credentials are migrated between hosts.
+
+Native setup input is masked. Escape closes setup without opening a later save or scope dialog. Session clear, switch, branch, tree navigation and shutdown cancel pending native dialogs and active SDK work. A cancelled command cannot publish its result or a late SDK error into the new session or overwrite a later command's progress. Errors from a current command remain visible. Provider abort and delegated-tool cancellation also propagate to the SDK. Native delegated tools run exclusively so their confirmation cannot overlap another tool call. Cancellation depends on the SDK honoring its cancel/dispose operations; no new timeout or automatic retry is introduced.
+
+Verification uses synthetic SDK and loopback provider responses. It establishes request mapping, streaming, usage, rendering and cleanup; it does not establish real account authentication, Cursor sandbox guarantees, SDK provisioning, remote execution or model quality. Other host versions and platforms remain unverified.

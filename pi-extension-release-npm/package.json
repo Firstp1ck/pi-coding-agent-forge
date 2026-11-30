@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-release-npm",
-  "version": "0.5.3",
+  "version": "0.5.5",
   "description": "Pi command to run npm package release workflow with publish confirmation.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-release-npm#readme",
@@ -26,17 +26,25 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.3.2"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
+    "@oh-my-pi/pi-tui": "^19.2.1"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-coding-agent": {
       "optional": true
     },
     "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-tui": {
       "optional": true
     }
   },
@@ -52,6 +60,15 @@
     "release/",
     "release-records.ts",
     "TECHNICAL.md",
-    "DEVELOPMENT.md"
-  ]
+    "DEVELOPMENT.md",
+    "core.ts",
+    "omp.ts",
+    "omp-ui.ts",
+    "release-ui.ts"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  }
 }

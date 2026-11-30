@@ -4,11 +4,31 @@ Advanced user inputs, evidence, compatibility, and limitations.
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
-## Install
+## Installation and compatibility
+
+Pi keeps its npm installation path:
 
 ```bash
 pi install npm:@firstpick/pi-skill-refactoring-advisor
 ```
+
+For OMP, use a retained local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-refactoring-advisor
+```
+
+OMP 19.2.1 stores this link at user level, so the skill is available across projects. Keep the checkout at the linked path. If you move it, link its new location. Start a fresh OMP session after linking or updating the skill so the session sees the current instructions.
+
+Verified on Linux with Pi 1.6.0 and OMP 19.2.1. Both discover the same `refactoring-advisor` skill. The package contains instructions and needs no API key, runtime dependency, or package-specific settings. Your host still needs its usual model configuration for a conversation.
+
+You can check OMP discovery without a model request:
+
+```bash
+omp read skill://refactoring-advisor
+```
+
+If the skill is missing, check that the checkout still exists, repeat the link command, and start a fresh session. Successful instruction delivery does not establish that a model follows the guidance or that a proposed refactor preserves behavior. Review the changes and their actual checks.
 
 ## Starting from existing work
 

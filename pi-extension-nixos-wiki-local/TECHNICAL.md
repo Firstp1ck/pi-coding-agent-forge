@@ -1,10 +1,10 @@
-# Technical reference: Nixos Wiki Local for Pi
+# Technical reference: Local NixOS and Nix documentation
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
-Local NixOS/Nix documentation retrieval for Pi, backed by the shared `pi-utils` local-wiki engine.
+Local NixOS/Nix documentation retrieval for Pi and OMP.
 
 ## Sources
 
@@ -33,9 +33,23 @@ Set `NIXOSWIKI_DOCS_PATH=/path/to/docs` to override the corpus path, useful for 
 - `nixoswiki_related`
 - `nixoswiki_smoke_test`
 
-## Skill references
+## Compatibility and storage
 
-Markdown parsing uses frontmatter titles when present, ignores headings inside fenced code blocks, and strips common `{#anchor}` suffixes from headings/titles.
+Verified hosts are Linux, Pi 1.6.0 and OMP 19.2.1. OMP local linking requires retaining the linked checkout and its dependencies. `omp plugin link /absolute/path/to/pi-extension-nixos-wiki-local` is user-level, including when used from a project. Restart OMP after linking or updating. Pi installation and commands are unchanged.
+
+`NIXOSWIKI_DOCS_PATH` accepts an absolute path or a leading `~`; the default is `~/.nixoswiki`. Search caches remain under `~/.cache/pi/nixos-wiki-local` on both hosts. Cache refresh checks the document count and newest modification time. Use setup to rebuild after edits that preserve both values.
+
+The optional `nixos-local` skill can activate local routing for a session. OMP respects its native admitted skill catalog. When the `firstpick-skills` selector is active in the TUI, its session, model and global selections also apply. RPC and print sessions do not apply that TUI selector. Topic detection still works with the skill disabled. Unrelated requests without the skill receive no extra routing policy. Pi custom continuations skip routing. OMP custom continuations bypass the routing hook and reuse the previous host prompt, including any policy already delivered.
+
+## Safety and troubleshooting
+
+Setup clones shallow sparse checkouts and excludes common binary files. Existing repositories receive `git pull --ff-only`. An existing non-Git path is reported and left in place. Failed setup does not remove partial checkouts; inspect the reported Git error before retrying. Do not place unrelated repositories at the configured paths.
+
+Missing or empty corpora produce a setup warning and abort local Nix-related lookup. OMP print and JSON modes write setup guidance to standard error; JSON output remains separate. Interactive and RPC sessions keep their native warning display. Run the status command to check the path and page count. The smoke command expects representative upstream pages, so a small custom corpus may be searchable while failing smoke checks. Sparse sources omit some generated command and option references. Verify missing or stale details against official online documentation.
+
+Retrieval reads local documentation. If your agent uses a remote model, retrieved excerpts and local citation paths may be sent to that provider. Routing is guidance, not a guarantee of model behavior. The package does not run Nix diagnostics or system mutations automatically.
+
+## Skill references
 
 The packaged `nixos-local` skill includes reference notes matching the ArchWiki-local style:
 

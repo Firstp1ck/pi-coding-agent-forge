@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-competitor-analysis
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-competitor-analysis
+```
+
+Keep the checkout available; the user-level link works across projects. Start OMP and ask it to compare named alternatives using your priorities, as in the example above.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-competitor-analysis/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

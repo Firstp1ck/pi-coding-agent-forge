@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-code-security
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout and keep it available:
+
+```bash
+omp plugin link /path/to/pi-skill-code-security
+```
+
+The link is user-level and works across projects. In OMP, ask for a security review like the example above.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-code-security/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

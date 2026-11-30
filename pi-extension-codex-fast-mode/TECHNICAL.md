@@ -1,4 +1,4 @@
-# Technical reference: Codex Fast Mode for Pi
+# Technical reference: Codex Fast Mode for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
@@ -12,6 +12,18 @@ pi install npm:@firstpick/pi-extension-codex-fast-mode
 
 Restart Pi or run `/reload` after updating. Update the Pi Web UI companion too if you use its speed selector. Older companion versions understand only Normal and Fast.
 
+## OMP compatibility
+
+Linux verification covers Pi 1.6.0 and OMP 19.2.1. The same `/fast-mode` command works in both hosts. Node.js 22.19.0 or newer is required for Pi; use the runtime supplied by OMP for OMP.
+
+For OMP, link an absolute package directory with `omp plugin link /absolute/path/to/pi-extension-codex-fast-mode`. The link belongs to your OMP user profile, even if you request project scope. Keep the linked checkout or extracted directory available. Start a fresh session after linking or updating; a successful link alone does not prove the extension loaded.
+
+Run `/fast-mode status` in that fresh session. If the command is unavailable, check OMP's extension loader errors and confirm the linked directory still exists. Starting OMP with `--no-extensions` suppresses linked extension discovery.
+
+The preference stays with the active branch across session switches, new sessions, branch creation, and tree navigation. New empty sessions start in Normal. Old boolean-only preferences restore as Fast or Normal. State lives in the host's session records; the extension adds no separate settings file.
+
+Local verification exercised native commands and the serialized provider request hook without making an inference request. Model compliance, account eligibility, and upstream tier acceptance remain untested. The Pi Web UI companion described below is a separate Pi integration; this package does not provide an OMP Web UI speed selector.
+
 ## Commands
 
 | Command | Result |
@@ -24,7 +36,7 @@ Restart Pi or run `/reload` after updating. Update the Pi Web UI companion too i
 | `/fast-mode normal` | Remove the speed override |
 | `/fast-mode status` | Report the current branch's preference |
 
-Arguments are case-insensitive. Mode changes are refused while Pi is working or has queued messages; `status` remains available.
+Arguments are case-insensitive. Mode changes are refused while the host is working or has queued messages; `status` remains available.
 
 Normal is the default. The preference belongs to the active session branch and is restored when that branch is resumed or navigated. Normal leaves any existing provider request tier unchanged rather than forcing Standard processing.
 

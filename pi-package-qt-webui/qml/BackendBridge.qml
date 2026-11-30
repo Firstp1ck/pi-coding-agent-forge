@@ -6,6 +6,7 @@ import Quickshell.Io
 // raw Pi record: the backend translates, bounds, and renders content before it reaches here.
 Scope {
     id: bridge
+    readonly property string agentName: Quickshell.env("QT_WEBUI_AGENT") === "omp" ? "OMP" : "Pi"
 
     readonly property int protocolVersion: 1
     readonly property int maxTranscriptRows: 80
@@ -58,6 +59,11 @@ Scope {
     // Tabs: one Pi session per tab. Only the active tab is materialized here; the backend keeps a
     // bounded mirror of every tab and replays it when the active tab changes.
     property var tabs: []
+    readonly property var closeBlockedTabIds: {
+        const pending = pendingRequestCount > 0 ? Object.values(pendingRequests) : []
+        return tabs.filter(tab => tab.mutating === true
+            || pending.some(entry => entry.originTab === tab.id && entry.type === "resources_state")).map(tab => tab.id)
+    }
     property string activeTabId: ""
     property int selectionGeneration: 0
     readonly property int tabCount: tabs.length
@@ -712,7 +718,7 @@ Scope {
     // entry and queues the rest as follow-ups.
     function runSequence(sequenceId, callback) {
         if (!ready || active) {
-            if (callback) callback({ ok: false, error: { code: "busy", message: "Pi is busy" } })
+            if (callback) callback({ ok: false, error: { code: "busy", message: agentName + " is busy" } })
             return false
         }
         visibleError = ""
@@ -748,7 +754,7 @@ Scope {
         statusKind = "running"
         statusText = "Restarting…"
         visibleError = ""
-        postNotice("info", "Restarting Pi…")
+        postNotice("info", "Restarting " + agentName + "…")
         request("restart", {}, response => {
             if (!response.ok) {
                 restarting = false
@@ -938,7 +944,7 @@ Scope {
 
     function refreshResources(callback) {
         if (!ready || active || resourceLoading || resourceActionPending || modelActionPending) {
-            if (callback) callback({ ok: false, error: { code: active ? "busy" : "unavailable", message: active ? "Pi is busy" : "Resource state cannot be refreshed now" } })
+            if (callback) callback({ ok: false, error: { code: active ? "busy" : "unavailable", message: active ? agentName + " is busy" : "Resource state cannot be refreshed now" } })
             return false
         }
         resourceLoading = true
@@ -965,7 +971,7 @@ Scope {
 
     function setResourceProfile(type, scope, field, value, callback) {
         if (!ready || active || modelActionPending || resourceActionPending || resourceLoading || !resourcesAvailable) {
-            if (callback) callback({ ok: false, error: { code: active ? "busy" : "unavailable", message: active ? "Pi is busy" : "Resource profiles are unavailable" } })
+            if (callback) callback({ ok: false, error: { code: active ? "busy" : "unavailable", message: active ? agentName + " is busy" : "Resource profiles are unavailable" } })
             return false
         }
         resourceActionPending = true
@@ -1296,6 +1302,12 @@ Scope {
     // asks for confirmation before forcing.
     function closeTab(tabId, force, callback) {
         if (!tabById(tabId)) return false
+        if (closeBlockedTabIds.indexOf(tabId) !== -1) {
+            const response = { ok: false, local: true, error: { code: "busy", message: "Wait for this tab's current operation to finish before closing it" } }
+            postNotice("info", response.error.message)
+            if (callback) callback(response)
+            return false
+        }
         request("tab_close", { "tab": tabId, "force": force === true }, response => {
             if (!response.ok) {
                 if (response.error.code !== "busy") postNotice("error", "Could not close the tab: " + response.error.message)
@@ -1618,17 +1630,17 @@ Scope {
         switch (event.type) {
         case "extension.request":
             postNotice("warning", label + " needs your input", label)
-            notifyDesktop("Pi needs your input", label, event.tab)
+            notifyDesktop(agentName + " needs your input", label, event.tab)
             break
         case "run.end":
             postNotice(event.ok ? "info" : "error", label + (event.aborted ? " stopped" : event.ok ? " finished" : " failed"), label)
-            notifyDesktop(event.aborted ? "Pi stopped" : event.ok ? "Pi finished" : "Pi failed", label, event.tab)
+            notifyDesktop(agentName + (event.aborted ? " stopped" : event.ok ? " finished" : " failed"), label, event.tab)
             break
         case "pi.error":
             if (typeof event.message === "string" && event.message.length > 0) postNotice("error", label + ": " + event.message, label)
             break
         case "pi.exit":
-            if (event.code !== 0) postNotice("error", label + ": Pi exited (" + (event.code ?? event.signal ?? "unknown") + ")", label)
+            if (event.code !== 0) postNotice("error", label + ": " + agentName + " exited (" + (event.code ?? event.signal ?? "unknown") + ")", label)
             break
         case "notice":
             postNotice(String(event.level || "info"), label + ": " + String(event.message || ""), label)
@@ -1664,7 +1676,7 @@ Scope {
         dialogStates = states
         queue.push(dialog)
         dialogQueue = queue
-        if (notify) notifyDesktop("Pi needs your input", String(event.title || event.method))
+        if (notify) notifyDesktop(agentName + " needs your input", String(event.title || event.method))
         return true
     }
 
@@ -1740,7 +1752,7 @@ Scope {
         active = event.active === true
         if (restarting && (ready || statusKind === "error")) {
             restarting = false
-            if (ready) postNotice("info", "Pi restarted")
+            if (ready) postNotice("info", agentName + " restarted")
         }
     }
 
@@ -1931,7 +1943,7 @@ Scope {
             compacting = false
             commands = []
             commandsLoaded = false
-            clearDialogs(activeDialog || dialogQueue.length > 0 ? "Pending extension dialogs were cancelled because Pi exited" : "")
+            clearDialogs(activeDialog || dialogQueue.length > 0 ? "Pending extension dialogs were cancelled because " + agentName + " exited" : "")
             steeringQueue = []
             followUpQueue = []
             extensionStatusText = ""
@@ -1987,9 +1999,9 @@ Scope {
             runEnded(event.ok === true, event.aborted === true)
             usageTimer.restart()
             scheduleSessionCatalogRefresh()
-            if (event.aborted) notifyDesktop("Pi stopped", "The run was aborted")
-            else if (event.ok) notifyDesktop("Pi finished", sessionName.length > 0 ? sessionName : workspaceCwd)
-            else notifyDesktop("Pi failed", visibleError)
+            if (event.aborted) notifyDesktop(agentName + " stopped", "The run was aborted")
+            else if (event.ok) notifyDesktop(agentName + " finished", sessionName.length > 0 ? sessionName : workspaceCwd)
+            else notifyDesktop(agentName + " failed", visibleError)
             break
         case "extension.request":
             enqueueDialog(event, true)

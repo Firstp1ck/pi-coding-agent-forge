@@ -12,6 +12,16 @@ Do not assume GNU Bash, a particular username, UID, IP, release, Qt version, App
 
 ## Selecting the skill
 
+### OMP
+
+OMP 19.2.1 discovers this instruction-only package through its existing Pi manifest. Link a retained local checkout with `omp plugin link /absolute/path/to/pi-skill-sailfishos`. This creates a user-level link, available from other projects under the same OMP account. It is not project-only configuration. Moving or removing the checkout breaks the link.
+
+Start a fresh OMP session after linking or updating the checkout. Run `omp read skill://sailfishos` to read the instructions and resolve the installed resource paths. Then ask a scoped Sailfish question, identifying whether commands would run on a phone, SDK target, or connected host. References and optional helpers remain relative to the discovered skill directory; invoke helpers through `/bin/sh` using their resolved paths.
+
+Linux verification covers OMP 19.2.1 instruction and resource delivery and Pi 1.6.0 discovery. Both helpers were also exercised through OMP's linked paths with safe inputs and synthetic cached-package results. This establishes resource access and those helper behaviors, not model compliance or operation on a real Sailfish device. Real device diagnostics, authentication, package transactions, services, SDK builds and recovery remain unverified.
+
+### Pi
+
 In Pi, use `/skill:sailfishos` followed by the task, or ask a scoped Sailfish question in ordinary language. `/reload` refreshes an already-running session when needed. Resolve the installed skill directory from discovery rather than assuming a fixed npm installation path.
 
 Examples:
@@ -49,7 +59,8 @@ This package intentionally contains no personal device snapshot, local account s
 
 ## Troubleshooting
 
-- Skill missing: verify package discovery and reload the Pi session; do not replace global settings blindly.
+- Skill missing in Pi: verify package discovery and reload the session; do not replace global settings blindly.
+- Skill missing in OMP: check the retained checkout and user-level link, then start a fresh session and retry `omp read skill://sailfishos`. A link created under a different user account does not apply to yours.
 - Helper rejects the OS: identify the real device/backend and run there; do not bypass the guard.
 - Utility absent: discover a portable alternative before requesting a package addition.
 - Authentication denied: distinguish the root/SSH authentication flow from the lock code and cloud credentials; do not guess the cause or bypass it.

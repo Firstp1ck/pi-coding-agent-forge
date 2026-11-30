@@ -1,0 +1,21 @@
+# Skill Bank Manager — original review contract
+
+Review only `pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager/**` at integrated `9d6c44e0`, version 0.1.1, tree `d613276c063e600701e6c0a8c0f6e219bba0eecf`, against required local base `fdd88185` (0.1.0). This is one vendor unit; enclosing lifecycle bundle and sibling vendors are separate workstreams. No all-inventory or registry readiness follows.
+
+## Contract and invariants
+
+The vendor audits the configured Pi/Agent Skills bank on either host; it does not migrate storage or enumerate the entire native OMP skill bank. Preserve default roots, explicit settings/environment controls, tool/command names, schemas, result shapes, protected skill/policy and read-only inventory behavior. New OMP metadata serializes only the test-execution tool. Pi registration keeps its scheduling metadata. Shared cancellation checks must prevent pre-aborted or subsequent package launches without hiding an observed failure or killed result.
+
+Verify audit/overlap/prune and all three slash commands, exact discovered names/enabled filters/canonical paths/aliases, and complete skill/reference delivery through actual host-reported paths. Reports may be written only to deliberately selected fixture destinations. Existing caller-selected report overwriting is a documented baseline behavior, not a new sandbox promise.
+
+Default planning executes nothing. Explicit test execution runs only harmless synthetic scripts; confirm actual success, exit7, timeout and cancellation fields against the installed host, exact selection, deduplication and no subsequent launch after cancellation. Verify native batches serialize real scripts; do not infer this from registration alone. Skill/package/settings source bytes stay unchanged. All13 final archive members must match source, including executable CLI and guides. There is no runtime first-party dependency; enclosing unpublished utilities are not a registry-install claim.
+
+## Evidence and limits
+
+Read compact `omp-current-contract.md`, selected row in `omp-lifecycle-vendor-worker-contract.md`, package guides and implementation. Candidate handoff: `handoffs/omp/lifecycle-skill-bank-manager.md`. Canonical evidence: `reports/omp-readiness/screenshots/pi-skill-skill-bank-manager/provenance.json`. Parent checks: `reports/omp-readiness/waves/skill-bank-manager-parent/`. Worker7 source/archive tests and three fail-before regressions; four core actual Pi/OMP source/archive flows plus one archive expanded capture, total135 main requests; six nominated genuine PTY PNGs. Retained failed attempts, partial matrices, baseline expected failures and renderer socket-path failure are not passing gates. The original root-drive empty renderer directory was relocated after the new storage policy; historical commands remain exact.
+
+Both required original review slots use fresh context: Sol through Codex and Neon through Antigravity. Maximum two rounds. This is R1 against this contract. Report findings caused by the change, ordered by AGENTS criteria1–13, with file/line, violated requirement, direct reproduction, reach/severity and minimal remedy. Put pre-existing weaknesses and missing unexecuted boundaries separately. Parent verifies/dispositions findings and owns acceptance. Do not edit source, plans, canonical evidence, installed hosts or live state.
+
+All reviewer execution uses `~/.local/bin/t3-build` before allowlisted `env -i`; private HOME/XDG/agent paths and **all new scratch/render/cache directories beneath `/mnt/SSD_NVME_4TB/Development/`**. Actual hosts use loopback-only `unshare -Urn`, disabled implicit providers/update checks and finite budgets. Keep copied tests separate from an otherwise unmodified archive when testing runtime delivery. No external inference, real skill banks/memory/config, installs into live namespaces, publication, foreground windows or child delegation.
+
+Save `handoffs/omp/reviews/skill-bank-manager-sol-r1.md` or `skill-bank-manager-neon-r1.md`, plus retained private scratch. Distinguish fresh executions, audited records, retained verifier failures and unexecuted boundaries. Native full compiler, non-Linux/other versions, real model compliance, registry installation and enclosing-bundle integration remain unverified unless actually tested within authorized scope.

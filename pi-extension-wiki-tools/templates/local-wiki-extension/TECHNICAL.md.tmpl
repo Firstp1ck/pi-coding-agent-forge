@@ -1,0 +1,39 @@
+# Technical reference: {{displayName}} local wiki
+
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
+
+## Requirements and setup
+
+This generated package supports Pi and OMP 19.2.1. Linux verification uses Pi 1.6.0; other platforms are unverified. Package tooling requires Node.js 22.18 or newer. Git is needed only for setup with a configured repository.
+
+The shared utility requirement is `@firstpick/pi-utils` 0.3.3 or newer. That version is currently unpublished; local verification does not establish a fresh registry installation.
+
+Local documentation path: `{{docsPath}}`.
+
+Configured upstream repository: `{{repoUrl}}`. An empty value means you supply the local folder yourself. Creation never downloads it automatically. Run `{{setupCommand}}` explicitly to check the folder or clone/update the configured repository. Setup reports progress and counts matching files.
+
+The generated parser format is `{{docFormat}}`, with file pattern `{{fileExtensionsRegex}}`. Supported formats are Markdown, AsciiDoc and HTML.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `{{setupCommand}}` | Set up or update local docs, or report manual setup guidance |
+| `/{{extensionId}}_wiki-status` | Show docs path, page count and cache freshness |
+| `/{{extensionId}}_wiki-smoke-test [sample-size]` | Check sampled page titles, headings and local links |
+
+The `{{skillName}}` skill provides topic guidance. Topic prompts use local search first. Guidance delivery does not guarantee model compliance.
+
+With OMP's terminal `/firstpick-skills` selector active, global, model and branch choices control skill-triggered guidance. A disabled skill leaves unrelated prompts alone. Explicit topic requests still use local documentation. After setup succeeds with readable pages, the missing-docs warning clears; an empty checkout keeps the warning.
+
+## Local lookup and storage
+
+Search returns compact title/path/score results. Ask for snippets or match details only when needed. Use focused extraction for answers, headings to choose sections, full-page reading for broader context and related pages for connected topics. Outputs are bounded and report omitted sections. Query extracts support a minimum term count or all-term matching for broad queries.
+
+The cache is under `~/.cache/pi/{{extensionId}}-wiki-local` in both hosts. It is rebuilt from local docs when stale. Final answers should cite local paths and section names. Retrieval is read-only; setup is the explicit mutation boundary. {{mutationWarnings}}
+
+## Updating and troubleshooting
+
+Keep the generated directory when linked in OMP and start a fresh session after changing resources. An old generated package can gain the native entry through a reviewed Wiki Tools update preview, then explicit apply. Back up custom files before overwrite. No automatic rollback is provided.
+
+If setup reports no repository, populate the local docs path manually. If there are zero pages, check the configured format and file pattern. If results are too broad, first ask for stricter focused extracts; corpus-specific tuning is contributor work described in [DEVELOPMENT.md](DEVELOPMENT.md).

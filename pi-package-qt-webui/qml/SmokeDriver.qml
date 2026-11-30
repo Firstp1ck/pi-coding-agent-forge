@@ -73,6 +73,20 @@ Item {
 
     function fail(reason) {
         log("QT_WEBUI_SMOKE_FAILURE " + reason)
+        const tab = bridge.tabs.find(entry => entry.id === bridge.activeTabId)
+        log("QT_WEBUI_SMOKE_OPERATION_STATE " + JSON.stringify({
+            ready: bridge.ready,
+            tabReady: tab ? tab.ready : null,
+            mutating: tab ? tab.mutating : null,
+            draftKeyMatches: tab ? bridge.draftKey === tab.draftFile : false,
+            draftKeyLength: bridge.draftKey.length,
+            draftFileLength: tab ? String(tab.draftFile || "").length : 0,
+            closeBlocked: bridge.closeBlockedTabIds.indexOf(bridge.activeTabId) !== -1,
+            resourceLoading: bridge.resourceLoading,
+            pendingRequests: Object.values(bridge.pendingRequests).map(entry => ({
+                type: entry.type, originTab: entry.originTab, timedOut: entry.timedOut
+            }))
+        }))
         const rows = []
         for (let index = 0; index < bridge.transcriptModel.count; index++) {
             const row = bridge.transcriptModel.get(index)
@@ -472,10 +486,35 @@ Item {
 
     function startDraftOwnershipChecks() {
         phase = "draft-ownership"
+        waitFor("saved tab resource busy control", () => bridge.resourceLoading
+            && savedTabCloseButton(shell.sessionListItem) !== null, () => {
+            const button = savedTabCloseButton(shell.sessionListItem)
+            if (button.enabled || bridge.closeBlockedTabIds.indexOf(bridge.activeTabId) === -1)
+                return fail("saved tab close control allowed an outstanding resource read")
+            let refusal = null
+            if (bridge.closeTab(bridge.activeTabId, false, response => { refusal = response })
+                    || !refusal || !refusal.local || refusal.error.code !== "busy")
+                return fail("saved tab keyboard close bypassed resource busy control")
+            log("QT_WEBUI_DRAFT_RESOURCE_CLOSE_GUARDED")
+            closeSavedDraft()
+        })
+    }
+
+    function savedTabCloseButton(item) {
+        if (typeof item.accessibleName === "string" && item.accessibleName.indexOf("Close tab ") === 0 && item.visible) return item
+        for (const child of item.children || []) {
+            const button = savedTabCloseButton(child)
+            if (button) return button
+        }
+        return null
+    }
+
+    function closeSavedDraft() {
         waitFor("saved draft owner", () => {
             const tab = bridge.tabs.find(entry => entry.id === bridge.activeTabId)
             return bridge.ready && bridge.draftKey.length > 0 && tab !== undefined
-                && bridge.draftKey === tab.draftFile && tab.mutating === false && waitTicks >= 8
+                && bridge.draftKey === tab.draftFile && tab.mutating === false
+                && bridge.closeBlockedTabIds.indexOf(tab.id) === -1
         }, () => {
             const savedKey = bridge.draftKey
             shell.composerItem.setText("saved edit just before close")
@@ -506,7 +545,8 @@ Item {
                         shell.composerItem.setText("unsaved B")
                         bridge.selectTab(firstTab, selected => {
                             if (!selected.ok) return fail("first unsaved selection refused")
-                            waitFor("first unsaved draft restored", () => shell.composerItem.text === "unsaved A", () => {
+                            waitFor("first unsaved draft restored", () => shell.composerItem.text === "unsaved A"
+                                    && bridge.closeBlockedTabIds.indexOf(firstTab) === -1, () => {
                                 bridge.selectTab(second.data.tab.id, back => {
                                     if (!back.ok) return fail("second unsaved selection refused")
                                     waitFor("second unsaved draft restored", () => shell.composerItem.text === "unsaved B", () => {
@@ -1078,14 +1118,8 @@ Item {
         if (!dialog.saveCurrent(response => {
             if (!response.ok || bridge.resourceState.effective.samplingSources.top_k !== "session" || bridge.resourceState.sampling.applied.top_k !== 55) return fail("session sampling profile")
             log("QT_WEBUI_SMOKE_RESOURCE_SAMPLING_SAVED")
+            phase = "resource-model"
             if (!bridge.selectModel("fixture-provider", "fixture-model")) return fail("capability-loss model change refused")
-            waitFor("unsupported sampling preservation", () => !bridge.modelActionPending && bridge.currentModelId === "fixture-model" && bridge.resourcesAvailable && bridge.resourceState.model.id === "fixture-model", () => {
-                if (dialog.samplingSupported("top_k") || dialog.samplingStored("top_k") !== 55 || dialog.samplingEffective("top_k") !== 55) return fail("unsupported sampling was not preserved")
-                if (bridge.resourceState.sampling.applied.top_k !== undefined || dialog.samplingReason("top_k").length === 0) return fail("unsupported sampling was applied or has no reason")
-                log("QT_WEBUI_SMOKE_RESOURCE_UNSUPPORTED_PRESERVED")
-                dialog.close()
-                schedule("sessions")
-            })
         })) fail("session sampling save refused")
     }
 
@@ -1364,6 +1398,18 @@ Item {
 
         function onModelActionPendingChanged() {
             driver.advanceModels()
+            if (driver.phase !== "resource-model" || driver.bridge.modelActionPending) return
+            driver.phase = "resource-model-settled"
+            // The request owns its ten-second deadline; the three-second check below
+            // measures visible state only after that request has settled.
+            driver.waitFor("unsupported sampling preservation", () => driver.bridge.currentModelId === "fixture-model" && driver.bridge.resourcesAvailable && driver.bridge.resourceState.model.id === "fixture-model", () => {
+                const dialog = driver.shell.resourceProfilesDialog
+                if (dialog.samplingSupported("top_k") || dialog.samplingStored("top_k") !== 55 || dialog.samplingEffective("top_k") !== 55) return driver.fail("unsupported sampling was not preserved")
+                if (driver.bridge.resourceState.sampling.applied.top_k !== undefined || dialog.samplingReason("top_k").length === 0) return driver.fail("unsupported sampling was applied or has no reason")
+                driver.log("QT_WEBUI_SMOKE_RESOURCE_UNSUPPORTED_PRESERVED")
+                dialog.close()
+                driver.schedule("sessions")
+            })
         }
 
         function onCompactionFinished(ok) {

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-sailfishos",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Portable Agent Skill for safe Sailfish OS diagnostics, packages, repositories, services, apps, and SDK workflows.",
   "license": "MIT",
   "author": "Firstpick",

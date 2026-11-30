@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-code-workflows",
-  "version": "0.1.8",
+  "version": "0.1.10",
   "description": "Reusable Pi prompt templates for code review, bug fixing, recommendation implementation, issue analysis, incident triage, and landing-page design concepts.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-code-workflows#readme",
@@ -23,14 +23,29 @@
   ],
   "pi": {
     "prompts": [
-      "./commands"
+      "./commands/fix.md",
+      "./commands/incident.md",
+      "./commands/issue-fix.md",
+      "./commands/issue-new.md",
+      "./commands/land-page.md",
+      "./commands/project.md",
+      "./commands/recomended.md",
+      "./commands/code-review-prompt.md",
+      "./commands/review.md",
+      "./commands/sum-issue.md"
     ]
   },
   "files": [
     "commands",
+    "scripts",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "scripts": {
+    "sync:aliases": "node scripts/sync-prompt-aliases.mjs",
+    "test": "node scripts/sync-prompt-aliases.mjs --check",
+    "prepack": "npm test"
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-quickshell-wiki-local",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Offline Quickshell guides, full published API and core Qt references for desktop-shell development, with newest-release setup and local citations.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-quickshell-wiki-local#readme",
@@ -28,9 +28,21 @@
       "./skills"
     ]
   },
+  "omp": {
+    "extensions": ["./omp.ts"],
+    "skills": ["./skills"]
+  },
+  "dependencies": {
+    "@firstpick/pi-utils": "^0.3.3"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1",
     "typebox": "*"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": { "optional": true },
+    "@oh-my-pi/pi-coding-agent": { "optional": true }
   },
   "scripts": {
     "test": "bun test tests/*.test.ts && python3 -m unittest discover -s tests -p 'test_*.py'",
@@ -38,11 +50,13 @@
   },
   "files": [
     "index.ts",
+    "omp.ts",
     "snapshot.ts",
     "scripts/sync_docs.py",
     "skills",
     "references",
     "tests/*.ts",
+    "tests/*.mjs",
     "tests/*.py",
     "README.md",
     "TECHNICAL.md",

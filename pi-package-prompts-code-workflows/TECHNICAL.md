@@ -1,4 +1,4 @@
-# Technical reference: Prompts Code Workflows for Pi
+# Technical reference: Code workflow prompts for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
@@ -12,15 +12,26 @@ Reusable prompt templates for code review, debugging, issue planning, incident t
 pi install npm:@firstpick/pi-prompts-code-workflows
 ```
 
-For local testing from this repository root:
-
-```bash
-pi install ./pi-package-prompts-code-workflows
-```
-
 ## Configuration
 
-No required configuration. After installation, type `/` in Pi to autocomplete the prompt templates.
+No required configuration. After installation, type `/` to autocomplete the prompt templates. Linux delivery was verified with Pi 1.6.0 and OMP 19.2.1. Other versions and platforms have not been verified.
+
+## Command reference
+
+Commands accept trailing context through their argument placeholders. `/sum-issue` has fixed instructions without placeholders: OMP appends supplied context after them, while Pi keeps only the fixed instructions.
+
+| Pi command | OMP command | Use |
+| --- | --- | --- |
+| `/code-review-prompt [files/context]` | Same | Review selected code and report prioritized findings. |
+| `/review [files/context]` | Not available; OMP's built-in reviewer owns it | The same review template under its original Pi name. |
+| `/fix [issue/context]` | Same | Diagnose and repair an issue, then verify it. |
+| `/project <outcome>` | Same | Start, update, or resume work. |
+| `/incident [issue/context]` | Same | Triage impact, mitigation, and investigation. |
+| `/issue-fix <issue>` | Same | Analyze an issue and save an implementation plan. |
+| `/issue-new <request>` | Same | Draft an issue title and body. |
+| `/land-page [context]` | Same | Build five landing-page concepts. |
+| `/recomended [exclusions]` | Same | Implement the latest recommendations except supplied exclusions. |
+| `/sum-issue` | Same | Summarize the current feature or fix and its next step. |
 
 `/recomended` uses the agent's latest relevant response as its source. Every argument is an exclusion and may be a recommendation number, label, or short description:
 
@@ -54,7 +65,7 @@ If the command finds existing `/1` through `/5` routes, review the conflict it r
 
 ## Dependencies
 
-No repository-local Pi extensions, tools, skills, or other prompt packages are required. This bundle only contributes prompt templates through `pi.prompts`.
+No other first-party package is required. The bundle contributes prompt templates. Available host tools and project dependencies determine which requested work the agent can perform. The prompts are instructions, not permission enforcement. They do not guarantee model compliance or a successful fix, review, or implementation.
 
 ## Troubleshooting
 
@@ -62,6 +73,23 @@ If a prompt such as `/land-page` does not appear, restart Pi and type `/` to ref
 
 ## Oh My Pi compatibility
 
-OMP 19.2.1 discovers these templates as slash commands when you link the package. Run `omp plugin list` to check the link, then start a fresh session.
+From the repository root, run:
 
-OMP keeps its built-in `/review`. The other eight package commands are available under the names listed here.
+```bash
+omp plugin link ./pi-package-prompts-code-workflows
+omp plugin list
+```
+
+The link is user-level, so these prompts are available in your other OMP projects too. Keep the checkout at the linked path for as long as you use it. After an update, start a fresh session so OMP discovers the current resources. Moving or removing the checkout breaks the link; link its new location before starting another session.
+
+Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other eight command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
+
+## Same-named extension commands
+
+Pi runs an extension command before a prompt template with the same name. When the Review extension (`@firstpick/pi-extension-review`) is installed, `/review` opens that extension and this package's template never reaches the model. `/code-review-prompt` always sends the template, with the same text and the same `[files/context]` argument. Both commands stay available, so you can keep the extension and still use the prompt.
+
+Version 0.1.10 replaces the earlier OMP-only `/firstpick-review` with `/code-review-prompt`. If you typed `/firstpick-review` before, use `/code-review-prompt` now. The prompt text is unchanged.
+
+## Safety and privacy
+
+Prompts and the context you supply reach your configured model provider. Avoid including secrets. Repair and project commands may ask the agent to edit files; `/land-page` changes the frontend project. Protect unrelated work and review proposed external effects before authorizing them.

@@ -14,6 +14,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
   - `SOURCE-LANGUAGES.md`: interop glue per source language, type recovery for dynamic sources, framework services, garbage-collected sources, test classes, and the parity harness;
   - `EXAMPLES.md`: worked Rust examples moved out of the workflow to keep it short.
 - `package.json` exposes `./skills` through `pi.skills`, includes the `pi-package` discovery keyword, and declares public npm access. Every reference is listed in its `files` array.
+- OMP 19.2.1 discovers the same resources through its fallback to `pi.skills`. No separate OMP manifest or instruction copy is needed.
 - `tests/package.test.mjs` checks package metadata, the published file list, reference linkage from `SKILL.md`, decision-ID format, uniqueness, and consistency across the skill and references, step references against the workflow headings, documentation links including in-document anchors, the Grill Me offer wording, and Markdown fences.
 - All three documentation layers and the MIT license are included in the npm archive so their relative links remain usable.
 
@@ -68,6 +69,16 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 ```
 
 Before a release, exercise Pi's skill loader against an extracted tarball and confirm that it discovers only `rewrite-in-rust` with no diagnostics. Interactive invocation, the Grill Me offer, and real migration outcomes require separate manual checks.
+
+### Isolated OMP delivery verification
+
+Run checks through `~/.local/bin/t3-build` with an environment allowlist, disposable HOME, XDG directories, agent directories and two unrelated project directories under the launcher's NVMe `TMPDIR`. Set `PYTHONDONTWRITEBYTECODE=1`, disable implicit providers in the disposable OMP settings, and never copy live configuration, credentials or sessions.
+
+With installed OMP 19.2.1, link the source package using `omp plugin link /absolute/package`. In fresh processes from both project directories, run `omp read skill://rewrite-in-rust` and compare the complete delivered text with `skills/rewrite-in-rust/SKILL.md`, including its assessment-only and unsafe-policy passages. Read all five references through `skill://rewrite-in-rust/references/<NAME>.md` and compare their full text with source. This verifies user-level discovery across projects, not model compliance. Retain exact commands, isolated environments, stdout, stderr and exit codes.
+
+Run `npm test` from source. The ten contract tests include local Markdown links, anchors and balanced fences. Tests are deliberately source-only and are absent from the published archive; do not claim an archive test run. Run final-version `npm pack --dry-run --json --ignore-scripts` and an actual `npm pack --json --ignore-scripts`, inspect all eleven archive entries and compare each entry byte-for-byte with source. Repeat OMP delivery and Pi 1.6.0 RPC skill discovery against the extracted archive. Compare all original skill, reference, test and license hashes with the pre-change revision.
+
+Capture real OMP terminal output in a PTY and retain raw bytes. Render it with pinned xterm.js 6.0.0 in headless Chromium, inspect the PNGs and record artifact hashes. No Rust build or migration is required because this change leaves the instructions and examples unchanged. These checks do not establish interactive interview support, migration quality, model compliance or support beyond the tested Linux hosts.
 
 ## Local use and release
 

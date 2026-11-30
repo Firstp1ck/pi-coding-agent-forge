@@ -2,6 +2,8 @@
 
 Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt.
 
+> Workflows is excluded from this stock OMP 19.2.1 readiness release at the user's request. The experimental OMP entry point remains in the source, but is not accepted for normal use. The Pi entry point and JSON child transport remain available.
+
 ## What you can do
 
 - Runs reusable workflows stored as files.
@@ -42,6 +44,11 @@ Control a run with:
 - `/workflow-setup` — review workflow settings.
 
 Saving runs, retrying individual steps, importing workflows, and worktree handling are described in the technical reference.
+
+## Before you start
+
+- Workflow steps can read your project. Writing files, running shell commands and using the network stay off until you allow them in a workflow policy.
+- Project workflows in `.pi/workflows/` run only in projects you trust. OMP treats every project as trusted, so in OMP only open projects whose `.pi/workflows/` and `.pi/workflow-policy.json` you trust.
 
 ## Technical details
 

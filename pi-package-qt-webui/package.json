@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-package-qt-webui",
-  "version": "0.2.1",
-  "description": "A Quickshell and Qt Quick desktop client for the Pi coding agent with rich transcript output, extension dialogs, and a supervised local backend.",
+  "version": "0.2.7",
+  "description": "A Quickshell and Qt Quick desktop client for Pi and OMP coding agents with rich transcript output, extension dialogs, and a supervised local backend.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-qt-webui#readme",
   "repository": {
@@ -24,17 +24,22 @@
       "./extensions/qt-webui-start.mjs"
     ]
   },
+  "omp": {
+    "extensions": [
+      "./extensions/omp-qt-webui-start.mjs"
+    ]
+  },
   "bin": {
     "qt-webui": "./bin/qt-webui.mjs"
   },
   "scripts": {
-    "check": "node --check bin/qt-webui.mjs && node --check lib/launcher.mjs && for f in lib/backend/*.mjs; do node --check \"$f\" || exit 1; done && node tests/run-all.mjs",
+    "check": "node --check bin/qt-webui.mjs && node --check lib/launcher.mjs && for f in lib/backend/*.mjs lib/pi-extension/*.mjs extensions/*.mjs; do node --check \"$f\" || exit 1; done && node tests/run-all.mjs",
     "dev": "node ./bin/qt-webui.mjs dev",
     "test": "node tests/run-all.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.5.2",
-    "@firstpick/pi-package-webui": "^0.11.1"
+    "@firstpick/pi-package-webui": "^0.11.6"
   },
   "files": [
     "bin",

@@ -2,6 +2,10 @@
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP compatibility status
+
+Small Model Reliability is excluded from this stock OMP 19.2.1 readiness release at the user's request. Use the Pi package for its documented controls; the OMP adaptation is incomplete. The OMP continuation ended with a provider safety-filter rejection. Essential-control scheduling, receipt correlation and full acceptance remain incomplete. This is a release-scope exclusion, not a finding that every package-only adaptation is impossible. It does not remove Pi functionality or waive Pi regression checks.
+
 ## Commands
 
 Use `/reliability on [goal]` to arm the extension or create a task, `/reliability off` to disable it for this session, and `/reliability reset` to forget only the active pointer. Reset does not remove task artifacts. Inspect state with `/reliability status`, `scratchpad`, `verify`, `suggest`, `evidence [status|list|show <E-id>]`, and `tasks [--all]`. Resume or archive a saved task with `/reliability resume <task_id>` or `/reliability archive <task_id>`.

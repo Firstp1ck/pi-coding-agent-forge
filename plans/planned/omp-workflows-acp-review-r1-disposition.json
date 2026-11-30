@@ -1,0 +1,148 @@
+{
+  "status": "parent-final-regression-corrected-acceptance-failed",
+  "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
+  "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+  "evidenceFiles": {
+    "astra-disposition.json": "5b6973c963c109d1033842f0ee33bb342e3c2bdd9861a06318d23b20abdffba7",
+    "output-before.log": "a73f65a6d59cc53b02fa44149f4951b20c20d9d00bf70fd8c0588c620ec4edd9",
+    "output-before.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "output-results.json": "8f727df0a0641cae6bb09356bd74dfebbe06b8468cee11b1b1533084cd47cb03",
+    "output-check.mjs": "cd422bd9732ab7814a41c96dd2b48bf9843e0fe9fc507446567d019aa63ae43f",
+    "split-fixture.mjs": "81b4157fdb06898ee24c13df06754e3e85c98934ca55792664e8488c6a4f0e03",
+    "expected-before.md": "2a00691946516677f328809ee7892add39a37c4374c301456a26d8e767857f08",
+    "disposition.py": "8d5fbe81dbebb0062bc28c261eb00fdd1aff76d77a1700c7e890a495393f3c4d"
+  },
+  "findings": [
+    {
+      "id": "ASTRA-R1-A1",
+      "disposition": "accepted",
+      "property": "Exact UTF-8 text must survive arbitrary legal telemetry pipe read boundaries",
+      "reproduction": "unicode-split succeeds but changes before \ud83e\uddea after to before \ufffd\ufffd\ufffd\ufffd after; unsplit control exact",
+      "minimumFix": "Incremental UTF-8 decoding or byte framing; preserve byte limits and incomplete-frame failure.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Astra6",
+        "round": 2,
+        "status": "passed-parent-verified",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+      }
+    },
+    {
+      "id": "ASTRA-R1-A2",
+      "disposition": "accepted",
+      "property": "Decoded below-cap replies must not lose text and usage through JSON escape expansion",
+      "reproduction": "48,000 byte ASCII succeeds; same-sized quote and newline-rich replies fail frame limit with empty usage",
+      "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Astra6",
+        "round": 2,
+        "status": "passed-parent-verified",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+      }
+    },
+    {
+      "id": "SOL-R1-1",
+      "disposition": "accepted",
+      "property": "Existing literal @name is a valid in-root edit source; no sibling requirement",
+      "reproduction": "Both guards checked: @notes.txt exists alone, edit incorrectly blocked. Stock Rust path policy preserves plain @name.",
+      "minimumFix": "Restrict @ prefix normalization to native absolute/home/drive forms, retaining outside alias refusal and missing-source recovery denial.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Sol6.1",
+        "round": 2,
+        "status": "original-reproduction-resolved-fix-regression-reported",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+      }
+    },
+    {
+      "id": "SOL-R1-2",
+      "disposition": "accepted",
+      "property": "Grep must refuse URL targets under the approved Pi-equivalent policy",
+      "reproduction": "Both guards admit missing www.example.test with network:false; pinned stock source resolves absent fuzzy URL as an external fetch.",
+      "minimumFix": "Refuse missing www. grep targets before native execution, preserving existing local-path precedence and normal local glob searches.",
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Sol6.1",
+        "round": 2,
+        "status": "original-reproduction-resolved-fix-regression-reported",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+      }
+    },
+    {
+      "id": "SOL-R2-1",
+      "disposition": "accepted",
+      "property": "Literal-first effective target resolution and trailing list separator behavior must be preserved",
+      "parentReproduction": [
+        "grep-existing-semicolon-literal",
+        "grep-existing-comma-literal",
+        "grep-existing-space-literal",
+        "grep-trailing-semicolon-list"
+      ],
+      "beforeSha256": "e958e663ca925a4db73f495072a8f2d8435857dbf3519f02548116405e2579ce",
+      "resolution": {
+        "status": "parent-verified; not a fresh independent pass",
+        "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+        "tree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json"
+      }
+    }
+  ],
+  "nonblockingNotes": [
+    {
+      "id": "ASTRA-R1-DOC",
+      "disposition": "accepted",
+      "property": "~user documentation matches existing expanded-home containment behavior; no new runtime restriction.",
+      "independentVerification": "Astra R2 passed; parent verified retained report and historical whitespace check."
+    },
+    {
+      "id": "ASTRA-R1-WHITESPACE",
+      "disposition": "accepted",
+      "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts.",
+      "independentVerification": "Astra R2 passed; parent verified retained report and historical whitespace check."
+    }
+  ],
+  "packageFrozen": false,
+  "reviewRound": 1,
+  "roundLimit": 2,
+  "readinessChanged": false,
+  "solEvidence": {
+    "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/../omp-workflows-acp-sol-r1-wCLiffcH/report.md",
+    "reportSha256": "c1123e262d4ca0e00bb428d74dc986e4cc602223c3756e44a0595a881998229b",
+    "sourceTrace": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/stock-source-trace.json",
+    "sourceTraceSha256": "311c3ba37455ab59aef18c0e356ac0975c95d0f5c64647a58987ed68338246c3",
+    "parentReproduction": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/guard-before.json",
+    "parentReproductionSha256": "2aaa5ed43e1a487afae80b44c8c871c27ab0c8fc7126a7fd1a280847e033af36"
+  },
+  "fixCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+  "fixedPackageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+  "finalEvidence": {
+    "root": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+    "manifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4",
+    "files": 54,
+    "reportSha256": "d5105a8ca0a1d14c40214a9ed924b907a32028e0f196d502bd2b75e637f1b955",
+    "bindingSha256": "af20ceab66062f4c8d14065a1f260a2d458461bf8da4e3773ebb2c476242c14f",
+    "summarySha256": "d3a5135ecfae3f29410594b18f0b718d19f5750a02ebe7d5a455d52d7d600df4",
+    "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
+  },
+  "reviewRoundsExhausted": true,
+  "finalRegressionCorrection": {
+    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
+    "retainedFiles": 28,
+    "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",
+    "summarySha256": "53c092cd784e664d9c593dbcbeee9fd79fddae2f5608ca0b4508333f0cd304fb",
+    "bindingSha256": "113751d501fa45fe38442c57d646c2dabcef728e5eb19b899ed03e2447b37a21",
+    "declarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
+    "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+    "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+    "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
+    "files": 55,
+    "independentReviewOfCorrectedTree": false,
+    "acceptanceChanged": false
+  }
+}

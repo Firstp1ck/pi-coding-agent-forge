@@ -8,7 +8,7 @@ Work out why a device or service cannot connect, one safe check at a time.
 - Names resolve incorrectly or not at all.
 - A firewall, route, certificate, or local service may be involved.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - What is trying to connect to what
 - The error and when it started
@@ -28,6 +28,8 @@ Work out why a device or service cannot connect, one safe check at a time.
 
 Diagnosis should begin with read-only checks. Changes to firewalls, routes, or services need your approval.
 
+Authorize the target and scope before any probing, port scan, remote login, or privileged action. Loading the skill does not authorize its example commands.
+
 ## Install
 
 ```bash
@@ -36,6 +38,24 @@ pi install npm:@firstpick/pi-skill-network-diagnostics
 
 Restart Pi if the skill does not appear in your current session.
 
+### Use with OMP
+
+With OMP 19.2.1 installed, link a local checkout of this package:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-network-diagnostics
+```
+
+Keep the checkout available. The link is user-level and makes the skill available across projects. Start a fresh OMP session, then ask:
+
+> Load network-diagnostics and help plan read-only checks for a service on a host I administer. Ask me to confirm the target and probing scope before running commands.
+
+To check that OMP can read the instructions without running any diagnostics:
+
+```bash
+omp read skill://network-diagnostics
+```
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-network-diagnostics/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

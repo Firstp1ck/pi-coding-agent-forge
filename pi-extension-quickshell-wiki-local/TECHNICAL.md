@@ -4,7 +4,13 @@
 
 ## Requirements
 
-Pi with TypeScript extension support and Python 3.10 or newer. Python uses only its standard library. Setup needs HTTPS access to `quickshell.org` and `doc.qt.io`; retrieval does not.
+Pi with TypeScript extension support, or OMP 19.2.1, and Python 3.10 or newer. Python uses only its standard library. Setup needs HTTPS access to `quickshell.org` and `doc.qt.io`; retrieval does not.
+
+OMP uses a user-level local plugin link. Keep the linked checkout and its locally prepared utility dependency available, then start a fresh session after linking or updating. `@firstpick/pi-utils` 0.3.3 is required and is not published yet. A fresh registry installation remains unverified.
+
+OMP routes explicit Quickshell topics even without the skill loaded. Its admitted, visible `quickshell-local` skill can also enable routing on other prompts. When the interactive `/firstpick-skills` selector is loaded, its active branch or model selection controls that skill trigger. An unreadable profile disables the skill trigger, including a pinned branch selection, while explicit Quickshell topics still work. Print, RPC and ACP modes use the native admitted skill catalog without the interactive selector. Custom background messages do not trigger routing.
+
+Missing documentation adds setup guidance and lets the conversation continue, without claiming local evidence. Legacy guides remain readable with a coverage warning. OMP and Pi print/JSON runs write these warnings to stderr when no UI is available. Status, setup and smoke commands remain available when the collection is absent.
 
 Linux was tested with Node.js 22, Python 3.14 and Bun 1.4 for contributor checks. Other platforms have not been exercised. Git is no longer required for setup.
 
@@ -30,7 +36,7 @@ Individual upstream API members can say "No details provided". The package prese
 | `/quickshell-wiki-smoke-test` | Check guide/API/Qt retrieval, exact sections, links and output bounds without network access |
 | `/skill:quickshell-local` | Load the documentation workflow explicitly |
 
-Setup reports progress in Pi. A fresh download or refresh takes several minutes. It does not refresh automatically at startup or during lookup. Run setup whenever you want to check for newer documentation.
+Setup reports progress in Pi or OMP. A fresh download or refresh takes several minutes. It does not refresh automatically at startup or during lookup. Run setup whenever you want to check for newer documentation.
 
 The six model tools search, list sections, extract, read, follow links and run the smoke test. Exact integration contracts are in [DEVELOPMENT.md](DEVELOPMENT.md#tool-contracts).
 

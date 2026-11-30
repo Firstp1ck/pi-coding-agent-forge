@@ -9,6 +9,8 @@ assert.equal(pkg.name, "@firstpick/pi-extension-workbook");
 assert.equal(pkg.type, "module");
 assert.deepEqual(pkg.pi?.extensions, ["./index.ts"]);
 assert.deepEqual(pkg.pi?.skills, ["./skills"]);
+assert.deepEqual(pkg.omp, pkg.pi);
+assert.equal(pkg.dependencies["@firstpick/pi-utils"], "^0.3.3");
 assert.equal(pkg.peerDependencies?.["@earendil-works/pi-ai"], "*");
 assert.equal(pkg.peerDependencies?.["@earendil-works/pi-coding-agent"], "*");
 assert.equal(pkg.peerDependencies?.typebox, "*");
@@ -16,6 +18,8 @@ assert.equal(pkg.peerDependencies?.typebox, "*");
 const required = [
   "index.ts",
   "README.md",
+  "TECHNICAL.md",
+  "DEVELOPMENT.md",
   "LICENSE",
   "src/contracts.ts",
   "src/schemas.ts",

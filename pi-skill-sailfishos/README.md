@@ -1,6 +1,6 @@
 # Sailfish OS skill
 
-Help Pi diagnose and maintain Sailfish OS devices without treating a phone like a generic desktop Linux system.
+Help Pi or OMP diagnose and maintain Sailfish OS devices with checks suited to a phone.
 
 ## Helpful when
 
@@ -37,6 +37,14 @@ This package is prepared for its first release and is **not yet published** to n
 ```sh
 pi install npm:@firstpick/pi-skill-sailfishos
 ```
+
+For OMP, keep a local checkout and link the package using its absolute path:
+
+```sh
+omp plugin link /absolute/path/to/pi-skill-sailfishos
+```
+
+The link belongs to your OMP user account and works across projects. Keep the checkout in place. Start a fresh OMP session in your project, read the skill with `omp read skill://sailfishos`, then ask a scoped question like the example above. Reading the skill does not inspect a device or authorize changes.
 
 ## Technical details
 

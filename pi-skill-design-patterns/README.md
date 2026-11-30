@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-design-patterns
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-design-patterns
+```
+
+Keep the checkout available. The user-level link works across projects. In OMP, ask the payment-provider question above and include your language and constraints.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-design-patterns/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

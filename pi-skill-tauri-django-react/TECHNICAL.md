@@ -12,6 +12,27 @@ pi install npm:@firstpick/pi-skill-tauri-django-react
 
 No skill-specific configuration is required.
 
+## OMP setup and first use
+
+With a local checkout or an extracted package directory available, run:
+
+```bash
+omp plugin link /path/to/pi-skill-tauri-django-react
+omp read skill://tauri-django-react
+```
+
+In OMP 19.2.1 this is a user-level link shared across projects. Keep the linked directory available at the same path. Start a fresh OMP session in your application project after linking or updating the package, then ask it to use `tauri-django-react` for a concrete problem, such as desktop sign-in or backend shutdown. Review the proposed changes before applying them.
+
+The same skill instructions and Python helpers are available in Pi and OMP. Python 3.10 or newer is required to run the helpers. Reading the skill requires no app dependencies or provider credentials. Building or running an application needs the toolchains below.
+
+Instruction delivery and synthetic helper checks do not prove model compliance or that your application builds, migrates, authenticates, or updates correctly. The validator checks source patterns; it does not start Django, compile Rust, or test a running app.
+
+## Helper safety
+
+Preview scaffold output with `--dry-run` before writing files. The project root must already exist. Existing files are skipped unless you pass `--force`, which overwrites them. The generated release helper can commit, push, and tag, and the generated start helper installs dependencies and runs migrations. Review these scripts and obtain the needed approval before executing them.
+
+The validation helper reads project files and returns a nonzero status when required checks fail. A successful validation can still include warnings and skipped checks. See the [contributor guide](DEVELOPMENT.md#helper-interfaces) for helper commands and options.
+
 ## Expected project areas
 
 The exact folder names may differ, but Pi needs to identify:
@@ -48,5 +69,7 @@ Platform packaging may require additional operating-system tools.
 ## Troubleshooting
 
 When desktop behavior differs from the browser, provide Pi with the operating system, build mode, relevant startup output, and the matching backend/frontend configuration. Avoid sharing secrets from environment files or signing configuration.
+
+If OMP cannot find the skill, check that the linked directory still exists, repeat the link command, and start a fresh session. A link created in one project also applies to other projects for that user.
 
 The contributor guide contains the packaged scaffold and validation helper details.

@@ -1,4 +1,4 @@
-# Development guide: Aur Review for Pi
+# Development guide: AUR Review for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -66,3 +66,25 @@ When `@firstpick/pi-extension-aur-review` is loaded and enabled in pi-package-we
 Only a current, matching `staged`/`guided-git` approval for that tab advances Guided Git to commit-message generation. Standalone, stale, malformed, closed, declined, unrelated, and wrong-tab payloads do not advance it. A decline returns Guided Git to staging; remediation must make only requested edits and verify them, without staging, committing, or pushing. Corrected files must then be reviewed/restaged through Guided Git before a new staged review.
 
 If the extension is unavailable or disabled, Guided Git retains its existing staging-to-message behavior.
+
+## Native OMP entry
+
+`omp.ts` registers the shared manual gate against native OMP `select`, `confirm`, `editor` and `notify` APIs. It imports no Pi custom widgets. Storage imports the pure `@firstpick/pi-utils/async` subpath, with current shared utility minimum `^0.3.3`. The Pi manifest and entry remain available; the separate OMP manifest selects the native entry.
+
+Native tools declare `concurrency: "exclusive"`. Commands refuse duplicate in-flight actions. Dialogs receive a combined lifecycle/deadline abort signal, which is checked again after settlement and inside the serialized decision transition, including after recapturing Git. OMP before-switch/branch/tree, switch/branch/tree, clear and shutdown events invalidate dialogs. No model-facing tool can approve or decline.
+
+The command captures the pending record before showing confirmation or the decline editor, then passes it to the mutation layer. The native menu carries its original snapshot into decline rather than rereading a record after menu selection. The existing expected-version check runs under the same cross-process lock before checking Git bytes and writing the decision. Refreshing a record while a dialog is open therefore cannot transfer the human decision to its replacement. Summary guidance distinguishes index changes from unstaged and untracked content. The stored v2 schema, snapshot fingerprints, staged-content hash construction, v3 RPC payload and v3 decision events are unchanged. OMP does not emit Pi browser widget payloads; its browser integration is unverified.
+
+Record timestamps advance strictly beyond both the persisted timestamp and the process-local high-water value. This preserves displayed-record identity across processes after a backward wall-clock correction, without changing the stored schema. Separate-process approval and decline regressions exercise that case.
+
+## Verification
+
+Run contributor commands through the host build launcher when available, before a private HOME/XDG/agent/TMPDIR environment. `npm test` includes existing Git/path/storage/concurrent-process tests and native adapter regressions. The four displayed-record replacement regressions fail against 0.1.3 even with identical Git bytes. Native tests also check stale Git bytes, cancellation, a late Yes, the two-minute deadline, duplicate commands, non-UI refusal, tool requests and independent index bytes.
+
+`tests/native-host.py` drives disposable real Pi/OMP PTYs with a private scripted loopback provider. Run it only in `unshare -Urn` with the namespace loopback enabled, through `t3-build` and a private environment. It requires a local dependency graph providing TypeBox and pi-utils. Example (inside that isolated environment):
+
+```bash
+python tests/native-host.py --host omp --package /private/package --out /private/evidence
+```
+
+The fixture retains raw PTY frames, exact environment/commands, native decision events, stored records, synthetic provider requests and an independent Git/index oracle. Render recorded frames with the repository's pinned xterm.js 6.0.0 renderer in headless Chromium, inspect the PNGs and compare every final archive member against source. The retained readiness evidence lives under `reports/omp-readiness/screenshots/pi-extension-aur-review/`; passing fixtures do not establish live-model compliance, registry installation or OMP browser integration.

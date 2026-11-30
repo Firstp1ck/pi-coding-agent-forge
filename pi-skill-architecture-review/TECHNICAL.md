@@ -10,6 +10,10 @@ Advanced user inputs, evidence, compatibility, and limitations.
 pi install npm:@firstpick/pi-skill-architecture-review
 ```
 
+## OMP local use
+
+OMP 19.2.1 can link a local checkout with `omp plugin link /path/to/pi-skill-architecture-review`. The link is stored in your OMP user configuration and is available across projects. Keep the checkout at that path and start a fresh session to discover the skill. Use `omp read skill://architecture-review` to inspect the delivered instructions. The skill provides review guidance; delivery does not guarantee model compliance. Pi installation remains available as shown above.
+
 ## Review inputs and scope
 
 Supply a design, implementation area, or concrete change that has become difficult. Relevant callers, tests, glossary entries, and existing decisions help establish the actual contract. Without a named area, the skill uses recent change history to propose a bounded scope rather than surveying the entire repository by default.

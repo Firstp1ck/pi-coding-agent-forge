@@ -2,6 +2,8 @@
 
 Choose an OpenRouter image model and turn a text description into an image without leaving Pi.
 
+> Image Generation is excluded from this stock OMP 19.2.1 readiness release at the user's request. Its Pi package remains available; OMP generation, setup dialogs and trust behavior have not been accepted.
+
 ## What you can do
 
 - Choose from OpenRouter's live image model list instead of a fixed shortlist.

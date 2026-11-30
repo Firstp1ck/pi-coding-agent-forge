@@ -31,13 +31,9 @@ The package remains dependency-free for Git-only operation. It has no version bu
 
 ## Skill invocation and writing contract
 
-`SKILL.md` requires invocation before and throughout every write or edit of code intended to remain in a permanent file, regardless of language, file type, Git tracking or change size. This includes code embedded in retained documentation or templates and prototypes promoted from scratch work. Direct writes, patches, generation and delegated implementation have the same applicability. Generated or vendored artifacts remain subject to repository ownership policy.
+`SKILL.md` applies to dedicated quality reviews, substantial cleanup, and optional scanner use. Routine code edits use project rules without requiring this skill. Explicit review-only requests remain read-only, and cleanup stays within authorized scope.
 
-The primary workflow is write-and-improve, not review-only by default. Authorization to implement a coding task includes justified improvements to task-owned code; it does not grant unrelated refactoring authority. Explicit review-only requests remain non-mutating. Quality practices apply to every write, while optional extra cleanup stays bounded to one pass on at most three confirmed findings. Scans, S0/S1/S2 snapshots and formal reports are not prerequisites for small edits.
-
-This change is guidance and routing only. The scanner stays read-only and gains no new operations or hooks. Routing fixtures include one-line changes, scripts, tests, retained examples and prototype promotion alongside negative prose/chat/scratch cases. Contract tests check writing-first activation, scoped authorization, the review-only exception and optional measurement. These static checks verify the instruction contract, not actual model adherence to every write.
-
-The prior scanner's implementation reviews and acceptance evidence above do not establish an evaluation of this revised writing policy. Longitudinal effectiveness remains unproven.
+The scanner interface, measurements, authorization limits, and safety checks are unchanged. Static metadata and routing checks do not establish model adherence.
 
 ## Package layout and publication boundary
 
@@ -153,6 +149,12 @@ The cutoff is a measurement parameter, not a merge threshold. An empty denominat
 All metric and contributor rows have a 1,000-row JSON cap with total, reported, and omitted counts. Omission makes evidence partial and blocks a no-regression conclusion. Human output presents available actionable contributors before coverage and checks, and separates growing callable contributors when such rows are available. Its shared 20-item display cap emits a distinct per-category omission notice whenever it hides nonempty rows, even when an earlier category exhausts the display budget; both notice types direct readers to `--format json` and state that unlisted contributors are not evidence of no regression. The contributor-summary and display-cap corrections are implemented and regression-tested, while independent review and parent acceptance remain outstanding.
 
 No combined quality score exists. Pattern, clone, and callable measurements remain separate. A combined verbosity proxy is unavailable until a complete compatible AST/clone line universe exists.
+
+## OMP delivery verification
+
+With OMP 19.2.1, use an isolated HOME, XDG configuration and working directory, link the checkout with `omp plugin link /path/to/pi-skill-code-quality`, then run `omp read skill://code-quality`. Check the delivered instructions match the source, including the review-only exception. This verifies delivery, not model compliance.
+
+Also invoke the scanner through the linked installed skill path. Its CLI entry check compares canonical filesystem paths because OMP exposes package symlinks while Node normally resolves module URLs to their targets. The CLI regression test runs a real child process through a directory link, checks snapshot stdout and a saved report, and verifies invalid arguments return exit code 2.
 
 ## Tests and maintenance checks
 

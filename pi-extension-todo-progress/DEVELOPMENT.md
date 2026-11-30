@@ -1,4 +1,4 @@
-# Development guide: Todo Progress for Pi
+# Development guide: Todo Progress for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -7,6 +7,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 ## Source layout
 
 - `index.ts` owns extension registration, checklist extraction, Pi lifecycle hooks, commands, widget rendering, persistence calls, and continuation dispatch.
+- `omp.ts` adapts OMP registration, prompt blocks and awaited input/context ordering, final-run settlement, and session restoration.
 - `goal-runtime.ts` owns the serializable goal state model, checkpoint validation, restore validation, progress deduplication, pause/resume transitions, and retry bounds.
 - `tests/follow-up-delivery.test.mjs` provides the extension lifecycle harness and end-to-end controller regressions without model or network calls.
 - `tests/goal-runtime.test.mjs` covers pure state, checkpoint, progress, restore, and bound behavior.
@@ -24,6 +25,8 @@ The tool reuses the existing state, cloned persistence snapshots, and TUI render
 Assistant Markdown is split into checklist blocks outside fenced code. The best block is merged with the active list, favoring overlap with prior items. Status-only deltas can update existing items but cannot replace an active list with unrelated work. A completed list requires a goal check before another list starts. Successful compaction permits one complete replacement list.
 
 Checklist lines are stripped from the finalized visible assistant text after they are copied into widget state. The injected hidden checklist context keeps the current list available to the model. Ordinary final assistant text clears the widget; interrupted and tool-use endings preserve it.
+
+OMP's canonical replacement removes only the line positions reported by the existing checklist-block parser. Unrelated text, indentation, blank lines, original line endings, fenced examples and untouched text blocks remain byte-exact. Pi retains its existing shared-helper normalization. The parser's optional line callback does not change checklist selection or introduce another Markdown parser.
 
 Checklist state is stored as version-1 `todo-progress-state` custom entries. These entries do not enter model context. The current active branch supplies the latest valid snapshot during restore.
 
@@ -193,3 +196,46 @@ Resume-tool regressions cover paused/blocked/waiting transitions within the curr
 The harness intentionally makes no live provider, network, TUI, or background-job calls.
 
 Structured checklist regressions cover 12-item and length boundaries, all public statuses, replacement, completion, clearing, no-op suppression, malformed input, both cancellation signals, independent input/result/persistence objects, headless execution, the existing five-row widget, restore, final and interrupted endings, active/disabled/unavailable guideline routing, legacy Markdown fallback, durable goal ownership and stopped-goal invariants, and the no-progress bound. Native SDK sessions load the actual extension with the SDK's faux provider to verify completed tool-result details, schema failures, cloned `SessionManager` entries, and active tool selection without network calls.
+
+## OMP adapter
+
+The `pi` manifest continues to load `index.ts`; `omp` loads `omp.ts`. Both ship with `goal-runtime.ts` and all three guides. No state keys, checkpoint fields, public result details, parser rules or runtime bounds change. OMP registration uses `firstpick_goal` and `/firstpick-goal` because 19.2.1 declares its own native `goal` tool and handles `/goal` before extension dispatch. Other package names are unchanged. OMP tools declare native `concurrency: "exclusive"`.
+
+The adapter passes an empty base string to the shared authored policy builder, then appends that policy as a separate OMP prompt block. Original system-prompt array elements remain byte-equal. Name substitutions apply only to extension-authored instructions, never to user goal text or persisted records.
+
+OMP asynchronously fans out message and agent events. A native custom-message wake can therefore reach its awaited `context` hook before extension `message_start` listeners run. The adapter prepares the shared run and consumes unseen user/custom inputs at that awaited boundary, before injecting current identities. It ignores later native input notifications for the same messages. Active-branch entries seed the seen-input set on restoration, with ISO entry dates normalized to numeric context timestamps, so history cannot reactivate a goal.
+
+Finalized assistant processing uses the awaited public `assistant_message` hook. It runs the shared assistant-start and assistant-end processing before tool dispatch, establishing exact batch size even if another extension delays `message_end`. Session-generation checks between awaited stages discard work from a cleared or switched session. It returns only the supported content replacement. Text block metadata, non-text blocks and unrelated text are preserved; OMP itself drops a changed text block's stale replay signature. Raw assistant notifications do not process the message again. The shared Pi `message_end` path is unchanged.
+
+OMP 19.2.1 emits intermediate `agent_end` with `willContinue`, then a final extension `agent_end` after closing the run. Only the final event reaches the shared settlement handler, via one native managed timeout. The callback checks session generation, idle state and pending input. Repeated final events coalesce; the shared agent sequence also rejects duplicate settlement. Session transitions, new agent activity and shutdown clear the timer. Native switch/branch/clear events restore the active branch; Pi's before-fork event maps to OMP's before-branch event. A native transport retry remains one actual run and keeps its run identity.
+
+The shared controller invalidates delayed dialog answers and asynchronous delivery failures across session generations. Abort listeners are removed between runs and sessions. Pi captures tool ownership at its execution-start event. OMP captures the session generation and goal/run identities, including an absent goal, at its awaited `tool_call` boundary before execution. Native execution-start notifications can arrive after the tool finishes and another goal starts; they retain final arguments only when the captured owner is still current. A tool end consumes that captured record once and must match all three identities before observing abort signals, invalidating a checkpoint or recording progress. Display-only/controller exclusions remain unchanged. OMP's promise-returning prompt API reports failed admission without waiting inside the command handler. Pi retains its void delivery contract.
+
+Controller parsing requires the writer's outer envelope at byte zero with its newline separator. Embedded, quoted and indented markers remain user prose through input, context and canonical message handling. Input hooks that transform controller messages must preserve that outer prefix; the startup regression transforms its body while retaining the prefix.
+
+At OMP's awaited context boundary, unseen user/custom inputs require original context provenance read through `getContextHistoryIndex` from the exported `@oh-my-pi/pi-ai/utils/block-symbols` subpath. Stock 19.2.1 stamps original history clones before extension hooks, including delivered notices that are not yet persisted in the branch. The helper returns a history position, not a persisted entry ID or authorization token. The adapter only reads it; it never creates provenance or classifies other extensions' message types. Inserted references stay available to the provider without reaching the shared delivered-input handler. ISO/numeric timestamp normalization and restoration seeding still prevent replay. The optional `@oh-my-pi/pi-ai ^19.2.1` peer documents this native host interface; an unavailable export fails extension loading visibly.
+
+Activation ownership is reconstructed from valid existing goal-state snapshots on the selected branch. An unactivated kickoff without a matching pending request is filtered from context after restoration, even when transient cancellation memory is gone. Legitimate historical activations retain their readable text. This uses the shared controller parser and existing goal/run fields; no new persisted format or cancellation record is introduced. A standalone canceled kickoff aborts its owned run, while unrelated input prevents that abort.
+
+## Native verification
+
+The A1–A3 regressions cover quoted transport text, context-only references followed by genuine delivery, delayed results from no goal, a previous goal and a previous run, and same-owner progress/checkpoint invalidation. Native ordering regressions also delay both start and end notifications after pre-execution capture, and independently check the digest of final execution arguments and once-only credit. The actual-host two-read regression holds the first read's end notification until both old results are stored and a new goal is running; releasing it must leave the new goal's complete snapshot unchanged. The test source overrides below also support fail-before runs against the preserved package. Actual-host reviewer recipes separately check original user text, waiting state and delayed-result snapshots against scripted expected values.
+
+`tests/omp-adapter.test.mjs` checks prompt block preservation, native names and exclusivity, final/intermediate settlement, generation invalidation, stale dialogs, rejected delivery and first-request wake identities. The stale-dialog test in `tests/follow-up-delivery.test.mjs` fails against the parent base before the generation fix. `PI_GOAL_TEST_SOURCE` selects that base source for the regression proof without changing the selected SDK.
+
+The R1 callback regressions cover native clear, awaited assistant batch evidence, restored canceled kickoffs, ISO/numeric historical input identity and canonical checklist replacement. `PI_OMP_TEST_PACKAGE` selects a complete preserved adapter/controller baseline. Pi restoration regressions verify canceled text omission and preservation of multiple legitimate historical activations. `tests/omp-r1-runtime.py` replays the five parent-proven native boundaries with fixed loopback responses and independent corrected expectations. It also checks real multi-tool rejection and one run identity across a native 503 retry. Each probe has a small fixed request budget, an internal 80-second bound, an external timeout, raw PTY capture and cleanup of the owned host plus its detached private daemon. Run it through the same isolated launcher and namespace as the existing fixture runner.
+
+Run actual-host fixtures only in disposable state through the host build launcher and a private user/network namespace, with loopback enabled inside that namespace. For example, after preparing an allowlisted private environment:
+
+```bash
+t3-build env -i HOME="$fixture_home" PATH="$fixture_path" TMPDIR="$fixture_tmp" PYTHONDONTWRITEBYTECODE=1 \
+  timeout 160s unshare --user --map-root-user --net bash -c \
+  'ip link set lo up; exec python3 "$@"' fixture \
+  tests/omp-runtime.py --host omp --case complete --out "$fixture_output"
+```
+
+The runner requires Linux, Python 3, the installed selected host, and local `pi-utils` 0.3.3. It copies package/dependency bytes into a disposable workspace, disables implicit providers and updates, supplies only a scripted loopback SSE provider, and bounds each fixture to at most eight requests and 140 seconds. An external 160-second timeout and owned process-group cleanup contain failures. No credentials or host history are read.
+
+Cases cover creation/continuation/completion, waiting and synthetic wake, pause/resume, stale IDs, automatic bounds, provider refusal, session branch/switch/tree restoration, disabled tools with Markdown fallback and a current-model change, and print mode. They independently inspect persisted snapshots, complete requests/results and the visible widget. This establishes instruction delivery and mechanical state behavior, not model compliance or native background-job truth. T3 Tasks remains a separate adapter integration.
+
+Evidence includes every failed attempt, raw PTY, command/environment/cwd/exit records, fixed request budgets, source/archive/host hashes, saved state and genuine xterm.js 6.0.0 terminal captures. Source and extracted final archive runs are distinct. Registry installation, other platforms and live inference remain unverified.

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-html-report",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Reusable Agent Skill for polished self-contained HTML reports that explain complex, multi-step diagnostics, guides, decisions, investigations, and research with adaptive visuals and accessible long-page navigation.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-html-report#readme",
@@ -32,11 +32,15 @@
   "files": [
     "skills/html-report/SKILL.md",
     "skills/html-report/assets",
+    "skills/html-report/examples",
     "skills/html-report/references",
     "skills/html-report/scripts/validate_report.py",
     "skills/html-report/tests/fixtures",
     "skills/html-report/tests/test_skill_contract.py",
+    "tests/routing/html-report.json",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }

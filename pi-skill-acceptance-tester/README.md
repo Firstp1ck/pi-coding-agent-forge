@@ -38,6 +38,14 @@ pi install npm:@firstpick/pi-skill-acceptance-tester
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-acceptance-tester
+```
+
+Start a fresh OMP session and ask it to check readiness using the example above. You can inspect the delivered instructions with `omp read skill://acceptance-tester`.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

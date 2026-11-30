@@ -1,12 +1,13 @@
 import "./register-typescript.mjs";
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import grillMeExtension from "../index.ts";
+import ompGrillMeExtension from "../omp.ts";
 import { Check } from "typebox/value";
 import type { TSchema } from "typebox";
 
@@ -19,6 +20,7 @@ type ToolResult = {
 type Tool = {
 	name: string;
 	executionMode?: string;
+	concurrency?: string;
 	parameters?: TSchema;
 	promptGuidelines?: string[];
 	execute: (
@@ -46,6 +48,7 @@ type SessionHandler = () => Promise<void> | void;
 interface HarnessOptions {
 	existingQuestionnaire?: Tool;
 	activeTools?: string[];
+	omp?: boolean;
 }
 
 function createHarness(options: HarnessOptions = {}) {
@@ -56,7 +59,7 @@ function createHarness(options: HarnessOptions = {}) {
 	const sentMessages: string[] = [];
 	const registrations: string[] = [];
 
-	grillMeExtension({
+	(options.omp ? ompGrillMeExtension : grillMeExtension)({
 		on(event: string, handler: SessionHandler) {
 			if (event === "session_start") sessionHandlers.push(handler);
 		},
@@ -304,9 +307,11 @@ test("an existing questionnaire tool wins coexistence without duplicate registra
 
 test("package metadata wires the exact bundled questionnaire dependency", async () => {
 	const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-	assert.equal(packageJson.dependencies?.["@firstpick/pi-package-questionnaire"], "0.1.1");
+	assert.equal(packageJson.dependencies?.["@firstpick/pi-package-questionnaire"], "0.1.2");
 	assert.deepEqual(packageJson.bundledDependencies, ["@firstpick/pi-package-questionnaire"]);
 	assert.deepEqual(packageJson.pi?.extensions, ["./index.ts"]);
+	assert.deepEqual(packageJson.omp?.extensions, ["./omp.ts"]);
+	for (const file of ["index.ts", "omp.ts", "TECHNICAL.md", "DEVELOPMENT.md"]) assert.ok(packageJson.files.includes(file));
 });
 
 test("resolved multi-select and custom answers persist separately and in order", async () => {
@@ -510,4 +515,37 @@ test("tool guidance prefers one batch per questionnaire result rather than repea
 	assert.match(guidance, /skip it if there are none/);
 	assert.match(guidance, /Do not repeat answers already recorded/);
 	assert.match(guidance, /preserve all selections and custom Other text/);
+});
+
+
+test("OMP registers exclusive fallback and persistence tools; Pi retains its scheduling", async () => {
+	for (const omp of [false, true]) {
+		const harness = createHarness({ omp });
+		await harness.sessionHandlers[0]();
+		await harness.sessionHandlers[0]();
+		for (const name of ["questionnaire", "grill_record_turn", "grill_record_turns", "grill_save_results"]) {
+			assert.equal(harness.tools.get(name)?.concurrency, omp ? "exclusive" : undefined, name);
+		}
+		assert.equal(harness.registrations.filter(name => name === "questionnaire").length, 1);
+	}
+});
+
+test("result paths refuse traversal and symlinks leaving the project", async () => {
+	await withTempProject(async cwd => {
+		await withTempProject(async outside => {
+			const { recordTurn, saveResults } = createHarness();
+			await recordTurn.execute("record", answeredTurn(1), undefined, undefined, { cwd });
+			const protectedFile = join(outside, "protected.md");
+			await writeFile(protectedFile, "untouched");
+			await symlink(outside, join(cwd, "external"), "dir");
+			await symlink(protectedFile, join(cwd, "linked.md"));
+			for (const path of ["../escape.md", protectedFile, "external/protected.md", "linked.md"]) {
+				await assert.rejects(saveResults.execute("save", { path }, undefined, undefined, { cwd }));
+			}
+			assert.equal(await readFile(protectedFile, "utf8"), "untouched");
+			await mkdir(join(cwd, "reports"));
+			await saveResults.execute("save", { path: "reports/decision.md" }, undefined, undefined, { cwd });
+			assert.match(await readFile(join(cwd, "reports/decision.md"), "utf8"), /Answer 1/);
+		});
+	});
 });

@@ -142,6 +142,19 @@ export default function codexFastModeExtension(pi: ExtensionAPI): void {
     restoreState(ctx);
   });
 
+  // Pi's types omit OMP's post-switch/branch events. Pi ignores these registrations;
+  // OMP needs them because those transitions do not also emit session_tree.
+  const sessionLifecycle = pi as unknown as {
+    on(event: "session_switch" | "session_branch", handler: (event: unknown, ctx: ExtensionContext) => void): void;
+  };
+  sessionLifecycle.on("session_switch", (_event, ctx) => {
+    restoreState(ctx);
+  });
+
+  sessionLifecycle.on("session_branch", (_event, ctx) => {
+    restoreState(ctx);
+  });
+
   pi.on("before_provider_request", (event, ctx) => {
     return transformFastModeRequest(mode, ctx.model, event.payload);
   });

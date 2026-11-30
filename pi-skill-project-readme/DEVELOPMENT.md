@@ -14,7 +14,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `skills/project-readme/tests/test_skill_contract.py` — standard-library contract tests for routing and required workflow terms.
 - `tests/routing/project-readme.json` — positive, negative, and ambiguous routing cases.
 
-`TECHNICAL.md` and `DEVELOPMENT.md` are repository documentation and are intentionally excluded from the npm tarball, following neighboring skill-package convention. The published package includes the skill contract, references, tests, routing fixture, user README, and license.
+The published package includes both user guides, this contributor guide, the skill contract, all four references, the contract tests, the routing fixture, and the license. The archive can run the package test suite without the source repository. The repository-catalog assertion alone skips outside the monorepo.
 
 ## Intended routing
 
@@ -42,13 +42,13 @@ Changes to package naming, routing boundaries, profiles, required visual behavio
 
 ## Companion template evidence
 
-The companion templates use the repository documentation layers in [AGENTS.md](../AGENTS.md) and these inspected package examples:
+The companion templates use the repository documentation layers in [AGENTS.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/AGENTS.md) and these inspected package examples:
 
 | Package documents | Patterns used |
 | --- | --- |
-| [Writer technical reference](../pi-package-writer/TECHNICAL.md) and [development guide](../pi-package-writer/DEVELOPMENT.md) | Complete user commands, requirements, storage, privacy, recovery, contributor setup, implementation contracts, state, and validation limitations |
-| [Brave Search technical reference](../pi-extension-brave-search/TECHNICAL.md) and [development guide](../pi-extension-brave-search/DEVELOPMENT.md) | User configuration, credentials, commands, scheduling detail, and focused contributor checks |
-| [HTML Report technical reference](../pi-skill-html-report/TECHNICAL.md) and [development guide](../pi-skill-html-report/DEVELOPMENT.md) | Skill requirements, contributor resource inventory, routing, and verification |
+| [Writer technical reference](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-writer/TECHNICAL.md) and [development guide](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-package-writer/DEVELOPMENT.md) | Complete user commands, requirements, storage, privacy, recovery, contributor setup, implementation contracts, state, and validation limitations |
+| [Brave Search technical reference](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-brave-search/TECHNICAL.md) and [development guide](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-brave-search/DEVELOPMENT.md) | User configuration, credentials, commands, scheduling detail, and focused contributor checks |
+| [HTML Report technical reference](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-html-report/TECHNICAL.md) and [development guide](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-html-report/DEVELOPMENT.md) | Skill requirements, contributor resource inventory, routing, and verification |
 | This package's [technical reference](TECHNICAL.md) and development guide | Evidence rules, audience profiles, write scope, limitations, and bidirectional document navigation |
 
 The examples inform section choices, not exceptions to policy. Some existing technical references mix in tool contracts or contributor details; the new technical template excludes those categories under `AGENTS.md` and places them in the development template instead. The templates remain self-contained in the published skill and do not require these sibling packages at runtime.
@@ -74,3 +74,18 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 ```
 
 Tests require Python 3.10+ and use only the standard library. The discovery pattern in the npm test script uses double quotes so it works in both POSIX shells and npm's default Windows shell. Single quotes in the Windows npm script made the pattern literal and produced zero discovered tests. Review the dry-run tarball listing to confirm that only the paths declared in `package.json` are included. The package has no npm runtime dependencies.
+
+## OMP compatibility verification
+
+The existing `pi.skills` manifest is also discovered by OMP 19.2.1. No host-specific entry point or runtime dependency is needed. Preserve `SKILL.md` and the four reference files byte for byte when changing package delivery or documentation. In particular, each missing companion still requires separate exact-path approval.
+
+Use disposable HOME, XDG directories, and a working directory with an environment allowlist that excludes live credentials. Run checks through the host's `t3-build` launcher when available.
+
+1. Link the final package with `omp plugin link /absolute/path/to/pi-skill-project-readme` and start a fresh process. Run `omp read skill://project-readme`. Compare the complete delivered body with the source and assert independently selected policy passages about companion consent and evidence preservation.
+2. Read all four references using the actual linked paths reported by OMP, appending `:raw` to each path. Default file reads number lines and can truncate long lines. Compare the complete raw contents with source bytes. Do not treat discovery alone as delivery evidence.
+3. Install the same package into isolated Pi state. Use Pi RPC `get_commands` to verify `skill:project-readme` discovery.
+4. Run the existing Python suite and routing fixture checks. Pack an actual archive, compare every member with its source bytes, extract it, and rerun the suite. Verify all three guides, four references, and required routing fixture are included.
+5. Check Markdown whitespace, fences, headings, and local navigation. Template links describe destinations in the generated project and must be assessed as template examples.
+6. Capture real OMP PTY output and replay its raw bytes with the repository's `dev/omp/render-terminal.mjs` renderer, pinned xterm.js 6.0.0, and headless Chromium. Retain commands, exit status, source hashes, raw output, and PNG hashes beside the screenshots.
+
+These checks verify instruction delivery, resource access, packaging, and Pi discovery. They do not call an external model or establish model compliance with consent and other instructions. No live user configuration, sessions, or authentication should be used.

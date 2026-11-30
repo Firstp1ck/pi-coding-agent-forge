@@ -7,6 +7,7 @@ Item {
     id: row
 
     required property QtObject theme
+    property string agentName: "Pi"
     required property string rowId
     required property string messageId
     required property string role
@@ -31,7 +32,7 @@ Item {
 
     readonly property bool fromUser: kind === "user"
     readonly property bool hidden: kind === "thinking" && !showThinking
-    readonly property string roleLabel: fromUser ? "You" : kind === "thinking" ? "Thinking" : kind === "tool" ? "Tool" : "Pi"
+    readonly property string roleLabel: fromUser ? "You" : kind === "thinking" ? "Thinking" : kind === "tool" ? "Tool" : row.agentName
     readonly property bool hasAttachments: fromUser && attachments.length > 0
 
     signal copyRequested(string text)

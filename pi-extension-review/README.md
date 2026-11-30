@@ -2,6 +2,8 @@
 
 Review Git changes, session work, or selected paths against a frozen snapshot with an isolated reviewer model.
 
+> **OMP 19.2.1:** Reviewer-model setup is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Review staged, unstaged, untracked, renamed, and deleted Git content on both sides of each change.

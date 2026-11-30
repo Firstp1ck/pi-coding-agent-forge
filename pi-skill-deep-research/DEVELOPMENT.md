@@ -42,4 +42,6 @@ python3 skills/deep-research/tests/test_determinism.py
 npm pack --dry-run --json
 ```
 
+For OMP 19.2.1, verify delivery in an isolated home and workspace by linking the checkout with `omp plugin link /path/to/pi-skill-deep-research`, then running `omp read skill://deep-research`. Check the delivered instructions, including the evidence-method routing and isolated runner setup. Delivery does not prove model compliance.
+
 Normal skill use has no package-specific user configuration. Manual runner use requires the initialized external state file and input artifacts described above.

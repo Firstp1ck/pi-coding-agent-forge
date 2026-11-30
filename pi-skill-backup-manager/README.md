@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-backup-manager
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout of this package:
+
+```bash
+omp plugin link /path/to/pi-skill-backup-manager
+```
+
+Start a fresh OMP session, then ask it to review your backup plan using read-only checks, such as the request above. Approve any restore or other mutating action separately.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-backup-manager/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

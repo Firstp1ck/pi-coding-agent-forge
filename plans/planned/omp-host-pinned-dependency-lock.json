@@ -1,0 +1,111 @@
+{
+  "status": "host-pinned-strict-locks-verified-installation-and-runtime-open",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "sourceBase": "d9b286ed6c581c9f7507d52ff11111debc03cc74",
+  "declarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
+  "declarationsSha256": "7616bd8c9aceeb0850dd894b48ed5ff226083009a14ff797a8258e77b59458b2",
+  "counts": {
+    "declarations": 100,
+    "accepted": 84,
+    "excludedStockHost": 11,
+    "open": 5,
+    "ompSupportedDeclarations": 89,
+    "ompInstallationUnits": 84,
+    "piRegressionDeclarations": 100,
+    "piInstallationUnits": 95
+  },
+  "fixtureRootPins": {
+    "@earendil-works/pi-coding-agent": "1.6.0",
+    "typebox": "1.3.27"
+  },
+  "productManifestsChanged": false,
+  "nativeLaunches": 0,
+  "installations": 0,
+  "priorWorkerRecordManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-resolution-REydrzvw/SHA256SUMS",
+  "priorWorkerRecordManifestSha256": "c0b3cc6c3938575172a9de81538a8772ed62ff9bb9719b5f6d9423e76ad52790",
+  "priorPackManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-resolution-REydrzvw/packs.SHA256SUMS",
+  "priorPackManifestSha256": "0be01adccb6ea72538b5bfdfcec9c69ccad90afb32cf071359c2ee3880def723",
+  "verifiedCandidateArchives": 95,
+  "packedGitFilesAndModesVerified": 2201,
+  "preparationRecord": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/preparation.json",
+  "preparationRecordSha256": "d2e6a694c787e3e83e544aaae0eaa7a8b702ed3dedc80d85f81f72d0d13710fc",
+  "commands": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/commands.json",
+  "commandsSha256": "ddbeb415fb599fe13a40cd16643c384a44a1a0a3c1d89076c747b568f2987755",
+  "scripts": {
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/prepare.py": "63eed1988465073799b5e53a1b959c380c5ca8db8a347590a32f2df37d8a2e6c",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/resolve.py": "0e361d3459ca2c972fa7d9590140e34ed6626f0c47f6cde32dac31fa8ce06048",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/analyze.mjs": "0b02fbfbf72ca4df5d27e765b1ef955abf1f46f8e0ad1d427aa9702b09d9c996",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/verify_registry_utils.py": "1c8ea403f7db3eaebce15f93e4af8d241633b963b19a574cec5a70fd8a3f0858"
+  },
+  "plans": {
+    "plans/archive/omp-supported-dependency-resolution.md": "88b52fb2d494e65c6cf37cad5df983e65f0d0f2ae64aecfd62640653bdc4b401",
+    "plans/archive/omp-host-pinned-dependency-graphs.md": "4c26426ce12380fda6ef2bbf6af7b97dad7a1cb857f8098a4274521f95837519"
+  },
+  "graphs": [
+    {
+      "fixture": "omp",
+      "entries": 368,
+      "firstPartyEdges": 37,
+      "unresolved": 0,
+      "registryUtils": [
+        "0.2.9"
+      ],
+      "lockSha256": "13ff82424c691dacdcf5307cdc95ece54543aa4e0f773225e5f23164cf3c78aa",
+      "lock": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/lock-omp.json",
+      "graph": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/graph-omp.json",
+      "graphSha256": "ec06fd82f6fe29e10c3ee736ba9b4040e911081e0c5a7c9852bfde3235355228"
+    },
+    {
+      "fixture": "pi",
+      "entries": 385,
+      "firstPartyEdges": 44,
+      "unresolved": 0,
+      "registryUtils": [
+        "0.1.9",
+        "0.2.9"
+      ],
+      "lockSha256": "265f0e8cf94938c26b021f020b9914fd8262946a20ca28d4891eb1617cd6bcfb",
+      "lock": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/lock-pi.json",
+      "graph": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/graph-pi.json",
+      "graphSha256": "2768105f2f7e2468d240fa418faaf448dd62302506bed18123d49afbccd1df4e"
+    }
+  ],
+  "olderUtilsRecord": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/older-utils.json",
+  "olderUtilsRecordSha256": "9ef4bddb2310d49461072ea39eb4a0309b9fe08919c0a1873139f2aebf7cf067",
+  "olderUtilsArchives": [
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.1.9",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/utils-0.1.9/package.tgz",
+      "sha256": "7c6049019237dd21fe4f7141ef19e27fa73d932ae6803e682dae82db3f2963d8",
+      "integrity": "sha512-bcLrRGxU8CoFgYFFm8Ni98NZvcHeTcf7r2Hd73gjPCwPHwJocF1wc8ZA8d/Ev5A+zB9vhh0SFLPTR3qMFyygyA=="
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.2.9",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/utils-0.2.9/package.tgz",
+      "sha256": "5fc03ae61417435240288481c4fc952fa488f17fe22e2c77db9240895def13d7",
+      "integrity": "sha512-prVP4xsxH1NqJzb6DNQbVtLuSfskBEQtUpZ8oTSIbhGSCpCW1oCGkslecXbqOdm/Uih+kmtJjp/WaVDRdjcGPw=="
+    }
+  ],
+  "olderUtilsStaticNamedImportChecks": 32,
+  "verifierCorrections": {
+    "preparation-attempt-1.txt": "50910238dcf23d7af7cba92436042cb1f0b56289f8a154761b0e5479470b03ff",
+    "preparation-attempt-2.txt": "0e5653043d6325e0eecfdc0fd873fd7f7ef4d7aad6168b12abddea3a0e8f235c",
+    "older-utils-static-check-attempt-1.txt": "e17b89425fe42e2d2cb55e31279e6209c6366ece200d7a6474c712628075fab6"
+  },
+  "runtimeBindingScope": {
+    "qt": "Pin synthetic root to stock Pi1.6.0, satisfying unchanged ^1.5.2.",
+    "npmPeerHoisting": "Valid npm graph observation; rejected as proof of actual extension runtime module binding.",
+    "ompHostAliases": "Source maps supported legacy/current host imports to bundled canonical exports; foreign Pi TUI imports are explicitly rejected.",
+    "ompTypebox": "Bare TypeBox maps to omptype facade, not a semver-identified installed typebox package.",
+    "piHostAliases": "Installed loader uses host aliases or embedded virtual modules for host packages and TypeBox.",
+    "nativeBindingProof": "Still required; no new host launch or runtime claim."
+  },
+  "remainingGates": [
+    "All five remaining package acceptance/review gates",
+    "Fresh script-disabled installation with exact installed dependency bytes and explicit native limitations",
+    "Real source/archive host registration and expected behavior on stock OMP19.2.1 and Pi1.6.0",
+    "Native host module bindings and final supported-inventory gate"
+  ]
+}

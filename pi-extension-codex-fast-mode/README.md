@@ -1,6 +1,6 @@
-# Codex Fast Mode for Pi
+# Codex Fast Mode for Pi and OMP
 
-Choose Normal, Fast, or Ultrafast processing for subscription-backed Codex sessions.
+Choose Normal, Fast, or Ultrafast processing for subscription-backed Codex sessions in Pi or Oh My Pi, also called OMP.
 
 ## What you can do
 
@@ -16,6 +16,14 @@ pi install npm:@firstpick/pi-extension-codex-fast-mode
 ```
 
 Restart Pi or run `/reload` after installing or updating the extension.
+
+For OMP 19.2.1, keep a local checkout or extracted package and link its absolute directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-codex-fast-mode
+```
+
+This creates a user-level link. Keep that directory available and start a fresh OMP session. Then select a subscription-backed Codex model and run `/fast-mode on`, followed by `/fast-mode status`.
 
 ## How to use it
 
@@ -40,7 +48,7 @@ The updated Pi Web UI companion also offers Normal, Fast, and Ultrafast under Co
 
 **Ultrafast uses substantially more allowance or credits.** It currently requires Pro $500 or eligible Enterprise/Edu access and uses **8× Standard included usage** or **6× purchased-credit/pay-as-you-go usage**. Workspace terms and permissions may differ. Other self-serve plans do not have subscription Ultrafast access at launch, even with purchased credits.
 
-Fast also increases usage. Selecting a mode requests that tier; it does not prove OpenAI accepted it. The extension does not inspect your plan or credentials, choose a model, or add missing models. Changes are blocked while Pi is busy.
+Fast also increases usage. Selecting a mode requests that tier; it does not prove OpenAI accepted it. The extension does not inspect your plan or credentials, choose a model, or add missing models. Changes are blocked while the host is busy.
 
 ## Technical details
 

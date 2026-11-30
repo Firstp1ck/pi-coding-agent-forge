@@ -5,7 +5,7 @@ Turn a confusing problem into a clear report that someone can reproduce and fix.
 ## Helpful when
 
 - An app behaves differently from what you expected.
-- A test fails or a feature stopped working.
+- A QA finding needs a reproducible report for tracking.
 - You need to report a problem to a maintainer or teammate.
 
 ## What to share with Pi
@@ -35,6 +35,8 @@ pi install npm:@firstpick/pi-skill-bug-reporter
 ```
 
 Restart Pi if the skill does not appear in your current session.
+
+For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-bug-reporter`. Then ask OMP to use the bug-reporter skill with the details in the example above.
 
 ## Technical details
 

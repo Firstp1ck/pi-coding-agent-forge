@@ -4,6 +4,16 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Stock OMP 19.2.1 exclusion
+
+The required OMP adaptation must preserve native edit modes and read provenance while refusing OMP-only path recovery and virtual targets. Every native delete/move invocation also requires fresh human approval bound to its complete inspected operation set. A scratch wrapper initially rejects missing sources and virtual destinations, but controlled renames after its final validation let native recovery update or delete an uninspected nested file. The rename was in-process test instrumentation; scripted RPC answers prove approval mechanics, not a human terminal UI flow.
+
+The public native `EditSession.apply(request, writer)` callback does receive the actual absolute path, operation and move destination. Its existence does not establish a supported composition with the running host editor. Native `EditTool` owns the writer closure and uses the conversation's `EditStore`; the extension context exposes neither that owning `ToolSession` nor its edit state. A fresh store loses the provenance recorded by native read/search/write. Replacing those tools or copying the private writer would change the approved boundary, including journaling, LSP updates and fallback writes.
+
+The smallest missing host capability is an invocation-bound pre-write policy hook in the native editor, or supported access to the owning edit store together with a delegate to the host writer. There is no public recovery-disable setting in this stock version. The native engine stages files first and then writes them in order; a late per-file refusal can leave earlier writes applied. This does not strengthen the existing Pi disclaimer about external filesystem races.
+
+The documented exclusion is scoped to these existing requirements on unchanged OMP 19.2.1. It changes no runtime, manifest, dependency or Pi policy. The scratch wrapper's patch-only and non-literal-path restrictions were broader than the approved diagnostic scope and are candidate deficiencies, not additional host blockers. Other modes, multi-file operations, wider nested dispatch, human UI and Pi rule/grant regressions remain unrun for an OMP port.
+
 ## Published behavior baseline
 
 The npm `@firstpick/pi-extension-safety-guard@0.2.8` tarball was inspected before restoring pattern-driven checks. Its integrity was `sha512-wncm2izx/2k5SPhvHsPMwiGKQhu36X9sPYpVB0+o/cXaees0Bf5UW+yFE6bYBUwEwTsgXoGjoQZSXgtg7DqvAA==`. The published handler scans shell risk patterns outside heredoc bodies and SQL patterns across the whole command, returning immediately when no pattern matches. It has no parser-based approval gate.

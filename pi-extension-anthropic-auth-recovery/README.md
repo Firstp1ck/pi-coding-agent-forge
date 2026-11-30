@@ -2,6 +2,8 @@
 
 Helps you recover from a narrow class of Anthropic compatibility errors without changing anything automatically.
 
+> **OMP 19.2.1:** Recovery is unsupported on OMP 19.2.1: its packaged host has no supported repair target, and extensions cannot obtain the session’s allowed model choices. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Recognizes supported Anthropic compatibility errors.

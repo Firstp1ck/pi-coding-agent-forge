@@ -291,6 +291,8 @@ class SubagentGovernanceContractTests(unittest.TestCase):
                 "skills/subagent-governance/tests/test_skill_contract.py",
                 "tests/routing/subagent-governance.json",
                 "README.md",
+                "TECHNICAL.md",
+                "DEVELOPMENT.md",
                 "LICENSE",
             ],
         )

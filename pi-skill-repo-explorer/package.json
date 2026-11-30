@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-repo-explorer",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Agents should invoke this skill before modifying unfamiliar codebases, answering where/how something is implemented, tracing dependencies, mapping repo structure, or planning changes. Explores a repository and returns a strict JSON handoff with key files, symbols, risks, and evidence.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-repo-explorer#readme",
@@ -40,6 +40,8 @@
     "skills/repo-explorer/tests/fixtures",
     "!skills/repo-explorer/repo-explorer-effectiveness-*.md",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE",
     "!**/__pycache__",
     "!**/*.py[cod]",

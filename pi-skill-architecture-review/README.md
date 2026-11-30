@@ -38,6 +38,8 @@ pi install npm:@firstpick/pi-skill-architecture-review
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-architecture-review`, then start a fresh session and ask it to review a specific design or module boundary.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

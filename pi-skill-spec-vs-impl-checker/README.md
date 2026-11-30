@@ -1,4 +1,4 @@
-# Specification vs Implementation Checker
+# Specification vs implementation checker
 
 Check whether the software does what its specification, plan, or documentation promises.
 
@@ -16,7 +16,7 @@ Check whether the software does what its specification, plan, or documentation p
 
 ## Try asking
 
-> Compare this implementation with the specification. Trace each requirement to evidence and clearly report anything missing or different.
+> Compare the retry requirements in issue #42 with this worktree, including uncommitted changes. Trace each requirement to code and relevant checks. Separate implementation gaps from checks you could not run, and report findings without changing files.
 
 ## What you’ll get
 
@@ -28,7 +28,7 @@ The result separates what code inspection shows from what relevant checks actual
 
 ## Keep in mind
 
-If either the specification or the implementation is unclear, the result will identify the gap rather than inventing intent.
+Comparison is read-only. It does not authorize fixes, tracker updates, or saving a report. If either the specification or the implementation is unclear, the result will identify the gap rather than inventing intent.
 
 ## Install
 
@@ -37,6 +37,20 @@ pi install npm:@firstpick/pi-skill-spec-vs-impl-checker
 ```
 
 Restart Pi if the skill does not appear in your current session.
+
+For Oh My Pi, link a local checkout of this package:
+
+```bash
+omp plugin link /path/to/pi-skill-spec-vs-impl-checker
+```
+
+The link is user-level and works across projects. Keep the checkout at that path and start a fresh OMP session after linking.
+
+## First comparison
+
+Open the project you want to compare. In Pi, invoke `/skill:spec-vs-impl-checker` with the requirement source and target revision or worktree. In OMP, ask it to read `skill://spec-vs-impl-checker` and compare the same inputs. Use the request above as a starting point, and state which checks it may run.
+
+Review the requirement mapping, both evidence dimensions, and any unresolved decisions before authorizing follow-up changes. Loading the instructions does not prove that the implementation meets its requirements.
 
 ## Technical details
 

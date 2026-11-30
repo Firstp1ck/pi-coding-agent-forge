@@ -12,7 +12,7 @@ class PackageContractTests(unittest.TestCase):
         self.assertTrue(manifest.is_file(), 'Missing publishable package manifest')
         data = json.loads(manifest.read_text())
         self.assertEqual(data['name'], '@firstpick/pi-skill-sailfishos')
-        self.assertEqual(data['version'], '0.1.0')
+        self.assertEqual(data['version'], '0.1.1')
         self.assertEqual(data['license'], 'MIT')
         self.assertFalse(data.get('private', False))
         self.assertEqual(data['pi']['skills'], ['./skills'])

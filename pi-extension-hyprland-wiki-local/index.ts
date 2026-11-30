@@ -3,7 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { createLocalWikiEngine, jsonToolResult, pathExists, runCommand } from "@firstpick/pi-utils";
+import { createLocalWikiEngine } from "@firstpick/pi-utils/local-wiki";
+import { jsonToolResult } from "@firstpick/pi-utils/tool-result";
+import { pathExists } from "@firstpick/pi-utils/paths";
+import { runCommand } from "@firstpick/pi-utils/process";
 
 const REPO_URL = "https://github.com/hyprwm/hyprland-wiki.git";
 const REPO_PATH = path.join(os.homedir(), ".hyprwiki");
@@ -92,17 +95,45 @@ async function executeSmokeTest(params: { maxSearchResults?: number } = {}) {
   return { ok: checks.every((check) => check.ok), status, checks };
 }
 
+export async function hyprlandStart(prompt: string, skillLoaded: boolean, ctx: {
+  ui: { notify(message: string, type?: "info" | "warning" | "error"): void };
+  abort(): void;
+}) {
+  const looksHyprland = /\b(hyprland|hyprctl|hyprpm|hyprland\.conf|hyprpaper|hyprlock|hypridle|hyprshot|hyprpicker|xdg-desktop-portal-hyprland|wayland compositor|windowrule|workspace rule)\b/i.test(prompt);
+  if (!skillLoaded && !looksHyprland) return;
+  if (!await wiki.available()) {
+    const warning = `${MISSING_REPO_MESSAGE} Aborting Hyprland-local lookup until setup is complete.`;
+    ctx.ui.notify(warning, "warning");
+    ctx.abort();
+    return {
+      message: { customType: "hyprland-wiki-local-missing-docs", content: warning, display: true },
+      guidance: `Hyprland Wiki local documentation setup required: ${warning} Do not continue with Hyprland troubleshooting until the user runs ${SETUP_COMMAND}.`,
+    };
+  }
+  return { guidance: "Hyprland local documentation routing: This prompt appears related to Hyprland or its ecosystem. Use hyprwiki_search before web sources, then hyprwiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes." };
+}
+
 export default function hyprlandWikiExtension(pi: ExtensionAPI) {
   pi.on?.("before_agent_start", async (event, ctx) => {
     if ("messageType" in event && event.messageType === "custom") return;
     const skillLoaded = event.systemPromptOptions.skills?.some((skill) => skill.name === "hyprland-local") ?? false;
-    const looksHyprland = /\b(hyprland|hyprctl|hyprpm|hyprland\.conf|hyprpaper|hyprlock|hypridle|hyprshot|hyprpicker|xdg-desktop-portal-hyprland|wayland compositor|windowrule|workspace rule)\b/i.test(event.prompt ?? "");
-    if (!skillLoaded && !looksHyprland) return;
-    if (!await wiki.available()) { const warning = `${MISSING_REPO_MESSAGE} Aborting Hyprland-local lookup until setup is complete.`; ctx.ui.notify(warning, "warning"); ctx.abort(); return { message: { customType: "hyprland-wiki-local-missing-docs", content: warning, display: true }, systemPrompt: `${event.systemPrompt}\n\nHyprland Wiki local documentation setup required: ${warning} Do not continue with Hyprland troubleshooting until the user runs ${SETUP_COMMAND}.` }; }
-    return { systemPrompt: `${event.systemPrompt}\n\nHyprland local documentation routing: This prompt appears related to Hyprland or its ecosystem. Use hyprwiki_search before web sources, then hyprwiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes.` };
+    const result = await hyprlandStart(event.prompt ?? "", skillLoaded, ctx);
+    if (result) return { message: result.message, systemPrompt: `${event.systemPrompt}\n\n${result.guidance}` };
   });
+  registerHyprlandTools(pi);
+}
+
+export function registerHyprlandTools(pi: Pick<ExtensionAPI, "registerCommand" | "registerTool">, onSetupComplete?: (ok: boolean) => void) {
   pi.registerCommand("hyprwiki-status", { description: "Show local Hyprland Wiki path, Git revision, page count, and cache freshness", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info") });
-  pi.registerCommand("hyprwiki-local-setup", { description: "Clone or update the local Hyprland Wiki repository", handler: async (_args, ctx) => { const result = await executeSetup(); ctx.ui.notify(result.message, result.ok ? "info" : "warning"); } });
+  pi.registerCommand("hyprwiki-local-setup", {
+    description: "Clone or update the local Hyprland Wiki repository",
+    handler: async (_args, ctx) => {
+      const result = await executeSetup();
+      // A successful Git operation can still leave a checkout without usable pages.
+      if (onSetupComplete) onSetupComplete(result.ok && await wiki.available());
+      ctx.ui.notify(result.message, result.ok ? "info" : "warning");
+    },
+  });
   pi.registerCommand("hyprwiki-smoke-test", { description: "Run compact local Hyprland Wiki parser/search/extract smoke tests", handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await executeSmokeTest(), null, 2), "info") });
   pi.registerTool({ name: "hyprwiki_search", label: "Hyprland Wiki Search", description: `Search local Hyprland Wiki Markdown pages from ${REPO_PATH}.`, promptSnippet: "Search local official Hyprland Wiki pages before using web sources for Hyprland questions", promptGuidelines: ["Use hyprwiki_search first for Hyprland questions before consulting web sources.", "Use hyprwiki_extract after search to retrieve focused sections with citations."], parameters: searchParams, async execute(_id, params) { return jsonToolResult(await wiki.search(params)); } });
   pi.registerTool({ name: "hyprwiki_read", label: "Hyprland Wiki Read", description: "Read a local Hyprland Wiki page as Markdown text with a local path citation.", promptSnippet: "Read local Hyprland Wiki page text by title, slug, or absolute local Markdown path", promptGuidelines: ["Use hyprwiki_read only when broad Hyprland Wiki context is needed; prefer hyprwiki_extract for focused answers."], parameters: readParams, async execute(_id, params) { return jsonToolResult(await wiki.read(params)); } });

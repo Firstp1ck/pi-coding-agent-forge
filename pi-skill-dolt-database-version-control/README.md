@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-dolt-database-version-control
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-dolt-database-version-control
+```
+
+Keep the checkout available. The user-level link works across projects. Start a fresh OMP session, then ask it to evaluate a Dolt staging workflow, as in the example above.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-dolt-database-version-control/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

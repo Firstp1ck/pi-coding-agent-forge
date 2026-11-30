@@ -152,9 +152,9 @@ test("workspace shell keeps the approved rail, centered conversation, and small-
   assert.match(resizeHandle, /Keys\.onPressed:[\s\S]*Qt\.ShiftModifier[\s\S]*Qt\.Key_Left[\s\S]*shiftWorkspaceRailWidth\(-16\)[\s\S]*Qt\.Key_Right[\s\S]*shiftWorkspaceRailWidth\(16\)/);
   assert.match(rail, /SessionList\s*\{[\s\S]*sessions:\s*bridge\.sessionCatalog/);
   assert.match(reloadPiButton, /visible:\s*bridge\.ready/);
-  assert.match(reloadPiButton, /text:\s*"Reload Pi"/);
+  assert.match(reloadPiButton, /text:\s*"Reload " \+ bridge\.agentName/);
   assert.match(reloadPiButton, /enabled:\s*!bridge\.active/);
-  assert.match(reloadPiButton, /onClicked:\s*bridge\.sendPrompt\("\/reload", "send"\)/);
+  assert.match(reloadPiButton, /onClicked:\s*bridge\.agentName === "OMP" \? bridge\.restartProcess\(\) : bridge\.sendPrompt\("\/reload", "send"\)/);
   assert.match(shell, /width:\s*Math\.min\(parent\.width, 820\)/);
   assert.match(shell, /Accessible\.name:\s*"Conversation transcript"/);
   assert.match(emptyState, /Flickable\s*\{[\s\S]*boundsBehavior:\s*Flickable\.StopAtBounds/);
@@ -734,7 +734,7 @@ test("resource profiles expose explicit scopes, inheritance, enabled names, supp
   assert.match(functionBody(resourceProfilesDialog, "chooseNone"), /listMode = "custom"[\s\S]*listDraft = \[\]/, "none is distinct from inherit");
   assert.match(functionBody(resourceProfilesDialog, "chooseInherit"), /listMode = "inherit"/);
   assert.match(functionBody(resourceProfilesDialog, "effectiveSource"), /field \+ "Source"/);
-  assert.match(functionBody(resourceProfilesDialog, "listSummary"), /"Pi defaults"[\s\S]*"Intentionally none"/);
+  assert.match(functionBody(resourceProfilesDialog, "listSummary"), /agentName \+ " defaults"[\s\S]*"Intentionally none"/);
   assert.match(resourceProfilesDialog, /Effective " \+ dialog\.section[\s\S]*source:/);
   assert.match(resourceProfilesDialog, /Stored here: intentionally none/);
   assert.match(resourceProfilesDialog, /visibleInventory: inventoryForSection\(\)\.slice\(0, bridge\.maxResourceNames\)/);
@@ -744,7 +744,7 @@ test("resource profiles expose explicit scopes, inheritance, enabled names, supp
   assert.match(resourceProfilesDialog, /Accessible\.selected: active/);
   assert.match(resourceProfilesDialog, /enabled: dialog\.controlsEnabled/);
   assert.match(resourceProfilesDialog, /available && bridge\.ready && !bridge\.active/);
-  assert.match(resourceProfilesDialog, /Pi is working\. Resource controls stay disabled/);
+  assert.match(resourceProfilesDialog, /agentName \+ " is working\. Resource controls stay disabled/);
   assert.match(resourceProfilesDialog, /sessionDurability\.durable === false/);
   assert.match(resourceProfilesDialog, /not saved durably/);
   assert.match(resourceProfilesDialog, /Unsupported stored values remain saved but are not sent to the provider|Unsupported stored values remain saved/i);
@@ -1065,7 +1065,7 @@ test("tabs isolate session state, replay from the backend, confirm busy closes, 
 
 test("the palette, usage, events, and diagnostics stay keyboard-first, bounded, and never send", () => {
   assert.match(functionBody(shell, "paletteItems"), /push\("Recent"|recents\.indexOf\("action:" \+ action\[0\]\) !== -1 \? "Recent" : "Action"/);
-  for (const group of ["Tab", "Model", "Session", "Pi command", "Skill"]) assert(functionBody(shell, "paletteItems").includes(`"${group}"`), `palette group ${group}`);
+  for (const group of ['"Tab"', '"Model"', '"Session"', 'bridge.agentName + " command"', '"Skill"']) assert(functionBody(shell, "paletteItems").includes(group), `palette group ${group}`);
   assert.match(functionBody(shell, "openPalette"), /bridge\.loadModels[\s\S]*bridge\.listSessions[\s\S]*loadCommands/, "capability groups reload when the palette opens");
   const picked = functionBody(shell, "palettePicked");
   assert.match(picked, /kind === "command"[\s\S]*composer\.setText\("\/" \+ payload \+ " "\)/);
@@ -1256,4 +1256,17 @@ test("prompt attachment reconciliation uses consumed ids scoped to the originati
   assert.match(functionBody(bridge, "removeAttachment"), /attachmentLocked\(attachmentId\)/);
   assert.match(functionBody(bridge, "updateAttachment"), /attachmentLocked\(attachmentId\)/);
   assert.match(composer, /enabled: composer\.lockedAttachmentIds\.indexOf\(String\(chip\.modelData\.id\)\) === -1/);
+});
+
+test("close and rename dialogs identify the selected host", () => {
+  for (const agentName of ["Pi", "OMP"]) {
+    const presented = [];
+    const bridge = { agentName, activeTab: { id: "tab", active: true, cwd: "/fixture" }, tabById: () => bridge.activeTab, tabLabel: () => "Fixture" };
+    const dialog = { present: (value) => presented.push(value) };
+    new Function("tabId", "bridge", "confirmDialogItem", functionBody(shell, "closeTab"))("tab", bridge, dialog);
+    new Function("bridge", "inputDialogItem", functionBody(shell, "renameActiveTab"))(bridge, dialog);
+    assert.equal(presented[0].title, `Close tab while ${agentName} is working?`);
+    assert.equal(presented[0].message, `Closing Fixture aborts the current run and stops its ${agentName} process.`);
+    assert.equal(presented[1].message, `The name is also stored as the ${agentName} session name.`);
+  }
 });

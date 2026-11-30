@@ -22,7 +22,7 @@ compatibility: Requires @firstpick/pi-extension-docx. Mutation requires its Open
 
 - Never use built-in text `edit` or `write` on DOCX/DOCM/DOTX/DOTM.
 - Never execute macros, OLE, fields, links, DDE, or attached templates. Never claim they were executed or refreshed.
-- Treat `.docm`/`.dotm`, active content, and signatures as read/render only. Do not bypass `SIGNED_DOCUMENT` or `ACTIVE_CONTENT_BLOCKED`.
+- Treat `.docm`/`.dotm` and signed files as inspection/read only for editing decisions. Active content also blocks rendering. Do not bypass `SIGNED_DOCUMENT` or `ACTIVE_CONTENT_BLOCKED`.
 - Do not mutate raw XML, XPath, arbitrary ZIP parts, or page-number selectors.
 - Do not silently convert formats. Legacy/template conversion must create a new `.docx` and report losses.
 - Stop on `LOSSY_OPERATION`, protected-part changes, unavailable mandatory engines, validation failures, source/destination conflicts, or ambiguous selectors.

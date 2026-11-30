@@ -31,11 +31,64 @@ export function resolveUserPath(input, cwd = process.cwd()) {
 
 function pathIsInside(child, parent) {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
-  return rel === "" || (!!rel && !rel.startsWith("..") && !path.isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-export function isDiscoveredSkillPath(candidatePath) {
-  return pathIsInside(candidatePath, path.join(getAgentDir(), "skills"));
+function resolvedWithMissingTail(input) {
+  try {
+    return fsSync.realpathSync(input);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const absolute = path.isAbsolute(input) ? input : `${process.cwd()}${path.sep}${input}`;
+  let current = path.parse(absolute).root;
+  let remaining = absolute.slice(current.length).split(path.sep);
+  let symlinkHops = 0;
+  while (remaining.length) {
+    const part = remaining.shift();
+    if (!part || part === ".") continue;
+    if (part === "..") {
+      current = path.dirname(current);
+      continue;
+    }
+    const candidate = path.join(current, part);
+    let entry;
+    try {
+      entry = fsSync.lstatSync(candidate);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+    if (!entry?.isSymbolicLink()) {
+      current = candidate;
+      continue;
+    }
+    if (++symlinkHops > 40) throw Object.assign(new Error(`Too many symbolic links: ${input}`), { code: "ELOOP" });
+    const target = fsSync.readlinkSync(candidate);
+    const root = path.parse(target).root;
+    if (root) current = root;
+    // A parent component follows the resolved alias, not its lexical location.
+    remaining = target.slice(root.length).split(path.sep).concat(remaining);
+  }
+  return current;
+}
+
+export function isDiscoveredSkillPath(candidatePath, { cwd = process.cwd(), discoveredSkillRoots = [] } = {}) {
+  const home = os.homedir();
+  const roots = [
+    path.join(getAgentDir(), "skills"),
+    path.join(home, ".omp", "agent", "skills"),
+    path.join(home, ".agent", "skills"),
+    path.join(home, ".agents", "skills"),
+    ...discoveredSkillRoots
+      .filter((root) => typeof root === "string" && root.trim())
+      .map((root) => path.resolve(cwd, expandTilde(root.trim()))),
+  ];
+  for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
+    for (const config of [".pi", ".omp", ".agent", ".agents"]) roots.push(path.join(dir, config, "skills"));
+    if (dir === path.dirname(dir)) break;
+  }
+  const actualCandidate = resolvedWithMissingTail(candidatePath);
+  return roots.some((root) => pathIsInside(candidatePath, root) || pathIsInside(actualCandidate, resolvedWithMissingTail(root)));
 }
 
 export function slugifySkillName(input) {
@@ -532,10 +585,16 @@ async function readSource(options) {
   return await fs.readFile(resolved, "utf8");
 }
 
-async function writeFileSafe(filePath, content, { overwrite = false, filesWritten }) {
+async function writeFileSafe(filePath, content, { overwrite = false, filesWritten, guardOutput }) {
+  guardOutput(filePath);
   if (!overwrite && fsSync.existsSync(filePath)) throw new Error(`Refusing to overwrite existing file: ${filePath}`);
   await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, content, "utf8");
+  try {
+    await fs.writeFile(filePath, content, { encoding: "utf8", flag: overwrite ? "w" : "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST") throw new Error(`Refusing to overwrite existing file: ${filePath}`);
+    throw error;
+  }
   filesWritten.push(filePath);
 }
 
@@ -620,22 +679,26 @@ export async function createDraft(rawOptions) {
       ? resolveUserPath(options.outputDir, cwd)
       : path.join(getAgentDir(), "drafts", "skills", name);
     skillDir = outputDir;
-    if (!options.allowDiscoveredOutput && isDiscoveredSkillPath(skillDir)) {
-      throw new Error(`Refusing to write a disabled draft under Pi's discovered skill root: ${skillDir}. Use ${path.join(getAgentDir(), "drafts", "skills", name)} or pass allowDiscoveredOutput only after explicit user approval.`);
-    }
   }
 
+  const guardOutput = (candidate) => {
+    if (!options.allowDiscoveredOutput && isDiscoveredSkillPath(candidate, { cwd, discoveredSkillRoots: options.discoveredSkillRoots })) {
+      throw new Error(`Refusing to write a disabled draft under an auto-discovered skill root: ${candidate}. Use a directory outside configured skill roots or pass allowDiscoveredOutput only after explicit user approval.`);
+    }
+  };
+  guardOutput(skillDir);
+
   const skillPath = path.join(skillDir, "SKILL.md");
-  await writeFileSafe(skillPath, markdown, { overwrite, filesWritten });
+  await writeFileSafe(skillPath, markdown, { overwrite, filesWritten, guardOutput });
   if (sourceReference) {
-    await writeFileSafe(path.join(skillDir, SOURCE_REFERENCE_PATH), sourceReference, { overwrite, filesWritten });
+    await writeFileSafe(path.join(skillDir, SOURCE_REFERENCE_PATH), sourceReference, { overwrite, filesWritten, guardOutput });
   }
 
   if (options.withTests) {
-    await writeFileSafe(path.join(skillDir, "tests", "test_skill_contract.py"), generatedContractTest(name), { overwrite, filesWritten });
+    await writeFileSafe(path.join(skillDir, "tests", "test_skill_contract.py"), generatedContractTest(name), { overwrite, filesWritten, guardOutput });
     if (sourceText.trim()) {
       const sanitizedFixture = sanitizePrivatePaths(sourceText, { localOnly: Boolean(options.localOnly) }).text;
-      await writeFileSafe(path.join(skillDir, "tests", "fixtures", "source-notes.md"), sanitizedFixture, { overwrite, filesWritten });
+      await writeFileSafe(path.join(skillDir, "tests", "fixtures", "source-notes.md"), sanitizedFixture, { overwrite, filesWritten, guardOutput });
     }
   }
 
@@ -643,9 +706,9 @@ export async function createDraft(rawOptions) {
     const description = validateDraftText(markdown).ok
       ? markdown.match(/^description:\s*(.+)$/m)?.[1]?.trim().replace(/^['"]|['"]$/g, "") ?? `${titleFromName(name)} skill.`
       : `${titleFromName(name)} skill.`;
-    await writeFileSafe(path.join(packageRoot, "package.json"), packageJsonFor(name, description), { overwrite, filesWritten });
-    await writeFileSafe(path.join(packageRoot, "README.md"), readmeFor(name, description), { overwrite, filesWritten });
-    await writeFileSafe(path.join(packageRoot, "LICENSE"), licenseText(), { overwrite, filesWritten });
+    await writeFileSafe(path.join(packageRoot, "package.json"), packageJsonFor(name, description), { overwrite, filesWritten, guardOutput });
+    await writeFileSafe(path.join(packageRoot, "README.md"), readmeFor(name, description), { overwrite, filesWritten, guardOutput });
+    await writeFileSafe(path.join(packageRoot, "LICENSE"), licenseText(), { overwrite, filesWritten, guardOutput });
   }
 
   const evaluator = options.runEvaluator ? await maybeRunEvaluator(skillPath) : { attempted: false, available: false };

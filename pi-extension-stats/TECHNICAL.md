@@ -1,4 +1,4 @@
-# Technical reference: Stats for Pi
+# Technical reference: Stats for Pi and OMP
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
@@ -59,3 +59,17 @@ May 07  in 42k  out 9k   $0.29
 
 Total: 60k input, 13k output, $0.40
 ```
+
+## OMP commands and compatibility
+
+OMP 19.2.1 owns `/stats`. Use `/firstpick-stats [days|all]` for this package, `/firstpick-stats tokens` for current-context estimates, and `/firstpick-stats views` for the chooser. The focused commands above retain their names, including `/stats-pi [detailed]` and `/stats-tokens`. The dashboard supports arrows, Page Up/Down, Home/End, Ctrl+D for prompt details, Ctrl+V for views, and Escape or Ctrl+C to close. Choosing a view opens it immediately; cancelling the chooser changes no state.
+
+OMP estimates use its current native prompt blocks and active tool schemas. Its host-reported current-context occupancy is also an estimate, even before a response. The terminal labels that separately; provider-recorded usage appears in session totals. OMP does not present that occupancy as actual recorded tokens. The display counts blocks independently, lists host-loaded skills present in the native skill list, and identifies context files present in the native prompt. It cannot attribute every character inside a block to an individual resource. It never uses Pi's HTML export with an OMP conversation. Estimates refresh when a command opens, including after a model, branch or session change. No background polling is required.
+
+History comes from the active host's workspace session directory. Daily totals include recorded assistant usage throughout those session files, including other branches that incurred usage. Current-context reconstruction and `/calibrate current` use only the active branch. Changing branches clears pending calibration and closes an open package view.
+
+`/calibrate` preserves the current conversation as a separate saved session, then opens a clean session. OMP keeps the selected model; Pi uses its configured session default. In OMP the new session refers back to the source conversation. With `--no-session`, OMP refuses isolated calibration before changing the current conversation. A cancelled transition sends no probe. The sample uses recorded first-response input and cache tokens, with a sanity bound; images, custom starts and native revived runs do not train automatic text calibration. A failed sanity check leaves the estimate uncalibrated. The command sends a real request outside fixtures, so normal provider charges apply.
+
+The utility dependency is at least `@firstpick/pi-utils` 0.3.3. That version is currently unpublished; fresh npm installation is not verified. The local source and archive paths are tested separately. Existing Pi storage and browser data remain supported. OMP terminal operation and payload production do not establish browser overlay support: a real Stats browser integration has not been executed. Noninteractive hosts use text notifications for focused commands; the view chooser requires the interactive terminal. RPC, ACP, Windows and macOS operation have not been verified.
+
+OMP defers a background shutdown request while an interactive command is open. Close the Stats panel with Escape or Ctrl+C to let that request finish.

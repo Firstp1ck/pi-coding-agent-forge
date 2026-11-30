@@ -47,6 +47,22 @@ pi install npm:@firstpick/pi-skill-rust-rewrite
 
 The package contains the skill and its reference documents. Building or testing a port requires the target project's toolchains; the package bundles no Rust compiler or migration scripts. If you have the Grill Me extension installed, Pi can offer it to collect your decisions as a questionnaire; otherwise Pi asks in the conversation.
 
+### OMP
+
+With a local checkout of this package, link it into OMP:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-rust-rewrite
+```
+
+This is a user-level link that works across projects. Keep the checkout at that path and start a fresh OMP session in your target project. Ask OMP to read `skill://rewrite-in-rust`, then give it the assessment request above. You can check the installed instructions without starting a migration:
+
+```bash
+omp read skill://rewrite-in-rust
+```
+
+Linux checks with OMP 19.2.1 confirm delivery of the complete skill and all five references. They do not prove that a model follows the instructions or that a Rust migration succeeds. Outside Pi, collect decisions in the conversation; the Pi Grill Me adapter does not establish OMP questionnaire support.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for invocation, the decision rounds, records written into your project, large-scale requirements, compatibility, safety, and troubleshooting.

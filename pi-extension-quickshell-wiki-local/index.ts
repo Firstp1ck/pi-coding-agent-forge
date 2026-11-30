@@ -339,27 +339,44 @@ export async function executeSetup(docsPath = CONFIG.docsPath, options: SetupOpt
 
 const page = Type.String({ minLength: 1, maxLength: 2000, description: "Document title, qualified type slug, source URL or returned local citation path" });
 const maxChars = Type.Optional(Type.Number({ minimum: 1000, maximum: 12000 }));
-export default function quickshellWikiExtension(pi: ExtensionAPI) {
-  const wiki = createWiki();
-  pi.on("before_agent_start", async (event) => {
-    if ("messageType" in event && event.messageType === "custom") return;
-    if (!CONFIG.promptDetection.test(event.prompt || "")) return;
+export async function quickshellStart(prompt: string, skillEnabled = false, wiki = createWiki()) {
+    if (!skillEnabled && !CONFIG.promptDetection.test(prompt)) return;
     const status = await wiki.status();
     const guidance = status.available
       ? `Load the quickshell-local skill. Use quickshell_wiki_search before web sources, then quickshell_wiki_sections and an exact quickshell_wiki_extract. Cite local paths and headings. Selected Quickshell docs: ${status.docsVersion}. Compare with quickshell --version and installed Qt. ${status.coverage} Use source filters to distinguish guides, Quickshell APIs and Qt references. Ask before editing configs or running QML.`
       : `${status.error} Explain the setup requirement. Do not claim local evidence or install anything automatically. Offer official online sources only if the user wants to continue without local docs.`;
-    return { systemPrompt: `${event.systemPrompt}\n\nQuickshell local documentation routing: ${guidance}` };
+    return { guidance: `Quickshell local documentation routing: ${guidance}`,
+      warning: !status.available ? status.error : status.mode === "legacy-guides" ? status.coverage : undefined };
+}
+
+function notify(ctx: { hasUI?: boolean; ui: { notify(message: string, level: "info" | "warning" | "error"): void } }, message: string, level: "info" | "warning" | "error") {
+  if (ctx.hasUI === false) process.stderr.write(`${message}\n`);
+  else ctx.ui.notify(message, level);
+}
+
+export default function quickshellWikiExtension(pi: ExtensionAPI) {
+  const wiki = createWiki();
+  pi.on("before_agent_start", async (event, ctx) => {
+    if ("messageType" in event && event.messageType === "custom") return;
+    const result = await quickshellStart(event.prompt || "", false, wiki);
+    if (!result) return;
+    if (result.warning) notify(ctx, result.warning, "warning");
+    return { systemPrompt: `${event.systemPrompt}\n\n${result.guidance}` };
   });
-  pi.registerCommand("quickshell-wiki-status", { description: "Show Quickshell/Qt versions, source counts, snapshot age and coverage", handler: async (_args, ctx) => { ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info"); } });
+  registerQuickshellTools(pi, wiki);
+}
+
+export function registerQuickshellTools(pi: ExtensionAPI, wiki = createWiki()) {
+  pi.registerCommand("quickshell-wiki-status", { description: "Show Quickshell/Qt versions, source counts, snapshot age and coverage", handler: async (_args, ctx) => { notify(ctx, JSON.stringify(await wiki.status(), null, 2), "info"); } });
   pi.registerCommand("quickshell-wiki-local-setup", { description: "Download newest published Quickshell guides/API and core Qt docs; --version pins, --rollback restores", handler: async (args, ctx) => {
-    ctx.ui.setStatus("quickshell-wiki-setup", "Downloading Quickshell and Qt documentation...");
+    if (ctx.hasUI !== false) ctx.ui.setStatus("quickshell-wiki-setup", "Downloading Quickshell and Qt documentation...");
     try {
-      const result = await executeSetup(CONFIG.docsPath, { ...parseSetupArgs(args), progress: (message) => ctx.ui.notify(message, "info") });
-      ctx.ui.notify(result.message, result.ok ? "info" : "warning");
-    } catch (error) { ctx.ui.notify(String(error), "error"); }
-    finally { ctx.ui.setStatus("quickshell-wiki-setup", undefined); }
+      const result = await executeSetup(CONFIG.docsPath, { ...parseSetupArgs(args), progress: (message) => notify(ctx, message, "info") });
+      notify(ctx, result.message, result.ok ? "info" : "warning");
+    } catch (error) { notify(ctx, String(error), "error"); }
+    finally { if (ctx.hasUI !== false) ctx.ui.setStatus("quickshell-wiki-setup", undefined); }
   } });
-  pi.registerCommand("quickshell-wiki-smoke-test", { description: "Check Quickshell guide search, parsing, links and output bounds", handler: async (_args, ctx) => { const result = await wiki.smokeTest(); ctx.ui.notify(JSON.stringify(result, null, 2), result.ok ? "info" : "warning"); } });
+  pi.registerCommand("quickshell-wiki-smoke-test", { description: "Check Quickshell guide search, parsing, links and output bounds", handler: async (_args, ctx) => { const result = await wiki.smokeTest(); notify(ctx, JSON.stringify(result, null, 2), result.ok ? "info" : "warning"); } });
   pi.registerTool({ name: "quickshell_wiki_search", label: "Quickshell documentation search", description: "Search offline Quickshell guides/API and core Qt docs. source can be quickshell-guide, quickshell-api or qt. Compact by default.", promptSnippet: "Search offline Quickshell and Qt documentation before web sources", promptGuidelines: ["Use quickshell_wiki_search first for Quickshell development; use source=quickshell-api for service/type contracts, qt for Qt controls, and quickshell-guide for tutorials."], parameters: Type.Object({ query: Type.String({ minLength: 1, maxLength: 300 }), source: Type.Optional(Type.String({ description: "quickshell-guide, quickshell-api, or qt; omit to search all" })), limit: Type.Optional(Type.Number({ minimum: 1, maximum: 50 })), includeSnippets: Type.Optional(Type.Boolean()), includeDetails: Type.Optional(Type.Boolean()) }), async execute(_id, params) { return jsonResult(await wiki.search(params)); } });
   pi.registerTool({ name: "quickshell_wiki_sections", label: "Quickshell documentation sections", description: "List document headings and original member anchors with omission counts.", parameters: Type.Object({ page, maxSections: Type.Optional(Type.Number({ minimum: 1, maximum: 100 })) }), async execute(_id, params) { return jsonResult(await wiki.sections(params)); } });
   pi.registerTool({ name: "quickshell_wiki_extract", label: "Quickshell documentation extract", description: "Extract headings or original member anchors from offline Quickshell/Qt docs with local and upstream citations. No match returns empty text. Bounds: 12000 characters, 25 sections.", promptSnippet: "Extract exact Quickshell/Qt documentation sections with local citations", promptGuidelines: ["Use quickshell_wiki_sections then quickshell_wiki_extract with an exact heading for final evidence."], parameters: Type.Object({ page, section: Type.Optional(Type.String()), query: Type.Optional(Type.String()), maxChars, maxSections: Type.Optional(Type.Number({ minimum: 1, maximum: 25 })), minTokenMatches: Type.Optional(Type.Number({ minimum: 1, maximum: 50 })), requireAllTerms: Type.Optional(Type.Boolean()) }), async execute(_id, params) { return jsonResult(await wiki.extract(params)); } });

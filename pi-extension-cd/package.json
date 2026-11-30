@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-cd",
-  "version": "0.1.3",
-  "description": "A Pi /cd command with ranked directory suggestions, persistent history, and aliases.",
+  "version": "0.1.5",
+  "description": "Directory switching with ranked suggestions, persistent history, aliases, and conversation-preserving forks for Pi and a patched OMP host.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-cd#readme",
   "repository": {
@@ -23,15 +23,40 @@
     ]
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "@earendil-works/pi-tui": "*"
+    "@earendil-works/pi-tui": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
+    "omp.ts",
+    "core.ts",
     "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
-  ]
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@earendil-works/pi-tui": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "check": "npm test"
+  }
 }

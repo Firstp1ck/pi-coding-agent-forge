@@ -13,6 +13,10 @@ npm pack --dry-run
 
 `npm test` requires Python 3 and uses only the standard library.
 
+## OMP delivery check
+
+With OMP 19.2.1, link the checkout in an isolated user home and run `omp read skill://dolt-database-version-control`. Check the delivered instructions, including the disposable trial and production safety guidance.
+
 ## Additional implementation details
 
 - Adds the `dolt-database-version-control` skill to Pi's skill library.

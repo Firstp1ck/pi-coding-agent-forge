@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-extension-nixos-wiki-local",
-  "version": "0.1.8",
-  "description": "Local NixOS/Nix documentation search and retrieval tools for Pi backed by minimal sparse clones of official repositories.",
+  "version": "0.1.10",
+  "description": "Local NixOS/Nix documentation search and retrieval tools for Pi and OMP backed by minimal sparse clones of official repositories.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-nixos-wiki-local#readme",
   "repository": {
@@ -28,14 +28,18 @@
     ]
   },
   "scripts": {
-    "test:mock": "bun tests/mocktest.ts"
+    "test:mock": "bun tests/mocktest.ts",
+    "test:prompt": "bun tests/prompttest.ts",
+    "test:setup": "bun tests/setuptest.ts",
+    "test:native": "node --experimental-strip-types --test tests/native.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
@@ -43,6 +47,25 @@
     "references",
     "tests",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  }
 }

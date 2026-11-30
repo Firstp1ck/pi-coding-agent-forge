@@ -710,26 +710,36 @@ const extractParams = Type.Object({ page: Type.String({ description: "Page title
 const relatedParams = Type.Object({ page: Type.String({ description: "Page title, slug, or absolute local path" }), limit: Type.Optional(Type.Number({ minimum: 1, maximum: 50 })) });
 const smokeTestParams = Type.Object({ sampleSize: Type.Optional(Type.Number({ minimum: 1, maximum: 50, description: "Number of indexed pages to sample for parser/link checks." })) });
 
+export const wikiSkillName = CONFIG.skillName;
+
+export async function localWikiStart(prompt: string, skillLoaded: boolean, ctx: { ui: { notify: (text: string, level: "warning") => void }; abort: () => void }) {
+  if (!skillLoaded && !CONFIG.promptDetection.test(prompt)) return;
+
+  if (!await corpusAvailable()) {
+    const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`;
+    ctx.ui.notify(warning, "warning");
+    ctx.abort();
+    return {
+      message: { customType: `${CONFIG.extensionId}-wiki-local-missing-docs`, content: warning, display: true },
+      guidance: `${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with ${CONFIG.topicName} troubleshooting until the user runs ${CONFIG.setupCommand}.`,
+    };
+  }
+
+  return {
+    guidance: `${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use ${CONFIG.extensionId}_wiki_search before web sources, then ${CONFIG.extensionId}_wiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes.`,
+  };
+}
+
 export default function localWikiExtension(pi: ExtensionAPI) {
   pi.on?.("before_agent_start", async (event, ctx) => {
     const skillLoaded = event.systemPromptOptions.skills?.some((skill) => skill.name === CONFIG.skillName) ?? false;
-    if (!skillLoaded && !CONFIG.promptDetection.test(event.prompt ?? "")) return;
-
-    if (!await corpusAvailable()) {
-      const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`;
-      ctx.ui.notify(warning, "warning");
-      ctx.abort();
-      return {
-        message: { customType: `${CONFIG.extensionId}-wiki-local-missing-docs`, content: warning, display: true },
-        systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with ${CONFIG.topicName} troubleshooting until the user runs ${CONFIG.setupCommand}.`,
-      };
-    }
-
-    return {
-      systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use ${CONFIG.extensionId}_wiki_search before web sources, then ${CONFIG.extensionId}_wiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes.`,
-    };
+    const result = await localWikiStart("prompt" in event ? event.prompt : "", skillLoaded, ctx);
+    if (result) return { ...(result.message ? { message: result.message } : {}), systemPrompt: `${event.systemPrompt}\n\n${result.guidance}` };
   });
+  registerLocalWikiTools(pi);
+}
 
+export function registerLocalWikiTools(pi: ExtensionAPI, onSetupComplete?: (available: boolean) => void) {
   pi.registerCommand(`${CONFIG.extensionId}_wiki-status`, {
     description: `Show local ${CONFIG.displayName} docs path, page count, and cache freshness`,
     handler: async (_args, ctx) => {
@@ -746,6 +756,7 @@ export default function localWikiExtension(pi: ExtensionAPI) {
       try {
         const result = await executeSetup(progress);
         ctx.ui.notify(result.message, result.ok ? "info" : "warning");
+        if (onSetupComplete) onSetupComplete(result.ok && await corpusAvailable());
       } finally {
         ctx.ui.setStatus?.(`${CONFIG.extensionId}-wiki-setup`, "");
       }

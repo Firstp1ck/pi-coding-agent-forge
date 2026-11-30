@@ -1,6 +1,6 @@
-# Hyprland Wiki Local for Pi
+# Hyprland Wiki Local
 
-Lets Pi search a local copy of the official Hyprland Wiki first.
+Lets Pi and Oh My Pi search a local copy of the official Hyprland Wiki first.
 
 ## What you can do
 
@@ -19,6 +19,14 @@ pi install npm:@firstpick/pi-extension-hyprland-wiki-local
 
 Restart Pi if the package does not appear in your current session.
 
+For Oh My Pi, link a local copy with its dependencies installed:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-hyprland-wiki-local
+```
+
+This creates a user-level plugin link available across projects. Keep that directory and its dependencies, then start a fresh OMP session.
+
 ## How to use it
 
 Run `/hyprwiki-local-setup` once. Then ask Pi about a Hyprland problem normally; use `/hyprwiki-status` if you want to check the local documentation copy.
@@ -31,6 +39,8 @@ Run `/hyprwiki-local-setup` once. Then ask Pi about a Hyprland problem normally;
 
 Run `/hyprwiki-local-setup` once. It downloads the official Hyprland Wiki to `~/.hyprwiki` and updates that copy on later runs.
 
+You need Git and a nonempty Markdown wiki checkout. Setup accesses GitHub and may update an existing checkout. Lookups read your local copy and return local paths; the selected model can receive retrieved text. The package does not edit Hyprland configuration or restart your session.
+
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-hyprland-wiki-local/TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, configuration, compatibility, security, and troubleshooting information.

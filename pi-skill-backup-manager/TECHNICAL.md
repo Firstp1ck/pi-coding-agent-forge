@@ -12,6 +12,10 @@ A Pi skill for backup health checks, restore testing, NAS/Gitea backup integrity
 pi install npm:@firstpick/pi-skill-backup-manager
 ```
 
+## OMP compatibility
+
+OMP 19.2.1 can link a local checkout with `omp plugin link /path/to/pi-skill-backup-manager`. The link is stored in your OMP user configuration and is available across projects. Keep the checkout at that path. The skill is instruction guidance; delivery does not guarantee that an agent follows it. Review proposed commands and approve mutations separately. Pi installation remains available as shown above.
+
 ## Requirements and safety
 
 Depending on the target, checks may require Git, `curl`, `jq`, SSH, GNU `find`/`date`, `shuf`, and checksum tools. Confirm availability before relying on the included examples.

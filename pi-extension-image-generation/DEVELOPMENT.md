@@ -4,6 +4,10 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## OMP readiness exclusion
+
+The OMP adaptation and trust prerequisite were not completed after its implementation launch was cancelled. The user explicitly excluded this unfinished adaptation from the OMP release scope on 30 November 2026. Preserve existing negative and partial evidence; do not treat the exclusion as a host-source impossibility claim, a passing review or authorization to retry a cancelled/rejected task. Pi stays in the final regression inventory.
+
 ## Implementation
 
 - `index.ts` registers two sequential tools, `/generate-image`, and `/setup-image-generation`. It shares command guards and resets workflow state on session start, tree navigation, and shutdown.

@@ -57,6 +57,10 @@ async function writeOptional(outputPath: string | undefined, markdown: string): 
 }
 
 export default function skillBankManager(pi: ExtensionAPI) {
+  registerSkillBankManager(pi);
+}
+
+export function registerSkillBankManager(pi: ExtensionAPI, options: { concurrency?: "exclusive" } = {}) {
   pi.registerTool({
     name: "skillbank_audit",
     label: "Skill Bank Audit",
@@ -112,6 +116,7 @@ export default function skillBankManager(pi: ExtensionAPI) {
 
   pi.registerTool({
     name: "skillbank_run_tests",
+    ...options,
     label: "Skill Bank Test Plan",
     description:
       "Build a skill-bank test plan, or explicitly run detected npm/bun tests when run=true. Defaults to read-only plan mode.",
@@ -127,8 +132,11 @@ export default function skillBankManager(pi: ExtensionAPI) {
       const timeout = params.timeoutMs ?? 120000;
       const results = [];
       for (const entry of plan) {
+        if (signal?.aborted) throw new Error("Skill-bank test execution cancelled before the next command.");
         const result = await pi.exec(entry.command, entry.args, { cwd: entry.cwd, timeout, signal });
         results.push({ ...entry, result });
+        // An aborted host result is a completed observation, never permission to start another test.
+        if (signal?.aborted) break;
       }
 
       const text = [

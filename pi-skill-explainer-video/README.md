@@ -41,6 +41,14 @@ You need Node.js 22 or newer, a Chromium-family browser, ffmpeg and ffprobe. Che
 pi install npm:@firstpick/pi-skill-explainer-video
 ```
 
+For OMP 19.2.1, link a local checkout instead:
+
+```bash
+omp plugin link /path/to/pi-skill-explainer-video
+```
+
+Keep the checkout available; the user-level link works across projects. Start a fresh OMP session, then ask for a walkthrough such as the quantity-change example above, sharing the product context and desired result.
+
 ## Technical details
 
 See [TECHNICAL.md](TECHNICAL.md) for render commands and options, requirements, troubleshooting and limits.

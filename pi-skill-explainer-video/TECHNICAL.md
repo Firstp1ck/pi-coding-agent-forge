@@ -4,6 +4,10 @@ Commands, options, requirements and troubleshooting for people who run the rende
 
 [Back to the README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
+## OMP compatibility
+
+OMP 19.2.1 can load this skill from a local checkout with `omp plugin link /path/to/pi-skill-explainer-video`. The link is user-level and works across projects; keep the checkout available. Start a fresh OMP session after linking, then ask for an explainer video and provide the product context, audience and desired outcome. Pi installation remains available as described in the README.
+
 ## Requirements
 
 | Tool | Version | Used for |

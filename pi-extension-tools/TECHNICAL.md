@@ -1,4 +1,4 @@
-# Technical reference: Tools for Pi
+# Technical reference: Tools for Pi and OMP
 
 Advanced user setup, configuration, compatibility, and troubleshooting information.
 
@@ -6,7 +6,7 @@ Advanced user setup, configuration, compatibility, and troubleshooting informati
 
 ## Command
 
-`/tools` opens the scope chooser in Pi's interactive TUI:
+`/tools` in Pi and `/firstpick-tools` in OMP open the scope chooser in the interactive terminal:
 
 1. **Session only**
 2. **Global default**
@@ -18,7 +18,7 @@ The selector separates tool names, discovery values, and enabled status into thr
 
 Ordinary search is case-insensitive and fuzzy. Name matches appear before matches requiring discovery/source text, followed by matches requiring descriptions. For example, `wiki` in a tool name ranks ahead of `wiki` found only in its source or description. With multiple terms separated by spaces or `/`, all terms must match; terms may span fields. Results that need description text remain last even if another term matches the name. Within each group, closer fuzzy matches appear first. Clearing the search restores the original order.
 
-Four whole-query keywords switch from filtering to sorting. Every row stays visible:
+Five whole-query keywords switch from filtering to sorting. Every row stays visible:
 
 | Search | Rows placed first |
 | --- | --- |
@@ -26,6 +26,7 @@ Four whole-query keywords switch from filtering to sorting. Every row stays visi
 | `disabled` | Currently disabled tools |
 | `auto` | Tools whose Discovery value is exactly `auto` |
 | `Pi built-in` | Tools whose Discovery value is exactly `Pi built-in` |
+| `OMP built-in` | Tools whose Discovery value is exactly `OMP built-in` |
 
 These keywords and Discovery comparisons ignore case, leading/trailing whitespace, and repeated whitespace. Names and descriptions do not affect this ordering. Both the preferred group and the remaining rows keep their original order. If nothing has the requested status or Discovery value, the original list stays visible. Partial keywords and keywords with extra terms use ordinary fuzzy search.
 
@@ -35,7 +36,7 @@ The selector keeps saved names that are temporarily unavailable so reinstalling 
 
 ## Runtime behavior
 
-The extension applies scoped tool choices in TUI mode. Model changes and session-tree navigation recompute inherited choices immediately. No reload is required after saving.
+The extension applies scoped tool choices in TUI mode. In Pi, model changes and session-tree navigation recompute inherited choices immediately. In OMP, session navigation recomputes choices, and a changed model takes effect before the next prompt. No reload is required after saving.
 
 The package includes compatibility for legacy T3 RPC chat launches that explicitly load T3's bridge and provide its normal runtime environment. No separate compatibility extension is needed. TUI and helper launches do not enable that compatibility path.
 
@@ -56,3 +57,17 @@ If reading defaults fails, Pi reports the error and retains the last successfull
 Global and model selections use the shared resource defaults in `~/.pi/webui/settings.json`. Session selections use `webui-tools-config` entries on the active session branch. WebUI reads and writes the same data, but it does not register the TUI `/tools` command.
 
 The extension preserves unrelated settings and uses the same settings lock protocol as WebUI when writing resource defaults.
+
+## OMP compatibility
+
+Verified hosts are Pi 1.6.0 and OMP 19.2.1 on Linux. Install the package through your host's package manager, then start a fresh session. For a local checkout, `omp plugin link /absolute/path/to/pi-extension-tools` creates a user-level link; keep the checkout available. OMP uses its own package entry and `/firstpick-tools`. Its built-in `/tools` remains the host inspector.
+
+OMP 19.2.1 does not notify extensions when the active model changes. The extension applies the new exact model profile before the next prompt. Between changing the model and sending that prompt, OMP's tool inspector may still show the previous selection. Saving a scope applies it immediately. Selected tools held inactive by their provider stay inactive during unchanged prompts.
+
+OMP owns ambient tools and commands such as `report_issue`, `resolve`, `reject` and `propose`. Their availability follows the host's mode and pending work, even when you save an empty selection or disable their rows. These selections cannot turn off OMP's safety or approval behavior. OMP can also present tools through enabled gateways and shell commands; use the host's controls for those paths.
+
+The extension prunes ordinary active tools, blocks excluded direct tool calls, and filters named tool declarations for providers that expose the normal request hook. The loopback OpenAI-compatible provider is verified end to end. OpenAI, Anthropic and Google declaration layouts have focused regression checks. Some OMP provider transports bypass declaration filtering, and custom transports may use other layouts. Those transports retain active-tool and direct-call checks, but late-reactivated tool declarations may remain visible to the model. These choices are not a security sandbox, and trusted extensions can modify a request after this extension's hook.
+
+OMP and Pi deliberately share global/model choices in the Pi/WebUI settings file. OMP does not move them into its own profile settings. Set `PI_WEBUI_SETTINGS_FILE` to an absolute file path before starting either host when you need separate defaults. Session selections remain in the current host's session branch; session files are not exchanged between hosts. Settings writes preserve unrelated data and use the shared lock protocol.
+
+This version requires `@firstpick/pi-utils` 0.3.3 or later.

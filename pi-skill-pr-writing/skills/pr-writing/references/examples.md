@@ -1,6 +1,6 @@
 # Annotated PR examples
 
-Short excerpts from merged PRs, with what each one does well. Read the full PRs for context. Excerpts are trimmed; the links point to the originals.
+These examples pair merged PRs with the decisions their descriptions explain. A closed PR at the end shows how a reviewer checked a reproduction against the running app. Follow the links for the original text and discussion.
 
 Sources reviewed in November 2026: 60 merged PRs by Julius Marminge and 50 by Theo Browne in `pingdotgg/t3code`, the merged PRs Mario Zechner authored in `earendil-works/pi` (most of his work lands as direct commits, so the sample is small), and both projects' `CONTRIBUTING.md`, `AGENTS.md`, and PR template.
 
@@ -89,6 +89,8 @@ Why it works: it links the change to the decision behind it and explains the new
 Opens with "Two regressions found on TestFlight after #37508." Each regression gets a bold one-line label, a paragraph of cause and fix, and its own before/after image. Ends with "Not verified on device" and the two interactions it could not test.
 
 ## Patterns to avoid
+
+In a closed terminal PR, the regression test held a subscriber open while the shell was replaced. A maintainer reported that the real listeners returned as soon as they queued output and that all 100 real-server attempts preserved the first output. The test result was genuine. The missing evidence was a production listener that could create that timing. In a description or review, say which condition the fixture introduces and how the real caller encounters it. [Terminal PR #45477 and closing discussion](https://github.com/pingdotgg/t3code/pull/45477)
 
 Seen in the same repos, mostly in automated PRs:
 

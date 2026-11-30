@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-desktop-visual-design",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Portable Agent Skill for designing system-native desktop apps, Quickshell components, panels, popups, and widgets with reusable palette, state, spacing, typography, border, and motion tokens.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-desktop-visual-design#readme",
@@ -38,6 +38,7 @@
     "tests/skill-contract.test.mjs",
     "README.md",
     "TECHNICAL.md",
+    "DEVELOPMENT.md",
     "LICENSE"
   ]
 }

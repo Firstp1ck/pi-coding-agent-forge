@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-skill-creator",
-  "version": "0.1.0",
-  "description": "Pi-native workflow and tools for drafting reusable Agent Skills from repeated successful work while keeping drafts disabled until reviewed.",
+  "version": "0.1.4",
+  "description": "Draft reusable Agent Skills from successful work in Pi and OMP while keeping drafts disabled until reviewed.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-skill-lifecycle/vendor/pi-skill-skill-creator#readme",
   "repository": {
@@ -41,6 +41,17 @@
     "skills/skill-creator/examples",
     "skills/skill-creator/tests/*.py",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "omp": {
+    "skills": [
+      "./skills"
+    ],
+    "extensions": [
+      "./omp/skill-creator.ts"
+    ]
+  }
 }

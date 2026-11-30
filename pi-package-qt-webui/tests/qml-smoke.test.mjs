@@ -159,7 +159,7 @@ function quickshellUnavailableReason() {
   return null;
 }
 
-export function runLiveSmoke({ callerCwd, capturePath, statePath, configHome, extraEnv = {}, timeoutMs = 40_000, orderOnly = false, themeOnly = false, remediation = false, recovery = false, draftOwnership = false, layoutGeometry = false }) {
+export function runLiveSmoke({ callerCwd, capturePath, statePath, configHome, piEntry = fixture, extraEnv = {}, timeoutMs = 40_000, orderOnly = false, themeOnly = false, remediation = false, recovery = false, draftOwnership = false, layoutGeometry = false }) {
   const program = `
     import { launchQtWebUi } from ${JSON.stringify(launcherUrl)};
     const code = await launchQtWebUi({
@@ -167,7 +167,7 @@ export function runLiveSmoke({ callerCwd, capturePath, statePath, configHome, ex
       cwd: ${JSON.stringify(callerCwd)},
       env: process.env,
       nodeExecutable: process.execPath,
-      resolvePiEntry: () => ${JSON.stringify(fixture)},
+      resolvePiEntry: () => ${JSON.stringify(piEntry)},
       detectColorScheme: () => "dark",
       testOnlyEnvironment: {
         QT_WEBUI_SMOKE_MODE: "1",
@@ -427,12 +427,13 @@ test("real Quickshell keeps saved close, unsaved tab, and inactive promotion dra
   const directory = path.join(workspace.temporary, "state", "qt-webui");
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, "state.json"), JSON.stringify({ tabs: [{ cwd: workspace.callerCwd, sessionFile: savedFile, name: "" }], activeTab: 0 }));
-  const result = await runLiveSmoke({ ...workspace, draftOwnership: true,
-    extraEnv: { QT_WEBUI_FIXTURE_INITIAL_SESSION_DIRECTORY: workspace.temporary } });
+  const delayedPiEntry = path.join(workspace.temporary, "delayed-pi.mjs");
+  await writeFile(delayedPiEntry, `process.env.QT_WEBUI_FIXTURE_HELPER_NOTIFY_DELAY_MS = "600";\nawait import(${JSON.stringify(pathToFileURL(fixture).href)});\n`);
+  const result = await runLiveSmoke({ ...workspace, draftOwnership: true, piEntry: delayedPiEntry });
   const output = `${result.stdout}\n${result.stderr}`;
   assert.equal(result.code, 0, output);
   assert.doesNotMatch(output, /QT_WEBUI_SMOKE_FAILURE|TypeError:|ReferenceError:|Cannot assign/, output);
-  for (const marker of ["QT_WEBUI_DRAFT_SAVED_CLOSE", "QT_WEBUI_DRAFT_TWO_UNSAVED", "QT_WEBUI_DRAFT_INACTIVE_PROMOTION", "QT_WEBUI_SMOKE_COMPLETE"]) {
+  for (const marker of ["QT_WEBUI_DRAFT_RESOURCE_CLOSE_GUARDED", "QT_WEBUI_DRAFT_SAVED_CLOSE", "QT_WEBUI_DRAFT_TWO_UNSAVED", "QT_WEBUI_DRAFT_INACTIVE_PROMOTION", "QT_WEBUI_SMOKE_COMPLETE"]) {
     assert.match(output, new RegExp(marker), output);
   }
   const state = JSON.parse(await readFile(path.join(directory, "state.json"), "utf8"));
@@ -476,7 +477,9 @@ test("real Quickshell completes the same scenarios at 200% scaling", { timeout: 
   const skipReason = waylandUnavailableReason() ?? quickshellUnavailableReason();
   if (skipReason) return t.skip(skipReason);
   const workspace = await smokeWorkspace(t);
-  const result = await runLiveSmoke({ ...workspace, extraEnv: { QT_SCALE_FACTOR: "2" } });
+  const delayedPiEntry = path.join(workspace.temporary, "delayed-model-pi.mjs");
+  await writeFile(delayedPiEntry, `process.env.QT_WEBUI_FIXTURE_CAPABILITY_MODEL_DELAY_MS = "4000";\nawait import(${JSON.stringify(pathToFileURL(fixture).href)});\n`);
+  const result = await runLiveSmoke({ ...workspace, piEntry: delayedPiEntry, extraEnv: { QT_SCALE_FACTOR: "2" } });
   const combined = `${result.stdout}\n${result.stderr}`;
   assert.equal(result.code, 0, combined);
   assertHealthyOutput(combined);

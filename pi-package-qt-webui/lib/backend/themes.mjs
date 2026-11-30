@@ -353,6 +353,7 @@ function externalIdentity(name) {
 }
 
 export function createThemeService({
+  unsupportedReason = "",
   cwd = process.cwd(),
   agentDir = getAgentDir(),
   settingsStore,
@@ -405,6 +406,7 @@ export function createThemeService({
   }
 
   async function discover() {
+    if (unsupportedReason) return { themes: new Map(), diagnostics: [diagnostic(unsupportedReason, "unsupported")], projectTrusted: false };
     const diagnostics = [];
     let result;
     try {

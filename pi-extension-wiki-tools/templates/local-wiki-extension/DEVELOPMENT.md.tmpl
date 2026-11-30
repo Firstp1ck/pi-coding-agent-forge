@@ -1,0 +1,36 @@
+# Development guide: {{displayName}} local wiki
+
+Contributor-only implementation, API, architecture, testing, and maintenance information.
+
+[Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
+
+## Entries and contracts
+
+`index.ts` is the original Pi entry and shared engine. `omp.ts` is the additive native OMP entry. Both manifests deliver the extension and complete `skills/` resources. OMP appends routing guidance to its static prompt array and uses the native admitted skill catalog. Pi retains its existing prompt options and string behavior. Missing-docs routing leaves setup commands available.
+
+Native skill-triggered routing requires visible admission and, with the active terminal selector, resolves global/model/branch choices through `@firstpick/pi-utils/resource-management`. Settings are read before pinned branch choices so unreadable profiles fail closed. Explicit topic detection remains independent. `registerLocalWikiTools` accepts an optional setup callback; only OMP supplies it, clearing its warning when setup succeeds and `corpusAvailable()` confirms readable pages.
+
+Tools are `{{extensionId}}_wiki_search`, `{{extensionId}}_wiki_read`, `{{extensionId}}_wiki_sections`, `{{extensionId}}_wiki_extract`, `{{extensionId}}_wiki_related`, and `{{extensionId}}_wiki_smoke_test`. Results contain actual local paths and source passages. The shared engine owns parsing, cached page metadata, score explanations, section bounds and related-link resolution.
+
+Corpus-specific stopwords/downweights live in `CONFIG.searchStopwords` and `CONFIG.termWeights`. Keep tuning in `index.ts`, `skills/{{skillName}}/SKILL.md` and `references/evaluation.md`. Derive it from the actual corpus instead of copying another topic's choices.
+
+## Contributor checks
+
+Use private scratch and the host build launcher when available:
+
+```bash
+t3-build npm install --package-lock-only --ignore-scripts
+t3-build npm pack --dry-run
+t3-build bun build index.ts --target=node --external typebox --outfile="$TMPDIR/{{extensionId}}-wiki-local-check.js"
+```
+
+Inspect the final archive's complete resources and test actual loading in both hosts. Never point fixtures at real notes or a live corpus.
+
+## Evaluation checklist
+
+- Accuracy: verify representative top results, titles, headings, passages and smoke-test findings against source files.
+- Effectiveness: check setup/status, missing docs, prompt detection, read-only diagnostics and related links.
+- Token output: record compact search/extract/read sizes and omitted-section counts; tune bounds only from evidence.
+- Simulations: record at least five realistic prompts in `references/evaluation.md` or a dated simulation report.
+
+The full [scaffold checklist](references/scaffold-checklist.md) and [evaluation record](references/evaluation.md) preserve the template's verification guidance.

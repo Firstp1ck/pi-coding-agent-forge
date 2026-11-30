@@ -1,49 +1,53 @@
-# pi-skill-skill-refinement-loop
+# Skill Refinement Loop
 
-Pi skill + extension for turning skill failures, user corrections, and failed skill tests into structured refinement proposals.
+Turn a skill failure or user correction into an evidence-based proposal you can review before changing the skill.
 
-## What it provides
+## Helpful when
 
-- `skill-refinement-loop` skill documentation.
-- `skill_refinement_plan` tool.
-- Append-only per-skill memory at `~/.pi/agent/memory/skills/<skill>.md`.
-- PATCH.md-style proposal output, defaulting to `/tmp/skill-refinement-<skill>-<timestamp>.md`.
-- Safe fallback when a dedicated skill evaluator is not installed.
+- A skill omits citations, checks, or approval steps you expected.
+- A skill-specific test fails and you want to record the failure pattern.
+- Repeated corrections suggest a reusable change to a skill's instructions.
+
+## What to share with Pi or OMP
+
+- The affected skill, observed failure, and concrete evidence.
+- Your root-cause hypothesis, proposed change, and regression check, if known.
+- The configured Pi skill location and a safe proposal destination when the defaults do not fit.
+
+## Try asking
+
+> The code-evidence skill returned no exact citations when I requested two. Create a dry-run refinement proposal using the failed assertion and my correction. Propose a regression check; wait for review before applying anything.
+
+The agent uses `skill_refinement_plan`. Start with `dryRun=true` to preview. Run again without dry run to save the proposal and append a short per-skill memory note. Review the evidence and verification steps before separately authorizing any source change.
+
+## What you'll get
+
+- A PATCH.md-style proposal with evidence, a root-cause hypothesis, suggested scope, and verification steps.
+- An append-only memory entry by default; use `writeMemory=false` to skip it.
+- Protection against overwriting a proposal unless you explicitly request `overwrite=true`.
+
+## Keep in mind
+
+Planning does not approve or apply skill edits, enablement, pruning, or publishing. Avoid secrets in evidence: saved proposals and memory contain the supplied text. Choose proposal paths outside your active skill files and separate from the skill’s memory file.
+
+Both hosts maintain your configured **Pi/Agent Skills bank** and shared Pi memory. This package does not enumerate or migrate your complete native OMP bank. Memory defaults to `~/.pi/agent/memory/skills/`; `PI_CODING_AGENT_DIR` selects a different shared bank.
 
 ## Install
 
-This is vendored inside `@firstpick/pi-package-skill-lifecycle`; install the parent package:
+This vendor is included in the lifecycle bundle:
 
 ```bash
 pi install npm:@firstpick/pi-package-skill-lifecycle
 ```
 
-For local development, add the package through the existing Pi package/symlink workflow; do not directly install from this repository into Pi's global npm prefix.
-
-## Example
-
-```text
-skill_refinement_plan(
-  skill="repo-explorer",
-  failure="The skill should have used includeEvidence=true because exact code citations were requested.",
-  evidence=["User correction after compact repo-explorer output omitted exact snippets."],
-  rootCauseHypothesis="Workflow did not require includeEvidence=true for citation-heavy prompts.",
-  patchSummary="Update repo-explorer workflow instructions and add a regression fixture.",
-  regressionTest="Add a contract test for citation-heavy prompts."
-)
-```
-
-## Safety model
-
-The tool does not edit production skill behavior. It only writes:
-
-1. A short append-only per-skill memory note.
-2. A proposal file.
-
-Applying the proposal remains a separate reviewed step.
-
-## Test
+For a retained local copy in OMP, link this vendor directory and start a fresh session:
 
 ```bash
-bun tests/mocktest.ts
+omp plugin link /path/to/pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop
 ```
+
+Keep the enclosing lifecycle bundle available for its shared policy reference.
+
+## Technical details
+
+See [TECHNICAL.md](TECHNICAL.md) for advanced usage, storage controls, compatibility, and limitations. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).

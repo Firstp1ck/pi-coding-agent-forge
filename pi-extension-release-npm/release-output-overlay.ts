@@ -1,15 +1,8 @@
 import type { ExtensionCommandContext, Theme } from "@earendil-works/pi-coding-agent";
 import { Key, matchesKey, truncateToWidth, type OverlayHandle, type TUI } from "@earendil-works/pi-tui";
 
-export type ReleaseOutputSnapshot = {
-  title: string;
-  lines: string[];
-  // While following, keep this line in view (about a third from the top) instead of
-  // showing the newest lines at the bottom.
-  focusLine?: number;
-  // Lines pinned below the scrolling area, such as a progress summary.
-  footer?: string[];
-};
+import type { ReleaseOutputSnapshot, ReleaseOutputWindow } from "./release-ui.ts";
+export type { ReleaseOutputSnapshot, ReleaseOutputWindow } from "./release-ui.ts";
 
 // The window keeps the same size however much output there is.
 const WINDOW_WIDTH = "80%";
@@ -112,13 +105,6 @@ class ReleaseOutputOverlay {
 
   invalidate(): void {}
 }
-
-export type ReleaseOutputWindow = {
-  refresh(): void;
-  /** Hide the window and return the keyboard to Pi, or show and focus it again. */
-  toggle(): void;
-  close(): void;
-};
 
 /** Open the live output window. Only call this in TUI mode. */
 export function openReleaseOutputWindow(

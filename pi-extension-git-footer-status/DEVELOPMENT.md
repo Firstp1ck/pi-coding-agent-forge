@@ -4,6 +4,14 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## Stock OMP 19.2.1 exclusion
+
+The interactive extension UI controller installs setFooter: () => {}. The native positive control renders a widget but invokes the registered footer factory zero times. Status-hook controls render/update/clear and resize, yet lose alignment and independent visibility and retain the host footer. The existing contract explicitly says those hooks are insufficient unless a presentation change is separately agreed. The user’s exclusion authorization retains the required footer behavior; no such redesign was selected. This exclusion concerns footer replacement, not an assertion that Git data could never be shown through another surface.
+
+The host source is tag `v19.2.1`, revision `b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac`; the stock executable SHA-256 is `e8b937f9bf023baa147bdd300ad5421af0a6ef8b1f350c47a9a93d5fca94feca`. These are retained native observations checked against unchanged host source, not new runtime executions. The repository compatibility report and `plans/planned/omp-stock-host-exclusions.json` bind the supporting records.
+
+The user authorized documenting this stock-host limitation as an unsupported inventory entry. It is not a package acceptance or a claim that every possible redesign needs a host change. This update changes documentation only; runtime files, package versions, manifests and Pi behavior remain unchanged. No private host candidate is adopted.
+
 ## Diagnostic surfaces
 
 `/git-footer-pi-debug` exposes bounded prompt-estimator diagnostics, and `Ctrl+Alt+G` exposes Git signing-mismatch diagnostics. Keep these outputs free of credentials and private provider payloads.

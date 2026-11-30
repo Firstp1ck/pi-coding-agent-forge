@@ -8,7 +8,7 @@ import { LIMITS, ProtocolError, boundedString, stripAnsi } from "./protocol.mjs"
 export function agentDirectory(env = process.env) {
   const configured = env.PI_CODING_AGENT_DIR;
   if (typeof configured === "string" && configured.length > 0) return configured.startsWith("~/") ? path.join(os.homedir(), configured.slice(2)) : path.resolve(configured);
-  return path.join(os.homedir(), ".pi", "agent");
+  return path.join(os.homedir(), env.QT_WEBUI_AGENT === "omp" ? ".omp" : ".pi", "agent");
 }
 export function sessionsDirectory(env = process.env) { return path.join(agentDirectory(env), "sessions"); }
 export function sessionDirectoryFor(cwd, env = process.env) {
@@ -30,7 +30,7 @@ export async function managedSessionPath(sessionPath, { env = process.env } = {}
   return { path: resolved, identity };
 }
 
-function scanSessionFile(candidate, maxBytes, signal) {
+function scanSessionFile(candidate, maxBytes, signal, native = false) {
   return new Promise(resolve => {
     const stream = createReadStream(candidate.filePath, { encoding: "utf8", start: 0, end: maxBytes - 1, signal });
     let buffer = "", header = null, name = "", firstMessage = "", messageCount = 0, invalid = false, bytes = 0;
@@ -39,7 +39,9 @@ function scanSessionFile(candidate, maxBytes, signal) {
       let entry;
       try { entry = JSON.parse(text); } catch { return; }
       if (!entry || typeof entry !== "object") return;
-      if (!header) { if (entry.type !== "session") invalid = true; else header = entry; return; }
+      if (native && entry.type === "title" && entry.v === 1 && typeof entry.title === "string") { name = entry.title.trim(); return; }
+      if (!header) { if (entry.type !== "session") invalid = true; else { header = entry; if (native && !name) name = String(entry.title || "").trim(); } return; }
+      if (native && entry.type === "title_change" && typeof entry.title === "string") name = entry.title.trim();
       if (entry.type === "session_info") name = typeof entry.name === "string" ? entry.name.trim() : "";
       if (entry.type !== "message" || !entry.message) return;
       messageCount++;
@@ -58,7 +60,8 @@ function scanSessionFile(candidate, maxBytes, signal) {
     stream.once("end", () => {
       line(buffer);
       if (!header || invalid) { resolve({ row: null, bytes }); return; }
-      const modified = Math.floor(candidate.mtimeMs);
+      // Flooring makes a file strictly younger than the settlement cutoff eligible early.
+      const modified = candidate.mtimeMs;
       resolve({ bytes, row: {
         path: candidate.filePath, identity: candidate.identity,
         id: boundedString(header.id, LIMITS.maxRuntimeInfoCharacters, path.basename(candidate.filePath, ".jsonl")),
@@ -85,7 +88,8 @@ export function createSessionCatalog({ env = process.env, now = () => Date.now()
   }
   async function discover(cwd, scope, signal) {
     const started = clock(), deadline = started + LIMITS.catalogScanMs;
-    const directory = scope === "workspace" ? sessionDirectoryFor(cwd, env) : sessionsDirectory(env);
+    const native = env.QT_WEBUI_AGENT === "omp";
+    const directory = scope === "workspace" && !native ? sessionDirectoryFor(cwd, env) : sessionsDirectory(env);
     const candidates = [], identities = new Set(), projects = new Set();
     let visited = 0, candidateBytes = 0, readBytes = 0, truncated = false;
     const stopped = () => signal.aborted || clock() >= deadline || visited >= LIMITS.maxCatalogCandidates;
@@ -115,7 +119,7 @@ export function createSessionCatalog({ env = process.env, now = () => Date.now()
       } catch (error) { if (error.code !== "ENOENT" && error.code !== "EACCES") throw error; }
     }
     if (root) {
-      if (scope === "workspace") await visit(directory);
+      if (scope === "workspace" && !native) await visit(directory);
       else for await (const entry of await opendir(sessionsDirectory(env))) {
         if (stopped()) { truncated = true; break; }
         visited++;
@@ -130,7 +134,7 @@ export function createSessionCatalog({ env = process.env, now = () => Date.now()
       const key = JSON.stringify([candidate.identity, candidate.ino, candidate.size, candidate.mtimeMs, candidate.ctimeMs]);
       let row = metadata.get(key)?.row;
       if (row === undefined) {
-        const result = await scanSessionFile(candidate, Math.min(LIMITS.maxSessionScanBytes, LIMITS.maxCatalogReadBytes - readBytes), signal);
+        const result = await scanSessionFile(candidate, Math.min(LIMITS.maxSessionScanBytes, LIMITS.maxCatalogReadBytes - readBytes), signal, native);
         readBytes += result.bytes;
         row = result.row;
         if (row && !signal.aborted) {
@@ -142,7 +146,7 @@ export function createSessionCatalog({ env = process.env, now = () => Date.now()
           if (bytes <= LIMITS.maxCatalogCacheBytes) { metadata.set(key, { row, bytes }); cacheBytes += bytes; }
         }
       }
-      if (!row) { rows.push(null); continue; }
+      if (!row || native && scope === "workspace" && path.resolve(row.cwd) !== path.resolve(cwd)) { rows.push(null); continue; }
       row = Object.freeze({ ...row, path: candidate.filePath, ageMs: Math.max(0, now() - row.modified) });
       const bytes = Buffer.byteLength(JSON.stringify(row));
       if (retainedBytes + bytes > LIMITS.maxCatalogBytes) { truncated = true; break; }

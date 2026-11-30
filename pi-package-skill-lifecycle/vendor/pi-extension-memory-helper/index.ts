@@ -397,7 +397,7 @@ function parseSkillMemoryAddArgs(args: string): { skill: string; note: string } 
   return { skill: match[1], note: match[2].trim() };
 }
 
-export default function memoryHelper(pi: ExtensionAPI) {
+export function registerMemoryHelper(pi: ExtensionAPI, mutationScheduling: { concurrency?: "exclusive" } = {}) {
   pi.registerCommand("remember", {
     description: "Append a note to today's memory file",
     handler: async (args, ctx) => {
@@ -528,6 +528,7 @@ export default function memoryHelper(pi: ExtensionAPI) {
 
   pi.registerTool({
     name: "remember_note",
+    ...mutationScheduling,
     label: "Remember Note",
     description: "Persist a short note to today's memory file",
     parameters: Type.Object({
@@ -576,6 +577,7 @@ export default function memoryHelper(pi: ExtensionAPI) {
 
   pi.registerTool({
     name: "skill_memory_add",
+    ...mutationScheduling,
     label: "Skill Memory Add",
     description:
       "Append a timestamped, local-only, non-secret memory note for a Pi skill under ~/.pi/agent/memory/skills/<skill>.md. Refuses likely secrets by default.",
@@ -700,4 +702,8 @@ export default function memoryHelper(pi: ExtensionAPI) {
       );
     },
   });
+}
+
+export default function memoryHelper(pi: ExtensionAPI) {
+  registerMemoryHelper(pi);
 }

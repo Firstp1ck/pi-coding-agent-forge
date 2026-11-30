@@ -8,7 +8,7 @@ Organize a broad research project so separate questions, sources, and conclusion
 - Multiple researchers or passes need coordination.
 - You need a final check for gaps and weak citations.
 
-## What to share with Pi
+## What to share with Pi or OMP
 
 - The main decision or final deliverable
 - The questions that must be answered
@@ -35,6 +35,24 @@ pi install npm:@firstpick/pi-skill-research-orchestration
 ```
 
 Restart Pi if the skill does not appear in your current session.
+
+### Use with OMP
+
+With OMP 19.2.1 installed, link a local checkout of this package:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-research-orchestration
+```
+
+Keep the checkout available. This user-level link makes the skill available across projects. Start a fresh OMP session, then ask:
+
+> Load research-orchestration and compare the documented retry behavior in these two SDK versions. Use the supplied release notes and source files, mark evidence gaps, and answer in chat.
+
+To check instruction delivery without starting research:
+
+```bash
+omp read skill://research-orchestration
+```
 
 ## Technical details
 

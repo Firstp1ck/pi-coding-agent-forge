@@ -1,0 +1,1798 @@
+{
+  "status": "scoped-final-Pi-regression-and-supported-OMP-integration-accepted",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "testedPackageIdentityRevision": "3488df84b312ea52f8432e2c8e881a41bd2584af",
+  "parentVerifiedCanonicalRevision": "b2597504209782262c474f6d8f4d86ec35dcc944",
+  "inventory": {
+    "declarations": 100,
+    "ompSupportedDeclarations": 86,
+    "piUnits": 95,
+    "ompUnits": 81,
+    "exclusions": 14,
+    "vendors": 5
+  },
+  "declarations": [
+    {
+      "path": "pi-extension-anthropic-auth-recovery",
+      "name": "@firstpick/pi-extension-anthropic-auth-recovery",
+      "version": "0.3.1",
+      "tree": "7fca0762c17f470bc7098dd91d5c6895381cc57f",
+      "manifestSha256": "bb839f92f11226ec663cfa85f285f60f01538f2c4b74e03f0cbfa3e005489847",
+      "installationUnit": "pi-extension-anthropic-auth-recovery",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-archwiki-local",
+      "name": "@firstpick/pi-extension-archwiki-local",
+      "version": "0.1.11",
+      "tree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
+      "manifestSha256": "0a8d0778033bb3e8b694da613f736481693ffce85949af367a39b1b42f1792e6",
+      "installationUnit": "pi-extension-archwiki-local",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-aur-review",
+      "name": "@firstpick/pi-extension-aur-review",
+      "version": "0.1.6",
+      "tree": "e9bf0bec19e34683c3a0b75a742caeb7b3c89159",
+      "manifestSha256": "f53fc04582936e125bee0cf6a6a12803057628fca1c2e2a971435a149670889a",
+      "installationUnit": "pi-extension-aur-review",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-bang-command-autocomplete",
+      "name": "@firstpick/pi-extension-bang-command-autocomplete",
+      "version": "0.2.4",
+      "tree": "3851ca3074b050a5d826bcbc2a91b90d0301e300",
+      "manifestSha256": "aca15785db0593ac791f2a7f6320d8534f0c6618b5c7d8608f30f93cd76037ad",
+      "installationUnit": "pi-extension-bang-command-autocomplete",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-brave-search",
+      "name": "@firstpick/pi-extension-brave-search",
+      "version": "0.2.5",
+      "tree": "51c2886d9dcbfd2b992ffd3e0482cf9bffd1538b",
+      "manifestSha256": "881dc8b9328d1eb7f28c21601e4a0180271cc0826aa1fcfd131eea838eeaf5c0",
+      "installationUnit": "pi-extension-brave-search",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-btw",
+      "name": "@firstpick/pi-extension-btw",
+      "version": "0.1.8",
+      "tree": "7a6b5ca62f675b1ebcebdf58e8b8000f4684b49f",
+      "manifestSha256": "71189f878ab421d9b0939feb80328585e0404abf74518b3a1b37d9b905b8e3d8",
+      "installationUnit": "pi-extension-btw",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-cd",
+      "name": "@firstpick/pi-extension-cd",
+      "version": "0.1.5",
+      "tree": "7820ac1ea21c612cfb2587b95fae9a9e16d996e3",
+      "manifestSha256": "3185bc6309c3bb55daeb96d4c3f49351e2d2549be17a9de60746f9258e151451",
+      "installationUnit": "pi-extension-cd",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-codex-fast-mode",
+      "name": "@firstpick/pi-extension-codex-fast-mode",
+      "version": "0.1.3",
+      "tree": "3e6adb113895e4f9d05247c1291201755334a496",
+      "manifestSha256": "2531d4457944d0203e713c7ce1f1bdb80c2a1970c4eb58063f1de04b199c5ebc",
+      "installationUnit": "pi-extension-codex-fast-mode",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-conditional-system-prompts",
+      "name": "@firstpick/pi-extension-conditional-system-prompts",
+      "version": "0.1.5",
+      "tree": "9e0518455aa3bf71177fc9f4ec69458a87732b7a",
+      "manifestSha256": "d0c145a29d78dbdf3f3fd13121a7cd6ae3fa496d827dae671a3671028c11b258",
+      "installationUnit": "pi-extension-conditional-system-prompts",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-cursor-composer",
+      "name": "@firstpick/pi-extension-cursor-composer",
+      "version": "0.2.3",
+      "tree": "5dd9a9703ec996c819b491a142978dfaf17adab8",
+      "manifestSha256": "c15e16ba2be9fd8c84d4e780b08037e01f09d3ee5f168f1d609489b2c7f66f24",
+      "installationUnit": "pi-extension-cursor-composer",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-docx",
+      "name": "@firstpick/pi-extension-docx",
+      "version": "0.1.7",
+      "tree": "4e2a50a00bb1dda799256fbd43842366c3f8818e",
+      "manifestSha256": "5834256bb5481500efc73d6860d37ba6f514cfa3f860e21c48b0562fd1fffe14",
+      "installationUnit": "pi-extension-docx",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-feature-system-prompt",
+      "name": "@firstpick/pi-extension-feature-system-prompt",
+      "version": "0.1.8",
+      "tree": "bfa713729ac9b94f010c15460c33dffe53001b5c",
+      "manifestSha256": "7f45a5035e649f4496cda4f4fb46eb101b689bc693d26487114ebb271ce1e249",
+      "installationUnit": "pi-extension-feature-system-prompt",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-fish-user-bash",
+      "name": "@firstpick/pi-extension-fish-user-bash",
+      "version": "0.2.4",
+      "tree": "20fbe5c21b19e80acd584a9c279f7a036289fc73",
+      "manifestSha256": "b3f7237ecf6da4477158fedc94295da5c9cb5ff3762455f44685396a018aed56",
+      "installationUnit": "pi-extension-fish-user-bash",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-git-footer-status",
+      "name": "@firstpick/pi-extension-git-footer-status",
+      "version": "0.5.5",
+      "tree": "cb7c73ef805d0c558837ac2c42b9c81c8161ec0c",
+      "manifestSha256": "4497d307f7ec46a60233d32d8d5582e341635e1b35d9ee076b4746a6cebdd96a",
+      "installationUnit": "pi-extension-git-footer-status",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-git-guided-workflow",
+      "name": "@firstpick/pi-extension-git-guided-workflow",
+      "version": "0.1.8",
+      "tree": "00009a55af0bdf05ef682261deade448db8116e1",
+      "manifestSha256": "d0c0d6b6acf7765e1b69312ac24cee413798893fb55aa8890f0c82c416817e91",
+      "installationUnit": "pi-extension-git-guided-workflow",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-grill-me",
+      "name": "@firstpick/pi-extension-grill-me",
+      "version": "0.1.9",
+      "tree": "978389d257ca6b3df5150d4fe11952014cb8db7b",
+      "manifestSha256": "3a85b7d2ac83060e2ee21337668a738a2463b19479d6547df6492d5b076bf25f",
+      "installationUnit": "pi-extension-grill-me",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-hyprland-wiki-local",
+      "name": "@firstpick/pi-extension-hyprland-wiki-local",
+      "version": "0.1.11",
+      "tree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+      "manifestSha256": "b18219bc794c57e391a4e815535f393afdd3781932b8b1d3b8be10894a3ca003",
+      "installationUnit": "pi-extension-hyprland-wiki-local",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-image-generation",
+      "name": "@firstpick/pi-extension-image-generation",
+      "version": "0.1.0",
+      "tree": "31b0525a870ff1d7e1381e326073ec9827c003c3",
+      "manifestSha256": "acd3e0e3b1dd735bd7fe8070a66456c77a4b8868996f43dfb4867d940495ac60",
+      "installationUnit": "pi-extension-image-generation",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-model-research",
+      "name": "@firstpick/pi-extension-model-research",
+      "version": "0.1.0",
+      "tree": "aafe74cd55a4ad3240066c13968b33f97b815117",
+      "manifestSha256": "4199175f99d63135d52214ae49d7f2db1108184ee02fad90f672845a2fba3240",
+      "installationUnit": "pi-extension-model-research",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-nixos-wiki-local",
+      "name": "@firstpick/pi-extension-nixos-wiki-local",
+      "version": "0.1.10",
+      "tree": "e274ce061f9b53a90029076d0ae0e200923006ec",
+      "manifestSha256": "b67d9a100fba2e6ccc2b8fc6bb14e1e2d34f4040d869bb6269136303cc5721a8",
+      "installationUnit": "pi-extension-nixos-wiki-local",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-notes",
+      "name": "@firstpick/pi-extension-notes",
+      "version": "0.2.6",
+      "tree": "fc4d47fffe4032e72287767804998e7ff3829652",
+      "manifestSha256": "d481e6ca746566e2398b500c969be1af96d718fb338b0ba64738d41658ccd79a",
+      "installationUnit": "pi-extension-notes",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-plan-executor",
+      "name": "@firstpick/pi-extension-plan-executor",
+      "version": "0.2.7",
+      "tree": "50dc8a75fd2cf748c52aa93dcf7fdff071abf6cf",
+      "manifestSha256": "74e17af8b21115dcbbb76d6d6eddf88066f04a0956aafe688ed0427743360753",
+      "installationUnit": "pi-extension-plan-executor",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-plan-mode-toggle",
+      "name": "@firstpick/pi-extension-plan-mode-toggle",
+      "version": "0.2.1",
+      "tree": "d6f134e5f68d08a2b3fb9e3a8011290842e472e3",
+      "manifestSha256": "23b05a1a4b9ea1f1505d78fe92e6ac602049df2cd3e385b1979c22c75ffed3b8",
+      "installationUnit": "pi-extension-plan-mode-toggle",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-quickshell-wiki-local",
+      "name": "@firstpick/pi-extension-quickshell-wiki-local",
+      "version": "0.2.2",
+      "tree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+      "manifestSha256": "d30fd84f253e572039b84113bdde278d8d494e1cf814c7f55d92c2f08d8ac1d4",
+      "installationUnit": "pi-extension-quickshell-wiki-local",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-raspberrypi-wiki-local",
+      "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
+      "version": "0.1.9",
+      "tree": "6c25ecb4444298f967143879030ffd43ffaf62df",
+      "manifestSha256": "7f21a37e57aa6ed47872a921ee92679357f36c0e63d4473fb6d23f0adf6cca5b",
+      "installationUnit": "pi-extension-raspberrypi-wiki-local",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-release-aur",
+      "name": "@firstpick/pi-extension-release-aur",
+      "version": "0.1.11",
+      "tree": "551566b9097dff15e8caaad70ab99169ef32605a",
+      "manifestSha256": "23bb8a0090d6b7da53171ec8e46a27c322cf2917d9023dfc3ee33b59391b37db",
+      "installationUnit": "pi-extension-release-aur",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.5.5",
+      "tree": "5f5f1ff275825633cd7ee3f040da358f156e569c",
+      "manifestSha256": "6ff3b5926ea2fc703ff2796a320a07e1a409e105ab3de1580370166430dce1cb",
+      "installationUnit": "pi-extension-release-npm",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-reverse-last",
+      "name": "@firstpick/pi-extension-reverse-last",
+      "version": "0.2.4",
+      "tree": "474d7384a0d9152e601b4b8715e7978795ccc7f5",
+      "manifestSha256": "f0e222b08deecc7a7a8cc62103f17b137a6368f6cbf41e205163d1860ae2c814",
+      "installationUnit": "pi-extension-reverse-last",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-review",
+      "name": "@firstpick/pi-extension-review",
+      "version": "0.1.3",
+      "tree": "146f2f2076a149f5c8ae9f3cb6eed65bdb0b51bb",
+      "manifestSha256": "fa81cf7ca6e741a4179ad8421b64d497faff0f48cf7f3add08f47ea2d5dc0721",
+      "installationUnit": "pi-extension-review",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-safety-guard",
+      "name": "@firstpick/pi-extension-safety-guard",
+      "version": "0.3.3",
+      "tree": "7d14ff54afe38d6e941876e5a202a83c82d960a4",
+      "manifestSha256": "a5601b975232d5d55d7a1efb88e6016feff1b62a3c14a64b4eb9b660d4571e21",
+      "installationUnit": "pi-extension-safety-guard",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-setup-skills",
+      "name": "@firstpick/pi-extension-setup-skills",
+      "version": "0.3.2",
+      "tree": "8983d21113512d194a54783b21b42464191613c3",
+      "manifestSha256": "1672e85d137414e69de12f0505e6edb6d8fb1d739070e88bfc4bdec63fa552ba",
+      "installationUnit": "pi-extension-setup-skills",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.1.8",
+      "tree": "838f2b473e7fced8b75bf8f9612909ed44797306",
+      "manifestSha256": "4333f48e00dfd7633727b8cb04e02369830aabbe0e4b790cd6f7c79942f70a61",
+      "installationUnit": "pi-extension-small-modal-reliability",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-extension-stats",
+      "name": "@firstpick/pi-extension-stats",
+      "version": "0.3.7",
+      "tree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb",
+      "manifestSha256": "7a42799c0bcc11cd21b34fbc2a6b6f74914608c4111c250a48ff5571754ad27b",
+      "installationUnit": "pi-extension-stats",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-subagent-minimum-fanout",
+      "name": "@firstpick/pi-extension-subagent-minimum-fanout",
+      "version": "0.1.7",
+      "tree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af",
+      "manifestSha256": "1212ab50d079fb8456bb5bd1a7f7a3df1a44eaeac23d96185667f057fa2fd122",
+      "installationUnit": "pi-extension-subagent-minimum-fanout",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-tech-news",
+      "name": "@firstpick/pi-extension-tech-news",
+      "version": "0.2.4",
+      "tree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
+      "manifestSha256": "e4f3f57176bf02a44e95cac28a090e282e80afed1acdf4b0a6a035850c02ea17",
+      "installationUnit": "pi-extension-tech-news",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-todo-progress",
+      "name": "@firstpick/pi-extension-todo-progress",
+      "version": "0.3.9",
+      "tree": "14e677d58ed442249618a3b39518375105188c9c",
+      "manifestSha256": "3940a1453f081f861ee2d961c56967b6a9c4034c370591a92867328bf4b6d2e1",
+      "installationUnit": "pi-extension-todo-progress",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-tools",
+      "name": "@firstpick/pi-extension-tools",
+      "version": "0.2.9",
+      "tree": "dc0233a95dcd934269a437bbc649e7b0d8686e38",
+      "manifestSha256": "6f919cbdf5d96995e32dd141d981cb3c4c24caed2aee221b841c5d8ddc1853f5",
+      "installationUnit": "pi-extension-tools",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-upgrade-extensions",
+      "name": "@firstpick/pi-extension-upgrade-extensions",
+      "version": "0.1.11",
+      "tree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424",
+      "manifestSha256": "8fd3efbcd0f14b53d5946be42eac082b0b4441e177a7715f1b7b08c8e1892939",
+      "installationUnit": "pi-extension-upgrade-extensions",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-wiki-tools",
+      "name": "@firstpick/pi-extension-wiki-tools",
+      "version": "0.1.8",
+      "tree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
+      "manifestSha256": "7e142e87ad331a86c1a6a8eda928e9689f82c325a08ca5dc5c15673a3dc19b8d",
+      "installationUnit": "pi-extension-wiki-tools",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-workbook",
+      "name": "@firstpick/pi-extension-workbook",
+      "version": "0.1.9",
+      "tree": "c965750aa626bee25b7a338bc53821711c4e1833",
+      "manifestSha256": "77e5369254e8fcf77a826cc0775ae4481a8c4505fef7fb41bfe25e9f76791290",
+      "installationUnit": "pi-extension-workbook",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "version": "0.2.1",
+      "tree": "f708653609d93150124aa35e4e3340800e57cf28",
+      "manifestSha256": "ffea1c328761be6f1cff47aacf84f834ab589bd34156026311fc9e1aabb87029",
+      "installationUnit": "pi-extension-workflows",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-package-learnings",
+      "name": "@firstpick/pi-package-learnings",
+      "version": "0.1.9",
+      "tree": "d433d24009ef707b9a75ce6c11203a0a05672841",
+      "manifestSha256": "0eb8b2aca845c9b82214f7f01009ee4975cab1325ba875c4c1131531aee394f4",
+      "installationUnit": "pi-package-learnings",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-natural-conversation",
+      "name": "@firstpick/pi-package-natural-conversation",
+      "version": "0.1.5",
+      "tree": "08db5a7d1b5bec9b79326320e2e782223dd8bbd9",
+      "manifestSha256": "09f56052a4bdc92945eddaf15a382ac0593098a6afaf9147455425e62d86a8f5",
+      "installationUnit": "pi-package-natural-conversation",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-package-prompts-agent-memory",
+      "name": "@firstpick/pi-prompts-agent-memory",
+      "version": "0.1.6",
+      "tree": "e7c7cc3032da41f6b64ffcdbb54cd03151b1c207",
+      "manifestSha256": "9814991bbcf6e12888a28947ffbb402d9a76415d1481ccd36d9e3fb1ea7b389f",
+      "installationUnit": "pi-package-prompts-agent-memory",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "version": "0.1.10",
+      "tree": "1427cdf979921904636156ef28bab95a7bfea895",
+      "manifestSha256": "9060a63267e25ba55be369c0720a720601b38b962325e26e5cc8a8dccee29324",
+      "installationUnit": "pi-package-prompts-code-workflows",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-prompts-git-pr",
+      "name": "@firstpick/pi-prompts-git-pr",
+      "version": "0.1.10",
+      "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+      "manifestSha256": "5e1d6ff0287cb974fc2d69d95b2d0a23e32bd6d02ab32735bbbf6b1f0ad50bbb",
+      "installationUnit": "pi-package-prompts-git-pr",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-prompts-release-docs",
+      "name": "@firstpick/pi-prompts-release-docs",
+      "version": "0.1.8",
+      "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+      "manifestSha256": "5b0695d67cd31867ceeb679498791fdfb3a753a73837b8dd3eeb204299cfe987",
+      "installationUnit": "pi-package-prompts-release-docs",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-qt-webui",
+      "name": "@firstpick/pi-package-qt-webui",
+      "version": "0.2.7",
+      "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
+      "manifestSha256": "49dd3bad482d9ced394efa91150c950bbeeb85978bb9dbefb2a2b6df69f636f9",
+      "installationUnit": "pi-package-qt-webui",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-questionnaire",
+      "name": "@firstpick/pi-package-questionnaire",
+      "version": "0.1.2",
+      "tree": "e084a5072cc8a11ea0bb1bb74b39b778c96a8612",
+      "manifestSha256": "35a984ef60ca73b4177fcc3f534573ea5dbd019811966b3b656429cc59797e87",
+      "installationUnit": "pi-package-questionnaire",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-remote-webui",
+      "name": "@firstpick/pi-package-remote-webui",
+      "version": "0.1.12",
+      "tree": "b9efcbf5da1f855f4c611a57b1825d4b2eba6acc",
+      "manifestSha256": "74ad3f31c889d9564b722eef527ab0077a5b33508597486ce336f4a1ecbe8886",
+      "installationUnit": "pi-package-remote-webui",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle",
+      "name": "@firstpick/pi-package-skill-lifecycle",
+      "version": "0.1.10",
+      "tree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
+      "manifestSha256": "a263842d4da0a6abb2fc90fade7ba6d30dfcf9e515c80796ac7055c5aea89e23",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-themes-bundle",
+      "name": "@firstpick/pi-themes-bundle",
+      "version": "0.1.8",
+      "tree": "0a1ebf6a371c971cf6a9716ed0b0d6b9a3083466",
+      "manifestSha256": "8b819c9ecf29d665936f77304315403be288c973e75b4a5b103fffa2e89130a0",
+      "installationUnit": "pi-package-themes-bundle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-webui",
+      "name": "@firstpick/pi-package-webui",
+      "version": "0.11.6",
+      "tree": "70c15e63bef736442d169e71b408ba7edcd737f9",
+      "manifestSha256": "8159f7a288ce9f9019fb29f40b887741ea34a72b83e497b8c45e6b7981b7db7d",
+      "installationUnit": "pi-package-webui",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "version": "0.1.0",
+      "tree": "4884f4311ba0272f9a29b22423ecfd46a40ba1d4",
+      "manifestSha256": "2c1c58c144887c808a464cb1f54e3bc654b2c68704685db92c77294c5813a599",
+      "installationUnit": "pi-package-writer",
+      "ompSupported": false
+    },
+    {
+      "path": "pi-skill-acceptance-tester",
+      "name": "@firstpick/pi-skill-acceptance-tester",
+      "version": "0.1.6",
+      "tree": "446242b20fd004263842f9ebf20bb99b0189bb91",
+      "manifestSha256": "9d7082cf09202171e24d5c8d39a8c2898f5fdf839358a7feb27aade86ca22d10",
+      "installationUnit": "pi-skill-acceptance-tester",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-architecture-review",
+      "name": "@firstpick/pi-skill-architecture-review",
+      "version": "0.1.6",
+      "tree": "68f1762f040ff2f229bf3d009100b0b418431125",
+      "manifestSha256": "02d12a61aa7d9ae923f2680c7e6a3f251d0668b6b2e4bfe8a015d9d9e2612f66",
+      "installationUnit": "pi-skill-architecture-review",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-backup-manager",
+      "name": "@firstpick/pi-skill-backup-manager",
+      "version": "0.1.6",
+      "tree": "8dd528057c112914be7394318a512870016997ec",
+      "manifestSha256": "88f677713c9f8fbefbe4e3df20704516f98208680e05cd8bac38b6d553230554",
+      "installationUnit": "pi-skill-backup-manager",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-bug-reporter",
+      "name": "@firstpick/pi-skill-bug-reporter",
+      "version": "0.1.6",
+      "tree": "a2d7bc46229d32404deea840665e58f215708ca7",
+      "manifestSha256": "3858acb02380793e71c4b1fa7d9e1ba1a41cb71d67db1f216b9b5811e897289d",
+      "installationUnit": "pi-skill-bug-reporter",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-code-quality",
+      "name": "@firstpick/pi-skill-code-quality",
+      "version": "0.1.9",
+      "tree": "d111034755afa1420618def6f320e787d020500a",
+      "manifestSha256": "8d424966f0b4cf339ed203b0a5d51bf48438c03de0abe1924bb6376c41605e00",
+      "installationUnit": "pi-skill-code-quality",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-code-security",
+      "name": "@firstpick/pi-skill-code-security",
+      "version": "0.1.6",
+      "tree": "91f828332066214c7477474983958af248446025",
+      "manifestSha256": "3ef8a53452c0ae1af1b97686eb206b54e6f22b2a20e0d32f45868e438135bcd2",
+      "installationUnit": "pi-skill-code-security",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-competitor-analysis",
+      "name": "@firstpick/pi-skill-competitor-analysis",
+      "version": "0.1.6",
+      "tree": "dfed46323ea5e67ecf20f784f339f1d3769593f0",
+      "manifestSha256": "311f84dfd1f44a47815d3c3a25868444f0f8a357eddef7b010a6cfb1783f7fb7",
+      "installationUnit": "pi-skill-competitor-analysis",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-deep-research",
+      "name": "@firstpick/pi-skill-deep-research",
+      "version": "0.1.10",
+      "tree": "76d7dd444ce368dd00927fe3a461f5f31f26313c",
+      "manifestSha256": "0409c198f106a261c54448a441f0bbf6c0c425b175fa5b99b271d50e8a356b6d",
+      "installationUnit": "pi-skill-deep-research",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-deployment-automation",
+      "name": "@firstpick/pi-skill-deployment-automation",
+      "version": "0.1.6",
+      "tree": "2ac8cadf376b1f8c4578aeb7645af91a10bb668c",
+      "manifestSha256": "8262340565cfc937f10093ae0dbfcd74cd8f53c267408cc8455bbde5026977b8",
+      "installationUnit": "pi-skill-deployment-automation",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-design-patterns",
+      "name": "@firstpick/pi-skill-design-patterns",
+      "version": "0.1.6",
+      "tree": "31830ea86d71e0afd4204415b13714aa4ab4932f",
+      "manifestSha256": "b683c34822876a1c6c6f56f9dfa1a2deb640887321da9cf14dc67fc74859e950",
+      "installationUnit": "pi-skill-design-patterns",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-desktop-visual-design",
+      "name": "@firstpick/pi-skill-desktop-visual-design",
+      "version": "0.1.2",
+      "tree": "ffce17aa71ae6f3a53291fa5e96f465dfc66397e",
+      "manifestSha256": "406858ff43cc6009b896572d0a189bbc033b675cc2f769a7cd8898360edaf242",
+      "installationUnit": "pi-skill-desktop-visual-design",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-dolt-database-version-control",
+      "name": "@firstpick/pi-skill-dolt-database-version-control",
+      "version": "0.1.5",
+      "tree": "865ef88f3d83946d99b808470cb91b7cde8a0274",
+      "manifestSha256": "3c14b8b40419c9a59ce0d33c114f5853d3bda0e0cb4c6597726d799ff45ed890",
+      "installationUnit": "pi-skill-dolt-database-version-control",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-explainer-video",
+      "name": "@firstpick/pi-skill-explainer-video",
+      "version": "0.2.1",
+      "tree": "b2e4bb0e6ec6e9fff39ccaad50f1441eca42c374",
+      "manifestSha256": "24b998f3188ab7dbe8c6bf01cdeff7db7998f3b56b9cd08f534518e23a0db57e",
+      "installationUnit": "pi-skill-explainer-video",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-feature-development-workflow",
+      "name": "@firstpick/pi-skill-feature-development-workflow",
+      "version": "0.1.4",
+      "tree": "1ccb28aff0deab458fa7b66b5bdc3bf903361f23",
+      "manifestSha256": "700fa218082adf7a0ab98065e896655d7406a29a6fcaeabebff1b84318dfe85f",
+      "installationUnit": "pi-skill-feature-development-workflow",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-frontend-design",
+      "name": "@firstpick/pi-skill-frontend-design",
+      "version": "0.1.2",
+      "tree": "a61444f76afa4e44807e59d2997f2e532df1edb3",
+      "manifestSha256": "89042b23929cfc8b41b4562889a228b6435998daccee249ee56286f3dac02dce",
+      "installationUnit": "pi-skill-frontend-design",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-html-report",
+      "name": "@firstpick/pi-skill-html-report",
+      "version": "0.1.4",
+      "tree": "4c8fe66d13bb4f11756a5c111ea50cbc706ff089",
+      "manifestSha256": "dbe748a23a835e3970603ce3015e2f50f3c479d0de49870157cd3d323745ad54",
+      "installationUnit": "pi-skill-html-report",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-lab-qc-presentation-theme",
+      "name": "@firstpick/pi-skill-lab-qc-presentation-theme",
+      "version": "0.1.10",
+      "tree": "c683750ee1e2ac7558b2c4f38684ad272b75f9ea",
+      "manifestSha256": "48eac5461d169e439a2fbeba5758f1d768246c7fcb8c77cb82b0fd822d3bc0fb",
+      "installationUnit": "pi-skill-lab-qc-presentation-theme",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-network-diagnostics",
+      "name": "@firstpick/pi-skill-network-diagnostics",
+      "version": "0.1.6",
+      "tree": "f52bccc948b052736fc6f0e5c054c01d1b6ecb82",
+      "manifestSha256": "c32cc90f4f2b9def42f426d26ff5313689d774885b2fb9bd3928c84408f26ef5",
+      "installationUnit": "pi-skill-network-diagnostics",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-paper-summarizer",
+      "name": "@firstpick/pi-skill-paper-summarizer",
+      "version": "0.1.6",
+      "tree": "f519b966e7a8c49a0ea910263702624a7a5134f0",
+      "manifestSha256": "4308f30305994a306612cf326ce033d290265a8da060c29b8198fcac70acf314",
+      "installationUnit": "pi-skill-paper-summarizer",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-patch-md",
+      "name": "@firstpick/pi-skill-patch-md",
+      "version": "0.1.8",
+      "tree": "1c06d2a9a1896af80d065c63181a1877dbc82654",
+      "manifestSha256": "3ddd412fd26cdd41eeb4270df41fcaf03701db38b5dd094607805f5022e6f650",
+      "installationUnit": "pi-skill-patch-md",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-performance-optimizer",
+      "name": "@firstpick/pi-skill-performance-optimizer",
+      "version": "0.1.6",
+      "tree": "e90db8912a2c7fbb1353a6d90896b81c2aa50f9e",
+      "manifestSha256": "ea5ef801c60e056836cf71ada1bb4eb9a8ae26045114db79fa23196c857f432b",
+      "installationUnit": "pi-skill-performance-optimizer",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-pr-writing",
+      "name": "@firstpick/pi-skill-pr-writing",
+      "version": "0.1.1",
+      "tree": "5919a89331c4a6e43cc9014cb16c7137b692c910",
+      "manifestSha256": "5ab3053d326857d8a0aa02e385ce003302fa411e2d706ec5f801aa505d192a9c",
+      "installationUnit": "pi-skill-pr-writing",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-project-readme",
+      "name": "@firstpick/pi-skill-project-readme",
+      "version": "0.1.3",
+      "tree": "5366b54b4b84f713de50e3b209050440e309fa6f",
+      "manifestSha256": "9d28255df75b4ecc0e144f78626bc0e79c9ad8d34d047b73071786d4d7d77ec5",
+      "installationUnit": "pi-skill-project-readme",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-refactoring-advisor",
+      "name": "@firstpick/pi-skill-refactoring-advisor",
+      "version": "0.1.6",
+      "tree": "85b9a1184107d13e332c02d0051401629c592594",
+      "manifestSha256": "b0c9498fcef53de4f7cc5598e6ecc6717f95bdc542824255961b1f197a6dc29d",
+      "installationUnit": "pi-skill-refactoring-advisor",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-repo-explorer",
+      "name": "@firstpick/pi-skill-repo-explorer",
+      "version": "0.2.3",
+      "tree": "9feba7f6037a97fe982e878ac0baef8169a7c3e9",
+      "manifestSha256": "b028daada0abb5442aeb2f5092c896b272d9a7b1e37aab33211bd8f87230f8a6",
+      "installationUnit": "pi-skill-repo-explorer",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-requirements-engineering",
+      "name": "@firstpick/pi-skill-requirements-engineering",
+      "version": "0.1.2",
+      "tree": "9ebaa7c6f9d49f424b99dcc359b9d742114a42a2",
+      "manifestSha256": "bf03ddc68696cbba0e4de8187a5a89d5169831ff31ba162fd73446d70ae103ff",
+      "installationUnit": "pi-skill-requirements-engineering",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-research-orchestration",
+      "name": "@firstpick/pi-skill-research-orchestration",
+      "version": "0.1.9",
+      "tree": "50ac6daa9d8fcb40576cc521e8c0fdc46a420ccb",
+      "manifestSha256": "1c37c4cbe8834f60818e554710ad720e2c9264e5c5f79b4af144fa0a2d24975c",
+      "installationUnit": "pi-skill-research-orchestration",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-rust-rewrite",
+      "name": "@firstpick/pi-skill-rust-rewrite",
+      "version": "0.2.1",
+      "tree": "6db0b9876dd45e093a9ea77af5715ab98c4dbb0a",
+      "manifestSha256": "1a010eef2a3d6495767f4d1d61f78b0576b8fa833d334ba96597df41a6003911",
+      "installationUnit": "pi-skill-rust-rewrite",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-sailfishos",
+      "name": "@firstpick/pi-skill-sailfishos",
+      "version": "0.1.1",
+      "tree": "845d01d839f4b17cca49730edaf2278f45f54aa5",
+      "manifestSha256": "dda547165ebb35627254c20575ab5e1b3ee4e61c7d72602b6058ee4878fccb66",
+      "installationUnit": "pi-skill-sailfishos",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-server-audit",
+      "name": "@firstpick/pi-skill-server-audit",
+      "version": "0.1.6",
+      "tree": "15d6a0cd435e7d5e0a531289db7efbc36a7ad3b2",
+      "manifestSha256": "3f4874342a59e70417e557422029f12dcf6ce57b07a60019d6359307d5f1249d",
+      "installationUnit": "pi-skill-server-audit",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-shoo-auth",
+      "name": "@firstpick/pi-skill-shoo-auth",
+      "version": "0.1.5",
+      "tree": "8e2652c57498632b5e6149668226f665407303bb",
+      "manifestSha256": "4f2a8cf7015801ff2f33823b8e99cf9e77a4a14bda86f22451d29da0a701e70d",
+      "installationUnit": "pi-skill-shoo-auth",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-spec-vs-impl-checker",
+      "name": "@firstpick/pi-skill-spec-vs-impl-checker",
+      "version": "0.1.6",
+      "tree": "1454b587cfeffd86c68438dd1788cb6b7858d15f",
+      "manifestSha256": "606484fd9bb26afcc8e3244453493f0a2932f872d30d606368907e6c329b4bdc",
+      "installationUnit": "pi-skill-spec-vs-impl-checker",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-stop-slop",
+      "name": "@firstpick/pi-skill-stop-slop",
+      "version": "0.1.1",
+      "tree": "b4469c38188aa30cf984a9f161321bbebccd3e4c",
+      "manifestSha256": "270a31c67604ffa3d9fa278f8c8d719b29cf4cc738f5f9b49f1e6ab9a0222ffc",
+      "installationUnit": "pi-skill-stop-slop",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-subagent-governance",
+      "name": "@firstpick/pi-skill-subagent-governance",
+      "version": "0.1.5",
+      "tree": "c512dfceb0151fd576d192eb397b0ecdefaafc94",
+      "manifestSha256": "56ada52b903bdf39fdc0d50f9fd8144e812c365bd13ef7efce42863a9ed05566",
+      "installationUnit": "pi-skill-subagent-governance",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-tauri-django-react",
+      "name": "@firstpick/pi-skill-tauri-django-react",
+      "version": "0.2.4",
+      "tree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+      "manifestSha256": "8309b58cadda0a2a38b6646be7a9c594b695aa8d63558bbcd5e19cc43336f78b",
+      "installationUnit": "pi-skill-tauri-django-react",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-tech-debt-tracker",
+      "name": "@firstpick/pi-skill-tech-debt-tracker",
+      "version": "0.1.6",
+      "tree": "498e47af0b9db217389a95951a50c454f600830e",
+      "manifestSha256": "3cc66d4d47ad105ab5eb35c63a2d799fb2e995bb20ebded460f50d4a02490948",
+      "installationUnit": "pi-skill-tech-debt-tracker",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-tech-deep-dive",
+      "name": "@firstpick/pi-skill-tech-deep-dive",
+      "version": "0.1.6",
+      "tree": "f8f429a0ea0309ba58b9c64c1ff43ff3e7211246",
+      "manifestSha256": "3b0aa60ef9c5fafebf9212ee45f7a08f80dcc3cab9b95dbbe41842293b590e8e",
+      "installationUnit": "pi-skill-tech-deep-dive",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-test-plan-generator",
+      "name": "@firstpick/pi-skill-test-plan-generator",
+      "version": "0.1.6",
+      "tree": "9c9177bfc18fbb30e3bd5a4e4e66ff355f77c27a",
+      "manifestSha256": "3ca5e80e5ca8a866b9e17613525a94a7a81be94d64e2cde2ce22da45f20946ee",
+      "installationUnit": "pi-skill-test-plan-generator",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-unslop",
+      "name": "@firstpick/pi-skill-unslop",
+      "version": "0.1.3",
+      "tree": "ace398e118ab88cc34a41f60dcba2217b25d9e0f",
+      "manifestSha256": "d6fa67ae4225a2d80ba23ca0fdbeae8280ec031697e6d9a43fd40722e16a818c",
+      "installationUnit": "pi-skill-unslop",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-skill-vulnerability-scanner",
+      "name": "@firstpick/pi-skill-vulnerability-scanner",
+      "version": "0.1.6",
+      "tree": "d27db398bc265562dec46a58fbbf82ec8d2e960f",
+      "manifestSha256": "fd456b5bff0eb36875d5c3f106320ad177a8e424702ced82c038125565f42307",
+      "installationUnit": "pi-skill-vulnerability-scanner",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.3",
+      "tree": "90c65b4fc570cce34dc83fc3fd52a974f4b9292d",
+      "manifestSha256": "6a615f311e19d4039dbc1e8a45073d4410b6a27a52a7402a7f8ccf1f3bf79b5d",
+      "installationUnit": "pi-utils",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-extension-memory-helper",
+      "name": "@firstpick/pi-extension-memory-helper",
+      "version": "0.1.10",
+      "tree": "aa789cd6e0a393ce59e1f542db3e0bd4ef4690d2",
+      "manifestSha256": "bcdca3d3c234d87df4d7451793831f31678d493a40fda5430ca1965fc5655dad",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-bank-manager",
+      "name": "@firstpick/pi-skill-skill-bank-manager",
+      "version": "0.1.1",
+      "tree": "b85ac820b938d41afb303f24204cde75b15e08c6",
+      "manifestSha256": "734abb214a1c882c93285d9309b7fa0329698589d888a1e2da592d2fc7070add",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-creator",
+      "name": "@firstpick/pi-skill-skill-creator",
+      "version": "0.1.4",
+      "tree": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
+      "manifestSha256": "a50e3381d4645dba8cc7eacd317e8540e012f7c9519952e0c584066d283b786e",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator",
+      "name": "@firstpick/pi-skill-skill-evaluator",
+      "version": "0.1.1",
+      "tree": "c0f4db02ed0d5b42b52bdde77952a39856304eed",
+      "manifestSha256": "7152426489e89d76d0395cf0eda1ec336f58cbccf4dd41ad4cbdabc7ecf946c1",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    },
+    {
+      "path": "pi-package-skill-lifecycle/vendor/pi-skill-skill-refinement-loop",
+      "name": "@firstpick/pi-skill-skill-refinement-loop",
+      "version": "0.1.2",
+      "tree": "05208803975372db263a033032e23ca0753a91e8",
+      "manifestSha256": "eccaec999d957e1fa0b84d3aab73a026fb4affb5519eea8cf6ad1de8e43304db",
+      "installationUnit": "pi-package-skill-lifecycle",
+      "ompSupported": true
+    }
+  ],
+  "archives": [
+    {
+      "unit": "pi-extension-anthropic-auth-recovery",
+      "name": "@firstpick/pi-extension-anthropic-auth-recovery",
+      "version": "0.3.1",
+      "tree": "7fca0762c17f470bc7098dd91d5c6895381cc57f",
+      "archiveSha256": "6579d6f10f0ea718409e6e98c484945471a35986e0bf14ee9b963635cd86ac14",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-extension-archwiki-local",
+      "name": "@firstpick/pi-extension-archwiki-local",
+      "version": "0.1.11",
+      "tree": "9b03a8ac5b88002309ebb34f8e8fd90bf025a236",
+      "archiveSha256": "64306fe10f39815a70dd21774533cd03aade8946a785285bc4ead72b5117afb0",
+      "packedFiles": 22
+    },
+    {
+      "unit": "pi-extension-aur-review",
+      "name": "@firstpick/pi-extension-aur-review",
+      "version": "0.1.6",
+      "tree": "e9bf0bec19e34683c3a0b75a742caeb7b3c89159",
+      "archiveSha256": "1fe6e93284906a22399a19331f41280e7d73abce128bd016f65c378eae7d5fd6",
+      "packedFiles": 15
+    },
+    {
+      "unit": "pi-extension-bang-command-autocomplete",
+      "name": "@firstpick/pi-extension-bang-command-autocomplete",
+      "version": "0.2.4",
+      "tree": "3851ca3074b050a5d826bcbc2a91b90d0301e300",
+      "archiveSha256": "b7e8378627bfa867f764fbc6411cc586e4836beb6559ef415072b9909d0dff34",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-extension-brave-search",
+      "name": "@firstpick/pi-extension-brave-search",
+      "version": "0.2.5",
+      "tree": "51c2886d9dcbfd2b992ffd3e0482cf9bffd1538b",
+      "archiveSha256": "669a43a2766da9cb1839c8682470decc055c2c42705d9c96021adae621583b33",
+      "packedFiles": 10
+    },
+    {
+      "unit": "pi-extension-btw",
+      "name": "@firstpick/pi-extension-btw",
+      "version": "0.1.8",
+      "tree": "7a6b5ca62f675b1ebcebdf58e8b8000f4684b49f",
+      "archiveSha256": "82216867baf7853fc590c3289441e1ad2aa72393a6f91924f14486e4e9974f8f",
+      "packedFiles": 10
+    },
+    {
+      "unit": "pi-extension-cd",
+      "name": "@firstpick/pi-extension-cd",
+      "version": "0.1.5",
+      "tree": "7820ac1ea21c612cfb2587b95fae9a9e16d996e3",
+      "archiveSha256": "7ea0355ec511778bdf84980f2383610407185337fec78b9fc121c6002b241d3e",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-extension-codex-fast-mode",
+      "name": "@firstpick/pi-extension-codex-fast-mode",
+      "version": "0.1.3",
+      "tree": "3e6adb113895e4f9d05247c1291201755334a496",
+      "archiveSha256": "ae4b4afe53f58cf9a6a0a994c47dc452351322c8ebb107f9d0e356a987dbbe84",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-extension-conditional-system-prompts",
+      "name": "@firstpick/pi-extension-conditional-system-prompts",
+      "version": "0.1.5",
+      "tree": "9e0518455aa3bf71177fc9f4ec69458a87732b7a",
+      "archiveSha256": "9d8479ad74afb780043511e1ded72a43eb5027a309e7f50795853fa18b9a0262",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-extension-cursor-composer",
+      "name": "@firstpick/pi-extension-cursor-composer",
+      "version": "0.2.3",
+      "tree": "5dd9a9703ec996c819b491a142978dfaf17adab8",
+      "archiveSha256": "774f42a6eabdeea5d5fd7965e7c69759fa802c3cba38f6d576eda934555cd577",
+      "packedFiles": 20
+    },
+    {
+      "unit": "pi-extension-docx",
+      "name": "@firstpick/pi-extension-docx",
+      "version": "0.1.7",
+      "tree": "4e2a50a00bb1dda799256fbd43842366c3f8818e",
+      "archiveSha256": "fb0ec91ce331e0017539d3ccab6cf8696b1e17a0cdef3a0a614c9ae91c44f924",
+      "packedFiles": 71
+    },
+    {
+      "unit": "pi-extension-feature-system-prompt",
+      "name": "@firstpick/pi-extension-feature-system-prompt",
+      "version": "0.1.8",
+      "tree": "bfa713729ac9b94f010c15460c33dffe53001b5c",
+      "archiveSha256": "04564a5b313a364ba97313b73038d7ba66f8e26bcb4101c89b8221ec1c4d6d20",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-extension-fish-user-bash",
+      "name": "@firstpick/pi-extension-fish-user-bash",
+      "version": "0.2.4",
+      "tree": "20fbe5c21b19e80acd584a9c279f7a036289fc73",
+      "archiveSha256": "0345cfbcdf52d56a57dc64111a8726cb45b9f24194b7455bf191bf86ab664476",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-extension-git-footer-status",
+      "name": "@firstpick/pi-extension-git-footer-status",
+      "version": "0.5.5",
+      "tree": "cb7c73ef805d0c558837ac2c42b9c81c8161ec0c",
+      "archiveSha256": "a57da1d96ff473ed27e79852a959f5cf6f97d9a45876c1361fc582e2b45ee298",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-extension-git-guided-workflow",
+      "name": "@firstpick/pi-extension-git-guided-workflow",
+      "version": "0.1.8",
+      "tree": "00009a55af0bdf05ef682261deade448db8116e1",
+      "archiveSha256": "e8221b0af956fce9760ddd01eac2baa5db7c7855cbeb7379e4ac258b9a6a024b",
+      "packedFiles": 12
+    },
+    {
+      "unit": "pi-extension-grill-me",
+      "name": "@firstpick/pi-extension-grill-me",
+      "version": "0.1.9",
+      "tree": "978389d257ca6b3df5150d4fe11952014cb8db7b",
+      "archiveSha256": "e27f75a88f3f1a77657442e09699ec476bf1e78cfa2f255e07685dc012918c41",
+      "packedFiles": 7
+    },
+    {
+      "unit": "pi-extension-hyprland-wiki-local",
+      "name": "@firstpick/pi-extension-hyprland-wiki-local",
+      "version": "0.1.11",
+      "tree": "4671c61f6704d58b75e0493c72265e2ead261e41",
+      "archiveSha256": "4a529121a2cfc27b92fdd57f8f7448b0a64f9c71c61bdde07f1199320544c1d3",
+      "packedFiles": 13
+    },
+    {
+      "unit": "pi-extension-image-generation",
+      "name": "@firstpick/pi-extension-image-generation",
+      "version": "0.1.0",
+      "tree": "31b0525a870ff1d7e1381e326073ec9827c003c3",
+      "archiveSha256": "c767ac259504686814d3c95c6a9c38e56c301ace6300ba47cda0ea526486dcd4",
+      "packedFiles": 12
+    },
+    {
+      "unit": "pi-extension-model-research",
+      "name": "@firstpick/pi-extension-model-research",
+      "version": "0.1.0",
+      "tree": "aafe74cd55a4ad3240066c13968b33f97b815117",
+      "archiveSha256": "19e0b3803490609a3bf526420dac4f90e0454e32ae7709bc80b2b572e5a160a6",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-extension-nixos-wiki-local",
+      "name": "@firstpick/pi-extension-nixos-wiki-local",
+      "version": "0.1.10",
+      "tree": "e274ce061f9b53a90029076d0ae0e200923006ec",
+      "archiveSha256": "3198812fbf3eb09ac8259082b5b403ba09f023b76c67b213aee8086c7bb73132",
+      "packedFiles": 23
+    },
+    {
+      "unit": "pi-extension-notes",
+      "name": "@firstpick/pi-extension-notes",
+      "version": "0.2.6",
+      "tree": "fc4d47fffe4032e72287767804998e7ff3829652",
+      "archiveSha256": "e0823542975cb2af860c7cf11aba93f7312b0cb922d13412131fe42f23cb07a9",
+      "packedFiles": 10
+    },
+    {
+      "unit": "pi-extension-plan-executor",
+      "name": "@firstpick/pi-extension-plan-executor",
+      "version": "0.2.7",
+      "tree": "50dc8a75fd2cf748c52aa93dcf7fdff071abf6cf",
+      "archiveSha256": "64875bcbd2012ff7be7d4171eaf34c183e50634781243e935ffb933e27859763",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-extension-plan-mode-toggle",
+      "name": "@firstpick/pi-extension-plan-mode-toggle",
+      "version": "0.2.1",
+      "tree": "d6f134e5f68d08a2b3fb9e3a8011290842e472e3",
+      "archiveSha256": "e2aac074694082e3d8719b7600fa629cff3c35e9e9d93b1fa142db040fb93867",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-extension-quickshell-wiki-local",
+      "name": "@firstpick/pi-extension-quickshell-wiki-local",
+      "version": "0.2.2",
+      "tree": "5157e9cf109a1a56705407ad0dd96c47a3448c73",
+      "archiveSha256": "e1479a0216d3144bd8a24b3f5143cec2af259cba6f75aef6d82956fc1635f473",
+      "packedFiles": 21
+    },
+    {
+      "unit": "pi-extension-raspberrypi-wiki-local",
+      "name": "@firstpick/pi-extension-raspberrypi-wiki-local",
+      "version": "0.1.9",
+      "tree": "6c25ecb4444298f967143879030ffd43ffaf62df",
+      "archiveSha256": "3260aad03d1411f31a90fc2ca95b3489d83dc7186012ea1d410fc241dcab71bf",
+      "packedFiles": 13
+    },
+    {
+      "unit": "pi-extension-release-aur",
+      "name": "@firstpick/pi-extension-release-aur",
+      "version": "0.1.11",
+      "tree": "551566b9097dff15e8caaad70ab99169ef32605a",
+      "archiveSha256": "7e459738f778973e101961161a4997d9018a1e7267ab69012ce42c9da71c8a6d",
+      "packedFiles": 15
+    },
+    {
+      "unit": "pi-extension-release-npm",
+      "name": "@firstpick/pi-extension-release-npm",
+      "version": "0.5.5",
+      "tree": "5f5f1ff275825633cd7ee3f040da358f156e569c",
+      "archiveSha256": "91d558de694e7c962829b641dac60dc578333f73336ddb07cf3f19a225b0c026",
+      "packedFiles": 32
+    },
+    {
+      "unit": "pi-extension-reverse-last",
+      "name": "@firstpick/pi-extension-reverse-last",
+      "version": "0.2.4",
+      "tree": "474d7384a0d9152e601b4b8715e7978795ccc7f5",
+      "archiveSha256": "20266109a793d6d92aa3537bb8fb52e07853440e9dd233cfba412456d90a7ad9",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-extension-review",
+      "name": "@firstpick/pi-extension-review",
+      "version": "0.1.3",
+      "tree": "146f2f2076a149f5c8ae9f3cb6eed65bdb0b51bb",
+      "archiveSha256": "e95a0a310fb3c9805b7270ad22a7df9814861cd88ad4b169b1c3268e157072a8",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-extension-safety-guard",
+      "name": "@firstpick/pi-extension-safety-guard",
+      "version": "0.3.3",
+      "tree": "7d14ff54afe38d6e941876e5a202a83c82d960a4",
+      "archiveSha256": "a2d3318cb67112333f0d8f19402f42749b23bf883bc7864860bdfa260c81362f",
+      "packedFiles": 19
+    },
+    {
+      "unit": "pi-extension-setup-skills",
+      "name": "@firstpick/pi-extension-setup-skills",
+      "version": "0.3.2",
+      "tree": "8983d21113512d194a54783b21b42464191613c3",
+      "archiveSha256": "a7ff9255a600eedba48ee9fb602f8bce7a43d89046c6151b5a69a5079073692d",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.1.8",
+      "tree": "838f2b473e7fced8b75bf8f9612909ed44797306",
+      "archiveSha256": "a561362ecc53a88f9541f40e598821df7964617a3ee4f87be2ecfb99e12c5f4e",
+      "packedFiles": 73
+    },
+    {
+      "unit": "pi-extension-stats",
+      "name": "@firstpick/pi-extension-stats",
+      "version": "0.3.7",
+      "tree": "880ba146f480f7f71a48cdfa781c33d14aafd5eb",
+      "archiveSha256": "0b03c6d7a1a3d2eb2e4995b423bcb0a0a431bb8a2599232aeefe8dfd6e924b88",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-extension-subagent-minimum-fanout",
+      "name": "@firstpick/pi-extension-subagent-minimum-fanout",
+      "version": "0.1.7",
+      "tree": "d4edb654e8d35989ae778a5f5dbfcdf3612899af",
+      "archiveSha256": "f54dce4123dfcd585493ca8ceffe27f008ecd957d4d0d979baa89db8e1a309a5",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-extension-tech-news",
+      "name": "@firstpick/pi-extension-tech-news",
+      "version": "0.2.4",
+      "tree": "69783fc7fdcfa8a80d3fcf2124b2fcaa62ddb868",
+      "archiveSha256": "34679f171e703486bc798dbb9c89d87ef092df9241824f0a2b834d2cdfeb9460",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-extension-todo-progress",
+      "name": "@firstpick/pi-extension-todo-progress",
+      "version": "0.3.9",
+      "tree": "14e677d58ed442249618a3b39518375105188c9c",
+      "archiveSha256": "37009ad3986581fe58b2a5add64ace2734b25a0b6377ab188574a3a5431710ec",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-extension-tools",
+      "name": "@firstpick/pi-extension-tools",
+      "version": "0.2.9",
+      "tree": "dc0233a95dcd934269a437bbc649e7b0d8686e38",
+      "archiveSha256": "0858a6d2bdde5f15da21e26c699f333d861e748651a36e2a244c120186a06b3b",
+      "packedFiles": 12
+    },
+    {
+      "unit": "pi-extension-upgrade-extensions",
+      "name": "@firstpick/pi-extension-upgrade-extensions",
+      "version": "0.1.11",
+      "tree": "f4596a9d08ef952c0b7eeddd2841efdc3bb01424",
+      "archiveSha256": "8d12d1fb2446646d8f34a58344062504e87e2ff0e38b719ad3097ce0fe4ce721",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-extension-wiki-tools",
+      "name": "@firstpick/pi-extension-wiki-tools",
+      "version": "0.1.8",
+      "tree": "a90435dcf800ed39dcf8059cecd6cca67ebee917",
+      "archiveSha256": "8e69e6f3de1be21676c1507a41ccdb011b45c5b1900f4b170c6d5db78b150138",
+      "packedFiles": 19
+    },
+    {
+      "unit": "pi-extension-workbook",
+      "name": "@firstpick/pi-extension-workbook",
+      "version": "0.1.9",
+      "tree": "c965750aa626bee25b7a338bc53821711c4e1833",
+      "archiveSha256": "f26ef964fb9687162690a4d1e3ffb205c11181654ee9e5163906accf2ccd2fcd",
+      "packedFiles": 55
+    },
+    {
+      "unit": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "version": "0.2.1",
+      "tree": "f708653609d93150124aa35e4e3340800e57cf28",
+      "archiveSha256": "6b9f7da20f5e208604e3f4c46d42e9558c2ec888af3a348dd8d53b3e21889fcf",
+      "packedFiles": 55
+    },
+    {
+      "unit": "pi-package-learnings",
+      "name": "@firstpick/pi-package-learnings",
+      "version": "0.1.9",
+      "tree": "d433d24009ef707b9a75ce6c11203a0a05672841",
+      "archiveSha256": "736e22db80444adad80db80300a659357850dcaf3c815212435b2f507f1c15d0",
+      "packedFiles": 19
+    },
+    {
+      "unit": "pi-package-natural-conversation",
+      "name": "@firstpick/pi-package-natural-conversation",
+      "version": "0.1.5",
+      "tree": "08db5a7d1b5bec9b79326320e2e782223dd8bbd9",
+      "archiveSha256": "019db883d670573a2a19b378bf6edeeff9b477b7eb75141f9c3605f3937ed9d7",
+      "packedFiles": 48
+    },
+    {
+      "unit": "pi-package-prompts-agent-memory",
+      "name": "@firstpick/pi-prompts-agent-memory",
+      "version": "0.1.6",
+      "tree": "e7c7cc3032da41f6b64ffcdbb54cd03151b1c207",
+      "archiveSha256": "2765c6392323b10d0641ba7f9e02c2cdd94af35413346eb6b5cc4171f8565bae",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-package-prompts-code-workflows",
+      "name": "@firstpick/pi-prompts-code-workflows",
+      "version": "0.1.10",
+      "tree": "1427cdf979921904636156ef28bab95a7bfea895",
+      "archiveSha256": "a832a439f76b41115dc39252269ff83a6794f70ac83e1c56148d884b4722be79",
+      "packedFiles": 16
+    },
+    {
+      "unit": "pi-package-prompts-git-pr",
+      "name": "@firstpick/pi-prompts-git-pr",
+      "version": "0.1.10",
+      "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+      "archiveSha256": "9e6cb5b016bd2ff48c20a5a735847e9a88714d7d1523c081a58c54a924b2a0ac",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-package-prompts-release-docs",
+      "name": "@firstpick/pi-prompts-release-docs",
+      "version": "0.1.8",
+      "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+      "archiveSha256": "55ade4c209af324f417f2f185ddbc0a0db7658f7914247bb732a5b5f34c0e577",
+      "packedFiles": 14
+    },
+    {
+      "unit": "pi-package-qt-webui",
+      "name": "@firstpick/pi-package-qt-webui",
+      "version": "0.2.7",
+      "tree": "75f96ac632c2015912eda31dd7e2d885b01445e8",
+      "archiveSha256": "ddcc88d20d9eb82cbfc68dc4f706ced633f744eaac05dc62a5633257f32e3db0",
+      "packedFiles": 123
+    },
+    {
+      "unit": "pi-package-questionnaire",
+      "name": "@firstpick/pi-package-questionnaire",
+      "version": "0.1.2",
+      "tree": "e084a5072cc8a11ea0bb1bb74b39b778c96a8612",
+      "archiveSha256": "430da81bd97962ea3680692ffe431e0c8590cfd59f9bb3b04f9cb5a6a8db089a",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-package-remote-webui",
+      "name": "@firstpick/pi-package-remote-webui",
+      "version": "0.1.12",
+      "tree": "b9efcbf5da1f855f4c611a57b1825d4b2eba6acc",
+      "archiveSha256": "c0deec046df1b1f64c081574b89015e1bf1e008c6029f253f9bbf6aba46f1312",
+      "packedFiles": 21
+    },
+    {
+      "unit": "pi-package-skill-lifecycle",
+      "name": "@firstpick/pi-package-skill-lifecycle",
+      "version": "0.1.10",
+      "tree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
+      "archiveSha256": "5511fce14bda3308da7651a14d020f3bb733287ece72e00d6c7d1e54503a3321",
+      "packedFiles": 102
+    },
+    {
+      "unit": "pi-package-themes-bundle",
+      "name": "@firstpick/pi-themes-bundle",
+      "version": "0.1.8",
+      "tree": "0a1ebf6a371c971cf6a9716ed0b0d6b9a3083466",
+      "archiveSha256": "151c0cac359d43c7ff5159113b1a85a7310e4e4ea66034cd03502ea1bb0fa2c5",
+      "packedFiles": 39
+    },
+    {
+      "unit": "pi-package-webui",
+      "name": "@firstpick/pi-package-webui",
+      "version": "0.11.6",
+      "tree": "70c15e63bef736442d169e71b408ba7edcd737f9",
+      "archiveSha256": "465738ffead9af33cfc88dc26ba1fb39e45240339d7ad70cc63ff687c8a30a62",
+      "packedFiles": 595
+    },
+    {
+      "unit": "pi-package-writer",
+      "name": "@firstpick/pi-package-writer",
+      "version": "0.1.0",
+      "tree": "4884f4311ba0272f9a29b22423ecfd46a40ba1d4",
+      "archiveSha256": "eb2ebdd459da3343765b8d936b34780b8b7155f1c9ad0eb11d93f637f8c0562d",
+      "packedFiles": 32
+    },
+    {
+      "unit": "pi-skill-acceptance-tester",
+      "name": "@firstpick/pi-skill-acceptance-tester",
+      "version": "0.1.6",
+      "tree": "446242b20fd004263842f9ebf20bb99b0189bb91",
+      "archiveSha256": "fb44f41dbfd248ad1efb25f4e383d79d1d3eb61db5eb7e8fa25f6c6e39bc028a",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-architecture-review",
+      "name": "@firstpick/pi-skill-architecture-review",
+      "version": "0.1.6",
+      "tree": "68f1762f040ff2f229bf3d009100b0b418431125",
+      "archiveSha256": "186b66257b4b757eb62803bdc3d03ecb0b5a1d238473297ee693feef447e66e3",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-backup-manager",
+      "name": "@firstpick/pi-skill-backup-manager",
+      "version": "0.1.6",
+      "tree": "8dd528057c112914be7394318a512870016997ec",
+      "archiveSha256": "3c87f8c38d2bb5747076cf794e0b64c2531bd1868e768caaf0578e48b56eff81",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-bug-reporter",
+      "name": "@firstpick/pi-skill-bug-reporter",
+      "version": "0.1.6",
+      "tree": "a2d7bc46229d32404deea840665e58f215708ca7",
+      "archiveSha256": "15e3ff3863cf5c968373a9e7ccb9c0dad1315745c6a22a4f9b22d3fc2c075900",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-code-quality",
+      "name": "@firstpick/pi-skill-code-quality",
+      "version": "0.1.9",
+      "tree": "d111034755afa1420618def6f320e787d020500a",
+      "archiveSha256": "ea6a53a92bca0c61caf0a8da97a70ca2d2c74d351fac2d64ee9c5e81b8b13a34",
+      "packedFiles": 21
+    },
+    {
+      "unit": "pi-skill-code-security",
+      "name": "@firstpick/pi-skill-code-security",
+      "version": "0.1.6",
+      "tree": "91f828332066214c7477474983958af248446025",
+      "archiveSha256": "a0bc941f047f15885cdbcc9bf5959e52163efff22b94246b9aa7ff4fe650b23a",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-competitor-analysis",
+      "name": "@firstpick/pi-skill-competitor-analysis",
+      "version": "0.1.6",
+      "tree": "dfed46323ea5e67ecf20f784f339f1d3769593f0",
+      "archiveSha256": "934b43c1e29c66655ad8b03b4807bcc7720e12d4dd7b7ccfc2cf5652e8736bc9",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-deep-research",
+      "name": "@firstpick/pi-skill-deep-research",
+      "version": "0.1.10",
+      "tree": "76d7dd444ce368dd00927fe3a461f5f31f26313c",
+      "archiveSha256": "babbd79054425792edb34ecb99b5cd9559072a5b3ec629522448040a9e8727c5",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-skill-deployment-automation",
+      "name": "@firstpick/pi-skill-deployment-automation",
+      "version": "0.1.6",
+      "tree": "2ac8cadf376b1f8c4578aeb7645af91a10bb668c",
+      "archiveSha256": "8b63769de472a288998d4a5af493b4eb2d61d0c97097e2cbc888906a9bae0b22",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-design-patterns",
+      "name": "@firstpick/pi-skill-design-patterns",
+      "version": "0.1.6",
+      "tree": "31830ea86d71e0afd4204415b13714aa4ab4932f",
+      "archiveSha256": "10d1b9aa1600597f679f6ee9242a277ec2e6daa9f67a62b2f1958697eeea5802",
+      "packedFiles": 4
+    },
+    {
+      "unit": "pi-skill-desktop-visual-design",
+      "name": "@firstpick/pi-skill-desktop-visual-design",
+      "version": "0.1.2",
+      "tree": "ffce17aa71ae6f3a53291fa5e96f465dfc66397e",
+      "archiveSha256": "d11b6fabb2ba563e2a38886e2b9e9103570a474a17fedd90c19ce0fa6d72b41d",
+      "packedFiles": 11
+    },
+    {
+      "unit": "pi-skill-dolt-database-version-control",
+      "name": "@firstpick/pi-skill-dolt-database-version-control",
+      "version": "0.1.5",
+      "tree": "865ef88f3d83946d99b808470cb91b7cde8a0274",
+      "archiveSha256": "f5c2a3539eb9a8363a61f49d388742e8a5d442437c15a91a27ea65ca73dabce5",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-explainer-video",
+      "name": "@firstpick/pi-skill-explainer-video",
+      "version": "0.2.1",
+      "tree": "b2e4bb0e6ec6e9fff39ccaad50f1441eca42c374",
+      "archiveSha256": "23e11aad088762105851155ad6db60aea4c82a60508aa1133e7e8cace258ac6c",
+      "packedFiles": 30
+    },
+    {
+      "unit": "pi-skill-feature-development-workflow",
+      "name": "@firstpick/pi-skill-feature-development-workflow",
+      "version": "0.1.4",
+      "tree": "1ccb28aff0deab458fa7b66b5bdc3bf903361f23",
+      "archiveSha256": "9de8901727fc719d1ed6456e96f634870aef234633e16d44206b307e4f4c5b4b",
+      "packedFiles": 9
+    },
+    {
+      "unit": "pi-skill-frontend-design",
+      "name": "@firstpick/pi-skill-frontend-design",
+      "version": "0.1.2",
+      "tree": "a61444f76afa4e44807e59d2997f2e532df1edb3",
+      "archiveSha256": "a9298b00ba87661fb54924d3ed5fc7448c509d84a92177a24826b936a6c674d0",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-skill-html-report",
+      "name": "@firstpick/pi-skill-html-report",
+      "version": "0.1.4",
+      "tree": "4c8fe66d13bb4f11756a5c111ea50cbc706ff089",
+      "archiveSha256": "79cc483fd2ee60ad4349660ed05dc7f3c5b534b2b3d903e9da415cde466d926c",
+      "packedFiles": 29
+    },
+    {
+      "unit": "pi-skill-lab-qc-presentation-theme",
+      "name": "@firstpick/pi-skill-lab-qc-presentation-theme",
+      "version": "0.1.10",
+      "tree": "c683750ee1e2ac7558b2c4f38684ad272b75f9ea",
+      "archiveSha256": "67b77264b83698c62abf8d3c5136ef6a20f6e2b62fb0c87e531b0539b3ba8f4f",
+      "packedFiles": 12
+    },
+    {
+      "unit": "pi-skill-network-diagnostics",
+      "name": "@firstpick/pi-skill-network-diagnostics",
+      "version": "0.1.6",
+      "tree": "f52bccc948b052736fc6f0e5c054c01d1b6ecb82",
+      "archiveSha256": "da96ac8703a37b0b1aca2024a0220e039d49a516fe715bae8761b1bb6323f8a1",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-paper-summarizer",
+      "name": "@firstpick/pi-skill-paper-summarizer",
+      "version": "0.1.6",
+      "tree": "f519b966e7a8c49a0ea910263702624a7a5134f0",
+      "archiveSha256": "74da27f6572d87972e094e1c408b84b956348e424b5044eab917b7cf4b92aef7",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-patch-md",
+      "name": "@firstpick/pi-skill-patch-md",
+      "version": "0.1.8",
+      "tree": "1c06d2a9a1896af80d065c63181a1877dbc82654",
+      "archiveSha256": "ffb0b5afd6664b81a68c8142f6a313e8728e3d5e133fe3a0b3d5a96e1167d4a9",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-skill-performance-optimizer",
+      "name": "@firstpick/pi-skill-performance-optimizer",
+      "version": "0.1.6",
+      "tree": "e90db8912a2c7fbb1353a6d90896b81c2aa50f9e",
+      "archiveSha256": "be2b253c4ff99ce3f9b6feedf7212c17d520b301d14a688585fc99b9be6c2995",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-pr-writing",
+      "name": "@firstpick/pi-skill-pr-writing",
+      "version": "0.1.1",
+      "tree": "5919a89331c4a6e43cc9014cb16c7137b692c910",
+      "archiveSha256": "d4a1bb2801c0807616f383d656da0c8f387c4938aafb96318a9d5f9b18920b8e",
+      "packedFiles": 7
+    },
+    {
+      "unit": "pi-skill-project-readme",
+      "name": "@firstpick/pi-skill-project-readme",
+      "version": "0.1.3",
+      "tree": "5366b54b4b84f713de50e3b209050440e309fa6f",
+      "archiveSha256": "91c989ce56c9892ab1d47b1e8625f731fee0c4f5ed7f74020ecf4f6a7fd196dc",
+      "packedFiles": 12
+    },
+    {
+      "unit": "pi-skill-refactoring-advisor",
+      "name": "@firstpick/pi-skill-refactoring-advisor",
+      "version": "0.1.6",
+      "tree": "85b9a1184107d13e332c02d0051401629c592594",
+      "archiveSha256": "d1ad0ad426f12eb0f7a3e341ac00282ae693b59ca898c05848e8f17e783986ef",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-repo-explorer",
+      "name": "@firstpick/pi-skill-repo-explorer",
+      "version": "0.2.3",
+      "tree": "9feba7f6037a97fe982e878ac0baef8169a7c3e9",
+      "archiveSha256": "ed4bfc6fb5cbae51c134df090f02d976a53282548cc5253aadf60db35ec5d6d2",
+      "packedFiles": 55
+    },
+    {
+      "unit": "pi-skill-requirements-engineering",
+      "name": "@firstpick/pi-skill-requirements-engineering",
+      "version": "0.1.2",
+      "tree": "9ebaa7c6f9d49f424b99dcc359b9d742114a42a2",
+      "archiveSha256": "d05756ea7133073fc38426c35265559df5962ce2e84439f4c598ec61eba14828",
+      "packedFiles": 11
+    },
+    {
+      "unit": "pi-skill-research-orchestration",
+      "name": "@firstpick/pi-skill-research-orchestration",
+      "version": "0.1.9",
+      "tree": "50ac6daa9d8fcb40576cc521e8c0fdc46a420ccb",
+      "archiveSha256": "50925396bc36cd93eba63a68f7b76aebbd26351a10f23f314570d1fd0f327807",
+      "packedFiles": 13
+    },
+    {
+      "unit": "pi-skill-rust-rewrite",
+      "name": "@firstpick/pi-skill-rust-rewrite",
+      "version": "0.2.1",
+      "tree": "6db0b9876dd45e093a9ea77af5715ab98c4dbb0a",
+      "archiveSha256": "e1ba217faf04bb7f6c4b9ad4db738fe488405c8d5c07a16c3db5ff712e09641e",
+      "packedFiles": 11
+    },
+    {
+      "unit": "pi-skill-sailfishos",
+      "name": "@firstpick/pi-skill-sailfishos",
+      "version": "0.1.1",
+      "tree": "845d01d839f4b17cca49730edaf2278f45f54aa5",
+      "archiveSha256": "71ca7f8571e1f94c96f3c0cdd99cfd9f63c46a5feffc60d0776b2c5b3caace7c",
+      "packedFiles": 14
+    },
+    {
+      "unit": "pi-skill-server-audit",
+      "name": "@firstpick/pi-skill-server-audit",
+      "version": "0.1.6",
+      "tree": "15d6a0cd435e7d5e0a531289db7efbc36a7ad3b2",
+      "archiveSha256": "f66e6f5a7021d76b1a476205e15e05c43fb0adb58d6360225b27d143072cbde4",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-shoo-auth",
+      "name": "@firstpick/pi-skill-shoo-auth",
+      "version": "0.1.5",
+      "tree": "8e2652c57498632b5e6149668226f665407303bb",
+      "archiveSha256": "22ce91eea47916659a165d439e923c8a30bed99dc6af56f1e2c2d37dc386ccca",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-skill-spec-vs-impl-checker",
+      "name": "@firstpick/pi-skill-spec-vs-impl-checker",
+      "version": "0.1.6",
+      "tree": "1454b587cfeffd86c68438dd1788cb6b7858d15f",
+      "archiveSha256": "565a346bee42ebdb137954b9fbc890fca5e34f0f885387e293693531e191a92f",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-stop-slop",
+      "name": "@firstpick/pi-skill-stop-slop",
+      "version": "0.1.1",
+      "tree": "b4469c38188aa30cf984a9f161321bbebccd3e4c",
+      "archiveSha256": "d8be0f9e92277bdf209633def47e2e451e70cbdd800925f50bd5ed2fa70f4130",
+      "packedFiles": 17
+    },
+    {
+      "unit": "pi-skill-subagent-governance",
+      "name": "@firstpick/pi-skill-subagent-governance",
+      "version": "0.1.5",
+      "tree": "c512dfceb0151fd576d192eb397b0ecdefaafc94",
+      "archiveSha256": "769200d850f3502021fdb2c33747e114c06bbae6d7b07effb5c1ff3523d90935",
+      "packedFiles": 11
+    },
+    {
+      "unit": "pi-skill-tauri-django-react",
+      "name": "@firstpick/pi-skill-tauri-django-react",
+      "version": "0.2.4",
+      "tree": "60ca14543b3d0b8ecb1de8206ff87aef9e039e3b",
+      "archiveSha256": "f94f382792b8761a9cb76afcd688629d638c6744065b82753191a6b412c666d1",
+      "packedFiles": 8
+    },
+    {
+      "unit": "pi-skill-tech-debt-tracker",
+      "name": "@firstpick/pi-skill-tech-debt-tracker",
+      "version": "0.1.6",
+      "tree": "498e47af0b9db217389a95951a50c454f600830e",
+      "archiveSha256": "75710f5d165298a69d6ec4e79c4236471596578f00a8e3bd48a70065be1d4ead",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-tech-deep-dive",
+      "name": "@firstpick/pi-skill-tech-deep-dive",
+      "version": "0.1.6",
+      "tree": "f8f429a0ea0309ba58b9c64c1ff43ff3e7211246",
+      "archiveSha256": "3b623eb98095760628a715fc417c2bf0033f2a36e99ea40be7234482d16292e6",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-test-plan-generator",
+      "name": "@firstpick/pi-skill-test-plan-generator",
+      "version": "0.1.6",
+      "tree": "9c9177bfc18fbb30e3bd5a4e4e66ff355f77c27a",
+      "archiveSha256": "b099bc51fa67b1186c7c4ecea39b3effa0b67d83af7280877f7257e0a0dd5508",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-unslop",
+      "name": "@firstpick/pi-skill-unslop",
+      "version": "0.1.3",
+      "tree": "ace398e118ab88cc34a41f60dcba2217b25d9e0f",
+      "archiveSha256": "6e9e0ccf05afaeef70dcd47cf4415ae87a28858129d20831a4bf9b49bce6983a",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-skill-vulnerability-scanner",
+      "name": "@firstpick/pi-skill-vulnerability-scanner",
+      "version": "0.1.6",
+      "tree": "d27db398bc265562dec46a58fbbf82ec8d2e960f",
+      "archiveSha256": "d888b1a3f7d47e541f984a7b144ea6d31f2ef7bec34fe46dc09948ba6e9563d5",
+      "packedFiles": 6
+    },
+    {
+      "unit": "pi-utils",
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.3",
+      "tree": "90c65b4fc570cce34dc83fc3fd52a974f4b9292d",
+      "archiveSha256": "8518171320ff86747a0b4fc66659c3f0851250fba708304f6f72e178572f3c8f",
+      "packedFiles": 42
+    }
+  ],
+  "evidence": {
+    "workerManifest": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
+      "sha256": "70a8aef515819b64af6b9d507b93ad71050eb560e58a7565715cf448fde7c1b2"
+    },
+    "workerAudit": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
+      "sha256": "53295942a48ee1741859acf15ace5bd9526bfc2dccdc44b4b043a88703822ade"
+    },
+    "identity": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
+      "sha256": "67c9a7294fcf3148fabce7a5f950f35f95c825bdcb687a1c4a2c7eaa4f6324aa"
+    },
+    "archives": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
+      "sha256": "fdb8f2d8b60037525acd31299b8f3b924cbac22177a9dde225f38e7749aa1ff7"
+    },
+    "parentAudit": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
+      "sha256": "0a1f9097053d766c54e1b28597679ad970b7e6f24ea254cb9447a672db0e1b80"
+    },
+    "parentVerifier": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
+      "sha256": "e363b864cefba87879015eab36846ac8914e373c13ce9ed53857d7b88a529d83"
+    },
+    "parentManifest": {
+      "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/SHA256SUMS",
+      "sha256": "08fe560b40d4790af4e4d9aaccdeef35bc9d46e65e6c9d584ca431191febe4e2"
+    }
+  },
+  "verified": {
+    "workerRecords": 553,
+    "currentTrees": 100,
+    "archives": 95,
+    "packedFiles": 2209,
+    "Pi": "All95 units; control/source/archive prompts, exact aliases and arguments, unchanged command owners, read/edit/write, stored sessions, cancellation and cleanup",
+    "OMP": "All81 units/86 declarations; source/archive governance on/off, successful ordinary delivery and exact aliases,55 skills,16 themes;14 exclusions absent",
+    "graphs": "Strict peer resolution; installed graphs audited; install scripts disabled"
+  },
+  "dispositions": {
+    "reloadReply": {
+      "status": "passed from existing exact-tree gate-1 evidence, with gate-2 history confirmation",
+      "cases": [
+        {
+          "form": "control",
+          "attempt": "gate-1",
+          "originalMessages": 13,
+          "restoredMessages": 13,
+          "prefixExact": true,
+          "knownSummaryExtras": 0,
+          "exactResumedAssistantText": true
+        },
+        {
+          "form": "source",
+          "attempt": "gate-1",
+          "originalMessages": 56,
+          "restoredMessages": 57,
+          "prefixExact": true,
+          "knownSummaryExtras": 1,
+          "exactResumedAssistantText": true
+        },
+        {
+          "form": "archive",
+          "attempt": "gate-1",
+          "originalMessages": 56,
+          "restoredMessages": 57,
+          "prefixExact": true,
+          "knownSummaryExtras": 1,
+          "exactResumedAssistantText": true
+        }
+      ],
+      "newHostRuns": 0,
+      "reason": "Required exact reply and message-prefix preservation already demonstrated; later synthetic hold does not erase the passing original observations."
+    },
+    "duplicateModuleLocations": {
+      "blockingSingleInstanceClaim": "rejected as an unproven requirement; no demonstrated behavior mismatch",
+      "status": "known nonblocking duplicate-location observation; original importer attribution remains incomplete",
+      "bindingEvidence": {
+        "@earendil-works/pi-ai": {
+          "version": "1.6.0",
+          "filesByteEqualStock": 886
+        },
+        "typebox": {
+          "version": "1.3.27",
+          "filesByteEqualStock": 1385
+        }
+      },
+      "facts": "Stock SDK root appears in public loaded-module records; no PiAI1.7 root loaded. Nested PiAI1.6 and TypeBox1.3.27 match actual stock bytes. All normal turns passed. Raw cache roots do not establish complete JS instance identity.",
+      "staticProbe": "Existing export-estimate helper is byte-identical to origin/main. Pure library-import probe identifies a possible same-version HTML-export route but does not reproduce44 cached entries; no causal importer claim."
+    },
+    "packageSuites": "No introduced product regression demonstrated. Baseline-matched failures, developer-layout dependencies, and display/timeouts retained; not an all-tests-green claim."
+  },
+  "budget": {
+    "sessions": 16,
+    "sessionCap": 20,
+    "cliStarts": 358,
+    "cliCap": 400,
+    "requests": 427,
+    "requestCap": 1200,
+    "nativeSecondsApprox": 221,
+    "nativeCap": 1200,
+    "minutesApprox": 28,
+    "minuteCap": 45,
+    "fixtureCorrections": 2,
+    "fixtureCorrectionCap": 2
+  },
+  "ownedSurvivors": [],
+  "limitations": [
+    "Linux stockPi1.6.0/OMP19.2.1, synthetic loopback providers and configured wiki corpora; no real paid-provider inference or other-platform claim",
+    "Scripts disabled; npm bin executable normalization explicitly audited; not publication verification",
+    "Full suite environment/display limitations and pre-existing failures retained separately",
+    "Public-importer attribution and universal module-singleton identity remain unproven; no introduced mismatch shown"
+  ],
+  "retainedFailures": "Latest selected worker audit remains120/122. Two synthetic reload-reply script failures are retained; correct same-attempt earlier evidence proves the required behavior without new native launches. Baseline/developer-layout/display suite failures remain disclosed, not reported green.",
+  "remoteGate": "Push authorized. Main merge still requires current remote head, green applicable checks and completed applicable package reviews. No npm publication authorized.",
+  "repositoryReadiness": {
+    "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/repository-readiness.json",
+    "sha256": "56c8da5987251e4171f20225d6b53b1f94548591f7ebcfce0ea3053f4a85b649"
+  },
+  "repositoryReadinessDisposition": "Retained baseline failure in unchanged unimplemented GUI Testing scaffold, outside the100 declared inventory; not an introduced regression and not an all-repository-green claim. No package change or gate expectation weakened."
+}

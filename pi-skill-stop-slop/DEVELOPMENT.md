@@ -167,6 +167,18 @@ node pi-skill-stop-slop/skills/stop-slop/scripts/slopcheck.mjs pi-skill-stop-slo
 
 To try the local skill in Pi, use `pi install ./pi-skill-stop-slop` from the repository root. This changes Pi's package settings; it is optional, not a test prerequisite.
 
+### OMP delivery verification
+
+OMP 19.2.1 uses the unchanged `pi.skills` declaration. Preserve the skill, evaluator, evaluation guide, upstream snapshot, provenance, and fixtures when updating host setup documentation. There are no first-party dependency ranges to update.
+
+Run host checks through `~/.local/bin/t3-build` with an allowlisted environment, disposable HOME, XDG directories, agent directories and two project directories. Disable implicit providers and use the launcher's NVMe `TMPDIR`. Never copy live authentication, configuration or sessions. These checks need no inference.
+
+Link the package with `omp plugin link /absolute/package/path` in the first project. In a fresh process from the second project, read `skill://stop-slop` and every bundled reference, including evaluation and upstream provenance/license files. Compare complete delivered bodies with source bytes. Verify the link is user-level and retains its checkout dependency. Discover `skill:stop-slop` using Pi's RPC command catalog in a separate disposable environment.
+
+Resolve the CLI through OMP's reported linked skill location. Run readable and JSON reports, compare synthetic baseline/revision files, and check independently expected exit codes: 0 for ordinary evaluation, 1 for an intentional score-gate failure, and 2 for invalid arguments. Compare input hashes before and after. Capture actual OMP PTY output and retain raw bytes, commands, environment, statuses, source hashes and screenshot hashes. Delivery and scanner observations prove neither model compliance nor writing quality.
+
+Run the existing syntax checks and full test suite from source. The suite is deliberately source-only: `test/` and its fixtures do not ship, so do not claim `npm test` passes from the archive. Inspect the final-version dry run and real archive, compare every member with source, and rerun delivery and CLI checks using the extracted package. All three guides, runtime modules, evaluation reference, upstream snapshot, provenance and licenses must ship. No skill or runtime rewrite is needed for this setup.
+
 Tests cover every rule, clean prose, source spans with CRLF and Unicode, Markdown exclusions, short and empty inputs, option validation, deterministic repeated runs, pinned fixture scores, comparisons and regressions, truncation independence, generated score bounds, UTF-8 and size errors, file immutability, stdin timeouts, special-file rejection on POSIX, copied-skill portability, provenance digests, skill discovery, package metadata, and local documentation links. Windows skips the POSIX FIFO case.
 
 Ruleset 1.0.1 fixes inline-code/comment precedence, blockquote soft-wrap boundaries, quoted and simple list fences, angle-bracket comparisons, and resolved full reference-link IDs. Text mode no longer applies Markdown block-boundary rules. The schema and scoring formulas are unchanged. Regression tests cover each correction, including the CLI's formerly false zero-score pass, CRLF and Unicode spans, and unchanged comparison results after quote wrapping.

@@ -1,20 +1,16 @@
 ---
-description: Perform a non-editing PR-style review of current branch vs the default branch and save a detailed report.
+description: Review the current branch against its intended PR base and save findings without editing code.
 ---
-Review the current branch as a PR into the repository default branch (`main`, `master`, or upstream default).
+Use the target of the existing PR or the base named by the user. Otherwise review against the target repository's default branch.
 
 Hard rule:
 - **Do not modify code**. Review only.
 
 Review scope:
-1. Detect the default branch and list changed files against it.
-2. Evaluate each for:
-   - security concerns
-   - logic/correctness errors
-   - edge cases and error handling gaps
-   - code quality/consistency vs project standards (`CONTRIBUTING.md`, lints, conventions)
-3. Prioritize findings by severity.
-4. Add concrete remediation suggestions.
+1. Read the combined diff. Use the issue, expected behavior, or prior release to establish what should happen.
+2. Trace the changed operation from a real caller to its result. Check the relevant failure path, stored state, permissions, and project conventions. For changes spanning clients, identify which client paths the evidence covers.
+3. Inspect whether the test exercises the condition that caused the bug. A fixture that forces a race needs a real caller that can produce that ordering. For a performance claim, check the workload and whether both versions returned equivalent results.
+4. Order findings by severity. Cite the changed code, reachable trigger, consequence, and smallest correction. Record material verification gaps separately in the summary.
 
 Save report to:
 - `dev/PR/review-<current-branch>.md`

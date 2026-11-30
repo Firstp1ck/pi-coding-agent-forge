@@ -1,4 +1,4 @@
-# Development guide: Release npm for Pi
+# Development guide: Release npm for Pi and OMP
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -24,7 +24,11 @@ The canonical release coordinator lives in `release/` and uses only Node standar
 | `release/terminal.mjs` | Fixed viewport, selection/filter/detail state and terminal cleanup |
 | `release-records.ts` | Final-record parsing and Pi summaries |
 | `compact-release-output.ts` | Structured progress rendering with legacy shell-output fallback |
-| `index.ts` | Pi setup, selection, confirmation, one confirmed publish invocation, logs and abort UI |
+| `core.ts` | Shared setup, selection, confirmation, one confirmed publish invocation, logs and abort UI |
+| `index.ts` | Pi entry, existing Pi pickers/output and keyboard matching |
+| `omp.ts` | Native entry, deferred command dispatch, operation ownership and lifecycle cancellation |
+| `omp-ui.ts` | Native check/publish drafts and focused scrollable output |
+| `release-ui.ts` | Host-neutral output contracts, isolated from Pi widget imports |
 
 The older bump/readiness/publish/comparison shell helpers remain standalone compatibility tools. The coordinator does not invoke them. Their fixture tests remain only where they test a retained entry point, such as npm pack JSON compatibility.
 
@@ -109,7 +113,7 @@ The package test script includes every `tests/*.test.mjs` file, including W1 eng
 
 The older copied-shell workflow fixtures were replaced because the wrappers now require the canonical `release/` modules. The new tests exercise the actual wrappers/engine rather than asserting removed helper implementation details. `tests/npm-pack-json.test.mjs` continues to cover the retained bump helper's npm JSON shapes. The root comparison-helper suite also remains relevant to those compatibility entry points.
 
-The npm `files` list must include `release/`, `release-records.ts`, all imported Pi helpers, the shell compatibility scripts, and all three documentation layers. W2 adds no runtime dependency or first-party export. Its scheduler, approval-grant, receipt-digest and restored-hook regressions are in `tests/release-engine.test.mjs`; `tests/release-batch.test.mjs` checks slot bounds, queued deadlines, cancellation and recovery after probe errors. `tests/release-checkpoints.test.mjs` covers checkpoint storage independently. Preserve the operator-managed extension version `0.5.2` and `@firstpick/pi-utils` range `^0.3.2` while integrating this work; publication/version management is owned by the release operator.
+The npm `files` list must include `release/`, `release-records.ts`, all imported Pi helpers, the shell compatibility scripts, and all three documentation layers. W2 adds no runtime dependency or first-party export. Its scheduler, approval-grant, receipt-digest and restored-hook regressions are in `tests/release-engine.test.mjs`; `tests/release-batch.test.mjs` checks slot bounds, queued deadlines, cancellation and recovery after probe errors. `tests/release-checkpoints.test.mjs` covers checkpoint storage independently. The native port candidate is `0.5.5` and requires `@firstpick/pi-utils` `^0.3.3`; publish the utility first before any dependent registry release. Publication remains owned by the release operator.
 
 
 ### Batch review invariants
@@ -119,3 +123,17 @@ Required dependency ranges and bundled-package gates come from the validated pac
 Hook checkpoints restore their original workspace/external paths after preparation/upload cleanup relinquishes those paths. This preserves Git core.worktree and hook-generated absolute paths. Restores and publication hooks remain serialized. Owned-tree cleanup retries restrictive directory modes without walking symlink targets, including the final scratch cleanup. Same-root restoration reuses the exact captured symlink text. Relocation preserves trailing directory requirements and failed traversal through missing components. It follows target metadata only to identify root re-entry after symlink traversal, while captured file contents never follow symlinks.
 
 Definitive publication and hook scheduling precede receipt deletion. A deletion failure retains the publication, adds a sanitized cleanup diagnostic, and makes the run nonzero. Checkpoint capture/restore failures write raw filesystem diagnostics only to the private package log; public records include the operation and error category.
+
+## Native adapter verification
+
+The OMP manifest points only to `omp.ts`; Pi retains `index.ts`. The loader follows type-import graphs, so the native graph must not reference Pi widget modules even through a type-only import. Shared output types live in `release-ui.ts` for that reason. Runtime scripts, the release engine, structured events, receipts and report formats are unchanged.
+
+Native command handlers reserve one operation before scheduling work with `ctx.setTimeout`. This releases OMP's terminal transaction before presenting or awaiting UI. Each operation owns an `AbortController`; `session_tree`, `session_clear`, `session_switch`, `session_branch`, startup and shutdown invalidate it. Dialogs receive the signal and recheck it after settlement. Pickers also recheck before accepting explicit confirmation. A duplicate command cannot replace a pending operation. Shutdown waits for the operation to settle after aborting its child. A reservation whose managed timer has not started settles immediately on invalidation, because OMP may clear that timer during shutdown. Subprocess cancellation escalates through SIGINT, SIGTERM and SIGKILL with cleared timers. Native setup invokes JavaScript npm helpers through `node`, never compiled `process.execPath`; native workflow shells use `bash -c` to retain the inherited PATH. Pi keeps its existing shell and executable choices.
+
+`tests/release-omp.test.mjs` checks native draft selection, exact paths, empty-selection refusal, focused key/paste ownership, scroll/follow/hide/abort controls, duplicate reservation and stale check/publication answers across lifecycle boundaries. These callback tests supplement actual stock-host PTY checks; they do not establish host rendering on their own. The existing engine/interface suites cover dependency ordering, independent failure eligibility, partial outcomes, duplicate uploads and resumed verification, with synthetic npm transports. Fixture upload records describe intent only. Use private HOME/XDG/agent directories, harmless synthetic lifecycle hooks and a private PATH npm/git/browser transport for host checks. Browser approval verification must deny launch rather than open a desktop window. Keep all failed attempts and raw command/environment/PTY records.
+
+Package archives must include both entries, shared core/types, both sets of UI resources, the engine, shell wrappers and all guide layers. Verify extracted member bytes against source and run Pi and OMP flows from the retained tarball. No real registry mutation or authentication is needed for these checks. Full native TypeScript compilation may remain blocked by missing upstream dependencies; report its exact diagnostics separately from passing package and Pi checks.
+
+### Accepted native review fixes
+
+The publish picker accepts both `a` and OMP’s `shift+a` key identity and clears a prior empty-selection warning when toggling all. Idle controls use a fresh command signal after lifecycle invalidation; an operation’s aborted signal still suppresses its stale messages. Signal-managed npm setup helpers run in an owned POSIX process group, receive TERM immediately and KILL after750ms, and settle on child closure. Cleanup retains the group identity after the leader exits, reclaims descendants and removes timers/listeners. The120second setup deadline uses the same cleanup path. Pi’s unsignalled setup path retains its executable and completion behavior. Regression fixtures cover resistant helpers/descendants, native shutdown/clear, uppercase selection and all five idle-control lifecycle boundaries.

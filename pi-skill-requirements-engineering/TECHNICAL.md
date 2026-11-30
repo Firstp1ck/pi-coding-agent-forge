@@ -16,6 +16,21 @@ pi install npm:@firstpick/pi-skill-requirements-engineering
 
 After installation, restart Pi if it does not appear in the current session. The package has no npm runtime dependencies.
 
+## OMP setup and first use
+
+OMP 19.2.1 can discover this package's existing skill entry. No additional adapter, runtime dependency, or API key is required to link it or read its instructions.
+
+1. Keep a local checkout in a stable location and run `omp plugin link /path/to/pi-skill-requirements-engineering`.
+2. Start a fresh OMP session in the project whose requirements you want to discuss. Share the purpose, participants, evidence, and approval authority before asking for interview questions or a requirement draft.
+3. Run `omp read skill://requirements-engineering` to inspect the instructions. Supporting templates and guidance are available alongside the skill and load only when the task needs them.
+4. Open another project and start a fresh session there. The same user-level link works without linking again.
+
+OMP stores the link at user level, including when a project-scope flag is supplied. It points at the checkout rather than copying it. Moving or removing the checkout breaks the link. After moving it, link its new absolute path and start a fresh session. After updating its contents, start a fresh session to avoid relying on previously loaded instructions.
+
+The verified host baseline is Linux with OMP 19.2.1 and Pi 1.6.0. Other platforms and versions have not been verified. OMP delivery checks establish that the complete instructions and references are accessible; they do not establish model compliance, stakeholder agreement, or requirement quality. Live inference uses your host's separately configured provider and privacy settings. Linking and inspection need no provider call.
+
+The working modes and authority rules below also apply when using OMP. Mentions of Pi describe the original host. Pi's questionnaire integration is optional and has not been verified in OMP; continue in ordinary conversation when it is unavailable. No automatic conversion of host settings or stored records occurs.
+
 ## Language
 
 The skill and its references are written in English. Pi answers in the language you use and may translate template field names. Requirement and problem IDs such as `REQ-12` and `P-3` stay unchanged.
@@ -81,7 +96,7 @@ A project's own agreed glossary controls local domain meanings. If it conflicts 
 
 ## Compatibility and limitations
 
-- Designed as a portable Agent Skills-style skill and packaged for Pi.
+- Designed as a portable Agent Skills-style skill, packaged for Pi and locally linked in OMP.
 - Works in a plain chat without project files. Reading project evidence requires read access; saving records requires an authorized writable location.
 - Does not require a particular tracker, elicitation sequence, diagram notation, or questionnaire interface.
 - Cannot verify inaccessible stakeholder statements, deployment state, legal applicability, or implementation status.
@@ -93,6 +108,9 @@ A project's own agreed glossary controls local domain meanings. If it conflicts 
 Versions up to 0.1.0 centered on a plan-confirmation gate with an optional Grill Me interview. The current skill is organized around the five working modes above and no longer offers or checks Grill Me. Existing records and plans stay usable: Pi asks about ambiguous continuation choices and honors explicitly selected plans. If you relied on Grill Me, start it yourself when you want it; the skill will treat its saved result as your input, not as stakeholder agreement.
 
 ## Troubleshooting
+
+- **OMP cannot find the skill:** check that the linked checkout still exists, link its current absolute path, then start a fresh session. Inspect it with `omp read skill://requirements-engineering`. The link applies to your user across projects.
+- **An optional questionnaire is unavailable:** continue with ordinary conversation; do not infer unanswered choices.
 
 - **Pi writes a requirement straight from a solution request:** ask it to separate problem, requirement, and solution, or say "what problem does this solve?". Pi should record the solution as a proposal and ask about its purpose.
 - **Several plans look relevant:** choose one explicitly, name another plan, start a separate effort, or stop. Pi should not select the newest plan for you.

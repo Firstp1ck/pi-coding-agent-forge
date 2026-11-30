@@ -149,7 +149,7 @@ const LimitsSchema = Type.Optional(Type.Object({
 }, { additionalProperties: false }));
 
 export const InspectSchema = Type.Object({ path: WorkbookPath, limits: LimitsSchema }, { additionalProperties: false });
-export const ReadSchema = Type.Object({
+const ReadProperties = {
   path: WorkbookPath,
   sheet: Sheet,
   range: Type.Optional(Range),
@@ -157,9 +157,10 @@ export const ReadSchema = Type.Object({
   includeStyles: Type.Optional(Type.Boolean()),
   maxCells: Type.Optional(Type.Integer({ minimum: 1, maximum: 100000 })),
   limits: LimitsSchema,
-}, { additionalProperties: false });
+};
+export const ReadSchema = Type.Object(ReadProperties, { additionalProperties: false });
 export const RenderSchema = Type.Object({
-  ...ReadSchema.properties,
+  ...ReadProperties,
   outputDir: Type.Optional(Type.String()),
   scale: Type.Optional(Type.Number({ minimum: 0.5, maximum: 3 })),
 }, { additionalProperties: false });

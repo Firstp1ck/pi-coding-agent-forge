@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "unit": "prompt-coexistence-aliases",
+  "commit": "09fa092d972ef75a634bdd78694d77098bb8445e",
+  "base": "db32cd15",
+  "status": "ACCEPTED_LOCAL_EVIDENCE",
+  "contract": "plans/archive/omp-prompt-coexistence-aliases.md",
+  "recordRoot": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d",
+  "parentAudit": "parent-audit.json",
+  "parentAuditSha256": "26601a39c71ee6f14f7e7fb09645334fa0276bfe9210a66022a26713d5f87939",
+  "declarations": "review-pending-declarations.json",
+  "declarationsSha256": "7c9f5f244cdd6e3bbfafab73b13049efa4e0b521f577d37310e214eb97f88f32",
+  "currentAcceptedCount": 84,
+  "updatedPackagesReviewPending": 0,
+  "otherOpenPackages": 16,
+  "packages": [
+    {
+      "package": "pi-package-prompts-code-workflows",
+      "version": "0.1.10",
+      "tree": "1427cdf979921904636156ef28bab95a7bfea895",
+      "archive": "firstpick-pi-prompts-code-workflows-0.1.10.tgz",
+      "archiveSha256": "a832a439f76b41115dc39252269ff83a6794f70ac83e1c56148d884b4722be79"
+    },
+    {
+      "package": "pi-package-prompts-git-pr",
+      "version": "0.1.10",
+      "tree": "a1393f22e69f7bd55095ae261e19a5b8a972aa30",
+      "archive": "firstpick-pi-prompts-git-pr-0.1.10.tgz",
+      "archiveSha256": "9e6cb5b016bd2ff48c20a5a735847e9a88714d7d1523c081a58c54a924b2a0ac"
+    },
+    {
+      "package": "pi-package-prompts-release-docs",
+      "version": "0.1.8",
+      "tree": "a2732ee6bf4bea6c7143e62421b7bd98b0494e43",
+      "archive": "firstpick-pi-prompts-release-docs-0.1.8.tgz",
+      "archiveSha256": "55ade4c209af324f417f2f185ddbc0a0db7658f7914247bb732a5b5f34c0e577"
+    }
+  ],
+  "historicalEvidenceLock": "plans/planned/omp-evidence-lock.json",
+  "reviewStatus": "two-r1-reviews-complete-parent-accepted-local",
+  "solR1": {
+    "status": "completed-parent-disposition-recorded",
+    "verdict": "no-introduced-package-defects",
+    "report": "handoffs/omp/reviews/prompt-coexistence-aliases-sol-r1.md",
+    "reportSha256": "0a89e251b30c12a9708335b879e885ed3e83961bee7229e1a382487c6bd64ec2",
+    "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/sol-r1-disposition.json",
+    "parentDispositionSha256": "bfc60bdec8f7edf8be8f644832566b1b9c90ae8904d6fec383c314f18b169b0e",
+    "limitation": "Final reviewer transport verifier exits1 on inherited-sysfs interface assertion; parent checks raw 20 fresh deliveries,10 fail-before cases,47 member records and cleanup separately. No successful final reviewer-verifier exit claimed."
+  },
+  "previousStatus": "PARENT_INTEGRITY_PASS_REVIEW_PENDING",
+  "acceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
+  "acceptanceSha256": "e01bd80767d015f82370707b94694ad1283e56f3674dbe97cf35a63434747d57",
+  "acceptedDeclarations": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json",
+  "acceptedDeclarationsSha256": "7874b3fbde8bb33e42ec5da2dda24f6b46d69bade2acd1989fc5de3e1abf2318",
+  "astraR1": {
+    "status": "completed-parent-disposition-recorded",
+    "verdict": "no-introduced-package-defects; native-revalidation-incomplete",
+    "report": "handoffs/omp/reviews/prompt-coexistence-aliases-astra-r1.md",
+    "reportSha256": "da9df3037a7dd9e0acc1759947adeb489861ee212c476190cfc5023c0414008a",
+    "parentDisposition": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/astra-r1-disposition.json",
+    "parentDispositionSha256": "4db52a221985f8ddb2191a3594fd028e8376dcbd81198caa004a9f438245a820",
+    "limitation": "No fresh native sessions; reviewer audit stopped on owner executable-mode assumption and retained-body oracle newline error. Focused6 suites and14 drift/prepack refusals pass. Parent accepts scoped review, not a complete Astra native-verification pass."
+  }
+}

@@ -1,6 +1,11 @@
 {
   "skill": "code-quality",
   "should_trigger": [
+    "Review this feature branch for maintainability and duplicated error handling before I merge it",
+    "Compare this refactor with its baseline, keep it read-only, and identify useful cleanup candidates",
+    "Use the local code-quality scanner to compare this refactor with its saved baseline."
+  ],
+  "should_not_trigger": [
     "Fix the one-line null check in src/import.ts and save the file",
     "Write a permanent shell script that backs up this directory with clear error handling",
     "Add a regression test for cancellation in tests/import.test.mjs",
@@ -9,10 +14,6 @@
     "Update the deployment configuration-as-code in infra/main.tf",
     "Add a runnable JavaScript example to the retained README",
     "Edit the analysis code cells in the saved notebook",
-    "Review this feature branch for maintainability and duplicated error handling before I merge it",
-    "Compare this refactor with its baseline, keep it read-only, and identify useful cleanup candidates"
-  ],
-  "should_not_trigger": [
     "Rewrite only the prose in this README without changing its code examples",
     "Explain what this TypeScript function does without reviewing or changing it",
     "Show me a Python example only in chat; do not save a file",
@@ -22,25 +23,34 @@
   "ambiguous": [
     {
       "prompt": "The new payment module crosses three layers. Should we redesign the boundaries before coding?",
-      "candidate_skills": ["code-quality", "architecture-review"],
-      "decision": "Use architecture-review for the design-only decision. Apply code-quality before and throughout any later permanent code writes, alongside the design workflow rather than instead of it.",
-      "reason": "Planning without code writes does not require the writing skill, but another specialist never exempts subsequent code from its quality practices.",
+      "candidate_skills": [
+        "code-quality",
+        "architecture-review"
+      ],
+      "decision": "Use architecture-review for the design decision. Load code-quality later only if dedicated quality work or scanner measurements are useful.",
+      "reason": "Crossing layers can warrant architectural judgment without requiring an additional skill for every edit.",
       "review_status": "reviewed-by-agent"
     },
     {
       "prompt": "Extract this repeated parser branch without changing behavior.",
-      "candidate_skills": ["code-quality", "refactoring-advisor"],
-      "decision": "Apply code-quality while writing the requested refactor. Use refactoring-advisor as well if the change needs a broader plan; do not wait for a separate quality-review request.",
-      "reason": "The request authorizes scoped code improvement. The writing skill always applies to the resulting permanent edits, including a small extraction.",
+      "candidate_skills": [
+        "code-quality",
+        "refactoring-advisor"
+      ],
+      "decision": "Handle the local extraction with normal project rules. Use refactoring-advisor or code-quality when broader planning or quality analysis is needed.",
+      "reason": "A routine behavior-preserving edit does not require a separate quality workflow.",
       "review_status": "reviewed-by-agent"
     },
     {
       "prompt": "Check this authentication change for injection and authorization flaws without modifying it.",
-      "candidate_skills": ["code-quality", "code-security"],
-      "decision": "Use code-security for the dedicated assessment and code-quality if broader maintainability inspection helps. Keep this request read-only. Apply code-quality to permanent fixes only if those fixes are subsequently authorized.",
-      "reason": "Always applying quality practices to code writes does not turn an explicit review request into permission to edit.",
+      "candidate_skills": [
+        "code-quality",
+        "code-security"
+      ],
+      "decision": "Use code-security for the dedicated assessment. Keep the request read-only; implementation requires subsequent authorization.",
+      "reason": "A security assessment and a general quality review have different scopes.",
       "review_status": "reviewed-by-agent"
     }
   ],
-  "notes": "Always apply before and throughout writing or editing code in permanent files, even one-line changes. Improve authorized code directly; preserve explicit review-only requests. Prose-only, chat-only and disposable scratch tasks are not permanent code writes. Measurements remain optional. These fixtures validate routing examples, not model adherence."
+  "notes": "Use for dedicated quality review, substantial cleanup, or optional scanner measurements. Routine edits use project rules. Routing examples do not establish model adherence."
 }

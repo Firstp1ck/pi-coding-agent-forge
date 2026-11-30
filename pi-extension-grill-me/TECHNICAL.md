@@ -1,4 +1,4 @@
-# Technical reference: Grill Me for Pi
+# Technical reference: Grill Me for Pi and OMP
 
 Advanced user setup, behavior, compatibility, privacy, and troubleshooting information.
 
@@ -6,13 +6,27 @@ Advanced user setup, behavior, compatibility, privacy, and troubleshooting infor
 
 ## Requirements and installation
 
-Grill Me requires Node.js 22.19 or newer and a compatible Pi installation.
+Grill Me requires Node.js 22.19 or newer and a compatible Pi installation. OMP support was verified on Linux with OMP 19.2.1, alongside Pi 1.6.0. Other platforms have not been verified for OMP.
 
 ```bash
 pi install npm:@firstpick/pi-extension-grill-me
 ```
 
 Restart or reload Pi after installation. The package includes its questionnaire dependency. A separately installed copy of the questionnaire package can remain enabled; Grill Me uses the available questionnaire tool instead of registering another one.
+
+## OMP local linking
+
+Keep the package in a local checkout, including its bundled questionnaire dependency, then run:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-grill-me
+```
+
+This creates a user-level link, even if you pass a project scope flag. Keep the checkout at that path and start a fresh OMP session. Use `/grill-me Add offline synchronization` for your first interview. A separately linked Questionnaire package can remain enabled in either load order.
+
+The OMP package must include Questionnaire 0.1.2. Source checkouts need that dependency installed before linking. See the [contributor guide](DEVELOPMENT.md) for local archive preparation. Do not remove the checkout while the link is in use.
+
+OMP retains the same project storage locations as Pi. It does not migrate state into an OMP profile. Native terminal dialogs and the integrated WebUI RPC path are supported. An arbitrary RPC client must implement native select and input dialogs; a connection alone does not establish interactive support.
 
 ## Command
 
@@ -45,7 +59,7 @@ The default files are:
 GRILL-ME.md               # default Markdown result
 ```
 
-You can ask Pi to save the result to another project-relative path. Grill Me refuses result paths outside the current project.
+You can ask Pi to save the result to another project-relative path. Grill Me refuses result paths outside the current project, including existing parent symlinks that leave it and final symlink files. The destination directory must already exist. This check does not isolate the project against another process replacing directories during a save.
 
 Starting `/grill-me` again replaces the current state file for that project. Save the existing result first if you want to retain it separately.
 
@@ -55,10 +69,10 @@ Grill Me has no required settings or environment variables.
 
 Questionnaires work in these modes:
 
-| Pi mode | Supported | Notes |
+| Agent mode | Supported | Notes |
 | --- | --- | --- |
-| Terminal interface | Yes | Uses Pi's interactive selectors and text input. |
-| RPC with a Web UI or interactive client | Yes | The client must answer Pi's questionnaire UI requests. |
+| Terminal interface | Yes | Uses the host's interactive selectors and text input. |
+| RPC with a Web UI or interactive client | Yes | The client must answer native select and input requests. |
 | JSON | No | This mode has no interactive questionnaire UI. |
 | Print | No | This mode has no interactive questionnaire UI. |
 
@@ -66,7 +80,7 @@ The `questionnaire` tool must be registered and active. Grill Me pauses before c
 
 ## Privacy and safety
 
-Questionnaire answers are visible to the active model and persist in the Pi session. Grill Me also stores them in the current project's `.pi/grill-me/state.json` and in any Markdown result you save.
+Questionnaire answers are visible to the active model and persist in the agent session. Grill Me also stores them in the current project's `.pi/grill-me/state.json` and in any Markdown result you save.
 
 Questionnaire fields are not secret inputs. Do not enter passwords, API keys, access tokens, private keys, or other credentials.
 
@@ -82,7 +96,13 @@ Review saved files before sharing or committing them. Remove or ignore them acco
 
 ## Removal
 
-Remove the package with:
+For OMP, unlink the same checkout:
+
+```bash
+omp plugin uninstall @firstpick/pi-extension-grill-me
+```
+
+For Pi, remove the package with:
 
 ```bash
 pi remove npm:@firstpick/pi-extension-grill-me

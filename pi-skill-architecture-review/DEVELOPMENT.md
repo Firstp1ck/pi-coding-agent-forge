@@ -13,3 +13,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 ## Portable guidance contract
 
 The skill uses canonical project inputs and actual roles rather than fixed workspace paths or host agent names. Preserve read-only review boundaries, task authorization, current evidence, and existing user changes. Relative documentation links must resolve in the published archive. Static structure checks do not establish model compliance; evaluate realistic tasks when changing decision rules.
+
+## OMP delivery verification
+
+Link the final package in an isolated OMP home and workspace, then run `omp read skill://architecture-review`. Check the delivered text for the read-only boundary and the requirement to trace ownership and dependencies. This checks delivery, not model compliance. Run `npm pack --dry-run` for the final package version and check Markdown links before release.

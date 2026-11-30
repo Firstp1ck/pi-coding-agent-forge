@@ -1,8 +1,22 @@
-# @firstpick/pi-skill-skill-evaluator
+# Skill Evaluator
 
-Reusable evaluation harness for Pi and Agent Skills-compatible skill packages.
+Check Pi and Agent Skills packages before enabling, publishing, or relying on them, from Pi or Oh My Pi (OMP).
 
-## What it does
+## Helpful when
+
+- You need to catch broken frontmatter, missing files, or unsafe instructions.
+- You want a quality report for a configured skill bank or selected directory.
+- You want to run a trusted skill's tests and distinguish failures from warnings.
+
+## What to share with Pi or OMP
+
+Share the skill path or roots, whether tests are trusted enough to execute, and the desired report locations.
+
+## Try asking
+
+> Evaluate ./candidate-skills without running tests. Save JSON and Markdown reports and explain blocking failures before I enable anything.
+
+## What you'll get
 
 - Adds the `skill-evaluator` skill to Pi's skill library.
 - Provides CLI commands and Pi tools:
@@ -38,20 +52,23 @@ This is vendored inside `@firstpick/pi-package-skill-lifecycle`; install the par
 pi install npm:@firstpick/pi-package-skill-lifecycle
 ```
 
-For local development from this vendored package directory:
+For a local OMP checkout, link this vendor directory and start a fresh session:
 
 ```bash
-cd pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator
-npm test
-./bin/skill_eval_run ./skills/skill-evaluator/SKILL.md
+omp plugin link /absolute/path/to/pi-package-skill-lifecycle/vendor/pi-skill-skill-evaluator
 ```
 
-## Commands and tools
+OMP links are user-wide across projects. Keep the directory available. This evaluator targets the configured Pi/Agent Skills bank, not the entire native OMP inventory.
+
+## How to use it
+
+Ask for `skill_eval_run` with a skill path and `skipTests: true`. Review the report before allowing trusted tests. Both hosts expose the same two tools.
 
 Evaluate one skill:
 
 ```bash
 skill_eval_run /path/to/skill/SKILL.md \
+  --skip-tests \
   --json-output /tmp/skill-eval.json \
   --markdown-output /tmp/skill-eval.md
 ```
@@ -60,6 +77,7 @@ Evaluate skills from an explicit root without reading user Pi settings:
 
 ```bash
 skill_eval_all --no-settings --skill-root /path/to/skills \
+  --skip-tests \
   --json-output /tmp/skill-eval-all.json \
   --markdown-output /tmp/skill-eval-all.md
 ```
@@ -72,16 +90,7 @@ skill_eval_all --enabled-only --agent-dir /path/to/pi-agent-dir
 
 The Pi extension registers matching tools named `skill_eval_run` and `skill_eval_all` for agents.
 
-Useful CLI options:
-
-```text
---format json|markdown      stdout format, default markdown
---skip-tests                do not execute tests under target skill tests/
---test-timeout SECONDS      per-skill test timeout, default 60
---agent-dir PATH            explicit Pi agent directory for active-environment discovery
---skill-root PATH           extra root for skill_eval_all discovery
---no-settings               ignore Pi settings during discovery
-```
+`--no-settings` ignores settings, but still considers default Pi and Agent Skills roots. Use a separate home and explicit agent directory for a completely isolated audit.
 
 ## Test conventions
 
@@ -89,4 +98,10 @@ See `skills/skill-evaluator/references/TEST-CONVENTIONS.md` for the recommended 
 
 ## Safety
 
-The evaluator does not mutate skill source files. Running target skill tests can execute code from that skill, so use `--skip-tests` for untrusted third-party skills.
+**Target tests execute code.** Use `--skip-tests` or tool `skipTests: true` for untrusted skills. The evaluator itself does not modify skill sources, but target tests can change files. Safety checks are heuristics, not a sandbox.
+
+Pi 1.6.0 cancellation can leave a child test running after the tool returns. Do not rely on cancellation to contain untrusted code.
+
+## Technical details
+
+See [TECHNICAL.md](TECHNICAL.md) for commands, configuration, compatibility, security, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md).

@@ -2,6 +2,8 @@
 
 Adds confirmation and path protection around commands and edits that could cause serious damage.
 
+**OMP 19.2.1 is unsupported.** Its native editor can recover an edit onto a different file after the guard checks the target. The host does not expose the boundary needed to refuse that change while preserving its native editing behavior. Use this package with Pi; see the [compatibility reference](TECHNICAL.md#omp-1921-compatibility) for the scope of this limitation.
+
 ![Safety guard confirmation prompt](https://unpkg.com/@firstpick/pi-extension-safety-guard/images/safety_guard_v0.1.9.png)
 
 ## What you can do

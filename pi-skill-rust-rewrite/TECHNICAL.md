@@ -6,7 +6,7 @@ Advanced usage, requirements, decision rounds, records, compatibility, and opera
 
 ## Requirements
 
-Use a Pi installation that supports skill packages. The package has no runtime dependencies or required settings, API keys, or services.
+Use a Pi installation that supports skill packages, or OMP with local plugin linking. Instruction discovery was checked on Linux with Pi 1.6.0 and OMP 19.2.1. Other host versions and platforms have not been verified. The package has no runtime dependencies or required settings, API keys, or services. Your host may need a configured model to carry out a migration, but reading the packaged instructions does not require inference.
 
 Assessment needs access to the source repository and its documented contracts. Implementation and verification need the source-language toolchain, an appropriate Rust toolchain, and any project-specific libraries or services. Diagnostic tools such as Miri, sanitizers, or fuzzers are optional and depend on the migration's risks and supported targets. The skill does not install these tools automatically.
 
@@ -27,6 +27,21 @@ Run `/reload` in a running Pi session after installation, or start a new session
 ```
 
 Use `pi list` to check package registration and `pi config` to check that its skill is enabled. The npm package name is `@firstpick/pi-skill-rust-rewrite`; its skill command is `rewrite-in-rust`.
+
+### OMP local linking and first use
+
+Keep a local copy of the package and use its absolute directory:
+
+```bash
+omp plugin link /absolute/path/to/pi-skill-rust-rewrite
+omp read skill://rewrite-in-rust
+```
+
+OMP 19.2.1 stores this link at user level. It remains available when you change projects; adding `--scope project` does not make it project-local in that version. The linked checkout must stay available at the same path. Start a fresh OMP session after linking or updating it.
+
+In your project, ask OMP to read `skill://rewrite-in-rust` and assess only the named module, without changing files. Share the source revision, compatibility requirements and available fixtures before authorizing implementation. The skill's relative reference documents remain accessible through the link, including the decision catalogue and large-scale migration records.
+
+The Linux delivery checks cover the complete instructions and all five references from two project directories, plus Pi discovery. They do not exercise migration, compilation, model compliance, or the optional Grill Me interview. Outside Pi, answer the decision rounds in the conversation. Independent review and parallel execution still depend on your host's available, authorized facilities.
 
 ## Scope and expected results
 
@@ -111,7 +126,7 @@ A successful build does not prove behavioral compatibility, soundness, performan
 
 ## Compatibility and configuration
 
-No package-specific configuration is required. The workflow is portable Agent Skills guidance; hosts other than Pi must provide their own skill installation and discovery mechanism. Outside Pi, the decision rounds run as ordinary questions in the conversation.
+No package-specific configuration is required. The workflow is portable Agent Skills guidance. OMP uses the local link described above; other hosts must provide their own skill installation and discovery mechanism. Outside Pi, the decision rounds run as ordinary questions in the conversation.
 
 Independent reviewers and parallel workers are optional and require available, authorized facilities. Without them, the agent should disclose that review was not independent.
 
@@ -126,9 +141,12 @@ pi remove npm:@firstpick/pi-skill-rust-rewrite
 
 Reload or restart Pi after changing the installed skill. Removing the package does not undo changes already made in a target project; use that project's version control and recovery process.
 
+For OMP, update the retained checkout and start a fresh session. If you move it, link its new absolute path. Use `omp plugin uninstall @firstpick/pi-skill-rust-rewrite` to remove the user-level link. Removing the link does not remove migration records or undo target-project edits.
+
 ## Troubleshooting
 
 - **The skill is missing:** check `pi list` and `pi config`, then run `/reload` or restart Pi.
+- **OMP cannot read the skill:** check that the linked directory still exists, repeat `omp plugin link` with its absolute path, and start a fresh session. A link made from another project is still user-level. Use `omp read skill://rewrite-in-rust` to distinguish instruction discovery from model execution.
 - **The wrong skill is selected:** enter `/skill:rewrite-in-rust` with your request. If Pi reports a duplicate skill name, disable the duplicate copy.
 - **Grill Me is not offered or will not start:** it needs an interactive terminal or RPC session and its questionnaire extension enabled. Pi falls back to asking the decisions in the conversation; answer there or say "use the recommended answers".
 - **Pi keeps asking the same decision:** check that the contract's decision table has the entry. A missing entry, a conflicting answer, or changed evidence are the only reasons to ask again.

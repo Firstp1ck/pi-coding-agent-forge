@@ -4,6 +4,12 @@ Advanced user setup, operation, compatibility, security, and troubleshooting.
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 exposes authenticated models to extensions without exposing the active session’s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. The compared model names can still be arbitrary; the blocked requirement concerns the authenticated research workers that actually run the study.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Requirements and runtime selection
 
 - Pi 1.3+ and Node.js 22.19+.

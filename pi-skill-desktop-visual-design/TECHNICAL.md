@@ -4,6 +4,12 @@ Advanced user information for the `desktop-visual-design` skill.
 
 [Back to README](README.md)
 
+## OMP compatibility
+
+OMP 19.2.1 can use a local checkout linked with `omp plugin link /path/to/pi-skill-desktop-visual-design`. The link is user-level and works across projects; keep the checkout available. Pi installation remains supported.
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for contributor verification.
+
 ## What the skill reads
 
 The skill starts with the target project's existing theme contract. Useful inputs include:

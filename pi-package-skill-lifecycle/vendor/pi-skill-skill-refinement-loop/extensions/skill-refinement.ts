@@ -206,10 +206,15 @@ async function appendQueued(file: string, content: string): Promise<void> {
 async function writeQueued(file: string, content: string, overwrite: boolean): Promise<void> {
   await withFileMutationQueue(file, async () => {
     await mkdir(path.dirname(file), { recursive: true });
-    if (!overwrite && (await exists(file))) {
-      throw new Error(`Refusing to overwrite existing proposal: ${file}. Pass overwrite=true or choose another outputPath.`);
+    try {
+      // Exclusive creation also protects callers in other host processes, outside this queue.
+      await writeFile(file, content, { encoding: "utf8", flag: overwrite ? "w" : "wx" });
+    } catch (error) {
+      if (!overwrite && (error as NodeJS.ErrnoException).code === "EEXIST") {
+        throw new Error(`Refusing to overwrite existing proposal: ${file}. Pass overwrite=true or choose another outputPath.`);
+      }
+      throw error;
     }
-    await writeFile(file, content, "utf8");
   });
 }
 
@@ -265,8 +270,12 @@ export default function skillRefinementLoop(pi: ExtensionAPI) {
       const memoryEntry = buildMemoryEntry(input);
 
       if (!dryRun) {
-        if (writeMemory) await appendQueued(memoryFile, memoryEntry);
+        if (writeMemory && path.resolve(outputPath) === path.resolve(memoryFile)) {
+          throw new Error(`Proposal outputPath must differ from the skill memory file: ${memoryFile}`);
+        }
+        // A refused proposal must not leave a memory entry claiming it was created.
         await writeQueued(outputPath, proposal, params.overwrite === true);
+        if (writeMemory) await appendQueued(memoryFile, memoryEntry);
       }
 
       const visibleProposal = dryRun ? proposal.slice(0, 12_000) : await readSnippet(outputPath);

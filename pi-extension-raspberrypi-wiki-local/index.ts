@@ -2,7 +2,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createLocalWikiEngine, jsonToolResult, pathExists, runCommand } from "@firstpick/pi-utils";
+import { createLocalWikiEngine } from "@firstpick/pi-utils/local-wiki";
+import { jsonToolResult } from "@firstpick/pi-utils/tool-result";
+import { pathExists } from "@firstpick/pi-utils/paths";
+import { runCommand } from "@firstpick/pi-utils/process";
 import { Type } from "typebox";
 import { shouldRouteLocalWikiPrompt } from "./lib/prompt-routing.mjs";
 
@@ -172,26 +175,36 @@ const extractParams = Type.Object({ page: Type.String({ description: "Page title
 const relatedParams = Type.Object({ page: Type.String({ description: "Page title, slug, or absolute local path" }), limit: Type.Optional(Type.Number({ minimum: 1, maximum: 50 })) });
 const smokeParams = Type.Object({ maxSearchResults: Type.Optional(Type.Number({ minimum: 3, maximum: 10 })) });
 
+export async function raspberryPiStart(prompt: string, skillLoaded: boolean, ctx: {
+  ui: { notify(message: string, type?: "info" | "warning" | "error"): void };
+  abort(): void;
+}) {
+  if (!shouldRouteLocalWikiPrompt(prompt, CONFIG.promptDetection, skillLoaded)) return;
+  if (!await wiki.available()) {
+    const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`;
+    ctx.ui.notify(warning, "warning");
+    ctx.abort();
+    return {
+      message: { customType: `${CONFIG.extensionId}-wiki-local-missing-docs`, content: warning, display: true },
+      guidance: `${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with ${CONFIG.topicName} troubleshooting until the user runs ${CONFIG.setupCommand}.`,
+    };
+  }
+
+  return {
+    guidance: `${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use ${CONFIG.extensionId}_wiki_search before web sources, then ${CONFIG.extensionId}_wiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes.`,
+  };
+}
+
 export default function localWikiExtension(pi: ExtensionAPI) {
   pi.on?.("before_agent_start", async (event, ctx) => {
     if ("messageType" in event && event.messageType === "custom") return;
-    if (!shouldRouteLocalWikiPrompt(event.prompt ?? "", CONFIG.promptDetection)) return;
-
-    if (!await wiki.available()) {
-      const warning = `${MISSING_DOCS_MESSAGE} Aborting ${CONFIG.displayName}-local lookup until setup is complete.`;
-      ctx.ui.notify(warning, "warning");
-      ctx.abort();
-      return {
-        message: { customType: `${CONFIG.extensionId}-wiki-local-missing-docs`, content: warning, display: true },
-        systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation setup required: ${warning} Do not continue with ${CONFIG.topicName} troubleshooting until the user runs ${CONFIG.setupCommand}.`,
-      };
-    }
-
-    return {
-      systemPrompt: `${event.systemPrompt}\n\n${CONFIG.displayName} local documentation routing: This prompt appears related to ${CONFIG.topicName}. Use ${CONFIG.extensionId}_wiki_search before web sources, then ${CONFIG.extensionId}_wiki_extract for focused sections with local path citations. Prefer read-only diagnostics and ask before destructive changes.`,
-    };
+    const result = await raspberryPiStart(event.prompt ?? "", false, ctx);
+    if (result) return { ...(result.message ? { message: result.message } : {}), systemPrompt: `${event.systemPrompt}\n\n${result.guidance}` };
   });
+  registerRaspberryPiTools(pi);
+}
 
+export function registerRaspberryPiTools(pi: Pick<ExtensionAPI, "registerCommand" | "registerTool">, onSetupComplete?: (ok: boolean) => void) {
   pi.registerCommand(`${CONFIG.extensionId}_wiki-status`, {
     description: `Show local ${CONFIG.displayName} docs path, page count, Git revision, and cache freshness`,
     handler: async (_args, ctx) => ctx.ui.notify(JSON.stringify(await wiki.status(), null, 2), "info"),
@@ -204,6 +217,7 @@ export default function localWikiExtension(pi: ExtensionAPI) {
       const progress: SetupProgress = (message, level = "info") => ctx.ui.notify(message, level);
       try {
         const result = await executeSetup(progress);
+        onSetupComplete?.(result.ok);
         ctx.ui.notify(result.message, result.ok ? "info" : "warning");
       } finally {
         ctx.ui.setStatus?.(`${CONFIG.extensionId}-wiki-setup`, "");

@@ -1,8 +1,35 @@
-# Technical reference: Todo Progress for Pi
+# Technical reference: Todo Progress for Pi and OMP
 
 Advanced user behavior, controls, limits, safety, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
+
+## OMP compatibility
+
+The native OMP entry supports OMP 19.2.1. Pi retains its existing commands, tools, session records and widget behavior. OMP uses these names:
+
+| Purpose | Pi | OMP |
+| --- | --- | --- |
+| Start a package goal | `/goal` | `/firstpick-goal` |
+| Agent-created package goal | `goal` | `firstpick_goal` |
+| Inspect, pause, resume | `/goal-status`, `/goal-pause`, `/goal-resume` | Same |
+| Checklist, checkpoint, resume tools | `todo_update`, `goal_checkpoint`, `goal_resume` | Same |
+
+OMP's native `/goal` command and `goal` tool remain separate. Package commands do not operate on native goal-mode state. Use one goal controller for a task to avoid independent controllers scheduling work.
+
+Link a prepared local package with `omp plugin link /absolute/path/to/pi-extension-todo-progress` and start a fresh OMP session. The link is user-wide across projects. Retain the linked directory and its dependencies. Local verification uses `@firstpick/pi-utils` 0.3.3; that version is unpublished, so dependency publication must precede a fresh registry installation of this update.
+
+OMP renders the same five-row native checklist widget and uses its own input dialog for `/firstpick-goal` without arguments. Escape cancels the dialog. Shortcuts and the status/pause/resume commands work as listed below. OMP print/RPC sessions have no terminal widget; structured checklist results and session persistence still apply. Supply an explicit goal argument when a command transport is available, or use the goal tools. No new T3 Tasks adapter is included or verified for OMP.
+
+Automatic package follow-ups wait for OMP's final settled run, after native continuations. Switching or branching sessions and navigating the tree restore the selected branch and pause unfinished runnable goals. Cancellation, shutdown and session changes discard deferred package work. Provider errors, refusals and truncation do not trigger another package follow-up after native recovery has finished.
+
+OMP's `/clear` also pauses unfinished package goals and discards pending dialogs and follow-ups. Restoring a session does not revive a queued goal that was canceled before activation. Older legitimate goal requests remain readable in conversation history. Historical job notices do not count as new input; a new notice can still wake a goal that is currently waiting.
+
+Reference notes that another extension adds only to OMP's model context remain available to the model but do not wake a waiting goal. Delivered custom notices keep their existing reassessment behavior. Quoted or embedded controller markers remain ordinary user text on both hosts. For example, asking "Explain the transcript marker [TODO GOAL CONTROL kickoff example-run example-id] in my log" makes one ordinary conversation turn and preserves your question.
+
+The OMP entry requires the host-provided context provenance interface available in OMP 19.2.1. The stock compiled host supplies it without a separate installation. If your host cannot load that interface, extension loading reports an error. Pi uses its own entry and does not load this OMP interface.
+
+OMP accepts a valid sole goal-control call even when another extension handles notifications asynchronously. Calls sharing a batch with other tools remain refused. Markdown checklist extraction removes checklist lines from finalized assistant history and later model requests, preserving the rest of the reply. Some frontends may still show text already streamed before the final rewrite.
 
 ## Checklist behavior
 
@@ -62,7 +89,7 @@ Each low-level Pi run receives a fresh run identity. `/goal-status` shows the go
 
 ## Continuation and recovery rules
 
-Automatic continuation waits for Pi’s settled boundary, after native retries, recovery compaction, and queued follow-ups have had their turn. Pending user messages suppress an extra goal follow-up.
+In Pi, automatic continuation waits for the settled boundary, after native retries, recovery compaction, and queued follow-ups have had their turn. Pending user messages suppress an extra goal follow-up.
 
 The controller pauses automatically after either limit is reached:
 
@@ -70,6 +97,8 @@ The controller pauses automatically after either limit is reached:
 - 20 automatic continuations in one explicit start or resume cycle.
 
 Repeated identical tool results do not repeatedly count as progress. Explicit `/goal-resume`, or `goal_resume` in response to your request, starts a fresh bounded continuation cycle while preserving the durable goal.
+
+A delayed tool result counts only for the goal and run that started the tool. Work started before a goal existed, or during an earlier goal or run, cannot change the current goal's progress or checkpoint. This also holds in OMP when execution notifications arrive after a new goal starts.
 
 Reloading a session, restoring a branch, or navigating the session tree pauses goals that were running or waiting. Completed and blocked goals keep their terminal state. After inspecting unfinished work, ask Pi to resume or run `/goal-resume`. During an uninterrupted session, a native custom notification can wake a waiting goal for reassessment; the controller does not poll.
 
@@ -100,4 +129,6 @@ State follows the active session branch. Old checklist-only sessions remain read
 - **A queued goal was paused before delivery:** Its canceled kickoff is removed from model context and does not activate the controller. Unrelated queued messages remain untouched.
 - **The checklist remains visible after interruption:** This preserves recovery context. Hide it with `Ctrl+Alt+X` or continue with a new request.
 - **T3's Tasks panel does not show the checklist:** Confirm that the extension is loaded, `todo_update` is enabled, and the running T3 Pi adapter supports structured checklist updates. The terminal widget and native Tasks panel require different host support.
-- **Startup failed but the goal still says running:** Pi's asynchronous prompt API cannot report every startup failure back to the controller. Resolve the reported provider or startup error, then use `/goal-pause` and `/goal-resume`.
+- **Pi startup failed but the goal still says running:** Pi's asynchronous prompt API cannot report every startup failure back to the controller. Resolve the reported provider or startup error, then use `/goal-pause` and `/goal-resume`.
+
+In OMP, a rejected asynchronous kickoff or continuation pauses only its matching goal. Inspect `/goal-status`, resolve the host's reported failure, then explicitly resume. If `/goal` opens OMP's native controller, use `/firstpick-goal` for this package instead.

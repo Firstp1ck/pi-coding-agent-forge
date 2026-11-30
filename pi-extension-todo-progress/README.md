@@ -1,12 +1,12 @@
-# Todo Progress for Pi
+# Todo Progress for Pi and OMP
 
-Follow live checklist progress while Pi sets a work goal and continues unfinished work across turns.
+Follow checklist progress and continue unfinished goals in Pi or OMP.
 
 ![Todo progress widget](https://unpkg.com/@firstpick/pi-extension-todo-progress/images/todo_progress_v0.1.8.png)
 
 ## What you can do
 
-- Follow checklist updates in Pi's compact terminal widget, or T3 Code's native Tasks panel with an updated Pi adapter.
+- Follow checklist updates in Pi or OMP's compact terminal widget, or T3 Code's native Tasks panel with an updated Pi adapter.
 - Let Pi set a durable goal from your multi-step request, or start one yourself with `/goal`.
 - Inspect or pause a goal with dedicated commands, then ask Pi to resume it.
 - Get a normal final reply after Pi records completion, a blocker, or a waiting job, with the details that matter to you.
@@ -22,9 +22,17 @@ pi install npm:@firstpick/pi-extension-todo-progress
 
 Restart Pi if the package does not appear in your current session.
 
+For OMP 19.2.1, link a prepared local package and start a fresh session:
+
+```bash
+omp plugin link /absolute/path/to/pi-extension-todo-progress
+```
+
+Keep the linked directory available. This OMP update requires the local `@firstpick/pi-utils` 0.3.3 dependency, which is not published yet. A fresh npm installation of this update is not verified.
+
 ## How to use it
 
-Ask Pi as usual, for example:
+Ask your agent as usual, for example:
 
 > Fix the failing parser tests and verify the change without modifying the public API.
 
@@ -34,7 +42,13 @@ Try asking: "Track the parser fix and verification in the progress display, and 
 
 Simple conversational replies do not need a goal. To keep a task checklist-only, ask: "Do this without automatic continuation."
 
-To set the goal yourself:
+In OMP, the agent uses `firstpick_goal`. Start a package goal yourself with `/firstpick-goal <goal>`. The package keeps `/goal-status`, `/goal-pause`, `/goal-resume`, `goal_resume`, `goal_checkpoint`, and `todo_update`. OMP's own `/goal` and `goal` tool control its separate native goal mode.
+
+OMP's `/clear` pauses unfinished package goals and cancels pending package work. Resume explicitly when you want to continue. A queued goal canceled before it starts stays canceled when you restore the session.
+
+You can quote controller markers when asking about a transcript. Quoted text stays ordinary conversation. In OMP, reference notes added only to model context leave a waiting goal unchanged; a delivered notice or explicit resume can wake it.
+
+To set the goal yourself in Pi:
 
 1. Run `/goal <one-sentence goal>` or use `/goal` and enter the goal when prompted.
 2. Let Pi work. The controller continues unfinished work only after Pi has fully settled.
@@ -54,4 +68,4 @@ Goal completion, blockers, and external job references are reported by the agent
 
 ## Technical details
 
-See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-extension-todo-progress/TECHNICAL.md) for complete commands, behavior, safety controls, limits, and troubleshooting information.
+See [TECHNICAL.md](TECHNICAL.md) for complete commands, behavior, safety controls, limits, and troubleshooting information.

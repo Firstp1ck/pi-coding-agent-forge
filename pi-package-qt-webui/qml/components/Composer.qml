@@ -10,6 +10,7 @@ Rectangle {
     id: composer
 
     required property QtObject theme
+    property string agentName: "Pi"
     property alias text: prompt.text
     readonly property Item runActionButton: primaryButton
     property bool active: false
@@ -279,7 +280,7 @@ Rectangle {
 
             TextArea {
                 id: prompt
-                placeholderText: composer.ready ? (composer.active ? "Steer or queue a follow-up…" : "Ask Pi… ( / commands, @ paths )") : "Waiting for Pi…"
+                placeholderText: composer.ready ? (composer.active ? "Steer or queue a follow-up…" : "Ask " + composer.agentName + "… ( / commands, @ paths )") : "Waiting for " + composer.agentName + "…"
                 enabled: composer.ready
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText

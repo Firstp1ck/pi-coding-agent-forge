@@ -113,9 +113,9 @@ export default function skillEvaluatorExtension(pi: ExtensionAPI): void {
 		],
 		parameters: EvalAllParams,
 		async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-			const args = ["all"];
+			// The subprocess runs beside the bundled script, not in the caller's project.
+			const args = ["all", "--cwd", resolveFromCwd(params.cwd, ctx.cwd) ?? ctx.cwd];
 			if (params.enabledOnly) args.push("--enabled-only");
-			if (params.cwd) args.push("--cwd", resolveFromCwd(params.cwd, ctx.cwd)!);
 			if (params.agentDir) args.push("--agent-dir", resolveFromCwd(params.agentDir, ctx.cwd)!);
 			for (const root of params.skillRoot ?? []) args.push("--skill-root", resolveFromCwd(root, ctx.cwd)!);
 			if (params.noSettings) args.push("--no-settings");

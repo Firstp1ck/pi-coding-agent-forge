@@ -163,7 +163,9 @@ export async function fetchJsonWithTimeout(url, init = {}, timeoutMs = 1_500, fe
 }
 
 export class RemoteWebuiController {
-  constructor({ fetchImpl = globalThis.fetch, sleepImpl = sleep } = {}) {
+  /** @param {{fetchImpl?: typeof globalThis.fetch, sleepImpl?: typeof sleep, expectedAgent?: "pi" | "omp"}} [options] */
+  constructor({ fetchImpl = globalThis.fetch, sleepImpl = sleep, expectedAgent } = {}) {
+    this.expectedAgent = expectedAgent;
     this.fetchImpl = fetchImpl;
     this.sleepImpl = sleepImpl;
   }
@@ -171,6 +173,9 @@ export class RemoteWebuiController {
   async probeHealth(port, timeoutMs = 1_200) {
     const result = await fetchJsonWithTimeout(endpointUrl(port, "/api/health"), {}, timeoutMs, this.fetchImpl);
     const body = result.body;
+    if (typeof body?.webuiVersion === "string" && this.expectedAgent && body.agent !== this.expectedAgent) {
+      throw new Error(`Web UI backend mismatch: expected ${this.expectedAgent}, received ${body.agent || "unknown"}. Use a separate port or stop that server explicitly.`);
+    }
     if (result.ok && body?.ok === true && typeof body.webuiVersion === "string") {
       return { online: true, status: result.status, data: body };
     }
@@ -199,6 +204,11 @@ export class RemoteWebuiController {
   }
 
   async openNetwork(port, timeoutMs = 1_500) {
+    // PIN consent can outlive the server checked before the dialog.
+    if (this.expectedAgent) {
+      const health = await this.probeHealth(port, timeoutMs);
+      if (!health.online) throw new Error("Pi Web UI is not running; LAN access was not opened");
+    }
     const result = await fetchJsonWithTimeout(endpointUrl(port, "/api/network/open"), { method: "POST" }, timeoutMs, this.fetchImpl);
     if (result.ok && result.body?.ok === true) return result.body.data;
     throw new Error(result.body?.error || "Failed to open Pi Web UI to the local network");
@@ -211,6 +221,10 @@ export class RemoteWebuiController {
   }
 
   async setRemoteAuth(port, enabled, timeoutMs = 1_500) {
+    if (this.expectedAgent) {
+      const health = await this.probeHealth(port, timeoutMs);
+      if (!health.online) throw new Error("Pi Web UI is not running; Remote PIN auth was not changed");
+    }
     const result = await fetchJsonWithTimeout(endpointUrl(port, "/api/remote-auth/settings"), {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -353,6 +367,7 @@ export function formatStatus(status) {
   return lines.join("\n");
 }
 
+/** @param {{url?: string, qrUrl?: string, qrLines?: string[], network?: any, started?: boolean}} [options] */
 export function buildRemoteWidgetLines({ url, qrUrl, qrLines = [], network = {}, started = false } = {}) {
   const auth = network?.auth || {};
   const displayUrl = url || selectLanUrl(network) || network.localUrl || "(no URL)";
@@ -404,6 +419,7 @@ export function buildRemoteControlsPayload({ generatedAt = Date.now(), port = DE
   };
 }
 
+/** @returns {Promise<string[]>} */
 export async function generateQrLines(url, { qrcodeModule } = {}) {
   let qrcode = qrcodeModule;
   if (!qrcode) {

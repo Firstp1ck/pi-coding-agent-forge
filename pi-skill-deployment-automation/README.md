@@ -36,6 +36,14 @@ pi install npm:@firstpick/pi-skill-deployment-automation
 
 Restart Pi if the skill does not appear in your current session.
 
+For OMP 19.2.1, link a local checkout:
+
+```bash
+omp plugin link /path/to/pi-skill-deployment-automation
+```
+
+Keep the checkout available. The user-level link works across projects. Ask OMP to review a Compose deployment and propose health checks and a rollback plan before making changes.
+
 ## Technical details
 
 See [TECHNICAL.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/pi-skill-deployment-automation/TECHNICAL.md) for advanced usage, configuration, compatibility, and limitations.

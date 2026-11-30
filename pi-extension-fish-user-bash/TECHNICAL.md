@@ -2,9 +2,15 @@
 
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
-[Back to the human-friendly README](README.md)
+[Back to the human-friendly README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
 Use fish (or a custom shell) for Pi `!` and `!!` command execution.
+
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 cannot apply this package’s user-command shell override while retaining native streaming, cancellation, timeouts and !/!! history behavior. The package’s PI_USER_BASH_SHELL_PATH setting is not honored by the OMP native executor. OMP can use its own user-shell configuration; configure the host separately and check its effect on assistant shell commands. This package does not configure OMP.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
 
 ## What it does
 

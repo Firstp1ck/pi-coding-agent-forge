@@ -1,7 +1,7 @@
 {
   "name": "{{packageName}}",
   "version": "0.1.0",
-  "description": "Local {{displayName}} search and retrieval tools for Pi backed by a local documentation corpus.",
+  "description": "Local {{displayName}} search and retrieval tools for Pi and OMP backed by a local documentation corpus.",
   "license": "MIT",
   "keywords": [
     "pi-package",
@@ -20,15 +20,38 @@
       "./skills"
     ]
   },
+  "dependencies": {
+    "@firstpick/pi-utils": "^0.3.3"
+  },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
+    "typebox": "*",
+    "@oh-my-pi/pi-coding-agent": "^19.2.1"
   },
   "files": [
     "index.ts",
     "skills",
     "references",
     "README.md",
-    "LICENSE"
-  ]
+    "LICENSE",
+    "omp.ts",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "omp": {
+    "extensions": [
+      "./omp.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    },
+    "@oh-my-pi/pi-coding-agent": {
+      "optional": true
+    }
+  }
 }
