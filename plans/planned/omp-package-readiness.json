@@ -11207,13 +11207,15 @@
     "parentVerificationSha256": "ee11c45ed7e8d6145de71ce1d5b580085b5c3744960bb738091fa8b3527efd08"
   },
   "supportedInventoryPreparation": {
-    "status": "inputs-prepared-runtime-unrun",
+    "status": "inputs-and-strict-locks-prepared-installation-runtime-open",
     "lock": "plans/planned/omp-supported-inventory-input-lock.json",
     "lockSha256": "24c1245844d227822042bb38d4b97b91c1fbaf7b1059c1358fd40ad4dc84d023",
     "scope": "Current89supportedOMP declarations through84installation units; Pi100declarations through95units. Five retained exact registry metadata records reused; no installation/runtime pass.",
     "artifactLock": "plans/planned/omp-supported-dependency-artifact-lock.json",
     "artifactLockSha256": "59a771bd494787565c92651cf42642c4e3fb895a18ba16d371b379857b2417f9",
-    "artifactScope": "Five exact registry archives, 547 bytes/modes-verified files and 13 static export declaration checks; no installation/runtime pass."
+    "artifactScope": "Five exact registry archives, 547 bytes/modes-verified files and 13 static export declaration checks; no installation/runtime pass.",
+    "hostPinnedGraphLock": "plans/planned/omp-host-pinned-dependency-lock.json",
+    "hostPinnedGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49"
   },
   "workflowsAcpDiagnostic": {
     "status": "completed-parent-disposition-acp-only-rejected",
@@ -11245,16 +11247,25 @@
   },
   "previousReadinessDeclarationsBeforeSafetyExclusion": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json",
   "workflowsAcpTelemetryProposal": {
-    "status": "awaiting-user-decision",
+    "status": "dispatched-user-approved-bounded-diagnostic",
     "contract": "plans/planned/omp-workflows-acp-telemetry-decision.md",
-    "contractSha256": "1ed1c09830427849fc94e149cb1c14724f992e1e2927593783dc2ef725c58a29",
+    "contractSha256": "44db2e1c8fe0317fe18dc42cd693c3dbdd3f11d5e003cda10a262d148d4fb3f8",
     "scope": "Separate six-launch scratch diagnostic of public extension accounting events over a private owned child pipe; no production adapter or readiness change.",
-    "nativeRuns": 0
+    "nativeRuns": 0,
+    "userDecision": {
+      "date": "2026-11-30",
+      "answer": "Test the private telemetry channel (Recommended)",
+      "scope": "Separate six-launch diagnostic using public extension events over a private child pipe; all existing requirements preserved."
+    },
+    "taskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-workflows-acp-telemetry-opus-v1",
+    "provider": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "effort": "medium"
   },
   "supportedDependencyResolution": {
-    "status": "dispatched-scratch-resolution",
-    "contract": "plans/planned/omp-supported-dependency-resolution.md",
-    "contractSha256": "957ac0c20b5be0279ce37b8e5e4afc0092af6277172ed26628427e7fc490e5cc",
+    "status": "completed-parent-audited-lock-only",
+    "contract": "plans/archive/omp-supported-dependency-resolution.md",
+    "contractSha256": "88b52fb2d494e65c6cf37cad5df983e65f0d0f2ae64aecfd62640653bdc4b401",
     "base": "3ecd3a5f",
     "taskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-supported-dependency-resolution-opus-v1",
     "provider": "claudeAgent",
@@ -11267,6 +11278,23 @@
     "dependencyCommandsMax": 3,
     "executedDependencySecondsMax": 360,
     "scratchBytesMax": 805306368,
-    "scope": "Fresh satisfying source/archive fixture graph preparation; pending package reviews and telemetry decision remain unchanged."
+    "scope": "Fresh satisfying source/archive fixture graph preparation; pending package reviews and telemetry decision remain unchanged.",
+    "workerEvidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-resolution-REydrzvw/SHA256SUMS",
+    "workerEvidenceManifestSha256": "c0b3cc6c3938575172a9de81538a8772ed62ff9bb9719b5f6d9423e76ad52790",
+    "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/preparation.json",
+    "parentDispositionSha256": "d2e6a694c787e3e83e544aaae0eaa7a8b702ed3dedc80d85f81f72d0d13710fc",
+    "disposition": "Original unpinned strict OMP npm graph valid; legacy graphs incomplete. Registry hoisting does not prove actual host extension module binding. No package or host policy change needed for synthetic stock-host root pins."
+  },
+  "hostPinnedDependencyCorrection": {
+    "status": "completed-parent-verified-lock-only",
+    "contract": "plans/archive/omp-host-pinned-dependency-graphs.md",
+    "contractSha256": "4c26426ce12380fda6ef2bbf6af7b97dad7a1cb857f8098a4274521f95837519",
+    "lock": "plans/planned/omp-host-pinned-dependency-lock.json",
+    "lockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49",
+    "strictResolutionCommands": 2,
+    "executedSeconds": 9.508,
+    "packagesChanged": false,
+    "nativeLaunches": 0,
+    "readinessChanges": false
   }
 }

@@ -4,7 +4,7 @@
 
 The user approved testing the [ACP child design](../archive/omp-workflows-acp-decision.md) after the parent explained the JSON-mode MCP conflict and event, usage and cancellation implications. This authorizes a bounded stock-host diagnostic of a separate-process ACP transport. It does not adopt a production adapter, waive isolation or change existing verification/review gates. The original JSON requirements below remain the baseline until an inspected ACP implementation preserves their behavior.
 
-The diagnostic is complete and its ACP-only candidate is rejected for missing per-assistant accounting and structured error signals. A separate [private telemetry diagnostic](omp-workflows-acp-telemetry-decision.md) is proposed, not yet authorized. Do not port an adapter or relax the original budget/error contract.
+The diagnostic is complete and its ACP-only candidate is rejected for missing per-assistant accounting and structured error signals. The user approved the separate six-launch [private telemetry diagnostic](omp-workflows-acp-telemetry-decision.md), now dispatched with the original accounting and error requirements preserved. Do not port an adapter or relax the original budget/error contract.
 
 ## Later user-approved diagnostic scope, 30 November 2026
 

@@ -14,9 +14,9 @@ Stock source is pinned to v19.2.1 at `b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac`,
 
 ## Decision
 
-Status: proposed bounded diagnostic, awaiting user approval. The earlier approval covered the completed eight-launch ACP prerequisite. This proposal adds extension-to-parent telemetry and a separate native-test budget. It does not authorize production adoption or a package implementation.
+Status: approved bounded diagnostic on 30 November 2026. The user selected "Test the private telemetry channel (Recommended)" in response to the explicit six-launch proposal. This authorizes extension-to-parent telemetry and the separate test budget below. It does not authorize production adoption or a package implementation.
 
-## Contract after approval
+## Approved diagnostic contract
 
 One Claude Opus 5.5 medium worker owns scratch files only. Parent remains the only canonical writer. Read the completed ACP handoff and parent audit, the current task runner's accounting and cleanup rules, and this proposal. Use the same unchanged stock host, an exact copy of the unchanged policy guard, private HOME/XDG/agent/project state, loopback synthetic provider and private PID/mount/network namespaces. No children, external inference, user configuration changes, package/tracked edits, dependency changes, host patches, publication or CI actions.
 
