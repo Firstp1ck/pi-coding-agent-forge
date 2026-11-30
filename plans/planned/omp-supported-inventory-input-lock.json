@@ -1,0 +1,98 @@
+{
+  "status": "prepared-inputs-not-an-integration-pass",
+  "sourceRevision": "d222edfb42022cf56355624c7754a33cd863c454",
+  "inventoryDeclarationSha256": "4d28f6d9f637c60a784a709497836622e179c5e51a0faf6ad3aa183980f86446",
+  "input": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/inputs.json",
+  "inputSha256": "9787422fd40e481937a5a43bf38b0803a39e293f6ca61cba0824911452a602a8",
+  "generator": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/prepare.mjs",
+  "generatorSha256": "fa0523a24778b6e2c9d284ecbea2f4689eb3cf2082456b559cede0c18fac31bd",
+  "counts": {
+    "declarations": 100,
+    "ompSupportedDeclarations": 90,
+    "stockHostExclusions": 10,
+    "ompInstallationUnits": 85,
+    "piRegressionDeclarations": 100,
+    "piInstallationUnits": 95,
+    "enclosedVendors": 5
+  },
+  "registryChecks": [
+    {
+      "name": "@cursor/sdk",
+      "version": "1.2.0",
+      "status": 200,
+      "metadataFile": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_cursor_sdk-1.2.0.json",
+      "metadataSha256": "691f621d3fe3e83a54da177d8a641b2bd6e1af97d402358038c603c77ecfa25f"
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.2.7",
+      "status": 200,
+      "metadataFile": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.2.7.json",
+      "metadataSha256": "9ca860ee9d0114f1a0db269ac4e0728db9adc59bb85649e51f74be96acffdb19"
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.2.4",
+      "status": 200,
+      "metadataFile": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.2.4.json",
+      "metadataSha256": "3a53ce8eafc2c73742ac14f0b7d30e24a62721b974c192757fb985b47b3aceaa"
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.3",
+      "status": 200,
+      "metadataFile": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.3.3.json",
+      "metadataSha256": "09de84d8d27977cf9d6d44a81269694bace8400e7c9c0ecf2b65708ff70e5250"
+    },
+    {
+      "name": "qrcode-terminal",
+      "version": "0.12.0",
+      "status": 200,
+      "metadataFile": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-qrcode-terminal-0.12.0.json",
+      "metadataSha256": "ff14e783e13238ff9f87fec84cc6a9f3eb9e80733ae559c4bc98f6bb19b9c29e"
+    }
+  ],
+  "supportedRangeMismatches": [
+    {
+      "from": "pi-extension-safety-guard",
+      "scope": "dependencies",
+      "dependency": "@firstpick/pi-utils",
+      "range": "^0.2.7",
+      "ompSupportedInventory": true,
+      "candidatePath": "pi-utils",
+      "candidateVersion": "0.3.3",
+      "candidateSatisfiesRange": false,
+      "disposition": "Use a separately resolved satisfying dependency or an authorized verified range change; do not force-link the current candidate."
+    },
+    {
+      "from": "pi-extension-small-modal-reliability",
+      "scope": "dependencies",
+      "dependency": "@firstpick/pi-utils",
+      "range": "^0.2.7",
+      "ompSupportedInventory": true,
+      "candidatePath": "pi-utils",
+      "candidateVersion": "0.3.3",
+      "candidateSatisfiesRange": false,
+      "disposition": "Use a separately resolved satisfying dependency or an authorized verified range change; do not force-link the current candidate."
+    },
+    {
+      "from": "pi-extension-workflows",
+      "scope": "dependencies",
+      "dependency": "@firstpick/pi-utils",
+      "range": "^0.2.4",
+      "ompSupportedInventory": true,
+      "candidatePath": "pi-utils",
+      "candidateVersion": "0.3.3",
+      "candidateSatisfiesRange": false,
+      "disposition": "Use a separately resolved satisfying dependency or an authorized verified range change; do not force-link the current candidate."
+    }
+  ],
+  "remainingGates": [
+    "All supported package acceptance/review gates",
+    "Fresh satisfying dependency graph and artifact identity",
+    "Source/archive stock-host supported-inventory registration and required behavior",
+    "Pi regression without duplicated Lifecycle vendors"
+  ],
+  "runtimeRuns": 0,
+  "packagesChanged": false
+}

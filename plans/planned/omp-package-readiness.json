@@ -11173,10 +11173,21 @@
     "contractSha256": "67b6f1ee8e032159c3d05585be5e25a32f2ed96260e065cc2c020e99236f1119"
   },
   "publicInterfaceAlternatives": {
-    "status": "source-assessment-preparing",
+    "status": "dispatched-source-only",
     "contract": "plans/planned/omp-public-interface-alternatives.md",
     "base": "d31f91d19433685c0a983f251b42afef60b14c51",
     "scope": "Two concrete source-only alternatives: native EditSession writer/state composition and public SDK MCP suppression in existing child transport. No native retry, package implementation or review round.",
-    "packageStatusChanges": false
+    "packageStatusChanges": false,
+    "taskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-public-interface-alternatives-opus-v1",
+    "provider": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "handoff": "handoffs/omp/public-interface-alternatives.md"
+  },
+  "supportedInventoryPreparation": {
+    "status": "inputs-prepared-runtime-unrun",
+    "lock": "plans/planned/omp-supported-inventory-input-lock.json",
+    "lockSha256": "7e2fb805927d818664abdb3dcc4e04fe57b607c22449ccf97ec6ed09eb0486e9",
+    "scope": "Current 90 supported OMP declarations through85installation units; Pi100declarations through95units. Registry metadata for five formerly missing/reused dependency versions resolves; no install or compatibility result."
   }
 }
