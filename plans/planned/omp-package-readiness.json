@@ -11343,5 +11343,21 @@
     "readinessCountsChanged": false,
     "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/checkpoint-verification.json",
     "parentVerificationSha256": "501bf351b23f1fa1c0eceaabf7f9ac5de0162fdb14e71df9741c78366a991737"
+  },
+  "supportedInventoryRegistration": {
+    "status": "prepared-bounded-verification",
+    "contract": "plans/planned/omp-supported-inventory-registration.md",
+    "contractSha256": "ccbf92b2ebb558da39e712d3267cc9832c96f0295ad0110e5c200e55c59bcc26",
+    "packageBaseline": "6e42bb8a3b8b9a835128143a27027d7033150ab5",
+    "ompDeclarations": 89,
+    "ompInstallationUnits": 84,
+    "piDeclarations": 100,
+    "piInstallationUnits": 95,
+    "maxHostLaunches": 8,
+    "maxSyntheticRequests": 420,
+    "maxExecutedSeconds": 480,
+    "harnessCorrectionsAllowed": 1,
+    "packagesChanged": false,
+    "readinessChanged": false
   }
 }
