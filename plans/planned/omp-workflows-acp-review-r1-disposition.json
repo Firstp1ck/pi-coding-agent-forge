@@ -1,5 +1,5 @@
 {
-  "status": "final-reviews-complete-regression-confirmed-parent-correction-pending",
+  "status": "parent-final-regression-corrected-acceptance-failed",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
@@ -83,7 +83,13 @@
         "grep-existing-space-literal",
         "grep-trailing-semicolon-list"
       ],
-      "beforeSha256": "e958e663ca925a4db73f495072a8f2d8435857dbf3519f02548116405e2579ce"
+      "beforeSha256": "e958e663ca925a4db73f495072a8f2d8435857dbf3519f02548116405e2579ce",
+      "resolution": {
+        "status": "parent-verified; not a fresh independent pass",
+        "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+        "tree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json"
+      }
     }
   ],
   "nonblockingNotes": [
@@ -123,5 +129,20 @@
     "summarySha256": "d3a5135ecfae3f29410594b18f0b718d19f5750a02ebe7d5a455d52d7d600df4",
     "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
   },
-  "reviewRoundsExhausted": true
+  "reviewRoundsExhausted": true,
+  "finalRegressionCorrection": {
+    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
+    "retainedFiles": 28,
+    "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",
+    "summarySha256": "53c092cd784e664d9c593dbcbeee9fd79fddae2f5608ca0b4508333f0cd304fb",
+    "bindingSha256": "113751d501fa45fe38442c57d646c2dabcef728e5eb19b899ed03e2447b37a21",
+    "declarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
+    "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+    "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+    "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
+    "files": 55,
+    "independentReviewOfCorrectedTree": false,
+    "acceptanceChanged": false
+  }
 }

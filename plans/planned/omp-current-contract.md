@@ -263,3 +263,9 @@ Workflows 0.2.1 is integrated on `feat/omp-package-readiness` at `00d88b5a`, pac
 ## Workflows round-one corrections, 30 November 2026
 
 Both original reviews found introduced defects. Parent reproduced and corrected split UTF-8 corruption, escaped-output frame overflow, missing www. grep URL refusal and false literal-@ edit rejection in `2a3a33b5` (tree `0c7801287ec8c28b253330222be355b5e34f1c63`). Original reproducers and all 27 source/archive test files pass on Node 22.19 and 26; all 55 packed/installed files match Git. The [disposition record](omp-workflows-acp-review-r1-disposition.json) preserves fail-before evidence and external-harness corrections. The worker's 99/96 process-budget failure and partial Pi evidence remain unchanged. Round two and acceptance remain open; inventory counts do not change.
+
+## Workflows final review disposition, 30 November 2026
+
+Both original review slots have completed their two rounds. Astra resolved its two findings. Sol resolved both original reproductions but found a regression in literal/list grep paths. Parent reproduced and corrected SOL-R2-1 in `069ebc71`, package tree `3c4e09964bfe71a49cd7552e9713b4e8b06c3da8`. All13 independent regression cases and all 27 source/archive test files pass on Node 22.19 and 26; all 55 archive and clean-installed files match Git. Sol's final **CHANGES** verdict remains tied to the earlier reviewed tree. The correction has parent verification; no third review ran.
+
+The [parent lock](omp-workflows-acp-port-parent-lock.json) binds the corrected candidate and retained evidence. Acceptance remains **FAIL / No-Go** because the worker's 99/96 native-start gate failed; current-tree native/Pi acceptance and final combined supported-inventory gates also remain incomplete. Counts stay 84 accepted locally, eleven exclusions and five open packages. Workflows remains open, with no publication or main merge.

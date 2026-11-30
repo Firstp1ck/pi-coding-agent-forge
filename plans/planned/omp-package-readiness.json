@@ -4218,9 +4218,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "implementation-review-pending",
+      "status": "acceptance-pending-review-limit-exhausted",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
-      "commit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+      "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
       "screenshots": [],
       "reviews": [
         {
@@ -4275,7 +4275,13 @@
             "SOL-R2-1"
           ],
           "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
-          "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73"
+          "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
+          "parentCorrection": {
+            "finding": "SOL-R2-1",
+            "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+            "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+            "status": "parent-verified; final independent verdict remains CHANGES"
+          }
         },
         {
           "slot": "Astra (original Neon replacement)",
@@ -4304,9 +4310,9 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "99a9a5d319cb7ab5a9538c01b788383a34704add",
-      "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+      "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
       "version": "0.2.1",
-      "workerOutcome": "Integrated ACP candidate with four independently reproduced round-one fixes; round two and acceptance open",
+      "workerOutcome": "Final review regression parent-corrected and source/archive verified; both review rounds exhausted; acceptance failed/incomplete",
       "handoff": "handoffs/omp/pi-extension-workflows.md",
       "workerScope": "Isolated package-only port preserving sandbox, explicit native subprocess policy, trust result, snapshots/receipts/budgets/replay/schedules/worktrees and Pi behavior; actual compiled OMP preflight before extraction. No ambient permission broadening, children or shared/live edits. Parent integration and original Sol/Neon reviews required.",
       "preflightObservation": {
@@ -4323,7 +4329,7 @@
       "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
       "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
-      "remainingPrerequisite": "Original Sol/Astra independent reviews, explicit native-budget disposition and existing acceptance/combined-inventory gates. Historical diagnostic failures retained.",
+      "remainingPrerequisite": "Failed 99/96 native budget disposition; complete current-tree native/Pi acceptance, dependency refresh and final supported-inventory gates. No automatic third review or old matrix retry.",
       "nextStepAnalysis": {
         "status": "source-analysis-complete; executable containment/discovery preflight pending",
         "contract": "plans/archive/omp-workflows-stock-containment-preflight.md",
@@ -10301,9 +10307,9 @@
     "inventoryAccounting": {
       "declared": 100,
       "acceptedLocal": 84,
-      "excludedStockHost": 10,
-      "remainingOpen": 6,
-      "supportedTarget": 90,
+      "excludedStockHost": 11,
+      "remainingOpen": 5,
+      "supportedTarget": 89,
       "finalCombined": "pending-source-and-archive; unsupported inventory entries never counted as passes"
     }
   },
@@ -10540,7 +10546,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json",
+  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -11406,7 +11412,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "final-reviews-complete-regression-confirmed-parent-correction-pending",
+    "status": "parent-final-regression-corrected-acceptance-failed",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11460,12 +11466,12 @@
       "reviewRoundsConsumed": 0,
       "status": "completed-partial-budget-failed"
     },
-    "integratedRevision": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
-    "integratedPackageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-    "finalArchiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
+    "integratedRevision": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+    "integratedPackageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+    "finalArchiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
     "completionWorkerBudget": "failed 99/96 native starts; no compliant-run claim",
     "parentCleanupEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
-    "currentDeclarationsSha256": "f95d98b782a1b26e19c74a853b3a7627cc282c194ac5b6c118071b4293825d6d",
+    "currentDeclarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
     "reviewContract": "plans/planned/omp-workflows-acp-review-contract.md",
     "reviews": [
       {
@@ -11520,7 +11526,13 @@
           "SOL-R2-1"
         ],
         "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
-        "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73"
+        "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
+        "parentCorrection": {
+          "finding": "SOL-R2-1",
+          "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+          "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+          "status": "parent-verified; final independent verdict remains CHANGES"
+        }
       },
       {
         "slot": "Astra (original Neon replacement)",
@@ -11548,7 +11560,23 @@
     "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
     "packageFrozenForRoundTwo": false,
     "reviewRoundsExhausted": true,
-    "finalRegressionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU"
+    "finalRegressionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "finalRegressionCorrection": {
+      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+      "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
+      "retainedFiles": 28,
+      "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",
+      "summarySha256": "53c092cd784e664d9c593dbcbeee9fd79fddae2f5608ca0b4508333f0cd304fb",
+      "bindingSha256": "113751d501fa45fe38442c57d646c2dabcef728e5eb19b899ed03e2447b37a21",
+      "declarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
+      "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+      "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+      "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
+      "files": 55,
+      "independentReviewOfCorrectedTree": false,
+      "acceptanceChanged": false
+    },
+    "acceptanceVerdict": "FAIL / No-Go"
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
@@ -11598,5 +11626,6 @@
     "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4"
   },
   "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
-  "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json"
+  "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
+  "previousReadinessDeclarationsBeforeFinalWorkflowsCorrection": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json"
 }

@@ -1,8 +1,8 @@
 {
-  "status": "final-reviews-complete-regression-confirmed-parent-correction-pending",
+  "status": "parent-final-regression-corrected-acceptance-failed",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
-  "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-  "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
+  "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+  "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
   "archiveFiles": 55,
   "retainedArtifactFiles": 842,
   "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X",
@@ -53,7 +53,7 @@
   "readinessChanged": false,
   "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
   "initialCandidateRecordPreservedIn": "git:8b63efe2:plans/planned/omp-workflows-acp-port-parent-lock.json",
-  "integratedRevision": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+  "integratedRevision": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
   "parentCompletionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
   "parentCompletionManifestSha256": "eba7f7a2270ca353ac2a93efff988013cc8cbbcefbbe74fab2fa796204869cea",
   "parentCompletionFiles": {
@@ -128,7 +128,13 @@
         "SOL-R2-1"
       ],
       "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
-      "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73"
+      "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
+      "parentCorrection": {
+        "finding": "SOL-R2-1",
+        "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/final-summary.json",
+        "status": "parent-verified; final independent verdict remains CHANGES"
+      }
     },
     {
       "slot": "Astra (original Neon replacement)",
@@ -172,5 +178,26 @@
     "sha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
     "verdict": "CHANGES",
     "newFinding": "SOL-R2-1"
-  }
+  },
+  "previousReviewedCandidate": {
+    "integratedRevision": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+    "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+    "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
+  },
+  "finalRegressionCorrection": {
+    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU",
+    "manifestSha256": "8034b27254b4ab7433d002aaf026760df9f227b1a16ef340fc992326ac123bf1",
+    "retainedFiles": 28,
+    "reportSha256": "e07419d6ff073171425b929cafe60a4554bceec50d8448d4ccd93f67a55e81c9",
+    "summarySha256": "53c092cd784e664d9c593dbcbeee9fd79fddae2f5608ca0b4508333f0cd304fb",
+    "bindingSha256": "113751d501fa45fe38442c57d646c2dabcef728e5eb19b899ed03e2447b37a21",
+    "declarationsSha256": "b510881cc068c00600edf90d7a379d9b721c479fc2f64bdb71b047b247c8c3c5",
+    "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+    "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+    "archiveSha256": "047b66080a7c62d47b259b8c1f184b4649d04ae78dc48ec33d4a899a8630d494",
+    "files": 55,
+    "independentReviewOfCorrectedTree": false,
+    "acceptanceChanged": false
+  },
+  "acceptanceVerdict": "FAIL / No-Go"
 }
