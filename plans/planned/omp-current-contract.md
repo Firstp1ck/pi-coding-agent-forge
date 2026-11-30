@@ -20,6 +20,8 @@ Workflows remains blocked under its current contract after both prerequisite att
 
 The user’s 30 November Pi-equivalent testing decision is recorded in the [new preflight contract](omp-pi-equivalent-adaptation-preflight.md). It authorizes fresh bounded diagnostics under the specifically narrowed scope, while the older Workflows candidate above remains rejected. Neither Safety Guard nor Workflows is ready or excluded.
 
+The new Workflows discovery prerequisite has now failed on the proposed overlay: seven launches/eight attributed requests reproduce an authored custom model refusal, native MCP startup when its provider is left enabled, and a Claude environment opt-in that survives the settings overlay. Parent checked all 100 retained hashes and the raw observations. Two daemon-settlement checks remain failed; containment was not run. The tested candidate is rejected, but no universal package-only impossibility or new exclusion is established. Safety Guard’s separate diagnostic remains active. [Bounded outcome](omp-pi-equivalent-adaptation-preflight.md#workflows-bounded-outcome-parent-disposition)
+
 ## Earlier checkpoints
 
 All 17 original replacements have returned under the [Sol/Astra contract](omp-sol-astra-review-replacement-contract.md). Completed historical reviews and original round limits remain intact. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now have accepted local evidence alongside Quickshell, Refinement and Reviewer Diversity. No third round is authorized. Parent remains sole source writer; reviewers are read-only.

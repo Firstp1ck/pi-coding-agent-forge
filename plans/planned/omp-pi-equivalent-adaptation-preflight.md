@@ -41,3 +41,11 @@ Deliver `handoffs/omp/workflows-pi-equivalent-preflight.md` and machine-readable
 ## Parent disposition
 
 Inspect raw evidence and exact unchanged package/host identities. Record pass, contradiction or missing evidence separately for each property. A viable adaptation then needs an isolated implementation assignment, current dependency ranges, source/archive/installed checks, meaningful screenshots and the existing independent bounded reviews. An unresolved preflight remains open; a documented host exclusion needs evidence against this newly approved restricted contract. Archive this plan only after the bounded outcome and next disposition are recorded.
+
+## Workflows bounded outcome, parent disposition
+
+The Workflows diagnostic finished after seven launches and eight attributed synthetic requests. Parent independently checked all 100 retained artifact hashes, raw requests, terminal outcomes, marker files and observed model records. The three-provider overlay refuses a valid authored custom `native/allowed` model. Omitting that provider preserves the model but starts native user MCP; the tested overlay also leaves the environment-driven Claude MCP opt-in active. Project MCP suppression and existing-denial preservation work in the recorded fixture. This candidate is rejected, and containment/URL-refusal cases remain unrun.
+
+The worker verifier records two failed process-settlement checks: an OMP worker daemon survives each launch group until namespace teardown. These failures remain failures. The separate parent record audit confirms the observations without rerunning native hosts; it does not certify process settlement or package behavior.
+
+The conclusion is limited to the tested overlay. Stock source exports a session SDK with `enableMCP:false`; a changed child launch transport was outside this unit and is neither verified nor adopted. No universal package-only impossibility, documented exclusion, additional model-provider restriction or readiness promotion follows. Workflows remains open; the independent Safety Guard diagnostic is still active. Exact evidence and verifier hashes are recorded in the canonical ledger.

@@ -11088,7 +11088,7 @@
     "handoffSha256": "cc782469af9d1df2d45c18b25caf54af17d7f5fadba474b814fcc7a2599add28"
   },
   "piEquivalentAdaptationPreflight": {
-    "status": "running-bounded-scratch-diagnostics",
+    "status": "safety-probe-active-workflows-candidate-rejected",
     "base": "c667a4309e2f8da6038895a9a771c02942d68f06",
     "contract": "plans/planned/omp-pi-equivalent-adaptation-preflight.md",
     "userDecision": {
@@ -11130,8 +11130,25 @@
         "provider": "claudeAgent",
         "model": "claude-opus-5-5",
         "effort": "medium",
-        "status": "starting",
-        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits."
+        "status": "completed-parent-audited-prerequisite-failed",
+        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits.",
+        "handoff": "handoffs/omp/workflows-pi-equivalent-preflight.md",
+        "handoffSha256": "6a0b7e4f04062f892b26c9cbd900e989096c689abd2c7661438670aa84710c2f",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-pi-equivalent-preflight-HisO4BJF",
+        "evidenceManifestSha256": "f31b2b36f5d640d04935b197e8ea46898ba2ff9d9cf69f19d7eed6474c6c0fbe",
+        "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-pi-parity-parent-9t7Ob4c7/audit.json",
+        "parentAuditSha256": "486ef77a59970133ba163f60f370eb1ff42a2737406e50b1c87b813f1b14f2e0",
+        "parentVerifierSha256": "ddb25ce583eaef8a76de95291c901a652ca6871feef98e5a4970ed37d7dce1f4",
+        "launches": 7,
+        "syntheticRequests": 8,
+        "retainedFilesVerified": 100,
+        "containmentRuns": 0,
+        "parentDisposition": {
+          "candidate": "rejected: model-preserving omission leaves ambient MCP; fixed discovery-provider denials refuse an authored custom model.",
+          "processChecks": "Two recorded namespace settlement failures preserved; daemon survived until namespace teardown. No claim of clean per-launch settlement.",
+          "scope": "Tested overlay failure confirmed; universal package-only impossibility and host exclusion not established. Public SDK enableMCP:false appears in stock source but a changed child launch transport is untested and outside this unit.",
+          "remainingStatus": "Workflows remains open. No extra authored-model restriction or automatic probe/review restart authorized."
+        }
       }
     ]
   }
