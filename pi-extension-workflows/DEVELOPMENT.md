@@ -4,6 +4,14 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## OMP descendant ownership on Linux
+
+The native shell detaches external commands into their own sessions and groups. Signalling only the task group therefore misses ordinary tool descendants. The OMP runner samples numeric PID, parent and start-time fields from `/proc` every 250 ms while the task is active and refreshes its set at termination. It retains identities across reparenting and checks start ticks again before signalling each descendant. For descendants using the same executable, it checks the second argument against stock 19.2.1's shared-daemon selector and excludes that daemon and its descendants. Arguments and environment values are never retained or logged. Loss of the process table fails the task; other platforms retain their existing process handling and are not verified by the Linux checks.
+
+The process `exit` event and stdio `close` are separate boundaries. A detached child can keep inherited pipes open after the task has died, so exit initiates bounded cleanup of observed surviving descendants without waiting for close. The normal five-second SIGTERM grace and SIGKILL fallback remain. This observes ownership rather than creating an OS sandbox; trusted allowed programs and concurrent forks still require the existing policy assumptions.
+
+Stock OMP also retains deleted-session path pointers and empty session-owner lock files outside the private task session directory. These are host-owned metadata, not surviving transcripts. The package leaves them to host maintenance and never kills a shared daemon to remove them.
+
 ## Local live self-test
 
 `/workflow-test` is intentionally **local-dev only** and is not published to npm. It lives in `dev/workflow-test-extension.ts`, which is excluded from the package `files` list.

@@ -11,7 +11,7 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { rmSync } from "node:fs";
+import { readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +29,83 @@ export const OMP_TASK_EXTENSION_PATH = fileURLToPath(new URL("./omp-task-extensi
 const ACP_LINE_LIMIT_BYTES = 16 * 1024 * 1024;
 const HANDSHAKE_TIMEOUT_MS = 30_000;
 const HELLO_AFTER_SESSION_MS = 5000;
+
+type ProcessIdentity = { pid: number; parent: number; started: string };
+
+/** Linux start ticks distinguish an owned process from a later reuse of its PID. */
+function linuxProcess(pid: number): ProcessIdentity | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    if (!/^\d+$/.test(fields[19] ?? "")) return undefined;
+    return { pid, parent: Number(fields[1]), started: fields[19] };
+  } catch { return undefined; } // A process may exit while its metadata is being read.
+}
+
+/**
+ * OMP's shell detaches external commands into separate sessions. Remember their identities before the
+ * task exits, so cancellation can reach them after reparenting and their inherited pipes cannot keep
+ * `close` pending forever. Arguments are checked only for same-executable descendants, to leave
+ * OMP's shared daemon alone; no arguments or environment values are retained or logged.
+ */
+function linuxTaskProcesses(root: number) {
+  const initial = linuxProcess(root);
+  if (!initial) throw new Error("the task process identity is not visible in /proc");
+  const executable = readlinkSync(`/proc/${root}/exe`);
+  const owned = new Map<number, ProcessIdentity>([[root, initial]]);
+  const shared = new Map<number, string>();
+  const isSharedDaemon = (p: ProcessIdentity) => {
+    if (shared.get(p.pid) === p.started) return true;
+    try {
+      if (readlinkSync(`/proc/${p.pid}/exe`) !== executable) return false;
+      // Stock 19.2.1 starts one per-user daemon with this exact selector. It may serve other sessions.
+      return readFileSync(`/proc/${p.pid}/cmdline`, "utf8").split("\0", 3)[1] === "__omp_worker_daemon";
+    } catch { return false; }
+  };
+  const capture = () => {
+    const processes = new Map<number, ProcessIdentity>();
+    for (const entry of readdirSync("/proc")) {
+      if (!/^\d+$/.test(entry)) continue;
+      const value = linuxProcess(Number(entry));
+      if (value) processes.set(value.pid, value);
+    }
+    for (const p of processes.values()) {
+      if (p.pid !== root && (owned.has(p.pid) || owned.has(p.parent)) && isSharedDaemon(p)) shared.set(p.pid, p.started);
+    }
+    const excluded = new Set([...shared].filter(([pid, started]) => processes.get(pid)?.started === started).map(([pid]) => pid));
+    let changed: boolean;
+    do {
+      changed = false;
+      for (const p of processes.values()) if (!excluded.has(p.pid) && excluded.has(p.parent)) { excluded.add(p.pid); changed = true; }
+    } while (changed);
+    for (const pid of excluded) owned.delete(pid);
+    const live = new Set([...owned.values()].filter((p) => processes.get(p.pid)?.started === p.started).map((p) => p.pid));
+    let added: boolean;
+    do {
+      added = false;
+      for (const p of processes.values()) {
+        if (!excluded.has(p.pid) && !live.has(p.pid) && live.has(p.parent)) {
+          if (isSharedDaemon(p)) { shared.set(p.pid, p.started); excluded.add(p.pid); continue; }
+          owned.set(p.pid, p);
+          live.add(p.pid);
+          added = true;
+        }
+      }
+    } while (added);
+  };
+  const rootAlive = () => linuxProcess(root)?.started === initial.started;
+  const hasDescendants = () => [...owned.values()].some((p) => p.pid !== root && linuxProcess(p.pid)?.started === p.started);
+  const signal = (value: NodeJS.Signals) => {
+    for (const p of [...owned.values()].reverse()) {
+      if (p.pid === root || linuxProcess(p.pid)?.started !== p.started) continue;
+      try { process.kill(p.pid, value); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+      }
+    }
+  };
+  capture();
+  return { capture, rootAlive, hasDescendants, signal };
+}
 
 /** Pi tool names mapped to OMP built-ins with the same meaning. */
 const OMP_TOOL_FOR_PI_TOOL: Record<string, string> = {
@@ -202,10 +279,23 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
 
   let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
   let exitWaitTimer: ReturnType<typeof setTimeout> | undefined;
+  let processMonitor: ReturnType<typeof setInterval> | undefined;
+  let ownedProcesses: ReturnType<typeof linuxTaskProcesses> | undefined;
+  let processMonitorError: string | undefined;
+  if (process.platform === "linux" && proc.pid) {
+    try { ownedProcesses = linuxTaskProcesses(proc.pid); } catch (error) { processMonitorError = String(error); }
+  }
   let closed = false;
 
   const signalProcessTree = (signal: NodeJS.Signals) => {
+    try { ownedProcesses?.capture(); } catch (error) {
+      options.emit("stderr", { line: `failed to refresh owned task processes: ${String(error)}` });
+    }
+    try { ownedProcesses?.signal(signal); } catch (error) {
+      options.emit("stderr", { line: `failed to send ${signal} to owned descendants: ${String(error)}` });
+    }
     try {
+      if (ownedProcesses && !ownedProcesses.rootAlive()) return;
       if (useProcessGroup && proc.pid) process.kill(-proc.pid, signal);
       else proc.kill(signal);
     } catch (error) {
@@ -424,8 +514,14 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
       stderr += error.message;
       options.emit("stderr", { line: error.message });
     });
+    proc.on("exit", () => {
+      // `close` waits for inherited stdio too; a detached descendant can keep it pending after exit.
+      if (processMonitor) clearInterval(processMonitor);
+      if (ownedProcesses?.hasDescendants()) terminate();
+    });
     proc.on("close", (code, signal) => {
       closed = true;
+      if (processMonitor) clearInterval(processMonitor);
       if (abortListener && context.signal) context.signal.removeEventListener("abort", abortListener);
       if (forceKillTimer) clearTimeout(forceKillTimer);
       if (exitWaitTimer) clearTimeout(exitWaitTimer);
@@ -478,7 +574,16 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
     try { proc.stdin?.end(); } catch { /* already closed */ }
     exitWaitTimer = setTimeout(terminate, options.terminationGraceMs);
   };
-  void drive().catch((error) => failClosed(`ACP client failed: ${(error as Error).message}`));
+  if (processMonitorError) failClosed(`cannot establish task process ownership: ${processMonitorError}`);
+  else {
+    if (ownedProcesses) {
+      processMonitor = setInterval(() => {
+        try { ownedProcesses.capture(); } catch (error) { failClosed(`cannot observe task process ownership: ${String(error)}`); }
+      }, 250);
+      processMonitor.unref();
+    }
+    void drive().catch((error) => failClosed(`ACP client failed: ${(error as Error).message}`));
+  }
 
   const exitCode = await exit;
   if (!budgetStop && !aborted && !fault && promptSettled && promptResult) {

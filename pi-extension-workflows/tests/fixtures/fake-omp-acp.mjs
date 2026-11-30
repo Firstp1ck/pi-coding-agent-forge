@@ -1,6 +1,11 @@
 // Synthetic OMP ACP task process for unit tests: speaks minimal ACP on stdio and drives the REAL workflow
 // task extension through a fake extension host. Scenario from FAKE_OMP_SCENARIO (JSON).
 import readline from "node:readline";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 const args = process.argv.slice(2);
 const extPath = args[args.indexOf("--trusted-extension") + 1];
 const tools = (args[args.indexOf("--tools") + 1] ?? "").split(",").filter(Boolean);
@@ -17,6 +22,17 @@ const sessionDir = sessionDirIndex >= 0 ? args[sessionDirIndex + 1] : undefined;
 // Like ACP mode, persist a session file wherever the session directory points.
 if (sessionDir) (await import("node:fs")).writeFileSync(`${sessionDir}/session.jsonl`, "{}\n");
 process.stderr.write(`FAKE_OMP_PID ${process.pid} SESSION_DIR=${sessionDir ?? "default"} EDIT_VARIANT=${process.env.PI_EDIT_VARIANT} AUTO_QA=${process.env.PI_AUTO_QA} POLICY=${process.env.PI_WORKFLOW_AGENT_POLICY ? "set" : "unset"}\n`);
+if (scenario.sharedDaemon) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "omp-shared-daemon-fixture-"));
+  await writeFile(path.join(dir, "__omp_worker_daemon"), "require('node:fs').writeFileSync('ready',String(process.pid));process.on('SIGTERM',()=>{});setInterval(()=>{},1000)");
+  spawn(process.execPath, ["__omp_worker_daemon"], { cwd: dir, detached: true, stdio: "ignore" });
+  let pid;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try { pid = await readFile(path.join(dir, "ready"), "utf8"); break; } catch { await delay(10); }
+  }
+  if (!pid) throw new Error("shared daemon fixture did not start");
+  process.stderr.write(`FAKE_SHARED_PID ${pid} ${dir}\n`);
+}
 const mod = await import(extPath);
 mod.default(pi);
 const send = (m) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...m })}\n`);
@@ -44,6 +60,11 @@ rl.on("line", async (line) => {
   if (m.method === "session/prompt") {
     await emit("agent_start", {});
     for (const step of scenario.turns ?? []) {
+      if (step.detachedChild) {
+        spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});process.stderr.write('FAKE_OMP_CHILD_PID '+process.pid+'\\n');setInterval(()=>{},1000)"], {
+          detached: true, stdio: ["ignore", "inherit", "inherit"],
+        });
+      }
       if (step.hang) { await new Promise((r) => setTimeout(r, step.hang)); continue; }
       if (step.selfAbort) aborted = true;
       if (aborted) { await emit("message_end", { message: msg("aborted", scenario.abortUsage ?? [0, 0, 0], "") }); break; }

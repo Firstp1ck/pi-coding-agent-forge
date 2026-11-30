@@ -91,7 +91,9 @@ Install with `omp plugin install @firstpick/pi-extension-workflows`. OMP loads t
 
 Tested with OMP 19.2.1 on Linux. Other platforms and OMP versions are not verified.
 
-Each workflow step runs as a separate `omp --mode acp` process with only the step's tools and the workflow's own task extension. Other OMP plugins, extensions and MCP servers are not loaded into step processes. Step sessions are kept in a temporary folder that is deleted when the step ends, so they do not appear in your OMP session list. Token and turn limits are enforced after every model reply, as in Pi; if the step process stops reporting usage, the step fails instead of continuing unaccounted.
+Each workflow step runs as a separate process with only the step's tools and the workflow's own task extension. Other OMP plugins, extensions and MCP servers are not loaded into step processes. Step conversations are kept in a temporary folder that is deleted when the step ends. OMP can retain pointers to the deleted session paths in its agent directory's `custom-session-files/` and empty ownership-lock files under `~/.omp/run/session-owners/`. These host-owned records contain no conversation text; Workflows does not delete them. OMP's own maintenance controls manage its session pointers.
+
+Token and turn limits are enforced after every model reply. If the step stops reporting complete usage, the step fails instead of continuing unaccounted. On Linux, cleanup requires access to its process identities through `/proc`. Cancellation signals the step and its observed descendants, including commands OMP puts in separate process groups, then kills remaining owned processes after five seconds. It does not stop OMP's shared daemon; a daemon with no remaining clients normally exits after its own idle grace.
 
 Tool names are mapped to OMP built-ins:
 

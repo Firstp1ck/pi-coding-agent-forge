@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { mapToolsForOmp } from "../src/omp-task-runner.ts";
@@ -255,6 +255,50 @@ for (const [scenario, extra, pattern] of [
   assert.equal(result.error, "Task was aborted.");
   assert.ok(elapsed >= 300 + GRACE_MS && elapsed < 4000, `forced kill took ${elapsed} ms`);
   assert.ok(gone(pid));
+}
+
+// A real descendant in another group cannot hold inherited pipes open after its frozen task is killed.
+if (process.platform === "linux") {
+  const controller = new AbortController();
+  let taskPid;
+  let childPid;
+  let sharedPid;
+  let sharedDir;
+  let sharedSurvived;
+  let deadline;
+  const pending = run({ sharedDaemon: true, turns: [{ detachedChild: true, hang: 8000 }] }, {
+    signal: controller.signal,
+    onSubprocessEvent: (event) => {
+      if (event.type !== "stderr") return;
+      const task = /FAKE_OMP_PID (\d+)/.exec(event.line);
+      if (task) taskPid = Number(task[1]);
+      const shared = /FAKE_SHARED_PID (\d+) (\S+)/.exec(event.line);
+      if (shared) { sharedPid = Number(shared[1]); sharedDir = shared[2]; }
+      const child = /FAKE_OMP_CHILD_PID (\d+)/.exec(event.line);
+      if (child) {
+        childPid = Number(child[1]);
+        process.kill(taskPid, "SIGSTOP");
+        controller.abort();
+      }
+    },
+  });
+  let completed;
+  try {
+    completed = await Promise.race([pending, new Promise((resolve) => { deadline = setTimeout(() => resolve(undefined), 2500); })]);
+    sharedSurvived = sharedPid && !gone(sharedPid);
+  } finally {
+    clearTimeout(deadline);
+    // Even the intentional fail-before run must not leave the detached fixture alive.
+    if (childPid) { try { process.kill(childPid, "SIGKILL"); } catch {} }
+    if (taskPid) { try { process.kill(-taskPid, "SIGKILL"); } catch {} }
+    if (sharedPid) { try { process.kill(sharedPid, "SIGKILL"); } catch {} }
+    if (sharedDir) rmSync(sharedDir, { recursive: true, force: true });
+    await pending;
+  }
+  assert.ok(completed, "detached descendant must not hold the task's inherited pipes open after cancellation");
+  assert.equal(completed.result.error, "Task was aborted.");
+  assert.ok(childPid && taskPid && childPid !== taskPid, "real external descendant was started before cancellation");
+  assert.equal(sharedSurvived, true, "OMP's shared daemon must not be treated as an owned task descendant");
 }
 
 // An already-aborted signal never starts a process.
