@@ -11331,7 +11331,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "integrated-candidate-independent-review-pending",
+    "status": "integrated-candidate-round-one-running",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11369,7 +11369,7 @@
     "candidateArchiveFiles": 55,
     "parentAuditLock": "plans/planned/omp-workflows-acp-port-parent-lock.json",
     "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
-    "reviewRoundsStarted": 0,
+    "reviewRoundsStarted": 1,
     "integrationAllowed": true,
     "completionTask": {
       "taskId": "node:delegated-task:command%3Amcp%3A33562e5f-f6f4-4cfc-af66-40629f470ac2%3Adelegate-task%3Aomp-workflows-acp-port-completion-opus-v1",
@@ -11390,7 +11390,30 @@
     "finalArchiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450",
     "completionWorkerBudget": "failed 99/96 native starts; no compliant-run claim",
     "parentCleanupEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
-    "currentDeclarationsSha256": "60fa0d60b79657e069ac122e3a1768650c907793baf9ab0ce51b7bf3d0254c85"
+    "currentDeclarationsSha256": "60fa0d60b79657e069ac122e3a1768650c907793baf9ab0ce51b7bf3d0254c85",
+    "reviewContract": "plans/planned/omp-workflows-acp-review-contract.md",
+    "reviews": [
+      {
+        "slot": "Sol",
+        "round": 1,
+        "model": "gpt-6.1-sol",
+        "provider": "codex",
+        "effort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r1-integrated-v1",
+        "status": "running",
+        "report": "handoffs/omp/reviews/workflows-acp-sol-r1.md"
+      },
+      {
+        "slot": "Astra (original Neon replacement)",
+        "round": 1,
+        "model": "gpt-6-astra",
+        "provider": "codex",
+        "effort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r1-integrated-v1",
+        "status": "running",
+        "report": "handoffs/omp/reviews/workflows-acp-astra-r1.md"
+      }
+    ]
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
