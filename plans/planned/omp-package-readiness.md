@@ -1,5 +1,9 @@
 # OMP package readiness
 
+## Current checkpoint, 30 November 2026
+
+All 100 declarations remain: 84 accepted locally, eleven documented stock-host exclusions and five open. Safety Guard’s exclusion preserves Pi behavior and is scoped to its required native-state/writer boundary on OMP 19.2.1. The user approved a bounded ACP subprocess diagnostic for Workflows; existing package verification, independent reviews and final supported-inventory gates still apply. See the [current contract](omp-current-contract.md) and [current exclusion record](omp-stock-host-exclusions-current.json).
+
 ## Outcome and classification
 
 Account for every applicable package in the 100-entry inventory while preserving Pi support: verify supported packages on stock OMP 19.2.1 and document exclusions where required behavior needs a host change. This is complex work: 96 top-level packages, five vendored packages, shared runtime dependencies, different extension APIs, and screenshot acceptance evidence.

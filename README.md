@@ -27,7 +27,7 @@ The second command displays the installed skill instructions. Start a fresh OMP 
 
 OMP support is being added package by package. Follow each package's README for its supported commands and limitations. The [theme bundle](pi-package-themes-bundle/README.md) requires an explicit palette installation; linking it alone does not install OMP themes. The [compatibility and readiness report](omp.md) records current verification limits and preserves the original probe as historical evidence.
 
-Ten packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. Other unfinished adaptations remain separate from these exclusions.
+Eleven packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. Other unfinished adaptations remain separate from these exclusions.
 
 ## Find what you need
 
@@ -83,7 +83,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 - **[Release npm for Pi and OMP](pi-extension-release-npm/README.md)** — Checks changed npm packages, shows live progress, and confirms publication while independent packages continue after failures.
 - **[Deterministic review for Pi](pi-extension-review/README.md)** tracks which frozen file versions and line ranges a reviewer has read, resumes incomplete reviews, and saves findings with coverage reports.
 - **[Reverse Last for Pi](pi-extension-reverse-last/README.md)** — Undo the most recent changes made through Pi’s write and edit tools.
-- **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Adds confirmation and path protection around commands and edits that could cause serious damage.
+- **[Safety Guard for Pi](pi-extension-safety-guard/README.md)** — Adds confirmation and path protection around commands and edits that could cause serious damage. Unsupported on stock OMP 19.2.1.
 - **[Setup Skills for Pi](pi-extension-setup-skills/README.md)** — Choose which local Pi skills are enabled from one interactive list.
 - **[Small Model Reliability for Pi](pi-extension-small-modal-reliability/README.md)** — Adds bounded task, evidence, scope, verification, and checkpoint-handoff controls for safer small-model work.
 - **[Stats for Pi and OMP](pi-extension-stats/README.md)** — See where your session tokens and model costs are going over time.

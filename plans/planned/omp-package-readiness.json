@@ -2873,7 +2873,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-approved-policy-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2882,7 +2882,7 @@
       "workerRequestId": "omp-safety-guard-approved-policy-implementation-sol-v1",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-safety-guard-approved-policy-implementation-sol-v1",
       "workerBase": "0432d4183a8827364f96350652b4ac412812df5c",
-      "packageTree": "53825b24e71165752002ea41f66b57e22bc24a95",
+      "packageTree": "7d14ff54afe38d6e941876e5a202a83c82d960a4",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerScope": "One isolated Sol high writer under updated Safety Guard contract and explicit user-approved one-use human consent for every native delete/move invocation while enabled. No saved/reused grants or model authorization for those requests; all sources/destinations inspected and binding revalidated. Existing Pi/content-only semantics preserved. No children/shared/live changes; parent integration and independent Sol/Neon reviews remain required.",
@@ -2928,7 +2928,21 @@
         "verification": "Parent checked37sourcefiles in both checkouts/base,185new/130prior/16native-source hashes,40diagnostic candidatefiles, raw three host probe records/nine scripted requests, exact current fixture bytes, unchanged binary and absent owned processes. Host executions audited, not replayed.",
         "omissions": "No port, package bump/dependency change, suite/typecheck/lint, Pi/archive/pack/member parity, native UI/PTY acceptance matrix or independent reviews. Diagnostic hashline expected-mutation failure retained; virtual/archive/SQLite are source observations only. Diagnostic evidence excluded from readiness."
       },
-      "hostExclusionEligibility": "unresolved; missing guarantee and exhausted preflight do not establish that an OMP source change is necessary"
+      "hostExclusionEligibility": "unresolved; missing guarantee and exhausted preflight do not establish that an OMP source change is necessary",
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "53825b24e71165752002ea41f66b57e22bc24a95",
+        "metadataRevision": "a96ec2ac3b32ec3e1f50ac39e20e7bdfbeac359a",
+        "reviewsPreserved": true
+      },
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions-current.json",
+        "unsupportedBehavior": "Safety Guard protection around stock OMP native editing under the approved policy",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "Stock OMP 19.2.1 does not expose an invocation-bound extension pre-write policy that preserves the native editor\u2019s conversation state and host writer. Refusing missing and virtual targets before invocation does not prevent later suffix recovery onto an unapproved file. The public lower-level native writer callback exists, but extensions cannot compose it with the running host\u2019s edit store and writer through supported interfaces.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-extension-setup-skills",
@@ -10176,7 +10190,7 @@
       "sourceThread": "cf8bd669-607d-438b-8b20-23d01274239f",
       "blockerDefinition": "Required package behavior cannot be adapted without changing OMP source under the current contract.",
       "plan": "plans/archive/omp-stock-host-exclusions.md",
-      "status": "ten-evidence-backed-exclusions-documented",
+      "status": "eleven-evidence-backed-exclusions-documented",
       "acceptedExclusions": [
         "pi-extension-anthropic-auth-recovery",
         "pi-extension-cd",
@@ -10186,6 +10200,7 @@
         "pi-extension-model-research",
         "pi-extension-plan-mode-toggle",
         "pi-extension-review",
+        "pi-extension-safety-guard",
         "pi-package-natural-conversation",
         "pi-package-writer"
       ],
@@ -10196,8 +10211,8 @@
         "model": "claude-opus-5-5",
         "effort": "medium"
       },
-      "evidence": "plans/planned/omp-stock-host-exclusions.json",
-      "evidenceSha256": "b4ade06a3394a9f7907cff5c4614700e017fc0b4d0fbfbe0d24d755ef9333927"
+      "evidence": "plans/planned/omp-stock-host-exclusions-current.json",
+      "evidenceSha256": "4db8167007fe8dfc384e36ea7336acc475d8fe91293e5b9435bab6520c9cd06d"
     },
     "inventoryAccounting": {
       "declared": 100,
@@ -10441,7 +10456,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json",
+  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -11173,8 +11188,8 @@
     "contractSha256": "67b6f1ee8e032159c3d05585be5e25a32f2ed96260e065cc2c020e99236f1119"
   },
   "publicInterfaceAlternatives": {
-    "status": "dispatched-source-only",
-    "contract": "plans/planned/omp-public-interface-alternatives.md",
+    "status": "completed-parent-disposition",
+    "contract": "plans/archive/omp-public-interface-alternatives.md",
     "base": "d31f91d19433685c0a983f251b42afef60b14c51",
     "scope": "Two concrete source-only alternatives: native EditSession writer/state composition and public SDK MCP suppression in existing child transport. No native retry, package implementation or review round.",
     "packageStatusChanges": false,
@@ -11182,12 +11197,35 @@
     "provider": "claudeAgent",
     "model": "claude-opus-5-5",
     "effort": "medium",
-    "handoff": "handoffs/omp/public-interface-alternatives.md"
+    "handoff": "handoffs/omp/public-interface-alternatives.md",
+    "assessment": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interface-alternatives-opus-v1-20261130T014202/result.json",
+    "assessmentSha256": "1f2c05ea4a1811d9ca1c6c56be1f95bbabad0d514684b89efa1a6b1311aad530",
+    "parentDisposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/assessment-disposition.json",
+    "parentDispositionSha256": "ecfe39a5fd777eac217885e600aafb2035b468c9ecaa5577a5b8c3e70146a00a",
+    "contractSha256": "2865afa75fc02de390f519984580489294c9bd2c40bfd2679b5d9706c8780c5a",
+    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/verification.json",
+    "parentVerificationSha256": "ee11c45ed7e8d6145de71ce1d5b580085b5c3744960bb738091fa8b3527efd08"
   },
   "supportedInventoryPreparation": {
     "status": "inputs-prepared-runtime-unrun",
     "lock": "plans/planned/omp-supported-inventory-input-lock.json",
-    "lockSha256": "7e2fb805927d818664abdb3dcc4e04fe57b607c22449ccf97ec6ed09eb0486e9",
-    "scope": "Current 90 supported OMP declarations through85installation units; Pi100declarations through95units. Registry metadata for five formerly missing/reused dependency versions resolves; no install or compatibility result."
-  }
+    "lockSha256": "24c1245844d227822042bb38d4b97b91c1fbaf7b1059c1358fd40ad4dc84d023",
+    "scope": "Current89supportedOMP declarations through84installation units; Pi100declarations through95units. Five retained exact registry metadata records reused; no installation/runtime pass."
+  },
+  "workflowsAcpDiagnostic": {
+    "status": "dispatched-bounded-diagnostic",
+    "contract": "plans/planned/omp-workflows-acp-decision.md",
+    "userDecision": {
+      "date": "2026-11-30",
+      "answer": "ok",
+      "context": "After explanation of MCP/guard conflict in JSON mode and ACP protocol implications; bounded diagnostic approved."
+    },
+    "packageStatusChanges": false,
+    "taskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-workflows-acp-prerequisite-opus-v1",
+    "provider": "claudeAgent",
+    "model": "claude-opus-5-5",
+    "effort": "medium",
+    "handoff": "handoffs/omp/workflows-acp-prerequisite.md"
+  },
+  "previousReadinessDeclarationsBeforeSafetyExclusion": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json"
 }

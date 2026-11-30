@@ -1,5 +1,9 @@
 # OMP Safety Guard package contract
 
+## Current disposition, 30 November 2026
+
+Excluded from stock OMP 19.2.1 support under the existing native-state and writer-preservation requirements. The [current exclusion record](omp-stock-host-exclusions-current.json) pins the source assessment, controlled diagnostics and unchanged Pi runtime. The lower-level native writer callback exists, but no supported extension composition exposes the running host’s owning edit state and writer. No port or review pass is claimed. Requirements and historical attempts below remain recorded.
+
 ## Later user-approved diagnostic scope, 30 November 2026
 
 The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](../archive/omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.

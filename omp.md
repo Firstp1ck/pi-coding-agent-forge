@@ -2,11 +2,11 @@
 
 ## Current checkpoint, 30 November 2026
 
-**84 of 100 applicable packages have accepted current local evidence.** Ten packages have documented stock-host exclusions; six packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages are listed as unsupported rather than passed. The [exclusion evidence](plans/planned/omp-stock-host-exclusions.json) records the ten dispositions and their limits. The supported OMP target is 90 packages; exclusions do not increase the 84 accepted count.
+**84 of 100 applicable packages have accepted current local evidence.** Eleven packages have documented stock-host exclusions; five packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages are listed as unsupported rather than passed. The [exclusion evidence](plans/planned/omp-stock-host-exclusions-current.json) records the eleven dispositions and their limits. The supported OMP target is 89 packages; exclusions do not increase the 84 accepted count.
 
-Safety Guard and Workflows remain open. The user approved testing Pi-equivalent restrictions on OMP-only recovery, virtual and read/grep URL targets, together with a version-pinned child-discovery overlay. The [bounded preflight](plans/archive/omp-pi-equivalent-adaptation-preflight.md) preserves existing verification and review gates; no supported-package count changes.
+Safety Guard is now a documented stock-host exclusion; Workflows remains open. The user approved testing Pi-equivalent restrictions on OMP-only recovery, virtual and read/grep URL targets, together with a version-pinned child-discovery overlay. The [bounded preflight](plans/archive/omp-pi-equivalent-adaptation-preflight.md) preserves existing verification and review gates; no supported-package count changes.
 
-Both bounded candidates remain unsuitable for implementation: the Workflows overlay changes an authored model or leaves MCP active, and the Safety Guard wrapper permits recovery to a different target after its final check in a controlled test. The parent audits preserve the unrun coverage and do not establish a host exclusion. Neither package status changes.
+Both bounded candidates were unsuitable for implementation: the Workflows overlay changes an authored model or leaves MCP active, and the Safety Guard wrapper permits recovery to a different target after its final check in a controlled test. The diagnostic-only audits preserve their unrun coverage. A later source assessment establishes Safety Guard’s exclusion under its native-state/writer requirements. Workflows has a public ACP subprocess alternative, and the user approved its bounded diagnostic; no production adapter is accepted.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [historical strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
@@ -28,7 +28,7 @@ The five general prompt aliases are implemented at `09fa092d`: `/code-review-pro
 
 ## Documented stock-host exclusions
 
-These ten packages remain in the 100-package inventory but are unsupported on unmodified OMP 19.2.1 under their existing requirements. The user authorized documented exclusions when the required behavior needs a host change. The supported target is 90 packages; 84 have accepted local evidence and six remain open. Exclusions are not passes, and combined supported-inventory verification is still required.
+These eleven packages remain in the 100-package inventory but are unsupported on unmodified OMP 19.2.1 under their existing requirements. The user authorized documented exclusions when the required behavior needs a host change. The supported target is 89 packages; 84 have accepted local evidence and five remain open. Exclusions are not passes, and combined supported-inventory verification is still required.
 
 | Package | Unsupported behavior and host limitation | Compatibility details |
 | --- | --- | --- |
@@ -42,10 +42,11 @@ These ten packages remain in the 100-package inventory but are unsupported on un
 | Git Footer Status | Footer replacement is unsupported on OMP 19.2.1: the host ignores custom footer registrations. | [Reference](pi-extension-git-footer-status/TECHNICAL.md#omp-1921-compatibility) |
 | Writer | Writer is unsupported on OMP 19.2.1 because the host always treats workspaces as trusted and supplies no real workspace-trust decision. | [Reference](pi-package-writer/TECHNICAL.md#omp-1921-compatibility) |
 | Natural Conversation | Safe conversation mode is unsupported on OMP 19.2.1: leaving it does not restore native tool commands correctly, and refusing a delegated task can crash the interface. | [Reference](pi-package-natural-conversation/TECHNICAL.md#omp-1921-compatibility) |
+| Safety Guard | Native edit protection is unsupported on OMP 19.2.1: extensions cannot refuse the actual recovered write while preserving the host’s edit state and native writer. | [Reference](pi-extension-safety-guard/TECHNICAL.md#omp-1921-compatibility) |
 
 Git Footer could be redesigned around status rows, and Writer could gain a package-owned trust policy. Those alternatives do not preserve the required footer replacement or host-owned trust decision and have not been selected or implemented. The exclusions are scoped to the existing contracts; they do not establish that every redesign or later OMP release needs a host patch.
 
-The [tracked exclusion record](plans/planned/omp-stock-host-exclusions.json) binds each requirement, current documentation tree, unchanged runtime files, retained native observations and stock source hashes. No runtime probe was rerun for this documentation update. Pi runtime and manifests remain unchanged. Private host candidates are diagnostic only. Safety Guard and Workflows remain unresolved because a host change has not been established as necessary. Cancelled work, provider rejection and incomplete reviews remain open gates.
+The [tracked exclusion record](plans/planned/omp-stock-host-exclusions-current.json) binds each requirement, current documentation tree, unchanged runtime files, retained native observations and stock source hashes. No runtime probe was rerun for this documentation update. Pi runtime and manifests remain unchanged. Private host candidates are diagnostic only. Safety Guard’s public native callback exists, but no supported composition exposes the owning host edit state and writer. Workflows remains open because ACP offers a concrete package-only alternative. Cancelled work, provider rejection and incomplete reviews remain open gates.
 
 ## Earlier package checkpoints
 
@@ -153,7 +154,7 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-extension-release-npm | 0.5.5 | accepted-local-evidence |
 | @firstpick/pi-extension-reverse-last | 0.2.4 | accepted-local-evidence |
 | @firstpick/pi-extension-review | 0.1.3 | excluded-stock-host |
-| @firstpick/pi-extension-safety-guard | 0.3.3 | blocked-host-prerequisite |
+| @firstpick/pi-extension-safety-guard | 0.3.3 | excluded-stock-host |
 | @firstpick/pi-extension-setup-skills | 0.3.2 | accepted-local-evidence |
 | @firstpick/pi-extension-small-modal-reliability | 0.1.8 | implementation-incomplete-provider-rejected |
 | @firstpick/pi-extension-stats | 0.3.7 | accepted-local-evidence |

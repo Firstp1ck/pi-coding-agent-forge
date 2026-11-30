@@ -1,5 +1,9 @@
 # OMP Workflows runtime port contract
 
+## Approved ACP diagnostic, 30 November 2026
+
+The user approved testing the [ACP child design](omp-workflows-acp-decision.md) after the parent explained the JSON-mode MCP conflict and event, usage and cancellation implications. This authorizes a bounded stock-host diagnostic of a separate-process ACP transport. It does not adopt a production adapter, waive isolation or change existing verification/review gates. The original JSON requirements below remain the baseline until an inspected ACP implementation preserves their behavior.
+
 ## Later user-approved diagnostic scope, 30 November 2026
 
 The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](../archive/omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.

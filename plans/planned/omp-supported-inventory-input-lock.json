@@ -1,16 +1,16 @@
 {
   "status": "prepared-inputs-not-an-integration-pass",
-  "sourceRevision": "d222edfb42022cf56355624c7754a33cd863c454",
-  "inventoryDeclarationSha256": "4d28f6d9f637c60a784a709497836622e179c5e51a0faf6ad3aa183980f86446",
-  "input": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/inputs.json",
-  "inputSha256": "9787422fd40e481937a5a43bf38b0803a39e293f6ca61cba0824911452a602a8",
+  "sourceRevision": "ac72098404806ee45f3ff8576cdf7486b5df36b3",
+  "inventoryDeclarationSha256": "7616bd8c9aceeb0850dd894b48ed5ff226083009a14ff797a8258e77b59458b2",
+  "input": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/supported-inventory-inputs.json",
+  "inputSha256": "a49498f59f7f6f1b0b1a16338cdfaac8cee1db8c7d327f0e8eaa51226f47dba2",
   "generator": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/prepare.mjs",
   "generatorSha256": "fa0523a24778b6e2c9d284ecbea2f4689eb3cf2082456b559cede0c18fac31bd",
   "counts": {
     "declarations": 100,
-    "ompSupportedDeclarations": 90,
-    "stockHostExclusions": 10,
-    "ompInstallationUnits": 85,
+    "ompSupportedDeclarations": 89,
+    "stockHostExclusions": 11,
+    "ompInstallationUnits": 84,
     "piRegressionDeclarations": 100,
     "piInstallationUnits": 95,
     "enclosedVendors": 5
@@ -54,17 +54,6 @@
   ],
   "supportedRangeMismatches": [
     {
-      "from": "pi-extension-safety-guard",
-      "scope": "dependencies",
-      "dependency": "@firstpick/pi-utils",
-      "range": "^0.2.7",
-      "ompSupportedInventory": true,
-      "candidatePath": "pi-utils",
-      "candidateVersion": "0.3.3",
-      "candidateSatisfiesRange": false,
-      "disposition": "Use a separately resolved satisfying dependency or an authorized verified range change; do not force-link the current candidate."
-    },
-    {
       "from": "pi-extension-small-modal-reliability",
       "scope": "dependencies",
       "dependency": "@firstpick/pi-utils",
@@ -94,5 +83,9 @@
     "Pi regression without duplicated Lifecycle vendors"
   ],
   "runtimeRuns": 0,
-  "packagesChanged": false
+  "packagesChanged": false,
+  "previousInputLock": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/previous-supported-inventory-input-lock.json",
+  "previousInputLockSha256": "7e2fb805927d818664abdb3dcc4e04fe57b607c22449ccf97ec6ed09eb0486e9",
+  "refreshScript": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/integrate.py",
+  "refreshScriptSha256": "638262da99a0281450002eb1d459db5c7c1fe62090c3650e23519612c42eab68"
 }
