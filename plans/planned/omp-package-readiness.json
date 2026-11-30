@@ -11324,7 +11324,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "candidate-returned-parent-corrections-required-not-integrated",
+    "status": "candidate-not-integrated-completion-worker-running",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11363,7 +11363,20 @@
     "parentAuditLock": "plans/planned/omp-workflows-acp-port-parent-lock.json",
     "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
     "reviewRoundsStarted": 0,
-    "integrationAllowed": false
+    "integrationAllowed": false,
+    "completionTask": {
+      "taskId": "node:delegated-task:command%3Amcp%3A33562e5f-f6f4-4cfc-af66-40629f470ac2%3Adelegate-task%3Aomp-workflows-acp-port-completion-opus-v1",
+      "model": "claude-opus-5-5",
+      "provider": "claudeAgent",
+      "effort": "medium",
+      "base": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
+      "isolation": "T3-managed worktree",
+      "maxNativeStarts": 96,
+      "maxSyntheticRequests": 320,
+      "maxExecutedNativeSeconds": 720,
+      "harnessCorrectionsAllowed": 1,
+      "reviewRoundsConsumed": 0
+    }
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
