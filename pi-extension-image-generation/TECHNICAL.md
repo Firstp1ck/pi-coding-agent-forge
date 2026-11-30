@@ -2,6 +2,10 @@
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP compatibility status
+
+Image Generation is excluded from this stock OMP 19.2.1 readiness release at the user's request. Its Pi package remains available; OMP generation, setup dialogs and trust behavior have not been accepted. The OMP adaptation and trust prerequisite were not completed after its implementation launch was cancelled. This is a release-scope exclusion, not a finding that every package-only adaptation is impossible. It does not remove Pi functionality or waive Pi regression checks.
+
 ## Requirements and authentication
 
 - Node.js 22.19 or later.

@@ -4,6 +4,10 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## OMP readiness exclusion
+
+The isolated ACP/private-telemetry candidate has parent-verified corrections, but its native-start budget failed at 99/96 and native/Pi acceptance and integration remain incomplete. Both original review rounds are exhausted. The user explicitly excluded this unfinished adaptation from the OMP release scope on 30 November 2026. Preserve existing negative and partial evidence; do not treat the exclusion as a host-source impossibility claim, a passing review or authorization to retry a cancelled/rejected task. Pi stays in the final regression inventory.
+
 ## OMP descendant ownership on Linux
 
 The native shell detaches external commands into their own sessions and groups. Signalling only the task group therefore misses ordinary tool descendants. The OMP runner samples numeric PID, parent and start-time fields from `/proc` every 250 ms while the task is active and refreshes its set at termination. It retains identities across reparenting and checks start ticks again before signalling each descendant. For descendants using the same executable, it checks the second argument against stock 19.2.1's shared-daemon selector and excludes that daemon and its descendants. Arguments and environment values are never retained or logged. Loss of the process table fails the task; other platforms retain their existing process handling and are not verified by the Linux checks.

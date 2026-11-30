@@ -2,6 +2,8 @@
 
 Adds bounded evidence, scope, verification, and recovery controls so a smaller model can work through a task without treating its own claims as proof.
 
+> Small Model Reliability is excluded from this stock OMP 19.2.1 readiness release at the user's request. Use the Pi package for its documented controls; the OMP adaptation is incomplete.
+
 ## What you can do
 
 - Keep a durable task, plan, scratchpad, evidence pack, and verification status.

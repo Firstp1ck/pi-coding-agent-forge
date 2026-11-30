@@ -1,6 +1,8 @@
 # Workflows for Pi
 
-Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt. It works in Pi and in Oh My Pi (OMP).
+Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt.
+
+> Workflows is excluded from this stock OMP 19.2.1 readiness release at the user's request. The experimental OMP entry point remains in the source, but is not accepted for normal use. The Pi entry point and JSON child transport remain available.
 
 ## What you can do
 
@@ -8,7 +10,6 @@ Run saved, repeatable Pi workflows without putting all workflow logic in one lar
 - Shows progress, pauses, resumes, and retries.
 - Supports safe worktree-based changes when a workflow needs them.
 - Lets successful runs be saved as reusable workflows.
-- Runs the same workflows in OMP, with each workflow step in its own OMP process.
 
 ## Install
 
@@ -19,12 +20,6 @@ pi install npm:@firstpick/pi-extension-workflows
 ```
 
 Restart Pi if the package does not appear in your current session.
-
-In Oh My Pi, install it as a plugin:
-
-```bash
-omp plugin install @firstpick/pi-extension-workflows
-```
 
 ## How to use it
 

@@ -4,6 +4,10 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
+## OMP compatibility status
+
+Workflows is excluded from this stock OMP 19.2.1 readiness release at the user's request. The experimental OMP entry point remains in the source, but is not accepted for normal use. The Pi entry point and JSON child transport remain available. The isolated ACP/private-telemetry candidate has parent-verified corrections, but its native-start budget failed at 99/96 and native/Pi acceptance and integration remain incomplete. Both original review rounds are exhausted. This is a release-scope exclusion, not a finding that every package-only adaptation is impossible. It does not remove Pi functionality or waive Pi regression checks.
+
 ## Commands
 
 ```text
@@ -85,11 +89,11 @@ Existing files are not overwritten without confirmation. Project saves require a
 
 Older JSON workflows remain readable for migration but are deprecated. New workflows use JavaScript. Use the contributor guide when creating or converting workflow files.
 
-## Oh My Pi (OMP)
+## Experimental OMP candidate
 
-Install with `omp plugin install @firstpick/pi-extension-workflows`. OMP loads the package's OMP entry point; the commands, workflow locations, run history and policy files are the same as in Pi. Run history and policies stay under `~/.pi/agent/` (or `PI_CODING_AGENT_DIR`), so Pi and OMP share them.
+The unaccepted candidate loads the package's OMP entry point; the commands, workflow locations, run history and policy files are the same as in Pi. Run history and policies stay under `~/.pi/agent/` (or `PI_CODING_AGENT_DIR`), so Pi and OMP share them.
 
-Tested with OMP 19.2.1 on Linux. Other platforms and OMP versions are not verified.
+Scoped diagnostic checks used OMP 19.2.1 on Linux. They do not establish readiness; complete acceptance remains open. Other platforms and OMP versions are not verified.
 
 Each workflow step runs as a separate process with only the step's tools and the workflow's own task extension. Other OMP plugins, extensions and MCP servers are not loaded into step processes. Step conversations are kept in a temporary folder that is deleted when the step ends. OMP can retain pointers to the deleted session paths in its agent directory's `custom-session-files/` and empty ownership-lock files under `~/.omp/run/session-owners/`. These host-owned records contain no conversation text; Workflows does not delete them. OMP's own maintenance controls manage its session pointers.
 

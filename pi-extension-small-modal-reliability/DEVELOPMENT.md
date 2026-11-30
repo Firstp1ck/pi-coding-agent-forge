@@ -4,6 +4,10 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
+## OMP readiness exclusion
+
+The OMP continuation ended with a provider safety-filter rejection. Essential-control scheduling, receipt correlation and full acceptance remain incomplete. The user explicitly excluded this unfinished adaptation from the OMP release scope on 30 November 2026. Preserve existing negative and partial evidence; do not treat the exclusion as a host-source impossibility claim, a passing review or authorization to retry a cancelled/rejected task. Pi stays in the final regression inventory.
+
 ## Development setup and checks
 
 For an explicitly authorized fresh checkout, run `npm ci --ignore-scripts` in this package to install its pinned local test dependencies. Routine verification reuses that setup; it must not publish, change active Pi settings, install globally, or invoke real providers.

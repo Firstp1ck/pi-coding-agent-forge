@@ -27,7 +27,7 @@ The second command displays the installed skill instructions. Start a fresh OMP 
 
 OMP support is being added package by package. Follow each package's README for its supported commands and limitations. The [theme bundle](pi-package-themes-bundle/README.md) requires an explicit palette installation; linking it alone does not install OMP themes. The [compatibility and readiness report](omp.md) records current verification limits and preserves the original probe as historical evidence.
 
-Eleven packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. Other unfinished adaptations remain separate from these exclusions.
+Eleven packages are excluded from stock OMP 19.2.1 support because required behavior depends on missing or broken public host capabilities. Their Pi packages remain in the catalog. See the [documented exclusions](omp.md#documented-stock-host-exclusions) for the affected features and limits. The user also excluded the unfinished Image Generation, Small Model Reliability and Workflows adaptations from this OMP release. These three are scope exclusions, without a claim that changing OMP source is necessary. All fourteen packages remain in the Pi regression inventory.
 
 ## Find what you need
 
