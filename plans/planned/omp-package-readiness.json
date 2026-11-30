@@ -4222,7 +4222,64 @@
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
       "commit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "screenshots": [],
-      "reviews": [],
+      "reviews": [
+        {
+          "slot": "Sol",
+          "round": 1,
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "effort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r1-integrated-v1",
+          "status": "completed-request-changes-parent-confirmed",
+          "report": "handoffs/omp/reviews/workflows-acp-sol-r1.md",
+          "executedModel": "gpt-6.1-sol",
+          "findings": [
+            "SOL-R1-1",
+            "SOL-R1-2"
+          ],
+          "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json"
+        },
+        {
+          "slot": "Astra (original Neon replacement)",
+          "round": 1,
+          "model": "gpt-6-astra",
+          "provider": "codex",
+          "effort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r1-integrated-v1",
+          "status": "completed-request-changes-parent-confirmed",
+          "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r1-Oc04Uhyz/report.md",
+          "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
+          "executedModel": "gpt-6-astra",
+          "findings": [
+            "ASTRA-R1-A1",
+            "ASTRA-R1-A2"
+          ]
+        },
+        {
+          "slot": "Sol",
+          "round": 2,
+          "model": "gpt-6.1-sol",
+          "provider": "codex",
+          "effort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r2-fixes-v1",
+          "status": "running",
+          "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+          "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+          "report": "handoffs/omp/reviews/workflows-acp-sol-r2.md"
+        },
+        {
+          "slot": "Astra (original Neon replacement)",
+          "round": 2,
+          "model": "gpt-6-astra",
+          "provider": "codex",
+          "effort": "high",
+          "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
+          "status": "running",
+          "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+          "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+          "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
+        }
+      ],
       "workerContract": "plans/planned/omp-workflows-worker-contract.md",
       "workerRequestId": "omp-workflows-implementation-sol-v1",
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
@@ -11331,7 +11388,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "round-one-fixes-verified-round-two-pending",
+    "status": "round-two-running",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11369,7 +11426,7 @@
     "candidateArchiveFiles": 55,
     "parentAuditLock": "plans/planned/omp-workflows-acp-port-parent-lock.json",
     "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
-    "reviewRoundsStarted": 1,
+    "reviewRoundsStarted": 2,
     "integrationAllowed": true,
     "completionTask": {
       "taskId": "node:delegated-task:command%3Amcp%3A33562e5f-f6f4-4cfc-af66-40629f470ac2%3Adelegate-task%3Aomp-workflows-acp-port-completion-opus-v1",
@@ -11424,6 +11481,30 @@
           "ASTRA-R1-A1",
           "ASTRA-R1-A2"
         ]
+      },
+      {
+        "slot": "Sol",
+        "round": 2,
+        "model": "gpt-6.1-sol",
+        "provider": "codex",
+        "effort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r2-fixes-v1",
+        "status": "running",
+        "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+        "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "report": "handoffs/omp/reviews/workflows-acp-sol-r2.md"
+      },
+      {
+        "slot": "Astra (original Neon replacement)",
+        "round": 2,
+        "model": "gpt-6-astra",
+        "provider": "codex",
+        "effort": "high",
+        "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
+        "status": "running",
+        "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+        "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
       }
     ],
     "reviewDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",

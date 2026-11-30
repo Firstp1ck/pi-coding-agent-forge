@@ -1,5 +1,5 @@
 {
-  "status": "round-one-fixes-verified-round-two-pending",
+  "status": "round-two-running",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
   "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
   "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
@@ -49,7 +49,7 @@
     }
   ],
   "integrationAllowed": true,
-  "reviewRoundsStarted": 1,
+  "reviewRoundsStarted": 2,
   "readinessChanged": false,
   "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
   "initialCandidateRecordPreservedIn": "git:8b63efe2:plans/planned/omp-workflows-acp-port-parent-lock.json",
@@ -107,6 +107,30 @@
         "ASTRA-R1-A1",
         "ASTRA-R1-A2"
       ]
+    },
+    {
+      "slot": "Sol",
+      "round": 2,
+      "model": "gpt-6.1-sol",
+      "provider": "codex",
+      "effort": "high",
+      "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r2-fixes-v1",
+      "status": "running",
+      "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+      "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+      "report": "handoffs/omp/reviews/workflows-acp-sol-r2.md"
+    },
+    {
+      "slot": "Astra (original Neon replacement)",
+      "round": 2,
+      "model": "gpt-6-astra",
+      "provider": "codex",
+      "effort": "high",
+      "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
+      "status": "running",
+      "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
+      "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+      "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
     }
   ],
   "roundOneDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
