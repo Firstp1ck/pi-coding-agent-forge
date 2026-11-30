@@ -11056,5 +11056,26 @@
     "acceptanceSha256": "e01bd80767d015f82370707b94694ad1283e56f3674dbe97cf35a63434747d57"
   },
   "previousReadinessDeclarationsBeforeAliasAcceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json",
-  "previousReadinessDeclarationsBeforeStockExclusions": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json"
+  "previousReadinessDeclarationsBeforeStockExclusions": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json",
+  "remainingHostExclusionAssessment": {
+    "status": "running-source-and-retained-evidence-only",
+    "contract": "plans/planned/omp-remaining-host-exclusion-assessment.md",
+    "taskId": "node:delegated-task:command%3Amcp%3A50d98263-b3bc-4645-9b67-604e6e632ca2%3Adelegate-task%3Aomp-remaining-host-exclusion-evidence-opus-v1",
+    "model": "claude-opus-5-5",
+    "provider": "claudeAgent",
+    "effort": "medium",
+    "packages": [
+      "pi-extension-safety-guard",
+      "pi-extension-workflows"
+    ],
+    "base": "d53b1cbc",
+    "report": "handoffs/omp/remaining-host-exclusion-assessment.md",
+    "scope": "New read-only exclusion-eligibility disposition under later user authorization. No native probe, third Workflows attempt, port, review round, rejected-task retry or status promotion.",
+    "currentAccounting": {
+      "acceptedLocal": 84,
+      "excludedStockHost": 10,
+      "remainingOpen": 6,
+      "total": 100
+    }
+  }
 }
