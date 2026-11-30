@@ -1,0 +1,46 @@
+{
+  "status": "candidate-not-integrated-parent-corrections-required",
+  "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
+  "packageTree": "071245ddf542b64c88ea05b6478395daae02b217",
+  "archiveSha256": "bcdd80a80a75bdd8441189b6c964b0684f65c8518db43f949dcb7cc8c3628ff6",
+  "archiveFiles": 55,
+  "retainedArtifactFiles": 842,
+  "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X",
+  "files": {
+    "audit.py": "bea78bf17b72d373ed8bf8cf0c97dad388c422fc80b831b60c8aecfe73913ac1",
+    "audit.json": "ea683d2c2437530e03ea096894f0703526a3e2937471f406c7c1b24339fcdb87",
+    "manifest-check.json": "6037c73511281dd0dd7125b453da40e5f2bed2bf8e405f475a37087b8fb47ce4",
+    "archive-check.json": "2634909e54f6e6da052b77457d328408bc6ba354ba7f4d2de3cdcc0e0a4090cf",
+    "installed-check.json": "2634909e54f6e6da052b77457d328408bc6ba354ba7f4d2de3cdcc0e0a4090cf",
+    "missing-source.mjs": "498f5c197168c35d0ef5a961e9cf7910c019687bd37a96af76c13a5c27d46bfe",
+    "missing-source.json": "0d2f71787ae7ae0824d370f930d8920e2da273580261c1192e23351574ed2440",
+    "usage-check.mjs": "9ff74c3bf2a157a87525eb1cd5f3454fe89c2cda084e2660c114154481553119",
+    "usage-check.json": "83cf4d163c8a09a574d8aa3535d47b881afa44aa2eab81d5ba72cd9bbb8360aa",
+    "npm-test.log": "24887ff8304bbb2baee4fc8b01b54b6f31b95f1d427ff0432c6f55398d1b79fd",
+    "npm-test.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+  },
+  "findings": [
+    {
+      "id": "P1",
+      "disposition": "accepted",
+      "property": "refuse missing-source native edit recovery",
+      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/missing-source.json"
+    },
+    {
+      "id": "P2",
+      "disposition": "accepted",
+      "property": "fail closed on individually missing usage fields including cost and totalTokens",
+      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/usage-check.json"
+    },
+    {
+      "id": "V1",
+      "disposition": "accepted",
+      "property": "complete required native channel-fault verification",
+      "evidence": "worker e2e/channel/DISPOSITION.md"
+    }
+  ],
+  "integrationAllowed": false,
+  "reviewRoundsStarted": 0,
+  "readinessChanged": false,
+  "completionContract": "plans/planned/omp-workflows-acp-port-completion.md"
+}

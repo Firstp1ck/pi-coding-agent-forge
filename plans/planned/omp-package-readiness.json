@@ -11324,7 +11324,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "dispatched-user-approved-isolated-implementation",
+    "status": "candidate-returned-parent-corrections-required-not-integrated",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11354,7 +11354,16 @@
     "baseTree": "ac54ad97d891991edeb9ac5cfe60ad8b721636cc",
     "parentAlignment": "History-preserving merge into clean retained launcher checkout; exact tree equals canonical base, original e0a11e26 parent retained. Worker inherits canonical ancestor without changing canonical package trees.",
     "handoff": "handoffs/omp/workflows-acp-port-opus-v1.md",
-    "acceptanceChanged": false
+    "acceptanceChanged": false,
+    "candidatePackageChanges": true,
+    "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
+    "candidatePackageTree": "071245ddf542b64c88ea05b6478395daae02b217",
+    "candidateArchiveSha256": "bcdd80a80a75bdd8441189b6c964b0684f65c8518db43f949dcb7cc8c3628ff6",
+    "candidateArchiveFiles": 55,
+    "parentAuditLock": "plans/planned/omp-workflows-acp-port-parent-lock.json",
+    "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
+    "reviewRoundsStarted": 0,
+    "integrationAllowed": false
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
