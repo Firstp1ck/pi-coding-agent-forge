@@ -104,6 +104,26 @@ try {
   await denied("edit", { input: "*** Begin Patch" }, /replace-style/);
   await denied("edit", { path: "src/a.ts", edits: [{ rename: "../x" }] }, /replace-style/);
 
+  // A replace edit of a missing file is refused even when a same-named file exists deeper in the root, which
+  // OMP's native edit would otherwise change instead. Containment alone admits it (nearest existing ancestor).
+  await mkdir(path.join(root, "nested"));
+  await writeFile(path.join(root, "nested", "input.txt"), "BEFORE\n");
+  await denied("edit", { path: "input.txt", old_string: "BEFORE", new_string: "AFTER" }, /edit of a missing file/);
+  await denied("edit", { path: path.join(root, "input.txt"), old_string: "BEFORE", new_string: "AFTER" }, /edit of a missing file/);
+  await denied("edit", { path: "nested/missing.txt", old_string: "a", new_string: "b" }, /edit of a missing file/);
+  await denied("edit", { path: "src", old_string: "a", new_string: "b" }, /not a regular file/);
+  await denied("edit", { path: "input.txt", old_string: "BEFORE", new_string: "AFTER" }, /edit of a missing file/, null);
+  await allowed("edit", { path: "nested/input.txt", old_string: "BEFORE", new_string: "AFTER" });
+  await allowed("write", { path: "input.txt", content: "created" });
+
+  // Host-aligned target classes (OMP 19.2.1 extractUriScheme and expandTilde).
+  await denied("read", { path: "foo:img" }, /URI/);
+  await denied("read", { path: "custom:item" }, /URI/);
+  await denied("read", { path: "C:\\Windows" }, /drive path/);
+  await allowed("read", { path: "notes.v2:x" });
+  await allowed("read", { path: "README:raw:1-20" });
+  await allowed("read", { path: "a:12" });
+
   // Ordinary in-root use keeps working, including OMP selectors, lists, missing paths and the root alias.
   for (const value of [
     "src/a.ts",

@@ -94,7 +94,7 @@ assert.match(mapToolsForOmp(["apply_patch"]).error, /'apply_patch' is not suppor
 {
   const shellPolicy = { ...policy(["bash"]), permissions: { write: false, shell: true, network: false }, shellAllowlist: ["ls"] };
   const writePolicy = { ...policy(["read", "edit"]), permissions: { write: true, shell: false, network: false } };
-  const call = (kind) => (kind ? { toolName: "bash", input: { command: "ls" } } : { toolName: "edit", input: { path: "input.txt", old_string: "a", new_string: "b" } });
+  const call = (kind) => (kind ? { toolName: "bash", input: { command: "ls" } } : { toolName: "edit", input: { path: "README.md", old_string: "a", new_string: "b" } });
   const turns = (kind, session) => [{ usage: [1, 1, 0], tools: 1, ...call(kind), permission: { kind, session } }, { usage: [1, 1, 0], stop: "stop", text: "p" }];
   for (const [label, scenario, extra, expected] of [
     ["granted bash", { turns: turns("execute") }, { agentPolicy: shellPolicy, task: { tools: ["bash"] } }, "allow_once"],
@@ -157,6 +157,60 @@ assert.match(mapToolsForOmp(["apply_patch"]).error, /'apply_patch' is not suppor
   const { result } = await run({ turns: [{ usage: [0, 0, 0], stop: "error" }] });
   assert.equal(result.ok, false);
   assert.equal(result.error, "SYNTHETIC provider error");
+}
+
+// Usage evidence must carry every field the accounting formula reads. A missing or malformed field fails
+// the task instead of being counted as zero; explicit zeros are complete evidence.
+{
+  const full = { input: 10, output: 2, cacheRead: 0, cacheWrite: 0, totalTokens: 12, cost: { total: 3 } };
+  const cases = [
+    ...Object.keys(full).map((field) => [`missing ${field}`, Object.fromEntries(Object.entries(full).filter(([key]) => key !== field))]),
+    ["cost without total", { ...full, cost: {} }],
+    ["string cost", { ...full, cost: "3" }],
+    ["negative input", { ...full, input: -1 }],
+    ["non-finite total", { ...full, totalTokens: Number.POSITIVE_INFINITY }],
+    ["string output", { ...full, output: "2" }],
+    ["no usage", null],
+  ];
+  for (const [label, usage] of cases) {
+    const { result, pid } = await run({ turns: [{ usage, stop: "stop", text: "DONE" }] });
+    assert.equal(result.ok, false, `${label}: accepted with usage ${JSON.stringify(result.usage)}`);
+    assert.equal(result.error, "Workflow task telemetry failed: assistant record has incomplete usage.", label);
+    assert.ok(gone(pid), label);
+  }
+  // The same rule applies to provider-error records and to aborted records that reach only message_end.
+  {
+    const { result } = await run({ turns: [{ usage: { ...full, cost: undefined }, stop: "error" }] });
+    assert.equal(result.error, "Workflow task telemetry failed: assistant record has incomplete usage.");
+  }
+  {
+    const { result } = await run({ abortUsage: { ...full, totalTokens: undefined }, turns: [{ selfAbort: true }] });
+    assert.equal(result.error, "Workflow task telemetry failed: assistant record has incomplete usage.");
+  }
+  {
+    // A valid zero-usage abort the parent did not request is still a visible failure, counted as one turn.
+    const { result } = await run({ turns: [{ selfAbort: true }] });
+    assert.equal(result.error, "Workflow task telemetry failed: task stopped without a parent request.");
+    assert.deepEqual({ turns: result.usage.turns, cost: result.usage.cost, input: result.usage.input }, { turns: 1, cost: 0, input: 0 });
+  }
+  {
+    // Explicit zero usage with a numeric cost is complete; one message is counted once (no double count via message_end).
+    const { result } = await run({ turns: [{ usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: 0 }, stop: "stop", text: "Z" }] });
+    assert.equal(result.ok, true, result.error);
+    assert.deepEqual(
+      { turns: result.usage.turns, input: result.usage.input, output: result.usage.output, contextTokens: result.usage.contextTokens, cost: result.usage.cost },
+      { turns: 1, input: 0, output: 0, contextTokens: 0, cost: 0 },
+    );
+  }
+  {
+    // A complete record still uses the unchanged formula: totals, context tokens and cost.
+    const { result } = await run({ turns: [{ usage: full, stop: "stop", text: "F" }] });
+    assert.equal(result.ok, true, result.error);
+    assert.deepEqual(
+      { turns: result.usage.turns, input: result.usage.input, output: result.usage.output, contextTokens: result.usage.contextTokens, cost: result.usage.cost },
+      { turns: 1, input: 10, output: 2, contextTokens: 12, cost: 3 },
+    );
+  }
 }
 
 // Session evidence that does not match the parent's request fails closed.

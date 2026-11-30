@@ -106,8 +106,8 @@ A step that asks for any other tool fails before it starts; tools are never drop
 Differences from Pi you may notice:
 
 - **Project trust.** OMP reports every project as trusted, so `.pi/workflows/` and `.pi/workflow-policy.json` are always loaded. Review them before opening a project.
-- **Edits.** Steps use OMP's replace-style edit (`path`, `old_string`, `new_string`). Patch, hashline and other edit formats are refused.
-- **Targets.** OMP tools accept lists, `:` selectors, `@` and `~` prefixes and URLs in one argument. Every local path they name must stay inside the step's folder. URL, internal (`local://`, `skill://`, `proc://`) and resource URI targets, Windows drive paths, `~user` paths and `..` after a wildcard are refused, as they have no Pi equivalent. Paths that only look like a URI, such as `notes:draft`, are refused too.
+- **Edits.** Steps use OMP's replace-style edit (`path`, `old_string`, `new_string`). Patch, hashline and other edit formats are refused. An edit must name a file that already exists, as in Pi; create new files with `write`. OMP can otherwise apply an edit of a missing file to a different file with the same name, so that edit is refused and no file changes. The check runs just before the edit, so a file another program deletes or replaces at that moment is not covered.
+- **Targets.** OMP tools accept lists, `:` selectors, `@` and `~` prefixes and URLs in one argument. Every local path they name must stay inside the step's folder. URL, internal (`local://`, `skill://`, `proc://`) and resource URI targets, Windows drive paths, `~user` paths and `..` after a wildcard are refused, as they have no Pi equivalent. OMP reads a name such as `notes:draft` as a resource URI, so it is refused too. Names OMP treats as files, such as `notes.v2:draft`, `Makefile:12` or `README:raw`, work normally. OMP expands `~user` to a folder inside your home directory, not to another user's home.
 - **Shell.** Background and service shell runs (`async`, `name`, `ready`) are refused, so no step leaves processes running after it ends. Shell permission and the shell allowlist apply as in Pi. OMP normally asks before running shell commands and edits; for workflow steps the workflow answers that question itself, once per call and only after its own policy check admitted the call, because Pi has no such prompt.
 
 ## Troubleshooting
@@ -117,4 +117,4 @@ Differences from Pi you may notice:
 - Review permission ceilings when writing, shell, or network actions are denied.
 - Use `/workflow worktrees` before applying or cleaning isolated changes.
 - A budget stop keeps partial evidence but does not automatically continue.
-- In OMP, a step that fails with `Workflow task telemetry failed` lost its usage reports; retry it. A step refused with `is not supported for OMP workflow tasks` asks for a tool OMP does not provide.
+- In OMP, a step that fails with `Workflow task telemetry failed` lost its usage reports or received incomplete ones; retry it. Every model reply must report input, output, cache-read, cache-write and total tokens and its cost, so a missing value is never counted as zero. Replies that report an explicit zero, such as a cancelled reply, are accepted. A step refused with `is not supported for OMP workflow tasks` asks for a tool OMP does not provide.

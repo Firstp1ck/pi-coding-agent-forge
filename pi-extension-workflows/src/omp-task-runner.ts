@@ -21,7 +21,6 @@ import {
   OMP_TASK_MAX_TOTAL_BYTES,
   formatChannelSpec,
   frameLimitBytes,
-  type OmpTaskUsage,
 } from "./omp-task-protocol.ts";
 import type { TaskContext, TaskResult, WorkflowTask, WorkflowUsage } from "./types.ts";
 
@@ -103,8 +102,21 @@ function sameSet(left: unknown, right: string[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
-function completeUsage(usage: OmpTaskUsage | null | undefined): usage is OmpTaskUsage & { input: number; output: number; cacheRead: number; cacheWrite: number } {
-  return !!usage && [usage.input, usage.output, usage.cacheRead, usage.cacheWrite].every((value) => typeof value === "number");
+/** The usage fields the existing per-assistant formula reads. */
+const ACCOUNTED_USAGE_FIELDS = ["input", "output", "cacheRead", "cacheWrite", "totalTokens", "cost"] as const;
+
+/**
+ * Whether one assistant record carries every field the accounting formula reads as a finite, non-negative
+ * number. The formula itself treats an absent field as zero, which is right for Pi's JSON events but would
+ * invent usage here: a missing or malformed field on the private channel is broken evidence, not zero.
+ * Explicit zeros (aborted and provider-error messages) are complete.
+ */
+export function completeUsage(usage: unknown): usage is { [K in (typeof ACCOUNTED_USAGE_FIELDS)[number]]: number } {
+  if (!usage || typeof usage !== "object") return false;
+  return ACCOUNTED_USAGE_FIELDS.every((field) => {
+    const value = (usage as Record<string, unknown>)[field];
+    return typeof value === "number" && Number.isFinite(value) && value >= 0;
+  });
 }
 
 /**
@@ -316,7 +328,7 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
         if (frame.source === "message_end" && frame.stopReason !== "aborted" && frame.stopReason !== "error") {
           return failClosed("assistant message ended without its finalization record");
         }
-        if (!completeUsage(frame.usage)) return failClosed("assistant record has no usage");
+        if (!completeUsage(frame.usage)) return failClosed("assistant record has incomplete usage");
         assistants.set(frame.id, { source: frame.source, key: frame.key, stopReason: frame.stopReason, ended: frame.source === "message_end" });
         const message = {
           role: "assistant",

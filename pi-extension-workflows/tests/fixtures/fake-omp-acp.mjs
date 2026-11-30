@@ -33,7 +33,7 @@ const askPermission = (permission) => new Promise((resolve) => {
 });
 let ts = 1000;
 const msg = (stopReason, usage, text, toolCalls = 0) => ({ role: "assistant", timestamp: scenario.sameTimestamp ? 1 : ts++, provider: ctx.model.provider, model: ctx.model.id, stopReason,
-  usage: usage === null ? undefined : { input: usage[0], output: usage[1], cacheRead: usage[2], cacheWrite: 0, totalTokens: usage[0] + usage[1] + usage[2], cost: { total: usage[3] ?? 0 } },
+  usage: usage === null ? undefined : !Array.isArray(usage) ? usage : { input: usage[0], output: usage[1], cacheRead: usage[2], cacheWrite: 0, totalTokens: usage[0] + usage[1] + usage[2], cost: { total: usage[3] ?? 0 } },
   content: [...(text ? [{ type: "text", text }] : []), ...Array.from({ length: toolCalls }, () => ({ type: "toolCall" }))], ...(stopReason === "error" ? { errorMessage: "SYNTHETIC provider error" } : {}) });
 rl.on("line", async (line) => {
   const m = JSON.parse(line);
@@ -45,7 +45,8 @@ rl.on("line", async (line) => {
     await emit("agent_start", {});
     for (const step of scenario.turns ?? []) {
       if (step.hang) { await new Promise((r) => setTimeout(r, step.hang)); continue; }
-      if (aborted) { await emit("message_end", { message: msg("aborted", [0, 0, 0], "") }); break; }
+      if (step.selfAbort) aborted = true;
+      if (aborted) { await emit("message_end", { message: msg("aborted", scenario.abortUsage ?? [0, 0, 0], "") }); break; }
       const message = msg(step.stop ?? "toolUse", step.usage, step.text, step.tools ?? 0);
       await emit("assistant_message", { message });
       await emit("message_end", { message: scenario.mismatchEnd ? { ...message, stopReason: "stop" } : message });

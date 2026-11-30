@@ -12,11 +12,13 @@
  * - background and service shell execution (`async`, `name`, `ready`), which Pi's bash does not offer
  *   and which could outlive the task's process group;
  * - edit calls that are not the replace shape (`path`, `old_string`, `new_string`), because other edit
- *   variants carry paths or renames inside free text. The runner pins OMP's replace variant.
+ *   variants carry paths or renames inside free text. The runner pins OMP's replace variant;
+ * - edits of a missing file, which OMP's native edit may recover by changing a different existing file.
  *
  * With a workflow root, every derived local target must stay inside it. In-root lists, selectors,
  * missing paths and glob patterns keep working as OMP defines them.
  */
+import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +31,12 @@ const UNICODE_SPACES = /[  -   　]/g;
 const GLOB_CHARS = /[*?[{]/;
 // Read selectors OMP peels from the end of a path: line ranges and tails, `raw`, `conflicts`, `img`.
 const TRAILING_SELECTOR = /:(?:raw|conflicts|img|[-+\d.,L]+)$/i;
-const OPAQUE_SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/;
+// OMP 19.2.1 `extractUriScheme` (internal-urls/parse.ts): an opaque `scheme:rest` is a URI unless the scheme
+// is one letter (a drive), contains a dot (`notes.v2:12`), or `rest` is a read selector chain (`Makefile:12`).
+const OPAQUE_URI = /^([a-z][a-z0-9+.-]*):(.+)$/is;
+const SELECTOR_CHUNK = String.raw`(?:raw|conflicts|-?\d+(?:[-+]\d+)?(?:,\d+(?:[-+]\d+)?)*)`;
+const SELECTOR_CHAIN = new RegExp(`^${SELECTOR_CHUNK}(?::${SELECTOR_CHUNK})*(?:;|$)`, "i");
+const DRIVE_PREFIX = /^[A-Za-z]:(?:[\\/]|$)/;
 const EDIT_REPLACE_FIELDS = new Set(["path", "old_string", "new_string", "replace_all"]);
 const PATH_FIELDS = ["path", "filePath", "file_path", "directory", "cwd"];
 
@@ -108,12 +115,6 @@ function selectorVariants(entry: string): string[] {
   return [...variants];
 }
 
-function peelSelectors(entry: string): string {
-  let peeled = entry;
-  while (TRAILING_SELECTOR.test(peeled)) peeled = peeled.replace(TRAILING_SELECTOR, "");
-  return peeled;
-}
-
 /** Why OMP would treat this entry as something other than a local path, if it would. */
 function nonLocalTarget(entry: string, tool: string): string | undefined {
   if (/^file:\/\//i.test(entry)) {
@@ -122,8 +123,10 @@ function nonLocalTarget(entry: string, tool: string): string | undefined {
   }
   if (entry.includes("://")) return "a URL";
   if (tool === "read" && /^www\./i.test(entry)) return "a URL";
-  const scheme = OPAQUE_SCHEME.exec(peelSelectors(entry));
-  if (scheme) return scheme[1].length === 1 ? "a drive path" : "a URI";
+  // OMP maps `C:/x` to a Windows or WSL drive mount; Pi has no such target.
+  if (DRIVE_PREFIX.test(entry)) return "a drive path";
+  const opaque = OPAQUE_URI.exec(entry);
+  if (opaque && !opaque[1].includes(".") && !SELECTOR_CHAIN.test(opaque[2])) return "a URI";
   return undefined;
 }
 
@@ -182,6 +185,26 @@ async function checkValue(value: string, tool: string, root: string | undefined,
   return undefined;
 }
 
+/**
+ * Why an edit's source is unusable, if it is. A replace edit changes an existing file, as Pi's edit does.
+ * When the named file is missing, OMP's native edit can recover by applying the change to a different
+ * existing file (for example `nested/input.txt` for `input.txt`), which is an OMP-only target the workflow
+ * never named. So every spelling OMP could resolve the path to must be an existing regular file now.
+ * This is a check before the call, not a binding: a file removed or replaced between this check and the
+ * native apply is outside what the guard can prevent.
+ */
+async function editSourceProblem(value: string, base: string): Promise<string | undefined> {
+  for (const prefixed of prefixVariants(value)) {
+    for (const spelling of localSpellings(prefixed)) {
+      const target = /^\/+$/.test(spelling) ? base : path.resolve(base, spelling);
+      let stats: Awaited<ReturnType<typeof stat>>;
+      try { stats = await stat(target); } catch { return `Workflow policy denied an edit of a missing file (OMP would apply it to another file): ${value}`; }
+      if (!stats.isFile()) return `Workflow policy denied an edit of something that is not a regular file: ${value}`;
+    }
+  }
+  return undefined;
+}
+
 /** Absolute directories a glob call searches, for resolving its pattern entries. */
 function globBases(root: string, searchPath: unknown): string[] {
   if (typeof searchPath !== "string" || !searchPath.trim()) return [root];
@@ -217,6 +240,11 @@ export async function checkOmpToolCall(tool: string, input: Record<string, unkno
   }
   if (tool === "glob" && typeof args.pattern === "string") {
     const reason = await checkValue(args.pattern, tool, root, root ? globBases(root, args.path) : []);
+    if (reason) return { block: true, reason };
+  }
+  if (tool === "edit") {
+    // Relative paths resolve against the task's working directory, which is the workflow root when one is set.
+    const reason = await editSourceProblem(args.path as string, root ?? process.cwd());
     if (reason) return { block: true, reason };
   }
   return undefined;
