@@ -11324,7 +11324,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "approved-conditional-isolated-implementation",
+    "status": "dispatched-user-approved-isolated-implementation",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11346,7 +11346,15 @@
       "Sol",
       "Astra (original Neon replacement)"
     ],
-    "reviewRoundLimit": 2
+    "reviewRoundLimit": 2,
+    "taskId": "node:delegated-task:command%3Amcp%3Ab22e522b-2ed0-4c60-9e6f-ee831f68e45e%3Adelegate-task%3Aomp-workflows-acp-port-opus-v1",
+    "isolation": "T3-managed worktree",
+    "canonicalBase": "b5626fb8c2e043b76329164f70d55565b325a20c",
+    "launcherParentBase": "6ec6a7dcda5db1493e3eb72c24880e2d5f3604e2",
+    "baseTree": "ac54ad97d891991edeb9ac5cfe60ad8b721636cc",
+    "parentAlignment": "History-preserving merge into clean retained launcher checkout; exact tree equals canonical base, original e0a11e26 parent retained. Worker inherits canonical ancestor without changing canonical package trees.",
+    "handoff": "handoffs/omp/workflows-acp-port-opus-v1.md",
+    "acceptanceChanged": false
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
