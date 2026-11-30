@@ -11171,5 +11171,12 @@
     ],
     "next": "Both tested candidates are unsuitable. A further package-only route requires a concrete public-interface design preserving the original contracts; no automatic native retry, relaxed model scope or host exclusion follows.",
     "contractSha256": "67b6f1ee8e032159c3d05585be5e25a32f2ed96260e065cc2c020e99236f1119"
+  },
+  "publicInterfaceAlternatives": {
+    "status": "source-assessment-preparing",
+    "contract": "plans/planned/omp-public-interface-alternatives.md",
+    "base": "d31f91d19433685c0a983f251b42afef60b14c51",
+    "scope": "Two concrete source-only alternatives: native EditSession writer/state composition and public SDK MCP suppression in existing child transport. No native retry, package implementation or review round.",
+    "packageStatusChanges": false
   }
 }
