@@ -1,16 +1,20 @@
 # Workflows ACP port decision
 
-## Proposed package change
+## Approved package change
 
 Workflows needs separate task processes with its policy guard loaded and ambient MCP disabled. The completed diagnostics show that stock OMP 19.2.1 ACP provides that launch mode and keeps the authored model. Public extension events can supply the structured usage and error data ACP itself omits.
 
-The proposed OMP port uses ACP for prompts and cancellation, plus a private child channel for exact assistant accounting and settlement. Pi keeps its JSON transport and existing behavior. This changes the OMP child-transport contract. Approval would authorize an isolated package implementation and its verification, not publication, acceptance or a merge into `main`.
+The OMP port uses ACP for prompts and cancellation, plus a private child channel for exact assistant accounting and settlement. Pi keeps its JSON transport and existing behavior. This changes the OMP child-transport contract. The user authorized isolated implementation and verification, with publication, acceptance and a merge into `main` still subject to their existing gates.
 
-Status: awaiting user decision. Earlier approvals authorized the completed diagnostics only. Their incomplete checks and failures remain in the ledger. This proposal does not reopen provider-rejected or cancelled tasks for other packages.
+Status: approved for conditional isolated implementation on 30 November 2026. The user selected **“Implement the isolated port (Recommended)”** after the completed telemetry diagnostic. Its incomplete checks and failures remain in the ledger. This decision does not reopen provider-rejected or cancelled tasks for other packages.
 
 ## Implementation boundary
 
 One implementation worker owns only `pi-extension-workflows/**` in a T3-managed isolated checkout based on the canonical readiness branch. Parent owns shared plans and integration into `feat/omp-package-readiness`. Use stock OMP 19.2.1 and Pi 1.6.0, existing sandbox and state formats, public APIs, separate owned child processes and current dependency rules. No host patches, private host imports, new engine, parent-process SDK sessions, copied credentials or changed authored model. Preserve the already approved Pi-equivalent restrictions on OMP-only recovery/virtual targets and read/grep URL targets.
+
+The implementation worker is Claude Opus 5.5 at medium effort under the current shared policy. The earlier Sol implementation brief remains a behavior reference; its stopped diagnostic is not resumed. Original Sol and Astra replacement review slots and the two-round limit remain intact. Preserve explicitly authored `task.model`; the prior parent disposition does not add a new reconstruction of the parent's model scope from an unrestricted registry.
+
+The worker's unique handoff is `handoffs/omp/workflows-acp-port-opus-v1.md` within its own checkout. Keep all new evidence under a unique `Development/Reviews` directory. Do not overwrite historical Workflows handoffs or the canonical readiness evidence. Parent alone updates shared plans, ledger, integration and acceptance.
 
 Before product changes, establish that the production parent runtimes can create the private channel through public process APIs. The diagnostic used Python to pass a FIFO; that does not prove Node/Bun extra-stdio behavior. Bound writes and reads without assuming a default pipe capacity or using private runtime handles. A blocked or lost reader must end in bounded failure and owned cleanup. Correlate the two public message events without assuming timestamps are unique; reject missing or inconsistent evidence rather than inventing zero usage.
 

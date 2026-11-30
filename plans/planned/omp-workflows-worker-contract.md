@@ -1,16 +1,22 @@
 # OMP Workflows runtime port contract
 
+## Current implementation authorization, 30 November 2026
+
+The user selected **“Implement the isolated port (Recommended)”** in the [conditional ACP port contract](omp-workflows-acp-port-decision.md). One isolated Claude Opus worker at medium effort may establish the actual Node/Bun channel prerequisite and implement the OMP ACP/private-telemetry adapter only if that prerequisite preserves the contract. Pi retains JSON. The prior completed diagnostics remain closed with their failures and missing evidence; unrelated rejected or cancelled tasks are not restarted. The current contract's ownership, handoff and prerequisite bounds control the new unit. Original behavior and review gates below remain required.
+
 ## Approved ACP diagnostic, 30 November 2026
 
 The user approved testing the [ACP child design](../archive/omp-workflows-acp-decision.md) after the parent explained the JSON-mode MCP conflict and event, usage and cancellation implications. This authorizes a bounded stock-host diagnostic of a separate-process ACP transport. It does not adopt a production adapter, waive isolation or change existing verification/review gates. The original JSON requirements below remain the baseline until an inspected ACP implementation preserves their behavior.
 
-The diagnostic is complete and its ACP-only candidate is rejected for missing per-assistant accounting and structured error signals. The approved [private telemetry diagnostic](../archive/omp-workflows-acp-telemetry-decision.md) is complete but incomplete as verification. Its observed exact usage and structured errors do not waive the failed/unrun rows or authorize another correction. The [conditional ACP port proposal](omp-workflows-acp-port-decision.md) awaits an implementation decision. Do not port an adapter or relax the original budget/error contract before that decision.
+The diagnostic is complete and its ACP-only candidate is rejected for missing per-assistant accounting and structured error signals. The approved [private telemetry diagnostic](../archive/omp-workflows-acp-telemetry-decision.md) is complete but incomplete as verification. Its observed exact usage and structured errors do not waive the failed/unrun rows or authorize another correction. The later conditional implementation authorization above preserves the original budget/error contract.
 
 ## Later user-approved diagnostic scope, 30 November 2026
 
 The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](../archive/omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.
 
-One isolated Sol implementation worker owns only `pi-extension-workflows/**` and its ignored handoff/evidence. Read the current OMP contract, compatibility contract, package guides and existing tests before writing. No child delegation, other package changes, shared plans or host replacement. Parent owns integration and independent Neon/Sol review.
+## Original implementation behavior contract
+
+The original isolated Sol implementation worker owned only `pi-extension-workflows/**` and its ignored handoff/evidence. The current worker retains that write boundary. Read the current OMP contract, compatibility contract, package guides and existing tests before writing. No child delegation, other package changes, shared plans or host replacement. Parent owns integration and the original independent Sol/Astra replacement reviews.
 
 Preserve Pi commands, JavaScript and legacy JSON loading, QuickJS sandbox, workflow snapshots, approval receipts, policy ceilings, replay cache, schedules, resource bounds and worktree ownership. This is a host port, not a new workflow engine. Keep existing dependency versions unless a required first-party export needs a higher minimum. Ship all three guides and a patch version. Preserve the Pi entry and all existing assertions; add focused regressions for actual adaptations.
 

@@ -4248,7 +4248,7 @@
       "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
       "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
-      "remainingPrerequisite": "Production ACP/private-channel transport not adopted. Recorded telemetry is promising but incomplete; cancellation, exact tools, Node/Bun channel behavior, early cancel/forced cleanup and full Pi-equivalent containment remain unverified. Original stopped units stay closed.",
+      "remainingPrerequisite": "Approved conditional isolated ACP/private-telemetry port: actual Node/Bun channel prerequisite before product changes; exact accounting/errors, cancellation, tool selection, cleanup and complete Pi-equivalent containment plus original reviews remain required.",
       "nextStepAnalysis": {
         "status": "source-analysis-complete; executable containment/discovery preflight pending",
         "contract": "plans/archive/omp-workflows-stock-containment-preflight.md",
@@ -11324,12 +11324,29 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "awaiting-user-decision",
+    "status": "approved-conditional-isolated-implementation",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
-    "contractSha256": "2985040c120657001bae61925a3101d6ba768076100a8e87920f86042fe38566",
+    "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
     "packageChanges": false,
-    "nativeRuns": 0
+    "nativeRuns": 0,
+    "userDecision": {
+      "date": "2026-11-30",
+      "answer": "Implement the isolated port (Recommended)",
+      "scope": "Conditional OMP ACP/private-telemetry port; preserve Pi JSON and all verification/review gates."
+    },
+    "prerequisiteHostLaunchCap": 8,
+    "prerequisiteRequestCap": 80,
+    "prerequisiteExecutedSecondsCap": 480,
+    "harnessCorrectionsAllowed": 1,
+    "workerProvider": "claudeAgent",
+    "workerModel": "claude-opus-5-5",
+    "workerEffort": "medium",
+    "reviewSlots": [
+      "Sol",
+      "Astra (original Neon replacement)"
+    ],
+    "reviewRoundLimit": 2
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
