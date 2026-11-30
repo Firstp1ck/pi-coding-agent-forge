@@ -2,6 +2,8 @@
 
 Runs Pi’s `!` and `!!` commands through Fish instead of the default shell.
 
+> **OMP 19.2.1:** This shell override is unsupported on OMP 19.2.1: extensions cannot select the shell for each user command while preserving live output and cancellation. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Runs Pi’s `!` and `!!` commands through Fish.

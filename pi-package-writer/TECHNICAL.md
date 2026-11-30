@@ -2,6 +2,12 @@
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** Writer requires the host’s trusted-workspace decision before project operations. OMP 19.2.1 always reports a trusted workspace, even without such a decision, so that prerequisite cannot be enforced through the host. A package-owned consent or trust system would be a different security policy and has not been implemented or approved. The exclusion applies to this required host-trust behavior; it does not claim that a separate package-owned trust system is technically impossible.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Requirements
 
 - Pi with extension commands, Agent Skills, project trust, and the standard read/write/edit tools.

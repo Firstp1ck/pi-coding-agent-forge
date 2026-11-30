@@ -10,7 +10,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-auth-recovery-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -31,6 +31,21 @@
         "parentAudit": "reports/omp-readiness/waves/fish-auth-preflight-parent/audit.json",
         "verification": "Parent audited portable bundles, artifact/source/tree/host hashes, exact raw outcomes and unchanged source; inspected representative diagnostic PNGs. Worker execution audited, not replayed.",
         "omissions": "Package implementation, package acceptance/archive workflows and Pi regression stopped at prerequisite. Diagnostic frames excluded from readiness."
+      },
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "2c827edb0a6b97b5121fe82beecec30deaf29e8a",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "7fca0762c17f470bc7098dd91d5c6895381cc57f",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Automatic Anthropic auth/provider recovery on stock OMP",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 exposes authenticated models to extensions without exposing the active session\u2019s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. The bundled compatibility repair targets Pi distribution layouts. The OMP preflight found zero supported targets and refused the plan without writes. Installing this extension does not repair or patch OMP.",
+        "notAcceptance": true,
+        "currentContractScope": true
       }
     },
     {
@@ -525,7 +540,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "candidate-fixed-round2-pending-stock-host-blocked",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-cd-implementation-sol-v1",
       "commit": "a2b5dd23",
       "screenshots": [],
@@ -668,7 +683,23 @@
       "requiredCurrentReviewers": [
         "sol",
         "astra"
-      ]
+      ],
+      "readinessBeforeStockExclusion": {
+        "status": "candidate-fixed-round2-pending-stock-host-blocked",
+        "packageTree": "e668d8df3f28a27a466b6bf18de108a1beaed860",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "7820ac1ea21c612cfb2587b95fae9a9e16d996e3",
+      "version": "0.1.5",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Cross-directory /cd session switch on stock OMP (same-cwd works)",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "Stock OMP 19.2.1 refuses switching into a session recorded in a different working directory. The same-directory control succeeds, but it cannot implement the package\u2019s directory-changing behavior. A private patched-host candidate passed diagnostic checks; that does not establish support on stock OMP. This package does not install or patch the host.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-extension-codex-fast-mode",
@@ -1142,7 +1173,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-fish-user-bash-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -1162,6 +1193,21 @@
         "parentAudit": "reports/omp-readiness/waves/fish-auth-preflight-parent/audit.json",
         "verification": "Parent audited portable bundles, artifact/source/tree/host hashes, exact raw outcomes and unchanged source; inspected representative diagnostic PNGs. Worker execution audited, not replayed.",
         "omissions": "Package implementation, package acceptance/archive workflows and Pi regression stopped at prerequisite. Diagnostic frames excluded from readiness."
+      },
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "9db9c7216744fcb466dcee0490e2f4d408a46598",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "20fbe5c21b19e80acd584a9c279f7a036289fc73",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Per-user-command shell selection by the extension",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 cannot apply this package\u2019s user-command shell override while retaining native streaming, cancellation, timeouts and !/!! history behavior. The package\u2019s PI_USER_BASH_SHELL_PATH setting is not honored by the OMP native executor. OMP can use its own user-shell configuration; configure the host separately and check its effect on assistant shell commands. This package does not configure OMP.",
+        "notAcceptance": true,
+        "currentContractScope": true
       }
     },
     {
@@ -1173,7 +1219,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-rendering-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -1183,6 +1229,22 @@
         "evidence": "reports/omp-readiness/baseline/footer-native-factory/result.json",
         "summary": "Stock setFooter no-op. Status hooks render/update/clear/color/resize but collapse padding,retain native bar and follow global hook visibility;not equivalent to existing footer-replacement contract. Two final hosts exit0;diagnostic only,package unchanged.",
         "statusHookEvidence": "reports/omp-readiness/baseline/footer-status-hooks/verification.json"
+      },
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-rendering-prerequisite",
+        "packageTree": "4ec9c956faa1ad17d37d36e120eeecbcf6a2f079",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "cb7c73ef805d0c558837ac2c42b9c81c8161ec0c",
+      "version": "0.5.5",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Footer replacement",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 ignores extension footer replacement. Its status rows can show information, but they retain the native bar, collapse alignment padding and follow the host\u2019s global status visibility. They do not preserve this package\u2019s replacement layout or visibility controls. A different status-row presentation would be a separate adaptation; it is not implemented or approved as equivalent.",
+        "notAcceptance": true,
+        "currentContractScope": true
       }
     },
     {
@@ -1193,7 +1255,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -1210,7 +1272,22 @@
         "execution": "Prior actual-host accessor observation audited and current stock binary hash rechecked; no new host run or inference.",
         "omissions": "No implementation, version bump, package acceptance suite, runtime/archive port or review performed."
       },
-      "packageTree": "e61db350e07c4e8344718d4d6da9e0ceec76b385"
+      "packageTree": "00009a55af0bdf05ef682261deade448db8116e1",
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "e61db350e07c4e8344718d4d6da9e0ceec76b385",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "version": "0.1.8",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Scoped model selection for guided stage/commit/push generation",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 exposes authenticated models to extensions without exposing the active session\u2019s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. This prevents scope-respecting setup and isolated generation without changing your parent session model.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-extension-grill-me",
@@ -1439,7 +1516,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
@@ -1456,7 +1533,22 @@
         "execution": "Prior actual-host accessor observation audited and current stock binary hash rechecked; no new host run or inference.",
         "omissions": "No implementation, version bump, package acceptance suite, runtime/archive port or review performed."
       },
-      "packageTree": "30734d5dfa95eb3876ae43020e5879de6301ad0b"
+      "packageTree": "aafe74cd55a4ad3240066c13968b33f97b815117",
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "30734d5dfa95eb3876ae43020e5879de6301ad0b",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "version": "0.1.0",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Starting research workers with scope-respecting model selection",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 exposes authenticated models to extensions without exposing the active session\u2019s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. The compared model names can still be arbitrary; the blocked requirement concerns the authenticated research workers that actually run the study.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-extension-nixos-wiki-local",
@@ -1993,7 +2085,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Aa8029ef1-2f3d-400e-b588-a5561ff02695%3Adelegate-task%3Aomp-plan-mode-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -2163,7 +2255,23 @@
       },
       "requiredHostCapability": "ctx.models.selectable(): authenticated active-session model scope",
       "hostPrerequisiteContract": "plans/planned/omp-plan-mode-host-scope-contract.md",
-      "hostPrerequisiteStatus": "Private live-origin prerequisite reviews passed;package adoption pending;stock OMP unchanged"
+      "hostPrerequisiteStatus": "Private live-origin prerequisite reviews passed;package adoption pending;stock OMP unchanged",
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "3aed5a19be3a153bf4f7c597f1f0e3f917234729",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "d6f134e5f68d08a2b3fb9e3a8011290842e472e3",
+      "version": "0.2.1",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Plan mode model picker/restore honoring active scope",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 exposes authenticated models to extensions without exposing the active session\u2019s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. A planning-model picker cannot safely offer every authenticated model as though it were admitted to the session.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-extension-quickshell-wiki-local",
@@ -2724,13 +2832,13 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": null,
       "commit": null,
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-snapshot-review-worker-contract.md",
-      "packageTree": "20086bb4225279208a780589da63f9797cb6a4df",
+      "packageTree": "146f2f2076a149f5c8ae9f3cb6eed65bdb0b51bb",
       "requiredHostCapability": "Public authenticated active-session model scope for saved reviewer model selection and setup",
       "hostPrerequisite": {
         "disposition": "accepted-stock-host-blocker",
@@ -2739,6 +2847,21 @@
         "evidence": "reports/omp-readiness/waves/snapshot-review-scope-preflight/audit.json",
         "execution": "Fresh read-only compiled RPC startup in private loopback-only namespace, synthetic config with unreachable loopback provider; no model request, package mutation, version bump, archive acceptance or readiness screenshot.",
         "omissions": "Package implementation, version bump, archive/Pi acceptance and independent reviews not started."
+      },
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "20086bb4225279208a780589da63f9797cb6a4df",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "version": "0.1.3",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Reviewer model setup/resolution within scope",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "OMP 19.2.1 exposes authenticated models to extensions without exposing the active session\u2019s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. Saved reviewer choices cannot be validated against that scope.",
+        "notAcceptance": true,
+        "currentContractScope": true
       }
     },
     {
@@ -2804,7 +2927,8 @@
         "evidence": "reports/omp-readiness/screenshots/pi-extension-safety-guard/approved-policy",
         "verification": "Parent checked37sourcefiles in both checkouts/base,185new/130prior/16native-source hashes,40diagnostic candidatefiles, raw three host probe records/nine scripted requests, exact current fixture bytes, unchanged binary and absent owned processes. Host executions audited, not replayed.",
         "omissions": "No port, package bump/dependency change, suite/typecheck/lint, Pi/archive/pack/member parity, native UI/PTY acceptance matrix or independent reviews. Diagnostic hashline expected-mutation failure retained; virtual/archive/SQLite are source observations only. Diagnostic evidence excluded from readiness."
-      }
+      },
+      "hostExclusionEligibility": "unresolved; missing guarantee and exhausted preflight do not establish that an OMP source change is necessary"
     },
     {
       "path": "pi-extension-setup-skills",
@@ -4133,7 +4257,8 @@
         "finalProof": "reports/omp-readiness/waves/workflows-preflight-parent/pinned-controls-parent-audit.json",
         "totalHostLaunches": 11,
         "automaticContinuation": "No third attempt or package port for this unit."
-      }
+      },
+      "hostExclusionEligibility": "unresolved; missing guarantee and exhausted preflight do not establish that an OMP source change is necessary"
     },
     {
       "path": "pi-package-learnings",
@@ -4252,7 +4377,7 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-natural-conversation-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -4271,7 +4396,23 @@
       "hostBlockers": [
         "Tool-name restore loses native command mounts; original command exits127.",
         "Native task renderer crashes after supported tool_call denial."
-      ]
+      ],
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "e85bd8dd5e67c39647decb0125f277b97f434419",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "08db5a7d1b5bec9b79326320e2e782223dd8bbd9",
+      "version": "0.1.5",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Safe mode toggle on OMP",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "On OMP 19.2.1, restoring enabled tool names after safe mode does not restore their original command presentation. A previously working native command becomes unavailable. A separate retained probe also crashes the interface after a supported task refusal. Keeping mutation-capable tools enabled would weaken safe mode, so it is not a supported workaround. No live audio-device or hosted speech-service support is established by these diagnostics.",
+        "notAcceptance": true,
+        "currentContractScope": true
+      }
     },
     {
       "path": "pi-package-prompts-agent-memory",
@@ -5625,7 +5766,7 @@
         "skills"
       ],
       "applicable": true,
-      "status": "blocked-host-prerequisite",
+      "status": "excluded-stock-host",
       "workerTaskId": "node:delegated-task:command%3Amcp%3A454608e7-51d2-4e26-92bb-5274d937adf2%3Adelegate-task%3Aomp-writer-implementation-sol-v1",
       "commit": null,
       "screenshots": [],
@@ -5645,6 +5786,22 @@
         "verification": "Parent verified unchanged package tree,38source hashes,27artifact hashes,27bundle members,3upstream hashes and installed host digest; inspected both PNGs and audited raw actual-host records. Parent did not replay the runtime probe.",
         "omissions": "No adapter,archive workflow matrix,Pi smoke or readiness acceptance;51unchanged baseline tests passed in worker evidence.",
         "resolution": "Needs supported trust prerequisite or explicit policy decision before implementation; no default-trusted or package-local trust workaround authorized."
+      },
+      "readinessBeforeStockExclusion": {
+        "status": "blocked-host-prerequisite",
+        "packageTree": "34d6e82f84304facbc0ee6672083d913ed583cd0",
+        "metadataRevision": "e1515a7a",
+        "reviewsPreserved": true
+      },
+      "packageTree": "4884f4311ba0272f9a29b22423ecfd46a40ba1d4",
+      "version": "0.1.0",
+      "stockHostExclusion": {
+        "evidence": "plans/planned/omp-stock-host-exclusions.json",
+        "unsupportedBehavior": "Writer workspace-trust gating on OMP",
+        "requiredHost": "stock OMP19.2.1",
+        "reason": "Writer requires the host\u2019s trusted-workspace decision before project operations. OMP 19.2.1 always reports a trusted workspace, even without such a decision, so that prerequisite cannot be enforced through the host. A package-owned consent or trust system would be a different security policy and has not been implemented or approved. The exclusion applies to this required host-trust behavior; it does not claim that a separate package-owned trust system is technically impossible.",
+        "notAcceptance": true,
+        "currentContractScope": true
       }
     },
     {
@@ -10018,25 +10175,49 @@
       "authorizedBy": "User: ok, if these packages have blockers they can be skipped with resp. documentation why they cannot be adapted to omp.",
       "sourceThread": "cf8bd669-607d-438b-8b20-23d01274239f",
       "blockerDefinition": "Required package behavior cannot be adapted without changing OMP source under the current contract.",
-      "plan": "plans/planned/omp-stock-host-exclusions.md",
-      "status": "authorization-recorded; ten-candidate-evidence-assessment-pending",
-      "acceptedExclusions": [],
+      "plan": "plans/archive/omp-stock-host-exclusions.md",
+      "status": "ten-evidence-backed-exclusions-documented",
+      "acceptedExclusions": [
+        "pi-extension-anthropic-auth-recovery",
+        "pi-extension-cd",
+        "pi-extension-fish-user-bash",
+        "pi-extension-git-footer-status",
+        "pi-extension-git-guided-workflow",
+        "pi-extension-model-research",
+        "pi-extension-plan-mode-toggle",
+        "pi-extension-review",
+        "pi-package-natural-conversation",
+        "pi-package-writer"
+      ],
       "noWaiver": "No incomplete task, missing review, provider rejection or exhausted preflight is an exclusion; no host patch or retry authorized.",
       "assessmentTaskId": "node:delegated-task:command%3Amcp%3A44367be1-c43c-4a57-8e65-f46d06903d4d%3Adelegate-task%3Aomp-stock-host-exclusion-evidence-opus-v1",
       "assessmentModel": {
         "provider": "claudeAgent",
         "model": "claude-opus-5-5",
         "effort": "medium"
-      }
+      },
+      "evidence": "plans/planned/omp-stock-host-exclusions.json",
+      "evidenceSha256": "b4ade06a3394a9f7907cff5c4614700e017fc0b4d0fbfbe0d24d755ef9333927"
+    },
+    "inventoryAccounting": {
+      "declared": 100,
+      "acceptedLocal": 84,
+      "excludedStockHost": 10,
+      "remainingOpen": 6,
+      "supportedTarget": 90,
+      "finalCombined": "pending-source-and-archive; unsupported inventory entries never counted as passes"
     }
   },
   "integrationChecksPending": [
     {
       "id": "full-applicable-inventory",
       "status": "failed-current-combined-registration; remaining-ports-and-operations-pending",
-      "requiredEvidence": "All 100 declared units explicitly accounted for. All supported units linked and exercised together at their declared boundaries on stock OMP19.2.1, with command/resource coexistence, declared dependencies and meaningful Pi regression on the final tree. Verified documented host exclusions are listed separately and never counted as passes; current subset/preflight evidence does not satisfy this gate.",
+      "requiredEvidence": "All 100 declared units explicitly accounted for. All supported units linked and exercised together at their declared boundaries on stock OMP19.2.1, with command/resource coexistence, declared dependencies and meaningful Pi regression on the final tree. Verified documented host exclusions are listed separately and never counted as passes; current subset/preflight evidence does not satisfy this gate. Current target:90 supported OMP declarations (85 top-level installs with enclosing Lifecycle vendors), with10 documented exclusions. Meaningful Pi regression retains the original package scope and parent-only vendor layout; no excluded package is silently dropped from the Pi regression requirement.",
       "latestPreflight": "reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/parent-audit.json",
-      "previousRequiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate."
+      "previousRequiredEvidence": "All 100 applicable packages linked and exercised at their declared boundary, with command/resource coexistence and Pi regression on the final tree. Current subset evidence does not satisfy this gate.",
+      "supportedTargetCount": 90,
+      "excludedCount": 10,
+      "exclusionEvidence": "plans/planned/omp-stock-host-exclusions.json"
     },
     {
       "id": "current-checkout-pi-declared-dependency",
@@ -10260,7 +10441,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json",
+  "currentReadinessDeclarations": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -10874,5 +11055,6 @@
     "acceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/acceptance.json",
     "acceptanceSha256": "e01bd80767d015f82370707b94694ad1283e56f3674dbe97cf35a63434747d57"
   },
-  "previousReadinessDeclarationsBeforeAliasAcceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json"
+  "previousReadinessDeclarationsBeforeAliasAcceptance": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/review-pending-declarations.json",
+  "previousReadinessDeclarationsBeforeStockExclusions": "reports/omp-readiness/waves/prompt-aliases-parent-09fa092d/accepted-declarations.json"
 }

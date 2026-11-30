@@ -2,6 +2,8 @@
 
 Plan, write, and resume novels, light novels, serial fiction, and manga scripts with a saved project and a reusable writing voice.
 
+> **OMP 19.2.1:** Writer is unsupported on OMP 19.2.1 because the host always treats workspaces as trusted and supplies no real workspace-trust decision. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Blend styles such as emotional, epic, intimate, lyrical, dark, humorous, or restrained.

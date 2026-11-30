@@ -2,6 +2,8 @@
 
 Adds a planning mode for thinking through a change before code is written.
 
+> **OMP 19.2.1:** Planning-model selection is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Switches Pi into a planning-first mode.

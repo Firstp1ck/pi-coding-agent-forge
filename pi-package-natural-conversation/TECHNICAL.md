@@ -8,6 +8,12 @@ Natural Conversation Mode adds opt-in microphone input, speech recognition, and 
 
 The package is standalone and does not require `pi-package-webui`. A configured local whisper/Piper setup and the same provider environment variables can also be reused by Web UI voice features. Internal controller and provider contracts are documented in `DEVELOPMENT.md`.
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** On OMP 19.2.1, restoring enabled tool names after safe mode does not restore their original command presentation. A previously working native command becomes unavailable. A separate retained probe also crashes the interface after a supported task refusal. Keeping mutation-capable tools enabled would weaken safe mode, so it is not a supported workaround. No live audio-device or hosted speech-service support is established by these diagnostics.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Commands
 
 ```text

@@ -6,6 +6,12 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 Plan mode workflow extension for Pi.
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 exposes authenticated models to extensions without exposing the active session’s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. A planning-model picker cannot safely offer every authenticated model as though it were admitted to the session.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## What it does
 
 - Toggle plan mode with `Ctrl+Q` or `/plan-mode on|off|status`.

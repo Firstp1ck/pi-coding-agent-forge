@@ -2,6 +2,8 @@
 
 Use native Pi commands to generate Git text safely, or start a careful commit-and-push flow in Pi's terminal interface or a compatible WebUI.
 
+> **OMP 19.2.1:** Guided Git generation is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Generate short summaries and long commit messages with typed change lists from staged diffs up to 16 MiB with `/git-staged-msg`; large diffs are analyzed completely in bounded sequential requests before one final synthesis.

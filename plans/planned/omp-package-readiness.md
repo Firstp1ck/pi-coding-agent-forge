@@ -2,7 +2,7 @@
 
 ## Outcome and classification
 
-Make every implemented, applicable package in this repository usable with OMP 19.2.1 while preserving Pi support. This is complex work: 96 top-level packages, five vendored packages, shared runtime dependencies, different extension APIs, and screenshot acceptance evidence.
+Account for every applicable package in the 100-entry inventory while preserving Pi support: verify supported packages on stock OMP 19.2.1 and document exclusions where required behavior needs a host change. This is complex work: 96 top-level packages, five vendored packages, shared runtime dependencies, different extension APIs, and screenshot acceptance evidence.
 
 The user requires one implementation subagent per package and Neon plus Sol as reviewers. The parent is the sole integration owner. No new goal is created. Integration branch: `feat/omp-package-readiness`, baseline `54ed2bac`.
 
@@ -21,7 +21,7 @@ The user requires one implementation subagent per package and Neon plus Sol as r
 
 ## Updated stock-host merge condition
 
-The user now permits documented exclusions for packages whose required behavior needs an OMP source change. Preserve every one of the 100 inventory declarations. An exclusion records unsupported behavior, the missing or broken public stock-19.2.1 capability and evidence; it is never a package pass. All supported packages retain their existing screenshot, verification, review and final combined-inventory gates. Incomplete work and missing reviews are not exclusions. The [exclusion contract](omp-stock-host-exclusions.md) owns the bounded assessment and concrete disposition; no exclusions have been accepted yet. Earlier all-100-supported requirements in this plan describe the prior policy.
+The user now permits documented exclusions for packages whose required behavior needs an OMP source change. Preserve every one of the 100 inventory declarations. An exclusion records unsupported behavior, the missing or broken public stock-19.2.1 capability and evidence; it is never a package pass. All supported packages retain their existing screenshot, verification, review and final combined-inventory gates. Incomplete work and missing reviews are not exclusions. The [exclusion contract](../archive/omp-stock-host-exclusions.md) owns the bounded assessment and concrete disposition; the ten documented exclusions are bound in [omp-stock-host-exclusions.json](omp-stock-host-exclusions.json). Earlier all-100-supported requirements in this plan describe the prior policy.
 
 ## Architecture and dependency order
 

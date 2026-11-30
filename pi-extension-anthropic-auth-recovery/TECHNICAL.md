@@ -4,6 +4,12 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 exposes authenticated models to extensions without exposing the active session’s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. The bundled compatibility repair targets Pi distribution layouts. The OMP preflight found zero supported targets and refused the plan without writes. Installing this extension does not repair or patch OMP.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Install
 
 ```bash

@@ -2,6 +2,12 @@
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** Stock OMP 19.2.1 refuses switching into a session recorded in a different working directory. The same-directory control succeeds, but it cannot implement the package’s directory-changing behavior. A private patched-host candidate passed diagnostic checks; that does not establish support on stock OMP. This package does not install or patch the host.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Commands
 
 | Command | Result |

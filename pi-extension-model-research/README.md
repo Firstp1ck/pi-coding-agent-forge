@@ -2,6 +2,8 @@
 
 Compare any two model names using configured research workers, then turn their independent research and reciprocal reviews into a dated model-selection skill draft.
 
+> **OMP 19.2.1:** Research-worker selection is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Compare any two model names, including unconfigured models, overall across coding, research, writing, reasoning, learning, automation, and other major task families.

@@ -2,6 +2,8 @@
 
 Change your session's working directory while keeping the conversation, with ranked suggestions, history, and aliases.
 
+> **OMP 19.2.1:** Changing directories with this extension is unsupported on stock OMP 19.2.1: the host refuses an extension session switch into another working directory. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Jump to a folder or choose from ranked aliases, history, parent, home, and child folders.

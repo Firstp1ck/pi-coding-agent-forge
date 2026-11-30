@@ -1,8 +1,8 @@
 # OMP compatibility and readiness
 
-## Current checkpoint, 29 November 2026
+## Current checkpoint, 30 November 2026
 
-**84 of 100 applicable packages have accepted current local evidence.** Sixteen other packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages will be listed as unsupported rather than passed. Ten candidates await evidence assessment under the [exclusion contract](plans/planned/omp-stock-host-exclusions.md); none is excluded yet.
+**84 of 100 applicable packages have accepted current local evidence.** Ten packages have documented stock-host exclusions; six packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages are listed as unsupported rather than passed. The [exclusion evidence](plans/planned/omp-stock-host-exclusions.json) records the ten dispositions and their limits. The supported OMP target is 90 packages; exclusions do not increase the 84 accepted count.
 
 The [package declarations](#package-declarations) cover every applicable manifest. The [historical strict artifact audit](reports/omp-readiness/waves/committed-declarations-1d3bbffb/current-strict-audit.json) verified 42,152 artifact hashes and 2,168 source hashes across 86 evidence groups with zero integrity errors. Fourteen packages lack a current evidence group. The [screenshot index](reports/omp-readiness/index.html) contains 542 selected captures.
 
@@ -18,9 +18,30 @@ Remote WebUI 0.1.12 is accepted for the recorded local scope at `f59f2680`. Both
 
 Qt WebUI 0.2.7 at `3708f70f` is accepted for the recorded Linux local scope. Source and exact archive each pass 326/326 on Node 22.19.0 with no skips or namespace survivors. All 123 packed and installed files match; fresh installed stock Pi 1.6.0 and OMP 19.2.1 restore the saved history and preserve the unsent edit after close. The smoke driver now checks sampling state after the model request settles; a controlled four-second reply fails before and passes after that correction. All original deadlines and assertions remain. Earlier untraced draft/recovery timeouts, scripts-disabled installation and virtual-display limits remain recorded. [Qt verification](reports/omp-readiness/waves/committed-declarations-1d3bbffb/qt-027-parent-final.json)
 
-The current all-100 preflight fails the combined gate. Five already-open extensions fail to load on stock OMP. Correcting the fixture to install Lifecycle through its parent removes the Pi archive tool conflicts; both Pi forms register 79 skills, 31 prompts, 133 extension commands and 120 tools. Five extension/prompt slash names still collide, and `/review` is consumed by the extension. Seven dependency edges remain unresolved in the reused private graph; tool execution and remaining prompt delivery are unverified. [Parent disposition](reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/report.md) · [Tracked proof lock](plans/planned/omp-coinstallation-preflight-lock.json)
+The all-100 preflight at `97e31dd3` failed the combined gate. Five then-open extensions failed to load on stock OMP; four are now documented exclusions, while Safety Guard remains open. Correcting the fixture to install Lifecycle through its parent removes the Pi archive tool conflicts; both Pi forms register 79 skills, 31 prompts, 133 extension commands and 120 tools. Five extension/prompt slash names still collide, and `/review` is consumed by the extension. Seven dependency edges remain unresolved in the reused private graph; tool execution and remaining prompt delivery are unverified. [Parent disposition](reports/omp-readiness/waves/current100-coinstallation-preflight-97e31dd3/report.md) · [Tracked proof lock](plans/planned/omp-coinstallation-preflight-lock.json)
 
 The five general prompt aliases are implemented at `09fa092d`: `/code-review-prompt`, `/git-pr-prompt`, `/git-branch-name-prompt`, `/git-staged-msg-prompt` and `/summary-prompt`. The previous personal-name review alias is removed under the user naming decision. All 23 original templates and extension commands remain unchanged; 47 archive files and 21 recorded complete-body deliveries pass parent integrity checks. Both fresh Sol/Astra R1 reviews found no introduced defect, and parent accepted these versions for the recorded local scope. Astra’s native revalidation is incomplete; Sol’s final transport-verifier failure remains recorded. [Review checkpoint](plans/planned/omp-prompt-aliases-review-checkpoint.json)
+
+## Documented stock-host exclusions
+
+These ten packages remain in the 100-package inventory but are unsupported on unmodified OMP 19.2.1 under their existing requirements. The user authorized documented exclusions when the required behavior needs a host change. The supported target is 90 packages; 84 have accepted local evidence and six remain open. Exclusions are not passes, and combined supported-inventory verification is still required.
+
+| Package | Unsupported behavior and host limitation | Compatibility details |
+| --- | --- | --- |
+| Anthropic Auth Recovery | Recovery is unsupported on OMP 19.2.1: its packaged host has no supported repair target, and extensions cannot obtain the session’s allowed model choices. | [Reference](pi-extension-anthropic-auth-recovery/TECHNICAL.md#omp-1921-compatibility) |
+| Git Guided Workflow | Guided Git generation is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. | [Reference](pi-extension-git-guided-workflow/TECHNICAL.md#omp-1921-compatibility) |
+| Model Research | Research-worker selection is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. | [Reference](pi-extension-model-research/TECHNICAL.md#omp-1921-compatibility) |
+| Plan Mode Toggle | Planning-model selection is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. | [Reference](pi-extension-plan-mode-toggle/TECHNICAL.md#omp-1921-compatibility) |
+| Review | Reviewer-model setup is unsupported on OMP 19.2.1 because extensions cannot obtain the session’s allowed model choices. | [Reference](pi-extension-review/TECHNICAL.md#omp-1921-compatibility) |
+| CD | Changing directories with this extension is unsupported on stock OMP 19.2.1: the host refuses an extension session switch into another working directory. | [Reference](pi-extension-cd/TECHNICAL.md#omp-1921-compatibility) |
+| Fish User Bash | This shell override is unsupported on OMP 19.2.1: extensions cannot select the shell for each user command while preserving live output and cancellation. | [Reference](pi-extension-fish-user-bash/TECHNICAL.md#omp-1921-compatibility) |
+| Git Footer Status | Footer replacement is unsupported on OMP 19.2.1: the host ignores custom footer registrations. | [Reference](pi-extension-git-footer-status/TECHNICAL.md#omp-1921-compatibility) |
+| Writer | Writer is unsupported on OMP 19.2.1 because the host always treats workspaces as trusted and supplies no real workspace-trust decision. | [Reference](pi-package-writer/TECHNICAL.md#omp-1921-compatibility) |
+| Natural Conversation | Safe conversation mode is unsupported on OMP 19.2.1: leaving it does not restore native tool commands correctly, and refusing a delegated task can crash the interface. | [Reference](pi-package-natural-conversation/TECHNICAL.md#omp-1921-compatibility) |
+
+Git Footer could be redesigned around status rows, and Writer could gain a package-owned trust policy. Those alternatives do not preserve the required footer replacement or host-owned trust decision and have not been selected or implemented. The exclusions are scoped to the existing contracts; they do not establish that every redesign or later OMP release needs a host patch.
+
+The [tracked exclusion record](plans/planned/omp-stock-host-exclusions.json) binds each requirement, current documentation tree, unchanged runtime files, retained native observations and stock source hashes. No runtime probe was rerun for this documentation update. Pi runtime and manifests remain unchanged. Private host candidates are diagnostic only. Safety Guard and Workflows remain unresolved because a host change has not been established as necessary. Cancelled work, provider rejection and incomplete reviews remain open gates.
 
 ## Earlier package checkpoints
 
@@ -61,12 +82,11 @@ The rows below partition all 100 applicable packages.
 
 | Current disposition | Packages | What remains |
 | --- | ---: | --- |
-| Clean accepted local source | 84 | Final all-inventory integration and applicable release prerequisites |
+| Clean accepted local source | 84 | Final supported-inventory integration and applicable release prerequisites |
 | Creator candidate with unresolved review gates | 1 | Parent verified the two Astra corrections. The required Sol slot remains incomplete. |
 | Enclosing Lifecycle vendor gate | 1 | Its own bounded reviews pass; Creator remains open |
-| Stock-host prerequisite blocked | 9 | Required public model scope, recovery target, shell selection, trust, tool lifecycle or effective-target binding |
-| CD stock-host prerequisite | 1 | Stock 19.2.1 rejects the directory change. The reviewed private patch is diagnostic. |
-| Git Footer rendering blocked | 1 | Supported footer replacement or an approved presentation change |
+| Safety Guard unresolved | 1 | Actual-target authorization binding; package-only impossibility is not established |
+| Documented stock-host exclusions | 10 | Unsupported on stock 19.2.1 under the required behavior; not passes |
 | Image Generation pending | 1 | Required trust preflight and authorized worker resumption |
 | Small Model Reliability incomplete | 1 | Continuation ended with provider rejection; no automatic retry or substitute |
 | Workflows preflight blocked | 1 | Preserve network restrictions through native redirects, suppress MCP without disabling authored models, and preserve normal search |
@@ -100,35 +120,35 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 
 | Package | Version | OMP declaration |
 | --- | --- | --- |
-| @firstpick/pi-extension-anthropic-auth-recovery | 0.3.1 | blocked-host-prerequisite |
+| @firstpick/pi-extension-anthropic-auth-recovery | 0.3.1 | excluded-stock-host |
 | @firstpick/pi-extension-archwiki-local | 0.1.11 | accepted-local-evidence |
 | @firstpick/pi-extension-aur-review | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-extension-bang-command-autocomplete | 0.2.4 | accepted-local-evidence |
 | @firstpick/pi-extension-brave-search | 0.2.5 | accepted-local-evidence |
 | @firstpick/pi-extension-btw | 0.1.8 | accepted-local-evidence |
-| @firstpick/pi-extension-cd | 0.1.5 | candidate-fixed-round2-pending-stock-host-blocked |
+| @firstpick/pi-extension-cd | 0.1.5 | excluded-stock-host |
 | @firstpick/pi-extension-codex-fast-mode | 0.1.3 | accepted-local-evidence |
 | @firstpick/pi-extension-conditional-system-prompts | 0.1.5 | accepted-local-evidence |
 | @firstpick/pi-extension-cursor-composer | 0.2.3 | accepted-local-evidence |
 | @firstpick/pi-extension-docx | 0.1.7 | accepted-local-evidence |
 | @firstpick/pi-extension-feature-system-prompt | 0.1.8 | accepted-local-evidence |
-| @firstpick/pi-extension-fish-user-bash | 0.2.4 | blocked-host-prerequisite |
-| @firstpick/pi-extension-git-footer-status | 0.5.5 | blocked-rendering-prerequisite |
-| @firstpick/pi-extension-git-guided-workflow | 0.1.8 | blocked-host-prerequisite |
+| @firstpick/pi-extension-fish-user-bash | 0.2.4 | excluded-stock-host |
+| @firstpick/pi-extension-git-footer-status | 0.5.5 | excluded-stock-host |
+| @firstpick/pi-extension-git-guided-workflow | 0.1.8 | excluded-stock-host |
 | @firstpick/pi-extension-grill-me | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-extension-hyprland-wiki-local | 0.1.11 | accepted-local-evidence |
 | @firstpick/pi-extension-image-generation | 0.1.0 | pending |
-| @firstpick/pi-extension-model-research | 0.1.0 | blocked-host-prerequisite |
+| @firstpick/pi-extension-model-research | 0.1.0 | excluded-stock-host |
 | @firstpick/pi-extension-nixos-wiki-local | 0.1.10 | accepted-local-evidence |
 | @firstpick/pi-extension-notes | 0.2.6 | accepted-local-evidence |
 | @firstpick/pi-extension-plan-executor | 0.2.7 | accepted-local-evidence |
-| @firstpick/pi-extension-plan-mode-toggle | 0.2.1 | blocked-host-prerequisite |
+| @firstpick/pi-extension-plan-mode-toggle | 0.2.1 | excluded-stock-host |
 | @firstpick/pi-extension-quickshell-wiki-local | 0.2.2 | accepted-local-evidence |
 | @firstpick/pi-extension-raspberrypi-wiki-local | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-extension-release-aur | 0.1.11 | accepted-local-evidence |
 | @firstpick/pi-extension-release-npm | 0.5.5 | accepted-local-evidence |
 | @firstpick/pi-extension-reverse-last | 0.2.4 | accepted-local-evidence |
-| @firstpick/pi-extension-review | 0.1.3 | blocked-host-prerequisite |
+| @firstpick/pi-extension-review | 0.1.3 | excluded-stock-host |
 | @firstpick/pi-extension-safety-guard | 0.3.3 | blocked-host-prerequisite |
 | @firstpick/pi-extension-setup-skills | 0.3.2 | accepted-local-evidence |
 | @firstpick/pi-extension-small-modal-reliability | 0.1.8 | implementation-incomplete-provider-rejected |
@@ -142,7 +162,7 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-extension-workbook | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-extension-workflows | 0.2.0 | required-preflight-incomplete |
 | @firstpick/pi-package-learnings | 0.1.9 | accepted-local-evidence |
-| @firstpick/pi-package-natural-conversation | 0.1.5 | blocked-host-prerequisite |
+| @firstpick/pi-package-natural-conversation | 0.1.5 | excluded-stock-host |
 | @firstpick/pi-prompts-agent-memory | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-prompts-code-workflows | 0.1.10 | accepted-local-evidence |
 | @firstpick/pi-prompts-git-pr | 0.1.10 | accepted-local-evidence |
@@ -153,7 +173,7 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-package-skill-lifecycle | 0.1.10 | reviews-passed-vendor-gate-pending |
 | @firstpick/pi-themes-bundle | 0.1.8 | accepted-local-evidence |
 | @firstpick/pi-package-webui | 0.11.5 | accepted-local-evidence |
-| @firstpick/pi-package-writer | 0.1.0 | blocked-host-prerequisite |
+| @firstpick/pi-package-writer | 0.1.0 | excluded-stock-host |
 | @firstpick/pi-skill-acceptance-tester | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-architecture-review | 0.1.6 | accepted-local-evidence |
 | @firstpick/pi-skill-backup-manager | 0.1.6 | accepted-local-evidence |

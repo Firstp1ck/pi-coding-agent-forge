@@ -4,6 +4,12 @@ Advanced user guidance for commands, settings, storage, privacy, limits, and rec
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** OMP 19.2.1 exposes authenticated models to extensions without exposing the active session’s model restrictions. The package cannot check that its selected model is in the scope you allowed. Reading settings or listing all authenticated models does not supply that missing session decision. Saved reviewer choices cannot be validated against that scope.
+
+This limitation is specific to the required behavior on that stock release. No support is claimed for later OMP versions. The Pi instructions below remain the supported usage path.
+
 ## Requirements
 
 - Pi packages `@earendil-works/pi-coding-agent`, `pi-agent-core`, `pi-ai`, and `pi-tui` version 0.87.0 or newer

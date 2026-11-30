@@ -2,6 +2,8 @@
 
 Adds a voice-friendly conversation mode with strict limits on what Pi can do while listening.
 
+> **OMP 19.2.1:** Safe conversation mode is unsupported on OMP 19.2.1: leaving it does not restore native tool commands correctly, and refusing a delegated task can crash the interface. See [compatibility details](TECHNICAL.md#omp-1921-compatibility).
+
 ## What you can do
 
 - Lets you speak to Pi and hear spoken answers, including barge-in for long replies.
