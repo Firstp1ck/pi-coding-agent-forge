@@ -4,6 +4,14 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)
 
+## OMP 19.2.1 compatibility
+
+**Unsupported on stock OMP 19.2.1.** Safety Guard must refuse edits that recover onto an unapproved file and require a fresh human decision for native delete or move operations. OMP can choose a recovered target after the guard's final validation. A restricted wrapper rejects missing and virtual targets initially, but a controlled target change after validation still lets the native editor modify or delete a different file.
+
+The host provides no supported extension boundary that can refuse the actual write while preserving its native edit state and behavior. Replacing the editor and related tools would be a different adaptation and has not been implemented or approved. This exclusion concerns the required behavior on stock 19.2.1; it is not a claim about every redesign or later release.
+
+The Pi instructions below remain the supported usage path. Pi's existing limitation concerning external filesystem changes after the final check still applies; the OMP diagnostic does not establish a stronger operating-system-level guarantee. No OMP guard port or genuine human terminal approval flow was accepted from these diagnostics.
+
 Interactive safety prompts for high-risk operations in Pi.
 
 ![Safety guard confirmation prompt](https://unpkg.com/@firstpick/pi-extension-safety-guard/images/safety_guard_v0.1.9.png)
