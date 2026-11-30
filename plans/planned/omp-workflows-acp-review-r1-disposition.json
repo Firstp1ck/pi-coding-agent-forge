@@ -1,5 +1,5 @@
 {
-  "status": "astra-r1-parent-confirmed-awaiting-sol-r1",
+  "status": "both-round-one-reviews-confirmed-fixes-authorized",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
@@ -26,6 +26,20 @@
       "property": "Decoded below-cap replies must not lose text and usage through JSON escape expansion",
       "reproduction": "48,000 byte ASCII succeeds; same-sized quote and newline-rich replies fail frame limit with empty usage",
       "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap."
+    },
+    {
+      "id": "SOL-R1-1",
+      "disposition": "accepted",
+      "property": "Existing literal @name is a valid in-root edit source; no sibling requirement",
+      "reproduction": "Both guards checked: @notes.txt exists alone, edit incorrectly blocked. Stock Rust path policy preserves plain @name.",
+      "minimumFix": "Restrict @ prefix normalization to native absolute/home/drive forms, retaining outside alias refusal and missing-source recovery denial."
+    },
+    {
+      "id": "SOL-R1-2",
+      "disposition": "accepted",
+      "property": "Grep must refuse URL targets under the approved Pi-equivalent policy",
+      "reproduction": "Both guards admit missing www.example.test with network:false; pinned stock source resolves absent fuzzy URL as an external fetch.",
+      "minimumFix": "Refuse missing www. grep targets before native execution, preserving existing local-path precedence and normal local glob searches."
     }
   ],
   "nonblockingNotes": [
@@ -40,8 +54,16 @@
       "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts."
     }
   ],
-  "packageFrozen": true,
+  "packageFrozen": false,
   "reviewRound": 1,
   "roundLimit": 2,
-  "readinessChanged": false
+  "readinessChanged": false,
+  "solEvidence": {
+    "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/../omp-workflows-acp-sol-r1-wCLiffcH/report.md",
+    "reportSha256": "c1123e262d4ca0e00bb428d74dc986e4cc602223c3756e44a0595a881998229b",
+    "sourceTrace": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r1-wCLiffcH/stock-source-trace.json",
+    "sourceTraceSha256": "311c3ba37455ab59aef18c0e356ac0975c95d0f5c64647a58987ed68338246c3",
+    "parentReproduction": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/guard-before.json",
+    "parentReproductionSha256": "2aaa5ed43e1a487afae80b44c8c871c27ab0c8fc7126a7fd1a280847e033af36"
+  }
 }

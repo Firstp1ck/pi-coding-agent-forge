@@ -1,5 +1,5 @@
 {
-  "status": "round-one-astra-changes-confirmed-sol-pending",
+  "status": "round-one-findings-confirmed-parent-fix-pending",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
   "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450",
@@ -83,8 +83,14 @@
       "provider": "codex",
       "effort": "high",
       "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r1-integrated-v1",
-      "status": "running",
-      "report": "handoffs/omp/reviews/workflows-acp-sol-r1.md"
+      "status": "completed-request-changes-parent-confirmed",
+      "report": "handoffs/omp/reviews/workflows-acp-sol-r1.md",
+      "executedModel": "gpt-6.1-sol",
+      "findings": [
+        "SOL-R1-1",
+        "SOL-R1-2"
+      ],
+      "disposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json"
     },
     {
       "slot": "Astra (original Neon replacement)",
