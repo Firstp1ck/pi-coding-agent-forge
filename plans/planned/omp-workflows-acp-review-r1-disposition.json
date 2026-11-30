@@ -1,0 +1,47 @@
+{
+  "status": "astra-r1-parent-confirmed-awaiting-sol-r1",
+  "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
+  "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
+  "evidenceFiles": {
+    "astra-disposition.json": "5b6973c963c109d1033842f0ee33bb342e3c2bdd9861a06318d23b20abdffba7",
+    "output-before.log": "a73f65a6d59cc53b02fa44149f4951b20c20d9d00bf70fd8c0588c620ec4edd9",
+    "output-before.exit": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865",
+    "output-results.json": "8f727df0a0641cae6bb09356bd74dfebbe06b8468cee11b1b1533084cd47cb03",
+    "output-check.mjs": "cd422bd9732ab7814a41c96dd2b48bf9843e0fe9fc507446567d019aa63ae43f",
+    "split-fixture.mjs": "81b4157fdb06898ee24c13df06754e3e85c98934ca55792664e8488c6a4f0e03",
+    "expected-before.md": "2a00691946516677f328809ee7892add39a37c4374c301456a26d8e767857f08",
+    "disposition.py": "8d5fbe81dbebb0062bc28c261eb00fdd1aff76d77a1700c7e890a495393f3c4d"
+  },
+  "findings": [
+    {
+      "id": "ASTRA-R1-A1",
+      "disposition": "accepted",
+      "property": "Exact UTF-8 text must survive arbitrary legal telemetry pipe read boundaries",
+      "reproduction": "unicode-split succeeds but changes before \ud83e\uddea after to before \ufffd\ufffd\ufffd\ufffd after; unsplit control exact",
+      "minimumFix": "Incremental UTF-8 decoding or byte framing; preserve byte limits and incomplete-frame failure."
+    },
+    {
+      "id": "ASTRA-R1-A2",
+      "disposition": "accepted",
+      "property": "Decoded below-cap replies must not lose text and usage through JSON escape expansion",
+      "reproduction": "48,000 byte ASCII succeeds; same-sized quote and newline-rich replies fail frame limit with empty usage",
+      "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap."
+    }
+  ],
+  "nonblockingNotes": [
+    {
+      "id": "ASTRA-R1-DOC",
+      "disposition": "accepted",
+      "property": "~user documentation matches existing expanded-home containment behavior; no new runtime restriction."
+    },
+    {
+      "id": "ASTRA-R1-WHITESPACE",
+      "disposition": "accepted",
+      "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts."
+    }
+  ],
+  "packageFrozen": true,
+  "reviewRound": 1,
+  "roundLimit": 2,
+  "readinessChanged": false
+}
