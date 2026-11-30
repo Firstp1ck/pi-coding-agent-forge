@@ -169,7 +169,7 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-extension-upgrade-extensions | 0.1.11 | accepted-local-evidence |
 | @firstpick/pi-extension-wiki-tools | 0.1.8 | accepted-local-evidence |
 | @firstpick/pi-extension-workbook | 0.1.9 | accepted-local-evidence |
-| @firstpick/pi-extension-workflows | 0.2.0 | required-preflight-incomplete |
+| @firstpick/pi-extension-workflows | 0.2.1 | implementation-review-pending |
 | @firstpick/pi-package-learnings | 0.1.9 | accepted-local-evidence |
 | @firstpick/pi-package-natural-conversation | 0.1.5 | excluded-stock-host |
 | @firstpick/pi-prompts-agent-memory | 0.1.6 | accepted-local-evidence |
@@ -431,3 +431,7 @@ An earlier archive suite remains failed at 265/266 with no established cause. Th
 The candidate remains in its isolated worker checkout, unintegrated, independently unreviewed and unpublished. The user requested documentation updates followed by a stop, so no further reviews, PR, merge, publication or package work started. Readiness remains 75 clean accepted packages and 25 open declarations. Qt and Remote still require the unpublished WebUI release; consumer ranges and locks remain unchanged. All 39 modified user files and the untracked reference retain their bytes. A new user instruction is required to resume.
 
 [Detailed checkpoint](reports/omp-readiness/waves/provider-release-71d2b1e0/webui-stop-checkpoint/report.md).
+
+## Integrated Workflows candidate, 30 November 2026
+
+Workflows 0.2.1 is integrated on `feat/omp-package-readiness` at `00d88b5a`, package tree `d2a78e067da221075e04c37250d32fcfb0663517`, for the original Sol/Astra reviews. Missing-source edits and incomplete usage fail closed. A parent native check exposed a detached external child surviving the task-only kill; the correction passes fail-before/after verification and final stock OMP checks from Node and OMP/Bun. Source and archive product bytes pass all 27 test files on Node 22.19 and 26; the canonical source suite also passes. The completion worker's 99/96 native-start overrun stays a failed process gate, and its Pi matrix remains partial. Host-owned deleted-session pointers and empty locks are disclosed. The [parent lock](plans/planned/omp-workflows-acp-port-parent-lock.json) binds the scoped evidence and remaining limits. Workflows remains open; counts stay 84 accepted locally, eleven exclusions and five open packages. No publication or main merge is authorized by this integration.

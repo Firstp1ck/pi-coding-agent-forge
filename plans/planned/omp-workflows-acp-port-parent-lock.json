@@ -1,8 +1,8 @@
 {
-  "status": "candidate-not-integrated-parent-corrections-required",
+  "status": "integrated-candidate-independent-review-pending",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
-  "packageTree": "071245ddf542b64c88ea05b6478395daae02b217",
-  "archiveSha256": "bcdd80a80a75bdd8441189b6c964b0684f65c8518db43f949dcb7cc8c3628ff6",
+  "packageTree": "d2a78e067da221075e04c37250d32fcfb0663517",
+  "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450",
   "archiveFiles": 55,
   "retainedArtifactFiles": 842,
   "parentEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X",
@@ -24,23 +24,55 @@
       "id": "P1",
       "disposition": "accepted",
       "property": "refuse missing-source native edit recovery",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/missing-source.json"
+      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/missing-source.json",
+      "resolution": "e86d578c/canonical006175c0; source/archive fail-before regressions and native recovery-candidate preservation recorded"
     },
     {
       "id": "P2",
       "disposition": "accepted",
       "property": "fail closed on individually missing usage fields including cost and totalTokens",
-      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/usage-check.json"
+      "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-4HhG8B1X/usage-check.json",
+      "resolution": "e86d578c/canonical006175c0; six finite/nonnegative fields enforced, explicit zeros preserved"
     },
     {
       "id": "V1",
       "disposition": "accepted",
       "property": "complete required native channel-fault verification",
-      "evidence": "worker e2e/channel/DISPOSITION.md"
+      "evidence": "worker e2e/channel/DISPOSITION.md",
+      "resolution": "Worker95/96 scoped channel checks retained; missing genuine external child reproduced as P3 and corrected with new bounded native Node/Bun checks. Original99/96 budget remains failed."
+    },
+    {
+      "id": "P3",
+      "disposition": "accepted",
+      "property": "owned external descendants in separate groups survive task-only kill",
+      "resolution": "a522ad9d / canonical00d88b5a; fail-before and native Node/Bun proof retained"
     }
   ],
-  "integrationAllowed": false,
+  "integrationAllowed": true,
   "reviewRoundsStarted": 0,
   "readinessChanged": false,
-  "completionContract": "plans/planned/omp-workflows-acp-port-completion.md"
+  "completionContract": "plans/planned/omp-workflows-acp-port-completion.md",
+  "initialCandidateRecordPreservedIn": "git:8b63efe2:plans/planned/omp-workflows-acp-port-parent-lock.json",
+  "integratedRevision": "00d88b5a11ddca124905115dbc696c474a2a5900",
+  "parentCompletionEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm",
+  "parentCompletionManifestSha256": "eba7f7a2270ca353ac2a93efff988013cc8cbbcefbbe74fab2fa796204869cea",
+  "parentCompletionFiles": {
+    "report.md": "19c03adaa14095c5856991fb5e26c633e57087e2370b5f4f912a3e180409d339",
+    "integration.json": "881e89fe177224a8182e5aa219a4bdae013c54c84c03676ae015b2c01897abd3",
+    "audit.json": "cb6690bfad749ec66989a0aab5558a62058676d0a26c5ae3931cecfd96e10439",
+    "final-binding.json": "1b4e1e79a6a860ef91ec38ceb34cbaad789ea9559ed3bbdff8f02206349c51bf",
+    "final-native-audit.json": "eff6261166bac871ce68f595aa020e87282409ed4ff95462f51069b36c0045cf",
+    "source-suites.json": "428c992930b7f1c0cb8bfa7a82cefedc11fd0afc79d5c55bc0e4e8a14199e103",
+    "archive-suites.json": "79e6fb410ae496815e01d2a2cd47b51844e584df3fb37ee5cd314d5651d252ae",
+    "bind-final.py": "23eaadb2b8b84fd40e3abf42661014e5587dbf4c5f71813dff9bbbe0adedaeb4",
+    "final-native-audit.py": "1671c196fe0a6ffbeabd9932fb291987d68e2899ae71e7f1be5f87612de9c65b"
+  },
+  "completionWorker": {
+    "commit": "e86d578cacbcae8176154a99d3c2195448ac508b",
+    "budgetDisposition": "failed: 99 starts exceeds 96; observations retained, no readiness claim",
+    "manifestFiles": 1656,
+    "manifestSha256": "69bd4d88f0b7d4ef48f9cd805114ef05be127be26c6e2a9635df1ab06c4aacdf"
+  },
+  "parentCleanupCommit": "a522ad9df297dac11024f210525cca4dee23dfb5",
+  "acceptanceAllowed": false
 }

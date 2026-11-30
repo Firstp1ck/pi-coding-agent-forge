@@ -1,0 +1,21 @@
+# Workflows descendant cleanup
+
+The parent native fixture reproduced a cleanup defect in `e86d578c`: an ordinary granted Python command is an OMP descendant in a separate session and process group. Freezing the OMP task and cancelling leaves that Python process alive after the five-second fallback. The production runner never settles and the fixture reaches its 35-second deadline. Namespace teardown removes the survivor. The earlier worker's group-only kill proof does not cover this case.
+
+The fix stays inside the approved owned-process cleanup requirement. It does not change transport, tool grants, authored models, Pi behavior or the five-second grace. Parent will make this correction sequentially in the completed isolated Workflows checkout; no writer or delegate is live there. The original Sol/Astra review slots remain unused. The two implementation delegate attempts are retained without another replacement worker.
+
+## Design and limits
+
+Keep process ownership in the OMP task runner. On Linux, collect only numeric PID/parent/start-time metadata from `/proc`, retain stable identities of descendants while the task runs, and signal those identities as well as the existing task group. A PID may be signalled only while its start time still matches. Preserve descendants already observed if their parent exits or they detach. Handle the task's `exit` separately from stdio `close`, because a live descendant can keep inherited pipes open.
+
+Do not inspect environment values, credentials or unrelated process arguments. For an observed descendant using the task's own executable, check only whether its second argument is stock 19.2.1's shared-daemon selector; exclude that process and its descendants. Do not retain or log arguments. Do not kill processes by executable name or broad user membership. Do not take over the shared OMP daemon: source specifies its own three-second idle exit, and the follow-up fixture confirms that it exits within the five-second observation window. Other platforms keep their existing implementation and remain unverified. Linux requires visible process identities to establish ownership; report an unavailable process table before sending a task prompt rather than claiming tree cleanup.
+
+The alternative public native `Process` API exists in `@oh-my-pi/pi-natives`, but the coding-agent root does not export it and adding a native dependency is outside this unit. Standard OS process metadata avoids a new dependency or private host import. Reading the numeric process table adds bounded local work; measure it and keep the task-level timer short-lived.
+
+Add a regression using a real external descendant in a separate group that ignores SIGTERM and outlives a frozen fake host. It must fail on the old runner and pass after the fix. Reuse the preserved native failure as the before case. Validate the fixed production runner and extension on stock OMP with the same descendant and cancellation sequence, including actual five-second settlement, no private session directories and no survivors after the host's idle grace. Capture exact process identity before cancellation and after cleanup.
+
+## Verification bounds
+
+Record expectations before native execution. Allow at most eight stock OMP starts, including implicit worker-daemon starts, four external fixture children and three loopback requests per case, within 120 executed native seconds. No repeat of the full Pi comparison or the earlier 17-case channel matrix. One focused Node-parent case and one actual OMP-parent case are sufficient for this fix; retain any failed case and stop on an unsupported interface or exhausted bound. No harness correction after native execution.
+
+Run source and exact archive product bytes with committed contributor tests on Node 22.19 and Node 26 through `t3-build`. Repack and verify the final archive and clean installed bytes. Update user documentation to disclose host-owned deleted-session pointers and empty ownership locks without removing host-private state. The shared Pi formula and behavior stay unchanged. Review the final integrated candidate only after the correction is verified; acceptance and the supported-inventory gate remain separate.
