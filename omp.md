@@ -1,10 +1,27 @@
 # OMP compatibility and readiness
 
+## Current readiness, 30 November 2026
+
+All 100 declarations are accounted for: **86 supported packages, eleven stock-host exclusions and three user-scope exclusions**. Creator and Lifecycle have completed their remaining acceptance gates. The final source/archive integration passes for the recorded Linux scope on stock OMP 19.2.1 and Pi 1.6.0; no introduced Pi regression was demonstrated. Pi includes all 95 installation units, and OMP includes its 81 supported units. The five Lifecycle vendors load once inside their bundle.
+
+The [final integration record](plans/planned/omp-final-integration-lock.json) binds the current trees and archives and records the retained fixture failures, baseline suite limits and same-version module-location observation. Current remote PR checks still gate merging; this is not a package-publication claim.
+
+| Inventory disposition | Declarations | Status |
+| --- | ---: | --- |
+| Supported OMP packages | 86 | Local acceptance and scoped final integration complete |
+| Stock-host exclusions | 11 | Unsupported on stock OMP 19.2.1 under the documented requirements |
+| User-scope exclusions | 3 | Image Generation, Small Model Reliability and Workflows; unfinished OMP adaptations excluded by user choice |
+| **Total** | **100** | **All remain included in Pi regression** |
+
+## Earlier dependency and registration checkpoints
+
+The following sections preserve earlier results and open-gate descriptions. The current readiness above and final records at the end supersede those statuses.
+
 Both host-pinned dependency graphs now install with strict peers and lifecycle scripts disabled. All 65,782 installed archive file copies match their pinned bytes; the Lifecycle vendors occur only inside their bundle. Native dependency behavior, combined host execution and the five remaining package gates are still open. [Installation proof](plans/planned/omp-host-pinned-installation-lock.json)
 
 The combined registration check loads all intended units, but the integration gate remains incomplete. Missing local wiki corpora block enabled OMP and Pi turns before main provider delivery; six disabled-case requests receive fixture-cap errors. Parent verified the retained records and rejected three static registration false positives. [Current integration disposition](plans/planned/omp-supported-inventory-registration-lock.json)
 
-## Current checkpoint, 30 November 2026
+## Earlier checkpoint before final user scope
 
 **84 of 100 applicable packages have accepted current local evidence.** Eleven packages have documented stock-host exclusions; five packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages are listed as unsupported rather than passed. The [exclusion evidence](plans/planned/omp-stock-host-exclusions-current.json) records the eleven dispositions and their limits. The supported OMP target is 89 packages; exclusions do not increase the 84 accepted count.
 
@@ -85,7 +102,7 @@ These combined runs check loading, discovery and instruction delivery. They exec
 
 Workflows remains open after two bounded prerequisite attempts on unchanged stock OMP19.2.1. The scratch candidate blocks tested outside reads but fails network redirect restrictions and model-preserving MCP suppression, and rejects some normal search forms. All 291 final artifact hashes verify; the redirect-loop fixture defect and request-accounting gaps are retained. No package port or third attempt is accepted. [Final parent disposition](reports/omp-readiness/waves/workflows-preflight-parent/pinned-controls-parent-audit.json)
 
-## Remaining readiness gates
+## Historical readiness gates before final user scope
 
 The rows below partition all 100 applicable packages.
 
@@ -459,3 +476,15 @@ The [final plan](plans/planned/omp-final-readiness-and-pi-regression.md) require
 The explicitly renewed Sol R2 review passes on unchanged Creator 0.1.4 and Lifecycle 0.1.10 trees. Parent audited both current archives, all 124 packed files and modes, the 15 generated Creator resources and the exact approved policy-link substitution. Source and archive each pass 25 tests; the reviewer used two fresh stock OMP sessions with 27 requests, ten refusals, three complete generator-output oracles and zero owned survivors. The original four findings and later parent corrections are resolved. Earlier failed review attempts and Astra's original request-changes verdict remain preserved. No third review round or additional enclosing review ran.
 
 The [acceptance lock](plans/planned/omp-creator-final-acceptance-lock.json) records the review evidence, parent-verifier corrections and scoped limits. Creator and Lifecycle are accepted for local evidence. Inventory accounting is now 86 accepted locally, eleven stock-host exclusions and three user-scope exclusions, with no remaining package-local open gate. The final user-requested all-package Pi regression and supported OMP integration are still running. These results must pass on the final trees before push/main merge; no publication is claimed.
+
+## Final Pi regression and supported OMP integration, 30 November 2026
+
+Parent accepted the scoped final integration on the unchanged package trees. All 100 declarations are accounted for: 86 supported OMP declarations, eleven stock-host exclusions and three explicit user-scope exclusions. Pi loads all 95 installation units; OMP loads its 81 supported units. The five Lifecycle vendors load only inside the bundle.
+
+Stock Pi 1.6.0 passes ordinary prompts, all five exact prompt aliases and arguments, unchanged extension command ownership, real read/edit/write results, stored-session round trips, cancellation and cleanup in source and archive forms. Stock OMP 19.2.1 passes successful delivery with governance enabled and disabled, all 55 expected skills and all 16 themes. Configured wiki corpora are required; their missing-corpus refusal remains unchanged. No introduced Pi regression was demonstrated.
+
+The [final integration lock](plans/planned/omp-final-integration-lock.json) binds all 100 current trees, 95 archives and 2,209 packed files to the independently audited evidence. The worker's selected audit remains 120/122: two later synthetic reload-script failures are preserved. Correctly paired earlier observations on the same trees prove exact post-reload replies and stored-message preservation in all three Pi forms; no extra native run was needed. Pi's nested Pi AI 1.6.0 and TypeBox 1.3.27 copies match the stock libraries byte for byte, and Pi AI 1.7.0 did not load. The duplicate location's original importer remains unknown; no behavior mismatch or required single-instance contract was demonstrated.
+
+Baseline-matched suite failures, developer-layout requirements and headless display timeouts remain documented. This is a Linux synthetic-provider regression result, not an all-tests-green or other-platform claim. Install scripts were disabled. All runs stayed within their bounds and left no owned processes. Package-local and scoped integration gates are complete; current remote PR checks and applicable review dispositions still gate the main merge. No publication is claimed.
+
+The required repository-wide publishing check completed with its unchanged GUI Testing scaffold failure (`skills` directory missing). That package has the same tree as `origin/main` and is outside the 100 declared inventory. The check is retained as failed; it does not establish an all-repository-green result. The final integration lock pins the full output and baseline identity.

@@ -10470,7 +10470,7 @@
     "requiredHost": "stock OMP 19.2.1",
     "hostDecision": "Stock OMP19.2.1 remains required. Verified missing/broken public host capabilities may justify documented exclusions under explicit user authorization; private host patches remain diagnostic only.",
     "condition": "All100 declarations are accounted for as accepted supported packages, eleven evidence-backed stock-host exclusions or three explicit user-scope OMP exclusions. All86 supported declarations pass existing acceptance gates and final supported OMP19.2.1 integration. All100 declarations pass final scoped Pi regression before main merge; correct introduced regressions first.",
-    "status": "awaiting-readiness",
+    "status": "scoped-local-gates-passed-remote-exact-head-gate-pending",
     "mainIntegratedLocallyAt": "2a8e0c6e",
     "previousCondition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
     "previousHostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
@@ -10509,14 +10509,16 @@
       "excludedStockHost": 11,
       "remainingOpen": 0,
       "supportedTarget": 86,
-      "finalCombined": "pending-final-user-authorized-Pi-and-supported-OMP-run; local acceptance is not combined readiness",
+      "finalCombined": "passed-scoped-current-tree-Pi-and-supported-OMP; see final integration lock",
       "excludedUserScope": 3,
       "totalExcluded": 14,
       "piRegressionDeclarations": 100
     },
     "conditionBeforeFinalUserScope": "All 100 declarations are accounted for as accepted supported packages or evidence-backed documented stock-host exclusions; every supported package passes its existing gates and final combined supported-inventory integration on stock OMP19.2.1.",
     "userScopeExclusions": "plans/planned/omp-user-scope-exclusions.json",
-    "requiredPiRegression": "stock Pi1.6.0 source/archive full inventory plus affected normal flows; current final-tree evidence; no duplicate Lifecycle vendors"
+    "requiredPiRegression": "stock Pi1.6.0 source/archive full inventory plus affected normal flows; current final-tree evidence; no duplicate Lifecycle vendors",
+    "finalIntegrationLock": "plans/planned/omp-final-integration-lock.json",
+    "finalIntegrationLockSha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66"
   },
   "integrationChecksPending": [
     {
@@ -11849,7 +11851,7 @@
     "missingSolSlot": "Explicit user-authorized fresh read-only completion of original incomplete R2; not R3",
     "piRegression": "Required before merging; fix introduced regressions. All100 declarations,95 units, including OMP-excluded packages.",
     "pushAuthorization": "Push all completed work after the remaining gates finish; no npm publication authorization.",
-    "status": "all-package-local-gates-accounted-final-regression-running",
+    "status": "all-package-and-scoped-integration-gates-accounted-remote-merge-pending",
     "solReviewRequest": {
       "request": "omp-creator-sol-r2-user-completion-v1",
       "provider": "codex",
@@ -11887,7 +11889,7 @@
       }
     },
     "finalIntegrationTask": {
-      "status": "running",
+      "status": "completed-parent-verified",
       "request": "omp-final-pi-and-supported-inventory-opus-v1",
       "taskId": "node:delegated-task:command%3Amcp%3A683f4758-3845-43a5-a19d-e3299d124d34%3Adelegate-task%3Aomp-final-pi-and-supported-inventory-opus-v1",
       "provider": "claudeAgent",
@@ -11906,10 +11908,83 @@
       "maxExecutedNativeSeconds": 1200,
       "maxElapsedVerificationMinutes": 45,
       "fixtureCorrectionsAllowed": 2,
-      "remoteActions": false
+      "remoteActions": false,
+      "executedModel": "claude-opus-5-5",
+      "introducedRegressions": 0,
+      "packageEdits": false,
+      "proof": {
+        "workerManifest": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/SHA256SUMS",
+          "sha256": "70a8aef515819b64af6b9d507b93ad71050eb560e58a7565715cf448fde7c1b2"
+        },
+        "workerAudit": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/audit-v2.json",
+          "sha256": "53295942a48ee1741859acf15ace5bd9526bfc2dccdc44b4b043a88703822ade"
+        },
+        "identity": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/identity.json",
+          "sha256": "67c9a7294fcf3148fabce7a5f950f35f95c825bdcb687a1c4a2c7eaa4f6324aa"
+        },
+        "archives": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-pi-regression-V6o9WWdS/out/prep/packs.json",
+          "sha256": "fdb8f2d8b60037525acd31299b8f3b924cbac22177a9dde225f38e7749aa1ff7"
+        },
+        "parentAudit": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit.json",
+          "sha256": "0a1f9097053d766c54e1b28597679ad970b7e6f24ea254cb9447a672db0e1b80"
+        },
+        "parentVerifier": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/audit-final.py",
+          "sha256": "e363b864cefba87879015eab36846ac8914e373c13ce9ed53857d7b88a529d83"
+        }
+      },
+      "disposition": "Scoped required behavior accepted using independently verified exact-tree observations; fixture failures, module-attribution unknown and baseline suite limits preserved."
     },
     "currentDeclarationsSha256": "532917a74f98ba0d51aac00fa2e0bf71094bd2a45286c3f507b1d2a4a0ff943f",
-    "localAcceptanceLock": "plans/planned/omp-creator-final-acceptance-lock.json"
+    "localAcceptanceLock": "plans/planned/omp-creator-final-acceptance-lock.json",
+    "finalIntegrationLock": "plans/planned/omp-final-integration-lock.json",
+    "finalIntegrationLockSha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66",
+    "repositoryReadiness": {
+      "command": "t3-build timeout --signal=INT 1200 ./dev/scripts/check-publish-readiness.sh --all --check-alt-client",
+      "exit": 1,
+      "packageFolders": 96,
+      "failedPackages": [
+        "pi-extension-gui-testing"
+      ],
+      "reason": "skills entry missing: ./skills",
+      "mainRevision": "66921ca0c8ccf8ca956ca409267af56e202d3bfd",
+      "baselinePackageTree": "85fffd49380513c372b8c44b9f3edfd41976b513",
+      "currentPackageTree": "85fffd49380513c372b8c44b9f3edfd41976b513",
+      "unchangedFromMain": true,
+      "inventoryApplicable": false,
+      "disposition": "Retained baseline failure in unchanged unimplemented GUI Testing scaffold, outside the100 declared inventory; not an introduced regression and not an all-repository-green claim. No package change or gate expectation weakened.",
+      "npmDryRunsPassed": 80,
+      "bunDryRunsPassed": 96,
+      "proof": {
+        "log": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.log",
+          "sha256": "34410f59797852475db0e57b4c2f6de9ed9a558e32047b497aabdb5ca85fbd5f"
+        },
+        "exit": {
+          "path": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-integration-parent-gPf2c5vY/publish-readiness.exit",
+          "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+        },
+        "checker": {
+          "path": "/home/firstpick/npm-packages/dev/scripts/check-publish-readiness.sh",
+          "sha256": "977cfd93a183d4d8b0a8c90ed644310aa84cc5155f71dee0283adcef5d258b3e"
+        }
+      }
+    }
   },
-  "previousReadinessDeclarationsBeforeFinalSolAcceptance": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json"
+  "previousReadinessDeclarationsBeforeFinalSolAcceptance": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json",
+  "finalSupportedIntegration": {
+    "status": "scoped-final-Pi-regression-and-supported-OMP-integration-accepted",
+    "lock": "plans/planned/omp-final-integration-lock.json",
+    "sha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66",
+    "supersedesForCurrentTrees": [
+      "currentFullInventoryPreflight",
+      "supportedInventoryRegistration"
+    ],
+    "historicalRecordsPreserved": true
+  }
 }
