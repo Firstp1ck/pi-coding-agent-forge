@@ -11209,15 +11209,17 @@
     "parentVerificationSha256": "ee11c45ed7e8d6145de71ce1d5b580085b5c3744960bb738091fa8b3527efd08"
   },
   "supportedInventoryPreparation": {
-    "status": "inputs-and-strict-locks-prepared-installation-runtime-open",
+    "status": "inputs-strict-locks-and-script-disabled-installations-verified-runtime-open",
     "lock": "plans/planned/omp-supported-inventory-input-lock.json",
     "lockSha256": "24c1245844d227822042bb38d4b97b91c1fbaf7b1059c1358fd40ad4dc84d023",
-    "scope": "Current89supportedOMP declarations through84installation units; Pi100declarations through95units. Five retained exact registry metadata records reused; no installation/runtime pass.",
+    "scope": "Current 89 supported OMP declarations through 84 installation units; Pi 100 declarations through 95 units. Both frozen strict graphs install with scripts disabled and verified archive content. Native host behavior and remaining package/review gates remain open.",
     "artifactLock": "plans/planned/omp-supported-dependency-artifact-lock.json",
     "artifactLockSha256": "59a771bd494787565c92651cf42642c4e3fb895a18ba16d371b379857b2417f9",
     "artifactScope": "Five exact registry archives, 547 bytes/modes-verified files and 13 static export declaration checks; no installation/runtime pass.",
     "hostPinnedGraphLock": "plans/planned/omp-host-pinned-dependency-lock.json",
-    "hostPinnedGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49"
+    "hostPinnedGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49",
+    "installationLock": "plans/planned/omp-host-pinned-installation-lock.json",
+    "installationLockSha256": "6c3c34a41fe72a78ed979b0ed9fb4e7c7b67fb20d08dbe4edbc824714d470050"
   },
   "workflowsAcpDiagnostic": {
     "status": "completed-parent-disposition-acp-only-rejected",
@@ -11328,5 +11330,18 @@
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
     "packageChanges": false,
     "nativeRuns": 0
+  },
+  "hostPinnedCleanInstallation": {
+    "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
+    "contract": "plans/archive/omp-host-pinned-clean-installation.md",
+    "contractSha256": "ad3557cade6d8a47c105abc4f084487ee238c45d6a53d30ee621225219c06eb6",
+    "lock": "plans/planned/omp-host-pinned-installation-lock.json",
+    "lockSha256": "6c3c34a41fe72a78ed979b0ed9fb4e7c7b67fb20d08dbe4edbc824714d470050",
+    "nativeHostLaunches": 0,
+    "installInvocations": 2,
+    "sourcePackagesChanged": false,
+    "readinessCountsChanged": false,
+    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-install-PYyi2yAS/checkpoint-verification.json",
+    "parentVerificationSha256": "501bf351b23f1fa1c0eceaabf7f9ac5de0162fdb14e71df9741c78366a991737"
   }
 }
