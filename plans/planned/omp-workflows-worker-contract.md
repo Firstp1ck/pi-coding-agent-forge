@@ -2,7 +2,7 @@
 
 ## Later user-approved diagnostic scope, 30 November 2026
 
-The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.
+The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](../archive/omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.
 
 One isolated Sol implementation worker owns only `pi-extension-workflows/**` and its ignored handoff/evidence. Read the current OMP contract, compatibility contract, package guides and existing tests before writing. No child delegation, other package changes, shared plans or host replacement. Parent owns integration and independent Neon/Sol review.
 

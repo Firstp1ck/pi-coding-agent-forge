@@ -11088,9 +11088,9 @@
     "handoffSha256": "cc782469af9d1df2d45c18b25caf54af17d7f5fadba474b814fcc7a2599add28"
   },
   "piEquivalentAdaptationPreflight": {
-    "status": "safety-probe-active-workflows-candidate-rejected",
+    "status": "completed-parent-audited-no-ready-adaptation",
     "base": "c667a4309e2f8da6038895a9a771c02942d68f06",
-    "contract": "plans/planned/omp-pi-equivalent-adaptation-preflight.md",
+    "contract": "plans/archive/omp-pi-equivalent-adaptation-preflight.md",
     "userDecision": {
       "date": "2026-11-30",
       "selection": "Test Pi-equivalent behavior (Recommended)",
@@ -11120,8 +11120,26 @@
         "provider": "claudeAgent",
         "model": "claude-opus-5-5",
         "effort": "medium",
-        "status": "starting",
-        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits."
+        "status": "completed-parent-audited-candidate-not-viable",
+        "ownership": "Unique scratch evidence and package-specific ignored handoff only; no tracked edits.",
+        "handoff": "handoffs/omp/safety-guard-pi-equivalent-preflight.md",
+        "handoffSha256": "47d71ca73985edf36c6b6473522055e1dce1476579cf3924d581239f18fea725",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-safety-guard-pi-equiv-PbvIM7f0",
+        "evidenceManifestSha256": "1b2162368f9d1d115cf5e09117c2aaf04ab33097a0d248a8b9f1bb225f55864d",
+        "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-safety-pi-parity-parent-vUcP8dE4/audit.json",
+        "parentAuditSha256": "549dd5db5424ce6a4fd2a139cfab9d8897e1836d1900f83b83761b40d762156d",
+        "parentVerifierSha256": "b91efd1d8b9e3d58ba55416853986a188dfa82cd6c7db1b56de5cfcd2ab83eef",
+        "launches": 4,
+        "syntheticRequests": 29,
+        "retainedFilesVerified": 67,
+        "parentDisposition": {
+          "candidate": "Not suitable for port: X1/X2 prove that native recovery changes/deletes a different target after this wrapper validates. The rename is controlled in-process instrumentation.",
+          "coverage": "Only scripted RPC approval mechanics, patch mode and selected direct/nested JS cases. Genuine human TUI, other modes, multi-file, broader dispatch, Pi rule/grant behavior and real concurrent-process race remain unrun.",
+          "additionalRestrictions": "Patch-only and non-literal-path refusals exceed the approved narrow restrictions. These are candidate limitations, not established host blockers.",
+          "sourceQualification": "Stock native EditSession.apply exports a writer callback carrying actual path/op/moveTo; EditTool owns its private writer and host edit state. The claim that no public callback exists is too broad; no package-only route preserving host state and native semantics has been verified.",
+          "piParityQualification": "Existing Pi guide already disclaims external filesystem races after final validation. Do not infer a new generic atomicity requirement or silently waive the specific OMP recovery restriction.",
+          "remainingStatus": "Safety Guard remains open; neither a port nor an evidence-backed host exclusion is established by this diagnostic."
+        }
       },
       {
         "package": "pi-extension-workflows",
@@ -11150,6 +11168,8 @@
           "remainingStatus": "Workflows remains open. No extra authored-model restriction or automatic probe/review restart authorized."
         }
       }
-    ]
+    ],
+    "next": "Both tested candidates are unsuitable. A further package-only route requires a concrete public-interface design preserving the original contracts; no automatic native retry, relaxed model scope or host exclusion follows.",
+    "contractSha256": "67b6f1ee8e032159c3d05585be5e25a32f2ed96260e065cc2c020e99236f1119"
   }
 }
