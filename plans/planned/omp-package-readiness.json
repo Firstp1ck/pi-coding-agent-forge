@@ -4248,7 +4248,7 @@
       "workerResult": "99a9a5d319cb7ab5a9538c01b788383a34704add",
       "diagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-workflows/blocked-preflight",
       "parentAudit": "reports/omp-readiness/waves/workflows-preflight-parent/audit.json",
-      "remainingPrerequisite": "Stock host must preserve network host restrictions through redirects and suppress ambient MCP without disabling an authored model; normal search semantics and remaining target/mode cases also unestablished.",
+      "remainingPrerequisite": "Production ACP/private-channel transport not adopted. Recorded telemetry is promising but incomplete; cancellation, exact tools, Node/Bun channel behavior, early cancel/forced cleanup and full Pi-equivalent containment remain unverified. Original stopped units stay closed.",
       "nextStepAnalysis": {
         "status": "source-analysis-complete; executable containment/discovery preflight pending",
         "contract": "plans/archive/omp-workflows-stock-containment-preflight.md",
@@ -4272,7 +4272,9 @@
         "totalHostLaunches": 11,
         "automaticContinuation": "No third attempt or package port for this unit."
       },
-      "hostExclusionEligibility": "unresolved; missing guarantee and exhausted preflight do not establish that an OMP source change is necessary"
+      "hostExclusionEligibility": "unresolved; public ACP and structured extension telemetry worked in scoped controls. Incomplete diagnostics do not establish that an OMP source change is necessary.",
+      "currentTelemetryEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
+      "currentTelemetryEvidenceSha256": "97b490fa31ac6a10e46f13a79c9d5c186b3c1f6f99efe7a3785db4003db7c654"
     },
     {
       "path": "pi-package-learnings",
@@ -11247,11 +11249,11 @@
   },
   "previousReadinessDeclarationsBeforeSafetyExclusion": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json",
   "workflowsAcpTelemetryProposal": {
-    "status": "dispatched-user-approved-bounded-diagnostic",
-    "contract": "plans/planned/omp-workflows-acp-telemetry-decision.md",
-    "contractSha256": "44db2e1c8fe0317fe18dc42cd693c3dbdd3f11d5e003cda10a262d148d4fb3f8",
+    "status": "completed-parent-audited-incomplete-diagnostic",
+    "contract": "plans/archive/omp-workflows-acp-telemetry-decision.md",
+    "contractSha256": "6bdc4787028ed69607ba7d4a990bea8d1c5d99532249696ec203baaa1c45834e",
     "scope": "Separate six-launch scratch diagnostic of public extension accounting events over a private owned child pipe; no production adapter or readiness change.",
-    "nativeRuns": 0,
+    "nativeRuns": 5,
     "userDecision": {
       "date": "2026-11-30",
       "answer": "Test the private telemetry channel (Recommended)",
@@ -11260,7 +11262,27 @@
     "taskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-workflows-acp-telemetry-opus-v1",
     "provider": "claudeAgent",
     "model": "claude-opus-5-5",
-    "effort": "medium"
+    "effort": "medium",
+    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/results.json",
+    "evidenceSha256": "1bd1002be11ede22c10e0de7f2656aa9d876fe89f9762da56b73664b27b12e48",
+    "evidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/SHA256SUMS",
+    "evidenceManifestSha256": "6565d34cabdbbd34d74e1d73c1e014092632691684841ccf93e74855fae8efd9",
+    "handoff": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-telemetry-EjqRfDKW/handoff.md",
+    "handoffSha256": "7ba9da056203649d508fee7849837a4ce428e9772fba2772b05f272daeed3ae4",
+    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.json",
+    "parentAuditSha256": "97b490fa31ac6a10e46f13a79c9d5c186b3c1f6f99efe7a3785db4003db7c654",
+    "parentVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-telemetry-parent-oVzbUKrz/audit.py",
+    "parentVerifierSha256": "46a6ff4e0c937dbbd7ecb861a9b34341f28c14bd3d36a9c9d5f4fdb93dd697cc",
+    "syntheticRequestsReported": 11,
+    "harnessCorrectionsConsumed": 1,
+    "retainedFilesVerified": 118,
+    "machineRowCounts": {
+      "pass": 17,
+      "fail": 4,
+      "observation": 3,
+      "unrun": 5
+    },
+    "disposition": "Recorded public telemetry supports exact accounting and structured errors, but cancellation classification and exact tools fail; missing request bodies/cleanup and unrun early cancel/SIGKILL remain open. No second harness correction, automatic rerun, production adoption, host exclusion or acceptance."
   },
   "supportedDependencyResolution": {
     "status": "completed-parent-audited-lock-only",
@@ -11295,6 +11317,16 @@
     "executedSeconds": 9.508,
     "packagesChanged": false,
     "nativeLaunches": 0,
-    "readinessChanges": false
+    "readinessChanges": false,
+    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-host-pinned-graphs-TgXu4Nwa/verification.json",
+    "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
+  },
+  "workflowsAcpPortProposal": {
+    "status": "awaiting-user-decision",
+    "contract": "plans/planned/omp-workflows-acp-port-decision.md",
+    "contractSha256": "2985040c120657001bae61925a3101d6ba768076100a8e87920f86042fe38566",
+    "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
+    "packageChanges": false,
+    "nativeRuns": 0
   }
 }
