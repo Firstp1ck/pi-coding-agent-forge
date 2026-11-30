@@ -18,6 +18,8 @@ Qt WebUI 0.2.7 at `3708f70f` is accepted for the recorded Linux local scope. Sou
 
 Workflows remains blocked under its current contract after both prerequisite attempts. Native redirects bypass the initial host allowlist; the tested MCP overlay disables an explicitly authored Cursor model, and the scratch guard narrows normal search. The parent verified all 291 retained artifact hashes and rejected the candidate for a production port. No third attempt or readiness increase is authorized by that unit. [Disposition](../../reports/omp-readiness/waves/workflows-preflight-parent/pinned-controls-parent-audit.json)
 
+The user’s 30 November Pi-equivalent testing decision is recorded in the [new preflight contract](omp-pi-equivalent-adaptation-preflight.md). It authorizes fresh bounded diagnostics under the specifically narrowed scope, while the older Workflows candidate above remains rejected. Neither Safety Guard nor Workflows is ready or excluded.
+
 ## Earlier checkpoints
 
 All 17 original replacements have returned under the [Sol/Astra contract](omp-sol-astra-review-replacement-contract.md). Completed historical reviews and original round limits remain intact. Manual Git Review 0.1.6, Governance 0.1.5, Stop Slop 0.1.1 and Notes 0.2.6 now have accepted local evidence alongside Quickshell, Refinement and Reviewer Diversity. No third round is authorized. Parent remains sole source writer; reviewers are read-only.
@@ -236,4 +238,4 @@ Opus assessed retained evidence without executing hosts. Parent checked the orig
 
 ## Remaining host-constraint assessment
 
-A bounded read-only Opus medium assessment is running for Safety Guard and Workflows under [its contract](omp-remaining-host-exclusion-assessment.md). It checks the later user exclusion criterion against original requirements, retained observations and stock source. It launches no native host and does not reopen the exhausted Workflows execution unit. No package status changes until the parent verifies its conclusion. Current accounting remains 84 accepted locally, 10 unsupported exclusions and six open packages.
+The bounded read-only [assessment](../archive/omp-remaining-host-exclusion-assessment.md) completed with both Safety Guard and Workflows unresolved. Parent verified the retained outputs and all 29 input hashes. The user then selected **“Test Pi-equivalent behavior (Recommended)”**: a new bounded [preflight](omp-pi-equivalent-adaptation-preflight.md) may test refusal of OMP-only edit recovery and virtual targets, URL refusal in read/grep, and a version-pinned discovery overlay. These specific restrictions are approved for testing; fresh human delete/move approval, authored-model preservation and existing verification/review gates remain required. Earlier failed Workflows attempts stay closed. No package status changes: 84 accepted locally, ten unsupported exclusions and six open packages.

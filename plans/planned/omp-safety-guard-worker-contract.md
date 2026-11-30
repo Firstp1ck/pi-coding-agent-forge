@@ -1,5 +1,9 @@
 # OMP Safety Guard package contract
 
+## Later user-approved diagnostic scope, 30 November 2026
+
+The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.
+
 ## Approved native delete/move policy
 
 The user selected **fresh human approval each time** on 2026-11-29; see the [recorded decision](omp-safety-guard-native-action-decision.md). This is the explicit exception to preserving existing approval semantics for newly supported native actions. While the guard is enabled, every native edit invocation containing delete or move requires a fresh human decision, including unprotected paths and mixed content/delete/move patches. Inspect every source and destination with the public native inspector; convenience event path fields omit move destinations and are insufficient.

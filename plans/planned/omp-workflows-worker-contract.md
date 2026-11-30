@@ -1,5 +1,9 @@
 # OMP Workflows runtime port contract
 
+## Later user-approved diagnostic scope, 30 November 2026
+
+The user selected **“Test Pi-equivalent behavior (Recommended)”**. The [bounded preflight contract](omp-pi-equivalent-adaptation-preflight.md) now permits testing refusal of OMP-only edit recovery and virtual targets, refusal of URL targets in read/grep, and a version-pinned child-discovery overlay. This supersedes the earlier prohibition on those specific restrictions for this diagnostic unit. It does not waive approval binding, authored-model preservation, Pi regressions or independent review, and does not authorize a production port before the parent dispositions the probe evidence. Historical attempts below retain their original results and budgets.
+
 One isolated Sol implementation worker owns only `pi-extension-workflows/**` and its ignored handoff/evidence. Read the current OMP contract, compatibility contract, package guides and existing tests before writing. No child delegation, other package changes, shared plans or host replacement. Parent owns integration and independent Neon/Sol review.
 
 Preserve Pi commands, JavaScript and legacy JSON loading, QuickJS sandbox, workflow snapshots, approval receipts, policy ceilings, replay cache, schedules, resource bounds and worktree ownership. This is a host port, not a new workflow engine. Keep existing dependency versions unless a required first-party export needs a higher minimum. Ship all three guides and a patch version. Preserve the Pi entry and all existing assertions; add focused regressions for actual adaptations.
