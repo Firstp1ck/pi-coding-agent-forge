@@ -1495,9 +1495,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "pending",
+      "status": "excluded-user-scope",
       "workerTaskId": null,
-      "commit": null,
+      "commit": "8f3316124a271e289d5d8d94ea2bec443fbd5efb",
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-provider-workflow-worker-contract.md",
@@ -1506,6 +1506,12 @@
         "status": "cancelled-before-task-id",
         "evidence": "reports/omp-readiness/waves/image-generation-launch-cancelled-020e1ab8/launch.json",
         "disposition": "No automatic retry or replacement. Package stays pending; trust prerequisite remains required."
+      },
+      "statusBeforeUserScopeExclusion": "pending",
+      "packageTree": "31b0525a870ff1d7e1381e326073ec9827c003c3",
+      "userScopeExclusion": {
+        "record": "plans/planned/omp-user-scope-exclusions.json",
+        "reason": "Cancelled implementation launch; trust prerequisite and OMP adaptation/acceptance incomplete."
       }
     },
     {
@@ -3000,9 +3006,9 @@
         "skills"
       ],
       "applicable": true,
-      "status": "implementation-incomplete-provider-rejected",
+      "status": "excluded-user-scope",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Athread-send%3Aomp-small-model-reliability-essential-continuation-v1",
-      "commit": null,
+      "commit": "8f3316124a271e289d5d8d94ea2bec443fbd5efb",
       "screenshots": [],
       "reviews": [],
       "workerContract": "plans/planned/omp-small-model-reliability-worker-contract.md",
@@ -3010,7 +3016,7 @@
       "workerThreadId": "thread:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-small-model-reliability-implementation-sol-v1",
       "workerRequestId": "omp-small-model-reliability-implementation-sol-v1",
       "workerBase": "6a46edb606555ac13cbc71cd718a448686ce147a",
-      "packageTree": "d817bc57dbb956719a4f80eebfa03089d20746f6",
+      "packageTree": "838f2b473e7fced8b75bf8f9612909ed44797306",
       "version": "0.1.8",
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
@@ -3045,7 +3051,12 @@
       "workerResult": "6a46edb606555ac13cbc71cd718a448686ce147a",
       "continuationFailureEvidence": "reports/omp-readiness/waves/small-reliability-preflight-parent/continuation-failure/disposition.json",
       "continuationDiagnosticEvidence": "reports/omp-readiness/screenshots/pi-extension-small-modal-reliability/continuation-partial",
-      "retryDisposition": "No automatic retry, rephrased task or provider substitution; no implementation/archive/review acceptance."
+      "retryDisposition": "No automatic retry, rephrased task or provider substitution; no implementation/archive/review acceptance.",
+      "statusBeforeUserScopeExclusion": "implementation-incomplete-provider-rejected",
+      "userScopeExclusion": {
+        "record": "plans/planned/omp-user-scope-exclusions.json",
+        "reason": "Provider-rejected continuation; essential-control scheduling, receipt correlation and full OMP acceptance incomplete."
+      }
     },
     {
       "path": "pi-extension-stats",
@@ -4218,9 +4229,9 @@
         "extensions"
       ],
       "applicable": true,
-      "status": "acceptance-pending-review-limit-exhausted",
+      "status": "excluded-user-scope",
       "workerTaskId": "node:delegated-task:command%3Amcp%3Ab33b71f0-5291-4c2c-b52f-1d526c2fd407%3Adelegate-task%3Aomp-workflows-implementation-sol-v1",
-      "commit": "069ebc71f37dad282e86fc65c6512dd414dc86f2",
+      "commit": "8f3316124a271e289d5d8d94ea2bec443fbd5efb",
       "screenshots": [],
       "reviews": [
         {
@@ -4310,7 +4321,7 @@
       "workerProvider": "codex",
       "workerModel": "gpt-6.1-sol",
       "workerBase": "99a9a5d319cb7ab5a9538c01b788383a34704add",
-      "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+      "packageTree": "f708653609d93150124aa35e4e3340800e57cf28",
       "version": "0.2.1",
       "workerOutcome": "Final review regression parent-corrected and source/archive verified; both review rounds exhausted; acceptance failed/incomplete",
       "handoff": "handoffs/omp/pi-extension-workflows.md",
@@ -4362,7 +4373,12 @@
         "version": "0.2.0",
         "workerOutcome": "terminal-diagnostic-only; package unchanged; effective-target containment unestablished"
       },
-      "acpPortEvidenceLock": "plans/planned/omp-workflows-acp-port-parent-lock.json"
+      "acpPortEvidenceLock": "plans/planned/omp-workflows-acp-port-parent-lock.json",
+      "statusBeforeUserScopeExclusion": "acceptance-pending-review-limit-exhausted",
+      "userScopeExclusion": {
+        "record": "plans/planned/omp-user-scope-exclusions.json",
+        "reason": "Experimental port corrected, but native-start budget failed99/96 and complete native/Pi acceptance and final integration remain incomplete; both review rounds exhausted."
+      }
     },
     {
       "path": "pi-package-learnings",
@@ -10270,7 +10286,7 @@
     "target": "main",
     "requiredHost": "stock OMP 19.2.1",
     "hostDecision": "Stock OMP19.2.1 remains required. Verified missing/broken public host capabilities may justify documented exclusions under explicit user authorization; private host patches remain diagnostic only.",
-    "condition": "All 100 declarations are accounted for as accepted supported packages or evidence-backed documented stock-host exclusions; every supported package passes its existing gates and final combined supported-inventory integration on stock OMP19.2.1.",
+    "condition": "All100 declarations are accounted for as accepted supported packages, eleven evidence-backed stock-host exclusions or three explicit user-scope OMP exclusions. All86 supported declarations pass existing acceptance gates and final supported OMP19.2.1 integration. All100 declarations pass final scoped Pi regression before main merge; correct introduced regressions first.",
     "status": "awaiting-readiness",
     "mainIntegratedLocallyAt": "2a8e0c6e",
     "previousCondition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
@@ -10308,10 +10324,16 @@
       "declared": 100,
       "acceptedLocal": 84,
       "excludedStockHost": 11,
-      "remainingOpen": 5,
-      "supportedTarget": 89,
-      "finalCombined": "pending-source-and-archive; unsupported inventory entries never counted as passes"
-    }
+      "remainingOpen": 2,
+      "supportedTarget": 86,
+      "finalCombined": "pending-source-and-archive; unsupported inventory entries never counted as passes",
+      "excludedUserScope": 3,
+      "totalExcluded": 14,
+      "piRegressionDeclarations": 100
+    },
+    "conditionBeforeFinalUserScope": "All 100 declarations are accounted for as accepted supported packages or evidence-backed documented stock-host exclusions; every supported package passes its existing gates and final combined supported-inventory integration on stock OMP19.2.1.",
+    "userScopeExclusions": "plans/planned/omp-user-scope-exclusions.json",
+    "requiredPiRegression": "stock Pi1.6.0 source/archive full inventory plus affected normal flows; current final-tree evidence; no duplicate Lifecycle vendors"
   },
   "integrationChecksPending": [
     {
@@ -10546,7 +10568,7 @@
     ],
     "neonRequirement": "Superseded for unfinished slots by explicit user Sol/Astra decision2026-11-29; completed historical reviews retained"
   },
-  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
+  "currentReadinessDeclarations": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json",
   "reviewRecoveryDecisions": {
     "approvedBy": "parent orchestrator after explicit user all-100 resume",
     "reason": "Both former Pi review runs are terminal interrupted/settled with no active run, pending request, background child or qualifying report. User forbids the old Pi route and explicitly allows Antigravity. Read-only recovery fills the same reviewer slots; it does not add a round or substitute parent inspection.",
@@ -11307,7 +11329,8 @@
     "hostPinnedGraphLock": "plans/planned/omp-host-pinned-dependency-lock.json",
     "hostPinnedGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49",
     "installationLock": "plans/planned/omp-host-pinned-installation-lock.json",
-    "installationLockSha256": "6c3c34a41fe72a78ed979b0ed9fb4e7c7b67fb20d08dbe4edbc824714d470050"
+    "installationLockSha256": "6c3c34a41fe72a78ed979b0ed9fb4e7c7b67fb20d08dbe4edbc824714d470050",
+    "supersededForFinalInventoryBy": "plans/planned/omp-final-readiness-and-pi-regression.md"
   },
   "workflowsAcpDiagnostic": {
     "status": "completed-parent-disposition-acp-only-rejected",
@@ -11412,7 +11435,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "parent-final-regression-corrected-acceptance-failed",
+    "status": "excluded-user-scope; experimental candidate retained",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11576,7 +11599,11 @@
       "independentReviewOfCorrectedTree": false,
       "acceptanceChanged": false
     },
-    "acceptanceVerdict": "FAIL / No-Go"
+    "acceptanceVerdict": "FAIL / No-Go",
+    "statusBeforeUserScopeExclusion": "parent-final-regression-corrected-acceptance-failed",
+    "ompAcceptanceRequiredForThisRelease": false,
+    "piRegressionStillRequired": true,
+    "userScopeExclusionRecord": "plans/planned/omp-user-scope-exclusions.json"
   },
   "hostPinnedCleanInstallation": {
     "status": "strict-script-disabled-installation-and-content-verified-runtime-open",
@@ -11623,9 +11650,35 @@
     "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/checkpoint-verification.json",
     "parentVerificationSha256": "ae053e9973f82b14e81359416bc4c43164251f06afcb8165d4e46691319bc484",
     "parentCheckpointVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
-    "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4"
+    "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4",
+    "supersededForFinalInventoryBy": "plans/planned/omp-final-readiness-and-pi-regression.md"
   },
   "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
   "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
-  "previousReadinessDeclarationsBeforeFinalWorkflowsCorrection": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json"
+  "previousReadinessDeclarationsBeforeFinalWorkflowsCorrection": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/current-declarations.json",
+  "previousReadinessDeclarationsBeforeFinalUserScope": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
+  "finalReadinessUserDecision": {
+    "date": "2026-11-30",
+    "plan": "plans/planned/omp-final-readiness-and-pi-regression.md",
+    "exclusions": "plans/planned/omp-user-scope-exclusions.json",
+    "exclusionsSha256": "c028e2a5571133993e80b8561cfcf5f9d0fcd6f2142222cb9c90fc816d0b4d50",
+    "declarationsSha256": "03760b2020950457f63e70a45e5ad5266fa089c15d2f4701096b568d48bedf5e",
+    "missingSolSlot": "Explicit user-authorized fresh read-only completion of original incomplete R2; not R3",
+    "piRegression": "Required before merging; fix introduced regressions. All100 declarations,95 units, including OMP-excluded packages.",
+    "pushAuthorization": "Push all completed work after the remaining gates finish; no npm publication authorization.",
+    "status": "two-acceptances-and-final-regression-pending",
+    "solReviewRequest": {
+      "request": "omp-creator-sol-r2-user-completion-v1",
+      "provider": "codex",
+      "model": "gpt-6.1-sol",
+      "effort": "high",
+      "status": "prepared",
+      "round": 2,
+      "attempt": "explicit-user-renewal-of-incomplete-slot",
+      "targetCreatorTree": "32a0bfc8fd92a815fcdbaceafbde79e5c8ea3155",
+      "targetBundleTree": "53d9b358870cb8e39765407d65dab5eaa544c6ac",
+      "readOnly": true,
+      "additionalEnclosingReview": false
+    }
+  }
 }

@@ -1,0 +1,92 @@
+{
+  "date": "2026-11-30",
+  "authorization": "User: so skill creator and skill lifecycle can be finished by review with sol. add the others to the excluded. when all finished, push all.",
+  "policy": "Explicit release-scope exclusions for unfinished OMP adaptations; separate from eleven evidence-backed host exclusions. No Pi removal, no host impossibility claim, no retry or passing-review claim.",
+  "revision": "8f3316124a271e289d5d8d94ea2bec443fbd5efb",
+  "packages": [
+    {
+      "package": "pi-extension-image-generation",
+      "name": "@firstpick/pi-extension-image-generation",
+      "version": "0.1.0",
+      "packageTree": "31b0525a870ff1d7e1381e326073ec9827c003c3",
+      "status": "excluded-user-scope",
+      "reason": "Cancelled implementation launch; trust prerequisite and OMP adaptation/acceptance incomplete.",
+      "previousDeclaration": {
+        "package": "pi-extension-image-generation",
+        "name": "@firstpick/pi-extension-image-generation",
+        "version": "0.1.0",
+        "packageTree": "9b1f55134ea27a15319a5c35cffb2a51c4ad1efe",
+        "declaredReadiness": "pending"
+      },
+      "scope": "OMP19.2.1 readiness only; not a host-source impossibility finding or a pass. Pi remains in full regression inventory.",
+      "docs": {
+        "README.md": "93baa744f07db73e0f6b6c39fcc151a34062db2d396a8e7522563c2b669846d0",
+        "TECHNICAL.md": "cd29a52751f0dd0731ed6dbcbbc79fdc2ab00d2b87cf97f90fded6348223e455",
+        "DEVELOPMENT.md": "a6541cbc58c4eb59820a563b13537bba53840a2460a64ccb733491a62ebae168"
+      },
+      "runtimeUnchangedByExclusion": true
+    },
+    {
+      "package": "pi-extension-small-modal-reliability",
+      "name": "@firstpick/pi-extension-small-modal-reliability",
+      "version": "0.1.8",
+      "packageTree": "838f2b473e7fced8b75bf8f9612909ed44797306",
+      "status": "excluded-user-scope",
+      "reason": "Provider-rejected continuation; essential-control scheduling, receipt correlation and full OMP acceptance incomplete.",
+      "previousDeclaration": {
+        "package": "pi-extension-small-modal-reliability",
+        "name": "@firstpick/pi-extension-small-modal-reliability",
+        "version": "0.1.8",
+        "packageTree": "d817bc57dbb956719a4f80eebfa03089d20746f6",
+        "declaredReadiness": "implementation-incomplete-provider-rejected"
+      },
+      "scope": "OMP19.2.1 readiness only; not a host-source impossibility finding or a pass. Pi remains in full regression inventory.",
+      "docs": {
+        "README.md": "92d3f314c4702299ff2bd6bd4f55d9b9fd31dbba02ec5d1b150ff12169929091",
+        "TECHNICAL.md": "6118bf761f49586216beb5940e30e4b9471d9e6b9bd824d6fbabeafe0bb72ea8",
+        "DEVELOPMENT.md": "881087ca49db7721c15359100502ca1d4303fd908904f61b7b0f967410bebcb2"
+      },
+      "runtimeUnchangedByExclusion": true
+    },
+    {
+      "package": "pi-extension-workflows",
+      "name": "@firstpick/pi-extension-workflows",
+      "version": "0.2.1",
+      "packageTree": "f708653609d93150124aa35e4e3340800e57cf28",
+      "status": "excluded-user-scope",
+      "reason": "Experimental port corrected, but native-start budget failed99/96 and complete native/Pi acceptance and final integration remain incomplete; both review rounds exhausted.",
+      "previousDeclaration": {
+        "package": "pi-extension-workflows",
+        "name": "@firstpick/pi-extension-workflows",
+        "version": "0.2.1",
+        "packageTree": "3c4e09964bfe71a49cd7552e9713b4e8b06c3da8",
+        "declaredReadiness": "acceptance-pending-review-limit-exhausted"
+      },
+      "scope": "OMP19.2.1 readiness only; not a host-source impossibility finding or a pass. Pi remains in full regression inventory.",
+      "docs": {
+        "README.md": "af2397386ae78e373ddc98de2ba8d5ddf507a55b32cdccd9b1a8f981496d9dd8",
+        "TECHNICAL.md": "0af74a3dea27e4ee5854d22e1747172b1cce0772235e344be986c95f6b91616f",
+        "DEVELOPMENT.md": "516aa0a9fa48a98976c07ebad9393994f46e0ec5dbb8bb9fb8d9c9072de64f3f"
+      },
+      "runtimeUnchangedByExclusion": true
+    }
+  ],
+  "counts": {
+    "declared": 100,
+    "acceptedLocal": 84,
+    "excludedStockHost": 11,
+    "excludedUserScope": 3,
+    "totalExcluded": 14,
+    "open": 2,
+    "ompSupportedTarget": 86,
+    "ompInstallationUnits": 81,
+    "piDeclarations": 100,
+    "piInstallationUnits": 95
+  },
+  "plan": "plans/planned/omp-final-readiness-and-pi-regression.md",
+  "remainingGates": [
+    "Skill Creator missing SolR2 result and finding disposition; enclosing Lifecycle vendor acceptance",
+    "Final complete Pi regression and supported OMP source/archive integration on the final trees",
+    "Required current PR review/check/merge gates before main"
+  ]
+}
