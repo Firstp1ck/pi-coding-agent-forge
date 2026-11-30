@@ -4274,10 +4274,18 @@
           "provider": "codex",
           "effort": "high",
           "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
-          "status": "running",
+          "status": "passed-parent-verified",
           "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
           "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-          "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
+          "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+          "executedModel": "gpt-6-astra",
+          "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+          "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
+          "resolvedFindings": [
+            "ASTRA-R1-A1",
+            "ASTRA-R1-A2"
+          ],
+          "acceptanceChanged": false
         }
       ],
       "workerContract": "plans/planned/omp-workflows-worker-contract.md",
@@ -11388,7 +11396,7 @@
     "parentVerificationSha256": "7fb69338843a4db0563675324096bb8fd2b118e3bb6ef19ff387cdba887f39b1"
   },
   "workflowsAcpPortProposal": {
-    "status": "round-two-running",
+    "status": "astra-final-pass-sol-final-pending",
     "contract": "plans/planned/omp-workflows-acp-port-decision.md",
     "contractSha256": "eaa718305ee0a71150d929ddf0f51dae2c0bd30c3aa6d12efe2493bf662c471e",
     "scope": "Conditional isolated OMP ACP/private-channel implementation with actual Node/Bun boundary prerequisite, original package behavior and verification/review gates. Pi JSON transport preserved.",
@@ -11501,10 +11509,18 @@
         "provider": "codex",
         "effort": "high",
         "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
-        "status": "running",
+        "status": "passed-parent-verified",
         "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
         "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-        "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
+        "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+        "executedModel": "gpt-6-astra",
+        "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+        "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
+        "resolvedFindings": [
+          "ASTRA-R1-A1",
+          "ASTRA-R1-A2"
+        ],
+        "acceptanceChanged": false
       }
     ],
     "reviewDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",

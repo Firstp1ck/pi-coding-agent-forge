@@ -1,5 +1,5 @@
 {
-  "status": "round-two-running",
+  "status": "astra-final-pass-sol-final-pending",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
   "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
   "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
@@ -127,10 +127,18 @@
       "provider": "codex",
       "effort": "high",
       "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-astra-r2-fixes-v1",
-      "status": "running",
+      "status": "passed-parent-verified",
       "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-      "report": "handoffs/omp/reviews/workflows-acp-astra-r2.md"
+      "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-astra-r2-n8I3YO4k/report.md",
+      "executedModel": "gpt-6-astra",
+      "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+      "evidenceAuditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
+      "resolvedFindings": [
+        "ASTRA-R1-A1",
+        "ASTRA-R1-A2"
+      ],
+      "acceptanceChanged": false
     }
   ],
   "roundOneDisposition": "plans/planned/omp-workflows-acp-review-r1-disposition.json",
@@ -140,5 +148,12 @@
     "archiveSha256": "8698c660debd9587ddf105ebe0359689e111101c42e2fa3be01e1689fe9b0450"
   },
   "roundOneFixEvidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
-  "roundOneFixManifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4"
+  "roundOneFixManifestSha256": "dce567bac1b77f83b4ba8f89ca6a80dc32d89f122aa51994b2b1dc6a968eedf4",
+  "astraFinalReview": {
+    "audit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json",
+    "auditSha256": "5f5cb4c2543de01848e590c874c65e6e1cf072c8723f9147ff190409edaa8849",
+    "auditScriptSha256": "ae4019ae2bb0ae6ad3c438eba7eecd08de7b92cf96cac73b28a0fcfde57f7bc7",
+    "reportSha256": "79fb338a65666b8963b55eb01751bb4bac527839cf6b92b35b3b0b6ef4c7aba6",
+    "manifestSha256": "0943d66ee61e8d47906e6ce7562ef9db821fec05bb1c11e99ec3f8e09782e2e7"
+  }
 }

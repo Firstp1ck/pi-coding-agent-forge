@@ -1,5 +1,5 @@
 {
-  "status": "all-four-fixes-verified-final-round-running",
+  "status": "astra-final-pass-sol-final-pending",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
@@ -19,7 +19,14 @@
       "property": "Exact UTF-8 text must survive arbitrary legal telemetry pipe read boundaries",
       "reproduction": "unicode-split succeeds but changes before \ud83e\uddea after to before \ufffd\ufffd\ufffd\ufffd after; unsplit control exact",
       "minimumFix": "Incremental UTF-8 decoding or byte framing; preserve byte limits and incomplete-frame failure.",
-      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Astra6",
+        "round": 2,
+        "status": "passed-parent-verified",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+      }
     },
     {
       "id": "ASTRA-R1-A2",
@@ -27,7 +34,14 @@
       "property": "Decoded below-cap replies must not lose text and usage through JSON escape expansion",
       "reproduction": "48,000 byte ASCII succeeds; same-sized quote and newline-rich replies fail frame limit with empty usage",
       "minimumFix": "Bound encoded frame bytes to include worst-case escaped retained text and metadata; retain decoded output cap and total channel cap.",
-      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Astra6",
+        "round": 2,
+        "status": "passed-parent-verified",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h/astra-r2-parent-audit.json"
+      }
     },
     {
       "id": "SOL-R1-1",
@@ -50,12 +64,14 @@
     {
       "id": "ASTRA-R1-DOC",
       "disposition": "accepted",
-      "property": "~user documentation matches existing expanded-home containment behavior; no new runtime restriction."
+      "property": "~user documentation matches existing expanded-home containment behavior; no new runtime restriction.",
+      "independentVerification": "Astra R2 passed; parent verified retained report and historical whitespace check."
     },
     {
       "id": "ASTRA-R1-WHITESPACE",
       "disposition": "accepted",
-      "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts."
+      "property": "Remove extra EOF blank lines in changed agent-usage.ts and omp-task-runner.ts.",
+      "independentVerification": "Astra R2 passed; parent verified retained report and historical whitespace check."
     }
   ],
   "packageFrozen": true,
