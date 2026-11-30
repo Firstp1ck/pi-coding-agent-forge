@@ -6,39 +6,22 @@ import { isPathInside } from "@firstpick/pi-utils/paths";
 import { DEFAULT_ALLOWED_TOOLS } from "./schema.ts";
 import type { TaskContext, TaskResult, TaskRunner, WorkflowSubprocessEvent, WorkflowTask, WorkflowUsage } from "./types.ts";
 import { truncateText } from "./utils.ts";
+import { mapToolsForOmp, runOmpAcpTask } from "./omp-task-runner.ts";
+import { addUsage, agentBudgetStop, type AgentBudgetStop, type GenericMessage } from "./agent-usage.ts";
 
 const DEFAULT_OUTPUT_CAP_BYTES = 50 * 1024;
 const POLICY_GUARD_PATH = fileURLToPath(new URL("./subprocess-policy-guard.ts", import.meta.url));
-
-type GenericMessage = {
-  role?: string;
-  content?: unknown;
-  usage?: {
-    input?: number;
-    output?: number;
-    cacheRead?: number;
-    cacheWrite?: number;
-    totalTokens?: number;
-    cost?: { total?: number } | number;
-  };
-  stopReason?: string;
-  errorMessage?: string;
-  model?: string;
-};
 
 type SubprocessTaskRunnerOptions = {
   defaultTools?: string[];
   outputCapBytes?: number;
   terminationGraceMs?: number;
   invocation?: { command: string; argsPrefix?: string[] };
-};
-
-type AgentBudgetStop = {
-  type: "workflow_agent_budget_stop";
-  reason: "max_tokens" | "max_turns";
-  limit: number;
-  observedTokens: number;
-  turns: number;
+  /**
+   * Host that runs task processes. "pi" (default) runs `pi --mode json`; "omp" runs the OMP executable
+   * in ACP mode with the trusted workflow task extension (see omp-task-runner.ts).
+   */
+  host?: "pi" | "omp";
 };
 
 function getPiInvocation(args: string[]): { command: string; args: string[] } {
@@ -64,37 +47,6 @@ function textFromMessage(message: GenericMessage): string {
     }
   }
   return text.join("\n\n");
-}
-
-function addUsage(target: WorkflowUsage, message: GenericMessage): void {
-  target.turns = (target.turns ?? 0) + 1;
-  const usage = message.usage;
-  if (!usage) return;
-  target.input = (target.input ?? 0) + (usage.input ?? 0);
-  target.output = (target.output ?? 0) + (usage.output ?? 0);
-  target.cacheRead = (target.cacheRead ?? 0) + (usage.cacheRead ?? 0);
-  target.cacheWrite = (target.cacheWrite ?? 0) + (usage.cacheWrite ?? 0);
-  target.contextTokens = usage.totalTokens ?? target.contextTokens;
-  if (typeof usage.cost === "number") target.cost = (target.cost ?? 0) + usage.cost;
-  else target.cost = (target.cost ?? 0) + (usage.cost?.total ?? 0);
-}
-
-function usageTokens(usage: WorkflowUsage): number {
-  return (usage.input ?? 0) + (usage.output ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
-}
-
-function agentBudgetStop(usage: WorkflowUsage, context: TaskContext, message: GenericMessage): AgentBudgetStop | undefined {
-  const observedTokens = usageTokens(usage);
-  const turns = usage.turns ?? 0;
-  const maxTokens = context.agentBudget?.maxTokens;
-  if (maxTokens !== undefined && observedTokens > maxTokens) {
-    return { type: "workflow_agent_budget_stop", reason: "max_tokens", limit: maxTokens, observedTokens, turns };
-  }
-  const maxTurns = context.agentBudget?.maxTurns;
-  if (maxTurns !== undefined && turns >= maxTurns && message.stopReason !== "stop" && message.stopReason !== "error" && !message.errorMessage) {
-    return { type: "workflow_agent_budget_stop", reason: "max_turns", limit: maxTurns, observedTokens, turns };
-  }
-  return undefined;
 }
 
 function safeTools(task: WorkflowTask, defaults: string[], context: TaskContext): string[] {
@@ -151,7 +103,7 @@ function summarizeTextLines(label: string, text: string, maxLines = 12): string[
   return lines.map((line, index) => `${index === 0 ? `${label}:` : "  "} ${compactLine(line, 1200)}`);
 }
 
-function eventSummaryLines(event: any): string[] {
+export function eventSummaryLines(event: any): string[] {
   if (!event || typeof event !== "object") return [];
   if (event.type === "agent_start") return ["agent started"];
   if (event.type === "agent_end") return ["agent completed"];
@@ -175,6 +127,35 @@ function eventSummaryLines(event: any): string[] {
   return [];
 }
 
+async function runOmpTask(
+  task: WorkflowTask,
+  context: TaskContext,
+  defaultTools: string[],
+  outputCapBytes: number,
+  terminationGraceMs: number,
+  invocation: SubprocessTaskRunnerOptions["invocation"],
+): Promise<TaskResult> {
+  const cwd = task.cwd ? path.resolve(context.cwd, task.cwd) : context.cwd;
+  if (!isPathInside(context.cwd, cwd)) {
+    return { ok: false, output: "", error: `Task cwd escapes the workflow root: ${task.cwd}` };
+  }
+  const mapped = mapToolsForOmp(safeTools(task, defaultTools, context));
+  if ("error" in mapped) return { ok: false, output: "", error: mapped.error };
+  return await runOmpAcpTask(task, context, cwd, {
+    // Under OMP the extension runs inside the compiled OMP executable, so process.execPath is OMP itself.
+    command: invocation?.command ?? process.execPath,
+    argsPrefix: invocation?.argsPrefix,
+    tools: mapped.tools,
+    outputCapBytes,
+    terminationGraceMs,
+    accounting: { addUsage, budgetStop: agentBudgetStop },
+    emit: (type, fields) => emitSubprocessEvent(context, task, type, fields),
+    summaryLines: eventSummaryLines,
+    display: formatInvocationForDisplay,
+    truncate: truncateText,
+  });
+}
+
 export function createSubprocessTaskRunner(options: SubprocessTaskRunnerOptions = {}): TaskRunner {
   const defaultTools = options.defaultTools ?? [...DEFAULT_ALLOWED_TOOLS];
   const outputCapBytes = options.outputCapBytes ?? DEFAULT_OUTPUT_CAP_BYTES;
@@ -186,6 +167,8 @@ export function createSubprocessTaskRunner(options: SubprocessTaskRunnerOptions 
       if (context.signal?.aborted) {
         return { ok: false, output: "", error: "Task was aborted before it started." };
       }
+
+      if (options.host === "omp") return await runOmpTask(task, context, defaultTools, outputCapBytes, terminationGraceMs, options.invocation);
 
       const args = ["--mode", "json", "-p", "--no-session"];
       if (context.agentPolicy) args.unshift("-e", POLICY_GUARD_PATH);

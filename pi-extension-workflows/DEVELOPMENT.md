@@ -38,6 +38,25 @@ npm test
 
 The tests use Node's TypeScript stripping support, QuickJS/WASM, fake task runners, and a deterministic local Node JSONL subprocess fixture. They do not launch Pi or make provider/network calls. The runtime suite is also validated with Bun when available.
 
+## OMP host
+
+`package.json` declares `omp.extensions: ["./omp.ts"]`. OMP reads `pkg.omp` before `pkg.pi`, so only `omp.ts` loads there. It is `index.ts` with `createSubprocessTaskRunner({ host: "omp" })`; everything above the task runner is shared.
+
+Task processes (`src/omp-task-runner.ts`):
+
+- Command: `<process.execPath> --mode acp --trusted-extension <abs src/omp-task-extension.ts> --session-dir <private tmp dir> [--model M] --tools a,b`. ACP ignores `--no-session` and always persists its session, so each task gets a `pi-workflow-omp-session-*` directory under the OS temp dir, removed after the process group exits, or by a synchronous `exit` hook when the host exits before a cancelled task has finished. `--trusted-extension` disables extension discovery and allowlists exactly that file; ACP sessions run with MCP disabled. An authored `task.model` is passed unchanged.
+- Environment: `PI_EDIT_VARIANT=replace`, `PI_AUTO_QA=0`, `PI_WORKFLOW_OMP_TASK_CHANNEL=v1:<32 hex nonce>:<output cap>`, and `PI_WORKFLOW_AGENT_POLICY` with the allowlist mapped to OMP names (removed when the call has no policy).
+- `mapToolsForOmp`: `find`→`glob`, `ls` folded into `read`, unsupported names return an error.
+- ACP handshake within 30 s; the extension's `hello` frame within 5 s must report the same session, the requested model (bare id matches `provider/id`) and exactly the requested tools.
+- ACP client requests: `session/request_permission` comes from OMP's ACP gate for `bash` and `edit` (and `delete`/`move`, which a task can never hold). OMP emits `tool_call` before that gate, so the policy guard has already admitted the call. The runner answers `allow_once` only for its own session while the task is live, when `allow_once` is offered and the gated tool (`bash` for `kind: "execute"`, otherwise `edit`) is in the task's tool set; otherwise `cancelled`. It never answers `allow_always`. Each answer is recorded in `raw` as `workflow_omp_permission`. Other client methods (file system, terminal) get `-32601`.
+- Spawned with stdio `pipe` ×5 in its own process group; SIGTERM to the group, SIGKILL after the grace period.
+
+Private channel (`src/omp-task-protocol.ts`, `src/omp-task-extension.ts`): fd 3 carries newline JSON frames `{v, nonce, pid, seq, kind, ...}` child→parent; fd 4 carries one `{seq, nonce, stop}` ack per frame. Kinds: `hello`, `agent_start`, `assistant` (from the awaited `assistant_message` hook, or from `message_end` for aborted messages), `assistant_end`, `event`, `agent_end`, `fault`. Each frame waits ≤3 s for its ack; frames are capped by `frameLimitBytes` and 8 MiB total. A late, malformed, foreign or missing ack breaks the channel: the child aborts and blocks every later tool call, and the parent fails the task with `Workflow task telemetry failed: …`. Usage fields are null when absent, never zero. Budget checks (`src/agent-usage.ts`) are shared with the Pi runner: tokens use strict `>`, turns use `>=` unless the reply ended with `stop` or `error`.
+
+Tool guard (`src/omp-tool-guard.ts`), loaded after the shared `subprocess-policy-guard.ts`. It expands every target OMP could derive from an argument: brace- and escape-aware `;`/`,`/whitespace lists, quoted entries, `:` and `@` prefixes, trailing selectors (`:1-20`, `:raw`, `:conflicts`, `:img`), unicode spaces, `file://`, `\\?\`, backslashes, `~`, and a glob's static base resolved against each `glob.path` entry. Every resulting path must pass `inside()` (lexical and realpath). It refuses `://` and opaque `scheme:` targets, `www.` reads, `..` after a glob segment, bash `async`/`name`/`ready`, and edit inputs with keys other than `path`, `old_string`, `new_string`, `replace_all`. Without a policy root only the non-path refusals apply.
+
+Tests: `tests/omp-tool-guard.test.mjs` (includes cases the shared guard alone admits) and `tests/omp-task-runner.test.mjs`, which drives the real runner and extension through `tests/fixtures/fake-omp-acp.mjs`, a scripted ACP host. Neither launches OMP. `npm test` needs `@firstpick/pi-utils` as a symlink to the repository package (Node will not strip types under `node_modules`) and `typebox` resolvable; `npm ci --legacy-peer-deps` installs the rest.
+
 ## Preserved implementation and format details
 
 Minimal modular workflow runtime extension for Pi.

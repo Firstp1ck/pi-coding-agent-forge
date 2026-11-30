@@ -1,6 +1,6 @@
 # Workflows for Pi
 
-Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt.
+Run saved, repeatable Pi workflows without putting all workflow logic in one large prompt. It works in Pi and in Oh My Pi (OMP).
 
 ## What you can do
 
@@ -8,6 +8,7 @@ Run saved, repeatable Pi workflows without putting all workflow logic in one lar
 - Shows progress, pauses, resumes, and retries.
 - Supports safe worktree-based changes when a workflow needs them.
 - Lets successful runs be saved as reusable workflows.
+- Runs the same workflows in OMP, with each workflow step in its own OMP process.
 
 ## Install
 
@@ -18,6 +19,12 @@ pi install npm:@firstpick/pi-extension-workflows
 ```
 
 Restart Pi if the package does not appear in your current session.
+
+In Oh My Pi, install it as a plugin:
+
+```bash
+omp plugin install @firstpick/pi-extension-workflows
+```
 
 ## How to use it
 
@@ -42,6 +49,11 @@ Control a run with:
 - `/workflow-setup` — review workflow settings.
 
 Saving runs, retrying individual steps, importing workflows, and worktree handling are described in the technical reference.
+
+## Before you start
+
+- Workflow steps can read your project. Writing files, running shell commands and using the network stay off until you allow them in a workflow policy.
+- Project workflows in `.pi/workflows/` run only in projects you trust. OMP treats every project as trusted, so in OMP only open projects whose `.pi/workflows/` and `.pi/workflow-policy.json` you trust.
 
 ## Technical details
 

@@ -85,6 +85,31 @@ Existing files are not overwritten without confirmation. Project saves require a
 
 Older JSON workflows remain readable for migration but are deprecated. New workflows use JavaScript. Use the contributor guide when creating or converting workflow files.
 
+## Oh My Pi (OMP)
+
+Install with `omp plugin install @firstpick/pi-extension-workflows`. OMP loads the package's OMP entry point; the commands, workflow locations, run history and policy files are the same as in Pi. Run history and policies stay under `~/.pi/agent/` (or `PI_CODING_AGENT_DIR`), so Pi and OMP share them.
+
+Tested with OMP 19.2.1 on Linux. Other platforms and OMP versions are not verified.
+
+Each workflow step runs as a separate `omp --mode acp` process with only the step's tools and the workflow's own task extension. Other OMP plugins, extensions and MCP servers are not loaded into step processes. Step sessions are kept in a temporary folder that is deleted when the step ends, so they do not appear in your OMP session list. Token and turn limits are enforced after every model reply, as in Pi; if the step process stops reporting usage, the step fails instead of continuing unaccounted.
+
+Tool names are mapped to OMP built-ins:
+
+| Workflow tool | OMP tool |
+| --- | --- |
+| `read`, `grep`, `write`, `edit`, `bash`, `web_search` | same name |
+| `find` | `glob` |
+| `ls` | covered by `read`; `ls` alone is refused |
+
+A step that asks for any other tool fails before it starts; tools are never dropped silently.
+
+Differences from Pi you may notice:
+
+- **Project trust.** OMP reports every project as trusted, so `.pi/workflows/` and `.pi/workflow-policy.json` are always loaded. Review them before opening a project.
+- **Edits.** Steps use OMP's replace-style edit (`path`, `old_string`, `new_string`). Patch, hashline and other edit formats are refused.
+- **Targets.** OMP tools accept lists, `:` selectors, `@` and `~` prefixes and URLs in one argument. Every local path they name must stay inside the step's folder. URL, internal (`local://`, `skill://`, `proc://`) and resource URI targets, Windows drive paths, `~user` paths and `..` after a wildcard are refused, as they have no Pi equivalent. Paths that only look like a URI, such as `notes:draft`, are refused too.
+- **Shell.** Background and service shell runs (`async`, `name`, `ready`) are refused, so no step leaves processes running after it ends. Shell permission and the shell allowlist apply as in Pi. OMP normally asks before running shell commands and edits; for workflow steps the workflow answers that question itself, once per call and only after its own policy check admitted the call, because Pi has no such prompt.
+
 ## Troubleshooting
 
 - Use `/workflow status` to find the failed or blocked step.
@@ -92,3 +117,4 @@ Older JSON workflows remain readable for migration but are deprecated. New workf
 - Review permission ceilings when writing, shell, or network actions are denied.
 - Use `/workflow worktrees` before applying or cleaning isolated changes.
 - A budget stop keeps partial evidence but does not automatically continue.
+- In OMP, a step that fails with `Workflow task telemetry failed` lost its usage reports; retry it. A step refused with `is not supported for OMP workflow tasks` asks for a tool OMP does not provide.

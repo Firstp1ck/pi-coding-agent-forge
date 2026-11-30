@@ -41,7 +41,8 @@ function resolvedPathInside(root: string, target: string): boolean {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-async function inside(root: string, reference: string): Promise<boolean> {
+/** Whether `reference` (relative to `root`) resolves inside `root`, following links of its nearest existing ancestor. */
+export async function inside(root: string, reference: string): Promise<boolean> {
   const resolvedRoot = path.resolve(root);
   const target = path.resolve(resolvedRoot, reference);
   if (!resolvedPathInside(resolvedRoot, target)) return false;
