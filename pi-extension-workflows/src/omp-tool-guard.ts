@@ -18,7 +18,7 @@
  * With a workflow root, every derived local target must stay inside it. In-root lists, selectors,
  * missing paths and glob patterns keep working as OMP defines them.
  */
-import { stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -160,17 +160,44 @@ function resolvedTargets(spelling: string, base: string, root: string): { target
 }
 
 /** Stock search splits missing compound paths before deciding whether a www. entry is a URL. */
-async function searchListSplits(value: string, base: string): Promise<boolean> {
+async function searchListParts(value: string, base: string): Promise<string[] | undefined> {
   for (const mode of ["semicolon", "comma", "whitespace", "mixed"] as const) {
-    const parts = splitTopLevel(value, mode).map(normalizeEntry).filter(Boolean);
-    if (parts.length < 2) continue;
-    if (mode === "semicolon") return true;
+    const rawParts = splitTopLevel(value, mode);
+    if (rawParts.length < 2) continue;
+    const parts = rawParts.map(normalizeEntry).filter(Boolean);
+    if (!parts.length) continue;
+    if (mode === "semicolon") return parts;
     const existing = await Promise.all(parts.map(async (part) => {
       try { await stat(path.resolve(base, part)); return true; } catch { return false; }
     }));
-    if (mode === "comma" ? existing.some(Boolean) : existing.every(Boolean)) return true;
+    if (mode === "comma" ? existing.some(Boolean) : existing.every(Boolean)) return parts;
   }
-  return false;
+  return undefined;
+}
+
+/** URL fallback uses effective entries, while containment below still checks every possible spelling. */
+async function grepUrlProblem(value: string, base: string): Promise<string | undefined> {
+  const pending = [normalizeEntry(value)];
+  while (pending.length) {
+    const entry = pending.pop()!;
+    const local = path.resolve(base, entry.replace(UNICODE_SPACES, " "));
+    let missingLiteral = false;
+    try { await lstat(local); } catch (error) {
+      missingLiteral = ["ENOENT", "ENOTDIR", "ENAMETOOLONG"].includes((error as NodeJS.ErrnoException).code ?? "");
+    }
+    if (missingLiteral) {
+      const parts = await searchListParts(entry, base);
+      if (parts) { pending.push(...parts); continue; }
+    }
+    if (!/^www\./i.test(entry) || GLOB_CHARS.test(entry)) continue;
+    // A dangling literal link prevents splitting but can still trigger stock grep's URL fallback.
+    try { await stat(local); } catch (error) {
+      if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+        return `Workflow policy denied a URL target in OMP tool 'grep': ${value}`;
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -178,21 +205,16 @@ async function searchListSplits(value: string, base: string): Promise<boolean> {
  * resolve against (the workflow root, or a glob tool's search directories).
  */
 async function checkValue(value: string, tool: string, root: string | undefined, bases: string[]): Promise<string | undefined> {
+  if (tool === "grep") {
+    for (const base of bases.length ? bases : [process.cwd()]) {
+      const reason = await grepUrlProblem(value, base);
+      if (reason) return reason;
+    }
+  }
   for (const entry of listEntries(value)) {
     for (const prefixed of prefixVariants(entry)) {
       const nonLocal = nonLocalTarget(prefixed, tool);
       if (nonLocal) return `Workflow policy denied ${nonLocal} target in OMP tool '${tool}': ${value}`;
-      if (tool === "grep" && /^www\./i.test(prefixed) && !GLOB_CHARS.test(prefixed)) {
-        // Stock grep prefers an existing local path, but fetches a missing www. target as a URL.
-        for (const base of bases.length ? bases : [process.cwd()]) {
-          try { await stat(path.resolve(base, prefixed)); } catch (error) {
-            if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
-              if (await searchListSplits(prefixed, base)) continue;
-              return `Workflow policy denied a URL target in OMP tool 'grep': ${value}`;
-            }
-          }
-        }
-      }
       if (!root) continue;
       for (const candidate of selectorVariants(prefixed)) {
         for (const spelling of localSpellings(candidate)) {

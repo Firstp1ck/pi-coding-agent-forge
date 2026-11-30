@@ -95,6 +95,21 @@ try {
   for (const value of ["www.local;src", "www.local,src", "www.local src", "www.local;missing-dir"]) {
     await allowed("grep", { pattern: "LOCAL", path: value });
   }
+  // A literal full path wins over delimiter recovery, including when it appears in a selected list.
+  for (const name of ["www.literal;part", "www.literal,name", "www.literal name"]) {
+    await writeFile(path.join(root, name), "LOCAL\n");
+    await allowed("grep", { pattern: "LOCAL", path: name });
+  }
+  for (const value of ["www.local;", "www.local,", "src;www.literal name", '"www.literal;part"', "www.literal name"]) {
+    await allowed("grep", { pattern: "LOCAL", path: value });
+  }
+  await denied("grep", { pattern: "LOCAL", path: "www.local;www.absent.test" }, /URL/);
+  await symlink(outside, path.join(root, "www.outside"));
+  await denied("grep", { pattern: "SECRET", path: "www.outside" }, /outside isolated root/);
+  await mkdir(path.join(root, "www.dangling"));
+  await writeFile(path.join(root, "part"), "LOCAL\n");
+  await symlink(path.join(root, "absent-target"), path.join(root, "www.dangling;part"));
+  await denied("grep", { pattern: "LOCAL", path: "www.dangling;part" }, /URL/);
   await allowed("grep", { pattern: "LOCAL", path: "www.*" });
   await denied("grep", { pattern: "x", path: "www.absent.test" }, /URL/, null);
   await denied("write", { path: "proc://1/kill", content: "" }, /URL/);
