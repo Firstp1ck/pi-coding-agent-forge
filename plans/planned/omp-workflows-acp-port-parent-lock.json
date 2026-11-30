@@ -1,5 +1,5 @@
 {
-  "status": "astra-final-pass-sol-final-pending",
+  "status": "final-reviews-complete-regression-confirmed-parent-correction-pending",
   "candidateCommit": "cdf37401ee94e036cf6b01e49dabbc3b995b099d",
   "packageTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
   "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4",
@@ -115,10 +115,20 @@
       "provider": "codex",
       "effort": "high",
       "taskId": "node:delegated-task:command%3Amcp%3A37a33235-ed1f-4299-85aa-94b190fb553d%3Adelegate-task%3Aomp-workflows-acp-sol-r2-fixes-v1",
-      "status": "running",
+      "status": "completed-request-changes-parent-confirmed",
       "reviewedCommit": "2a3a33b5c2645aade32d19d88cdaac7cf0870091",
       "reviewedTree": "0c7801287ec8c28b253330222be355b5e34f1c63",
-      "report": "handoffs/omp/reviews/workflows-acp-sol-r2.md"
+      "report": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-sol-r2-YxUYa4Ig/report.md",
+      "executedModel": "gpt-6.1-sol",
+      "resolvedFindings": [
+        "SOL-R1-1",
+        "SOL-R1-2"
+      ],
+      "findings": [
+        "SOL-R2-1"
+      ],
+      "evidenceAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+      "evidenceAuditSha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73"
     },
     {
       "slot": "Astra (original Neon replacement)",
@@ -155,5 +165,12 @@
     "auditScriptSha256": "ae4019ae2bb0ae6ad3c438eba7eecd08de7b92cf96cac73b28a0fcfde57f7bc7",
     "reportSha256": "79fb338a65666b8963b55eb01751bb4bac527839cf6b92b35b3b0b6ef4c7aba6",
     "manifestSha256": "0943d66ee61e8d47906e6ce7562ef9db821fec05bb1c11e99ec3f8e09782e2e7"
+  },
+  "reviewRoundsExhausted": true,
+  "solFinalReview": {
+    "disposition": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json",
+    "sha256": "cb0362904f81c0e3f176dc29b440b29f8709d5485e9fbda94ace88d98ee83b73",
+    "verdict": "CHANGES",
+    "newFinding": "SOL-R2-1"
   }
 }

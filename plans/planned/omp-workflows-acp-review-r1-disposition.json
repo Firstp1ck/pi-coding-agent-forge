@@ -1,5 +1,5 @@
 {
-  "status": "astra-final-pass-sol-final-pending",
+  "status": "final-reviews-complete-regression-confirmed-parent-correction-pending",
   "targetTree": "d2a78e067da221075e04c37250d32fcfb0663517",
   "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r1-disposition-m1tN4U2h",
   "evidenceFiles": {
@@ -49,7 +49,14 @@
       "property": "Existing literal @name is a valid in-root edit source; no sibling requirement",
       "reproduction": "Both guards checked: @notes.txt exists alone, edit incorrectly blocked. Stock Rust path policy preserves plain @name.",
       "minimumFix": "Restrict @ prefix normalization to native absolute/home/drive forms, retaining outside alias refusal and missing-source recovery denial.",
-      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Sol6.1",
+        "round": 2,
+        "status": "original-reproduction-resolved-fix-regression-reported",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+      }
     },
     {
       "id": "SOL-R1-2",
@@ -57,7 +64,26 @@
       "property": "Grep must refuse URL targets under the approved Pi-equivalent policy",
       "reproduction": "Both guards admit missing www.example.test with network:false; pinned stock source resolves absent fuzzy URL as an external fetch.",
       "minimumFix": "Refuse missing www. grep targets before native execution, preserving existing local-path precedence and normal local glob searches.",
-      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites."
+      "resolution": "Corrected in 2a3a33b5c2645aade32d19d88cdaac7cf0870091; independently reproduced before/after and covered by fail-before source regressions and complete source/archive Node22/26 suites.",
+      "independentVerification": {
+        "reviewer": "Sol6.1",
+        "round": 2,
+        "status": "original-reproduction-resolved-fix-regression-reported",
+        "tree": "0c7801287ec8c28b253330222be355b5e34f1c63",
+        "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/disposition.json"
+      }
+    },
+    {
+      "id": "SOL-R2-1",
+      "disposition": "accepted",
+      "property": "Literal-first effective target resolution and trailing list separator behavior must be preserved",
+      "parentReproduction": [
+        "grep-existing-semicolon-literal",
+        "grep-existing-comma-literal",
+        "grep-existing-space-literal",
+        "grep-trailing-semicolon-list"
+      ],
+      "beforeSha256": "e958e663ca925a4db73f495072a8f2d8435857dbf3519f02548116405e2579ce"
     }
   ],
   "nonblockingNotes": [
@@ -74,7 +100,7 @@
       "independentVerification": "Astra R2 passed; parent verified retained report and historical whitespace check."
     }
   ],
-  "packageFrozen": true,
+  "packageFrozen": false,
   "reviewRound": 1,
   "roundLimit": 2,
   "readinessChanged": false,
@@ -96,5 +122,6 @@
     "bindingSha256": "af20ceab66062f4c8d14065a1f260a2d458461bf8da4e3773ebb2c476242c14f",
     "summarySha256": "d3a5135ecfae3f29410594b18f0b718d19f5750a02ebe7d5a455d52d7d600df4",
     "archiveSha256": "9b801df4277183754a235d4fc74d27ead27f908e72575b10e42836c804ba70a4"
-  }
+  },
+  "reviewRoundsExhausted": true
 }
