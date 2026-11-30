@@ -11345,9 +11345,9 @@
     "parentVerificationSha256": "501bf351b23f1fa1c0eceaabf7f9ac5de0162fdb14e71df9741c78366a991737"
   },
   "supportedInventoryRegistration": {
-    "status": "dispatched-bounded-verification",
-    "contract": "plans/planned/omp-supported-inventory-registration.md",
-    "contractSha256": "ccbf92b2ebb558da39e712d3267cc9832c96f0295ad0110e5c200e55c59bcc26",
+    "status": "completed-parent-audited-incomplete-registration-and-prompt-integration",
+    "contract": "plans/archive/omp-supported-inventory-registration.md",
+    "contractSha256": "16810a99acb63eb5b34c638785e2085bbfb89650a19459393d01e1f2863ee0f5",
     "packageBaseline": "6e42bb8a3b8b9a835128143a27027d7033150ab5",
     "ompDeclarations": 89,
     "ompInstallationUnits": 84,
@@ -11363,6 +11363,19 @@
     "provider": "claudeAgent",
     "model": "claude-opus-5-5",
     "effort": "medium",
-    "parentOwnsDisposition": true
+    "parentOwnsDisposition": true,
+    "lock": "plans/planned/omp-supported-inventory-registration-lock.json",
+    "lockSha256": "c199bed1ee483e88300244aaed315257dcc5f58899f089c6ca375ce818f78713",
+    "runtimeHostSessions": 6,
+    "outerLauncherAttempts": 2,
+    "syntheticRequests": 262,
+    "harnessCorrectionsConsumed": 1,
+    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/audit.json",
+    "parentAuditSha256": "3695bece15fbd2bd998173e5a94a38f6f299b3e0a43f148ff43ec99ebecf060f",
+    "automaticRerunAuthorized": false,
+    "parentVerification": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/checkpoint-verification.json",
+    "parentVerificationSha256": "ae053e9973f82b14e81359416bc4c43164251f06afcb8165d4e46691319bc484",
+    "parentCheckpointVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
+    "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4"
   }
 }

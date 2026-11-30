@@ -2,6 +2,8 @@
 
 Both host-pinned dependency graphs now install with strict peers and lifecycle scripts disabled. All 65,782 installed archive file copies match their pinned bytes; the Lifecycle vendors occur only inside their bundle. Native dependency behavior, combined host execution and the five remaining package gates are still open. [Installation proof](plans/planned/omp-host-pinned-installation-lock.json)
 
+The combined registration check loads all intended units, but the integration gate remains incomplete. Missing local wiki corpora block enabled OMP and Pi turns before main provider delivery; six disabled-case requests receive fixture-cap errors. Parent verified the retained records and rejected three static registration false positives. [Current integration disposition](plans/planned/omp-supported-inventory-registration-lock.json)
+
 ## Current checkpoint, 30 November 2026
 
 **84 of 100 applicable packages have accepted current local evidence.** Eleven packages have documented stock-host exclusions; five packages and final integration remain open. The final target is stock OMP 19.2.1. The user permits documented exclusions for verified host blockers that require changing OMP itself. All 100 declarations remain accounted for; excluded packages are listed as unsupported rather than passed. The [exclusion evidence](plans/planned/omp-stock-host-exclusions-current.json) records the eleven dispositions and their limits. The supported OMP target is 89 packages; exclusions do not increase the 84 accepted count.

@@ -1,0 +1,85 @@
+{
+  "status": "completed-parent-audited-incomplete-registration-and-prompt-integration",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "packageBaseline": "6e42bb8a3b8b9a835128143a27027d7033150ab5",
+  "contract": "plans/archive/omp-supported-inventory-registration.md",
+  "contractSha256": "16810a99acb63eb5b34c638785e2085bbfb89650a19459393d01e1f2863ee0f5",
+  "workerTaskId": "node:delegated-task:command%3Amcp%3A2a1572e0-8a54-418a-8c17-24d88bcfff27%3Adelegate-task%3Aomp-supported-inventory-registration-opus-v1",
+  "workerManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-registration-IqJzMm/SHA256SUMS",
+  "workerManifestSha256": "b0505609b7ad9018e36ffa484ba2f789cab41c069486d18099ae0a63d4bea926",
+  "workerResult": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-registration-IqJzMm/out/result.json",
+  "workerResultSha256": "ee1759ec528d582b5ad48ab29c0775d17d87bff6c9bad3be1b5ead13e631f433",
+  "workerAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-registration-IqJzMm/out/a2-audit.json",
+  "workerAuditSha256": "201f4f620b556751dda29c7d68a4ec721b957a476224964c3d9cfbbfa202f837",
+  "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/audit.json",
+  "parentAuditSha256": "3695bece15fbd2bd998173e5a94a38f6f299b3e0a43f148ff43ec99ebecf060f",
+  "parentReport": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/report.md",
+  "parentReportSha256": "dd4acc29f3dad91d2264aa320c7df464d4a555933cb0f450b676fe32c3ae7e5e",
+  "parentVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/audit.py",
+  "parentVerifierSha256": "ab9794c4b7da2c92079958fd78fe530c2dc66d2434454d7f240dd04b8eec4de8",
+  "retainedWorkerRecordsVerified": 185,
+  "currentPackageTreesVerified": 100,
+  "runtimeHostSessions": 6,
+  "versionCliCommands": 2,
+  "registrationCliCommands": 526,
+  "themeCliCommands": 4,
+  "outerLauncherAttempts": 2,
+  "launcherRefusalsBeforeHost": 1,
+  "harnessCorrectionsConsumed": 1,
+  "requests": 262,
+  "synthetic400s": 6,
+  "executedSeconds": 242.162,
+  "workerAuditCounts": {
+    "match": 131,
+    "observation": 36,
+    "mismatch": 18,
+    "unobserved": 28
+  },
+  "counts": {
+    "acceptedLocal": 84,
+    "excludedStockHost": 11,
+    "open": 5
+  },
+  "readinessChanged": false,
+  "packagesChanged": false,
+  "parentNativeLaunches": 0,
+  "dispositions": {
+    "F1": {
+      "disposition": "needs verification",
+      "evidence": "Both enabled OMP terminal logs contain Hyprland, NixOS and Raspberry Pi missing-corpus warnings before any main request. Guards call abort for an enabled skill with an unavailable corpus. The run cannot isolate a governance hang from those refusals.",
+      "remaining": "Enabled bridge and normal prompt completion unverified. No package defect or host exclusion established."
+    },
+    "F2": {
+      "disposition": "needs verification",
+      "evidence": "Both Pi records contain five aborted assistant messages, each alongside Hyprland and NixOS missing-docs custom messages; all five expanded user bodies match.",
+      "remaining": "Missing corpus preconditions explain the observed refusal path. Whether installed-but-uninvoked wiki skills should gate unrelated prompts remains a separate contract question; no inference from module duplication."
+    },
+    "F3": {
+      "disposition": "rejected",
+      "evidence": "The static scan includes dev/workflow-test-extension.ts even though the production test expressly forbids workflow-test; native Stats registers firstpick-stats; WebUI approval tool belongs to the separately loaded RPC helper, absent from normal manifest extension entries.",
+      "remaining": "Exact static count mismatch is not proof of missing production registrations. Other dynamic extras are observations, not automatically defective."
+    },
+    "F4": {
+      "disposition": "accepted",
+      "evidence": "Six recorded requests returned fixture-generated 400s because 65 per-case requests omitted classifier side traffic. Captured exact bodies are transport observations only, not successful replies.",
+      "remaining": "No new correction or rerun authorized by this closed unit."
+    },
+    "F5": {
+      "disposition": "deferred",
+      "evidence": "Cache records show staged TypeBox under OMP and staged Pi AI1.6.0 nested beneath the fixture host. They do not identify every importing extension, nor prove the asserted complete module identity/behavior.",
+      "remaining": "Public runtime binding gate remains open; no behavior defect shown by cache presence alone."
+    },
+    "F6": {
+      "disposition": "accepted",
+      "evidence": "Pi RPC cannot switch themes here; OMP command-list coverage and owner metadata are incomplete.",
+      "remaining": "Those observations stay unavailable rather than waived."
+    }
+  },
+  "remainingGates": [
+    "Documented corpus setup and full enabled-governance/provider delivery",
+    "Successful alias replies, not merely recorded request bodies",
+    "Correct production registration oracle and available runtime module bindings",
+    "All five open package verification/review gates and final supported-inventory integration"
+  ],
+  "automaticRerunAuthorized": false
+}
