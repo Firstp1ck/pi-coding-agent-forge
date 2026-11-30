@@ -1,0 +1,82 @@
+{
+  "status": "registry-artifacts-and-static-exports-only",
+  "inputLock": "plans/planned/omp-supported-inventory-input-lock.json",
+  "inputLockSha256": "24c1245844d227822042bb38d4b97b91c1fbaf7b1059c1358fd40ad4dc84d023",
+  "artifactRecord": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/artifacts.json",
+  "artifactRecordSha256": "7b70777837c5c7585c14ab4d4c132e506c04a5a3c9a48c188f543dfc774306ae",
+  "staticExportRecord": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/export-checks.json",
+  "staticExportRecordSha256": "ddbc6852dab95686ac50af52ad24d6fb13972457a896f6d5165e806b749c91c6",
+  "scripts": {
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/fetch.py": "4404a80682d51db96672790cdec17f4c8b0a1fb3506e10c11a253c7b17c603d4",
+    "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/check_exports.py": "c3ce4fbbbd548a685394b15d3e5232597d85ef8bdadf5bc30fa020f31270f7cf"
+  },
+  "packages": [
+    {
+      "name": "@cursor/sdk",
+      "version": "1.2.0",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/_cursor_sdk-1.2.0/package.tgz",
+      "sha256": "5480c208fe177f90a5d6c47da9d9e240d183e381aa19b3b772e5adfd3d4c81c4",
+      "sha512Integrity": "sha512-Nqm2U0zTWrYEDCv3Rdwsfa1gYZWsg+JnY+I2F8BwWSAr3FNo0TZWwyHWoWngZgriF1w02fJ4gjJWaul9zysvgQ==",
+      "metadata": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_cursor_sdk-1.2.0.json",
+      "metadataSha256": "691f621d3fe3e83a54da177d8a641b2bd6e1af97d402358038c603c77ecfa25f",
+      "compressedBytes": 4733793,
+      "unpackedBytes": 19881405,
+      "regularFiles": 428
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.2.4",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/_firstpick_pi-utils-0.2.4/package.tgz",
+      "sha256": "f3f4ebe2e03ebc2be9f434de6ceddff7993fd1fae19c8f05b5131c59b670183e",
+      "sha512Integrity": "sha512-0OtyUul0bXO5ULJ/eiU5cBbjdZQiePQyjZTuk47mU8A0P0a1z+dfNLMTnjarKR2tKl2HMUvHmMi2FQxuWzRmqA==",
+      "metadata": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.2.4.json",
+      "metadataSha256": "3a53ce8eafc2c73742ac14f0b7d30e24a62721b974c192757fb985b47b3aceaa",
+      "compressedBytes": 27186,
+      "unpackedBytes": 102270,
+      "regularFiles": 28
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.2.7",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/_firstpick_pi-utils-0.2.7/package.tgz",
+      "sha256": "7ae4780c2ae0ce6b5d4aacf9354db82757f733193e8d09046529f7756038f774",
+      "sha512Integrity": "sha512-/CGxFDPfqHT5WltJWgg1AYfq4bb/B4WCdh08fVkPTcE93Z6Ez0LuxDqegRdZV0BTdoQbtF5CQofDUbIXji1Hiw==",
+      "metadata": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.2.7.json",
+      "metadataSha256": "9ca860ee9d0114f1a0db269ac4e0728db9adc59bb85649e51f74be96acffdb19",
+      "compressedBytes": 26747,
+      "unpackedBytes": 101343,
+      "regularFiles": 28
+    },
+    {
+      "name": "@firstpick/pi-utils",
+      "version": "0.3.3",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/_firstpick_pi-utils-0.3.3/package.tgz",
+      "sha256": "8518171320ff86747a0b4fc66659c3f0851250fba708304f6f72e178572f3c8f",
+      "sha512Integrity": "sha512-Nvmiozs98/RPHewbMPtVHjH0EmxlL8uRI4zMtNfZWok08ZufnifsQtN6VxMvIR8FWgpx+6BR1IgnCFVoM6Knqg==",
+      "metadata": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-_firstpick_pi-utils-0.3.3.json",
+      "metadataSha256": "09de84d8d27977cf9d6d44a81269694bace8400e7c9c0ecf2b65708ff70e5250",
+      "compressedBytes": 44531,
+      "unpackedBytes": 172935,
+      "regularFiles": 42
+    },
+    {
+      "name": "qrcode-terminal",
+      "version": "0.12.0",
+      "tarball": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/qrcode-terminal-0.12.0/package.tgz",
+      "sha256": "3a6260c4e0d80bd527a3f930e90ea2348c03646621f25aa0bd960ee205a0a706",
+      "sha512Integrity": "sha512-EXtzRZmC+YGmGlDFbXKxQiMZNwCLEO6BANKXG4iCtSIM0yqc/pappSx3RIKr4r0uh5JsBckOXeKrB3Iz7mdQpQ==",
+      "metadata": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-inventory-inputs-457K8FrF/registry-qrcode-terminal-0.12.0.json",
+      "metadataSha256": "ff14e783e13238ff9f87fec84cc6a9f3eb9e80733ae559c4bc98f6bb19b9c29e",
+      "compressedBytes": 52699,
+      "unpackedBytes": 96504,
+      "regularFiles": 21
+    }
+  ],
+  "regularFilesVerified": 547,
+  "staticExportChecks": 13,
+  "preservedVerifierCorrection": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-dependency-artifacts-pjPbiUOb/export-check-attempt-1.txt",
+  "preservedVerifierCorrectionSha256": "4b2545639ad10028129b8a602479f2025a76ff2f2fbeaccdf469398e9579f31a",
+  "scope": "Exact registry bytes, archive member bytes/modes, manifests and static export declarations. No fresh dependency graph installation, lifecycle scripts, Cursor SDK execution or native host proof.",
+  "runtimeRuns": 0,
+  "readinessChanges": false
+}

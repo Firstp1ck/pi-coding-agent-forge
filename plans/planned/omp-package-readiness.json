@@ -11210,11 +11210,14 @@
     "status": "inputs-prepared-runtime-unrun",
     "lock": "plans/planned/omp-supported-inventory-input-lock.json",
     "lockSha256": "24c1245844d227822042bb38d4b97b91c1fbaf7b1059c1358fd40ad4dc84d023",
-    "scope": "Current89supportedOMP declarations through84installation units; Pi100declarations through95units. Five retained exact registry metadata records reused; no installation/runtime pass."
+    "scope": "Current89supportedOMP declarations through84installation units; Pi100declarations through95units. Five retained exact registry metadata records reused; no installation/runtime pass.",
+    "artifactLock": "plans/planned/omp-supported-dependency-artifact-lock.json",
+    "artifactLockSha256": "59a771bd494787565c92651cf42642c4e3fb895a18ba16d371b379857b2417f9",
+    "artifactScope": "Five exact registry archives, 547 bytes/modes-verified files and 13 static export declaration checks; no installation/runtime pass."
   },
   "workflowsAcpDiagnostic": {
-    "status": "dispatched-bounded-diagnostic",
-    "contract": "plans/planned/omp-workflows-acp-decision.md",
+    "status": "completed-parent-disposition-acp-only-rejected",
+    "contract": "plans/archive/omp-workflows-acp-decision.md",
     "userDecision": {
       "date": "2026-11-30",
       "answer": "ok",
@@ -11225,7 +11228,27 @@
     "provider": "claudeAgent",
     "model": "claude-opus-5-5",
     "effort": "medium",
-    "handoff": "handoffs/omp/workflows-acp-prerequisite.md"
+    "handoff": "handoffs/omp/workflows-acp-prerequisite.md",
+    "contractSha256": "94c21dfdd5faa98fc0ff51835cefdd55ec50b58b7bffd8c08f2585fd4ed6e5a6",
+    "evidence": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-prerequisite-gvHQjmPj/results.json",
+    "evidenceSha256": "8f62f33e3da0df601f08cb74d82823a187f4e42ea62c7ce749029f4672bc60c5",
+    "evidenceManifest": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-prerequisite-gvHQjmPj/SHA256SUMS",
+    "evidenceManifestSha256": "4ac682ece4d8ecb6c92746ea1abc1a0589bd76ca9baab530231678683dae03fd",
+    "parentAudit": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-VXTSmIrd/audit.json",
+    "parentAuditSha256": "26c8defb2c86b647873676622059c4cc9fba27e7ee59b4b48b4edbe7b028095c",
+    "parentVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-acp-parent-VXTSmIrd/audit.py",
+    "parentVerifierSha256": "4af2c35d2292f1f6569d1109ee54892f2e4d541f513eef5c6f8193e9fac71b6f",
+    "nativeLaunchesConsumed": 8,
+    "providerRequests": 21,
+    "retainedFilesVerified": 156,
+    "disposition": "ACP MCP/model/tool prerequisites pass in the recorded scope. ACP-only usage, exact turns and structured errors do not meet the existing contract. No weakened budgets, text-error parsing, longer termination grace, production implementation, exclusion or acceptance adopted."
   },
-  "previousReadinessDeclarationsBeforeSafetyExclusion": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json"
+  "previousReadinessDeclarationsBeforeSafetyExclusion": "reports/omp-readiness/waves/stock-host-exclusions-e1515a7a/current-declarations.json",
+  "workflowsAcpTelemetryProposal": {
+    "status": "awaiting-user-decision",
+    "contract": "plans/planned/omp-workflows-acp-telemetry-decision.md",
+    "contractSha256": "1ed1c09830427849fc94e149cb1c14724f992e1e2927593783dc2ef725c58a29",
+    "scope": "Separate six-launch scratch diagnostic of public extension accounting events over a private owned child pipe; no production adapter or readiness change.",
+    "nativeRuns": 0
+  }
 }
