@@ -1,6 +1,6 @@
 # Portable skill package worker contract
 
-This contract implements `omp-package-readiness.md` for one assigned instruction-only package. The task message names the package. It does not authorize delegation or changes to any other package.
+This contract implements the archived `../archive/omp-package-readiness-2026-11-30.md` for one assigned instruction-only package. The task message names the package. It does not authorize delegation or changes to any other package.
 
 ## Scope
 

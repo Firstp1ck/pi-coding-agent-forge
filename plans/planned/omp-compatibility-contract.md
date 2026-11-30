@@ -1,6 +1,6 @@
 # OMP compatibility contract
 
-Read this with [omp-current-contract.md](omp-current-contract.md) before a package-specific worker contract. The [JSON ledger](omp-package-readiness.json) owns package versions, review status and current evidence paths. The [readiness plan](omp-package-readiness.md) preserves integration history. This reference records host behavior and shared interfaces, not a second progress ledger.
+Read this with [omp-current-contract.md](omp-current-contract.md) before a package-specific worker contract. The [JSON ledger](omp-package-readiness.json) owns package versions, review status and current evidence paths. The [readiness plan](../archive/omp-package-readiness-2026-11-30.md) preserves integration history. This reference records host behavior and shared interfaces, not a second progress ledger.
 
 ## Host and package discovery
 

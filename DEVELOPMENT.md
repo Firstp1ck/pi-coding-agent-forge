@@ -10,7 +10,7 @@ This public JavaScript/TypeScript monorepo contains Firstpick's Pi ecosystem pac
 
 ## OMP port verification
 
-The [OMP verification tooling guide](dev/omp/README.md) explains the retained evidence, inventory audit and screenshot gallery. The [active readiness plan](plans/planned/omp-package-readiness.md) and its inventory track each package's implementation, host prerequisites and independent reviews. A worker handoff is not acceptance.
+The [OMP verification tooling guide](dev/omp/README.md) explains the retained evidence, inventory audit and screenshot gallery. The [readiness completion record](plans/planned/omp-readiness-completion.json) links the verified inventory, final integration evidence and archived plans. The inventory retains each package's implementation, host prerequisites and independent reviews. A worker handoff is not acceptance.
 
 Verify the package through its actual OMP link and a final unpacked archive, including meaningful tool or command behavior and Pi regression. Keep source, archive, provider/tool records and genuine terminal captures tied to the same package tree. Use the audit to check current source and artifact identity; its normal success status can still mean partial inventory coverage. Only its strict completion mode checks the full inventory and completed review statuses. Follow the tooling guide rather than inferring completion from a subset's passing output.
 

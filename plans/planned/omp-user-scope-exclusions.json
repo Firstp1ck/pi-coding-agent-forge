@@ -83,7 +83,7 @@
     "piDeclarations": 100,
     "piInstallationUnits": 95
   },
-  "plan": "plans/planned/omp-final-readiness-and-pi-regression.md",
+  "plan": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md",
   "remainingGates": [
     "Skill Creator missing SolR2 result and finding disposition; enclosing Lifecycle vendor acceptance",
     "Final complete Pi regression and supported OMP source/archive integration on the final trees",

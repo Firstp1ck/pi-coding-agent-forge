@@ -4,7 +4,7 @@
 
 All 100 declarations are accounted for: **86 supported packages, eleven stock-host exclusions and three user-scope exclusions**. Creator and Lifecycle have completed their remaining acceptance gates. The final source/archive integration passes for the recorded Linux scope on stock OMP 19.2.1 and Pi 1.6.0; no introduced Pi regression was demonstrated. Pi includes all 95 installation units, and OMP includes its 81 supported units. The five Lifecycle vendors load once inside their bundle.
 
-The [final integration record](plans/planned/omp-final-integration-lock.json) binds the current trees and archives and records the retained fixture failures, baseline suite limits and same-version module-location observation. Current remote PR checks still gate merging; this is not a package-publication claim.
+The [final integration record](plans/planned/omp-final-integration-lock.json) binds the current trees and archives and records the retained fixture failures, baseline suite limits and same-version module-location observation. PR [45](https://github.com/Firstp1ck/pi-coding-agent-forge/pull/45) merged the verified readiness branch into `main` at `bbe9c71d`. The [completion record](plans/planned/omp-readiness-completion.json) preserves the final accounting and archived-plan identities. This is not a package-publication claim.
 
 | Inventory disposition | Declarations | Status |
 | --- | ---: | --- |
@@ -469,7 +469,7 @@ The user excluded the unfinished Image Generation, Small Model Reliability and W
 
 Counts are 84 accepted locally, eleven stock-host exclusions, three user-scope exclusions and two open acceptances. The supported OMP target is 86 declarations; Pi regression covers all 100. Skill Creator's missing Sol R2 slot is explicitly authorized for one fresh completion. Lifecycle's own reviews passed; its acceptance still depends on the Creator result and current vendor binding.
 
-The [final plan](plans/planned/omp-final-readiness-and-pi-regression.md) requires successful source/archive Pi regression and supported OMP integration on the final trees, with introduced regressions fixed before merging. The earlier incomplete registration diagnostic remains historical. The user authorized pushing all finished work; no main merge or publication occurs before the applicable gates pass.
+The [archived final plan](plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md) requires successful source/archive Pi regression and supported OMP integration on the final trees, with introduced regressions fixed before merging. The earlier incomplete registration diagnostic remains historical. The user authorized pushing all finished work; no main merge or publication occurs before the applicable gates pass.
 
 ## Final Creator and Lifecycle local acceptance, 30 November 2026
 

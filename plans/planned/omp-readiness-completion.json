@@ -1,0 +1,49 @@
+{
+  "status": "completed-and-merged",
+  "dateUtc": "2026-11-30T12:11:59.168645+00:00",
+  "canonicalBranch": "feat/omp-package-readiness",
+  "pullRequest": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/45",
+  "verifiedPrHead": "6121c9390fca9f9eb576f63f4624a4d2ffc4a89b",
+  "mainMergeCommit": "bbe9c71dcc4743a1f7228918d16c97325a68f21a",
+  "mergeMethod": "merge",
+  "mergeGate": {
+    "behindBy": 0,
+    "unresolvedThreads": 0,
+    "pendingChecks": 0,
+    "failedChecks": [],
+    "GitGuardian": "neutral; non-required; no required failing check",
+    "applicablePackageReviews": "completed with recorded finding dispositions; no new review round"
+  },
+  "inventory": {
+    "declared": 100,
+    "supportedAccepted": 86,
+    "excludedStockHost": 11,
+    "excludedUserScope": 3,
+    "remainingPackageLocalOpen": 0,
+    "piInstallationUnits": 95,
+    "ompInstallationUnits": 81
+  },
+  "finalIntegrationLock": {
+    "path": "plans/planned/omp-final-integration-lock.json",
+    "sha256": "8250b49c15f6b45b431088844aefbaa7799d69b60732f2b0ea97ed2098df82e7"
+  },
+  "archivedPlans": [
+    {
+      "originalPath": "plans/planned/omp-package-readiness.md",
+      "originalSha256": "89589551650b34f9b383a87685084b351450d146e76d78caa371ee5d6ff04bab",
+      "archivedPath": "plans/archive/omp-package-readiness-2026-11-30.md",
+      "archivedSha256": "5310054b85612bbf6c30d13207cc5147f5e1e366a8b4e6a712d840fd705b1815",
+      "retention": "local ignored archive, preserved with completion and corrected relative links"
+    },
+    {
+      "originalPath": "plans/planned/omp-final-readiness-and-pi-regression.md",
+      "originalSha256": "ff73195edbe8e35f7e06d8ceef23fa6fb7f993dc9ea89de594050f61e15054fd",
+      "archivedPath": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md",
+      "archivedSha256": "4d962d1f912b7f560a40101fa4c8b0ecdcf237b6e5c5fd60b6dff83474ce85a2",
+      "retention": "local ignored archive, preserved with completion and corrected relative links"
+    }
+  ],
+  "packageSourceChangesAfterVerification": false,
+  "piRegression": "No introduced regression demonstrated in recorded stockPi1.6.0 source/archive and default-control flows. Full limits and preserved failures are in the integration lock.",
+  "publication": "No npm publication performed or claimed; four earlier explicitly authorized provider releases remain historical."
+}

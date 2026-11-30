@@ -1,10 +1,10 @@
 # Current OMP integration contract
 
-The outcome is explicit readiness accounting for all 100 declared packages, with real package screenshots and independent Sol and Astra reviews for supported packages. Verified stock-host blockers may be documented exclusions under the user authorization below. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the full plan is [omp-package-readiness.md](omp-package-readiness.md). Historical implementation handoffs are not prerequisites unless a package contract points to one.
+The outcome is explicit readiness accounting for all 100 declared packages, with real package screenshots and independent Sol and Astra reviews for supported packages. Verified stock-host blockers may be documented exclusions under the user authorization below. The canonical package status and run identities are in [omp-package-readiness.json](omp-package-readiness.json); the [completion record](omp-readiness-completion.json) preserves the final result and archived-plan identities. Historical implementation handoffs are not prerequisites unless a package contract points to one.
 
 ## Active final checkpoint, 30 November 2026
 
-All 100 declarations are accounted for: 86 accepted supported packages, eleven stock-host exclusions and three user-scope exclusions. The renewed Creator Sol slot is complete, and Lifecycle's vendor gate is accepted. The [final integration lock](omp-final-integration-lock.json) records passing scoped Pi regression for all 95 units and supported OMP integration for 81 units on the final package trees, with retained failures and limitations explicitly dispositioned. No introduced Pi regression was demonstrated. Push/main merge remain subject to the current remote PR checks and existing completed package-review dispositions. No npm publication is authorized.
+All 100 declarations are accounted for: 86 accepted supported packages, eleven stock-host exclusions and three user-scope exclusions. The renewed Creator Sol slot is complete, and Lifecycle's vendor gate is accepted. The [final integration lock](omp-final-integration-lock.json) records passing scoped Pi regression for all 95 units and supported OMP integration for 81 units on the final package trees, with retained failures and limitations explicitly dispositioned. No introduced Pi regression was demonstrated. PR45 merged the verified branch into main at `bbe9c71d` after the exact-head remote gate and completed package-review dispositions. The [completion record](omp-readiness-completion.json) records the final accounting and archived-plan identities. No npm publication is authorized.
 
 The sections below preserve earlier checkpoints. Their open-package counts and incomplete diagnostic descriptions are historical; the active checkpoint and final ledger govern the next action.
 
@@ -282,7 +282,7 @@ The user excluded the unfinished Image Generation, Small Model Reliability and W
 
 Counts are 84 accepted locally, eleven stock-host exclusions, three user-scope exclusions and two open acceptances. The supported OMP target is 86 declarations; Pi regression covers all 100. Skill Creator's missing Sol R2 slot is explicitly authorized for one fresh completion. Lifecycle's own reviews passed; its acceptance still depends on the Creator result and current vendor binding.
 
-The [final plan](omp-final-readiness-and-pi-regression.md) requires successful source/archive Pi regression and supported OMP integration on the final trees, with introduced regressions fixed before merging. The earlier incomplete registration diagnostic remains historical. The user authorized pushing all finished work; no main merge or publication occurs before the applicable gates pass.
+The [archived final plan](../archive/omp-final-readiness-and-pi-regression-2026-11-30.md) requires successful source/archive Pi regression and supported OMP integration on the final trees, with introduced regressions fixed before merging. The earlier incomplete registration diagnostic remains historical. The user authorized pushing all finished work; no main merge or publication occurs before the applicable gates pass.
 
 ## Final Creator and Lifecycle local acceptance, 30 November 2026
 

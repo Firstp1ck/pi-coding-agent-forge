@@ -1,6 +1,6 @@
 # OMP prompt package worker contract
 
-Applies to one isolated implementation worker per remaining prompt bundle. The parent owns integration, shared plans and review disposition. Read the [readiness plan](omp-package-readiness.md) and [compatibility summary](omp-compatibility-contract.md) first. Do not delegate.
+Applies to one isolated implementation worker per remaining prompt bundle. The parent owns integration, shared plans and review disposition. Read the [readiness plan](../archive/omp-package-readiness-2026-11-30.md) and [compatibility summary](omp-compatibility-contract.md) first. Do not delegate.
 
 ## Scope and expected result
 

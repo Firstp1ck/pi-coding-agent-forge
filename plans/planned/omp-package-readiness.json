@@ -10470,7 +10470,7 @@
     "requiredHost": "stock OMP 19.2.1",
     "hostDecision": "Stock OMP19.2.1 remains required. Verified missing/broken public host capabilities may justify documented exclusions under explicit user authorization; private host patches remain diagnostic only.",
     "condition": "All100 declarations are accounted for as accepted supported packages, eleven evidence-backed stock-host exclusions or three explicit user-scope OMP exclusions. All86 supported declarations pass existing acceptance gates and final supported OMP19.2.1 integration. All100 declarations pass final scoped Pi regression before main merge; correct introduced regressions first.",
-    "status": "scoped-local-gates-passed-remote-exact-head-gate-pending",
+    "status": "merged-main",
     "mainIntegratedLocallyAt": "2a8e0c6e",
     "previousCondition": "User authorized merging the full readiness branch when all 100 applicable packages are ready, including final inventory integration.",
     "previousHostDecision": "User requires stock OMP for the final all-100 merge. Private host patches are diagnostic only. Affected packages stay open until they satisfy their contracts on stock.",
@@ -10518,7 +10518,12 @@
     "userScopeExclusions": "plans/planned/omp-user-scope-exclusions.json",
     "requiredPiRegression": "stock Pi1.6.0 source/archive full inventory plus affected normal flows; current final-tree evidence; no duplicate Lifecycle vendors",
     "finalIntegrationLock": "plans/planned/omp-final-integration-lock.json",
-    "finalIntegrationLockSha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66"
+    "finalIntegrationLockSha256": "8250b49c15f6b45b431088844aefbaa7799d69b60732f2b0ea97ed2098df82e7",
+    "pullRequest": "https://github.com/Firstp1ck/pi-coding-agent-forge/pull/45",
+    "verifiedHead": "6121c9390fca9f9eb576f63f4624a4d2ffc4a89b",
+    "mergeCommit": "bbe9c71dcc4743a1f7228918d16c97325a68f21a",
+    "completionRecord": "plans/planned/omp-readiness-completion.json",
+    "completionRecordSha256": "3ddf7518207ca5bda74e901d61116050c56e03418cce31cfda0aa96beccfefba"
   },
   "integrationChecksPending": [
     {
@@ -11515,7 +11520,7 @@
     "hostPinnedGraphLockSha256": "15b417f4714c4cb9c10620df92470f0bad9a69499cf6224f6991dd4b752adc49",
     "installationLock": "plans/planned/omp-host-pinned-installation-lock.json",
     "installationLockSha256": "6c3c34a41fe72a78ed979b0ed9fb4e7c7b67fb20d08dbe4edbc824714d470050",
-    "supersededForFinalInventoryBy": "plans/planned/omp-final-readiness-and-pi-regression.md"
+    "supersededForFinalInventoryBy": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md"
   },
   "workflowsAcpDiagnostic": {
     "status": "completed-parent-disposition-acp-only-rejected",
@@ -11836,7 +11841,7 @@
     "parentVerificationSha256": "ae053e9973f82b14e81359416bc4c43164251f06afcb8165d4e46691319bc484",
     "parentCheckpointVerifier": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-supported-registration-parent-FzHWWy28/verify_checkpoint.py",
     "parentCheckpointVerifierSha256": "4d63b1a1bf3cff87f9e0e8f9c77a5f8899f0008e9cd4aa32b9ad8485435ae5f4",
-    "supersededForFinalInventoryBy": "plans/planned/omp-final-readiness-and-pi-regression.md"
+    "supersededForFinalInventoryBy": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md"
   },
   "previousReadinessDeclarationsBeforeAcpCandidate": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-public-interfaces-parent-rFtO45Cy/current-declarations.json",
   "previousReadinessDeclarationsBeforeWorkflowsR1Fixes": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-completion-parent-HaKLt8Tm/current-declarations.json",
@@ -11844,14 +11849,14 @@
   "previousReadinessDeclarationsBeforeFinalUserScope": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-workflows-r2-regression-3c5fQaoU/current-declarations.json",
   "finalReadinessUserDecision": {
     "date": "2026-11-30",
-    "plan": "plans/planned/omp-final-readiness-and-pi-regression.md",
+    "plan": "plans/archive/omp-final-readiness-and-pi-regression-2026-11-30.md",
     "exclusions": "plans/planned/omp-user-scope-exclusions.json",
-    "exclusionsSha256": "c028e2a5571133993e80b8561cfcf5f9d0fcd6f2142222cb9c90fc816d0b4d50",
+    "exclusionsSha256": "90a4613d58a08309799143a9a3d6b9d7c61a9cf1cca2c5e39b3201c5b0437871",
     "declarationsSha256": "03760b2020950457f63e70a45e5ad5266fa089c15d2f4701096b568d48bedf5e",
     "missingSolSlot": "Explicit user-authorized fresh read-only completion of original incomplete R2; not R3",
     "piRegression": "Required before merging; fix introduced regressions. All100 declarations,95 units, including OMP-excluded packages.",
     "pushAuthorization": "Push all completed work after the remaining gates finish; no npm publication authorization.",
-    "status": "all-package-and-scoped-integration-gates-accounted-remote-merge-pending",
+    "status": "completed-and-merged",
     "solReviewRequest": {
       "request": "omp-creator-sol-r2-user-completion-v1",
       "provider": "codex",
@@ -11943,7 +11948,7 @@
     "currentDeclarationsSha256": "532917a74f98ba0d51aac00fa2e0bf71094bd2a45286c3f507b1d2a4a0ff943f",
     "localAcceptanceLock": "plans/planned/omp-creator-final-acceptance-lock.json",
     "finalIntegrationLock": "plans/planned/omp-final-integration-lock.json",
-    "finalIntegrationLockSha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66",
+    "finalIntegrationLockSha256": "8250b49c15f6b45b431088844aefbaa7799d69b60732f2b0ea97ed2098df82e7",
     "repositoryReadiness": {
       "command": "t3-build timeout --signal=INT 1200 ./dev/scripts/check-publish-readiness.sh --all --check-alt-client",
       "exit": 1,
@@ -11974,13 +11979,14 @@
           "sha256": "977cfd93a183d4d8b0a8c90ed644310aa84cc5155f71dee0283adcef5d258b3e"
         }
       }
-    }
+    },
+    "completionRecord": "plans/planned/omp-readiness-completion.json"
   },
   "previousReadinessDeclarationsBeforeFinalSolAcceptance": "/mnt/SSD_NVME_4TB/Development/Reviews/omp-final-user-scope-NQcfUkvz/current-declarations.json",
   "finalSupportedIntegration": {
     "status": "scoped-final-Pi-regression-and-supported-OMP-integration-accepted",
     "lock": "plans/planned/omp-final-integration-lock.json",
-    "sha256": "38d169b26d7be5cb16ced86cbea792f0d9c51efa15f0aa40ca3097c2b6aa2d66",
+    "sha256": "8250b49c15f6b45b431088844aefbaa7799d69b60732f2b0ea97ed2098df82e7",
     "supersedesForCurrentTrees": [
       "currentFullInventoryPreflight",
       "supportedInventoryRegistration"
