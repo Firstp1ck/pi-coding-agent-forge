@@ -98,7 +98,7 @@ function prefixVariants(entry: string): string[] {
     if (/^:(?=[/\\~]|\.\.?[/\\]|[A-Za-z]:)/.test(value)) variants.add(value.slice(1));
   }
   for (const value of [...variants]) {
-    if (value.startsWith("@")) variants.add(value.slice(1));
+    if (/^@(?=[/\\]|~(?:\/|$)|[A-Za-z]:)/.test(value)) variants.add(value.slice(1));
   }
   return [...variants];
 }
@@ -159,6 +159,20 @@ function resolvedTargets(spelling: string, base: string, root: string): { target
   return { targets };
 }
 
+/** Stock search splits missing compound paths before deciding whether a www. entry is a URL. */
+async function searchListSplits(value: string, base: string): Promise<boolean> {
+  for (const mode of ["semicolon", "comma", "whitespace", "mixed"] as const) {
+    const parts = splitTopLevel(value, mode).map(normalizeEntry).filter(Boolean);
+    if (parts.length < 2) continue;
+    if (mode === "semicolon") return true;
+    const existing = await Promise.all(parts.map(async (part) => {
+      try { await stat(path.resolve(base, part)); return true; } catch { return false; }
+    }));
+    if (mode === "comma" ? existing.some(Boolean) : existing.every(Boolean)) return true;
+  }
+  return false;
+}
+
 /**
  * Checks every target OMP could derive from `value`. `bases` are the directories relative entries
  * resolve against (the workflow root, or a glob tool's search directories).
@@ -168,6 +182,17 @@ async function checkValue(value: string, tool: string, root: string | undefined,
     for (const prefixed of prefixVariants(entry)) {
       const nonLocal = nonLocalTarget(prefixed, tool);
       if (nonLocal) return `Workflow policy denied ${nonLocal} target in OMP tool '${tool}': ${value}`;
+      if (tool === "grep" && /^www\./i.test(prefixed) && !GLOB_CHARS.test(prefixed)) {
+        // Stock grep prefers an existing local path, but fetches a missing www. target as a URL.
+        for (const base of bases.length ? bases : [process.cwd()]) {
+          try { await stat(path.resolve(base, prefixed)); } catch (error) {
+            if (["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")) {
+              if (await searchListSplits(prefixed, base)) continue;
+              return `Workflow policy denied a URL target in OMP tool 'grep': ${value}`;
+            }
+          }
+        }
+      }
       if (!root) continue;
       for (const candidate of selectorVariants(prefixed)) {
         for (const spelling of localSpellings(candidate)) {

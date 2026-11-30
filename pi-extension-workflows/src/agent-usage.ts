@@ -55,4 +55,3 @@ export function agentBudgetStop(usage: WorkflowUsage, context: TaskContext, mess
   }
   return undefined;
 }
-

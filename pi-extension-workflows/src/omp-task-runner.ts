@@ -473,24 +473,26 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
     if (stop) terminate();
   };
 
-  let frameBuffer = "";
+  let frameBuffer: Buffer = Buffer.alloc(0);
   const frameLimit = frameLimitBytes(options.outputCapBytes);
   frames?.on("data", (chunk: Buffer) => {
     frameBytes += chunk.length;
     if (frameBytes > OMP_TASK_MAX_TOTAL_BYTES) return failClosed("telemetry exceeds its byte budget");
-    frameBuffer += chunk.toString();
+    // Pipe reads may split a UTF-8 code point. Decode only after assembling the entire frame.
+    frameBuffer = Buffer.concat([frameBuffer, chunk]);
     let newline: number;
-    while ((newline = frameBuffer.indexOf("\n")) >= 0) {
-      const line = frameBuffer.slice(0, newline);
-      frameBuffer = frameBuffer.slice(newline + 1);
-      if (Buffer.byteLength(line) > frameLimit) return failClosed("telemetry frame exceeds limit");
+    while ((newline = frameBuffer.indexOf(0x0a)) >= 0) {
+      const line = frameBuffer.subarray(0, newline);
+      frameBuffer = frameBuffer.subarray(newline + 1);
+      if (line.length > frameLimit) return failClosed("telemetry frame exceeds limit");
       let frame: any;
-      try { frame = JSON.parse(line); } catch { return failClosed("malformed telemetry frame"); }
+      try { frame = JSON.parse(line.toString("utf8")); } catch { return failClosed("malformed telemetry frame"); }
       onFrame(frame);
       if (fault) return;
     }
-    if (Buffer.byteLength(frameBuffer) > frameLimit) failClosed("telemetry frame exceeds limit");
+    if (frameBuffer.length > frameLimit) failClosed("telemetry frame exceeds limit");
   });
+  frames?.on("end", () => { if (frameBuffer.length) failClosed("incomplete final telemetry frame"); });
   frames?.on("error", () => failClosed("telemetry channel failed"));
   frames?.on("close", () => { if (!promptSettled && !closed) failClosed("telemetry channel closed"); });
   options.onSpawn?.(proc);
@@ -619,4 +621,3 @@ async function runInSessionDir(task: WorkflowTask, context: TaskContext, cwd: st
   }
   return { ok: true, output, usage, raw: rawEvents };
 }
-

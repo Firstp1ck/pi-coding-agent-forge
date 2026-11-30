@@ -82,6 +82,21 @@ try {
   await denied("grep", { pattern: "x", path: `src;${outside}` }, /outside isolated root/);
   await denied("grep", { pattern: "x", path: "src;../.." }, /outside isolated root/);
   await denied("grep", { pattern: "x", path: "local://" }, /URL/);
+  // Missing www. search roots would be fetched by OMP, while existing local paths take precedence.
+  for (const value of ["www.example.test", "src;www.example.test", "src,www.example.test/x"]) {
+    const input = { pattern: "SECRET", path: value };
+    assert.equal(await handlers[0]({ toolName: "grep", input }), undefined, "shared guard alone does not recognize fuzzy URLs");
+    await denied("grep", input, /URL/);
+  }
+  await mkdir(path.join(root, "www.local"));
+  await writeFile(path.join(root, "www.local", "notes.txt"), "LOCAL\n");
+  await allowed("grep", { pattern: "LOCAL", path: "www.local" });
+  await allowed("grep", { pattern: "LOCAL", path: "src;www.local" });
+  for (const value of ["www.local;src", "www.local,src", "www.local src", "www.local;missing-dir"]) {
+    await allowed("grep", { pattern: "LOCAL", path: value });
+  }
+  await allowed("grep", { pattern: "LOCAL", path: "www.*" });
+  await denied("grep", { pattern: "x", path: "www.absent.test" }, /URL/, null);
   await denied("write", { path: "proc://1/kill", content: "" }, /URL/);
   await denied("write", { path: "../escape.txt", content: "x" }, /outside isolated root/);
   await denied("edit", { path: "../escape.txt", old_string: "a", new_string: "b" }, /outside isolated root/);
@@ -114,6 +129,12 @@ try {
   await denied("edit", { path: "src", old_string: "a", new_string: "b" }, /not a regular file/);
   await denied("edit", { path: "input.txt", old_string: "BEFORE", new_string: "AFTER" }, /edit of a missing file/, null);
   await allowed("edit", { path: "nested/input.txt", old_string: "BEFORE", new_string: "AFTER" });
+  await writeFile(path.join(root, "@notes.txt"), "ORIGINAL\n");
+  const literalAt = { path: "@notes.txt", old_string: "ORIGINAL", new_string: "CHANGED" };
+  assert.equal(await handlers[0]({ toolName: "edit", input: literalAt }), undefined);
+  await allowed("edit", literalAt);
+  await denied("edit", { ...literalAt, path: "notes.txt" }, /edit of a missing file/);
+  await denied("edit", { ...literalAt, path: `@${outside}/secret.txt` }, /outside isolated root/);
   await allowed("write", { path: "input.txt", content: "created" });
 
   // Host-aligned target classes (OMP 19.2.1 extractUriScheme and expandTilde).

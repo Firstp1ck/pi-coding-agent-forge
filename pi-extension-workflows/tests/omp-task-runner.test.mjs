@@ -4,6 +4,7 @@ import { existsSync, rmSync } from "node:fs";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { mapToolsForOmp } from "../src/omp-task-runner.ts";
+import { frameLimitBytes, OMP_TASK_MAX_TOTAL_BYTES } from "../src/omp-task-protocol.ts";
 import { createSubprocessTaskRunner } from "../src/task-runner.ts";
 
 // Synthetic ACP task process that loads the real task extension through a fake extension host.
@@ -87,6 +88,45 @@ assert.match(mapToolsForOmp(["apply_patch"]).error, /'apply_patch' is not suppor
   const { result, stderr } = await run({ turns: [{ usage: [1, 1, 0], stop: "stop", text: "ok" }] });
   assert.equal(result.ok, true, result.error);
   assert.ok(stderr.some((line) => /POLICY=unset/.test(line)), stderr.join("\n"));
+}
+
+// Pipe read boundaries may divide any byte of a UTF-8 code point without changing the returned text.
+for (const character of ["é", "€", "🧪"]) {
+  for (let offset = 1; offset < Buffer.byteLength(character); offset++) {
+    const text = `before ${character} after`;
+    const { result } = await run({ splitTelemetry: { text: character, offset }, turns: [{ usage: [10, 5, 0, 2], stop: "stop", text }] });
+    assert.equal(result.ok, true, result.error);
+    assert.equal(result.output, text, `${character} split at byte ${offset}`);
+    assert.deepEqual(result.usage, { turns: 1, input: 10, output: 5, cacheRead: 0, cacheWrite: 0, contextTokens: 15, cost: 2 });
+  }
+}
+
+// JSON escaping expands the wire bytes, not the decoded output cap. All four replies are 48,000 bytes.
+for (const unit of ["x", '"', "a\n", "\0"]) {
+  const repeat = 47998 / Buffer.byteLength(unit);
+  const text = `a${unit.repeat(repeat)}b`;
+  const { result } = await run({ turns: [{ usage: [10, 5, 0, 2], stop: "stop", generatedText: { prefix: "a", unit, repeat, suffix: "b" } }] });
+  assert.equal(result.ok, true, `${JSON.stringify(unit)}: ${result.error}`);
+  assert.equal(result.output, text);
+  assert.deepEqual(result.usage, { turns: 1, input: 10, output: 5, cacheRead: 0, cacheWrite: 0, contextTokens: 15, cost: 2 });
+}
+{
+  const { result } = await run({ turns: [{ usage: [10, 5, 0, 2], stop: "stop", generatedText: { unit: '"', repeat: 60000 } }] });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.output, '"'.repeat(51200), "decoded cap remains 51,200 bytes");
+}
+{
+  const { result } = await run({ unterminatedTelemetry: true, turns: [{ usage: [1, 1, 0], stop: "stop", text: "not delimited" }] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /incomplete final telemetry frame/);
+}
+{
+  const { result } = await run({ repeatTurns: 100, turns: [{ usage: [1, 1, 0], stop: "stop", generatedText: { unit: '"', repeat: 48000 } }] });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /channel byte budget exhausted|telemetry exceeds its byte budget/);
+  assert.ok(result.usage.turns < 100, "the channel stops before admitting every reply");
+  assert.equal(OMP_TASK_MAX_TOTAL_BYTES, 8 * 1024 * 1024, "total encoded channel budget is unchanged");
+  assert.ok(frameLimitBytes(OMP_TASK_MAX_TOTAL_BYTES) <= OMP_TASK_MAX_TOTAL_BYTES);
 }
 
 // OMP's ACP permission gate runs after the policy guard admitted the call. The task client answers it

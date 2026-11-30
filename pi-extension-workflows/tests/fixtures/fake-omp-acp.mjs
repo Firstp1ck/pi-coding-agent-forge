@@ -1,6 +1,7 @@
 // Synthetic OMP ACP task process for unit tests: speaks minimal ACP on stdio and drives the REAL workflow
 // task extension through a fake extension host. Scenario from FAKE_OMP_SCENARIO (JSON).
 import readline from "node:readline";
+import net from "node:net";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -11,6 +12,24 @@ const extPath = args[args.indexOf("--trusted-extension") + 1];
 const tools = (args[args.indexOf("--tools") + 1] ?? "").split(",").filter(Boolean);
 const modelArg = args.includes("--model") ? args[args.indexOf("--model") + 1] : "fixture/default";
 const scenario = JSON.parse(process.env.FAKE_OMP_SCENARIO ?? "{}");
+if (scenario.splitTelemetry || scenario.unterminatedTelemetry) {
+  const write = net.Socket.prototype.write;
+  net.Socket.prototype.write = function (chunk, ...rest) {
+    if (typeof chunk === "string" && chunk.includes('"kind":"assistant"')) {
+      if (scenario.unterminatedTelemetry) {
+        const accepted = write.call(this, chunk.slice(0, -1), ...rest);
+        this.end();
+        return accepted;
+      }
+      const bytes = Buffer.from(chunk);
+      const at = bytes.indexOf(Buffer.from(scenario.splitTelemetry.text)) + scenario.splitTelemetry.offset;
+      write.call(this, bytes.subarray(0, at));
+      setTimeout(() => write.call(this, bytes.subarray(at), ...rest), 25);
+      return true;
+    }
+    return write.call(this, chunk, ...rest);
+  };
+}
 const handlers = new Map();
 const pi = { on: (e, h) => { if (!handlers.has(e)) handlers.set(e, []); handlers.get(e).push(h); }, getActiveTools: () => scenario.reportTools ?? tools };
 let aborted = false;
@@ -59,7 +78,8 @@ rl.on("line", async (line) => {
   if (m.method === "session/cancel") { aborted = true; return; }
   if (m.method === "session/prompt") {
     await emit("agent_start", {});
-    for (const step of scenario.turns ?? []) {
+    const turns = scenario.repeatTurns ? Array.from({ length: scenario.repeatTurns }, () => scenario.turns[0]) : scenario.turns ?? [];
+    for (const step of turns) {
       if (step.detachedChild) {
         spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});process.stderr.write('FAKE_OMP_CHILD_PID '+process.pid+'\\n');setInterval(()=>{},1000)"], {
           detached: true, stdio: ["ignore", "inherit", "inherit"],
@@ -68,7 +88,8 @@ rl.on("line", async (line) => {
       if (step.hang) { await new Promise((r) => setTimeout(r, step.hang)); continue; }
       if (step.selfAbort) aborted = true;
       if (aborted) { await emit("message_end", { message: msg("aborted", scenario.abortUsage ?? [0, 0, 0], "") }); break; }
-      const message = msg(step.stop ?? "toolUse", step.usage, step.text, step.tools ?? 0);
+      const text = step.generatedText ? `${step.generatedText.prefix ?? ""}${step.generatedText.unit.repeat(step.generatedText.repeat)}${step.generatedText.suffix ?? ""}` : step.text;
+      const message = msg(step.stop ?? "toolUse", step.usage, text, step.tools ?? 0);
       await emit("assistant_message", { message });
       await emit("message_end", { message: scenario.mismatchEnd ? { ...message, stopReason: "stop" } : message });
       if (aborted) { await emit("message_end", { message: msg("aborted", [0, 0, 0], "") }); break; }

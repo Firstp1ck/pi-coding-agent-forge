@@ -10,7 +10,8 @@ export const OMP_TASK_ACK_TIMEOUT_MS = 3000;
 export const OMP_TASK_MAX_ACK_BYTES = 256;
 /** Upper bound on all frames one task may send; a task that exceeds it fails closed. */
 export const OMP_TASK_MAX_TOTAL_BYTES = 8 * 1024 * 1024;
-const FRAME_OVERHEAD_BYTES = 16 * 1024;
+// Up to 4096 error-message characters can also escape sixfold, besides 16 KiB of other metadata.
+const FRAME_OVERHEAD_BYTES = 4096 * 6 + 16 * 1024;
 
 export type OmpTaskAck = { nonce: string; seq: number; stop?: boolean };
 
@@ -24,7 +25,8 @@ export type OmpTaskUsage = {
 };
 
 export function frameLimitBytes(outputCapBytes: number): number {
-  return outputCapBytes + FRAME_OVERHEAD_BYTES;
+  // JSON may encode one retained text byte as six ASCII bytes (for example NUL becomes \u0000).
+  return Math.min(OMP_TASK_MAX_TOTAL_BYTES, outputCapBytes * 6 + FRAME_OVERHEAD_BYTES);
 }
 
 export function formatChannelSpec(nonce: string, outputCapBytes: number): string {
