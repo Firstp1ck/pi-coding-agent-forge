@@ -48,7 +48,7 @@ Run it without arguments to implement all actionable recommendations. If the sou
 
 ## Plan implementation
 
-`/implement <plan-doc>` reads the plan and the repository's rules, then works on a new branch in a separate worktree. The orchestrating agent splits the plan into waves and hands each wave to an implementation worker. Independent waves may run in parallel, with at most four agents at once.
+`/implement <plan-doc>` reads the plan and the repository's rules, then works on a new branch in a separate worktree. Ambiguous parts of the plan are asked as questions before implementation starts, through the host's native questionnaire when it has one, and again if new ambiguity appears during the run. The orchestrating agent splits the plan into waves and hands each wave to an implementation worker. Independent waves may run in parallel, with at most four agents at once.
 
 | Role | Preferred model |
 | --- | --- |

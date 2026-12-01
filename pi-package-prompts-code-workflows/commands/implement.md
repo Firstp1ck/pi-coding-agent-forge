@@ -12,7 +12,7 @@ You are the orchestrator. You plan the waves, write briefs, verify findings, int
 ## 0. Preconditions
 
 1. Read the plan completely, plus the repository's instructions (`AGENTS.md`, `CLAUDE.md`, CONTRIBUTING, CI and PR rules). If the plan path is missing or unreadable, stop and say so.
-2. Extract every requirement, acceptance criterion, and named workflow into a numbered checklist. Note anything the plan leaves undecided. Ask the user only about undecided points that change behavior, data, or scope; resolve routine choices yourself and record them.
+2. Extract every requirement, acceptance criterion, and named workflow into a numbered checklist. Note every part of the plan that is ambiguous or undecided. Before any implementation starts, ask the user about the ones that change behavior, data, or scope, using the host's native question tool (the questionnaire in T3 Code, `AskUserQuestion` in Claude Code, the questionnaire tool in Pi). Batch related questions, offer concrete options with your recommendation first, and record each answer in the checklist. Resolve routine choices yourself and record them. Fall back to a plain chat question only when no native question tool is available.
 3. Resolve model availability once. Inside T3, call `orchestrator_capabilities` and map each role to an available provider and model:
 
    | Role | Model | Fallback when unavailable |
@@ -88,4 +88,5 @@ Report the PR link, branch and head SHA, the requirement checklist with its evid
 Rules:
 - Never claim a check passed that you did not observe on the final tree.
 - Never weaken, skip, or delete tests or assertions to get green results.
+- When an ambiguity in the plan surfaces later, during implementation, review, or verification, pause the affected wave and ask through the same native question tool instead of guessing.
 - Stop and ask when the plan conflicts with repository rules, when a destructive step outside a VM or worktree is needed, or when a finding shows the plan itself is wrong.
