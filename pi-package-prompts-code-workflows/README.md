@@ -1,11 +1,12 @@
 # Code workflow prompts for Pi and OMP
 
-Adds ready-made prompts for reviews, bug fixes, issue work, incident triage, and landing-page design concepts.
+Adds ready-made prompts for reviews, bug fixes, full plan implementation, issue work, incident triage, and landing-page design concepts.
 
 ## What you can do
 
 - Reviews code and fixes bugs in Pi and Oh My Pi, also called OMP.
 - Implements the agent's recommendations while letting you exclude specific points.
+- Implements a complete plan document with delegated workers, reviews, and VM or GUI verification, ending in a pull request ready to merge.
 - Includes issue investigation and implementation flows.
 - Provides an incident-triage prompt for urgent problems.
 - Builds five landing-page concepts side by side so you can compare design directions.
@@ -34,6 +35,7 @@ Start a fresh session in the repository you want to work on and try `/code-revie
 
 - `/fix` — fix a reported issue end-to-end with verification.
 - `/project <outcome>` — start, update, or resume a project. For example, `/project Resume the storage migration from the active plan.`
+- `/implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `/issue-fix` — turn an issue into root-cause analysis and implementation plan.
 - `/issue-new` — draft a clean maintainer-friendly issue.
@@ -47,6 +49,8 @@ For example, `/recomended 2 "documentation changes"` implements the other recomm
 `/land-page` accepts optional brand, stack, or style context, such as `/land-page Use the existing Next.js app and the warm neutral colors in our brand guide.` Pi inspects the project first and follows the routing conventions it finds.
 
 ## Before you start
+
+`/implement` creates a branch and worktree, starts several agents, may build and delete throwaway virtual machines, and pushes a branch and opens a pull request. It never merges. Models you do not have access to are skipped or replaced, and the final report names each change.
 
 `/land-page` edits the current frontend project. Commit or stash work you need to protect, and review all five routes before choosing a direction.
 

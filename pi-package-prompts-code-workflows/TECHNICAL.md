@@ -26,6 +26,7 @@ Commands accept trailing context through their argument placeholders. `/sum-issu
 | `/review [files/context]` | Not available; OMP's built-in reviewer owns it | The same review template under its original Pi name. |
 | `/fix [issue/context]` | Same | Diagnose and repair an issue, then verify it. |
 | `/project <outcome>` | Same | Start, update, or resume work. |
+| `/implement <plan-doc>` | Same | Implement a complete plan and open a pull request ready to merge. |
 | `/incident [issue/context]` | Same | Triage impact, mitigation, and investigation. |
 | `/issue-fix <issue>` | Same | Analyze an issue and save an implementation plan. |
 | `/issue-new <request>` | Same | Draft an issue title and body. |
@@ -44,6 +45,24 @@ Run it without arguments to implement all actionable recommendations. If the sou
 ## Focused bug fixes
 
 `/fix [issue or context]` first establishes the reported failure and checks the affected behavior after the smallest coherent repair. Difficult failures get a minimized reproduction and distinguishing hypotheses. If the failing environment is unavailable, the result labels inference and unverified behavior. A simple fix stays lightweight, preserves unrelated work, and does not automatically start agents or install dependencies.
+
+## Plan implementation
+
+`/implement <plan-doc>` reads the plan and the repository's rules, then works on a new branch in a separate worktree. The orchestrating agent splits the plan into waves and hands each wave to an implementation worker. Independent waves may run in parallel, with at most four agents at once.
+
+| Role | Preferred model |
+| --- | --- |
+| Implementation | Claude Opus |
+| Review of complex changes (data, security, concurrency, install or boot paths, several modules) | GPT Astra or Claude Fable |
+| Review of simple changes and verification of GUI findings | GPT Sol |
+| Edge-case search on the plan and on each diff | Gemini Neon |
+| Trying to break a GUI | GPT Terra and Claude Sonnet |
+
+Availability is checked first. A missing reviewer or worker is replaced by the matching model from the other provider; a missing Neon, Terra, or Sonnet slot is skipped. The final report lists every substitution and skipped slot.
+
+Changes that cannot be checked safely on the host, such as installers or partitioning, are verified in a new headless minimal Arch Linux VM built for that run and deleted afterwards. GUI workflows are walked through in a preview with screenshots, never in a foreground window.
+
+The run ends with a pushed branch and an open pull request that has passed local checks and two review passes. It does not merge, and it does not start or rerun hosted CI without your approval. A repository that forbids pull requests stops at the last step its rules allow.
 
 ## Landing-page concepts
 
@@ -82,7 +101,7 @@ omp plugin list
 
 The link is user-level, so these prompts are available in your other OMP projects too. Keep the checkout at the linked path for as long as you use it. After an update, start a fresh session so OMP discovers the current resources. Moving or removing the checkout breaks the link; link its new location before starting another session.
 
-Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other eight command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
+Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other nine command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
 
 ## Same-named extension commands
 

@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-prompts-code-workflows",
-  "version": "0.1.10",
-  "description": "Reusable Pi prompt templates for code review, bug fixing, recommendation implementation, issue analysis, incident triage, and landing-page design concepts.",
+  "version": "0.1.11",
+  "description": "Reusable Pi prompt templates for code review, bug fixing, plan implementation, recommendation implementation, issue analysis, incident triage, and landing-page design concepts.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-code-workflows#readme",
   "repository": {
@@ -17,6 +17,7 @@
     "prompts",
     "code-review",
     "debugging",
+    "plan-implementation",
     "issue-triage",
     "frontend",
     "landing-page"
@@ -25,6 +26,7 @@
     "prompts": [
       "./commands/fix.md",
       "./commands/incident.md",
+      "./commands/implement.md",
       "./commands/issue-fix.md",
       "./commands/issue-new.md",
       "./commands/land-page.md",
