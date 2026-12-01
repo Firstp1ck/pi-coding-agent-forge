@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-safety-guard",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Interactive guardrails for dangerous bash commands and protected file edits in Pi.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-safety-guard#readme",
@@ -25,14 +25,14 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --import ./tests/register-typescript.mjs --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7",
+    "@firstpick/pi-utils": "^0.3.3",
     "tree-sitter-bash": "0.25.1",
     "web-tree-sitter": "0.27.0"
   },
   "devDependencies": {
-    "@earendil-works/pi-ai": "0.85.1",
-    "@earendil-works/pi-coding-agent": "0.85.1",
-    "@earendil-works/pi-tui": "0.85.1"
+    "@earendil-works/pi-ai": "1.7.0",
+    "@earendil-works/pi-coding-agent": "1.7.0",
+    "@earendil-works/pi-tui": "1.7.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
