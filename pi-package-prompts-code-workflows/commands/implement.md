@@ -29,6 +29,8 @@ You are the orchestrator. You plan the waves, write briefs, verify findings, int
 
 ## 1. Edge-case search on the plan (Neon)
 
+Before assigning Neon, read `~/.dotfiles/.config/agent-harmony/model-notes/gemini-4-neon.md` for its limits and verification guidance.
+
 Give Neon the plan and the relevant code paths, read-only. Ask for concrete edge cases, failure modes, ordering and concurrency hazards, data and migration risks, platform differences, and missing acceptance checks, each tied to a plan section or file. Verify each item against the code. Add accepted items to the checklist and to the worker briefs; record rejected ones with the reason.
 
 ## 2. Waves
