@@ -67,9 +67,9 @@ function formatWithModifiers(keyName: string, modifier: number): string | undefi
   const effective = modifier & ~LOCK_MASK;
   const supported = MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_SUPER;
   if ((effective & ~supported) !== 0) return undefined;
-  if (effective & MOD_SHIFT) mods.push("shift");
   if (effective & MOD_CTRL) mods.push("ctrl");
   if (effective & MOD_ALT) mods.push("alt");
+  if (effective & MOD_SHIFT) mods.push("shift");
   if (effective & MOD_SUPER) mods.push("super");
   return mods.length > 0 ? `${mods.join("+")}+${keyName}` : keyName;
 }
@@ -92,6 +92,12 @@ function codepointToKeyName(codepoint: number): string | undefined {
   if (codepoint === ARROW.right) return "right";
   if (codepoint >= 97 && codepoint <= 122) return String.fromCharCode(codepoint);
   if (codepoint >= 48 && codepoint <= 57) return String.fromCharCode(codepoint);
+  if (
+    (codepoint >= 33 && codepoint <= 47) ||
+    (codepoint >= 58 && codepoint <= 64) ||
+    (codepoint >= 91 && codepoint <= 96) ||
+    (codepoint >= 123 && codepoint <= 126)
+  ) return String.fromCharCode(codepoint);
   return undefined;
 }
 
@@ -157,7 +163,7 @@ export function decodeTerminalKey(data: string): string | undefined {
   }
 
   if (data === "\t") return "tab";
-  if (data === "\x1b\r") return "enter";
+  if (data === "\x1b\r") return "alt+enter";
   if (data === "\x7f") return "backspace";
   if (data === "\x1b[Z") return "shift+tab";
 
@@ -169,7 +175,7 @@ export function decodeTerminalKey(data: string): string | undefined {
 
   if (data.length === 2 && data[0] === "\x1b") {
     const code = data.charCodeAt(1);
-    if (code >= 97 && code <= 122) return data[1]!;
+    if (code >= 97 && code <= 122) return `alt+${data[1]}`;
   }
 
   return undefined;

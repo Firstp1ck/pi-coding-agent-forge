@@ -114,6 +114,71 @@ test("rows select honors remapped host key bindings", () => {
   assert.equal(picked, "Allow");
 });
 
+test("rows approval requires the configured chord and returns the original choice", async () => {
+  const bindings = {
+    "tui.select.down": ["ctrl+shift+down"],
+    "tui.select.confirm": ["j", "ctrl+/"],
+    "tui.select.cancel": ["escape"],
+  };
+  const keys = {
+    keysFor: (action) => bindings[action] ?? [],
+    matchesId: (id, action) => (bindings[action] ?? []).includes(id),
+  };
+  for (const confirm of ["j", "\x1b[47;5u", "\x1b[27;5;47~"]) {
+    const command = "printf review-only";
+    const prompt = buildBashPrompt(command, [{ text: command, risks: ["test approval"], approved: false }]);
+    const choice = await showBashPrompt({
+      mode: "tui",
+      ui: {
+        composer: {},
+        custom: (factory) => new Promise((resolve) => {
+          let settled = false;
+          const component = factory({ size: () => ({ rows: 24 }), requestRender() {} }, {
+            fg: (_tone, text) => text,
+            bold: (text) => text,
+          }, keys, (value) => { settled = true; resolve(value); });
+          component.render(80);
+          component.handleInput("\x1b[1;6B");
+          assert.ok(component.render(80).includes("→ Allow once"));
+          component.handleInput("\x1bj");
+          assert.equal(settled, false, "Alt+j must not match plain j");
+          component.handleInput(confirm);
+          assert.equal(settled, true, "the configured confirmation chord must work");
+        }),
+      },
+    }, prompt);
+    assert.equal(choice, "Allow once");
+  }
+});
+
+test("rows setup uses the same modified and punctuation bindings", () => {
+  const bindings = {
+    "tui.select.down": ["ctrl+shift+down"],
+    "tui.select.confirm": ["j", "ctrl+/"],
+  };
+  const items = [
+    { id: "enabled", label: "Guard", currentValue: "on", values: ["on", "off"] },
+    { id: "auto", label: "Auto-review", currentValue: "off", values: ["on", "off"] },
+  ];
+  const changes = [];
+  const overlay = createRowsUiHost().createSettingsOverlay({
+    theme: { fg: (_tone, text) => text, bold: (text) => text },
+    items, title: "Setup", footer: "",
+    keys: {
+      keysFor: (action) => bindings[action] ?? [],
+      matchesId: (id, action) => (bindings[action] ?? []).includes(id),
+    },
+    onChange: (id, value) => changes.push([id, value]),
+    onSave() {}, onCancel() {},
+  });
+  overlay.handleInput("\x1b[1;6B");
+  overlay.handleInput("\x1bj");
+  assert.deepEqual(changes, []);
+  overlay.handleInput("\x1b[47;5u");
+  assert.deepEqual(changes, [["auto", "on"]]);
+  assert.equal(items[0].currentValue, "on");
+});
+
 test("rows setup reserves value width on narrow terminals", () => {
   const host = createRowsUiHost();
   const items = [{ id: "auto", label: "Auto-review · Review matched calls", currentValue: "off", values: ["on", "off"] }];
