@@ -1,0 +1,16 @@
+{
+  "name": "@firstpick/pi-skill-review-extended",
+  "version": "0.1.0",
+  "description": "Human-style exploratory GUI and website review with deliberate mistakes, failure recovery, persistence checks and reproducible evidence.",
+  "license": "MIT",
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-review-extended#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-skill-review-extended"
+  },
+  "keywords": ["pi-package", "pi", "pi-coding-agent", "skill", "agent-skill", "review-extended", "gui-testing", "exploratory-testing"],
+  "pi": { "skills": ["./skills"] },
+  "scripts": { "test": "node --test tests/package.test.mjs" },
+  "files": ["skills", "README.md", "TECHNICAL.md", "DEVELOPMENT.md", "LICENSE"]
+}

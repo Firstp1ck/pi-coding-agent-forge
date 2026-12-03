@@ -1,0 +1,16 @@
+{
+  "skill": "review-extended",
+  "should_trigger": [
+    "Use /review-extended on our local app. Try wrong clicks, Back, refresh and recovery, and show screenshots.",
+    "Explore the website like a distracted human and try to break the onboarding flow with realistic mistakes.",
+    "Do an extended interactive GUI review: verify saved state, repeat clicks, keyboard access and a narrow layout."
+  ],
+  "should_not_trigger": [
+    "Review my staged Git diff for correctness.",
+    "Review the settings page frontend PR for correctness bugs in the code.",
+    "Redesign the checkout page using our existing visual style.",
+    "Write an automated end-to-end test suite for our API.",
+    "Check whether this release meets the agreed acceptance gates."
+  ],
+  "notes": "Interactive exploratory review requires an app/GUI testing intent. Routine code review, design implementation and release acceptance retain their normal scope."
+}
