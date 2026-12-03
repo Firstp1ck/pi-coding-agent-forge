@@ -117,8 +117,11 @@ using the applicable review criteria; distinguish correctness/data/security
 blockers from cosmetic concerns and unsupported preferences.
 
 Capture, inspect and show representative screenshots and relevant failure states
-using the active client's supported image display. If capture/display is
-unavailable, state that limitation. A file path alone is not visual verification.
+using the active client's supported image display. If capture or agent pixel
+inspection is unavailable, the affected visual/layout checks cannot PASS.
+If only client image display fails after successful agent inspection, retain
+that inspection evidence and report the separate display gap. A file path alone
+proves neither pixel inspection nor successful image display.
 Keep credentials and personal data out of retained artifacts. Report actual live
 interaction, persistence and visual evidence separately from source inspection,
 mocked faults, viewport emulation and untested platforms. This review does not

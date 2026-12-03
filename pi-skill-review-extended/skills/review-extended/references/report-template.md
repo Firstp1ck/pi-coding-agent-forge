@@ -41,6 +41,11 @@ Use exactly one status per planned check:
 
 Split a row if one part passed and another could not run. Do not silently turn
 missing evidence into a pass or manufacture a coverage percentage.
+For a partially executed selected check, keep only the verified portion PASS
+and mark the unverified remainder BLOCKED with its missing evidence/capability.
+Use NOT RUN when that remainder was excluded by scope or budget. Capture, agent
+pixel inspection and client image display are separate facts: failed display
+does not erase a completed inspection, and capture alone does not prove one.
 
 ## Findings
 
@@ -72,3 +77,6 @@ Record created fixture IDs and final state: removed/restored, intentionally
 retained under authorization, or leftover with reason and next cleanup action.
 Include reviewer-owned processes, tabs and restored fault settings when relevant.
 Never imply that a crash or blocked cleanup restored the environment.
+Confirm cleanup with a fresh read. Report an in-scope app cleanup/delete defect
+as a FAIL finding as well as residue; distinguish a demonstrated failure from
+an unknown commit outcome after a failed request.

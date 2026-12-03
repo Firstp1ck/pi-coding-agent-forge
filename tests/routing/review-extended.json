@@ -7,6 +7,7 @@
   ],
   "should_not_trigger": [
     "Review my staged Git diff for correctness.",
+    "Review the settings page frontend PR for correctness bugs in the code.",
     "Redesign the checkout page using our existing visual style.",
     "Write an automated end-to-end test suite for our API.",
     "Check whether this release meets the agreed acceptance gates."

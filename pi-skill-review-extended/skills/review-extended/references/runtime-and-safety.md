@@ -45,7 +45,8 @@ runner or choose a different driver merely because this reference mentions it.
 - Browser work uses the current integrated or headless tools. Confirm the target
   answers before opening it. Use semantic locators when available and observe
   after timeouts before retrying.
-- In T3, this invocation requests browser work: start with `preview_status`, then
+- For web/browser reviews in T3, this invocation requests browser work: start
+  with `preview_status`, then
   `preview_open` if needed, following the runtime's browser and fallback rules.
   Do not navigate to an `about:` URL. Respect snapshot retry limits. If the
   required driver is unavailable, report what cannot be checked.
@@ -68,7 +69,13 @@ Track fixture IDs as well as a run marker, since markers can collide. Cleanup
 touches only records, files, sessions and processes this review owns, inside the
 approved boundary. Do not delete by a broad text match, clear all storage, kill
 unrelated processes or reset shared fixtures. Prefer the app's normal cleanup
-path. If it fails, report exact residue and the next safe cleanup action.
+path. Verify removal/restoration through a fresh read of the owned resources,
+and check relevant pre-existing state when the experiment could affect it.
+If the app's own in-scope cleanup/delete flow demonstrably fails, record a FAIL
+finding as well as residue. A failed request alone may leave the commit outcome
+uncertain; report that uncertainty until a fresh read settles it. If cleanup
+cannot be verified, report exact known residue, uncertain state and the next
+safe cleanup action.
 
 Restore injected failures, offline/throttle settings and temporary session
 changes. Close tabs opened by the review when runtime rules require it, except
