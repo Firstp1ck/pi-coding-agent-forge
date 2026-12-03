@@ -1,811 +1,1356 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
   <title>{{REPORT_TITLE}}</title>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0b1220;
-      --panel: #121c2d;
-      --panel-2: #18253a;
-      --text: #e8eef8;
-      --muted: #a9b7cb;
-      --line: #2b3b55;
-      --green: #50d890;
-      --yellow: #f7c65c;
-      --red: #ff7373;
-      --blue: #65b5ff;
-      --code: #07101c;
-      --radius-lg: 16px;
-      --radius-md: 12px;
-      --shadow: 0 14px 36px rgb(0 0 0 / 22%);
+      color-scheme: light;
+      /* Palette: Cold-press engineering specification dossier */
+      --ink-blueprint: #112236;
+      --ink-body: #1C2B3A;
+      --ink-muted: #4A5D70;
+      --vellum: #F5F7FA;
+      --paper: #FFFFFF;
+      --steel-surface: #E8EEF5;
+      --steel-border: #C5D2E0;
+      --rule-subtle: #D8E1EC;
+
+      /* Interactive accent */
+      --cobalt: #1D4ED8;
+      --cobalt-hover: #1E40AF;
+      --focus-dark-bg: #93C5FD;
+
+      /* Epistemic signal system (functional, dual-encoded with geometry + text) */
+      --ev-fg: #0F524C;
+      --ev-bg: #E6F4F1;
+      --ev-border: #115E59;
+
+      --in-fg: #1E3A8A;
+      --in-bg: #EBF2FF;
+      --in-border: #1E40AF;
+
+      --un-fg: #7C3409;
+      --un-bg: #FEF3DC;
+      --un-border: #92400E;
+
+      /* Typography stacks (strictly local/system, offline-safe) */
+      --font-display: 'Bahnschrift', 'DIN Alternate', 'Franklin Gothic Medium', 'Segoe UI Variable Display', system-ui, -apple-system, sans-serif;
+      --font-body: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Liberation Sans', sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+
+      /* Layout geometry */
+      --max-shell: 74rem;
+      --rail-width: 15.5rem;
+      --measure: 68ch;
+      --radius-sm: 3px;
+      --radius-md: 6px;
     }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--vellum);
+      color: var(--ink-body);
+      font-family: var(--font-body);
+      font-size: 100%;
+      line-height: 1.65;
+      -webkit-text-size-adjust: 100%;
+    }
+
     body {
       margin: 0;
-      background: radial-gradient(circle at 15% 0%, #142848 0, transparent 35rem), var(--bg);
-      color: var(--text);
-      font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+      min-height: 100vh;
+      background-color: var(--vellum);
+      color: var(--ink-body);
+      overflow-x: clip;
     }
-    a { color: var(--blue); }
-    a:focus-visible, button:focus-visible, summary:focus-visible {
-      outline: 3px solid color-mix(in srgb, var(--blue) 72%, white);
-      outline-offset: 3px;
-    }
+
+    /* Skip link */
     .skip-link {
-      position: fixed;
-      z-index: 20;
-      top: 8px;
-      left: 8px;
-      transform: translateY(-160%);
-      background: var(--blue);
-      color: #06111f;
-      padding: 8px 12px;
-      border-radius: 8px;
-      font-weight: 800;
+      position: absolute;
+      top: -4rem;
+      left: 1rem;
+      z-index: 1000;
+      padding: 0.65rem 1rem;
+      background: var(--paper);
+      color: var(--ink-blueprint);
+      font-family: var(--font-mono);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 2px solid var(--cobalt);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 4px 12px rgba(17, 34, 54, 0.25);
     }
-    .skip-link:focus { transform: none; }
-    main { width: min(1120px, calc(100% - 32px)); margin: 36px auto 64px; }
-    header, .report-section {
-      background: color-mix(in srgb, var(--panel) 94%, transparent);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-lg);
-      box-shadow: var(--shadow);
+
+    .skip-link:focus {
+      top: 0.75rem;
+      outline: 3px solid var(--cobalt);
+      outline-offset: 2px;
     }
-    header { padding: 30px; margin-bottom: 20px; }
-    .report-section { padding: 24px; margin: 18px 0; }
-    h1, h2, h3 { line-height: 1.25; margin-top: 0; }
-    h1 { font-size: clamp(1.9rem, 5vw, 3rem); margin-bottom: 8px; letter-spacing: -.025em; }
-    h2 { font-size: 1.45rem; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
-    h3 { font-size: 1.08rem; margin-bottom: 6px; }
-    p { margin: 8px 0 14px; }
-    code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-    code { background: var(--code); padding: .12em .38em; border-radius: 5px; }
-    pre {
-      background: var(--code);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 14px;
-      overflow-x: auto;
-      color: #d9e6f7;
-      white-space: pre-wrap;
+
+    /* Focus visibility */
+    :focus-visible {
+      outline: 3px solid var(--cobalt);
+      outline-offset: 3px;
+      border-radius: 2px;
     }
-    .muted { color: var(--muted); }
-    .lead { font-size: 1.1rem; max-width: 80ch; }
-    .report-tools, .detail-controls {
+
+    .dossier-header :focus-visible {
+      outline-color: var(--focus-dark-bg);
+    }
+
+    /* Typography base */
+    h1, h2, h3, h4 {
+      font-family: var(--font-display);
+      color: var(--ink-blueprint);
+      line-height: 1.22;
+      letter-spacing: -0.015em;
+      margin-top: 0;
+    }
+
+    p {
+      margin-top: 0;
+      margin-bottom: 1rem;
+      max-width: var(--measure);
+    }
+
+    a {
+      color: var(--cobalt);
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 0.18em;
+    }
+
+    a:hover {
+      color: var(--cobalt-hover);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--steel-surface);
+      color: var(--ink-blueprint);
+      padding: 0.12em 0.36em;
+      border-radius: var(--radius-sm);
+      overflow-wrap: anywhere;
+    }
+
+    /* ================================================================
+       TOP DOSSIER HEADER SLAB (Deliberate aesthetic anchor)
+       Blueprint Ink with subtle pure-CSS drafting grid + inlaid scope bar
+       ================================================================ */
+    .dossier-header {
+      background-color: var(--ink-blueprint);
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: #F1F5F9;
+      border-bottom: 4px solid var(--cobalt);
+      padding: 2.5rem 1.25rem 2.25rem;
+    }
+
+    .dossier-header-inner {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+    }
+
+    .doc-kicker {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
       align-items: center;
-      margin-top: 14px;
+      gap: 0.5rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #CBD5E1;
+      margin-bottom: 1rem;
     }
-    [data-enhanced-control] { display: none; }
-    .interactions-ready [data-enhanced-control] { display: flex; }
-    .action-button {
-      appearance: none;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--panel-2);
-      color: var(--text);
-      padding: 8px 12px;
-      min-height: 42px;
-      font: inherit;
+
+    .doc-class-badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      background: rgba(147, 197, 253, 0.16);
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      color: #E0F2FE;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+    }
+
+    .dossier-header h1 {
+      color: #FFFFFF;
+      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
       font-weight: 700;
-      cursor: pointer;
+      margin-bottom: 0.75rem;
+      max-width: 28ch;
     }
-    .action-button:hover:not(:disabled) { border-color: var(--blue); background: rgb(101 181 255 / 12%); }
-    .action-button:disabled { cursor: not-allowed; opacity: .55; }
-    pre.copyable { position: relative; padding-top: 52px; }
-    .copy-button { position: absolute; top: 8px; right: 8px; min-height: 34px; padding: 5px 10px; font-size: .86rem; }
-    .status-region {
-      position: fixed;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
+
+    .dossier-subtitle {
+      color: #D6E1EE;
+      font-size: 1.08rem;
+      line-height: 1.55;
+      max-width: 64ch;
+      margin-bottom: 1.75rem;
+    }
+
+    /* Inlaid Executive Conclusion & Scope Brief */
+    .brief-slab {
+      background: var(--paper);
+      color: var(--ink-body);
+      border-radius: var(--radius-md);
+      border: 1px solid #2A4360;
+      box-shadow: 0 10px 28px rgba(7, 17, 29, 0.28);
       overflow: hidden;
-      clip: rect(0, 0, 0, 0);
+    }
+
+    .brief-conclusion {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--rule-subtle);
+      background: #F8FAFD;
+    }
+
+    .brief-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--cobalt);
+      margin-bottom: 0.35rem;
+    }
+
+    .brief-conclusion p {
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: var(--ink-blueprint);
+      font-weight: 500;
+      max-width: 78ch;
+      margin-bottom: 0;
+    }
+
+    .scope-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin: 0;
+      padding: 0;
+    }
+
+    .scope-meta-item {
+      padding: 1rem 1.35rem;
+      border-right: 1px solid var(--rule-subtle);
+      min-width: 0;
+    }
+
+    .scope-meta-item:last-child {
+      border-right: none;
+    }
+
+    .scope-meta-item dt {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .scope-meta-item dd {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: var(--ink-body);
+    }
+
+    /* ================================================================
+       MAIN PAGE SHELL (Asymmetric rail + report column)
+       ================================================================ */
+    .report-shell {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+      display: grid;
+      grid-template-columns: var(--rail-width) minmax(0, 1fr);
+      gap: 2.5rem;
+      align-items: start;
+    }
+
+    /* Left Sticky Navigation Rail */
+    .rail-column {
+      position: sticky;
+      top: 1.5rem;
+      min-width: 0;
+    }
+
+    .rail-card {
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .rail-heading {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin: 0 0 0.75rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 0.42rem 0.55rem;
+      color: var(--ink-body);
+      text-decoration: none;
+      font-size: 0.9rem;
+      line-height: 1.35;
+      border-left: 2px solid transparent;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--steel-surface);
+      border-left-color: var(--cobalt);
+      color: var(--ink-blueprint);
+    }
+
+    .toc-list a:focus-visible {
+      background: var(--steel-surface);
+      border-left-color: var(--cobalt);
+    }
+
+    /* Epistemic Key inside rail */
+    .epistemic-key-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .epistemic-key-list li {
+      font-size: 0.84rem;
+      line-height: 1.4;
+      color: var(--ink-body);
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0.55rem;
+      align-items: start;
+    }
+
+    /* Reusable Epistemic Stamps */
+    .stamp {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 0.16rem 0.45rem;
+      border-radius: var(--radius-sm);
       white-space: nowrap;
-      border: 0;
+      line-height: 1.3;
     }
-    .reading-progress {
-      position: fixed;
-      z-index: 30;
-      inset: 0 0 auto;
-      height: 4px;
-      background: rgb(101 181 255 / 12%);
-      pointer-events: none;
+
+    .stamp--evidence {
+      background: var(--ev-bg);
+      color: var(--ev-fg);
+      border: 1px solid var(--ev-border);
     }
-    .reading-progress > span {
+
+    .stamp--interpretation {
+      background: var(--in-bg);
+      color: var(--in-fg);
+      border: 1px dashed var(--in-border);
+    }
+
+    .stamp--uncertainty {
+      background: var(--un-bg);
+      color: var(--un-fg);
+      border: 1px dotted var(--un-border);
+    }
+
+    /* ================================================================
+       MAIN REPORT COLUMN & SECTIONS
+       ================================================================ */
+    .report-main {
+      min-width: 0;
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      padding: 2.25rem 2.5rem 2.75rem;
+    }
+
+    .report-main:focus {
+      outline: none;
+    }
+
+    .report-section {
+      scroll-margin-top: 1.5rem;
+      padding-bottom: 2.25rem;
+      margin-bottom: 2.25rem;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .report-section:last-of-type {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .section-head {
+      margin-bottom: 1.15rem;
+      transition: border-color 150ms ease, padding-left 150ms ease;
+    }
+
+    .report-section:target > .section-head {
+      border-left: 4px solid var(--cobalt);
+      padding-left: 0.85rem;
+    }
+
+    .section-eyebrow {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .report-section h2 {
+      font-size: clamp(1.38rem, 2.2vw, 1.72rem);
+      font-weight: 700;
+      margin-bottom: 0;
+    }
+
+    .report-section h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 1.5rem 0 0.6rem;
+    }
+
+    .lead-paragraph {
+      font-size: 1.04rem;
+      color: var(--ink-blueprint);
+    }
+
+    /* Structured field cards (Section 1) */
+    .opening-fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+      margin: 1.25rem 0 1.35rem;
+    }
+
+    .field-card {
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-top: 3px solid var(--ink-blueprint);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+      min-width: 0;
+    }
+
+    .field-card h3 {
+      margin: 0 0 0.35rem;
+      font-size: 0.98rem;
+    }
+
+    .field-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    /* Quiet engineering note / callout */
+    .callout-rule {
+      background: var(--steel-surface);
+      border-left: 4px solid var(--ink-blueprint);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 1rem 1.2rem;
+      margin: 1.25rem 0;
+      max-width: var(--measure);
+    }
+
+    .callout-rule strong {
+      color: var(--ink-blueprint);
+    }
+
+    .callout-rule p {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    /* ================================================================
+       INLINE SVG ARCHITECTURE DIAGRAM (Section 2)
+       ================================================================ */
+    .diagram-figure {
+      margin: 1.4rem 0 1.5rem;
+      padding: 1.15rem;
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+    }
+
+    .diagram-svg {
       display: block;
       width: 100%;
-      height: 100%;
-      background: linear-gradient(90deg, var(--blue), var(--green));
-      transform: scaleX(0);
-      transform-origin: left center;
+      max-width: 100%;
+      height: auto;
     }
-    .search-tools {
+
+    .diagram-figure figcaption {
+      margin-top: 0.85rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--rule-subtle);
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      line-height: 1.48;
+    }
+
+    /* ================================================================
+       RESPONSIVE TABLES (Sections 3 & 7)
+       ================================================================ */
+    .table-scroll {
+      margin: 1.25rem 0 1.4rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      background: var(--paper);
+    }
+
+    .report-table {
+      width: 100%;
+      min-width: 38rem;
+      border-collapse: collapse;
+      font-size: 0.91rem;
+      line-height: 1.48;
+      text-align: left;
+    }
+
+    .report-table caption {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-blueprint);
+      background: var(--steel-surface);
+      border-bottom: 1px solid var(--steel-border);
+    }
+
+    .report-table th,
+    .report-table td {
+      padding: 0.78rem 1rem;
+      vertical-align: top;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .report-table thead th {
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      background: #F4F7FB;
+      border-bottom: 2px solid var(--steel-border);
+    }
+
+    .report-table tbody th {
+      font-weight: 600;
+      color: var(--ink-blueprint);
+      background: #FAFBFD;
+      width: 21%;
+    }
+
+    .report-table tbody tr:last-child th,
+    .report-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* ================================================================
+       SIGNATURE COMPONENT: THE EPISTEMIC LEDGER (Section 4)
+       Explicitly splits Evidence / Interpretation / Uncertainty via
+       color, border geometry (solid / dashed / dotted), and text stamps.
+       ================================================================ */
+    .ledger-context {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-bottom: none;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      padding: 0.65rem 1rem;
+      margin: 1.35rem 0 0;
+    }
+
+    .epistemic-ledger {
+      border: 1px solid var(--steel-border);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 1.5rem;
+    }
+
+    .ledger-entry {
+      display: grid;
+      grid-template-columns: 11.5rem minmax(0, 1fr);
+      gap: 1.15rem;
+      padding: 1.15rem 1.25rem;
+      border-bottom: 1px solid var(--rule-subtle);
+      background: var(--paper);
+    }
+
+    .ledger-entry:last-child {
+      border-bottom: none;
+    }
+
+    .ledger-entry--evidence {
+      border-left: 6px solid var(--ev-border);
+      background: linear-gradient(to right, var(--ev-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-entry--interpretation {
+      border-left: 6px dashed var(--in-border);
+      background: linear-gradient(to right, var(--in-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-entry--uncertainty {
+      border-left: 6px dotted var(--un-border);
+      background: linear-gradient(to right, var(--un-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-rail {
       display: flex;
-      flex: 1 1 100%;
-      flex-wrap: wrap;
-      gap: 7px;
-      align-items: center;
-      padding-top: 4px;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.4rem;
+      min-width: 0;
     }
-    .search-label { color: var(--muted); font-weight: 700; }
-    .report-search {
-      flex: 1 1 220px;
-      min-width: 150px;
-      min-height: 42px;
-      border: 1px solid var(--line);
-      border-radius: 9px;
-      background: var(--code);
-      color: var(--text);
-      padding: 8px 11px;
-      font: inherit;
+
+    .ledger-rule-note {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      line-height: 1.38;
     }
-    .report-search:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-    .search-count { min-width: 78px; color: var(--muted); font-size: .86rem; font-variant-numeric: tabular-nums; }
-    mark.report-match { background: rgb(247 198 92 / 48%); color: inherit; border-radius: 3px; padding: 0 .08em; }
-    mark.report-match.current { background: var(--yellow); color: #111; outline: 2px solid var(--yellow); outline-offset: 2px; }
-    .reader-nav {
+
+    .ledger-body {
+      min-width: 0;
+    }
+
+    .ledger-body p {
+      margin-bottom: 0.5rem;
+      font-size: 0.96rem;
+    }
+
+    .ledger-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .ledger-meta {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    /* Verbal tests list */
+    .criteria-list {
+      padding-left: 1.3rem;
+      margin: 0.75rem 0 1.25rem;
+      max-width: var(--measure);
+    }
+
+    .criteria-list li {
+      margin-bottom: 0.6rem;
+    }
+
+    /* ================================================================
+       WORKED STRUCTURAL REVISION (Section 5)
+       ================================================================ */
+    .revision-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.1rem;
+      margin: 1.25rem 0 1.35rem;
+    }
+
+    .revision-panel {
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      background: var(--vellum);
+      overflow: hidden;
+      min-width: 0;
       display: flex;
-      flex-wrap: wrap;
+      flex-direction: column;
+    }
+
+    .revision-panel--after {
+      background: var(--paper);
+      border-color: var(--ink-blueprint);
+    }
+
+    .revision-head {
+      padding: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--steel-border);
+      background: var(--steel-surface);
+      color: var(--ink-blueprint);
+    }
+
+    .revision-panel--after .revision-head {
+      background: var(--ink-blueprint);
+      color: #FFFFFF;
+      border-bottom-color: var(--ink-blueprint);
+    }
+
+    .revision-body {
+      padding: 1.05rem 1.1rem;
+      font-size: 0.93rem;
+      line-height: 1.55;
+    }
+
+    .revision-body p:last-child,
+    .revision-body ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .revision-tags {
+      list-style: none;
+      margin: 0.65rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .revision-tags li {
+      padding-left: 0.75rem;
+      font-size: 0.91rem;
+    }
+
+    .revision-tags .tag-ev {
+      border-left: 3px solid var(--ev-border);
+    }
+
+    .revision-tags .tag-in {
+      border-left: 3px dashed var(--in-border);
+    }
+
+    .revision-tags .tag-un {
+      border-left: 3px dotted var(--un-border);
+    }
+
+    /* ================================================================
+       NATIVE DISCLOSURES (<details> / <summary>)
+       Keyboard-accessible, zero-JS baseline, prints expanded
+       ================================================================ */
+    .report-disclosure {
+      margin: 1.15rem 0 0.25rem;
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      background: var(--vellum);
+    }
+
+    .report-disclosure > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      margin: 18px 0 6px;
-      padding: 12px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-md);
-      background: var(--panel);
-      box-shadow: var(--shadow);
+      gap: 1rem;
+      padding: 0.85rem 1.05rem;
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      user-select: none;
     }
-    .reader-nav-group { display: flex; flex-wrap: wrap; gap: 8px; }
-    .reader-nav-status { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
-    [role="tab"].is-complete::after { content: " ✓"; color: var(--green); }
-    .back-to-top {
-      position: fixed;
-      z-index: 15;
-      right: 18px;
-      bottom: 18px;
-      min-width: 44px;
-      opacity: 0;
-      transform: translateY(12px);
-      pointer-events: none;
-      transition: opacity .18s ease, transform .18s ease;
+
+    .report-disclosure > summary::-webkit-details-marker {
+      display: none;
     }
-    .back-to-top.is-visible { opacity: 1; transform: none; pointer-events: auto; }
-    .focus-reading main { width: min(780px, calc(100% - 28px)); max-width: 780px; margin-inline: auto; }
-    .focus-reading [role="tablist"] { position: static; width: auto; height: auto; flex-direction: row; }
-    .focus-reading .report-section, .focus-reading header { box-shadow: none; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
-    .metric, .finding, .step, .visual-card {
-      background: var(--panel-2);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-md);
-      padding: 16px;
+
+    .report-disclosure > summary:hover {
+      background: var(--steel-surface);
     }
-    .metric strong { display: block; font-size: 1.35rem; }
-    .badge {
-      display: inline-block;
-      padding: 3px 9px;
-      border-radius: 999px;
-      font-size: .78rem;
-      font-weight: 750;
-      letter-spacing: .035em;
-      text-transform: uppercase;
-      margin-bottom: 8px;
+
+    .disclosure-indicator {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--cobalt);
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-sm);
+      padding: 0.14rem 0.5rem;
     }
-    .good { color: var(--green); }
-    .warn { color: var(--yellow); }
-    .bad { color: var(--red); }
-    .info { color: var(--blue); }
-    .badge.good { background: rgb(80 216 144 / 14%); border: 1px solid rgb(80 216 144 / 38%); }
-    .badge.warn { background: rgb(247 198 92 / 14%); border: 1px solid rgb(247 198 92 / 38%); }
-    .badge.bad { background: rgb(255 115 115 / 14%); border: 1px solid rgb(255 115 115 / 38%); }
-    .badge.info { background: rgb(101 181 255 / 14%); border: 1px solid rgb(101 181 255 / 38%); }
-    .callout {
-      border-left: 5px solid var(--yellow);
-      background: rgb(247 198 92 / 8%);
-      border-radius: 8px;
-      padding: 14px 16px;
-      margin: 14px 0;
+
+    .disclosure-indicator::before {
+      content: "+ Expand";
     }
-    .callout.info-callout { border-left-color: var(--blue); background: rgb(101 181 255 / 8%); }
-    .table-wrap { overflow-x: auto; border-radius: 10px; }
-    table { width: 100%; border-collapse: collapse; min-width: 620px; }
-    th, td { text-align: left; vertical-align: top; padding: 11px 9px; border-bottom: 1px solid var(--line); }
-    th { color: var(--muted); font-size: .86rem; text-transform: uppercase; letter-spacing: .04em; }
-    tbody tr:hover { background: rgb(101 181 255 / 5%); }
-    .tabs-shell { margin-top: 18px; }
-    [role="tablist"] {
-      display: flex;
-      gap: 8px;
+
+    .report-disclosure[open] > summary {
+      border-bottom: 1px solid var(--steel-border);
+      background: var(--steel-surface);
+    }
+
+    .report-disclosure[open] > summary .disclosure-indicator::before {
+      content: "\2212  Collapse";
+    }
+
+    .disclosure-content {
+      padding: 1.05rem 1.15rem;
+      background: var(--paper);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      font-size: 0.93rem;
+    }
+
+    .disclosure-content p:last-child,
+    .disclosure-content pre:last-child,
+    .disclosure-content ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .template-block {
+      margin: 0.5rem 0 0;
+      padding: 0.95rem 1.05rem;
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--ink-blueprint);
       overflow-x: auto;
-      padding: 8px;
-      margin: 0 0 18px;
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      background: rgb(7 16 28 / 72%);
-      scrollbar-width: thin;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
     }
-    [role="tab"] {
-      appearance: none;
-      border: 1px solid transparent;
-      border-radius: 9px;
-      background: transparent;
-      color: var(--muted);
-      padding: 9px 13px;
-      white-space: nowrap;
-      font: inherit;
-      font-weight: 750;
-      cursor: pointer;
+
+    /* ================================================================
+       PRIORITIZED ACTIONS (Section 6)
+       Numbered intentionally because execution order governs impact
+       ================================================================ */
+    .priority-list {
+      list-style: none;
+      margin: 1.25rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
     }
-    [role="tab"][aria-selected="true"] {
-      color: var(--text);
-      border-color: rgb(101 181 255 / 45%);
-      background: rgb(101 181 255 / 14%);
+
+    .priority-card {
+      border: 1px solid var(--steel-border);
+      border-left: 5px solid var(--ink-blueprint);
+      border-radius: var(--radius-md);
+      background: var(--paper);
+      padding: 1.15rem 1.25rem;
     }
-    [role="tabpanel"] { scroll-margin-top: 16px; }
-    .tabs-ready [role="tabpanel"][hidden] { display: none; }
-    ol.steps { list-style: none; padding: 0; counter-reset: steps; }
-    ol.steps > li { counter-increment: steps; margin: 14px 0; }
-    ol.steps > li::before {
-      content: counter(steps);
-      float: left;
+
+    .priority-card--first {
+      border-left-color: var(--cobalt);
+      background: #F9FBFF;
+    }
+
+    .priority-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.45rem 0.85rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .priority-rank {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.15rem 0.5rem;
+      border-radius: var(--radius-sm);
+      background: var(--ink-blueprint);
+      color: #FFFFFF;
+    }
+
+    .priority-card--first .priority-rank {
+      background: var(--cobalt);
+    }
+
+    .priority-header h3 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .priority-meta {
       display: grid;
-      place-items: center;
-      width: 30px;
-      height: 30px;
-      margin: 1px 12px 0 0;
-      border-radius: 50%;
-      background: var(--blue);
-      color: #06111f;
-      font-weight: 800;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin: 0.85rem 0 0;
+      padding-top: 0.8rem;
+      border-top: 1px solid var(--rule-subtle);
+      font-size: 0.88rem;
     }
-    .step { overflow: hidden; }
-    figure { margin: 18px 0; }
-    figure svg {
-      display: block;
-      width: 100%;
-      height: auto;
-      background: var(--code);
-      border: 1px solid var(--line);
-      border-radius: 12px;
+
+    .priority-meta div {
+      min-width: 0;
     }
-    figcaption { color: var(--muted); margin-top: 8px; font-size: .92rem; }
-    .chart-grid { stroke: #26374f; stroke-width: 1; }
-    .chart-axis { fill: var(--muted); font: 13px system-ui, sans-serif; }
-    .chart-label { fill: var(--text); font: 600 14px system-ui, sans-serif; }
-    .bar-blue { fill: var(--blue); }
-    .bar-yellow { fill: var(--yellow); }
-    .node { fill: #182b43; stroke: var(--blue); stroke-width: 2; }
-    .node-text { fill: var(--text); font: 650 14px system-ui, sans-serif; text-anchor: middle; }
-    .edge { fill: none; stroke: var(--muted); stroke-width: 2.5; marker-end: url(#arrow); }
-    details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
-    summary { cursor: pointer; color: var(--blue); font-weight: 700; }
-    .confidence { font-variant-numeric: tabular-nums; }
-    footer { color: var(--muted); margin-top: 24px; font-size: .9rem; }
-    @media (max-width: 620px) {
-      main { width: min(100% - 18px, 1120px); margin-top: 10px; }
-      header, .report-section { padding: 18px; }
-      .report-tools > .action-button { flex: 1 1 145px; }
-      .search-tools .action-button { flex: 1 1 100px; }
-      .reader-nav { align-items: stretch; }
-      .reader-nav-status { flex: 1 1 100%; text-align: center; }
-      .reader-nav-group { flex: 1 1 auto; }
-      .reader-nav-group .action-button { flex: 1 1 110px; }
-      [role="tablist"] { position: sticky; top: 0; z-index: 5; }
-      .chart-axis { font-size: 11px; }
+
+    .priority-meta dt {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 0.2rem;
     }
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+
+    .priority-meta dd {
+      margin: 0;
+      line-height: 1.45;
     }
-    @media print {
-      :root { color-scheme: light; }
-      body { background: white; color: #111; }
-      main { width: 100%; margin: 0; }
-      header, .report-section, .metric, .finding, .step, .visual-card {
-        box-shadow: none;
-        background: white;
-        color: #111;
-        border-color: #bbb;
-        break-inside: avoid;
+
+    /* Static printable checklist (no fake interactive form state) */
+    .print-checklist {
+      list-style: none;
+      margin: 0.5rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .print-checklist li {
+      display: grid;
+      grid-template-columns: 1.35rem minmax(0, 1fr);
+      gap: 0.5rem;
+      align-items: start;
+    }
+
+    .check-box-glyph {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      line-height: 1.45;
+    }
+
+    /* ================================================================
+       FOOTER / COLOPHON
+       ================================================================ */
+    .report-footer {
+      border-top: 1px solid var(--steel-border);
+      background: var(--paper);
+      padding: 1.5rem 1.25rem;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+
+    .report-footer-inner {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem 1.5rem;
+    }
+
+    .report-footer p {
+      margin: 0;
+      max-width: 68ch;
+    }
+
+    .back-to-top {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* ================================================================
+       RESPONSIVE BREAKPOINTS (No page-level horizontal overflow)
+       ================================================================ */
+    @media (max-width: 64rem) {
+      .report-shell {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+        padding-top: 1.5rem;
       }
-      [role="tablist"], .skip-link, .report-tools, .detail-controls, .copy-button, .status-region, .reading-progress, .reader-nav, .back-to-top { display: none !important; }
-      [role="tabpanel"], [role="tabpanel"][hidden] { display: block !important; }
-      [role="tabpanel"] { break-before: auto; }
-      pre, code, figure svg { color: #111; background: #f1f3f5; border-color: #bbb; }
-      .muted, figcaption, footer { color: #444; }
-      a { color: #111; text-decoration: underline; }
-      figure { break-inside: avoid; }
+
+      .rail-column {
+        position: static;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      .rail-card {
+        margin-bottom: 0;
+      }
+
+      .report-main {
+        padding: 1.75rem 1.5rem 2.25rem;
+      }
+
+      .scope-meta-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .scope-meta-item {
+        border-right: none;
+        border-bottom: 1px solid var(--rule-subtle);
+      }
+
+      .scope-meta-item:last-child {
+        border-bottom: none;
+      }
+    }
+
+    @media (max-width: 46rem) {
+      .dossier-header {
+        padding: 1.75rem 1rem 1.5rem;
+      }
+
+      .brief-conclusion,
+      .scope-meta-item {
+        padding: 0.95rem 1rem;
+      }
+
+      .report-shell {
+        padding: 1.15rem 0.75rem 2.5rem;
+      }
+
+      .rail-column {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .report-main {
+        padding: 1.35rem 1rem 1.75rem;
+      }
+
+      .opening-fields,
+      .revision-grid,
+      .priority-meta {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .ledger-entry {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.55rem;
+        padding: 1rem;
+      }
+
+      .report-disclosure > summary {
+        flex-wrap: wrap;
+        padding: 0.8rem 0.9rem;
+      }
+    }
+
+    /* ================================================================
+       REDUCED MOTION
+       ================================================================ */
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* ================================================================
+       PRINT STYLESHEET (All content prints cleanly, including disclosures)
+       ================================================================ */
+    @page {
+      margin: 15mm 14mm;
+    }
+
+    @media print {
+      html, body {
+        background: #FFFFFF !important;
+        color: #111111 !important;
+        font-size: 10pt;
+        line-height: 1.48;
+      }
+
+      .skip-link,
+      .rail-column,
+      .back-to-top,
+      .disclosure-indicator {
+        display: none !important;
+      }
+
+      .dossier-header {
+        background: #FFFFFF !important;
+        background-image: none !important;
+        color: #111111 !important;
+        border-top: 3pt solid #112236;
+        border-bottom: 1.5pt solid #112236;
+        padding: 0.75rem 0 1rem;
+      }
+
+      .doc-kicker {
+        color: #334155 !important;
+      }
+
+      .doc-class-badge {
+        background: #FFFFFF !important;
+        color: #112236 !important;
+        border-color: #112236 !important;
+      }
+
+      .dossier-header h1 {
+        color: #111111 !important;
+        font-size: 20pt;
+      }
+
+      .dossier-subtitle {
+        color: #334155 !important;
+        margin-bottom: 1rem;
+      }
+
+      .brief-slab {
+        box-shadow: none !important;
+        border: 1pt solid #64748B !important;
+      }
+
+      .brief-conclusion {
+        background: #F8FAFC !important;
+      }
+
+      .scope-meta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      }
+
+      .scope-meta-item {
+        border-right: 1pt solid #CBD5E1 !important;
+        border-bottom: none !important;
+        padding: 0.6rem 0.75rem !important;
+      }
+
+      .scope-meta-item:last-child {
+        border-right: none !important;
+      }
+
+      .report-shell {
+        display: block !important;
+        max-width: none !important;
+        padding: 1rem 0 0 !important;
+      }
+
+      .report-main {
+        border: none !important;
+        padding: 0 !important;
+      }
+
+      .report-section {
+        margin-bottom: 1.25rem;
+        padding-bottom: 1.25rem;
+      }
+
+      h2, h3, h4, .section-head, .ledger-context {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .field-card,
+      .callout-rule,
+      .diagram-figure,
+      .ledger-entry,
+      .revision-panel,
+      .priority-card,
+      .report-disclosure,
+      tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .table-scroll {
+        overflow: visible !important;
+        border: 1pt solid #94A3B8 !important;
+      }
+
+      .report-table {
+        min-width: 0 !important;
+        font-size: 8.8pt;
+      }
+
+      /* Ensure closed native <details> print all contents even without JS */
+      details.report-disclosure::details-content {
+        content-visibility: visible !important;
+        display: block !important;
+        height: auto !important;
+      }
+
+      .report-disclosure > summary {
+        border-bottom: 1pt solid #CBD5E1;
+      }
+
+      .disclosure-content {
+        display: block !important;
+      }
+
+      a {
+        color: #112236 !important;
+        text-decoration: underline;
+      }
+
+      .report-footer {
+        border-top: 1pt solid #94A3B8;
+        padding: 0.75rem 0 0;
+        margin-top: 1rem;
+      }
     }
   </style>
 </head>
-<body>
-<div class="reading-progress" aria-hidden="true"><span></span></div>
-<a class="skip-link" href="#report-content">Skip to report content</a>
-<main id="report-content">
-  <header>
-    <span class="badge info">{{REPORT_TYPE}}</span>
-    <h1>{{REPORT_TITLE}}</h1>
-    <p class="lead">{{SCOPE_AND_PROVENANCE}}</p>
-    <div class="callout">
-      <strong>Conclusion:</strong> {{EXECUTIVE_CONCLUSION}}
-    </div>
-    <p class="muted confidence"><strong>Confidence:</strong> {{CONFIDENCE_AND_LIMITATION}}</p>
-    <div class="report-tools" aria-label="Report actions" data-enhanced-control>
-      <button class="action-button" type="button" data-report-action="print">Print report</button>
-      <button class="action-button" type="button" data-report-action="copy-link">Copy current link</button>
-      <button class="action-button" type="button" data-report-action="focus-mode" aria-pressed="false">Focus reading</button>
-      <div class="search-tools" role="search" aria-label="Find in report">
-        <label class="search-label" for="report-search">Find</label>
-        <input class="report-search" id="report-search" type="search" placeholder="Search report (Alt+/)" autocomplete="off">
-        <button class="action-button" type="button" data-search-action="previous-match">Previous</button>
-        <button class="action-button" type="button" data-search-action="next-match">Next</button>
-        <button class="action-button" type="button" data-search-action="clear-search">Clear</button>
-        <span class="search-count" aria-live="polite">0 matches</span>
+<body id="top">
+  <a class="skip-link" href="#main-content">Skip to report content</a>
+  <header class="dossier-header">
+    <div class="dossier-header-inner">
+      <div class="doc-kicker"><span class="doc-class-badge">{{REPORT_TYPE}}</span><span>{{REPORT_CONTEXT}}</span></div>
+      <h1>{{REPORT_TITLE}}</h1>
+      <p class="dossier-subtitle">{{SCOPE_AND_PROVENANCE}}</p>
+      <div class="brief-slab">
+        <div class="brief-conclusion"><span class="brief-label">Main conclusion</span><p>{{EXECUTIVE_CONCLUSION}}</p></div>
+        <dl class="scope-meta-grid">
+          <div class="scope-meta-item"><dt>Audience and scope</dt><dd>{{AUDIENCE_AND_SCOPE}}</dd></div>
+          <div class="scope-meta-item"><dt>Outside this report</dt><dd>{{EXPLICIT_NON_SCOPE}}</dd></div>
+          <div class="scope-meta-item"><dt>Evidence status</dt><dd>{{CONFIDENCE_AND_LIMITATION}}</dd></div>
+        </dl>
       </div>
     </div>
   </header>
-
-  <!-- Keep all panels visible in source. JavaScript hides inactive panels only after enhancement. -->
-  <div class="tabs-shell">
-    <nav role="tablist" aria-label="Report sections">
-      <button id="tab-overview" role="tab" aria-selected="true" aria-controls="panel-overview" tabindex="0">Overview</button>
-      <button id="tab-analysis" role="tab" aria-selected="false" aria-controls="panel-analysis" tabindex="-1">Analysis</button>
-      <button id="tab-plan" role="tab" aria-selected="false" aria-controls="panel-plan" tabindex="-1">Action plan</button>
-      <button id="tab-evidence" role="tab" aria-selected="false" aria-controls="panel-evidence" tabindex="-1">Evidence</button>
-      <button id="tab-sources" role="tab" aria-selected="false" aria-controls="panel-sources" tabindex="-1">Sources</button>
-    </nav>
-
-    <section class="report-section" id="panel-overview" role="tabpanel" aria-labelledby="tab-overview">
-      <h2>Overview</h2>
-      <div class="grid" aria-label="Headline metrics">
-        <div class="metric"><span class="badge good">Verified</span><strong>{{METRIC_ONE}}</strong><span class="muted">{{METRIC_ONE_CONTEXT}}</span></div>
-        <div class="metric"><span class="badge warn">Attention</span><strong>{{METRIC_TWO}}</strong><span class="muted">{{METRIC_TWO_CONTEXT}}</span></div>
-        <div class="metric"><span class="badge info">Scope</span><strong>{{METRIC_THREE}}</strong><span class="muted">{{METRIC_THREE_CONTEXT}}</span></div>
+  <div class="report-shell">
+    <aside class="rail-column" aria-label="Report navigation and evidence key">
+      <nav class="rail-card" aria-label="Report sections">
+        <h2 class="rail-heading">In this report</h2>
+        <ul class="toc-list">
+          <li><a href="#overview">Overview</a></li>
+          <li><a href="#analysis">Analysis</a></li>
+          <li><a href="#actions">Next actions</a></li>
+          <li><a href="#sources">Sources and limits</a></li>
+        </ul>
+      </nav>
+      <div class="rail-card">
+        <h2 class="rail-heading">Evidence key</h2>
+        <ul class="epistemic-key-list">
+          <li><span class="stamp stamp--evidence">[E]</span><span>Direct observation and its source</span></li>
+          <li><span class="stamp stamp--interpretation">[I]</span><span>Interpretation of that observation</span></li>
+          <li><span class="stamp stamp--uncertainty">[U]</span><span>Unknown or unchecked condition</span></li>
+        </ul>
       </div>
-      <h3 style="margin-top:22px">Report map</h3>
-      <div class="table-wrap">
-        <table data-overview>
-          <thead><tr><th>Area</th><th>What it explains</th><th>Key status</th><th>Next action</th></tr></thead>
-          <tbody>
-            <tr><td>{{OVERVIEW_AREA_1}}</td><td>{{OVERVIEW_EXPLANATION_1}}</td><td>{{OVERVIEW_STATUS_1}}</td><td>{{OVERVIEW_ACTION_1}}</td></tr>
-            <tr><td>{{OVERVIEW_AREA_2}}</td><td>{{OVERVIEW_EXPLANATION_2}}</td><td>{{OVERVIEW_STATUS_2}}</td><td>{{OVERVIEW_ACTION_2}}</td></tr>
-            <tr><td>{{OVERVIEW_AREA_3}}</td><td>{{OVERVIEW_EXPLANATION_3}}</td><td>{{OVERVIEW_STATUS_3}}</td><td>{{OVERVIEW_ACTION_3}}</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    <section class="report-section" id="panel-analysis" role="tabpanel" aria-labelledby="tab-analysis">
-      <h2>Analysis</h2>
-      <article class="finding">
-        <span class="badge bad">Priority 1</span>
-        <h3>{{PRIMARY_FINDING}}</h3>
-        <p>{{PRIMARY_FINDING_EXPLANATION}}</p>
-        <p class="confidence"><strong>Confidence:</strong> {{PRIMARY_FINDING_CONFIDENCE}}</p>
-      </article>
-
-      <div class="grid" style="margin-top:14px">
-        <figure class="visual-card" data-visual-kind="graph" data-purpose="{{GRAPH_PURPOSE}}" data-source="{{GRAPH_SOURCE}}">
-          <svg role="img" aria-labelledby="comparison-chart-title comparison-chart-desc" viewBox="0 0 720 330">
-            <title id="comparison-chart-title">{{GRAPH_TITLE}}</title>
-            <desc id="comparison-chart-desc">{{GRAPH_TEXT_EQUIVALENT}}</desc>
-            <line class="chart-grid" x1="170" y1="55" x2="680" y2="55" />
-            <line class="chart-grid" x1="170" y1="125" x2="680" y2="125" />
-            <line class="chart-grid" x1="170" y1="195" x2="680" y2="195" />
-            <line class="chart-grid" x1="170" y1="265" x2="680" y2="265" />
-            <text class="chart-axis" x="170" y="300">0</text>
-            <text class="chart-axis" x="668" y="300">{{GRAPH_MAX_AND_UNIT}}</text>
-            <text class="chart-label" x="22" y="92">{{CATEGORY_A}}</text>
-            <rect class="bar-blue" x="170" y="70" width="{{BAR_A_WIDTH}}" height="34" rx="6" />
-            <text class="chart-label" x="22" y="162">{{CATEGORY_B}}</text>
-            <rect class="bar-yellow" x="170" y="140" width="{{BAR_B_WIDTH}}" height="34" rx="6" />
-            <text class="chart-label" x="22" y="232">{{CATEGORY_C}}</text>
-            <rect class="bar-blue" x="170" y="210" width="{{BAR_C_WIDTH}}" height="34" rx="6" opacity=".72" />
-          </svg>
-          <figcaption>{{GRAPH_CAPTION_WITH_VALUES_AND_PROVENANCE}}</figcaption>
-        </figure>
-
-        <figure class="visual-card" data-visual-kind="diagram" data-purpose="{{DIAGRAM_PURPOSE}}">
-          <svg role="img" aria-labelledby="process-title process-desc" viewBox="0 0 720 330">
-            <title id="process-title">{{DIAGRAM_TITLE}}</title>
-            <desc id="process-desc">{{DIAGRAM_TEXT_EQUIVALENT}}</desc>
-            <defs>
-              <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-                <path d="M0,0 L0,6 L9,3 z" fill="#a9b7cb" />
-              </marker>
-            </defs>
-            <path class="edge" d="M205 105 H315" />
-            <path class="edge" d="M405 105 H515" />
-            <path class="edge" d="M560 145 C560 230 405 245 365 245" />
-            <rect class="node" x="45" y="68" width="160" height="74" rx="12" />
-            <text class="node-text" x="125" y="110">{{NODE_ONE}}</text>
-            <rect class="node" x="315" y="68" width="90" height="74" rx="12" />
-            <text class="node-text" x="360" y="110">{{NODE_TWO}}</text>
-            <rect class="node" x="515" y="68" width="160" height="74" rx="12" />
-            <text class="node-text" x="595" y="110">{{NODE_THREE}}</text>
-            <rect class="node" x="270" y="208" width="190" height="74" rx="12" />
-            <text class="node-text" x="365" y="250">{{NODE_FOUR}}</text>
-          </svg>
-          <figcaption>{{DIAGRAM_CAPTION}}</figcaption>
-        </figure>
-      </div>
-      <p class="muted">Remove either visual when the current evidence does not justify it. Never retain placeholder or invented data.</p>
-    </section>
-
-    <section class="report-section" id="panel-plan" role="tabpanel" aria-labelledby="tab-plan">
-      <h2>Recommended steps</h2>
-      <ol class="steps">
-        <li class="step"><h3>{{STEP_ONE_TITLE}}</h3><p>{{STEP_ONE_ACTION_AND_RATIONALE}}</p><pre data-copyable><code>{{STEP_ONE_COMMAND}}</code></pre><p class="muted"><strong>Done when:</strong> {{STEP_ONE_COMPLETION}}</p></li>
-        <li class="step"><h3>{{STEP_TWO_TITLE}}</h3><p>{{STEP_TWO_ACTION_AND_RATIONALE}}</p><p class="muted"><strong>Done when:</strong> {{STEP_TWO_COMPLETION}}</p></li>
-        <li class="step"><h3>{{STEP_THREE_TITLE}}</h3><p>{{STEP_THREE_ACTION_AND_RATIONALE}}</p><p class="muted"><strong>Done when:</strong> {{STEP_THREE_COMPLETION}}</p></li>
-      </ol>
-    </section>
-
-    <section class="report-section" id="panel-evidence" role="tabpanel" aria-labelledby="tab-evidence">
-      <h2>Evidence and alternatives</h2>
-      <div class="table-wrap">
-        <table>
-          <thead><tr><th>Evidence</th><th>Observation</th><th>Interpretation</th><th>Limits</th></tr></thead>
-          <tbody>
-            <tr><td>{{EVIDENCE_1}}</td><td>{{OBSERVATION_1}}</td><td>{{INTERPRETATION_1}}</td><td>{{LIMIT_1}}</td></tr>
-            <tr><td>{{EVIDENCE_2}}</td><td>{{OBSERVATION_2}}</td><td>{{INTERPRETATION_2}}</td><td>{{LIMIT_2}}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div class="detail-controls" aria-label="Evidence detail controls" data-enhanced-control data-details-scope="panel-evidence">
-        <button class="action-button" type="button" data-details-action="expand">Expand all details</button>
-        <button class="action-button" type="button" data-details-action="collapse">Collapse all details</button>
-      </div>
-      <details>
-        <summary>Detailed evidence or alternative hypotheses</summary>
-        <p>{{SECONDARY_EVIDENCE}}</p>
-      </details>
-      <details>
-        <summary>Method and verification detail</summary>
-        <p>{{METHODOLOGY_DETAIL}}</p>
-      </details>
-    </section>
-
-    <section class="report-section" id="panel-sources" role="tabpanel" aria-labelledby="tab-sources">
-      <h2>Sources, limitations, and scope</h2>
-      <ul>
-        <li>{{SOURCE_ONE}}</li>
-        <li>{{SOURCE_TWO}}</li>
-      </ul>
-      <div class="callout info-callout"><strong>Limitation:</strong> {{FINAL_LIMITATION}}</div>
-    </section>
+    </aside>
+    <main id="main-content" class="report-main" tabindex="-1">
+      <section id="overview" class="report-section" aria-labelledby="overview-title">
+        <div class="section-head"><h2 id="overview-title">Overview</h2></div>
+        <p>{{OVERVIEW_SUMMARY}}</p>
+        <div class="table-scroll" role="region" aria-label="Report overview" tabindex="0">
+          <table class="report-table" data-overview>
+            <caption>Findings and next actions</caption>
+            <thead><tr><th scope="col">Area</th><th scope="col">Finding</th><th scope="col">Next action</th></tr></thead>
+            <tbody><tr><th scope="row">{{OVERVIEW_AREA}}</th><td>{{OVERVIEW_FINDING}}</td><td>{{OVERVIEW_ACTION}}</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section id="analysis" class="report-section" aria-labelledby="analysis-title">
+        <div class="section-head"><h2 id="analysis-title">{{ANALYSIS_TITLE}}</h2></div>
+        <p>{{ANALYSIS_CONTEXT}}</p>
+        <div class="epistemic-ledger">
+          <div class="ledger-entry ledger-entry--evidence">
+            <div class="ledger-rail"><span class="stamp stamp--evidence">[E] Evidence</span></div>
+            <div class="ledger-body"><p>{{DIRECT_OBSERVATION}}</p><p class="ledger-meta">{{SOURCE_POINTER_AND_CONDITION}}</p></div>
+          </div>
+          <div class="ledger-entry ledger-entry--interpretation">
+            <div class="ledger-rail"><span class="stamp stamp--interpretation">[I] Interpretation</span></div>
+            <div class="ledger-body"><p>{{INTERPRETATION_AND_REASONING}}</p></div>
+          </div>
+          <div class="ledger-entry ledger-entry--uncertainty">
+            <div class="ledger-rail"><span class="stamp stamp--uncertainty">[U] Uncertainty</span></div>
+            <div class="ledger-body"><p>{{UNCHECKED_CONDITION_AND_NEXT_CHECK}}</p></div>
+          </div>
+        </div>
+      </section>
+      <section id="actions" class="report-section" aria-labelledby="actions-title">
+        <div class="section-head"><h2 id="actions-title">Next actions</h2></div>
+        <ol class="priority-list">
+          <li class="priority-card priority-card--first">
+            <div class="priority-header"><span class="priority-rank">First action</span><h3>{{PRIORITY_ACTION}}</h3></div>
+            <p>{{ACTION_RATIONALE}}</p>
+            <dl class="priority-meta">
+              <div><dt>Owner</dt><dd>{{ACTION_OWNER}}</dd></div>
+              <div><dt>Verify</dt><dd>{{OBSERVABLE_SUCCESS_CHECK}}</dd></div>
+              <div><dt>Revisit or rollback</dt><dd>{{FAILURE_BOUNDARY}}</dd></div>
+            </dl>
+          </li>
+        </ol>
+      </section>
+      <section id="sources" class="report-section" aria-labelledby="sources-title">
+        <div class="section-head"><h2 id="sources-title">Sources and limits</h2></div>
+        <p>{{SOURCES_AND_LIMITATIONS}}</p>
+        <details class="report-disclosure">
+          <summary><span>Supporting evidence</span><span class="disclosure-indicator" aria-hidden="true"></span></summary>
+          <div class="disclosure-content"><p>{{SECONDARY_EVIDENCE}}</p></div>
+        </details>
+      </section>
+    </main>
   </div>
-
-  <footer>
-    <p><strong>Scope:</strong> {{FOOTER_SCOPE_AND_GENERATION_DATE}}</p>
-  </footer>
-  <div id="interaction-status" class="status-region" role="status" aria-live="polite" aria-atomic="true"></div>
-</main>
-<script>
-(() => {
-  document.documentElement.classList.add('interactions-ready');
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const status = document.getElementById('interaction-status');
-  const announce = (message) => {
-    if (!status) return;
-    status.textContent = '';
-    window.setTimeout(() => { status.textContent = message; }, 20);
-  };
-
-  async function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return;
-    }
-    const helper = document.createElement('textarea');
-    helper.value = text;
-    helper.setAttribute('readonly', '');
-    helper.style.position = 'fixed';
-    helper.style.opacity = '0';
-    document.body.appendChild(helper);
-    helper.select();
-    const copied = document.execCommand('copy');
-    helper.remove();
-    if (!copied) throw new Error('Copy command was not accepted');
-  }
-
-  const progressFill = document.querySelector('.reading-progress > span');
-  const backToTop = document.createElement('button');
-  backToTop.type = 'button';
-  backToTop.className = 'action-button back-to-top';
-  backToTop.textContent = '↑ Top';
-  backToTop.setAttribute('aria-label', 'Back to top');
-  document.body.appendChild(backToTop);
-
-  const updateScrollTools = () => {
-    const available = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const progress = Math.min(1, Math.max(0, window.scrollY / available));
-    if (progressFill) progressFill.style.transform = `scaleX(${progress})`;
-    backToTop.classList.toggle('is-visible', window.scrollY > 560);
-  };
-  window.addEventListener('scroll', updateScrollTools, { passive: true });
-  window.addEventListener('resize', updateScrollTools);
-  backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }));
-  updateScrollTools();
-
-  const focusButton = document.querySelector('[data-report-action="focus-mode"]');
-  focusButton?.addEventListener('click', () => {
-    const enabled = document.documentElement.classList.toggle('focus-reading');
-    focusButton.setAttribute('aria-pressed', String(enabled));
-    focusButton.textContent = enabled ? 'Exit focus' : 'Focus reading';
-    announce(enabled ? 'Focus reading enabled.' : 'Focus reading disabled.');
-  });
-
-  document.querySelector('[data-report-action="print"]')?.addEventListener('click', () => window.print());
-  document.querySelector('[data-report-action="copy-link"]')?.addEventListener('click', async () => {
-    try {
-      await copyText(window.location.href);
-      announce('Current report link copied.');
-    } catch {
-      announce('The report link could not be copied. Select it from the address bar instead.');
-    }
-  });
-
-  document.querySelectorAll('pre[data-copyable]').forEach((pre, index) => {
-    pre.classList.add('copyable');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'action-button copy-button';
-    button.textContent = 'Copy';
-    button.setAttribute('aria-label', `Copy code block ${index + 1}`);
-    button.addEventListener('click', async () => {
-      try {
-        await copyText(pre.querySelector('code')?.textContent || pre.textContent || '');
-        button.textContent = 'Copied';
-        announce(`Code block ${index + 1} copied.`);
-        window.setTimeout(() => { button.textContent = 'Copy'; }, 1600);
-      } catch {
-        announce(`Code block ${index + 1} could not be copied. Select the text manually.`);
-      }
-    });
-    pre.appendChild(button);
-  });
-
-  document.querySelectorAll('[data-details-scope]').forEach((controls) => {
-    const scope = document.getElementById(controls.getAttribute('data-details-scope'));
-    if (!scope) {
-      controls.remove();
-      return;
-    }
-    const details = [...scope.querySelectorAll('details')];
-    if (details.length < 2) {
-      controls.remove();
-      return;
-    }
-    const expand = controls.querySelector('[data-details-action="expand"]');
-    const collapse = controls.querySelector('[data-details-action="collapse"]');
-    const sync = () => {
-      if (expand) expand.disabled = details.every((item) => item.open);
-      if (collapse) collapse.disabled = details.every((item) => !item.open);
-    };
-    expand?.addEventListener('click', () => {
-      details.forEach((item) => { item.open = true; });
-      sync();
-      announce('All evidence details expanded.');
-    });
-    collapse?.addEventListener('click', () => {
-      details.forEach((item) => { item.open = false; });
-      sync();
-      announce('All evidence details collapsed.');
-    });
-    details.forEach((item) => item.addEventListener('toggle', sync));
-    sync();
-  });
-
-  const tablist = document.querySelector('[role="tablist"]');
-  if (!tablist) return;
-
-  const tabs = [...tablist.querySelectorAll('[role="tab"]')];
-  const panels = tabs.map((tab) => document.getElementById(tab.getAttribute('aria-controls'))).filter(Boolean);
-  const completedPanels = new Set();
-  document.documentElement.classList.add('tabs-ready');
-
-  const readerNav = document.createElement('nav');
-  readerNav.className = 'reader-nav';
-  readerNav.setAttribute('aria-label', 'Sequential report navigation');
-  readerNav.innerHTML = `
-    <div class="reader-nav-group">
-      <button class="action-button" type="button" data-reading-action="previous-section">← Previous section</button>
-      <button class="action-button" type="button" data-reading-action="next-section">Next section →</button>
-    </div>
-    <span class="reader-nav-status" aria-live="polite"></span>
-    <div class="reader-nav-group">
-      <button class="action-button" type="button" data-reading-action="toggle-complete" aria-pressed="false">Mark section read</button>
-    </div>`;
-  tablist.closest('.tabs-shell')?.appendChild(readerNav);
-
-  const previousSection = readerNav.querySelector('[data-reading-action="previous-section"]');
-  const nextSection = readerNav.querySelector('[data-reading-action="next-section"]');
-  const completeSection = readerNav.querySelector('[data-reading-action="toggle-complete"]');
-  const readerStatus = readerNav.querySelector('.reader-nav-status');
-
-  const activeIndex = () => Math.max(0, tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true'));
-  const updateReaderNav = () => {
-    const index = activeIndex();
-    const currentPanel = panels[index];
-    const isComplete = completedPanels.has(currentPanel?.id);
-    if (previousSection) previousSection.disabled = index === 0;
-    if (nextSection) nextSection.disabled = index === tabs.length - 1;
-    if (completeSection) {
-      completeSection.setAttribute('aria-pressed', String(isComplete));
-      completeSection.textContent = isComplete ? 'Mark section unread' : 'Mark section read';
-    }
-    if (readerStatus) readerStatus.textContent = `${index + 1} of ${tabs.length} · ${completedPanels.size} read`;
-    tabs.forEach((tab, tabIndex) => tab.classList.toggle('is-complete', completedPanels.has(panels[tabIndex]?.id)));
-    window.requestAnimationFrame(updateScrollTools);
-  };
-
-  function activate(tab, options = {}) {
-    const { focus = false, updateHash = true, scroll = false } = options;
-    tabs.forEach((candidate) => {
-      const selected = candidate === tab;
-      candidate.setAttribute('aria-selected', String(selected));
-      candidate.tabIndex = selected ? 0 : -1;
-      const panel = document.getElementById(candidate.getAttribute('aria-controls'));
-      if (panel) panel.hidden = !selected;
-    });
-    if (focus) tab.focus();
-    if (updateHash) history.replaceState(null, '', `#${tab.getAttribute('aria-controls')}`);
-    updateReaderNav();
-    if (scroll) {
-      const panel = document.getElementById(tab.getAttribute('aria-controls'));
-      panel?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
-    }
-  }
-
-  tabs.forEach((tab, index) => {
-    tab.addEventListener('click', () => activate(tab));
-    tab.addEventListener('keydown', (event) => {
-      let targetIndex = null;
-      if (event.key === 'ArrowRight') targetIndex = (index + 1) % tabs.length;
-      if (event.key === 'ArrowLeft') targetIndex = (index - 1 + tabs.length) % tabs.length;
-      if (event.key === 'Home') targetIndex = 0;
-      if (event.key === 'End') targetIndex = tabs.length - 1;
-      if (targetIndex === null) return;
-      event.preventDefault();
-      activate(tabs[targetIndex], { focus: true });
-    });
-  });
-
-  previousSection?.addEventListener('click', () => {
-    const index = activeIndex();
-    if (index > 0) activate(tabs[index - 1], { scroll: true });
-  });
-  nextSection?.addEventListener('click', () => {
-    const index = activeIndex();
-    if (index < tabs.length - 1) activate(tabs[index + 1], { scroll: true });
-  });
-  completeSection?.addEventListener('click', () => {
-    const index = activeIndex();
-    const panelId = panels[index]?.id;
-    if (!panelId) return;
-    if (completedPanels.has(panelId)) completedPanels.delete(panelId);
-    else completedPanels.add(panelId);
-    updateReaderNav();
-    if (completedPanels.size === panels.length) announce('Report complete — nicely done.');
-    else announce(completedPanels.has(panelId) ? 'Section marked as read.' : 'Section marked as unread.');
-  });
-
-  const searchInput = document.getElementById('report-search');
-  const searchCount = document.querySelector('.search-count');
-  let matches = [];
-  let currentMatch = -1;
-
-  const clearMatches = () => {
-    document.querySelectorAll('mark.report-match').forEach((mark) => mark.replaceWith(document.createTextNode(mark.textContent || '')));
-    document.getElementById('report-content')?.normalize();
-    matches = [];
-    currentMatch = -1;
-    if (searchCount) searchCount.textContent = '0 matches';
-  };
-
-  const showMatch = (index) => {
-    if (!matches.length) return;
-    matches.forEach((match) => match.classList.remove('current'));
-    currentMatch = (index + matches.length) % matches.length;
-    const match = matches[currentMatch];
-    match.classList.add('current');
-    const panel = match.closest('[role="tabpanel"]');
-    const tab = panel ? tabs.find((candidate) => candidate.getAttribute('aria-controls') === panel.id) : null;
-    if (tab) activate(tab, { updateHash: true });
-    const details = match.closest('details');
-    if (details) details.open = true;
-    match.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
-    if (searchCount) searchCount.textContent = `${currentMatch + 1} of ${matches.length}`;
-  };
-
-  const runSearch = () => {
-    clearMatches();
-    const query = searchInput?.value.trim() || '';
-    if (query.length < 2) return;
-    const root = document.getElementById('report-content');
-    if (!root) return;
-    const nodes = [];
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent || !node.nodeValue?.trim()) return NodeFilter.FILTER_REJECT;
-        if (parent.closest('script, style, button, input, textarea, svg, mark, .status-region, .search-tools')) return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      }
-    });
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const expression = new RegExp(escaped, 'gi');
-    nodes.forEach((node) => {
-      const text = node.nodeValue || '';
-      let match;
-      let last = 0;
-      let changed = false;
-      const fragment = document.createDocumentFragment();
-      while ((match = expression.exec(text)) !== null) {
-        changed = true;
-        fragment.append(text.slice(last, match.index));
-        const marker = document.createElement('mark');
-        marker.className = 'report-match';
-        marker.textContent = match[0];
-        fragment.append(marker);
-        last = match.index + match[0].length;
-      }
-      if (!changed) return;
-      fragment.append(text.slice(last));
-      node.replaceWith(fragment);
-    });
-    matches = [...document.querySelectorAll('mark.report-match')];
-    if (searchCount) searchCount.textContent = `${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`;
-    if (matches.length) showMatch(0);
-    else announce(`No matches for ${query}.`);
-  };
-
-  searchInput?.addEventListener('input', runSearch);
-  document.querySelector('[data-search-action="previous-match"]')?.addEventListener('click', () => showMatch(currentMatch - 1));
-  document.querySelector('[data-search-action="next-match"]')?.addEventListener('click', () => showMatch(currentMatch + 1));
-  document.querySelector('[data-search-action="clear-search"]')?.addEventListener('click', () => {
-    if (searchInput) searchInput.value = '';
-    clearMatches();
-    searchInput?.focus();
-  });
-
-  document.addEventListener('keydown', (event) => {
-    if (event.altKey && event.key === '/') {
-      event.preventDefault();
-      searchInput?.focus();
-      searchInput?.select();
-      return;
-    }
-    if (event.key === 'Escape' && document.activeElement === searchInput) {
-      if (searchInput) searchInput.value = '';
-      clearMatches();
-      return;
-    }
-    if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
-    if (document.activeElement?.matches('input, textarea, select')) return;
-    event.preventDefault();
-    const index = activeIndex();
-    const target = event.key === 'ArrowLeft' ? index - 1 : index + 1;
-    if (target >= 0 && target < tabs.length) activate(tabs[target], { scroll: true });
-  });
-
-  const hashPanel = panels.find((panel) => `#${panel.id}` === location.hash);
-  const initialTab = hashPanel
-    ? tabs.find((tab) => tab.getAttribute('aria-controls') === hashPanel.id)
-    : tabs.find((tab) => tab.getAttribute('aria-selected') === 'true') || tabs[0];
-  activate(initialTab, { updateHash: false });
-})();
-</script>
+  <footer class="report-footer"><div class="report-footer-inner"><p>{{REPORT_PROVENANCE}}</p><a class="back-to-top" href="#top">Back to top</a></div></footer>
+  <script>
+    (function () {
+      var disclosures = document.querySelectorAll('details.report-disclosure');
+      if (!disclosures.length) return;
+      window.addEventListener('beforeprint', function () {
+        for (var i = 0; i < disclosures.length; i++) {
+          if (!disclosures[i].open) {
+            disclosures[i].setAttribute('data-closed-before-print', 'true');
+            disclosures[i].open = true;
+          }
+        }
+      });
+      window.addEventListener('afterprint', function () {
+        for (var i = 0; i < disclosures.length; i++) {
+          if (disclosures[i].getAttribute('data-closed-before-print') === 'true') {
+            disclosures[i].open = false;
+            disclosures[i].removeAttribute('data-closed-before-print');
+          }
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

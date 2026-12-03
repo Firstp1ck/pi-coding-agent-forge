@@ -8,7 +8,8 @@ Add an interaction only when it helps the reader perform a concrete report task 
 
 | Reader task | Appropriate interaction | Use when | Avoid when |
 |---|---|---|---|
-| Move among independent reading paths | Accessible tabs | The long-page thresholds are met | The report is short or strictly linear |
+| Move through a continuous report | Section-anchor navigation | Sections need direct access, especially in long reports | Links omit major sections or obscure the content on phones |
+| Move among independent reading paths | Accessible tabs | Separate reading paths benefit from showing one at a time | Length alone is the reason, or the content is strictly linear |
 | Reveal secondary evidence | Native `<details>` / `<summary>` | Detail is useful but not part of the main answer | The content is a conclusion, warning, or required action |
 | Review several disclosure blocks | Expand all / Collapse all buttons | A section contains multiple `<details>` blocks | There is only one small disclosure block |
 | Reuse a command or exact excerpt | Copy button | The report contains copy-worthy code, commands, identifiers, or citations | Copying the content could be unsafe or misleading without context |

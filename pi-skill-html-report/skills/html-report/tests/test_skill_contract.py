@@ -10,6 +10,8 @@ PACKAGE_ROOT = SKILL_DIR.parents[1]
 REPO_ROOT = PACKAGE_ROOT.parent
 SKILL = SKILL_DIR / "SKILL.md"
 TEMPLATE = SKILL_DIR / "assets" / "starter-template.html"
+TABBED_TEMPLATE = SKILL_DIR / "assets" / "tabbed-template.html"
+APPROVED_EXAMPLE = SKILL_DIR / "examples" / "frontend-design-example.html"
 VALIDATOR = SKILL_DIR / "scripts" / "validate_report.py"
 FIXTURE = SKILL_DIR / "tests" / "fixtures" / "minimal-report.html"
 FULL_FIXTURE = SKILL_DIR / "tests" / "fixtures" / "full-feature-report.html"
@@ -79,6 +81,8 @@ class HtmlReportContractTests(unittest.TestCase):
     def test_bundled_resources_exist(self):
         expected = [
             TEMPLATE,
+            TABBED_TEMPLATE,
+            APPROVED_EXAMPLE,
             VALIDATOR,
             FIXTURE,
             FULL_FIXTURE,
@@ -91,16 +95,9 @@ class HtmlReportContractTests(unittest.TestCase):
         for path in expected:
             self.assertTrue(path.is_file(), f"missing {path.relative_to(PACKAGE_ROOT)}")
 
-    def test_template_reproduces_design_and_new_components(self):
-        text = TEMPLATE.read_text(encoding="utf-8")
+    def test_tabbed_template_preserves_optional_components(self):
+        text = TABBED_TEMPLATE.read_text(encoding="utf-8")
         for token in [
-            "--bg: #0b1220",
-            "radial-gradient",
-            "--panel: #121c2d",
-            "--green: #50d890",
-            "--yellow: #f7c65c",
-            "--red: #ff7373",
-            "--blue: #65b5ff",
             "data-overview",
             'role="tablist"',
             'role="tab"',
@@ -140,6 +137,65 @@ class HtmlReportContractTests(unittest.TestCase):
             self.assertIn(token, text)
         self.assertNotRegex(text, r"<(?:script|img)[^>]+(?:src)=['\"]https?://")
         self.assertNotRegex(text, r"<link[^>]+href=['\"]https?://")
+
+    def test_starter_uses_approved_dossier_components(self):
+        text = TEMPLATE.read_text(encoding="utf-8")
+        for component in [
+            'class="dossier-header"',
+            'class="brief-slab"',
+            'class="scope-meta-grid"',
+            'aria-label="Report sections"',
+            'class="epistemic-ledger"',
+            'class="stamp stamp--evidence"',
+            'class="stamp stamp--interpretation"',
+            'class="stamp stamp--uncertainty"',
+            "beforeprint",
+            "afterprint",
+        ]:
+            self.assertIn(component, text)
+        self.assertNotIn('role="tablist"', text)
+
+        resolved = re.sub(r"\{\{[^{}]+\}\}", "Report example", text)
+        result = self.audit_html(resolved)
+        self.assertEqual(result["status"], "PASS", result["errors"])
+        self.assertEqual(result["metrics"]["overview_tables"], 1)
+        self.assertEqual(result["metrics"]["remote_dependencies"], 0)
+
+    @staticmethod
+    def audit_html(text):
+        with tempfile.TemporaryDirectory() as tmp:
+            candidate = Path(tmp) / "report.html"
+            candidate.write_text(text, encoding="utf-8")
+            completed = subprocess.run(
+                ["python3", str(VALIDATOR), str(candidate), "--strict"],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+        if completed.returncode not in {0, 1}:
+            raise AssertionError(completed.stdout + completed.stderr)
+        return json.loads(completed.stdout)
+
+    def test_approved_example_has_complete_section_navigation(self):
+        result = self.audit_html(APPROVED_EXAMPLE.read_text(encoding="utf-8"))
+        self.assertEqual(result["status"], "PASS", result["errors"])
+        self.assertEqual(result["metrics"]["major_sections"], 7)
+        self.assertEqual(result["metrics"]["section_navigation_targets"], 7)
+        self.assertEqual(result["warnings"], [])
+
+    def test_long_report_rejects_missing_section_link(self):
+        text = APPROVED_EXAMPLE.read_text(encoding="utf-8")
+        text = text.replace('href="#epistemic-separation"', 'href="#absent-section"')
+        result = self.audit_html(text)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("every major section" in error for error in result["errors"]))
+
+    def test_long_report_links_must_be_in_navigation(self):
+        text = APPROVED_EXAMPLE.read_text(encoding="utf-8")
+        text = re.sub(r"</?nav\b[^>]*>", "", text)
+        result = self.audit_html(text)
+        self.assertEqual(result["status"], "FAIL")
+        self.assertTrue(any("every major section" in error for error in result["errors"]))
 
     def test_validator_accepts_strict_fixture(self):
         completed = subprocess.run(
@@ -247,7 +303,7 @@ class HtmlReportContractTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertTrue(any("Unresolved placeholders" in item for item in result["errors"]))
 
-    def test_validator_requires_tabs_for_long_reports(self):
+    def test_validator_requires_navigation_for_long_reports(self):
         original = FIXTURE.read_text(encoding="utf-8")
         extra_sections = "".join(
             f'<section class="report-section"><h2>Phase {index}</h2><p>Verified implementation detail.</p></section>'

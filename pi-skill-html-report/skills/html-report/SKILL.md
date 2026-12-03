@@ -1,13 +1,13 @@
 ---
 name: html-report
-description: Creates polished self-contained HTML explanation reports for complex, multi-step topics using overview tables, evidence cards, adaptive graphs or diagrams, meaningful SVG/media, and accessible tabs for long pages. Use when the user requests a browser-readable diagnostic report, technical guide, decision analysis, implementation plan, investigation, or research synthesis as HTML.
+description: Creates polished self-contained HTML explanation reports for complex, multi-step topics using overview tables, evidence cards, adaptive graphs or diagrams, meaningful SVG/media, and accessible long-page navigation. Use when the user requests a browser-readable diagnostic report, technical guide, decision analysis, implementation plan, investigation, or research synthesis as HTML.
 license: MIT
 compatibility: Portable Agent Skills-style skill; static HTML output requires only a modern browser, and the optional validator requires Python 3.10+.
 ---
 
 # HTML Report
 
-Create source-grounded, browser-readable explanation reports with the approved dark navy visual system. The output is a document, not an application: it should open locally without a build step, remain understandable when printed, and use visuals only when they clarify real information.
+Create source-grounded, browser-readable explanation reports with the approved light engineering-dossier visual system. The output is a document, not an application: it should open locally without a build step, remain understandable when printed, and use visuals only when they clarify real information.
 
 ## When to Use
 
@@ -79,15 +79,15 @@ If the user does not specify a filename, use a concise descriptive name ending i
 
 4. **Choose interaction and long-page navigation**
    - Read `references/INTERACTION-DESIGN.md` and name the reader task served by each proposed interaction.
-   - Use accessible tabs when there are at least six major sections, roughly 2,500+ words, multiple independent reading paths, or excessive scrolling. For shorter reports, prefer normal sections and optional anchor navigation.
+   - Default to a continuous document with section-anchor navigation. At six major sections or roughly 2,500+ words, provide links to every major section in a clearly labeled navigation region. Use accessible tabs when independent reading paths benefit from them, rather than adding tabs solely because a report is long.
    - Add task-focused controls where they reduce friction: in-report search with highlighted matches, reading progress, optional focus mode, sequential previous/next navigation, session-only section completion, copy buttons for reusable commands or exact excerpts, expand/collapse controls for several disclosure blocks, print or deep-link actions, and filtering only for genuinely large tables.
    - Keep the executive conclusion and overview visible by default. Use native controls, keyboard support, visible focus, status announcements, URL hashes where relevant, and print rules that reveal content while suppressing meaningless controls.
    - Preserve progressive enhancement: the complete report must remain readable, selectable, and navigable when JavaScript, clipboard access, or optional interaction fails.
    - Completion criterion: every interaction has a clear purpose, works without pointer input, communicates its result, and leaves all essential content available without script enhancement and in print.
 
 5. **Apply the approved design system**
-   - Read `references/DESIGN-SYSTEM.md` and start from `assets/starter-template.html` when practical.
-   - Preserve the navy radial background, rounded dark panels, blue-gray borders, restrained shadows, high-contrast typography, and semantic status colors.
+   - Read `references/DESIGN-SYSTEM.md`, inspect the approved `examples/frontend-design-example.html`, and start from `assets/starter-template.html` when practical. Use `assets/tabbed-template.html` only when separate reading paths justify its optional controls.
+   - Preserve the light paper body, blueprint-grid header, inset conclusion and scope panel, cobalt rules, restrained corner radii, and geometric display typography. Use the evidence/interpretation/uncertainty ledger where those distinctions matter. Keep the sidebar navigation readable above the content on narrow screens.
    - Use metric cards, evidence tables, prioritized findings, numbered steps, callouts, and collapsible detail only where they fit the content.
    - Completion criterion: the report is visually coherent at desktop and mobile widths and does not depend on an external CDN.
 
@@ -132,7 +132,7 @@ Conditional components:
 - Graphs only for quantitative data.
 - Diagrams only for meaningful relationships or sequences.
 - Images/SVG only when they improve comprehension.
-- Tabs only when page length or independent reading paths justify them.
+- Tabs only when independent reading paths justify them; section-anchor navigation is the default for continuous reports.
 - Interactive controls only when they serve a concrete reader task; prefer native elements and progressive enhancement.
 - Search, progress, focus, sequential navigation, completion, copy, disclosure, filtering, view, print, or deep-link controls only when their targets and fallback behavior remain useful without JavaScript.
 
@@ -140,9 +140,11 @@ Conditional components:
 
 Bundled resources, relative to this skill directory:
 
-- `assets/starter-template.html` — self-contained report shell with overview table, accessible tabs, graph, diagram, responsive layout, and print behavior.
+- `assets/starter-template.html` — light dossier shell with conclusion/scope panel, section navigation, overview table, evidence ledger, responsive layout, and print behavior.
+- `examples/frontend-design-example.html` — approved complete design example; its synthetic content is not evidence for new reports.
+- `assets/tabbed-template.html` — optional tabbed shell with search, copy, reading controls, and visual scaffolding.
 - `references/DESIGN-SYSTEM.md` — visual tokens and component contract.
-- `references/CONTENT-ARCHITECTURE.md` — section planning and tab thresholds.
+- `references/CONTENT-ARCHITECTURE.md` — section planning and the choice between anchor navigation and tabs.
 - `references/VISUAL-DECISIONS.md` — graph/diagram/media selection, accessibility, and data integrity.
 - `references/INTERACTION-DESIGN.md` — purposeful controls, progressive enhancement, accessibility, privacy, and interaction verification.
 - `scripts/validate_report.py` — standard-library Python validator for generated reports.
@@ -166,7 +168,7 @@ cd <skill-directory>
 python3 ./scripts/validate_report.py <path-to-report.html> --strict
 ```
 
-Success means: valid core structure, overview table present, local assets resolved, no placeholders, image/SVG accessibility checks passed, tab wiring valid when tabs exist, long pages tabbed, and responsive/print rules detected.
+Success means: valid core structure, overview table present, local assets resolved, no placeholders, image/SVG accessibility checks passed, tab wiring valid when tabs exist, long pages navigable through section links or accessible tabs, and responsive/print rules detected.
 
 ## Quality Review
 
@@ -175,7 +177,7 @@ Before delivery, confirm:
 - The routing scope is not confused with slide decks, dashboards, or short prose answers.
 - The overview table gives a useful map rather than repeating headings mechanically.
 - Every visual communicates evidence; no decorative chart junk or fabricated values exist.
-- Tabs reduce cognitive load without hiding critical conclusions.
+- Section navigation covers every major section in long reports. Optional tabs reduce cognitive load without hiding critical conclusions.
 - Every other interaction serves a named reader task, uses semantic controls, reports outcomes, and degrades without hiding content.
 - Long reference material stays in `references/`, not duplicated in this file.
 - No private paths, secrets, stale source-report content, or user-specific facts were copied into the reusable package.

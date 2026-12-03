@@ -1,546 +1,1867 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark light">
-  <title>The proof before the polish | HTML report design example</title>
+  <title>Making Technical Reports Useful for Decisions — Design Example</title>
   <style>
     :root {
-      color-scheme: dark;
-      --bg: #0b1220;
-      --panel: #121c2d;
-      --panel-2: #18253a;
-      --text: #e8eef8;
-      --muted: #a9b7cb;
-      --line: #2b3b55;
-      --green: #50d890;
-      --yellow: #f7c65c;
-      --red: #ff7373;
-      --blue: #65b5ff;
-      --code: #07101c;
-      --radius-lg: 16px;
-      --radius-md: 12px;
-      --shadow: 0 14px 36px rgb(0 0 0 / 22%);
-      --display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
-      --body: system-ui, -apple-system, "Segoe UI", sans-serif;
-      --utility: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      /* Palette: Cold-press engineering specification dossier */
+      --ink-blueprint: #112236;
+      --ink-body: #1C2B3A;
+      --ink-muted: #4A5D70;
+      --vellum: #F5F7FA;
+      --paper: #FFFFFF;
+      --steel-surface: #E8EEF5;
+      --steel-border: #C5D2E0;
+      --rule-subtle: #D8E1EC;
+
+      /* Interactive accent */
+      --cobalt: #1D4ED8;
+      --cobalt-hover: #1E40AF;
+      --focus-dark-bg: #93C5FD;
+
+      /* Epistemic signal system (functional, dual-encoded with geometry + text) */
+      --ev-fg: #0F524C;
+      --ev-bg: #E6F4F1;
+      --ev-border: #115E59;
+
+      --in-fg: #1E3A8A;
+      --in-bg: #EBF2FF;
+      --in-border: #1E40AF;
+
+      --un-fg: #7C3409;
+      --un-bg: #FEF3DC;
+      --un-border: #92400E;
+
+      /* Typography stacks (strictly local/system, offline-safe) */
+      --font-display: 'Bahnschrift', 'DIN Alternate', 'Franklin Gothic Medium', 'Segoe UI Variable Display', system-ui, -apple-system, sans-serif;
+      --font-body: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Liberation Sans', sans-serif;
+      --font-mono: 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace;
+
+      /* Layout geometry */
+      --max-shell: 74rem;
+      --rail-width: 15.5rem;
+      --measure: 68ch;
+      --radius-sm: 3px;
+      --radius-md: 6px;
     }
 
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background-color: var(--vellum);
+      color: var(--ink-body);
+      font-family: var(--font-body);
+      font-size: 100%;
+      line-height: 1.65;
+      -webkit-text-size-adjust: 100%;
+    }
+
     body {
       margin: 0;
-      background:
-        linear-gradient(rgb(101 181 255 / 3%) 1px, transparent 1px),
-        linear-gradient(90deg, rgb(101 181 255 / 3%) 1px, transparent 1px),
-        radial-gradient(circle at 12% 0%, #142848 0, transparent 35rem),
-        var(--bg);
-      background-size: 32px 32px, 32px 32px, auto, auto;
-      color: var(--text);
-      font: 16px/1.65 var(--body);
+      min-height: 100vh;
+      background-color: var(--vellum);
+      color: var(--ink-body);
+      overflow-x: clip;
     }
-    a { color: var(--blue); text-underline-offset: .2em; }
-    a:focus-visible, summary:focus-visible {
-      outline: 3px solid var(--yellow);
-      outline-offset: 4px;
-      border-radius: 3px;
-    }
+
+    /* Skip link */
     .skip-link {
-      position: fixed;
-      z-index: 20;
-      top: 10px;
-      left: 10px;
-      transform: translateY(-180%);
-      padding: 9px 13px;
-      border-radius: 8px;
-      background: var(--yellow);
-      color: #111722;
-      font-weight: 800;
-    }
-    .skip-link:focus { transform: none; }
-
-    main {
-      width: min(1120px, calc(100% - 32px));
-      margin: 36px auto 64px;
-    }
-    header, .report-section {
-      position: relative;
-      overflow: hidden;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-lg);
-      background: color-mix(in srgb, var(--panel) 96%, transparent);
-      box-shadow: var(--shadow);
-    }
-    header { padding: 30px; }
-    .report-section { margin-top: 18px; padding: 24px; }
-    .report-section::before {
-      content: "";
       position: absolute;
-      inset: 0 auto 0 0;
-      width: 4px;
-      background: var(--yellow);
+      top: -4rem;
+      left: 1rem;
+      z-index: 1000;
+      padding: 0.65rem 1rem;
+      background: var(--paper);
+      color: var(--ink-blueprint);
+      font-family: var(--font-mono);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 2px solid var(--cobalt);
+      border-radius: var(--radius-sm);
+      box-shadow: 0 4px 12px rgba(17, 34, 54, 0.25);
     }
 
-    h1, h2, h3 { margin-top: 0; line-height: 1.18; }
-    h1 {
-      max-width: 14ch;
-      margin-bottom: 18px;
-      font: 600 clamp(2.8rem, 8vw, 6.7rem)/.91 var(--display);
-      letter-spacing: -.055em;
-    }
-    h2 {
-      margin-bottom: 20px;
-      padding-bottom: 11px;
-      border-bottom: 1px solid var(--line);
-      font: 600 clamp(1.55rem, 3vw, 2.1rem)/1.1 var(--display);
-      letter-spacing: -.02em;
-    }
-    h3 { margin-bottom: 7px; font-size: 1.08rem; }
-    p { margin: 8px 0 14px; }
-    code { font-family: var(--utility); }
-    code:not(pre code) {
-      padding: .12em .38em;
-      border-radius: 5px;
-      background: var(--code);
-    }
-    .muted { color: var(--muted); }
-    .lead { max-width: 64ch; font-size: 1.12rem; }
-    .utility {
-      color: var(--muted);
-      font: 700 .75rem/1.4 var(--utility);
-      letter-spacing: .09em;
-      text-transform: uppercase;
+    .skip-link:focus {
+      top: 0.75rem;
+      outline: 3px solid var(--cobalt);
+      outline-offset: 2px;
     }
 
-    .hero-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 260px;
-      gap: 28px;
-      align-items: end;
+    /* Focus visibility */
+    :focus-visible {
+      outline: 3px solid var(--cobalt);
+      outline-offset: 3px;
+      border-radius: 2px;
     }
-    .proof-card {
-      align-self: stretch;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      min-height: 250px;
-      padding: 18px;
-      border: 1px solid rgb(247 198 92 / 55%);
-      border-radius: var(--radius-md);
-      background: rgb(247 198 92 / 7%);
-    }
-    .proof-mark {
-      color: var(--yellow);
-      font: 800 clamp(2rem, 4vw, 3.8rem)/1 var(--utility);
-      letter-spacing: -.08em;
-    }
-    .proof-card p { margin-bottom: 0; }
-    .conclusion {
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 14px;
-      align-items: start;
-      margin-top: 24px;
-      padding: 16px 18px;
-      border-radius: 0 var(--radius-md) var(--radius-md) 0;
-      border-left: 5px solid var(--blue);
-      background: rgb(101 181 255 / 8%);
-    }
-    .conclusion strong { font-family: var(--utility); color: var(--blue); }
-    .confidence { color: var(--muted); font-variant-numeric: tabular-nums; }
 
-    .jump-links {
+    .dossier-header :focus-visible {
+      outline-color: var(--focus-dark-bg);
+    }
+
+    /* Typography base */
+    h1, h2, h3, h4 {
+      font-family: var(--font-display);
+      color: var(--ink-blueprint);
+      line-height: 1.22;
+      letter-spacing: -0.015em;
+      margin-top: 0;
+    }
+
+    p {
+      margin-top: 0;
+      margin-bottom: 1rem;
+      max-width: var(--measure);
+    }
+
+    a {
+      color: var(--cobalt);
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 0.18em;
+    }
+
+    a:hover {
+      color: var(--cobalt-hover);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--steel-surface);
+      color: var(--ink-blueprint);
+      padding: 0.12em 0.36em;
+      border-radius: var(--radius-sm);
+      overflow-wrap: anywhere;
+    }
+
+    /* ================================================================
+       TOP DOSSIER HEADER SLAB (Deliberate aesthetic anchor)
+       Blueprint Ink with subtle pure-CSS drafting grid + inlaid scope bar
+       ================================================================ */
+    .dossier-header {
+      background-color: var(--ink-blueprint);
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 24px 24px;
+      color: #F1F5F9;
+      border-bottom: 4px solid var(--cobalt);
+      padding: 2.5rem 1.25rem 2.25rem;
+    }
+
+    .dossier-header-inner {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+    }
+
+    .doc-kicker {
       display: flex;
       flex-wrap: wrap;
-      gap: 9px;
-      margin-top: 18px;
-    }
-    .jump-links a {
-      min-height: 40px;
-      padding: 8px 11px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--panel-2);
-      color: var(--text);
-      font: 700 .82rem/1.5 var(--utility);
-      text-decoration: none;
-    }
-    .jump-links a:hover { border-color: var(--blue); }
-
-    .table-wrap { overflow-x: auto; border-radius: 10px; }
-    table { width: 100%; min-width: 720px; border-collapse: collapse; }
-    th, td {
-      padding: 12px 10px;
-      border-bottom: 1px solid var(--line);
-      text-align: left;
-      vertical-align: top;
-    }
-    th {
-      color: var(--muted);
-      font: 700 .76rem/1.4 var(--utility);
-      letter-spacing: .06em;
+      align-items: center;
+      gap: 0.5rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
+      color: #CBD5E1;
+      margin-bottom: 1rem;
     }
-    tbody tr:hover { background: rgb(101 181 255 / 5%); }
-    .status {
-      display: inline-block;
-      padding: 2px 8px;
-      border: 1px solid currentColor;
-      border-radius: 999px;
-      font: 700 .72rem/1.5 var(--utility);
-      white-space: nowrap;
-    }
-    .keep { color: var(--green); }
-    .change { color: var(--yellow); }
-    .remove { color: var(--red); }
 
-    .proof-layout {
+    .doc-class-badge {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      background: rgba(147, 197, 253, 0.16);
+      border: 1px solid rgba(147, 197, 253, 0.55);
+      color: #E0F2FE;
+      border-radius: var(--radius-sm);
+      font-weight: 600;
+    }
+
+    .dossier-header h1 {
+      color: #FFFFFF;
+      font-size: clamp(1.85rem, 3.6vw, 2.75rem);
+      font-weight: 700;
+      margin-bottom: 0.75rem;
+      max-width: 28ch;
+    }
+
+    .dossier-subtitle {
+      color: #D6E1EE;
+      font-size: 1.08rem;
+      line-height: 1.55;
+      max-width: 64ch;
+      margin-bottom: 1.75rem;
+    }
+
+    /* Inlaid Executive Conclusion & Scope Brief */
+    .brief-slab {
+      background: var(--paper);
+      color: var(--ink-body);
+      border-radius: var(--radius-md);
+      border: 1px solid #2A4360;
+      box-shadow: 0 10px 28px rgba(7, 17, 29, 0.28);
+      overflow: hidden;
+    }
+
+    .brief-conclusion {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--rule-subtle);
+      background: #F8FAFD;
+    }
+
+    .brief-label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--cobalt);
+      margin-bottom: 0.35rem;
+    }
+
+    .brief-conclusion p {
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: var(--ink-blueprint);
+      font-weight: 500;
+      max-width: 78ch;
+      margin-bottom: 0;
+    }
+
+    .scope-meta-grid {
       display: grid;
-      grid-template-columns: 150px minmax(0, 1fr);
-      gap: 26px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin: 0;
+      padding: 0;
     }
-    .margin-notes {
-      position: relative;
-      padding: 6px 18px 0 0;
-      border-right: 2px solid var(--yellow);
+
+    .scope-meta-item {
+      padding: 1rem 1.35rem;
+      border-right: 1px solid var(--rule-subtle);
+      min-width: 0;
     }
-    .margin-notes::after {
-      content: "";
-      position: absolute;
-      top: 5px;
-      right: -7px;
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-      background: var(--yellow);
-      box-shadow: 0 0 0 5px var(--panel);
+
+    .scope-meta-item:last-child {
+      border-right: none;
     }
-    .margin-note {
-      margin-bottom: 26px;
-      color: var(--yellow);
-      font: 750 .76rem/1.45 var(--utility);
-      text-align: right;
+
+    .scope-meta-item dt {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 0.3rem;
     }
-    .decision-grid {
+
+    .scope-meta-item dd {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: var(--ink-body);
+    }
+
+    /* ================================================================
+       MAIN PAGE SHELL (Asymmetric rail + report column)
+       ================================================================ */
+    .report-shell {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+      padding: 2rem 1.25rem 4rem;
+      display: grid;
+      grid-template-columns: var(--rail-width) minmax(0, 1fr);
+      gap: 2.5rem;
+      align-items: start;
+    }
+
+    /* Left Sticky Navigation Rail */
+    .rail-column {
+      position: sticky;
+      top: 1.5rem;
+      min-width: 0;
+    }
+
+    .rail-card {
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .rail-heading {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      margin: 0 0 0.75rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .toc-list a {
+      display: block;
+      padding: 0.42rem 0.55rem;
+      color: var(--ink-body);
+      text-decoration: none;
+      font-size: 0.9rem;
+      line-height: 1.35;
+      border-left: 2px solid transparent;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .toc-list a:hover {
+      background: var(--steel-surface);
+      border-left-color: var(--cobalt);
+      color: var(--ink-blueprint);
+    }
+
+    .toc-list a:focus-visible {
+      background: var(--steel-surface);
+      border-left-color: var(--cobalt);
+    }
+
+    /* Epistemic Key inside rail */
+    .epistemic-key-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .epistemic-key-list li {
+      font-size: 0.84rem;
+      line-height: 1.4;
+      color: var(--ink-body);
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0.55rem;
+      align-items: start;
+    }
+
+    /* Reusable Epistemic Stamps */
+    .stamp {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 0.16rem 0.45rem;
+      border-radius: var(--radius-sm);
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+
+    .stamp--evidence {
+      background: var(--ev-bg);
+      color: var(--ev-fg);
+      border: 1px solid var(--ev-border);
+    }
+
+    .stamp--interpretation {
+      background: var(--in-bg);
+      color: var(--in-fg);
+      border: 1px dashed var(--in-border);
+    }
+
+    .stamp--uncertainty {
+      background: var(--un-bg);
+      color: var(--un-fg);
+      border: 1px dotted var(--un-border);
+    }
+
+    /* ================================================================
+       MAIN REPORT COLUMN & SECTIONS
+       ================================================================ */
+    .report-main {
+      min-width: 0;
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      padding: 2.25rem 2.5rem 2.75rem;
+    }
+
+    .report-main:focus {
+      outline: none;
+    }
+
+    .report-section {
+      scroll-margin-top: 1.5rem;
+      padding-bottom: 2.25rem;
+      margin-bottom: 2.25rem;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .report-section:last-of-type {
+      border-bottom: none;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    .section-head {
+      margin-bottom: 1.15rem;
+      transition: border-color 150ms ease, padding-left 150ms ease;
+    }
+
+    .report-section:target > .section-head {
+      border-left: 4px solid var(--cobalt);
+      padding-left: 0.85rem;
+    }
+
+    .section-eyebrow {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      margin-bottom: 0.3rem;
+    }
+
+    .report-section h2 {
+      font-size: clamp(1.38rem, 2.2vw, 1.72rem);
+      font-weight: 700;
+      margin-bottom: 0;
+    }
+
+    .report-section h3 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      margin: 1.5rem 0 0.6rem;
+    }
+
+    .lead-paragraph {
+      font-size: 1.04rem;
+      color: var(--ink-blueprint);
+    }
+
+    /* Structured field cards (Section 1) */
+    .opening-fields {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px;
+      gap: 0.9rem;
+      margin: 1.25rem 0 1.35rem;
     }
-    .decision {
-      padding: 17px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-md);
-      background: var(--panel-2);
-    }
-    .decision p:last-child { margin-bottom: 0; }
 
-    figure { margin: 20px 0 0; }
-    figure svg {
+    .field-card {
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-top: 3px solid var(--ink-blueprint);
+      border-radius: var(--radius-sm);
+      padding: 0.95rem 1.05rem;
+      min-width: 0;
+    }
+
+    .field-card h3 {
+      margin: 0 0 0.35rem;
+      font-size: 0.98rem;
+    }
+
+    .field-card p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    /* Quiet engineering note / callout */
+    .callout-rule {
+      background: var(--steel-surface);
+      border-left: 4px solid var(--ink-blueprint);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      padding: 1rem 1.2rem;
+      margin: 1.25rem 0;
+      max-width: var(--measure);
+    }
+
+    .callout-rule strong {
+      color: var(--ink-blueprint);
+    }
+
+    .callout-rule p {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+
+    /* ================================================================
+       INLINE SVG ARCHITECTURE DIAGRAM (Section 2)
+       ================================================================ */
+    .diagram-figure {
+      margin: 1.4rem 0 1.5rem;
+      padding: 1.15rem;
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+    }
+
+    .diagram-svg {
       display: block;
       width: 100%;
+      max-width: 100%;
       height: auto;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-md);
-      background: var(--code);
     }
-    figcaption { margin-top: 9px; color: var(--muted); font-size: .92rem; }
-    .node { fill: #18253a; stroke: #65b5ff; stroke-width: 2; }
-    .node-design { stroke: #f7c65c; }
-    .node-check { stroke: #50d890; }
-    .edge { fill: none; stroke: #a9b7cb; stroke-width: 2.5; }
-    .svg-title { fill: #e8eef8; font: 700 17px var(--body); text-anchor: middle; }
-    .svg-copy { fill: #a9b7cb; font: 13px var(--body); text-anchor: middle; }
-    .svg-label { fill: #f7c65c; font: 700 12px var(--utility); text-anchor: middle; }
 
-    .steps { display: grid; gap: 12px; padding: 0; list-style: none; counter-reset: proof-step; }
-    .steps li {
-      counter-increment: proof-step;
-      display: grid;
-      grid-template-columns: 42px 1fr;
-      gap: 14px;
-      padding: 16px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-md);
-      background: var(--panel-2);
+    .diagram-figure figcaption {
+      margin-top: 0.85rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--rule-subtle);
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+      line-height: 1.48;
     }
-    .steps li::before {
-      content: counter(proof-step);
-      display: grid;
-      place-items: center;
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      background: var(--blue);
-      color: #07101c;
-      font: 800 1rem var(--utility);
-    }
-    .steps p { margin-bottom: 0; }
 
-    .evidence-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 14px;
-    }
-    .source-card {
-      padding: 17px;
-      border: 1px solid var(--line);
+    /* ================================================================
+       RESPONSIVE TABLES (Sections 3 & 7)
+       ================================================================ */
+    .table-scroll {
+      margin: 1.25rem 0 1.4rem;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--steel-border);
       border-radius: var(--radius-md);
-      background: var(--panel-2);
+      background: var(--paper);
     }
-    .source-card p:last-child { margin-bottom: 0; }
-    .limitation {
-      margin-top: 16px;
-      padding: 14px 16px;
-      border-left: 5px solid var(--yellow);
-      border-radius: 0 8px 8px 0;
-      background: rgb(247 198 92 / 8%);
-    }
-    footer { margin-top: 22px; color: var(--muted); font-size: .9rem; }
 
-    @media (max-width: 760px) {
-      .hero-grid, .proof-layout, .decision-grid, .evidence-grid { grid-template-columns: 1fr; }
-      .proof-card { min-height: 180px; }
-      .margin-notes {
-        display: flex;
+    .report-table {
+      width: 100%;
+      min-width: 38rem;
+      border-collapse: collapse;
+      font-size: 0.91rem;
+      line-height: 1.48;
+      text-align: left;
+    }
+
+    .report-table caption {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--ink-blueprint);
+      background: var(--steel-surface);
+      border-bottom: 1px solid var(--steel-border);
+    }
+
+    .report-table th,
+    .report-table td {
+      padding: 0.78rem 1rem;
+      vertical-align: top;
+      border-bottom: 1px solid var(--rule-subtle);
+    }
+
+    .report-table thead th {
+      font-family: var(--font-display);
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      background: #F4F7FB;
+      border-bottom: 2px solid var(--steel-border);
+    }
+
+    .report-table tbody th {
+      font-weight: 600;
+      color: var(--ink-blueprint);
+      background: #FAFBFD;
+      width: 21%;
+    }
+
+    .report-table tbody tr:last-child th,
+    .report-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* ================================================================
+       SIGNATURE COMPONENT: THE EPISTEMIC LEDGER (Section 4)
+       Explicitly splits Evidence / Interpretation / Uncertainty via
+       color, border geometry (solid / dashed / dotted), and text stamps.
+       ================================================================ */
+    .ledger-context {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-bottom: none;
+      border-radius: var(--radius-md) var(--radius-md) 0 0;
+      padding: 0.65rem 1rem;
+      margin: 1.35rem 0 0;
+    }
+
+    .epistemic-ledger {
+      border: 1px solid var(--steel-border);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      overflow: hidden;
+      margin-bottom: 1.5rem;
+    }
+
+    .ledger-entry {
+      display: grid;
+      grid-template-columns: 11.5rem minmax(0, 1fr);
+      gap: 1.15rem;
+      padding: 1.15rem 1.25rem;
+      border-bottom: 1px solid var(--rule-subtle);
+      background: var(--paper);
+    }
+
+    .ledger-entry:last-child {
+      border-bottom: none;
+    }
+
+    .ledger-entry--evidence {
+      border-left: 6px solid var(--ev-border);
+      background: linear-gradient(to right, var(--ev-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-entry--interpretation {
+      border-left: 6px dashed var(--in-border);
+      background: linear-gradient(to right, var(--in-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-entry--uncertainty {
+      border-left: 6px dotted var(--un-border);
+      background: linear-gradient(to right, var(--un-bg) 0%, var(--paper) 18%);
+    }
+
+    .ledger-rail {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.4rem;
+      min-width: 0;
+    }
+
+    .ledger-rule-note {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      line-height: 1.38;
+    }
+
+    .ledger-body {
+      min-width: 0;
+    }
+
+    .ledger-body p {
+      margin-bottom: 0.5rem;
+      font-size: 0.96rem;
+    }
+
+    .ledger-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    .ledger-meta {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+
+    /* Verbal tests list */
+    .criteria-list {
+      padding-left: 1.3rem;
+      margin: 0.75rem 0 1.25rem;
+      max-width: var(--measure);
+    }
+
+    .criteria-list li {
+      margin-bottom: 0.6rem;
+    }
+
+    /* ================================================================
+       WORKED STRUCTURAL REVISION (Section 5)
+       ================================================================ */
+    .revision-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.1rem;
+      margin: 1.25rem 0 1.35rem;
+    }
+
+    .revision-panel {
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      background: var(--vellum);
+      overflow: hidden;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .revision-panel--after {
+      background: var(--paper);
+      border-color: var(--ink-blueprint);
+    }
+
+    .revision-head {
+      padding: 0.65rem 1rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--steel-border);
+      background: var(--steel-surface);
+      color: var(--ink-blueprint);
+    }
+
+    .revision-panel--after .revision-head {
+      background: var(--ink-blueprint);
+      color: #FFFFFF;
+      border-bottom-color: var(--ink-blueprint);
+    }
+
+    .revision-body {
+      padding: 1.05rem 1.1rem;
+      font-size: 0.93rem;
+      line-height: 1.55;
+    }
+
+    .revision-body p:last-child,
+    .revision-body ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .revision-tags {
+      list-style: none;
+      margin: 0.65rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .revision-tags li {
+      padding-left: 0.75rem;
+      font-size: 0.91rem;
+    }
+
+    .revision-tags .tag-ev {
+      border-left: 3px solid var(--ev-border);
+    }
+
+    .revision-tags .tag-in {
+      border-left: 3px dashed var(--in-border);
+    }
+
+    .revision-tags .tag-un {
+      border-left: 3px dotted var(--un-border);
+    }
+
+    /* ================================================================
+       NATIVE DISCLOSURES (<details> / <summary>)
+       Keyboard-accessible, zero-JS baseline, prints expanded
+       ================================================================ */
+    .report-disclosure {
+      margin: 1.15rem 0 0.25rem;
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-md);
+      background: var(--vellum);
+    }
+
+    .report-disclosure > summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.85rem 1.05rem;
+      font-family: var(--font-display);
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      user-select: none;
+    }
+
+    .report-disclosure > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .report-disclosure > summary:hover {
+      background: var(--steel-surface);
+    }
+
+    .disclosure-indicator {
+      flex-shrink: 0;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--cobalt);
+      background: var(--paper);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-sm);
+      padding: 0.14rem 0.5rem;
+    }
+
+    .disclosure-indicator::before {
+      content: "+ Expand";
+    }
+
+    .report-disclosure[open] > summary {
+      border-bottom: 1px solid var(--steel-border);
+      background: var(--steel-surface);
+    }
+
+    .report-disclosure[open] > summary .disclosure-indicator::before {
+      content: "\2212  Collapse";
+    }
+
+    .disclosure-content {
+      padding: 1.05rem 1.15rem;
+      background: var(--paper);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      font-size: 0.93rem;
+    }
+
+    .disclosure-content p:last-child,
+    .disclosure-content pre:last-child,
+    .disclosure-content ul:last-child {
+      margin-bottom: 0;
+    }
+
+    .template-block {
+      margin: 0.5rem 0 0;
+      padding: 0.95rem 1.05rem;
+      background: var(--vellum);
+      border: 1px solid var(--steel-border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: var(--ink-blueprint);
+      overflow-x: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    /* ================================================================
+       PRIORITIZED ACTIONS (Section 6)
+       Numbered intentionally because execution order governs impact
+       ================================================================ */
+    .priority-list {
+      list-style: none;
+      margin: 1.25rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .priority-card {
+      border: 1px solid var(--steel-border);
+      border-left: 5px solid var(--ink-blueprint);
+      border-radius: var(--radius-md);
+      background: var(--paper);
+      padding: 1.15rem 1.25rem;
+    }
+
+    .priority-card--first {
+      border-left-color: var(--cobalt);
+      background: #F9FBFF;
+    }
+
+    .priority-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0.45rem 0.85rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .priority-rank {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 0.15rem 0.5rem;
+      border-radius: var(--radius-sm);
+      background: var(--ink-blueprint);
+      color: #FFFFFF;
+    }
+
+    .priority-card--first .priority-rank {
+      background: var(--cobalt);
+    }
+
+    .priority-header h3 {
+      margin: 0;
+      font-size: 1.08rem;
+    }
+
+    .priority-meta {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem;
+      margin: 0.85rem 0 0;
+      padding-top: 0.8rem;
+      border-top: 1px solid var(--rule-subtle);
+      font-size: 0.88rem;
+    }
+
+    .priority-meta div {
+      min-width: 0;
+    }
+
+    .priority-meta dt {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 0.2rem;
+    }
+
+    .priority-meta dd {
+      margin: 0;
+      line-height: 1.45;
+    }
+
+    /* Static printable checklist (no fake interactive form state) */
+    .print-checklist {
+      list-style: none;
+      margin: 0.5rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .print-checklist li {
+      display: grid;
+      grid-template-columns: 1.35rem minmax(0, 1fr);
+      gap: 0.5rem;
+      align-items: start;
+    }
+
+    .check-box-glyph {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--ink-blueprint);
+      line-height: 1.45;
+    }
+
+    /* ================================================================
+       FOOTER / COLOPHON
+       ================================================================ */
+    .report-footer {
+      border-top: 1px solid var(--steel-border);
+      background: var(--paper);
+      padding: 1.5rem 1.25rem;
+      font-size: 0.88rem;
+      color: var(--ink-muted);
+    }
+
+    .report-footer-inner {
+      max-width: var(--max-shell);
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem 1.5rem;
+    }
+
+    .report-footer p {
+      margin: 0;
+      max-width: 68ch;
+    }
+
+    .back-to-top {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* ================================================================
+       RESPONSIVE BREAKPOINTS (No page-level horizontal overflow)
+       ================================================================ */
+    @media (max-width: 64rem) {
+      .report-shell {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.25rem;
+        padding-top: 1.5rem;
+      }
+
+      .rail-column {
+        position: static;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+      }
+
+      .rail-card {
+        margin-bottom: 0;
+      }
+
+      .report-main {
+        padding: 1.75rem 1.5rem 2.25rem;
+      }
+
+      .scope-meta-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .scope-meta-item {
+        border-right: none;
+        border-bottom: 1px solid var(--rule-subtle);
+      }
+
+      .scope-meta-item:last-child {
+        border-bottom: none;
+      }
+    }
+
+    @media (max-width: 46rem) {
+      .dossier-header {
+        padding: 1.75rem 1rem 1.5rem;
+      }
+
+      .brief-conclusion,
+      .scope-meta-item {
+        padding: 0.95rem 1rem;
+      }
+
+      .report-shell {
+        padding: 1.15rem 0.75rem 2.5rem;
+      }
+
+      .rail-column {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .report-main {
+        padding: 1.35rem 1rem 1.75rem;
+      }
+
+      .opening-fields,
+      .revision-grid,
+      .priority-meta {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .ledger-entry {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.55rem;
+        padding: 1rem;
+      }
+
+      .report-disclosure > summary {
         flex-wrap: wrap;
-        gap: 8px;
-        padding: 0 0 14px;
-        border-right: 0;
-        border-bottom: 2px solid var(--yellow);
+        padding: 0.8rem 0.9rem;
       }
-      .margin-notes::after { top: auto; right: 0; bottom: -7px; }
-      .margin-note { margin: 0; text-align: left; }
-      .margin-note + .margin-note::before { content: "/ "; color: var(--muted); }
     }
-    @media (max-width: 620px) {
-      main { width: min(100% - 18px, 1120px); margin-top: 10px; }
-      header, .report-section { padding: 18px; }
-      h1 { font-size: clamp(2.6rem, 15vw, 4rem); }
-      .conclusion { grid-template-columns: 1fr; }
-      .steps li { grid-template-columns: 34px 1fr; padding: 14px; }
-      .steps li::before { width: 30px; height: 30px; }
-    }
+
+    /* ================================================================
+       REDUCED MOTION
+       ================================================================ */
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
-    }
-    @media print {
-      :root { color-scheme: light; }
-      body { background: white; color: #111; }
-      main { width: 100%; margin: 0; }
-      header, .report-section, .decision, .source-card, .steps li, .proof-card {
-        background: white;
-        color: #111;
-        border-color: #999;
-        box-shadow: none;
-        break-inside: avoid;
+      html {
+        scroll-behavior: auto;
       }
-      .report-section::before, .margin-notes::after { background: #805d00; }
-      .margin-notes { border-color: #805d00; }
-      .margin-note, .proof-mark, .change { color: #6b4e00; }
-      .muted, .confidence, figcaption, footer, .utility { color: #444; }
-      .jump-links { display: none; }
-      a { color: #111; text-decoration: underline; }
-      figure { break-inside: avoid; }
-      figure svg { background: #f3f5f7; border-color: #999; }
-      .svg-title { fill: #111; }
-      .svg-copy { fill: #444; }
-      .node { fill: #fff; }
-      table { min-width: 0; }
+
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* ================================================================
+       PRINT STYLESHEET (All content prints cleanly, including disclosures)
+       ================================================================ */
+    @page {
+      margin: 15mm 14mm;
+    }
+
+    @media print {
+      html, body {
+        background: #FFFFFF !important;
+        color: #111111 !important;
+        font-size: 10pt;
+        line-height: 1.48;
+      }
+
+      .skip-link,
+      .rail-column,
+      .back-to-top,
+      .disclosure-indicator {
+        display: none !important;
+      }
+
+      .dossier-header {
+        background: #FFFFFF !important;
+        background-image: none !important;
+        color: #111111 !important;
+        border-top: 3pt solid #112236;
+        border-bottom: 1.5pt solid #112236;
+        padding: 0.75rem 0 1rem;
+      }
+
+      .doc-kicker {
+        color: #334155 !important;
+      }
+
+      .doc-class-badge {
+        background: #FFFFFF !important;
+        color: #112236 !important;
+        border-color: #112236 !important;
+      }
+
+      .dossier-header h1 {
+        color: #111111 !important;
+        font-size: 20pt;
+      }
+
+      .dossier-subtitle {
+        color: #334155 !important;
+        margin-bottom: 1rem;
+      }
+
+      .brief-slab {
+        box-shadow: none !important;
+        border: 1pt solid #64748B !important;
+      }
+
+      .brief-conclusion {
+        background: #F8FAFC !important;
+      }
+
+      .scope-meta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+      }
+
+      .scope-meta-item {
+        border-right: 1pt solid #CBD5E1 !important;
+        border-bottom: none !important;
+        padding: 0.6rem 0.75rem !important;
+      }
+
+      .scope-meta-item:last-child {
+        border-right: none !important;
+      }
+
+      .report-shell {
+        display: block !important;
+        max-width: none !important;
+        padding: 1rem 0 0 !important;
+      }
+
+      .report-main {
+        border: none !important;
+        padding: 0 !important;
+      }
+
+      .report-section {
+        margin-bottom: 1.25rem;
+        padding-bottom: 1.25rem;
+      }
+
+      h2, h3, h4, .section-head, .ledger-context {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .field-card,
+      .callout-rule,
+      .diagram-figure,
+      .ledger-entry,
+      .revision-panel,
+      .priority-card,
+      .report-disclosure,
+      tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .table-scroll {
+        overflow: visible !important;
+        border: 1pt solid #94A3B8 !important;
+      }
+
+      .report-table {
+        min-width: 0 !important;
+        font-size: 8.8pt;
+      }
+
+      /* Ensure closed native <details> print all contents even without JS */
+      details.report-disclosure::details-content {
+        content-visibility: visible !important;
+        display: block !important;
+        height: auto !important;
+      }
+
+      .report-disclosure > summary {
+        border-bottom: 1pt solid #CBD5E1;
+      }
+
+      .disclosure-content {
+        display: block !important;
+      }
+
+      a {
+        color: #112236 !important;
+        text-decoration: underline;
+      }
+
+      .report-footer {
+        border-top: 1pt solid #94A3B8;
+        padding: 0.75rem 0 0;
+        margin-top: 1rem;
+      }
     }
   </style>
 </head>
-<body>
-<a class="skip-link" href="#report-content">Skip to report content</a>
-<main id="report-content">
-  <header>
-    <div class="hero-grid">
-      <div>
-        <p class="utility">Design proof / example report</p>
-        <h1>The proof before the polish</h1>
-        <p class="lead">This example combines the content discipline of <code>html-report</code> with the subject-led art direction of <code>frontend-design</code>. It is written for skill authors who need a report to stay trustworthy without looking like the last report they made.</p>
+<body id="top">
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="dossier-header">
+    <div class="dossier-header-inner">
+      <div class="doc-kicker">
+        <span class="doc-class-badge">Design Example</span>
+        <span>Decision-Report Architecture</span>
+        <span aria-hidden="true">&middot;</span>
+        <span>Self-Contained Offline Reference</span>
       </div>
-      <aside class="proof-card" aria-label="Design proof note">
-        <span class="proof-mark" aria-hidden="true">01↗</span>
-        <div>
-          <p class="utility">Signature move</p>
-          <p>The yellow proofing rail marks what the report keeps, changes, and removes. It turns the design review into the page's visual identity.</p>
+
+      <h1>Making Technical Reports Useful for Decisions</h1>
+      <p class="dossier-subtitle">
+        A structural guide for engineers and technical leads who write reports meant to settle a concrete choice—without forcing readers to re-run the investigation.
+      </p>
+
+      <div class="brief-slab" aria-label="Executive conclusion and scope summary">
+        <div class="brief-conclusion">
+          <span class="brief-label">Main Conclusion</span>
+          <p>
+            A technical report accelerates engineering decisions only when it states the recommended choice and its scope on the first screen, anchors every observation to an inspectable source, visibly separates evidence from interpretation and uncertainty, and closes with a single prioritized action sequence bound to an observable verification check.
+          </p>
         </div>
-      </aside>
+        <dl class="scope-meta-grid">
+          <div class="scope-meta-item">
+            <dt>Intended Audience &amp; Scope</dt>
+            <dd>Senior engineers, architects, and technical leads writing architecture evaluations, incident follow-ups, migration assessments, and technical audits.</dd>
+          </div>
+          <div class="scope-meta-item">
+            <dt>Explicit Non-Scope</dt>
+            <dd>Periodic status digests with no pending choice, marketing collateral, and legally mandated filing schemas with fixed regulatory templates.</dd>
+          </div>
+          <div class="scope-meta-item">
+            <dt>Evidence Status</dt>
+            <dd>Design example only. All templates and worked rewrites are synthetic patterns; no real system measurements, cited studies, or actual incidents are claimed.</dd>
+          </div>
+        </dl>
+      </div>
     </div>
-    <div class="conclusion">
-      <strong>Conclusion</strong>
-      <span>Keep the report contract fixed. Let the subject determine typography, composition, copy, and one memorable visual move.</span>
-    </div>
-    <p class="confidence"><strong>Confidence: 96/100.</strong> The report contract and design process come directly from the two cited skill files. The exact visual treatment is an interpretation, not a mandated template.</p>
-    <nav class="jump-links" aria-label="Report sections">
-      <a href="#map">Report map</a>
-      <a href="#decisions">Design decisions</a>
-      <a href="#process">Working process</a>
-      <a href="#sources">Sources and limits</a>
-    </nav>
   </header>
 
-  <section class="report-section" id="map">
-    <h2>Report map</h2>
-    <div class="table-wrap">
-      <table data-overview>
-        <thead>
-          <tr>
-            <th>Contract</th>
-            <th>Design move</th>
-            <th>Reason</th>
-            <th>Proof check</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Evidence before claims</td>
-            <td>Source labels sit beside decisions</td>
-            <td>The visual idea must not blur provenance</td>
-            <td><span class="status keep">Keep</span> Every conclusion traces to a cited skill</td>
-          </tr>
-          <tr>
-            <td>Approved navy system</td>
-            <td>Blueprint grid and yellow edit rail</td>
-            <td>The page keeps the report family while gaining a proofing-desk identity</td>
-            <td><span class="status change">Change</span> Composition, type roles, and emphasis</td>
-          </tr>
-          <tr>
-            <td>Useful visuals only</td>
-            <td>One process diagram, no chart</td>
-            <td>The sources describe relationships but provide no quantitative data</td>
-            <td><span class="status remove">Remove</span> Decorative metrics and invented bars</td>
-          </tr>
-          <tr>
-            <td>Progressive enhancement</td>
-            <td>Short linear document with anchor links</td>
-            <td>Tabs and scripts would add work without improving this reading path</td>
-            <td><span class="status keep">Keep</span> Complete without JavaScript</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <div class="report-shell">
+    <aside class="rail-column" aria-label="Report navigation and epistemic key">
+      <nav class="rail-card" aria-label="Report sections">
+        <h2 class="rail-heading">Sections</h2>
+        <ol class="toc-list">
+          <li><a href="#conclusion-scope">1. Conclusion &amp; scope</a></li>
+          <li><a href="#decision-architecture">2. Report architecture</a></li>
+          <li><a href="#observations-sources">3. Observations &amp; sources</a></li>
+          <li><a href="#epistemic-separation">4. Evidence vs. judgment</a></li>
+          <li><a href="#worked-revision">5. Worked revision</a></li>
+          <li><a href="#prioritized-actions">6. Prioritized actions</a></li>
+          <li><a href="#verification-protocol">7. Verification protocol</a></li>
+        </ol>
+      </nav>
 
-  <section class="report-section" id="decisions">
-    <h2>Where the design changes</h2>
-    <div class="proof-layout">
-      <aside class="margin-notes" aria-label="Proof annotations">
-        <p class="margin-note">KEEP<br>semantic structure</p>
-        <p class="margin-note">CHANGE<br>visual voice</p>
-        <p class="margin-note">REMOVE<br>stock metrics</p>
-      </aside>
-      <div>
-        <p class="lead">The report skill decides what the document must prove. The frontend skill decides how this subject should look and sound. Neither gets to erase the other's constraints.</p>
-        <div class="decision-grid">
-          <article class="decision">
-            <p class="utility">Color</p>
-            <h3>Canonical palette, new hierarchy</h3>
-            <p>The navy, raised panels, blue interaction color, and semantic statuses remain intact. Yellow carries the editorial proof marks because it already means attention in the report system.</p>
-          </article>
-          <article class="decision">
-            <p class="utility">Type</p>
-            <h3>A book face makes the argument</h3>
-            <p>A restrained local serif gives the hero an editorial voice. System sans handles explanation, and monospace labels decisions and source roles. No font leaves the machine.</p>
-          </article>
-          <article class="decision">
-            <p class="utility">Layout</p>
-            <h3>The margin becomes evidence</h3>
-            <p>The wide proof rail turns critique notes into structure. On a narrow screen it becomes a horizontal annotation strip, so the concept survives without squeezing the text.</p>
-          </article>
-          <article class="decision">
-            <p class="utility">Restraint</p>
-            <h3>One risk is enough</h3>
-            <p>The proof rail carries the surprise. Cards, tables, and diagrams stay quiet. The page drops metric tiles because this subject has no honest measurements to show.</p>
-          </article>
-        </div>
+      <div class="rail-card" aria-label="Epistemic tag key">
+        <h2 class="rail-heading">Epistemic Key</h2>
+        <ul class="epistemic-key-list">
+          <li>
+            <span class="stamp stamp--evidence">[E]</span>
+            <span><strong>Evidence:</strong> directly observed state linked to a source artifact.</span>
+          </li>
+          <li>
+            <span class="stamp stamp--interpretation">[I]</span>
+            <span><strong>Interpretation:</strong> causal claim, risk judgment, or trade-off synthesis.</span>
+          </li>
+          <li>
+            <span class="stamp stamp--uncertainty">[U]</span>
+            <span><strong>Uncertainty:</strong> unchecked surface, assumption, or boundary limit.</span>
+          </li>
+        </ul>
       </div>
+    </aside>
+
+    <main id="main-content" class="report-main" tabindex="-1">
+      <!-- SECTION 1 -->
+      <section id="conclusion-scope" class="report-section" aria-labelledby="h-conclusion-scope">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 01 &middot; Framing</span>
+          <h2 id="h-conclusion-scope">Put the conclusion and scope on the first screen</h2>
+        </div>
+
+        <p class="lead-paragraph">
+          Most engineering reports fail before the reader finishes the first page—not because the investigation was weak, but because the document mirrors the author's chronology instead of the reader's decision.
+        </p>
+
+        <p>
+          When a report opens with background history, tool setup, and raw excerpts, busy reviewers either skim past the actual risk or re-derive the conclusion from fragments. Leading with the conclusion does not conceal nuance; it gives experienced readers a falsifiable thesis to test against every section that follows.
+        </p>
+
+        <div class="opening-fields">
+          <article class="field-card">
+            <h3>Decision question</h3>
+            <p>Name the concrete choice being settled—for example, whether to ship, defer, roll back, or migrate a component—rather than describing a broad topic.</p>
+          </article>
+          <article class="field-card">
+            <h3>Recommended direction</h3>
+            <p>State the preferred path in plain active voice alongside the primary condition under which that choice stops holding.</p>
+          </article>
+          <article class="field-card">
+            <h3>Scope and non-scope</h3>
+            <p>List the exact systems, environments, and constraints examined, plus adjacent surfaces explicitly left outside this pass.</p>
+          </article>
+          <article class="field-card">
+            <h3>Owner and reversibility</h3>
+            <p>Identify who is positioned to act and whether the next step can be reversed cleanly if verification fails.</p>
+          </article>
+        </div>
+
+        <div class="callout-rule">
+          <p>
+            <strong>Why explicit non-scope matters:</strong> Without a written boundary, a valid finding for one deployment profile gets silently generalized to production surfaces that were never inspected. Naming what was excluded is faster than defending against misapplied conclusions later.
+          </p>
+        </div>
+      </section>
+
+      <!-- SECTION 2 -->
+      <section id="decision-architecture" class="report-section" aria-labelledby="h-decision-architecture">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 02 &middot; Structure</span>
+          <h2 id="h-decision-architecture">Reverse investigation order into decision flow</h2>
+        </div>
+
+        <p>
+          Engineers typically investigate bottom-up: inspecting logs and source code, forming hypotheses, noting gaps, and arriving at a recommendation last. Decision-makers read top-down: they need the recommendation and its boundary first, then the supporting evidence, then the open risks, and finally what to execute and verify next.
+        </p>
+
+        <figure class="diagram-figure" data-visual-kind="diagram" data-purpose="Explain the path from a decision question through evidence to a verified action">
+          <svg class="diagram-svg" viewBox="0 0 820 210" role="img" aria-labelledby="svg-title svg-desc">
+            <title id="svg-title">Decision-report structural flow diagram</title>
+            <desc id="svg-desc">Five sequential stages connected left to right: 1. Conclusion and Scope, 2. Traceable Observations, 3. Epistemic Split separating Evidence, Interpretation, and Uncertainty, 4. Prioritized Action, and 5. Verification Gate, with a return feedback line from Verification Gate back to Traceable Observations.</desc>
+
+            <defs>
+              <marker id="arrow-head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#112236" />
+              </marker>
+              <marker id="arrow-return" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8" />
+              </marker>
+            </defs>
+
+            <!-- Stage 1 -->
+            <rect x="10" y="24" width="142" height="106" rx="5" fill="#112236" stroke="#112236" stroke-width="1.5" />
+            <text x="22" y="48" fill="#93C5FD" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="700">01 FRAME</text>
+            <text x="22" y="72" fill="#FFFFFF" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Conclusion &amp;</text>
+            <text x="22" y="90" fill="#FFFFFF" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Scope</text>
+            <text x="22" y="114" fill="#CBD5E1" font-family="Segoe UI, sans-serif" font-size="11">Choice + boundary</text>
+
+            <line x1="152" y1="77" x2="174" y2="77" stroke="#112236" stroke-width="2" marker-end="url(#arrow-head)" />
+
+            <!-- Stage 2 -->
+            <rect x="178" y="24" width="142" height="106" rx="5" fill="#FFFFFF" stroke="#112236" stroke-width="1.5" />
+            <text x="190" y="48" fill="#4A5D70" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="700">02 GROUND</text>
+            <text x="190" y="72" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Traceable</text>
+            <text x="190" y="90" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Observations</text>
+            <text x="190" y="114" fill="#4A5D70" font-family="Segoe UI, sans-serif" font-size="11">Inspectable sources</text>
+
+            <line x1="320" y1="77" x2="342" y2="77" stroke="#112236" stroke-width="2" marker-end="url(#arrow-head)" />
+
+            <!-- Stage 3 (Epistemic Split) -->
+            <rect x="346" y="24" width="148" height="106" rx="5" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2" />
+            <text x="358" y="46" fill="#1D4ED8" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="700">03 SEPARATE</text>
+            <rect x="358" y="56" width="124" height="19" rx="2" fill="#E6F4F1" stroke="#115E59" stroke-width="1" />
+            <text x="364" y="69" fill="#0F524C" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700">[E] Evidence</text>
+            <rect x="358" y="79" width="124" height="19" rx="2" fill="#EBF2FF" stroke="#1E40AF" stroke-width="1" stroke-dasharray="4 2" />
+            <text x="364" y="92" fill="#1E3A8A" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700">[I] Interpretation</text>
+            <rect x="358" y="102" width="124" height="19" rx="2" fill="#FEF3DC" stroke="#92400E" stroke-width="1" stroke-dasharray="2 2" />
+            <text x="364" y="115" fill="#7C3409" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700">[U] Uncertainty</text>
+
+            <line x1="494" y1="77" x2="516" y2="77" stroke="#112236" stroke-width="2" marker-end="url(#arrow-head)" />
+
+            <!-- Stage 4 -->
+            <rect x="520" y="24" width="136" height="106" rx="5" fill="#FFFFFF" stroke="#112236" stroke-width="1.5" />
+            <text x="532" y="48" fill="#4A5D70" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="700">04 COMMIT</text>
+            <text x="532" y="72" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Prioritized</text>
+            <text x="532" y="90" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Action</text>
+            <text x="532" y="114" fill="#4A5D70" font-family="Segoe UI, sans-serif" font-size="11">Ordered next step</text>
+
+            <line x1="656" y1="77" x2="678" y2="77" stroke="#112236" stroke-width="2" marker-end="url(#arrow-head)" />
+
+            <!-- Stage 5 -->
+            <rect x="682" y="24" width="128" height="106" rx="5" fill="#E8EEF5" stroke="#112236" stroke-width="1.5" />
+            <text x="694" y="48" fill="#112236" font-family="Cascadia Mono, Consolas, monospace" font-size="11" font-weight="700">05 CONFIRM</text>
+            <text x="694" y="72" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Verification</text>
+            <text x="694" y="90" fill="#112236" font-family="Bahnschrift, Segoe UI, sans-serif" font-size="14" font-weight="700">Gate</text>
+            <text x="694" y="114" fill="#4A5D70" font-family="Segoe UI, sans-serif" font-size="11">Pass / fail check</text>
+
+            <!-- Return loop -->
+            <path d="M 746 130 L 746 176 L 249 176 L 249 136" fill="none" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow-return)" />
+            <rect x="382" y="164" width="234" height="24" rx="3" fill="#F5F7FA" />
+            <text x="499" y="180" text-anchor="middle" fill="#1D4ED8" font-family="Cascadia Mono, Consolas, monospace" font-size="10.5" font-weight="700">Verification output becomes new evidence</text>
+          </svg>
+          <figcaption>
+            <strong>Figure 1.</strong> Five-part reading structure of a decision-grade technical report. Each stage narrows ambiguity: framing prevents scope drift, source pointers make claims auditable, epistemic separation exposes risk, and the verification gate closes the loop after action is taken.
+          </figcaption>
+        </figure>
+
+        <p>
+          Keep interaction proportional to the document's length. A report meant to be read, archived, and printed needs direct in-page navigation and optional disclosures for reference templates—not interactive dashboards, simulated filters, or multi-screen workflows that obscure the prose.
+        </p>
+      </section>
+
+      <!-- SECTION 3 -->
+      <section id="observations-sources" class="report-section" aria-labelledby="h-observations-sources">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 03 &middot; Traceability</span>
+          <h2 id="h-observations-sources">Tie every observation to an inspectable source</h2>
+        </div>
+
+        <p>
+          Experienced readers rarely take summarized conclusions on trust alone; they spot-check the load-bearing facts. An observation is decision-ready only when another engineer can locate the underlying artifact, see the exact condition under which it was captured, and judge whether it still applies.
+        </p>
+
+        <p>
+          Prefer <strong>primary sources</strong>—exact file paths, commit revisions, configuration manifests, reproducible commands, or captured outputs—over <strong>secondary paraphrases</strong> such as memory of a prior review or an undated ticket comment. When only a secondary source exists, label it as indirect so reviewers weight it accurately.
+        </p>
+
+        <div class="table-scroll" role="region" aria-label="Observation-to-source traceability template" tabindex="0">
+          <table class="report-table" data-overview>
+            <caption>Table 1 &middot; Minimum traceability standard by observation type (structural template)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Observation type</th>
+                <th scope="col">What to state</th>
+                <th scope="col">Minimum source pointer</th>
+                <th scope="col">Risk when omitted</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Configuration or code state</th>
+                <td>Exact setting, branch, or code path inspected—without editorializing intent.</td>
+                <td>Repository path, symbol or key name, and commit or release identifier.</td>
+                <td>Reviewers cannot tell whether a subsequent change invalidated the claim.</td>
+              </tr>
+              <tr>
+                <th scope="row">Reproducible behavior</th>
+                <td>Input condition, observed outcome, and whether the result repeated consistently.</td>
+                <td>Exact command, test case, or query plus the target environment profile.</td>
+                <td>Disputes turn into speculation because no one can reproduce the failure.</td>
+              </tr>
+              <tr>
+                <th scope="row">Constraint or policy boundary</th>
+                <td>Operational, security, or compatibility rule that narrows the option space.</td>
+                <td>Canonical policy document, interface contract, or platform specification.</td>
+                <td>Teams treat inherited assumptions as immutable law—or violate real rules.</td>
+              </tr>
+              <tr>
+                <th scope="row">Unchecked surface (negative observation)</th>
+                <td>What was deliberately not tested, measured, or accessed during the pass.</td>
+                <td>Explicit note of missing access, unavailable environment, or time boundary.</td>
+                <td>Omission reads as silent approval; hidden gaps surface only in production.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="report-disclosure">
+          <summary>
+            <span>Template: minimal observation record (illustrative format)</span>
+            <span class="disclosure-indicator" aria-hidden="true"></span>
+          </summary>
+          <div class="disclosure-content">
+            <p>
+              Use a compact, repeatable record whenever a factual observation directly supports the recommendation. Replace bracketed tokens with real artifacts from your investigation:
+            </p>
+            <pre class="template-block">Observation:  &lt;single observable behavior or configuration state, stated neutrally&gt;
+Source:       &lt;file path + symbol/key, command, query, or captured artifact reference&gt;
+Condition:    &lt;environment, revision, input profile, or host constraints&gt;
+Source class: &lt;primary direct inspection | secondary reported summary&gt;
+Boundary:     &lt;what this check does NOT establish&gt;</pre>
+          </div>
+        </details>
+      </section>
+
+      <!-- SECTION 4: SIGNATURE EPISTEMIC LEDGER -->
+      <section id="epistemic-separation" class="report-section" aria-labelledby="h-epistemic-separation">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 04 &middot; Epistemic Clarity</span>
+          <h2 id="h-epistemic-separation">Separate evidence, interpretation, and uncertainty</h2>
+        </div>
+
+        <p class="lead-paragraph">
+          The most expensive writing defect in technical reports is <em>epistemic blending</em>: combining a verified artifact, a causal hypothesis, and an untested assumption inside a single paragraph so all three borrow the same tone of certainty.
+        </p>
+
+        <p>
+          When readers cannot tell where direct observation ends and engineering judgment begins, disagreements stall. One reviewer challenges a real log entry thinking it is speculation; another accepts an untested assumption as proven fact. Splitting each load-bearing point into three explicit layers—<strong>Evidence</strong>, <strong>Interpretation</strong>, and <strong>Uncertainty</strong>—makes review fast and honest.
+        </p>
+
+        <p class="ledger-context">
+          <strong>Epistemic Ledger &middot; Illustrative pattern:</strong> evaluating a deployment configuration-loader change (synthetic template, not an actual system or incident).
+        </p>
+        <div class="epistemic-ledger" role="region" aria-label="Epistemic ledger illustrating evidence, interpretation, and uncertainty separation">
+          <div class="ledger-entry ledger-entry--evidence">
+            <div class="ledger-rail">
+              <span class="stamp stamp--evidence">[E] EVIDENCE</span>
+              <span class="ledger-rule-note">Solid bar &middot; Direct observation</span>
+            </div>
+            <div class="ledger-body">
+              <p>
+                In <code>&lt;config-loader module&gt;</code>, the startup parser validates top-level keys against a strict schema and exits non-zero before opening a network listener when an unrecognized key is present.
+              </p>
+              <p class="ledger-meta">
+                Pointer format: &lt;repo path&gt;, &lt;function name&gt;, &lt;revision&gt;, &lt;startup log excerpt&gt;.
+              </p>
+            </div>
+          </div>
+
+          <div class="ledger-entry ledger-entry--interpretation">
+            <div class="ledger-rail">
+              <span class="stamp stamp--interpretation">[I] INTERPRETATION</span>
+              <span class="ledger-rule-note">Dashed bar &middot; Engineering inference</span>
+            </div>
+            <div class="ledger-body">
+              <p>
+                Publishing a configuration file containing a newly introduced key ahead of the matching binary rollout will block process startup on older nodes rather than falling back cleanly. Deployment order therefore matters: upgrade binaries first, then enable the new configuration key.
+              </p>
+              <p class="ledger-meta">
+                Falsification condition: would not hold if a pre-flight shim strips unknown keys before startup.
+              </p>
+            </div>
+          </div>
+
+          <div class="ledger-entry ledger-entry--uncertainty">
+            <div class="ledger-rail">
+              <span class="stamp stamp--uncertainty">[U] UNCERTAINTY</span>
+              <span class="ledger-rule-note">Dotted bar &middot; Open gap</span>
+            </div>
+            <div class="ledger-body">
+              <p>
+                Signal-triggered configuration reloads on an already-running process were not inspected or exercised. If the live-reload handler invokes a permissive parser path, runtime updates could silently ignore unrecognized keys instead of failing fast.
+              </p>
+              <p class="ledger-meta">
+                Gap closure: inspect &lt;reload handler&gt; and run one reload check in a non-production environment.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <h3>Three editing checks to keep the boundary sharp</h3>
+        <ul class="criteria-list">
+          <li>
+            <strong>The pointer test:</strong> Every sentence labeled as evidence should map cleanly to a concrete artifact. If a clause contains words like "likely," "suggests," or "implies," move that clause into interpretation.
+          </li>
+          <li>
+            <strong>The dual-encoding test:</strong> Never rely on color alone to distinguish fact from judgment. Pair visual cues (solid, dashed, and dotted left borders) with explicit text stamps (<code>[E]</code>, <code>[I]</code>, <code>[U]</code>) and precise verbs so the boundary survives monochrome printing, screen readers, and plain-text quotes.
+          </li>
+          <li>
+            <strong>The silence test:</strong> Explicitly list what was not checked. Unstated omissions read like implicit clearance during a fast decision meeting.
+          </li>
+        </ul>
+      </section>
+
+      <!-- SECTION 5 -->
+      <section id="worked-revision" class="report-section" aria-labelledby="h-worked-revision">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 05 &middot; Worked Example</span>
+          <h2 id="h-worked-revision">Before and after: turning a chronicle into a decision block</h2>
+        </div>
+
+        <p>
+          Decision-ready writing is rarely longer than a narrative write-up; it simply reorganizes the same technical substance so a reviewer can decide without untangling mixed claims. Both panels below use a <strong>synthetic scenario</strong> to contrast structure only.
+        </p>
+
+        <div class="revision-grid">
+          <article class="revision-panel">
+            <div class="revision-head">Before &middot; Blended Chronicle (Synthetic)</div>
+            <div class="revision-body">
+              <p>
+                We spent the afternoon looking into the background worker queue after a few engineers noticed uneven job completion. We checked the worker configuration and some recent commits and it looks like the retry policy is probably causing duplicate runs whenever downstream calls time out, so we should probably refactor the consumer and adjust the timeout defaults soon. Everything else in the pipeline seemed fine during our quick look.
+              </p>
+            </div>
+          </article>
+
+          <article class="revision-panel revision-panel--after">
+            <div class="revision-head">After &middot; Decision Block (Synthetic)</div>
+            <div class="revision-body">
+              <p>
+                <strong>Recommendation:</strong> Add an idempotency guard on <code>&lt;job handler&gt;</code> before changing timeout settings.
+              </p>
+              <ul class="revision-tags">
+                <li class="tag-ev">
+                  <span class="stamp stamp--evidence">[E]</span>
+                  <code>&lt;worker config&gt;</code> retries timed-out jobs automatically, and <code>&lt;job handler&gt;</code> writes side effects without checking a job execution key.
+                </li>
+                <li class="tag-in">
+                  <span class="stamp stamp--interpretation">[I]</span>
+                  Lowering or raising timeouts alone will not eliminate duplicate side effects because any transient timeout still triggers a replay.
+                </li>
+                <li class="tag-un">
+                  <span class="stamp stamp--uncertainty">[U]</span>
+                  Dead-letter handling and downstream rate limits were not inspected in this pass.
+                </li>
+              </ul>
+            </div>
+          </article>
+        </div>
+
+        <details class="report-disclosure">
+          <summary>
+            <span>Why each edit matters: four structural changes in the rewrite</span>
+            <span class="disclosure-indicator" aria-hidden="true"></span>
+          </summary>
+          <div class="disclosure-content">
+            <ol class="criteria-list">
+              <li><strong>Front-loaded choice:</strong> The rewrite replaces "we spent the afternoon looking into..." with a concrete ordering decision (guard idempotency before tuning timeouts).</li>
+              <li><strong>Removed hedging from facts:</strong> Vague narrative ("looks like," "probably") is replaced by inspectable code and config behavior with explicit artifact slots.</li>
+              <li><strong>Exposed causal logic:</strong> Why timeout tuning alone fails is stated as an explicit inference a peer can agree with or refute.</li>
+              <li><strong>Replaced false reassurance with explicit scope:</strong> "Everything else seemed fine" becomes an honest uncertainty statement naming what was not checked.</li>
+            </ol>
+          </div>
+        </details>
+      </section>
+
+      <!-- SECTION 6 -->
+      <section id="prioritized-actions" class="report-section" aria-labelledby="h-prioritized-actions">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 06 &middot; Execution Order</span>
+          <h2 id="h-prioritized-actions">Finish with a prioritized action sequence</h2>
+        </div>
+
+        <p>
+          An unranked list of suggestions delegates prioritization back to the reader. A decision report earns its keep by committing to a clear sequence: what to execute first to remove the largest risk or ambiguity, what depends on it, and what should wait until the first check confirms reality.
+        </p>
+
+        <ol class="priority-list">
+          <li class="priority-card priority-card--first">
+            <div class="priority-header">
+              <span class="priority-rank">Priority 1 &middot; Execute First</span>
+              <h3>Rewrite the opening screen into a decision frame</h3>
+            </div>
+            <p>
+              Before editing body prose, place the decision question, recommended direction, scope, and explicit non-scope at the top of the report. If you cannot write those four fields in plain language, the investigation is not yet ready for a decision review.
+            </p>
+            <dl class="priority-meta">
+              <div>
+                <dt>Why first</dt>
+                <dd>Aligns every reviewer on the same decision and prevents out-of-scope debate.</dd>
+              </div>
+              <div>
+                <dt>Owner</dt>
+                <dd>Report author before initial draft review.</dd>
+              </div>
+              <div>
+                <dt>Revisit trigger</dt>
+                <dd>If reviewers disagree on what question the report is answering.</dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="priority-card">
+            <div class="priority-header">
+              <span class="priority-rank">Priority 2 &middot; Before Review</span>
+              <h3>Split load-bearing claims into Evidence, Interpretation, and Uncertainty</h3>
+            </div>
+            <p>
+              Walk through every claim that the recommendation depends on. Attach an inspectable source pointer to each factual observation, pull causal leaps into explicit interpretation statements, and record unchecked surfaces beside them.
+            </p>
+            <dl class="priority-meta">
+              <div>
+                <dt>Why second</dt>
+                <dd>Makes skepticism productive: reviewers inspect sources instead of debating tone.</dd>
+              </div>
+              <div>
+                <dt>Owner</dt>
+                <dd>Report author, spot-checked by one technical peer.</dd>
+              </div>
+              <div>
+                <dt>Revisit trigger</dt>
+                <dd>Any core claim lacking a primary pointer or hiding an unchecked dependency.</dd>
+              </div>
+            </dl>
+          </li>
+
+          <li class="priority-card">
+            <div class="priority-header">
+              <span class="priority-rank">Priority 3 &middot; Before Sign-Off</span>
+              <h3>Bind the top action to an owner, rollback boundary, and verification check</h3>
+            </div>
+            <p>
+              Replace open-ended follow-up lists with one primary next step, name who executes it, define how to revert if behavior diverges, and specify the exact post-action observation that proves success.
+            </p>
+            <dl class="priority-meta">
+              <div>
+                <dt>Why third</dt>
+                <dd>Converts agreement in a meeting into an accountable, falsifiable change.</dd>
+              </div>
+              <div>
+                <dt>Owner</dt>
+                <dd>Decision owner and implementing engineer together.</dd>
+              </div>
+              <div>
+                <dt>Revisit trigger</dt>
+                <dd>No named owner or no observable way to tell whether the action succeeded.</dd>
+              </div>
+            </dl>
+          </li>
+        </ol>
+      </section>
+
+      <!-- SECTION 7 -->
+      <section id="verification-protocol" class="report-section" aria-labelledby="h-verification-protocol">
+        <div class="section-head">
+          <span class="section-eyebrow">Section 07 &middot; Verification Gate</span>
+          <h2 id="h-verification-protocol">Verify both the report and the action's result</h2>
+        </div>
+
+        <p>
+          A recommendation without a verification criterion leaves the team guessing whether the change actually solved the problem. Apply verification at two distinct gates: <strong>before circulation</strong> (confirming the report itself is decision-ready) and <strong>after execution</strong> (confirming the chosen action produced the expected observable state).
+        </p>
+
+        <div class="table-scroll" role="region" aria-label="Verification criteria for decision-ready technical reports" tabindex="0">
+          <table class="report-table">
+            <caption>Table 2 &middot; Observable pass/fail checks for report quality and action verification</caption>
+            <thead>
+              <tr>
+                <th scope="col">Verification target</th>
+                <th scope="col">How to test it</th>
+                <th scope="col">Pass criterion</th>
+                <th scope="col">Failure signal &amp; correction</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Opening comprehension</th>
+                <td>Ask an uninvolved senior peer to read only the first screen and restate the choice and scope.</td>
+                <td>Peer accurately states the recommendation and at least one out-of-scope boundary without scrolling.</td>
+                <td>Peer asks "what are we deciding?" &rarr; tighten the conclusion and scope fields.</td>
+              </tr>
+              <tr>
+                <th scope="row">Source traceability</th>
+                <td>Pick two load-bearing observations and locate their cited artifacts independently.</td>
+                <td>Both observations resolve directly to a current file, command, query, or recorded output.</td>
+                <td>Claim depends on memory or an unreferenced paraphrase &rarr; re-verify or reclassify as uncertainty.</td>
+              </tr>
+              <tr>
+                <th scope="row">Epistemic separation</th>
+                <td>Scan the recommendation's supporting paragraphs for mixed facts, guesses, and silent gaps.</td>
+                <td>Evidence, interpretation, and unchecked surfaces are visibly distinct and preserve meaning in plain text.</td>
+                <td>Qualifiers like "probably" appear inside factual statements &rarr; split clauses into separate blocks.</td>
+              </tr>
+              <tr>
+                <th scope="row">Post-action result</th>
+                <td>After executing Priority 1 from the report, run the pre-agreed check under the target scope condition.</td>
+                <td>The expected observable state is recorded with a new primary source pointer, closing the loop.</td>
+                <td>Observed behavior diverges or remains ambiguous &rarr; trigger the documented rollback or containment path and append the new observation.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="report-disclosure">
+          <summary>
+            <span>Pre-circulation verification checklist (printable reference)</span>
+            <span class="disclosure-indicator" aria-hidden="true"></span>
+          </summary>
+          <div class="disclosure-content">
+            <p>
+              Review these six gates before sending a technical report for a decision. All six can be audited directly against the text:
+            </p>
+            <ul class="print-checklist">
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>The main conclusion, decision question, scope, and explicit non-scope appear on the first screen.</span>
+              </li>
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>Every load-bearing observation names an inspectable source and the condition under which it held.</span>
+              </li>
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>Direct observations, engineering interpretations, and open uncertainties are explicitly separated in both layout and wording.</span>
+              </li>
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>Unchecked environments, untested paths, and missing data are stated directly rather than left implicit.</span>
+              </li>
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>Recommendations are ranked in execution order with one clear first action, an owner, and a rollback or revisit boundary.</span>
+              </li>
+              <li>
+                <span class="check-box-glyph" aria-hidden="true">&#9744;</span>
+                <span>The top action includes an observable post-execution verification check and pass/fail condition.</span>
+              </li>
+            </ul>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <footer class="report-footer">
+    <div class="report-footer-inner">
+      <p>
+        <strong>Design Example Colophon:</strong> Self-contained offline HTML report with zero external fonts, assets, scripts, or network calls. All templates and worked rewrites are synthetic structural examples. In print view, navigation collapses and all disclosures expand automatically.
+      </p>
+      <a class="back-to-top" href="#top">&uarr; Back to top</a>
     </div>
-  </section>
-
-  <section class="report-section" id="process">
-    <h2>A working process, not a style swap</h2>
-    <figure data-visual-kind="diagram" data-purpose="Show how report evidence, subject-led design, and verification form one sequence">
-      <svg role="img" aria-labelledby="process-title process-desc" viewBox="0 0 920 330">
-        <title id="process-title">Evidence to design to verification</title>
-        <desc id="process-desc">The report contract establishes claims and required structure. Subject-led art direction then sets typography, composition, and a signature detail. Verification checks the content, accessibility, responsive behavior, and print output. A failed check returns the page to the design stage.</desc>
-        <defs>
-          <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
-            <path d="M0,0 L0,6 L9,3 z" fill="#a9b7cb" />
-          </marker>
-        </defs>
-        <path class="edge" d="M270 133 H350" marker-end="url(#arrow)" />
-        <path class="edge" d="M570 133 H650" marker-end="url(#arrow)" />
-        <path class="edge" d="M760 188 C760 267 470 278 460 205" stroke-dasharray="7 7" marker-end="url(#arrow)" />
-        <rect class="node" x="50" y="76" width="220" height="112" rx="14" />
-        <text class="svg-label" x="160" y="105">REPORT CONTRACT</text>
-        <text class="svg-title" x="160" y="137">Establish the proof</text>
-        <text class="svg-copy" x="160" y="162">Claims, sources, structure</text>
-        <rect class="node node-design" x="350" y="76" width="220" height="112" rx="14" />
-        <text class="svg-label" x="460" y="105">SUBJECT DIRECTION</text>
-        <text class="svg-title" x="460" y="137">Give it a voice</text>
-        <text class="svg-copy" x="460" y="162">Type, layout, one risk</text>
-        <rect class="node node-check" x="650" y="76" width="220" height="112" rx="14" />
-        <text class="svg-label" x="760" y="105">VERIFICATION</text>
-        <text class="svg-title" x="760" y="137">Test the document</text>
-        <text class="svg-copy" x="760" y="162">Content, access, print</text>
-        <text class="svg-copy" x="612" y="270">Failed checks return to the design pass</text>
-      </svg>
-      <figcaption>The sequence is derived from the portable workflows in both skills. The dashed return path is an interpretation of their shared review requirement.</figcaption>
-    </figure>
-
-    <ol class="steps">
-      <li>
-        <div>
-          <h3>Choose the subject and the page's one job</h3>
-          <p>Name the audience, decision, evidence, and uncertainty. If the subject is vague, the design will default to a familiar template.</p>
-        </div>
-      </li>
-      <li>
-        <div>
-          <h3>Lock the report contract</h3>
-          <p>Map the hero conclusion, overview table, explanation, action, sources, and limitations before styling. Choose a visual only when it answers a real question.</p>
-        </div>
-      </li>
-      <li>
-        <div>
-          <h3>Art-direct the subject</h3>
-          <p>Set named colors, type roles, layout sketches, and one signature move. Reject any choice that could move unchanged to an unrelated report.</p>
-        </div>
-      </li>
-      <li>
-        <div>
-          <h3>Critique, remove, and verify</h3>
-          <p>Check source integrity, keyboard focus, mobile layout, reduced motion, print output, and the strict validator. Remove one element that does not help the reader.</p>
-        </div>
-      </li>
-    </ol>
-  </section>
-
-  <section class="report-section" id="sources">
-    <h2>Sources, confidence, and limits</h2>
-    <div class="evidence-grid">
-      <article class="source-card">
-        <p class="utility">Primary source / report contract</p>
-        <h3><code>skills/html-report/SKILL.md</code></h3>
-        <p>Provides the evidence model, mandatory overview, visual decision rules, approved design tokens, self-contained output contract, accessibility expectations, and strict validation step.</p>
-      </article>
-      <article class="source-card">
-        <p class="utility">Primary source / art direction</p>
-        <h3><code>pi-skill-frontend-design/skills/frontend-design/SKILL.md</code></h3>
-        <p>Provides subject grounding, palette and type planning, layout sketches, one signature element, two-pass critique, responsive basics, reduced motion, and the instruction to remove one unneeded element.</p>
-      </article>
-    </div>
-    <div class="limitation">
-      <strong>Limitation.</strong> This is one interpretation of the combined method, not a new canonical template. Copying its proof-rail style into every report would violate the frontend skill's central instruction to derive the design from the subject.
-    </div>
-    <p class="confidence"><strong>Confidence: 96/100.</strong> Source coverage is direct and local. Confidence stops short of 100 because visual synthesis requires judgment, and another subject should produce another visual answer.</p>
-  </section>
-
-  <footer>
-    <p><strong>Scope:</strong> Static, self-contained example. No external assets, network requests, telemetry, or persistent state.</p>
   </footer>
-</main>
+
+  <!-- Progressive enhancement only: expands closed disclosures during print on engines without ::details-content print support. The full report works offline without JavaScript. -->
+  <script>
+    (function () {
+      var disclosures = document.querySelectorAll('details.report-disclosure');
+      if (!disclosures.length) return;
+      window.addEventListener('beforeprint', function () {
+        for (var i = 0; i < disclosures.length; i++) {
+          if (!disclosures[i].open) {
+            disclosures[i].setAttribute('data-closed-before-print', 'true');
+            disclosures[i].open = true;
+          }
+        }
+      });
+      window.addEventListener('afterprint', function () {
+        for (var i = 0; i < disclosures.length; i++) {
+          if (disclosures[i].getAttribute('data-closed-before-print') === 'true') {
+            disclosures[i].open = false;
+            disclosures[i].removeAttribute('data-closed-before-print');
+          }
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

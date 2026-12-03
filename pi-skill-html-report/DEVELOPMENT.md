@@ -8,12 +8,13 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 - `skills/html-report/SKILL.md` — routing, workflow, safety, and output contract.
 - `skills/html-report/assets/starter-template.html` — self-contained report shell demonstrating the design and components.
+- `skills/html-report/assets/tabbed-template.html` — optional light-palette shell for independent reading paths and additional reading controls.
 - `skills/html-report/references/DESIGN-SYSTEM.md` — canonical visual tokens and components.
-- `skills/html-report/references/CONTENT-ARCHITECTURE.md` — overview/table structure and tab thresholds.
+- `skills/html-report/references/CONTENT-ARCHITECTURE.md` — overview/table structure and section-navigation or tab selection.
 - `skills/html-report/references/VISUAL-DECISIONS.md` — graph, diagram, image, SVG, accessibility, and data-integrity rules.
 - `skills/html-report/references/INTERACTION-DESIGN.md` — purposeful interaction and progressive-enhancement guidance.
 - `skills/html-report/scripts/validate_report.py` — dependency-free report validator.
-- `skills/html-report/examples/frontend-design-example.html` — bundled visual example, not a substitute for source evidence.
+- `skills/html-report/examples/frontend-design-example.html` — approved dossier design reference, not a substitute for source evidence.
 - `skills/html-report/tests/` — package contracts and report fixtures.
 - `tests/routing/html-report.json` — representative model-routing fixtures for repository-level validation.
 
@@ -24,6 +25,8 @@ Use for complex diagnostics, technical guides, implementation plans, architectur
 Do not route short prose answers, slide decks, application dashboards, landing pages, or non-HTML technology comparisons here.
 
 ## Verification
+
+The default template derives its visual system from the approved dossier example. Both use a continuous document; long reports need section links covering every major section or valid accessible tabs. The example carries `data-overview` and `data-visual-kind` metadata for structural validation without changing its visible design. Contract tests validate the example, a resolved starter, missing navigation targets, and the existing tabbed fixtures.
 
 ```bash
 cd <package-root>

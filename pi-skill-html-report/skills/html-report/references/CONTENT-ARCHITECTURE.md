@@ -32,15 +32,16 @@ The overview table answers “What does this whole report contain?” in under a
 
 Do not mechanically repeat section titles. Use concise cells and link to section anchors when useful.
 
-## When to Use Tabs
+## Section navigation and optional tabs
 
-Use tabs when one or more thresholds are met:
+Default to a continuous document with a labeled section-navigation rail. On narrow screens, move the navigation above the reading column. Provide links to every major section when one or more thresholds are met:
 
 - Six or more major content sections.
 - Roughly 2,500 or more visible words.
-- More than one independent reader path (for example technical details versus action plan).
 - The expected page exceeds about six viewport heights and readers will revisit sections.
 - Dense evidence or appendices would otherwise dominate the main narrative.
+
+Use tabs when there is more than one independent reader path, such as an action plan and a separate technical reference, and hiding inactive sections helps the reader. Length alone does not require tabs. The approved dossier example uses anchor navigation for seven sections.
 
 Do not use tabs when:
 
@@ -92,4 +93,4 @@ Tabs do not excuse verbosity. Before adding navigation:
 2. Summarize repetitive evidence.
 3. Move raw material to details/appendix.
 4. Merge sections that answer the same question.
-5. Then add tabs if the remaining structure still benefits.
+5. Then choose section navigation or tabs according to the reading task.

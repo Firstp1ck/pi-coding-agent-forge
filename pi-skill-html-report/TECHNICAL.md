@@ -6,12 +6,12 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 Portable Pi/OMP Agent Skill package for creating polished, self-contained HTML reports that explain complex or multi-step material.
 
-The visual system reproduces the approved dark technical report style:
+The default visual system follows the approved engineering-dossier example:
 
-- deep navy radial background;
-- rounded dark panels and restrained shadows;
-- semantic status badges and callouts;
-- hero conclusions, metric/finding cards, numbered steps, evidence tables, and print styling;
+- a light paper body and dark blueprint-grid header;
+- an inset conclusion and scope panel, cobalt rules, and fine steel borders;
+- explicit evidence, interpretation, and uncertainty labels with different border patterns;
+- a section-navigation rail, evidence tables, prioritized actions, and print styling;
 - responsive browser-readable output without a build step.
 
 It adds the requested capabilities:
@@ -20,7 +20,7 @@ It adds the requested capabilities:
 - data-grounded graphs when quantitative comparisons or trends warrant them;
 - process, dependency, decision, and architecture diagrams when relationships warrant them;
 - meaningful inline SVG or local media with accessibility/provenance rules;
-- accessible tabs for long reports, including keyboard navigation, URL hashes, no-JavaScript fallback, and print-all-panels behavior.
+- section links for continuous long reports, with accessible tabs available for independent reading paths, including keyboard navigation, URL hashes, no-JavaScript fallback, and print-all-panels behavior.
 
 ## Install or enable
 

@@ -20,9 +20,9 @@ Turn a complex explanation into a polished report that opens in any modern brows
 
 ## What you’ll get
 
-- A self-contained HTML file
+- A self-contained HTML file in a light dossier layout with a blueprint header
 - Clear sections and useful visual elements
-- Accessible navigation for longer reports
+- Section navigation and clear evidence, interpretation, and uncertainty labels
 
 ## Keep in mind
 

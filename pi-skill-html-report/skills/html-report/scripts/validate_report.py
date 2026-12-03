@@ -24,6 +24,8 @@ class ReportParser(HTMLParser):
         self.main_count = 0
         self.overview_tables = 0
         self.major_sections = 0
+        self.section_ids: list[str] = []
+        self.navigation_targets: set[str] = set()
         self.title_parts: list[str] = []
         self.text_parts: list[str] = []
         self.style_parts: list[str] = []
@@ -44,6 +46,7 @@ class ReportParser(HTMLParser):
         self._in_document_title = False
         self._in_style = False
         self._in_script = False
+        self._nav_depth = 0
 
     @staticmethod
     def _attrs(attrs: list[tuple[str, str | None]]) -> dict[str, str]:
@@ -57,6 +60,11 @@ class ReportParser(HTMLParser):
         element_id = attrs.get("id")
         if element_id:
             self.ids.add(element_id)
+
+        if tag == "nav":
+            self._nav_depth += 1
+        if tag == "a" and self._nav_depth and attrs.get("href", "").startswith("#"):
+            self.navigation_targets.add(attrs["href"][1:])
 
         if any(key in attrs for key in ("data-report-action", "data-details-action", "data-search-action")):
             self.interactive_controls.append({"tag": tag, **attrs})
@@ -75,6 +83,7 @@ class ReportParser(HTMLParser):
             classes = set(attrs.get("class", "").split())
             if "report-section" in classes or attrs.get("role") == "tabpanel":
                 self.major_sections += 1
+                self.section_ids.append(attrs.get("id", ""))
             if attrs.get("role") == "tabpanel":
                 self.tabpanels.append(attrs)
         elif tag == "table" and "data-overview" in attrs:
@@ -127,6 +136,8 @@ class ReportParser(HTMLParser):
         self.handle_endtag(tag)
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "nav":
+            self._nav_depth = max(0, self._nav_depth - 1)
         if tag == "title" and not self._svg_stack:
             self._in_document_title = False
         elif tag == "style":
@@ -286,9 +297,13 @@ def audit_report(path: Path, strict: bool = False) -> dict[str, object]:
         if not re.search(r"tabpanel[^}]*display\s*:\s*block\s*!important", css, re.IGNORECASE | re.DOTALL):
             errors.append("Print CSS must reveal all tab panels.")
     elif word_count >= 2500 or parser.major_sections >= 6:
-        errors.append(
-            f"Long report detected ({word_count} words, {parser.major_sections} major sections) without accessible tabs."
-        )
+        section_ids = set(parser.section_ids)
+        navigable_sections = section_ids & parser.navigation_targets
+        if "" in section_ids or len(navigable_sections) < 2 or not section_ids <= parser.navigation_targets:
+            errors.append(
+                f"Long report detected ({word_count} words, {parser.major_sections} major sections) "
+                "without accessible tabs or section navigation linking to every major section."
+            )
 
     result = {
         "path": str(path),
@@ -300,6 +315,7 @@ def audit_report(path: Path, strict: bool = False) -> dict[str, object]:
             "overview_tables": parser.overview_tables,
             "tabs": len(parser.tabs),
             "tabpanels": len(parser.tabpanels),
+            "section_navigation_targets": len(parser.navigation_targets & parser.ids),
             "visuals": len(parser.visuals),
             "svgs": len(parser.svgs),
             "interactive_controls": len(parser.interactive_controls),
