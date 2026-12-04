@@ -135,6 +135,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Spec vs Impl Checker](pi-skill-spec-vs-impl-checker/README.md)** — Check whether code actually matches a specification, plan, README, or issue.
 - **[Stop Slop](pi-skill-stop-slop/README.md)** checks prose with deterministic style scores, flagged passages, and before/after comparisons, with or without Unslop.
 - **[Subagent Governance](pi-skill-subagent-governance/README.md)** — Keep delegated agent work properly scoped, isolated, reviewed, and safely retried.
+- **[T3 Environment Setup](pi-skill-t3-environment-setup/README.md)** — Load saved hosts, check T3 and Tailscale, preserve existing services, and pair through HTTPS Remote links.
 - **[Tauri Django React](pi-skill-tauri-django-react/README.md)** — Build and troubleshoot desktop apps that combine Tauri, Django, and React.
 - **[Tech Debt Tracker](pi-skill-tech-debt-tracker/README.md)** — Find, group, and prioritize technical debt so cleanup work becomes actionable.
 - **[Tech Deep Dive](pi-skill-tech-deep-dive/README.md)** — Evaluate libraries, frameworks, platforms, models, databases, APIs, or architectures for a real use case.

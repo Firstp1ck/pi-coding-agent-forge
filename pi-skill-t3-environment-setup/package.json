@@ -1,0 +1,19 @@
+{
+  "name": "@firstpick/pi-skill-t3-environment-setup",
+  "version": "0.1.0",
+  "description": "Set up saved T3 Code environments over SSH and Tailscale HTTPS, then pair a desktop client through Remote link.",
+  "license": "MIT",
+  "author": "Firstpick",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-skill-t3-environment-setup"
+  },
+  "keywords": ["pi-package", "agent-skill", "t3-code", "tailscale", "remote-link"],
+  "pi": { "skills": ["./skills"] },
+  "scripts": { "test": "python3 -B -m unittest discover -s tests -v" },
+  "files": [
+    "skills/**/SKILL.md", "skills/**/agents/*.yaml", "skills/**/references/*.md",
+    "skills/**/scripts/*.py", ".env.example", "README.md", "TECHNICAL.md", "DEVELOPMENT.md", "LICENSE"
+  ]
+}

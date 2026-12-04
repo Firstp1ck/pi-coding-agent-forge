@@ -1,0 +1,4 @@
+interface:
+  display_name: "T3 environment setup"
+  short_description: "Set up saved T3 hosts with Tailscale HTTPS"
+  default_prompt: "Use $t3-environment-setup to load a saved host, check its T3 and Tailscale installation, and pair it through Remote link."
