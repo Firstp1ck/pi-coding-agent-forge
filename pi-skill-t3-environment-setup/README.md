@@ -1,6 +1,6 @@
 # T3 environment setup
 
-Set up another machine to run T3 Code agents, then connect your existing desktop app through Tailscale HTTPS and Remote link.
+Set up another machine to run T3 Code agents, then connect your desktop or mobile app through Tailscale HTTPS and Remote link.
 
 ## Helpful when
 
@@ -22,7 +22,7 @@ Use `/skill:t3-environment-setup` in Pi or `$t3-environment-setup` in Codex. To 
 
 - A reusable saved host record and checks of SSH, Tailscale, T3, provider sign-in and service startup.
 - A verified SQLite backup before configuration changes and HTTPS that preserves other services.
-- A short-lived pairing URL for your actual desktop app, followed by connection checks and any remaining limits.
+- Complete, ready-to-paste pairing URLs with expiry times for your desktop or mobile app by default, followed by connection checks and any remaining limits.
 
 ## Keep in mind
 

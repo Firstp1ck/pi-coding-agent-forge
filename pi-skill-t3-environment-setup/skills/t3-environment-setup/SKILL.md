@@ -59,6 +59,8 @@ If HTTPS/MagicDNS needs tailnet-admin approval, give the user the approval link 
 
 ## Pair the real client
 
+When the user asks to connect a client or requests pairing links, generate fresh credentials and return complete, ready-to-paste pairing URLs by default. Use available host access yourself; do not make the user run commands or assemble an endpoint and code when you can produce the URL. Existing desktop pairings do not authorize a new mobile client: create a fresh one-time link for each new client and host. Keep Tailscale connected on the receiving device to the same tailnet.
+
 Generate as the target's normal T3 user, only when the user is ready:
 
 ```sh
@@ -67,11 +69,13 @@ Generate as the target's normal T3 user, only when the user is ready:
 
 Use the installed CLI's equivalent if flags differ. `--base-dir` is the verified T3 home, not the saved `STATE_DIR`: for state `/srv/t3-host/userdata`, pass `/srv/t3-host`. `--base-url` only formats the link and does not select its credential store. If SSH is unavailable on an already working Mac, give the user this command with its verified paths to run in their terminal, then have them paste its returned URL into the controlling app. Do not enable Remote Login or alter the Mac merely to mint a credential. Capture the one-time credential without logging full output. Provide the returned short-lived `pairUrl` directly in a copyable reply, its expiry, and separate endpoint/code only if needed. This is an intentional one-time handoff to the user. Do not persist it in `.env`, notes, reports, screenshots, shell history or committed files. Revoke an unused credential when practical, or let its short TTL expire.
 
-Tell the user to open **Settings → Environments → Add environment → Remote link**. Some versions call the section **Connections**. Paste the full pairing URL into **Host** to fill both fields, then add the environment. Do not open that URL in a browser as a substitute for saving a desktop connection.
+Return each host's actual `pairUrl` in its own labeled copyable code block, followed by its expiry with an explicit timezone. Never return a placeholder or an old token. When several hosts are requested, provide their URLs together without requiring a confirmation between hosts. If host access is unavailable, request missing credentials privately or give the exact host-side command as a fallback.
+
+On desktop, open **Settings → Environments → Add environment → Remote link**. Some versions call the section **Connections**. Paste the full pairing URL into **Host** to fill both fields, then add the environment. On mobile, open **Settings → Environments → +**, paste the complete URL into **Host**, leave **Pairing code** empty, and tap **Add environment**. Do not open that URL in a browser as a substitute for saving the connection.
 
 **On macOS, do not use computer use, GUI scripting, screenshots or browser automation to operate the Mac app.** Administer a Mac target through SSH/CLI and give the user installation/sign-in/pairing links for interactive steps. This also applies when a Mac controls a Linux or Windows target. On other controllers, use app controls only if the available tools truly operate that app; otherwise give the same manual link flow. A server clipboard is not the user's client clipboard. Do not use clipboard transfer unless it is confirmed to reach the client.
 
-An automated web-client test is useful compatibility evidence, but its saved connections are separate from the desktop app. Server-to-server linked environments and desktop-managed SSH are also different mechanisms; neither replaces the requested Remote link. Pair one host at a time and confirm it before handing over the next code.
+An automated web-client test is useful compatibility evidence, but its saved connections are separate from the desktop or mobile app. Server-to-server linked environments and desktop-managed SSH are also different mechanisms; neither replaces the requested Remote link. Confirm the saved connections in the intended client after handing over the URLs.
 
 ## Verify and report
 

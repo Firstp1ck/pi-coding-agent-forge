@@ -70,7 +70,9 @@ Successful backups include a manifest and `quick_check: ok`. Failed attempts ret
 - Linux and Sailfish use existing user services where available. Sailfish may lack sudo and GNU utility options; commands must match the actual host.
 - macOS uses SSH/CLI and user-completed installation, approval, sign-in and pairing links. A Mac user service requires the user to remain logged in.
 - Windows instructions cover PowerShell, OpenSSH, Tailscale and a normal-user logon task. Native T3 CLI background services are not documented for Windows. The logon task is not a pre-login service. Windows deployment remains untested.
-- The controller can be Linux, macOS or Windows independently of the target. A Remote link must be saved in the intended app. Web-client storage, SSH connections and server-to-server links do not substitute for it.
+- The controller can be a Linux, macOS or Windows desktop, or the T3 mobile app, independently of the target. A Remote link must be saved in the intended app. Web-client storage, SSH connections and server-to-server links do not substitute for it.
+
+Pairing requests return complete short-lived URLs by default, labeled by host with an expiry time and timezone. On mobile, open **Settings → Environments → +**, paste the full URL into **Host**, leave **Pairing code** empty, and tap **Add environment**. Keep mobile Tailscale connected to the same tailnet. Each new client needs a fresh one-time link; existing desktop pairings do not transfer. The agent generates the links through available host access, falling back to private credential prompts or user-run commands when that access is unavailable. Pairing URLs are never saved in the registry.
 
 When Tailscale is absent on an otherwise unreachable host, the user must install/sign in before SSH administration over Tailscale can proceed. The skill gives the appropriate vendor link rather than claiming to automate that missing access. Provider credentials stay on the target; complete the target's normal sign-in flow rather than copying another machine's tokens.
 
