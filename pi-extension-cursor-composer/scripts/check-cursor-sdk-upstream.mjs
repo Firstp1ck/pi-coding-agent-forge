@@ -115,10 +115,10 @@ export function formatEvaluation(result) {
 	const heading = result.status === "solved" ? "FIXED" : result.status === "vulnerable" ? "NOT FIXED" : "INDETERMINATE";
 	const action =
 		result.status === "solved"
-			? "Review the upstream release, then test removing the local @cursor/sdk pin."
+			? "Review the upstream release and current @cursor/sdk requirement, then test any SDK update."
 			: result.status === "vulnerable"
-				? "Keep the current local @cursor/sdk pin and run this check again after Cursor publishes a newer SDK."
-				: "Keep the current local @cursor/sdk pin and retry the check later.";
+				? "Do not update to this SDK release; run this check again after Cursor publishes a newer SDK."
+				: "Keep the current @cursor/sdk requirement and retry the check later.";
 	const lines = [
 		`Cursor SDK upstream check: ${heading}`,
 		"",

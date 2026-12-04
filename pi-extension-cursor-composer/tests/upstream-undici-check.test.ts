@@ -37,7 +37,7 @@ test("reports the upstream chain as vulnerable from npm audit evidence", () => {
 	assert.match(evaluation, /^Cursor SDK upstream check: NOT FIXED/m);
 	assert.match(evaluation, /@cursor\/sdk@1\.0\.27/);
 	assert.match(evaluation, /Advisories: 2 \(1 high, 1 moderate\)/);
-	assert.match(evaluation, /Keep the current local @cursor\/sdk pin/);
+	assert.match(evaluation, /Do not update to this SDK release/);
 	assert.doesNotMatch(evaluation, /^\s*\{/);
 });
 

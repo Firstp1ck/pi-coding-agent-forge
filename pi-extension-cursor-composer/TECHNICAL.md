@@ -76,7 +76,9 @@ Cursor local-agent runs may execute commands and edit files. Pi asks for confirm
 
 ## OMP compatibility and storage
 
-The native adapter targets OMP 19.2.1 on Linux; Pi 1.6.0 remains supported through the original entry. The pinned Cursor SDK stays at **1.2.0** and requires Node.js 22.13 or newer. You must keep the linked package and its dependencies available, then start a fresh session after linking or updating. A local dependency graph is verified; fresh registry installation awaits publication of the required `@firstpick/pi-utils` 0.3.3.
+The native adapter targets OMP 19.2.1 on Linux; Pi 1.6.0 remains supported through the original entry. Cursor SDK **1.5.4 or a compatible newer 1.x release** requires Node.js 22.13 or newer. You must keep the linked package and its dependencies available, then start a fresh session after linking or updating. The required `@firstpick/pi-utils` 0.3.3 is available on npm.
+
+Version 0.2.2 removes the temporary SDK pin and the extension's unused ConnectRPC dependency. A fresh SDK 1.5.4 installation no longer pulls in the vulnerable Undici dependency chain reported in issue #14. Update the package through Pi, or update your linked copy and reinstall its dependencies, then restart your session. Existing applications may still have Undici through other packages; check their dependency trees separately.
 
 All five `/cursor-composer*` slash commands and the separate `cursor_composer_agent` tool keep their names. Select `cursor-composer/composer-2.5` using OMP `/model` for a normal streamed conversation. Selecting that provider authorizes Cursor's local agent for your conversation, with its own tools; OMP's declared tools are not forwarded to Cursor. The standalone command is an explicit task request. The delegated tool still requires confirmation unless you deliberately disable it with the existing setting.
 

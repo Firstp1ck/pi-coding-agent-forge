@@ -46,13 +46,13 @@ The package depends on `@cursor/sdk`. Published/local `pi install` installs that
 
 ## Check the upstream SDK dependency
 
-The package temporarily pins the last Cursor SDK release before its vulnerable Undici dependency chain appeared. Check whether the current npm `latest` release has resolved the issue with:
+The package requires Cursor SDK `^1.5.4`. Its former exact SDK 1.2.0 pin and unused direct ConnectRPC dependency were removed in extension 0.2.2 after verifying that SDK 1.5.4 no longer installs ConnectRPC or Undici. Check whether the current npm `latest` release has reintroduced a vulnerable Undici dependency with:
 
 ```bash
 npm run check:upstream
 ```
 
-The command creates an isolated temporary lockfile for `@cursor/sdk@latest`, runs `npm audit` against its production graph, prints a concise human- and agent-readable evaluation, and removes the temporary directory. The evaluation states whether the issue is fixed, shows the resolved SDK/ConnectRPC/Undici versions, summarizes advisory severity, and recommends whether to keep the local SDK pin. It does not run dependency lifecycle scripts or call Cursor or Pi.
+The command creates an isolated temporary lockfile for `@cursor/sdk@latest`, runs `npm audit` against its production graph, prints a concise human- and agent-readable evaluation, and removes the temporary directory. The evaluation states whether the issue is fixed, shows the resolved SDK/ConnectRPC/Undici versions, summarizes advisory severity, and recommends whether to consider an SDK update. It does not run dependency lifecycle scripts or call Cursor or Pi.
 
 Exit codes:
 
@@ -60,7 +60,7 @@ Exit codes:
 - `1` — the vulnerable chain remains.
 - `2` — the result is indeterminate, such as a registry, npm, or malformed-response failure.
 
-The check intentionally relies on npm dependency resolution and advisory data instead of an AI judgment. Review a successful result before removing the SDK pin, then run the package tests and live Cursor smoke test.
+The check relies on npm dependency resolution and advisory data. Before updating the SDK, review its release notes and installed types, run the package tests, and audit a fresh installation of the packed extension. Run the live Cursor smoke test when account credentials are available; offline tests do not establish remote authentication or execution.
 
 ## Configure auth
 
@@ -143,7 +143,7 @@ Use that only if you accept unattended Cursor SDK tool execution.
 
 ## Native OMP adapter
 
-`index.ts` supplies Pi primitives to `core.ts`; `omp.ts` supplies native OMP streaming, schema and JSX rendering. The shared runner retains SDK 1.2.0, request fields, result shape, auth precedence and Pi storage. OMP uses the environment variable name `CURSOR_API_KEY` for registration; Pi keeps `$CURSOR_API_KEY`.
+`index.ts` supplies Pi primitives to `core.ts`; `omp.ts` supplies native OMP streaming, schema and JSX rendering. The shared runner uses SDK 1.5.4 or a compatible newer 1.x release and retains request fields, result shape, auth precedence and Pi storage. OMP uses the environment variable name `CURSOR_API_KEY` for registration; Pi keeps `$CURSOR_API_KEY`.
 
 `context-shared.ts` owns conversation serialization, truncation, deterministic recovery IDs and the ephemeral recovery tool. `context.ts` replays Pi's normalized system deltas. `omp-context.ts` accepts OMP's ordered system-prompt array and joins original blocks with a blank line without trimming or rewriting their internal bytes. No executable host tool declarations enter the Cursor SDK request. Tool recovery remains limited to the current provider run's historical output.
 
@@ -157,4 +157,4 @@ Run `npm test` through the host build launcher in a private dependency graph. Th
 
 For deterministic native integration, construct a private `@cursor/sdk` fixture module that records `Agent.create`, `send`, stream events, usage, cancellation and disposal; never patch installed dependencies or provision the real SDK. Run actual OMP/Pi with isolated HOME/XDG/agent/TMPDIR in a loopback-only Linux network namespace, disabled implicit providers/update checks, an external timeout and a fixed request budget. Verify actual plugin linking, native dispatch, model selection, streamed results, explicit tasks, refusal and final unpacked archive bytes separately. Preserve failed attempts and raw PTY output before rendering through xterm.js 6.0.0 with headless Chromium.
 
-The utility minimum is `^0.3.3`; it is unpublished at verification time. The lock entry intentionally has no fabricated registry integrity or URL for that version. Fixture verification uses the repository's exact local utility package. Publication and fresh registry installation must wait for that dependency; do not replace the SDK pin or silently use an ancestor package.
+The utility minimum is `^0.3.3`, which is published on npm. Fresh registry installation must resolve that version or a compatible newer release. Verify the imported `env`, `hash`, and `text` exports against the published minimum when changing this dependency.
