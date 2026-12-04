@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-git-pr",
-  "version": "0.1.10",
+  "version": "0.1.8",
   "description": "Reusable Pi prompt templates for commits, pull requests, and PR review workflows.",
   "scripts": {
     "sync:aliases": "node scripts/sync-prompt-aliases.mjs",

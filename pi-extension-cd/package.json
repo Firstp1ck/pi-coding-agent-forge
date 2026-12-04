@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-cd",
-  "version": "0.1.5",
+  "version": "0.1.4",
   "description": "Directory switching with ranked suggestions, persistent history, aliases, and conversation-preserving forks for Pi and a patched OMP host.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-cd#readme",

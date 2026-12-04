@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-tools",
-  "version": "0.2.9",
+  "version": "0.2.8",
   "description": "Interactive scoped tool choices for Pi and OMP.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-tools#readme",

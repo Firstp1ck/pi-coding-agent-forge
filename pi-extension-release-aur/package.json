@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-release-aur",
-  "version": "0.1.11",
+  "version": "0.2.0",
   "description": "Pi and OMP commands and skill for deterministic AUR setup, review, and release workflows.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-release-aur#readme",

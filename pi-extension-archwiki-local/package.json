@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-archwiki-local",
-  "version": "0.1.11",
+  "version": "0.2.0",
   "description": "Local ArchWiki search and retrieval tools for Pi and OMP using the installed arch-wiki-docs package.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-archwiki-local#readme",

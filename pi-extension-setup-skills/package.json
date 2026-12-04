@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-setup-skills",
-  "version": "0.3.2",
+  "version": "0.3.1",
   "description": "Choose session, global, and model skill selections in Pi and OMP.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-setup-skills#readme",

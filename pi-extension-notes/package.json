@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-notes",
-  "version": "0.2.6",
+  "version": "0.2.5",
   "description": "Local notes for Pi and OMP with optional rule-note prompt injection.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-notes#readme",

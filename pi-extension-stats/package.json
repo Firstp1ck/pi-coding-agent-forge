@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-stats",
-  "version": "0.3.7",
+  "version": "0.3.5",
   "description": "Token and recorded-cost analytics for Pi and OMP session history.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-stats#readme",

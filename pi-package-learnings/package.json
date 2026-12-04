@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-learnings",
-  "version": "0.1.9",
+  "version": "0.1.8",
   "description": "Shared file-based troubleshooting LEARNINGS archive for Pi and OMP, with retrieval tools, skills, prompts, and helpers.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-learnings#readme",
