@@ -10,6 +10,14 @@ The host must provide live web search, source-page reading and an image-capable 
 
 Existing `yt-dlp` and FFmpeg are optional ways to find YouTube videos and inspect representative frames. The workflow does not install them. Search access, media extraction and rate limits depend on your existing providers and environment.
 
+The optional `frontend-design` skill guides GUI evaluation when your host makes it available. Otherwise the discovery skill uses its own visual criteria and reports that fallback. It does not install the companion or require it as an npm dependency.
+
+## GUI assessment
+
+GUI recommendations need an inspected application screen judged visually suitable for your task. The assessment covers readability, hierarchy, spacing, navigation, control consistency and clear actions, with specific observations and visible limitations. A marketing page alone does not qualify. Simple or native styling can pass, and a new project's age does not count against its design.
+
+Each GUI result states a visual verdict and which evaluation guide was used. Screenshots establish visible design only. Demo sequences support the interactions they show. Keyboard support, semantic accessibility, unseen viewport sizes, saving and error recovery remain not assessed unless corresponding evidence was inspected. Missing behavioral evidence does not by itself exclude a visually suitable app. TUI and CLI tools receive an assessment suited to terminal output.
+
 ## Invocation and search scope
 
 Ask in plain language for lesser-known, indie or hobby software, or invoke `/skill:discover-software`. Follow-ups retain your constraints. Ordinary named-product questions, library selection, candidate installation and app development use their normal workflows.

@@ -24,7 +24,7 @@ You can also start with `/skill:discover-software` to load the workflow explicit
 
 - A target of 20 qualified tools for broad categories or 5–10 for niche ones, with any shortfall explained.
 - Source-backed license, local-use and platform details, plus install commands labelled "documented, not run" and links to their supporting pages.
-- Inspected screenshots or demo frames, concrete UI observations and an honest account of which sources were searched or inaccessible.
+- Inspected screenshots or demo frames, a reasoned UI assessment and an honest account of which sources were searched or inaccessible. When available, `frontend-design` guides the GUI critique.
 
 Project age is context. A new release can qualify immediately; fit, observed UI and your deployment preferences determine the order.
 

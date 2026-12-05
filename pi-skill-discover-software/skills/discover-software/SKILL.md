@@ -70,6 +70,16 @@ Use evidence labels: **demo sequence inspected** (distinct states/interaction in
 
 Use available media tools and permitted temporary files only; do not install decoders, run candidate software, or open foreground windows. Follow the active client's browser and visual-display rules. Supply the inspected demo/screenshot link for each recommendation; display inspected evidence when supported, without implying that published media is a local runtime capture.
 
+### Evaluate GUI quality
+
+For GUI candidates, use the available `frontend-design` skill as a critique guide. Read its instructions and apply the parts relevant to the inspected interface. This is an assessment of existing software: preserve its conventions, do not redesign it or require the aesthetic risks, palettes, animation or layered compositions used when creating a new interface. If that skill is unavailable, use the criteria below and disclose the fallback; do not install it during discovery.
+
+Judge the actual task screen against the requested job and audience. Look for readable typography and contrast, clear spacing and information hierarchy, consistent controls, understandable navigation and action labels, and a sensible balance of information density and visual emphasis. An attractive landing page does not establish application quality. Use screenshots or demo frames of the working interface; seek the relevant task view when the first image shows only an unrelated screen. Simple, conventional or native styling can be appealing when it serves the task.
+
+Record a concise GUI assessment with concrete observations tied to the inspected media, any visible shortcomings, and a verdict of **visually suitable**, **visually unsuitable**, or **insufficient visual evidence**. Only visually suitable candidates pass this default gate. Explain an exclusion with the observed problem rather than a taste label or numeric score. Project age, a small team or a familiar visual style is not a visual defect.
+
+Keep visual and behavioral evidence separate. Screenshots can show labels, layout and apparent affordances; a demo can show the particular interaction recorded. Neither establishes working keyboard navigation, semantic accessibility, responsiveness at unseen widths, persistence, error recovery or the current build's behavior. Mark these **not assessed** unless corresponding evidence was actually inspected; missing interaction evidence alone does not fail the visual gate. Do not launch or install the application to fill these gaps during discovery. For TUI/CLI tools, assess rendered output for legibility, grouping, labels and task clarity; web-specific design expectations do not apply.
+
 ## Result and Coverage
 
 Lead with the best fit and applied filters. For each recommendation include:
@@ -77,7 +87,7 @@ Lead with the best fit and applied filters. For each recommendation include:
 - Name, canonical project/source link, purpose and discovery source.
 - License/edition; local architecture; offline status and mandatory remote dependencies; supported OS/architecture, with missing details disclosed.
 - Exact source-backed install command(s), prerequisites and relevant manual steps; label **documented, not run**. Beside the command, link directly to the specific page where it was found, using an installation-section anchor when available. A homepage without the supporting command, search-result page or unsourced package name is not an installation reference. If the command sequence draws on several pages, link each supporting page and identify the corresponding steps.
-- Inspected media link, evidence label, provenance, concrete UI observation and version/platform limitations.
+- Inspected media link, evidence label, provenance, UI assessment and version/platform limitations. For a GUI, include its visual verdict and the observed reasons, whether `frontend-design` or the fallback criteria were used, and behavioral checks not assessed.
 - Dated activity/release context, evidenced functional/export limitations where relevant, and what remains untested. Do not use age or an alpha/beta label as a generic warning or exclusion reason.
 
 Return 20 qualified tools for broad categories and 5–10 for niche categories, subject to the evidence and shortfall rules above; count unique tools, not platforms, editions or install methods. Every listed tool needs its own installation-page reference and inspected UI evidence. For a long list, use compact numbered entries or a comparison table that preserves those links and all required facts. Summarize exclusions by reason without presenting failed candidates as alternatives. Report actual source coverage as direct query, indexed-only, blocked/unavailable, skipped, or attempted with no useful results, distinguishing search retrieval from opened posts. Cite representative discovery queries and the stopping reason. Do not claim exhaustive coverage or infer that no project exists because searches failed.

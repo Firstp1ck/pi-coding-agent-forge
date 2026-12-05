@@ -29,6 +29,8 @@ Use an available Agent Skills validator and skill evaluator on the packaged `SKI
 
 When changing research behavior, exercise the affected public search or media route within a bounded budget. Distinguish actual retrieval from documentation-only capabilities and record the evidence outside the publishable files. Confirm that every applicable recommendation gate still holds, particularly rendered image inspection, installation-page provenance, result counts and age-neutral evaluation. Do not run candidate installers to test this workflow.
 
+For GUI-criteria changes, check both available and unavailable `frontend-design` paths. Verify that a real task screenshot can pass without pretending interaction tests ran, that a marketing-only image cannot qualify, and that a demo sequence supports only its observed states. New-design instructions must not become requirements for existing native interfaces or terminal tools. Keep evaluation runs tied to the skill revision they actually read; preserve earlier results when criteria change during a test batch.
+
 ## Prepare a release
 
 From this package directory:
