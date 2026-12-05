@@ -1,19 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { access, appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, appendFile, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { artifact, checkIntegrity, equalArtifacts, stable } from './artifact.mjs';
+import { artifact, artifactFromBuffer, checkIntegrity, equalArtifacts, stable } from './artifact.mjs';
 import { command, jsonOutput, missing } from './process.mjs';
 import { satisfies } from './versions.mjs';
-import { isolateGit, removeOwnedTree, snapshot } from './workspace.mjs';
+import { WorkspaceRecycler, isolateGit, removeOwnedTree, snapshot } from './workspace.mjs';
 import { browserChallenge, failureCode, openBrowserApproval, waitForBrowserApproval } from './auth.mjs';
 import { matchesUpload, readUploadReceipt, saveUploadReceipt, uploadIntegrity, uploadReceiptPath } from './uploads.mjs';
 import { monitorPublication } from './monitor.mjs';
 import { WorkspaceCheckpoints } from './checkpoints.mjs';
 import { verificationSlots } from './batch.mjs';
+import { directRegistryOrigin, fetchDirectManifest, fetchDirectTarball, hasCustomHttpEnv, hasCustomHttpNpmrc } from './registry.mjs';
+import { NpmHelper, resolveRealNpmRoot } from './npm-helper.mjs';
 import { performance } from 'node:perf_hooks';
 
 const hooks = ['prepare', 'prepack', 'postpack', 'prepublishOnly', 'publish', 'postpublish'];
+const configFilenames = ['.npmrc', '.npmignore', '.gitignore', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json'];
 const terminal = new Set(['unchanged', 'skipped', 'ready', 'published', 'processing', 'failed', 'blocked', 'cancelled']);
 const inside = (root, file) => file === root || (!path.relative(root, file).startsWith(`..${path.sep}`) && path.relative(root, file) !== '..' && !path.isAbsolute(path.relative(root, file)));
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -121,11 +125,92 @@ export async function runRelease(options = {}) {
   const owned = new AbortController();
   const signal = options.signal ? AbortSignal.any([options.signal, owned.signal]) : owned.signal;
   const checkpoints = new WorkspaceCheckpoints(path.join(temporary, 'checkpoints'));
+  const recycler = new WorkspaceRecycler(temporary);
+  const realNpmRoot = resolveRealNpmRoot();
+  const npmHelper = realNpmRoot ? new NpmHelper(realNpmRoot, { signal }) : null;
   const hookStates = new Map(), monitors = new Map(), activeMonitors = new Set();
   const probeSlot = verificationSlots(concurrency);
+  const environment = Object.entries(process.env).filter(([key]) => /^(npm_config_|NPM_CONFIG_|BUN_|NODE_ENV$|PATH$)/i.test(key)).sort();
+  const customHttpEnv = hasCustomHttpEnv(process.env);
+  const dirConfigCache = new Map();
+  const ancestorFilesCache = new Map();
+  const omittedSiblingNodeModules = new Set();
+  const directLatestCache = new Map();
+  let globalNpmrcPromise;
   let hookTail = Promise.resolve();
   const strictAuth = options.strictAuth ?? mode === 'publish';
   let observerError, npmVersion;
+  let phase = 'compare';
+  let remainingFullContext = 0;
+
+  const readDirectoryConfig = async (directory, { cacheable = false } = {}) => {
+    if (cacheable && dirConfigCache.has(directory)) return dirConfigCache.get(directory);
+    const task = (async () => {
+      const configuration = [], registryConfiguration = [];
+      let customHttp = false;
+      for (const filename of configFilenames) {
+        const file = path.join(directory, filename);
+        let bytes;
+        try { bytes = await readFile(file); }
+        catch (error) { if (error.code === 'ENOENT' || error.code === 'EISDIR') continue; throw error; }
+        const item = [file, digest(bytes)];
+        configuration.push(item);
+        if (filename === '.npmrc') {
+          registryConfiguration.push(item);
+          if (hasCustomHttpNpmrc(bytes.toString('utf8'))) customHttp = true;
+        }
+      }
+      return { configuration, registryConfiguration, customHttp };
+    })();
+    if (cacheable) dirConfigCache.set(directory, task);
+    return task;
+  };
+
+  const readGlobalNpmrc = () => {
+    globalNpmrcPromise ??= (async () => {
+      const items = [];
+      let customHttp = false;
+      const files = [
+        path.join(os.homedir(), '.npmrc'),
+        process.env.NPM_CONFIG_USERCONFIG,
+        process.env.npm_config_userconfig,
+        process.env.NPM_CONFIG_GLOBALCONFIG,
+        process.env.npm_config_globalconfig,
+      ].filter(Boolean);
+      for (const file of files) {
+        let bytes;
+        try { bytes = await readFile(file); }
+        catch (error) { if (error.code === 'ENOENT' || error.code === 'EISDIR') continue; throw error; }
+        items.push([file, digest(bytes)]);
+        if (hasCustomHttpNpmrc(bytes.toString('utf8'))) customHttp = true;
+      }
+      return { items, customHttp };
+    })();
+    return globalNpmrcPromise;
+  };
+
+  const readPackageConfiguration = async directory => {
+    const configuration = [], registryConfiguration = [];
+    let customHttp = false;
+    const own = await readDirectoryConfig(directory, { cacheable: false });
+    configuration.push(...own.configuration);
+    registryConfiguration.push(...own.registryConfiguration);
+    if (own.customHttp) customHttp = true;
+    for (let current = path.dirname(directory);; current = path.dirname(current)) {
+      if (current === directory) break;
+      const ancestor = await readDirectoryConfig(current, { cacheable: true });
+      configuration.push(...ancestor.configuration);
+      registryConfiguration.push(...ancestor.registryConfiguration);
+      if (ancestor.customHttp) customHttp = true;
+      if (current === path.dirname(current)) break;
+    }
+    const globalNpmrc = await readGlobalNpmrc();
+    configuration.push(...globalNpmrc.items);
+    registryConfiguration.push(...globalNpmrc.items);
+    if (globalNpmrc.customHttp) customHttp = true;
+    return { configuration, registryConfiguration, customHttp };
+  };
+
   const emit = (record, stage, detail, status = 'running') => {
     Object.assign(record, { stage, detail, status });
     const event = Object.freeze(Object.fromEntries(['target', 'name', 'version', 'oldVersion', 'status', 'stage', 'detail', 'action', 'logPath'].map(key => [key, record[key] ?? null])));
@@ -150,6 +235,25 @@ export async function runRelease(options = {}) {
     const key = `${record.registryKey}\0${spec}`;
     if (fresh) metadata.delete(key);
     if (!metadata.has(key)) metadata.set(key, (async () => {
+      const isSelfLatest = spec === record.name;
+      const isSelfVersion = Boolean(record.version) && spec === `${record.name}@${record.version}`;
+      if (record.directRegistryAllowed && (isSelfLatest || isSelfVersion)) {
+        const directKey = `${record.registry}\0${record.name}`;
+        let direct;
+        if (isSelfLatest && !fresh && directLatestCache.has(directKey)) {
+          direct = await directLatestCache.get(directKey);
+        } else {
+          direct = await fetchDirectManifest(record.registry, record.name, isSelfLatest ? 'latest' : record.version, {
+            signal: requestSignal,
+            allowVersionNotFound: isSelfVersion && Boolean(record.publicDirectRegistry),
+          });
+        }
+        if (direct.hit) {
+          if (isSelfLatest && direct.value) record.publicDirectRegistry = true;
+          await appendFile(record.logPath, `$ http GET ${record.name}@${isSelfLatest ? 'latest' : record.version} -> ${direct.value ? direct.value.version : '404'}\n`, { mode: 0o600 }).catch(() => {});
+          return direct.value;
+        }
+      }
       try {
         const value = jsonOutput((await run(record, 'npm', ['view', spec, '--json', '--prefer-online', '--tag', 'latest', ...(spec === record.name || spec.startsWith(`${record.name}@`) ? registryOptions(record) : [])], record.directory, 30_000, requestSignal)).stdout);
         const manifests = Array.isArray(value) ? value : [value];
@@ -161,14 +265,34 @@ export async function runRelease(options = {}) {
     })());
     return metadata.get(key);
   };
-  const pack = async (record, source, destination, remote = false, requestSignal = signal) => {
+  const pack = async (record, source, destination, remote = false, requestSignal = signal, { ignoreScripts = false } = {}) => {
     await mkdir(destination, { recursive: true });
-    const args = ['pack', ...(remote ? [source] : []), '--json', '--pack-destination', destination, ...(remote ? ['--ignore-scripts', ...registryOptions(record)] : [])];
+    const args = ['pack', ...(remote ? [source] : []), '--json', '--pack-destination', destination, ...(remote ? ['--ignore-scripts', ...registryOptions(record)] : ignoreScripts ? ['--ignore-scripts'] : [])];
     const output = jsonOutput((await run(record, 'npm', args, remote ? record.directory : source, undefined, requestSignal)).stdout);
     const report = Array.isArray(output) ? output[0] : output.filename ? output : Object.values(output).find(value => value?.filename);
     if (!report?.filename || path.basename(report.filename) !== report.filename) throw new Error('npm pack did not return a safe tarball filename');
     const file = path.join(destination, report.filename);
     return { file, ...(await artifact(file)) };
+  };
+  const fetchRemoteArtifact = async (record, spec, remoteMeta, destination, { saveFile = false, requestSignal = signal } = {}) => {
+    if (record.directRegistryAllowed && remoteMeta?.dist?.tarball && (remoteMeta.dist.integrity || remoteMeta.dist.shasum)) {
+      const direct = await fetchDirectTarball(remoteMeta.dist.tarball, record.registry, remoteMeta.dist, { signal: requestSignal });
+      if (direct.hit) {
+        checkIntegrity(direct.bytes, remoteMeta.dist);
+        const parsed = artifactFromBuffer(direct.bytes);
+        let file = null;
+        if (saveFile) {
+          await mkdir(destination, { recursive: true });
+          file = path.join(destination, 'remote.tgz');
+          await writeFile(file, direct.bytes, { mode: 0o600 });
+        }
+        await appendFile(record.logPath, `$ http GET tarball ${spec} (${direct.bytes.length} bytes)\n`, { mode: 0o600 }).catch(() => {});
+        return { file, ...parsed };
+      }
+    }
+    const packed = await pack(record, spec, destination, true, requestSignal);
+    checkIntegrity(packed.compressed, remoteMeta.dist);
+    return packed;
   };
   const monitor = (record, receipt, submittedAt) => {
     const remaining = verifyTimeout * 1000 - (performance.now() - submittedAt);
@@ -184,22 +308,28 @@ export async function runRelease(options = {}) {
   };
   const verificationExpired = record => emit(record, 'verify',
     `Verification timed out after ${verifyTimeout}s; publication is not confirmed. Upload receipt retained; rerun to resume verification`, 'processing');
-  const dynamic = record => hooks.some(hook => record.manifest.scripts?.[hook]?.trim()) || record.bundles.length > 0 ||
-    Object.values({ ...record.manifest.dependencies, ...record.manifest.devDependencies, ...record.manifest.optionalDependencies, ...record.manifest.peerDependencies }).some(localDependency);
+  const hasHooks = record => hooks.some(hook => record.manifest.scripts?.[hook]?.trim());
+  const hasLocalDeps = record => Object.values({ ...record.manifest.dependencies, ...record.manifest.devDependencies, ...record.manifest.optionalDependencies, ...record.manifest.peerDependencies }).some(localDependency);
+  const fullContext = record => hasHooks(record) || hasLocalDeps(record);
+  const dynamic = record => fullContext(record) || record.bundles.length > 0;
   const cloneFilter = source => {
     if (signal?.aborted) throw new Error('Release cancelled');
     return path.basename(source) !== 'handoffs';
   };
   const sourceFilter = source => cloneFilter(source) && !inside(scratchRoot, source) && !inside(cacheDir, source) && !inside(logRoot, source);
-  const contextSnapshot = context => {
-    if (!contexts.has(context)) {
+  const leanSourceFilter = source => sourceFilter(source) && !omittedSiblingNodeModules.has(source);
+  const contextSnapshot = (context, { full = false } = {}) => {
+    const useLean = !full && omittedSiblingNodeModules.size > 0;
+    const key = `${context}\0${useLean ? 'lean' : 'full'}`;
+    if (!contexts.has(key)) {
       const index = contexts.size;
       const destination = path.join(temporary, `context-${index}`);
       const externalRoot = path.join(temporary, `context-external-${index}`);
-      contexts.set(context, (async () => {
+      const filter = useLean ? leanSourceFilter : sourceFilter;
+      contexts.set(key, (async () => {
         try {
-          await snapshot(context, destination, { filter: sourceFilter, externalRoot });
-          await isolateGit(context, destination, sourceFilter);
+          await snapshot(context, destination, { filter, externalRoot });
+          await isolateGit(context, destination, filter);
           return destination;
         } catch (error) {
           await removeOwnedTree(destination);
@@ -208,11 +338,28 @@ export async function runRelease(options = {}) {
         }
       })());
     }
-    return contexts.get(context);
+    return contexts.get(key);
+  };
+  const listAncestorFiles = ancestor => {
+    if (!ancestorFilesCache.has(ancestor)) {
+      ancestorFilesCache.set(ancestor, readdir(ancestor, { withFileTypes: true }).then(entries =>
+        entries.filter(entry => entry.isFile() && sourceFilter(path.join(ancestor, entry.name))).map(entry => entry.name),
+      ));
+    }
+    return ancestorFilesCache.get(ancestor);
   };
   async function cleanupPackage(record, { prepared = true, compared = true } = {}) {
     const index = records.indexOf(record);
-    const names = ['local', 'remote', ...(compared ? ['compared'] : []), ...(prepared ? ['prepared'] : []), 'workspace', 'external'].map(prefix => `${prefix}-${index}`);
+    const recycledState = record.recycledState;
+    delete record.recycledState;
+    if (recycledState) {
+      const keep = !signal.aborted && (
+        (phase === 'compare' && (remainingFullContext > 0 || records.some(item => item.status === 'candidate' && fullContext(item)))) ||
+        (phase === 'prepare' && remainingFullContext > 0)
+      );
+      await recycler.release(recycledState, { keep });
+    }
+    const names = ['local', 'remote', ...(compared ? ['compared'] : []), ...(prepared ? ['prepared'] : []), ...(recycledState ? [] : ['workspace', 'external'])].map(prefix => `${prefix}-${index}`);
     for (const name of await readdir(temporary)) {
       if (names.includes(name)) await removeOwnedTree(path.join(temporary, name));
     }
@@ -220,10 +367,12 @@ export async function runRelease(options = {}) {
     if (prepared) delete record.prepared;
     if (compared) delete record.comparedRemote;
   }
-  const workspace = async record => {
+  const workspace = async (record, { forceFull = false } = {}) => {
     if (record.workspace) return record.workspace;
-    const destination = path.join(temporary, `workspace-${records.indexOf(record)}`);
-    const full = dynamic(record);
+    const index = records.indexOf(record);
+    const destination = path.join(temporary, `workspace-${index}`);
+    const externalRoot = path.join(temporary, `external-${index}`);
+    const full = fullContext(record);
     let context = root;
     if (full && record.directory === root) {
       // A package-root invocation still needs its surrounding repository for hooks.
@@ -234,25 +383,27 @@ export async function runRelease(options = {}) {
       }
     }
     if (full) {
-      const captured = await contextSnapshot(context);
-      await snapshot(captured, destination, { filter: cloneFilter, externalRoot: path.join(temporary, `external-${records.indexOf(record)}`) });
-      await isolateGit(captured, destination, cloneFilter);
+      const useFull = forceFull || Boolean(record.needsFullContext);
+      const useLean = !useFull && omittedSiblingNodeModules.size > 0;
+      const contextKey = `${context}\0${useLean ? 'lean' : 'full'}`;
+      const captured = await contextSnapshot(context, { full: useFull });
+      record.recycledState = await recycler.acquire({ context: contextKey, captured, destination, externalRoot, filter: cloneFilter, signal });
     } else {
       await mkdir(destination, { recursive: true });
       if (record.directory !== root) {
         for (let ancestor = path.dirname(record.directory); inside(root, ancestor); ancestor = path.dirname(ancestor)) {
           const to = path.join(destination, path.relative(root, ancestor));
           await mkdir(to, { recursive: true });
-          for (const entry of await readdir(ancestor, { withFileTypes: true })) {
-            if (entry.isFile() && sourceFilter(path.join(ancestor, entry.name))) await cp(path.join(ancestor, entry.name), path.join(to, entry.name));
-          }
+          const files = await listAncestorFiles(ancestor);
+          await Promise.all(files.map(name => copyFile(path.join(ancestor, name), path.join(to, name), constants.COPYFILE_FICLONE)));
           if (ancestor === root) break;
         }
       }
       const to = path.join(destination, path.relative(root, record.directory));
+      const keepBundles = record.bundles.length > 0;
       await snapshot(record.directory, to, {
-        externalRoot: path.join(temporary, `external-${records.indexOf(record)}`),
-        filter: source => sourceFilter(source) && !['.git', 'node_modules'].includes(path.basename(source)),
+        externalRoot,
+        filter: source => sourceFilter(source) && path.basename(source) !== '.git' && (keepBundles || path.basename(source) !== 'node_modules'),
       });
     }
     record.workspace = path.join(destination, path.relative(context, record.directory));
@@ -272,16 +423,19 @@ export async function runRelease(options = {}) {
     if (missingBundles.length) throw new Error(`Bundled dependencies remain missing: ${missingBundles.join(', ')}`);
   }
 
-  async function comparisonWorkspace(record) {
-    const directory = await workspace(record);
+  async function comparisonWorkspace(record, options = {}) {
+    const directory = await workspace(record, options);
     await restoreBundles(record, directory);
     return directory;
   }
 
-  async function scan(target) {
-    const directory = path.resolve(root, target);
-    const record = { target, directory, name: null, version: null, oldVersion: null, localVersion: null, action: 'error', status: 'pending', stage: 'scan', detail: '', logPath: path.join(logDir, `${String(records.length).padStart(3, '0')}-${digest(target).slice(0, 10)}.log`), candidate: false, cached: false, published: false, warnings: [] };
-    records.push(record);
+  const excludedDirectories = await Promise.all((options.exclusions ?? []).map(async value => {
+    try { return await realpath(path.resolve(root, value)); } catch { return null; }
+  }));
+
+  async function scan(record) {
+    const target = record.target;
+    const directory = record.directory;
     emit(record, 'scan', 'Reading package manifest');
     try {
       await writeFile(record.logPath, '', { mode: 0o600, flag: 'wx' });
@@ -289,9 +443,6 @@ export async function runRelease(options = {}) {
       const canonical = await realpath(directory);
       if (!inside(root, canonical)) throw new Error('Target symlink escapes release root');
       record.directory = canonical;
-      const excludedDirectories = await Promise.all((options.exclusions ?? []).map(async value => {
-        try { return await realpath(path.resolve(root, value)); } catch { return null; }
-      }));
       if ((options.exclusions ?? []).includes(target) || excludedDirectories.includes(canonical)) {
         record.action = 'skip'; emit(record, 'scan', 'Excluded by release configuration', 'skipped'); return;
       }
@@ -309,6 +460,7 @@ export async function runRelease(options = {}) {
   }
 
   async function compare(record) {
+    const isFull = fullContext(record);
     try {
       emit(record, 'compare', 'Resolving registry and latest version');
       const scope = record.name.startsWith('@') ? `${record.name.split('/')[0]}:registry` : null;
@@ -318,7 +470,29 @@ export async function runRelease(options = {}) {
         if (text === 'undefined' || text === 'null' || !text) return null;
         try { return JSON.parse(text); } catch { return text; }
       };
-      let registry = record.manifest.publishConfig?.registry;
+      npmVersion ??= (async () => {
+        if (npmHelper?.available) {
+          try { return await npmHelper.version(signal); }
+          catch (error) { if (signal?.aborted || error.cancelled) throw error; }
+        }
+        return (await run(record, 'npm', ['--version'], record.directory, 30_000)).stdout.trim();
+      })();
+      const configPromise = readPackageConfiguration(record.directory);
+      const fingerprintPromise = !dynamic(record)
+        ? fingerprint(record.directory, [cacheDir, logRoot]).then(value => ({ value }), error => ({ error }))
+        : null;
+      let registry = record.manifest.publishConfig?.registry ?? record.prefetchedRegistry;
+      if ((registry === undefined || registry === null) && npmHelper?.available) {
+        try {
+          const resolved = await npmHelper.resolveRegistry(record.directory, scope, signal);
+          if (typeof resolved === 'string' && /^https?:\/\//.test(resolved)) {
+            registry = resolved;
+            await appendFile(record.logPath, `$ npm-helper config ${scope ?? 'registry'} -> ${registry}\n`, { mode: 0o600 }).catch(() => {});
+          }
+        } catch (error) {
+          if (signal?.aborted || error.cancelled) throw error;
+        }
+      }
       if (registry === undefined || registry === null) {
         const output = (await run(record, 'npm', registryArgs, record.directory, 30_000)).stdout;
         if (scope) {
@@ -332,27 +506,8 @@ export async function runRelease(options = {}) {
       }
       if (typeof registry !== 'string' || !/^https?:\/\//.test(registry)) throw new Error('npm returned an invalid registry address');
       record.registry = registry;
-      const configuration = [], registryConfiguration = [];
-      for (let directory = record.directory;; directory = path.dirname(directory)) {
-        for (const filename of ['.npmrc', '.npmignore', '.gitignore', 'package.json', 'package-lock.json', 'npm-shrinkwrap.json']) {
-          const file = path.join(directory, filename);
-          if (await exists(file)) {
-            const item = [file, digest(await readFile(file))];
-            configuration.push(item);
-            if (filename === '.npmrc') registryConfiguration.push(item);
-          }
-        }
-        if (directory === path.dirname(directory)) break;
-      }
-      for (const file of [path.join(os.homedir(), '.npmrc'), process.env.NPM_CONFIG_USERCONFIG, process.env.npm_config_userconfig, process.env.NPM_CONFIG_GLOBALCONFIG, process.env.npm_config_globalconfig].filter(Boolean)) {
-        if (await exists(file)) {
-          const item = [file, digest(await readFile(file))];
-          configuration.push(item); registryConfiguration.push(item);
-        }
-      }
-      const environment = Object.entries(process.env).filter(([key]) => /^(npm_config_|NPM_CONFIG_|BUN_|NODE_ENV$|PATH$)/i.test(key)).sort();
-      npmVersion ??= run(record, 'npm', ['--version'], record.directory, 30_000).then(result => result.stdout.trim());
-      const toolVersion = await npmVersion;
+      const [{ configuration, registryConfiguration, customHttp }, toolVersion] = await Promise.all([configPromise, npmVersion]);
+      record.directRegistryAllowed = !customHttpEnv && !customHttp;
       record.registryKey = digest(JSON.stringify([registry, registryConfiguration, environment]));
       record.receiptFile = uploadReceiptPath(cacheDir, registry, record.name);
       const receipt = await readUploadReceipt(record.receiptFile, registry, record.name);
@@ -373,10 +528,12 @@ export async function runRelease(options = {}) {
       const cacheable = !dynamic(record) && Boolean(record.remote.dist?.integrity || record.remote.dist?.shasum);
       let key, sourceFingerprint;
       if (cacheable) {
-        try {
-          sourceFingerprint = await fingerprint(record.directory, [cacheDir, logRoot]);
+        const fp = await fingerprintPromise;
+        if (fp.error) record.warnings.push(`Comparison cache bypassed: ${fp.error.message}`);
+        else {
+          sourceFingerprint = fp.value;
           key = digest(JSON.stringify([4, sourceFingerprint, record.registryKey, configuration, record.name, record.oldVersion, record.remote.dist, process.version, toolVersion]));
-        } catch (error) { record.warnings.push(`Comparison cache bypassed: ${error.message}`); }
+        }
         if (key && !options.refresh) {
           try {
             const cached = JSON.parse(await readFile(path.join(cacheDir, `${key}.json`), 'utf8'));
@@ -388,16 +545,71 @@ export async function runRelease(options = {}) {
       }
       if (!record.cached) {
         emit(record, 'compare', 'Comparing npm publishable artifacts');
-        const directory = await comparisonWorkspace(record);
-        emit(record, 'compare', 'Building isolated comparison artifact');
-        if (record.manifest.scripts?.prepublishOnly?.trim()) await run(record, 'npm', ['run', 'prepublishOnly', '--ignore-scripts'], directory);
-        const local = await pack(record, directory, path.join(temporary, `local-${records.indexOf(record)}`));
-        const remote = await pack(record, `${record.name}@${record.oldVersion}`, path.join(temporary, `remote-${records.indexOf(record)}`), true);
-        checkIntegrity(remote.compressed, record.remote.dist);
+        const index = records.indexOf(record);
+        const remoteSpec = `${record.name}@${record.oldVersion}`;
+        const remoteDestination = path.join(temporary, `remote-${index}`);
+        const canDirectRemote = record.directRegistryAllowed && Boolean(record.remote.dist?.tarball) && Boolean(record.remote.dist?.integrity || record.remote.dist?.shasum);
+        const pairAbort = new AbortController();
+        const pairSignal = AbortSignal.any([signal, pairAbort.signal]);
+        const directRemoteTask = canDirectRemote
+          ? fetchDirectTarball(record.remote.dist.tarball, record.registry, record.remote.dist, { signal: pairSignal })
+          : null;
+        const buildLocalComparison = async (forceFull = false) => {
+          const directory = await comparisonWorkspace(record, { forceFull });
+          emit(record, 'compare', 'Building isolated comparison artifact');
+          if (record.manifest.scripts?.prepublishOnly?.trim()) await run(record, 'npm', ['run', 'prepublishOnly', '--ignore-scripts'], directory, undefined, pairSignal);
+          const localDestination = path.join(temporary, `local-${index}`);
+          if (!hasHooks(record) && npmHelper?.available) {
+            try {
+              const file = await npmHelper.packDirectory(directory, localDestination, { signal: pairSignal });
+              await appendFile(record.logPath, `$ npm-helper pack ${directory}\n`, { mode: 0o600 }).catch(() => {});
+              return { directory, local: { file, ...(await artifact(file)) } };
+            } catch (error) {
+              if (pairSignal.aborted || error.cancelled) throw error;
+            }
+          }
+          const local = await pack(record, directory, localDestination, false, pairSignal, { ignoreScripts: !hasHooks(record) });
+          return { directory, local };
+        };
+        const localTask = (async () => {
+          try { return await buildLocalComparison(false); }
+          catch (error) {
+            if (!isFull || record.needsFullContext || !omittedSiblingNodeModules.size || pairSignal.aborted || error.cancelled) throw error;
+            await cleanupPackage(record, { compared: false });
+            record.needsFullContext = true;
+            return await buildLocalComparison(true);
+          }
+        })();
+        let directory, local, remote;
+        if (directRemoteTask) {
+          localTask.catch(() => pairAbort.abort());
+          directRemoteTask.catch(() => pairAbort.abort());
+          const [localResult, directResult] = await Promise.all([localTask, directRemoteTask]);
+          ({ directory, local } = localResult);
+          if (directResult.hit) {
+            checkIntegrity(directResult.bytes, record.remote.dist);
+            const parsed = artifactFromBuffer(directResult.bytes);
+            let file = null;
+            if (record.bundles.length) {
+              await mkdir(remoteDestination, { recursive: true });
+              file = path.join(remoteDestination, 'remote.tgz');
+              await writeFile(file, directResult.bytes, { mode: 0o600 });
+            }
+            await appendFile(record.logPath, `$ http GET tarball ${remoteSpec} (${directResult.bytes.length} bytes)\n`, { mode: 0o600 }).catch(() => {});
+            remote = { file, ...parsed };
+          } else {
+            remote = await pack(record, remoteSpec, remoteDestination, true, signal);
+            checkIntegrity(remote.compressed, record.remote.dist);
+          }
+        } else {
+          ({ directory, local } = await localTask);
+          remote = await pack(record, remoteSpec, remoteDestination, true, signal);
+          checkIntegrity(remote.compressed, record.remote.dist);
+        }
         if (remote.manifest.name !== record.name || remote.manifest.version !== record.oldVersion) throw new Error('Registry tarball identity differs from its metadata');
         record.candidate = !equalArtifacts(local, remote);
         if (record.bundles.length) {
-          const destination = path.join(temporary, `compared-${records.indexOf(record)}`);
+          const destination = path.join(temporary, `compared-${index}`);
           await mkdir(destination);
           record.comparedRemote = path.join(destination, path.basename(remote.file));
           await rename(remote.file, record.comparedRemote);
@@ -406,7 +618,7 @@ export async function runRelease(options = {}) {
           try {
             let matches = await fingerprint(directory, []) === sourceFingerprint;
             for (const [file, hash] of configuration) {
-              const copy = inside(root, file) ? path.join(temporary, `workspace-${records.indexOf(record)}`, path.relative(root, file)) : file;
+              const copy = inside(root, file) ? path.join(temporary, `workspace-${index}`, path.relative(root, file)) : file;
               if (!await exists(copy) || digest(await readFile(copy)) !== hash) matches = false;
             }
             if (!matches) { key = undefined; record.warnings.push('Comparison cache bypassed because inputs changed during snapshot preparation'); }
@@ -428,27 +640,43 @@ export async function runRelease(options = {}) {
       if (!record.candidate) record.version = record.localVersion;
       emit(record, 'compare', record.candidate ? 'Publishable content changed' : 'No publishable changes', record.candidate ? 'candidate' : 'unchanged');
     } catch (error) { fail(record, error); }
-    finally { await cleanupPackage(record, { compared: record.status !== 'candidate' }); }
+    finally {
+      if (isFull) remainingFullContext--;
+      await cleanupPackage(record, { compared: record.status !== 'candidate' });
+    }
   }
 
   async function prepare(record) {
+    const isFull = fullContext(record);
     try {
-      emit(record, 'prepare', 'Preparing versioned candidate workspace');
-      const directory = await workspace(record);
-      for (const candidate of records.filter(item => item.candidate)) {
-        const relative = path.relative(record.directory, candidate.directory);
-        const manifestFile = path.resolve(directory, relative, 'package.json');
-        // Full-context workspaces preserve sibling paths for hooks and file dependencies.
-        const workspaceRoot = path.join(temporary, `workspace-${records.indexOf(record)}`);
-        if (inside(workspaceRoot, manifestFile) && await exists(manifestFile)) {
-          await writeFile(manifestFile, `${JSON.stringify({ ...candidate.manifest, version: candidate.version }, null, 2)}\n`);
+      const index = records.indexOf(record);
+      const buildCandidate = async (forceFull = false) => {
+        emit(record, 'prepare', 'Preparing versioned candidate workspace');
+        const directory = await workspace(record, { forceFull });
+        for (const candidate of records.filter(item => item.candidate)) {
+          const relative = path.relative(record.directory, candidate.directory);
+          const manifestFile = path.resolve(directory, relative, 'package.json');
+          // Full-context workspaces preserve sibling paths for hooks and file dependencies.
+          const workspaceRoot = path.join(temporary, `workspace-${index}`);
+          if (inside(workspaceRoot, manifestFile) && await exists(manifestFile)) {
+            await writeFile(manifestFile, `${JSON.stringify({ ...candidate.manifest, version: candidate.version }, null, 2)}\n`);
+          }
         }
+        await restoreBundles(record, directory);
+        emit(record, 'validate', 'Validating candidate publication');
+        record.client = publisher === 'auto' ? 'npm' : publisher;
+        if (record.manifest.scripts?.prepublishOnly?.trim()) await run(record, 'npm', ['run', 'prepublishOnly', '--ignore-scripts'], directory);
+        const prepared = await pack(record, directory, path.join(temporary, `prepared-${index}`), false, signal, { ignoreScripts: !hasHooks(record) });
+        return { directory, prepared };
+      };
+      let directory;
+      try { ({ directory, prepared: record.prepared } = await buildCandidate(false)); }
+      catch (error) {
+        if (!isFull || record.needsFullContext || !omittedSiblingNodeModules.size || signal.aborted || error.cancelled) throw error;
+        await cleanupPackage(record, { prepared: true, compared: false });
+        record.needsFullContext = true;
+        ({ directory, prepared: record.prepared } = await buildCandidate(true));
       }
-      await restoreBundles(record, directory);
-      emit(record, 'validate', 'Validating candidate publication');
-      record.client = publisher === 'auto' ? 'npm' : publisher;
-      if (record.manifest.scripts?.prepublishOnly?.trim()) await run(record, 'npm', ['run', 'prepublishOnly', '--ignore-scripts'], directory);
-      record.prepared = await pack(record, directory, path.join(temporary, `prepared-${records.indexOf(record)}`));
       if (record.prepared.manifest.name !== record.name || record.prepared.manifest.version !== record.version) throw new Error('Lifecycle hooks changed the planned package name or version');
       if (record.prepared.manifest.publishConfig?.registry !== record.manifest.publishConfig?.registry) throw new Error('Lifecycle hooks changed the publication registry');
       if (record.comparedRemote && equalArtifacts(record.prepared, await artifact(record.comparedRemote))) {
@@ -480,12 +708,15 @@ export async function runRelease(options = {}) {
       await run(record, record.client, ['publish', record.prepared.file, '--dry-run', '--ignore-scripts', '--access', accessLevel, ...registryOptions(record, record.client)], directory);
       record.prepared = { file: record.prepared.file, integrity: uploadIntegrity(record.prepared.compressed) };
       if (mode === 'publish' && ['publish', 'postpublish'].some(hook => record.manifest.scripts?.[hook]?.trim())) {
-        const roots = { workspace: path.join(temporary, `workspace-${records.indexOf(record)}`), external: path.join(temporary, `external-${records.indexOf(record)}`) };
+        const roots = { workspace: path.join(temporary, `workspace-${index}`), external: path.join(temporary, `external-${index}`) };
         hookStates.set(record, { handle: await checkpointOperation(record, 'capture', () => checkpoints.capture(roots, { signal })), roots, relative: path.relative(roots.workspace, directory) });
       }
       emit(record, 'validate', 'Candidate is ready', 'ready');
     } catch (error) { fail(record, error); }
-    finally { await cleanupPackage(record, { prepared: mode !== 'publish' || record.status !== 'ready' }); }
+    finally {
+      if (isFull) remainingFullContext--;
+      await cleanupPackage(record, { prepared: mode !== 'publish' || record.status !== 'ready' });
+    }
   }
 
   async function verify(record, requestSignal = signal, receipt) {
@@ -497,8 +728,7 @@ export async function runRelease(options = {}) {
     if (receipt && !remote.dist?.integrity && !remote.dist?.shasum) throw new Error('Registry returned no artifact integrity during receipt verification');
     const destination = path.join(temporary, `verify-${records.indexOf(record)}-${randomUUID()}`);
     try {
-      const packed = await pack(record, `${record.name}@${record.version}`, destination, true, requestSignal);
-      checkIntegrity(packed.compressed, remote.dist);
+      const packed = await fetchRemoteArtifact(record, `${record.name}@${record.version}`, remote, destination, { saveFile: false, requestSignal });
       if (packed.manifest.name !== record.name || packed.manifest.version !== record.version) throw new Error('Published tarball identity differs from planned release');
       if (receipt) {
         if (!matchesUpload(packed.compressed, receipt.integrity)) throw new Error('Published artifact does not match the retained upload receipt');
@@ -628,10 +858,17 @@ export async function runRelease(options = {}) {
       if (selected.length > 1) throw new Error(`Ambiguous dependency ${name}: multiple selected packages use this name`);
       const dependency = selected[0];
       if (typeof range !== 'string' || !range) throw new Error(`Invalid dependency range for ${name}`);
-      const available = await view(record, `${name}@${range}`);
+      const depTag = (dependency.releaseManifest ?? dependency.manifest).publishConfig?.tag ?? 'latest';
+      let available = null;
+      if (dependency.remote && dependency.registryKey === record.registryKey) {
+        try {
+          if (satisfies(dependency.remote.version, range, depTag)) available = dependency.remote;
+        } catch { /* Unsupported range syntax falls through to npm view. */ }
+      }
+      available ??= await view(record, `${name}@${range}`);
       const unresolvedSelectedVersion = !dependency.published && (dependency.candidate || monitors.has(dependency)) && available?.version === dependency.version;
       if (!available || unresolvedSelectedVersion) {
-        if ((dependency.candidate || monitors.has(dependency)) && !satisfies(dependency.version, range, (dependency.releaseManifest ?? dependency.manifest).publishConfig?.tag ?? 'latest')) {
+        if ((dependency.candidate || monitors.has(dependency)) && !satisfies(dependency.version, range, depTag)) {
           throw new Error(`Planned dependency ${name}@${dependency.version} does not satisfy ${range}`);
         }
         required.push(dependency);
@@ -641,23 +878,48 @@ export async function runRelease(options = {}) {
   }
 
   try {
-    for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name === 'node_modules') continue;
+    const rootEntries = await readdir(root, { withFileTypes: true });
+    const dirEntries = rootEntries
+      .filter(entry => entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules')
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const discoveredTargets = [];
+    await Promise.all(dirEntries.map(async entry => {
       try {
         const manifest = JSON.parse(await readFile(path.join(root, entry.name, 'package.json'), 'utf8'));
         if (typeof manifest.name === 'string') workspacePackages.add(manifest.name);
-      } catch { /* Unselected invalid packages do not prevent independent releases. */ }
-    }
+        discoveredTargets.push(entry.name);
+      } catch {
+        if (await exists(path.join(root, entry.name, 'package.json'))) discoveredTargets.push(entry.name);
+      }
+    }));
+    discoveredTargets.sort((a, b) => a.localeCompare(b));
     let targets = options.targets;
     if (targets === undefined || targets === 'all') {
-      const entries = await readdir(root, { withFileTypes: true });
-      targets = [];
-      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules' && await exists(path.join(root, entry.name, 'package.json'))) targets.push(entry.name);
-      }
+      targets = discoveredTargets;
       if (!targets.length && await exists(path.join(root, 'package.json'))) targets.push('.');
     }
-    for (const target of [...new Set(targets)]) await scan(target);
+    const uniqueTargets = [...new Set(targets)];
+    for (let index = 0; index < uniqueTargets.length; index++) {
+      const target = uniqueTargets[index];
+      records.push({
+        target,
+        directory: path.resolve(root, target),
+        name: null,
+        version: null,
+        oldVersion: null,
+        localVersion: null,
+        action: 'error',
+        status: 'pending',
+        stage: 'scan',
+        detail: '',
+        logPath: path.join(logDir, `${String(index).padStart(3, '0')}-${digest(target).slice(0, 10)}.log`),
+        candidate: false,
+        cached: false,
+        published: false,
+        warnings: [],
+      });
+    }
+    await pool(records, Math.min(16, Math.max(4, concurrency * 4)), scan);
     if (!records.length) throw new Error('No packages selected');
     const duplicates = new Map();
     for (const record of records.filter(item => item.status === 'pending')) {
@@ -666,13 +928,84 @@ export async function runRelease(options = {}) {
         fail(duplicates.get(record.name), new Error(`Duplicate selected package name: ${record.name}`));
       } else duplicates.set(record.name, record);
     }
-    await pool(records.filter(record => record.status === 'pending'), concurrency, compare, dynamic);
+    const pendingCompare = records.filter(record => record.status === 'pending');
+    const keepNodeModulesDirs = new Set();
+    for (const record of pendingCompare) {
+      if (!dynamic(record)) continue;
+      keepNodeModulesDirs.add(record.directory);
+      const allDeps = { ...record.manifest.dependencies, ...record.manifest.devDependencies, ...record.manifest.optionalDependencies, ...record.manifest.peerDependencies };
+      for (const range of Object.values(allDeps)) {
+        const match = typeof range === 'string' && /^(?:file:|link:)(.+)$/.exec(range);
+        if (!match) continue;
+        const resolved = path.resolve(record.directory, match[1]);
+        keepNodeModulesDirs.add(resolved);
+        try { keepNodeModulesDirs.add(await realpath(resolved)); } catch { /* Missing local target will fail validation later. */ }
+      }
+    }
+    await Promise.all(discoveredTargets.map(async name => {
+      const pkgDir = path.join(root, name);
+      let canonical = pkgDir;
+      try { canonical = await realpath(pkgDir); } catch { return; }
+      if (keepNodeModulesDirs.has(pkgDir) || keepNodeModulesDirs.has(canonical)) return;
+      const nm = path.join(canonical, 'node_modules');
+      if (await exists(nm)) omittedSiblingNodeModules.add(nm);
+    }));
+    phase = 'compare';
+    remainingFullContext = pendingCompare.filter(fullContext).length;
+    // Warm public registry metadata concurrently ahead of the worker pool without
+    // changing pool concurrency bounds or touching non-npmjs / custom-proxy registries.
+    const prefetchStop = new AbortController();
+    let prefetchTask = Promise.resolve();
+    if (!customHttpEnv && npmHelper?.available && pendingCompare.length > 1) {
+      const prefetchLimit = Math.min(12, Math.max(concurrency * 3, 8));
+      // Prioritize full-context packages first so the serial lane never waits on HTTP.
+      const prefetchOrder = [
+        ...pendingCompare.filter(fullContext),
+        ...pendingCompare.filter(record => !fullContext(record)),
+      ];
+      prefetchTask = (async () => {
+        const globalNpmrc = await readGlobalNpmrc().catch(() => null);
+        if (!globalNpmrc || globalNpmrc.customHttp || signal.aborted || prefetchStop.signal.aborted) return;
+        await pool(prefetchOrder, prefetchLimit, async record => {
+          if (signal.aborted || prefetchStop.signal.aborted) return;
+          let registry = record.manifest.publishConfig?.registry;
+          if (registry === undefined || registry === null) {
+            const scope = record.name.startsWith('@') ? `${record.name.split('/')[0]}:registry` : null;
+            try { registry = await npmHelper.resolveRegistry(record.directory, scope, signal); }
+            catch { return; }
+            if (typeof registry === 'string' && /^https?:\/\//.test(registry)) record.prefetchedRegistry = registry;
+          }
+          if (!directRegistryOrigin(registry)) return;
+          const pkgConfig = await readPackageConfiguration(record.directory).catch(() => null);
+          if (!pkgConfig || pkgConfig.customHttp) return;
+          const directKey = `${registry}\0${record.name}`;
+          if (directLatestCache.has(directKey)) return;
+          const receiptFile = uploadReceiptPath(cacheDir, registry, record.name);
+          if (await exists(receiptFile)) return;
+          const promise = fetchDirectManifest(registry, record.name, 'latest', { signal }).catch(() => ({ hit: false }));
+          directLatestCache.set(directKey, promise);
+          await promise;
+        });
+      })().catch(() => {});
+    }
+    try {
+      await pool(pendingCompare, concurrency, compare, fullContext);
+    } finally {
+      prefetchStop.abort();
+      await prefetchTask;
+    }
+    const candidates = records.filter(record => record.status === 'candidate');
+    phase = 'prepare';
+    remainingFullContext = candidates.filter(fullContext).length;
+    if (!remainingFullContext) await recycler.discardAll();
     // Release every preparation workspace before the first upload or browser challenge.
-    await pool(records.filter(record => record.status === 'candidate'), concurrency, prepare, dynamic);
-    for (const record of records.filter(item => item.status === 'ready')) {
+    await pool(candidates, concurrency, prepare, fullContext);
+    phase = 'publish';
+    await recycler.discardAll();
+    await pool(records.filter(item => item.status === 'ready'), concurrency, async record => {
       try { record.requires = await dependencies(record); }
       catch (error) { emit(record, 'dependency', error.message, signal.aborted ? 'cancelled' : error.blocked ? 'blocked' : 'failed'); }
-    }
+    });
     const pending = new Set(records.filter(record => record.status === 'ready'));
     while (pending.size) {
       let progress = false;
@@ -713,7 +1046,11 @@ export async function runRelease(options = {}) {
     // All users own their cleanup until they settle; scratch outlives probes and hooks.
     await Promise.allSettled(activeMonitors);
     try { await hookTail; }
-    finally { await removeOwnedTree(temporary); }
+    finally {
+      await npmHelper?.close().catch(() => {});
+      await recycler.close().catch(() => {});
+      await removeOwnedTree(temporary);
+    }
   }
   const counts = { total: records.length, candidates: records.filter(record => record.candidate).length, unchanged: 0, skipped: 0, ready: 0, published: 0, processing: 0, failed: 0, blocked: 0, cancelled: 0 };
   for (const record of records) {
@@ -721,7 +1058,7 @@ export async function runRelease(options = {}) {
     counts[record.status]++;
   }
   const exitCode = signal?.aborted || counts.cancelled ? 130 : counts.failed || counts.blocked || counts.processing || records.some(record => record.warnings.some(warning => warning.includes('hook failed') || warning.includes('cleanup failed'))) ? 1 : 0;
-  const publicRecords = records.map(record => Object.fromEntries(Object.entries(record).filter(([key]) => !['manifest', 'releaseManifest', 'releaseBundles', 'workspace', 'cleanWorkspace', 'prepared', 'remote', 'comparedRemote', 'registry', 'registryKey', 'requires', 'bundles', 'receiptFile'].includes(key))));
+  const publicRecords = records.map(record => Object.fromEntries(Object.entries(record).filter(([key]) => !['manifest', 'releaseManifest', 'releaseBundles', 'workspace', 'cleanWorkspace', 'prepared', 'remote', 'comparedRemote', 'registry', 'registryKey', 'requires', 'bundles', 'receiptFile', 'recycledState', 'directRegistryAllowed', 'publicDirectRegistry', 'needsFullContext', 'prefetchedRegistry'].includes(key))));
   const report = { schemaVersion: 1, id, root, mode, publisher, access: accessLevel, startedAt, finishedAt: new Date().toISOString(), logDir, counts, exitCode, records: publicRecords, warnings: observerError ? [`Progress callback failed: ${observerError}`] : [] };
   return { records: publicRecords, counts, exitCode, report };
 }

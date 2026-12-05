@@ -23,8 +23,7 @@ function paxFields(bytes) {
   return fields;
 }
 
-export async function artifact(file) {
-  const compressed = await readFile(file);
+export function artifactFromBuffer(compressed) {
   const tar = gunzipSync(compressed, { maxOutputLength: 512 * 1024 * 1024 });
   const files = new Map();
   let manifest;
@@ -59,6 +58,10 @@ export async function artifact(file) {
   }
   if (!files.has('package.json')) throw new Error('Packed artifact has no package.json');
   return { compressed, files, manifest };
+}
+
+export async function artifact(file) {
+  return artifactFromBuffer(await readFile(file));
 }
 
 export function equalArtifacts(a, b) {

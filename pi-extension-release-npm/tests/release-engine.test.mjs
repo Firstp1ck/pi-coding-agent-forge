@@ -1241,3 +1241,60 @@ await test('checkpoint restore errors stay private while verified publication re
     await f.close();
   }
 });
+
+await test('lean full-context snapshots fall back automatically when a hook reads an unrelated sibling node_modules', async () => {
+  const scripts = { prepublishOnly: 'read-sibling-nm' };
+  const f = await fixture({
+    consumer: { scripts },
+    'sibling-ordinary': {},
+  }, {
+    packages: {
+      '@test/consumer': {
+        remote: remote('@test/consumer', '1.0.0', 'old', { scripts }),
+        buildInput: '../sibling-ordinary/node_modules/helper/payload.txt',
+      },
+      '@test/sibling-ordinary': { remote: remote('@test/sibling-ordinary') },
+    },
+  });
+  try {
+    await mkdir(path.join(f.root, 'sibling-ordinary/node_modules/helper'), { recursive: true });
+    await writeFile(path.join(f.root, 'sibling-ordinary/node_modules/helper/payload.txt'), 'from sibling node_modules');
+    const result = await f.run({ mode: 'publish' });
+    assert.equal(result.exitCode, 0, JSON.stringify(result.records));
+    assert.equal(byTarget(result).consumer.status, 'published');
+    assert.equal(byTarget(result)['sibling-ordinary'].status, 'unchanged');
+    const published = JSON.parse(await readFile(path.join(f.temporary, 'published/-test-consumer.json'), 'utf8'));
+    assert.equal(Buffer.from(published.files['index.js'].base64, 'base64').toString(), 'from sibling node_modules');
+    assert.equal(await readFile(path.join(f.root, 'consumer/index.js'), 'utf8'), 'local content');
+  } finally { await f.close(); }
+});
+
+await test('bundle-only packages isolate without creating a full repository context snapshot', async () => {
+  const extra = { bundledDependencies: ['bundle'] };
+  const published = remote('@test/bundled', '1.0.0', 'local content', extra);
+  published.files['node_modules/bundle/package.json'] = JSON.stringify({ name: 'bundle', version: '1.0.0' });
+  const f = await fixture({ bundled: extra, ordinary: {} }, {
+    packages: { '@test/bundled': { remote: published }, '@test/ordinary': { remote: remote('@test/ordinary') } },
+  });
+  const previousCache = process.env.XDG_CACHE_HOME;
+  process.env.XDG_CACHE_HOME = path.join(f.temporary, 'xdg-bundle-only');
+  const scratch = path.join(process.env.XDG_CACHE_HOME, 'pi-release-npm-workspaces');
+  let sawContext = false;
+  try {
+    await mkdir(path.join(f.root, 'bundled/node_modules/bundle'), { recursive: true });
+    await writeFile(path.join(f.root, 'bundled/node_modules/bundle/package.json'), JSON.stringify({ name: 'bundle', version: '1.0.0' }));
+    const result = await f.run({ onEvent: event => {
+      if (event.detail !== 'Building isolated comparison artifact') return;
+      for (const run of readdirSync(scratch)) {
+        if (readdirSync(path.join(scratch, run)).some(name => /^context-\d+$/.test(name))) sawContext = true;
+      }
+    } });
+    assert.equal(result.exitCode, 0, JSON.stringify(result.records));
+    assert.equal(byTarget(result).bundled.status, 'unchanged');
+    assert.equal(byTarget(result).bundled.cached, false);
+    assert.equal(sawContext, false, 'bundle-only package must not trigger a full repository snapshot');
+  } finally {
+    if (previousCache === undefined) delete process.env.XDG_CACHE_HOME; else process.env.XDG_CACHE_HOME = previousCache;
+    await f.close();
+  }
+});
