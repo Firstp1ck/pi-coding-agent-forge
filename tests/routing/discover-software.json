@@ -1,9 +1,9 @@
 {
   "skill": "discover-software",
   "should_trigger": [
-    "Find lesser-known open-source budgeting apps with an appealing UI and free local use. Include new hobby projects.",
-    "Search Reddit, X, Discord and smaller code forges for indie offline note tools with CLI installation and inspected demo frames.",
-    "Find niche self-hosted photo tools beyond the usual recommendations and link the exact installation pages."
+    "Find lesser-known open-source budgeting apps with an appealing UI and free local use. Include native desktop, TUI, and new hobby projects.",
+    "Search code forges, Show HN, Reddit, X, and Discord for indie offline note apps and compare their interfaces in a gallery with verbatim install or source-build steps.",
+    "Find niche self-hosted or native homebrewing tools beyond the usual recommendations and link the exact installation pages."
   ],
   "should_not_trigger": [
     "What license does this named product use?",

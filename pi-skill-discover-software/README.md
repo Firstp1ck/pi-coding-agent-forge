@@ -1,36 +1,35 @@
 # Discover Software
 
-Find lesser-known open-source apps you can run locally for free, with an appealing interface and documented terminal installation.
+Find lesser-known open-source apps you can run locally for free, compare their real interfaces side-by-side in an interactive HTML gallery, and get verbatim install or build commands.
 
 ## Helpful when
 
-- Search results keep returning the same established products.
-- You want to find hobby projects and solo developers' tools across smaller forges and communities.
-- You want to compare real interfaces before choosing something to install.
+- Search results keep returning the same established mainstream products.
+- You want hobby projects, solo-developer launches, and native or terminal tools alongside self-hosted apps.
+- You want to inspect real application screens side-by-side before deciding what to install or build from source.
 
 ## What to share with Pi
 
-- The job you want to do and any required features.
-- Your operating system, architecture and preferred setup, such as a desktop app, terminal tool or local web server.
-- Tools you already know, examples of interfaces you like, and any constraints you want to change.
+- The core job you want to do and must-have features.
+- Your operating system, architecture, and preferred style (native desktop app, terminal UI, local web server, or a mix).
+- Tools you already know, UI styles you like, and any default filter you want to change.
 
 ## Try asking
 
-> Find lesser-known open-source personal issue trackers for Linux. Search smaller code forges, Reddit, X, Discord and YouTube. Include new hobby projects. I want free local use, an appealing UI and a documented CLI installation path. Prefer video or GIF demos and link the exact page supporting every install command.
+> Find lesser-known open-source personal budgeting apps for Linux. Include native desktop and terminal tools as well as self-hosted apps, plus new solo projects. I want free local use, an appealing UI, and exact install or source-build commands linked to their documentation.
 
 You can also start with `/skill:discover-software` to load the workflow explicitly.
 
 ## What you'll get
 
-- At least 10 qualified tools for broad categories or at least 5 for niche ones, with additional verified matches welcome and any shortfall explained.
-- Source-backed license, local-use and platform details, plus install commands labelled "documented, not run" and links to their supporting pages.
-- Inspected screenshots or demo frames, a reasoned UI assessment and an honest account of which sources were searched or inaccessible. When available, `frontend-design` guides the GUI critique.
-
-Project age is context. A new release can qualify immediately; fit, observed UI and your deployment preferences determine the order.
+- An **interactive HTML gallery** (plus a short ranked chat summary) comparing inspected screenshots and demo frames side-by-side, filterable by UI tier, architecture (`Native`, `Local server`, `TUI`), install type, and release status.
+- At least 10 qualified tools for broad categories or at least 5 for niche ones, with partial/adjacent tools kept in a separate footer instead of padding the list.
+- Ranked acquisition paths — **CLI install** (preferred), **Release binary/package**, or **Source build** — with complete verbatim command blocks labelled "documented, not run" and linked directly to the supporting documentation section.
+- Verified open-source licensing, local-use details, age-neutral proof-of-life labels (**Shipped release** vs **Early prototype**), and an honest source-coverage summary.
 
 ## Keep in mind
 
-Your agent needs web search, page reading and image viewing. It uses available tools and does not install candidates. Without inspectable real UI evidence, a candidate is excluded. Published demos do not prove the current build works, and the workflow cannot guarantee a complete list of every project.
+Your agent needs web search, page reading, image viewing, and Node.js 20+ for the bundled discovery helper. It never executes candidate install or build commands. Published screenshots show visible layout and craft only; they do not prove runtime reliability, keyboard navigation, or accessibility.
 
 ## Install
 
@@ -38,8 +37,8 @@ Your agent needs web search, page reading and image viewing. It uses available t
 pi install npm:@firstpick/pi-skill-discover-software
 ```
 
-Start a fresh session, then ask for a search like the example above. Installation adds instructions; it does not configure search services or API accounts.
+Start a fresh session, then ask for a search like the example above. Installation adds the skill and its zero-dependency helper; it does not configure search services or API accounts.
 
 ## Technical details
 
-See [TECHNICAL.md](TECHNICAL.md) for requirements, available search routes, defaults, privacy and limitations. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md) for packaging and release checks.
+See [TECHNICAL.md](TECHNICAL.md) for requirements, source coverage, filters, gallery details, privacy, and troubleshooting. Contributors can use [DEVELOPMENT.md](DEVELOPMENT.md) for implementation, testing, and release checks.
