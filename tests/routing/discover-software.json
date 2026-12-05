@@ -1,0 +1,16 @@
+{
+  "skill": "discover-software",
+  "should_trigger": [
+    "Find lesser-known open-source budgeting apps with an appealing UI and free local use. Include native desktop, TUI, and new hobby projects.",
+    "Search code forges, Show HN, Reddit, X, and Discord for indie offline note apps and compare their interfaces in a gallery with verbatim install or source-build steps.",
+    "Find niche self-hosted or native homebrewing tools beyond the usual recommendations and link the exact installation pages."
+  ],
+  "should_not_trigger": [
+    "What license does this named product use?",
+    "Install this issue tracker with Docker.",
+    "Choose a Rust SQLite library for our backend.",
+    "Summarize this Discord discussion.",
+    "Build a personal Kanban application."
+  ],
+  "notes": "Ordinary recommendations use their normal workflow unless the context requests lesser-known software or invokes this skill. Fixtures describe routing boundaries; schema validation does not establish live routing accuracy."
+}

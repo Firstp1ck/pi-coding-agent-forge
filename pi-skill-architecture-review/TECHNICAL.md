@@ -16,7 +16,7 @@ OMP 19.2.1 can link a local checkout with `omp plugin link /path/to/pi-skill-arc
 
 ## Review inputs and scope
 
-Supply a design, implementation area, or concrete change that has become difficult. Relevant callers, tests, glossary entries, and existing decisions help establish the actual contract. Without a named area, the skill uses recent change history to propose a bounded scope rather than surveying the entire repository by default.
+Supply a design, implementation area, or concrete change that has become difficult. Relevant callers, tests, glossary entries, and existing decisions help establish the actual contract. Without a named area, the skill looks for recurring changes and files that change together, discounting mechanical churn. If history is unavailable or inconclusive, it follows a core user or data workflow and explains the chosen scope.
 
 ## How recommendations are assessed
 
@@ -24,10 +24,16 @@ An interface includes ordering, invariants, failure behavior, configuration, and
 
 A small wrapper can be worthwhile when it owns validation, resources, or compatibility. A large file is not automatically a poor module. Dependency and line counts are evidence to interpret, not universal pass/fail thresholds.
 
+Where domain meaning affects a design, the review checks a concrete scenario against an independent requirement, worked example, or established behavior. Conflicting terminology and missing expectations remain visible rather than being resolved by assuming the code is correct.
+
 ## Compatibility and verification limits
 
-When relevant, the review covers supported consumers, mixed-version data access, migration recovery, cancellation, retries, concurrency, and operational signals. Proposed checks are identified separately from checks actually executed. A dependency listing alone cannot prove the source structure is acyclic.
+When relevant, the review covers supported consumers, mixed-version data access, migration recovery, cancellation, retries, concurrency, authorization and data isolation, and operational signals. Proposed checks are identified separately from checks actually executed. Substitutes are assessed against the real dependency's relevant behavior; a dependency listing alone cannot prove the source structure is acyclic.
+
+The review scales to the question. It can run permitted checks that produce isolated build or test artifacts without changing tracked files, shared data, or external systems. Static skill validation and successful delivery do not establish that the guidance improves model behavior.
 
 ## Output and record ownership
 
-The result identifies evidence, consequences, alternatives, and unresolved decisions. A review is read-only. Reports or ADRs are saved only when the request or active authorized workflow calls for them, using your repository's record convention. No named security agent or sibling workspace is required.
+The result leads with a recommended next action, which may be to keep the current design. Findings explain evidence, consequences, benefits, costs, and uncertainty. Defect consequences are distinguished from confidence in proposed improvements without requiring a fixed rating scale. A before/after sketch is included when it clarifies a proposal; detailed designs and diagrams are not required for every finding.
+
+A review-only task leaves project files, glossaries, architecture decision records, and notes unchanged. Reports or decisions are saved only when the request or active authorized workflow calls for them, using your repository's record convention. No companion skill, fixed agent, or document layout is required.

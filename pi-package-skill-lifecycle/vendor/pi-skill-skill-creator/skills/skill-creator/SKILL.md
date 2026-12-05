@@ -1,6 +1,6 @@
 ---
 name: skill-creator
-description: Use when drafting new reusable Pi/Agent Skills from repeated successful workflows, troubleshooting trajectories, notes, or PATCH.md files. Enforces reusability checks, writes disabled drafts, adds contract tests when possible, and asks before enablement.
+description: Draft reusable Pi/Agent Skills from successful workflows, notes, or PATCH.md files, including project-specific application verification recipes. Checks reusability and leaves drafts disabled for review before enablement.
 ---
 
 # Skill Creator
@@ -29,8 +29,9 @@ Use this skill when the user wants to create a new skill from:
 - An expensive or high-risk workflow worth standardizing after one strong success.
 - Troubleshooting notes, LEARNINGS notes, or a `PATCH.md` that describe a reusable procedure.
 - A Pi package maintenance workflow that should become a portable Agent Skill.
+- A project's recurring application checks that should become a reusable verification skill.
 
-Do **not** create a skill when the task is one-off, vague, unverified, or better captured as a short memory note.
+Do **not** create a skill when the task is one-off, vague, unverified, or better captured as a short memory note. The project verification mode below may retain blocked procedures as explicitly incomplete drafts, without claiming they worked.
 
 ## Reusability Gate
 
@@ -41,6 +42,12 @@ Before drafting, confirm one of these is true:
 3. The workflow is strategically likely to recur across packages/projects.
 
 If none is true, recommend a note or LEARNINGS entry instead of a skill.
+
+## Project verification skills
+
+When asked to create or update a reusable verification skill for an application, read [references/PROJECT-VERIFICATION.md](references/PROJECT-VERIFICATION.md). Inspect the project, establish a working journey, and capture its procedure as a disabled draft using the workflow below. Existing repository tests and scripts remain the source of truth.
+
+This mode authors a reusable recipe. A request to test the app once or assess release readiness does not by itself request skill creation.
 
 ## Workflow
 

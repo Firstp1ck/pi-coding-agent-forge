@@ -22,6 +22,10 @@ Success returns `content: [{type:"text", text: ...}]` and `details` with `ok`, n
 
 `skills/skill-creator/scripts/skill_creator_lib.mjs` owns generation, sanitization, reusability validation, output guards, generated tests, and CLI parsing. The three executable `.mjs` wrappers preserve their entry points. The manifest ships the skill, every reference/example, scripts, tests, and all three guides. Protected instruction/reference/routing files must remain byte-identical unless a separately approved policy change is required.
 
+## Project verification authoring
+
+`skills/skill-creator/references/PROJECT-VERIFICATION.md` supplies the conditional authoring workflow linked from the canonical skill. It reuses the existing draft tools; no parser, tool schema, generator, dependency, or output guard changes. The agent completes the scaffold with observed application instructions and proves a journey separately from structural evaluation. Regenerate the enclosing OMP inventory from the canonical source rather than editing that copy.
+
 ## Verification
 
 From this package directory:

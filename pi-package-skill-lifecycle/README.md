@@ -8,6 +8,7 @@ Remember skill feedback, audit your skill bank, evaluate skills, and prepare dis
 - Audit installed skills and review overlap or cleanup plans.
 - Evaluate skill structure, routing examples, safety guidance, and selected tests.
 - Draft reusable skills without enabling them automatically.
+- Capture project-specific application verification as a reusable, tested recipe.
 - Turn failure evidence into refinement proposals that require separate review.
 
 ## Install
@@ -35,6 +36,7 @@ Run `/memory-helper-status` first to check the memory destination. Then ask your
 - “Audit my installed skills and show duplicates or stale packages.”
 - “Evaluate this skill before I enable it.”
 - “Draft a reusable skill from this repeated workflow.”
+- “Create a reusable verification skill for this project using its existing tests, and leave it disabled for review.”
 - “Prepare a refinement proposal from this failed skill run.”
 
 Start with `/skillbank-audit ./skill-bank-audit.md` for a read-only report. Use `skill_eval_run /path/to/draft/SKILL.md --skip-tests` from your shell to inspect an untrusted draft without executing its tests.

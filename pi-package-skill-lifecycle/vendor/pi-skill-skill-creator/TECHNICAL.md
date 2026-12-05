@@ -26,6 +26,12 @@ The existing explicit approval controls are `allowDiscoveredOutput` for tools an
 
 Under OMP, `PI_CODING_AGENT_DIR` also redirects host configuration, models, and sessions. It is not a draft-only setting. OMP profiles can establish that override themselves. No content moves when changing hosts or profiles; check the resolved output path returned by the tool.
 
+## Project verification recipes
+
+Ask the `skill-creator` skill to create a reusable verification skill for a project. This is an authoring mode, not a new tool or command option. The agent inspects the application's launch commands and test harness, records important journeys and expected outcomes, and writes a disabled draft with evidence and cleanup instructions.
+
+The recipe references existing repository tests and scripts. It must be exercised through at least one complete journey before it is reported as verified. Other journeys and unavailable platforms remain explicitly unverified. If execution is blocked, the output stays an incomplete draft. Creation does not install the recipe, change discovery settings, or authorize production writes.
+
 ## Commands
 
 From the installed `skill-creator` skill directory, use Node explicitly:

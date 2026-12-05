@@ -3,12 +3,16 @@
   "should_trigger": [
     "Create a reusable Agent Skill from this repeated successful workflow",
     "Draft a Pi skill from these notes but do not enable it yet",
-    "Turn this PATCH.md workflow into a portable skill skeleton with tests"
+    "Turn this PATCH.md workflow into a portable skill skeleton with tests",
+    "Create a reusable verification skill for this project using its existing test harness",
+    "Update this project's verification skill after its launch command changed"
   ],
   "should_not_trigger": [
     "Audit all installed skills for duplicates and missing tests",
     "Create a refinement plan for a skill that failed a user correction",
-    "Search per-skill memory for repo-explorer observations"
+    "Search per-skill memory for repo-explorer observations",
+    "Test the checkout workflow once and report whether it works",
+    "Assess release readiness against the existing acceptance gates"
   ],
   "ambiguous": [
     {
