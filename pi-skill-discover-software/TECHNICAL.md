@@ -36,7 +36,7 @@ Local architecture and offline capability are assessed separately. A browser app
 
 An explicit waiver changes only the matching requirement. It does not waive the remaining filters. Age, a low star count, solo maintenance or an alpha label alone does not exclude a project or create a ranking penalty.
 
-The targets are 20 distinct qualified tools for a broad category and 5–10 for a niche category, aiming for 10 when available. Count requests override those defaults. Editions, platforms and install methods do not count as separate tools. Search stops at the declared bounds or when varied searches stop finding new qualified candidates. Shortfalls are explicit; failed candidates do not fill the list.
+The minimums are at least 10 distinct qualified tools for a broad category and at least 5 for a niche category. These are not list-size caps: include additional qualified matches when found within the search and verification bounds. Count requests override those defaults. Editions, platforms and install methods do not count as separate tools. After accounting for source coverage, search can stop when the target is met; further search to establish saturation is not required. Search also stops at the declared bounds or when varied searches stop finding new qualified candidates. Shortfalls are explicit; failed candidates do not fill the list.
 
 ## Evidence and operational limits
 
