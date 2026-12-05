@@ -7,6 +7,7 @@ Draft reusable Agent Skills from successful work, then review them before making
 - You have repeated a successful workflow at least three times.
 - A costly troubleshooting procedure would be useful again.
 - Notes or a `PATCH.md` contain a verified process worth turning into a skill.
+- You want a reusable verification recipe for a project's important user workflows.
 
 ## What to share with your agent
 
@@ -19,6 +20,8 @@ Draft reusable Agent Skills from successful work, then review them before making
 > Draft a reusable skill from `notes/package-cleanup.md`. We have used this process successfully three times. Include tests and routing examples, keep the source notes sanitized, and leave the draft disabled for review.
 
 The `skill_create_draft`, `skill_create_from_notes`, and `skill_create_from_patch` tools accept inline notes, a notes file, or a patch artifact. They require reusability evidence. You can also use the bundled Node.js commands; see [the reference](TECHNICAL.md#commands).
+
+For application verification, ask: "Create a reusable verification skill for this project. Reuse its existing test harness, prove one important user journey, and leave the draft disabled for review."
 
 ## What you’ll get
 

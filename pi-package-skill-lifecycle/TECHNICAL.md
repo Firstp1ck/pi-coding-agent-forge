@@ -58,6 +58,8 @@ For an isolated experiment, choose a private HOME and agent directory before sta
 
 Creator output defaults to the configured agent's `drafts/skills`; generated skills remain outside enabled roots. Supplying a destination does not approve installation or enablement. Refinement supports `dryRun=true` for no file writes and `writeMemory=false` for a proposal without a memory append. Its proposal and memory append are separate operations; inspect both after partial failure before retrying.
 
+Creator also supports authoring project-specific verification recipes: launch, user journeys, expected results, evidence, and cleanup. This mode reuses existing tests and requires a complete journey before claiming a verified recipe. See [Creator's verification guidance](vendor/pi-skill-skill-creator/TECHNICAL.md#project-verification-recipes) for limits and draft behavior.
+
 ## Safety and updates
 
 Read the bundled [lifecycle policy](references/SKILL-LIFECYCLE-POLICY.md) before enablement, publishing, pruning, merging or production edits. Audits and proposals grant no approval. Generated drafts need evaluation and separate approval before enabling.
