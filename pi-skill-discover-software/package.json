@@ -1,8 +1,12 @@
 {
   "name": "@firstpick/pi-skill-discover-software",
   "version": "0.1.0",
-  "description": "Discover lesser-known open-source software across code forges, Reddit, X, Discord and YouTube, with verified free local use, CLI install references and inspected UI evidence.",
+  "description": "Discover lesser-known open-source local software across code forges, Show HN, Reddit, catalogues, X and Discord, with verified licensing, verbatim install/build steps, and an interactive visual HTML gallery.",
   "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-discover-software#readme",
   "repository": {
     "type": "git",
@@ -28,9 +32,14 @@
       "./skills"
     ]
   },
+  "scripts": {
+    "test": "node --test tests/discover.test.mjs",
+    "check": "node --check skills/discover-software/scripts/discover.mjs"
+  },
   "files": [
     "skills/discover-software/SKILL.md",
     "skills/discover-software/references",
+    "skills/discover-software/scripts",
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
