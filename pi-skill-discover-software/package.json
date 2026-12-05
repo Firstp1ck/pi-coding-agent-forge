@@ -1,0 +1,39 @@
+{
+  "name": "@firstpick/pi-skill-discover-software",
+  "version": "0.1.0",
+  "description": "Discover lesser-known open-source software across code forges, Reddit, X, Discord and YouTube, with verified free local use, CLI install references and inspected UI evidence.",
+  "license": "MIT",
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-discover-software#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-skill-discover-software"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "skill",
+    "agent-skill",
+    "discover-software",
+    "open-source",
+    "local-first",
+    "software-discovery"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "files": [
+    "skills/discover-software/SKILL.md",
+    "skills/discover-software/references",
+    "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "LICENSE"
+  ]
+}

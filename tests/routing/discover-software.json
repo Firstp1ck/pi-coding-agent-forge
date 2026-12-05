@@ -1,0 +1,16 @@
+{
+  "skill": "discover-software",
+  "should_trigger": [
+    "Find lesser-known open-source budgeting apps with an appealing UI and free local use. Include new hobby projects.",
+    "Search Reddit, X, Discord and smaller code forges for indie offline note tools with CLI installation and inspected demo frames.",
+    "Find niche self-hosted photo tools beyond the usual recommendations and link the exact installation pages."
+  ],
+  "should_not_trigger": [
+    "What license does this named product use?",
+    "Install this issue tracker with Docker.",
+    "Choose a Rust SQLite library for our backend.",
+    "Summarize this Discord discussion.",
+    "Build a personal Kanban application."
+  ],
+  "notes": "Ordinary recommendations use their normal workflow unless the context requests lesser-known software or invokes this skill. Fixtures describe routing boundaries; schema validation does not establish live routing accuracy."
+}
