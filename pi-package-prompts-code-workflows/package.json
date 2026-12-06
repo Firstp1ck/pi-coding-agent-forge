@@ -25,6 +25,8 @@
   "pi": {
     "prompts": [
       "./commands/fix.md",
+      "./commands/test-audit.md",
+      "./commands/edge-case-review.md",
       "./commands/incident.md",
       "./commands/implement.md",
       "./commands/issue-fix.md",

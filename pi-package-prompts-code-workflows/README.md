@@ -5,6 +5,7 @@ Adds ready-made prompts for reviews, bug fixes, full plan implementation, issue 
 ## What you can do
 
 - Reviews code and fixes bugs in Pi and Oh My Pi, also called OMP.
+- Audits test quality and runtime, and checks consequential edge cases with Gemini Neon.
 - Implements the agent's recommendations while letting you exclude specific points.
 - Implements a complete plan document with delegated workers, reviews, and VM or GUI verification, ending in a pull request ready to merge.
 - Includes issue investigation and implementation flows.
@@ -34,6 +35,8 @@ This creates a user-level link. Keep the checkout at that path and start a fresh
 Start a fresh session in the repository you want to work on and try `/code-review-prompt src/storage.ts`. It works the same way in Pi and OMP. In Pi, `/review src/storage.ts` sends the same instructions unless the Review extension is installed. That extension also registers `/review`, and Pi runs extension commands before prompt templates. Use `/fix` or `/incident` for repair and triage work, with the relevant issue or error as context.
 
 - `/fix` — fix a reported issue end-to-end with verification.
+- `/test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
+- `/edge-case-review [scope]` — ask Gemini Neon to find edge cases, then independently verify its findings.
 - `/project <outcome>` — start, update, or resume a project. For example, `/project Resume the storage migration from the active plan.`
 - `/implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/incident` — triage incidents with impact, severity, mitigation, and investigation plan.
@@ -55,6 +58,8 @@ For example, `/recomended 2 "documentation changes"` implements the other recomm
 `/land-page` edits the current frontend project. Commit or stash work you need to protect, and review all five routes before choosing a direction.
 
 The `/fix` prompt scales investigation to the failure: a focused reproduction for simple repairs, and evidence-driven diagnosis for ambiguous bugs.
+
+`/test-audit` reports findings without editing files unless you add `--fix`. `/edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
 
 ## Technical details
 

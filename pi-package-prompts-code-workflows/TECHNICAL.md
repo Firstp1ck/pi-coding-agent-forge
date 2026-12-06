@@ -25,6 +25,8 @@ Commands accept trailing context through their argument placeholders. `/sum-issu
 | `/code-review-prompt [files/context]` | Same | Review selected code and report prioritized findings. |
 | `/review [files/context]` | Not available; OMP's built-in reviewer owns it | The same review template under its original Pi name. |
 | `/fix [issue/context]` | Same | Diagnose and repair an issue, then verify it. |
+| `/test-audit [scope] [--fix]` | Same | Review test quality and runtime; optionally correct confirmed test defects. |
+| `/edge-case-review [scope]` | Same | Discover edge cases with Gemini Neon and verify each candidate. |
 | `/project <outcome>` | Same | Start, update, or resume work. |
 | `/implement <plan-doc>` | Same | Implement a complete plan and open a pull request ready to merge. |
 | `/incident [issue/context]` | Same | Triage impact, mitigation, and investigation. |
@@ -45,6 +47,14 @@ Run it without arguments to implement all actionable recommendations. If the sou
 ## Focused bug fixes
 
 `/fix [issue or context]` first establishes the reported failure and checks the affected behavior after the smallest coherent repair. Difficult failures get a minimized reproduction and distinguishing hypotheses. If the failing environment is unavailable, the result labels inference and unverified behavior. A simple fix stays lightweight, preserves unrelated work, and does not automatically start agents or install dependencies.
+
+## Test audits and edge cases
+
+`/test-audit tests/storage` inspects the specified tests and the production behavior they exercise. Omit the scope to audit the current repository. The default is read-only. `/test-audit tests/storage --fix` also authorizes focused test and test-setup corrections. It preserves useful regression, security, compatibility, and boundary checks. Production defects are reported for a separate fix. Timing claims require comparable workloads and environments.
+
+`/edge-case-review plans/planned/import.md` reviews a plan, diff, files, or a named workflow. Without a scope, it uses the active task's changes, or the repository's main workflows when there is no active change. The host needs supported delegation and Gemini Neon access. Firstpick's environment selects Gemini 4 Neon at high effort by default. Missing access is reported without a silent substitution. The parent verifies Neon's candidates against requirements, source, and observable behavior; candidates that cannot be reproduced remain unverified. This command makes no project edits.
+
+Both commands follow the host's resource limits and review rules. They return results in chat unless you request a saved report, and neither starts hosted CI, pushes, or publishes changes.
 
 ## Plan implementation
 
@@ -101,7 +111,7 @@ omp plugin list
 
 The link is user-level, so these prompts are available in your other OMP projects too. Keep the checkout at the linked path for as long as you use it. After an update, start a fresh session so OMP discovers the current resources. Moving or removing the checkout breaks the link; link its new location before starting another session.
 
-Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other nine command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
+Use `/code-review-prompt` to reach this package's review instructions. OMP 19.2.1 handles `/review` as its native reviewer, including in print mode. The other command names match Pi. If the alias is missing, verify the link, avoid starting OMP with `--no-extensions`, and start a fresh session.
 
 ## Same-named extension commands
 
