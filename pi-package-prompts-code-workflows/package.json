@@ -27,6 +27,7 @@
       "./commands/fix.md",
       "./commands/test-audit.md",
       "./commands/edge-case-review.md",
+      "./commands/performance-boost.md",
       "./commands/incident.md",
       "./commands/implement.md",
       "./commands/issue-fix.md",

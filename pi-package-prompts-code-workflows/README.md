@@ -6,6 +6,7 @@ Adds ready-made prompts for reviews, bug fixes, full plan implementation, issue 
 
 - Reviews code and fixes bugs in Pi and Oh My Pi, also called OMP.
 - Audits test quality and runtime, and checks consequential edge cases with Gemini Neon.
+- Pursues major performance improvements with Gemini Neon and measures the complete workflow before and after.
 - Implements the agent's recommendations while letting you exclude specific points.
 - Implements a complete plan document with delegated workers, reviews, and VM or GUI verification, ending in a pull request ready to merge.
 - Includes issue investigation and implementation flows.
@@ -37,6 +38,7 @@ Start a fresh session in the repository you want to work on and try `/code-revie
 - `/fix` — fix a reported issue end-to-end with verification.
 - `/test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
 - `/edge-case-review [scope]` — ask Gemini Neon to find edge cases, then independently verify its findings.
+- `/performance-boost [workflow] [target]` — use Gemini Neon to investigate and implement major speed improvements. For example, `/performance-boost document loading aim for 10x faster`.
 - `/project <outcome>` — start, update, or resume a project. For example, `/project Resume the storage migration from the active plan.`
 - `/implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/incident` — triage incidents with impact, severity, mitigation, and investigation plan.
@@ -60,6 +62,8 @@ For example, `/recomended 2 "documentation changes"` implements the other recomm
 The `/fix` prompt scales investigation to the failure: a focused reproduction for simple repairs, and evidence-driven diagnosis for ambiguous bugs.
 
 `/test-audit` reports findings without editing files unless you add `--fix`. `/edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
+
+`/performance-boost` edits the target project. A supplied speedup is a target to investigate, not a guarantee. It requires measured results and preserves the workflow's behavior, reliability, and robustness.
 
 ## Technical details
 

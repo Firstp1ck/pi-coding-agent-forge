@@ -9,6 +9,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `/fix` — fix a reported issue end-to-end with verification.
 - `/test-audit` — audit test quality and runtime; `--fix` permits confirmed test and test-setup corrections only.
 - `/edge-case-review` — request a read-only Neon edge-case search and independently verify candidates.
+- `/performance-boost` — implement major measured performance improvements with Neon while preserving the workflow's contracts.
 - `/project` — start, update, or resume work from an outcome.
 - `/implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request.
 - `/incident` — triage incidents with impact, severity, mitigation, and investigation plan.
@@ -90,3 +91,9 @@ Also exercise `/code-review-prompt` in a real interactive OMP terminal and in Pi
 `commands/edge-case-review.md` accepts a plan, diff, files, or workflow. It requests one bounded read-only Neon review, then requires independent verification and explicit disposition of candidates. Missing model access must not become an unreported substitution. The optional Firstpick guidance path must not become a prerequisite on other installations.
 
 The manifest exposes both commands directly. Host delivery checks should compare their complete expanded bodies, including multiword scope and the literal `--fix` argument. Packaging checks must include both files. Template delivery does not prove model compliance or review quality.
+
+## Performance prompt contract
+
+`commands/performance-boost.md` accepts a workflow and optional speedup target through `$ARGUMENTS`. Preserve the ambitious implementation goal, baseline before changes, structural bottleneck investigation, real elapsed-time measurements, equivalent workloads, and correctness and recovery checks. A requested multiplier is a hypothesis. Never convert an operation-count reduction or an isolated faster step into a claim about the complete workflow without measuring it.
+
+The selected Neon model may work directly or through supported delegation. Host worker contracts and independent review rules still apply. The prompt must report unavailable model access and material tradeoffs, and must not weaken behavior or raise resource limits to meet a target. Packaging and host delivery checks must include this template with multiword context and a target.

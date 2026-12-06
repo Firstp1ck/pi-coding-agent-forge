@@ -27,6 +27,7 @@ Commands accept trailing context through their argument placeholders. `/sum-issu
 | `/fix [issue/context]` | Same | Diagnose and repair an issue, then verify it. |
 | `/test-audit [scope] [--fix]` | Same | Review test quality and runtime; optionally correct confirmed test defects. |
 | `/edge-case-review [scope]` | Same | Discover edge cases with Gemini Neon and verify each candidate. |
+| `/performance-boost [workflow/context] [target]` | Same | Use Neon to implement major performance gains and verify equivalent before/after results. |
 | `/project <outcome>` | Same | Start, update, or resume work. |
 | `/implement <plan-doc>` | Same | Implement a complete plan and open a pull request ready to merge. |
 | `/incident [issue/context]` | Same | Triage impact, mitigation, and investigation. |
@@ -55,6 +56,14 @@ Run it without arguments to implement all actionable recommendations. If the sou
 `/edge-case-review plans/planned/import.md` reviews a plan, diff, files, or a named workflow. Without a scope, it uses the active task's changes, or the repository's main workflows when there is no active change. The host needs supported delegation and Gemini Neon access. Firstpick's environment selects Gemini 4 Neon at high effort by default. Missing access is reported without a silent substitution. The parent verifies Neon's candidates against requirements, source, and observable behavior; candidates that cannot be reproduced remain unverified. This command makes no project edits.
 
 Both commands follow the host's resource limits and review rules. They return results in chat unless you request a saved report, and neither starts hosted CI, pushes, or publishes changes.
+
+## Performance improvements
+
+`/performance-boost document loading aim for 10x faster` selects a workflow and an optional target in plain language. Without an explicit scope, it uses the active task's identified workflow and asks if the target remains unclear. The command edits the project after measuring a baseline and recording a compact plan. It seeks structural improvements that can make the complete workflow multiple times faster. It reports an unsupported target or a limiting tradeoff instead of promising a multiplier.
+
+Gemini Neon investigates and implements the changes. Firstpick's environment selects Gemini 4 Neon at high effort by default, unless you name another model. A session already using the selected model works directly; another model needs supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
+
+The final result includes reproducible benchmarks, equivalent workloads and resource budgets, separate cold and warm results where relevant, and correctness evidence. Faster individual steps and reduced operation counts are reported separately from the complete workflow's elapsed time. Required checks, durability, functionality, and recovery behavior remain part of the contract. The command does not authorize pushing, publishing, merging, or starting hosted CI.
 
 ## Plan implementation
 
