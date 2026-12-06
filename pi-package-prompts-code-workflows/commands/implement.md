@@ -54,7 +54,7 @@ Review briefs check the wave against its plan sections, checklist items, and the
 
 ## 4. Verification
 
-Every checklist item needs current evidence from the final candidate tree: a test, a command and its output, a VM run, or a GUI screenshot. Run the repository's full local CI on the final tree; failed checks block the PR. Do not dispatch or rerun hosted CI without the user's explicit approval naming the workflow and ref.
+Every checklist item needs valid evidence for the final candidate: tests, command output, VM runs, or GUI screenshots. Apply the host's test-result reuse rule to required local CI checks; failures block the PR. Hosted CI dispatches and reruns require explicit approval naming the workflow and ref.
 
 ### VM workflows
 
@@ -76,7 +76,7 @@ Never open foreground application, browser, or VM windows. Use the T3 preview in
 ## 5. Pull request
 
 1. Move the plan to `plans/archive/` once every checklist item is verified, if the repository uses that lifecycle.
-2. Rebase or merge onto the latest default branch as the repository allows, then rerun the full local checks.
+2. Update against the latest default branch as the repository allows; apply the host's test-result reuse rule.
 3. Push the task branch and open the PR with `file-pr`, writing its title and body with `pr-writing`. Link the PR. Include the checklist with evidence, review findings and their disposition, model substitutions and skipped slots, and known limitations.
 4. Run two fresh-context reviews of the PR diff: Fable through the Claude provider and Astra through the Codex provider, with the policy's provider fallback. Verify findings; the worker fixes the accepted ones; two rounds at most.
 5. Leave the PR green and mergeable: required checks passing, every finding fixed or dismissed with a written reason. Do not merge.
@@ -88,7 +88,7 @@ Remove idle worker worktrees and their merged worker branches; keep the task bra
 Report the PR link, branch and head SHA, the requirement checklist with its evidence, review and breaker findings with their disposition, model substitutions and skipped slots, checks that did not run and why, and known limitations.
 
 Rules:
-- Never claim a check passed that you did not observe on the final tree.
+- Report only observed results that remain valid for the final candidate.
 - Never weaken, skip, or delete tests or assertions to get green results.
 - When an ambiguity in the plan surfaces later, during implementation, review, or verification, pause the affected wave and ask through the same native question tool instead of guessing.
 - Stop and ask when the plan conflicts with repository rules, when a destructive step outside a VM or worktree is needed, or when a finding shows the plan itself is wrong.
