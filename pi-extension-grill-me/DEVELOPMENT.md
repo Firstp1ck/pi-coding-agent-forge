@@ -133,7 +133,9 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 
 ## Dependency and release order
 
-Grill Me 0.1.9 bundles the published Questionnaire 0.1.2. Run `npm ci` in the package directory before packing. The lockfile pins the registry tarball and its integrity. Compare every bundled Questionnaire file with that tarball, including file modes. A checkout linked before the dependency update can still contain 0.1.1, which lacks the registration function Grill Me calls.
+Grill Me 0.1.10 bundles the published Questionnaire 0.1.2. Run `npm ci` in the package directory before packing. The lockfile pins the registry tarball and its integrity. Compare every bundled Questionnaire file with that tarball, including file modes. A checkout linked before the dependency update can still contain 0.1.1, which lacks the registration function Grill Me calls. Grill Me 0.1.9 was packed from such a checkout and fails on startup when no separate questionnaire tool is loaded.
+
+`npm pack` and `npm publish` run the test suite through `prepack`. The metadata test fails when the bundled Questionnaire version differs from the declared dependency, and the registration tests fail when the bundled factory is missing.
 
 The archive must ship both entries, all three guides, and the complete bundled Questionnaire runtime. Tests remain source-only. A source checkout also needs Pi's coding-agent module and TypeBox for Node checks, even when only OMP is tested, because the shared mutation queue import retains Pi compatibility.
 

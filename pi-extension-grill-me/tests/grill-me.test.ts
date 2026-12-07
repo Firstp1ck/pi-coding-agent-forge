@@ -309,6 +309,10 @@ test("package metadata wires the exact bundled questionnaire dependency", async 
 	const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 	assert.equal(packageJson.dependencies?.["@firstpick/pi-package-questionnaire"], "0.1.2");
 	assert.deepEqual(packageJson.bundledDependencies, ["@firstpick/pi-package-questionnaire"]);
+	// npm packs whatever sits in the local node_modules without checking it against the declared version.
+	// Grill Me 0.1.9 shipped a stale Questionnaire 0.1.1 this way.
+	const bundledJson = JSON.parse(await readFile(new URL("../node_modules/@firstpick/pi-package-questionnaire/package.json", import.meta.url), "utf8"));
+	assert.equal(bundledJson.version, packageJson.dependencies?.["@firstpick/pi-package-questionnaire"], "bundled Questionnaire is stale; run npm ci in pi-extension-grill-me before packing");
 	assert.deepEqual(packageJson.pi?.extensions, ["./index.ts"]);
 	assert.deepEqual(packageJson.omp?.extensions, ["./omp.ts"]);
 	for (const file of ["index.ts", "omp.ts", "TECHNICAL.md", "DEVELOPMENT.md"]) assert.ok(packageJson.files.includes(file));
