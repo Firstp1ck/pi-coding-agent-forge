@@ -107,7 +107,7 @@ This repository explicitly excludes the unfinished `pi-extension-gui-testing` pa
 
 ### Standalone dashboard
 
-A live terminal shows a fixed viewport with one row per package, including name, version, stage, result, elapsed time, and status counters. The list scrolls within the terminal and resizes with it. Child output stays in retained logs.
+A live terminal shows a fixed viewport with one row per package, including name, version, stage, result, elapsed time, and status counters. A package's row disappears once its result is `unchanged`; the header counter still includes it. The list scrolls within the terminal and resizes with it. Child output stays in retained logs.
 
 | Key | Action |
 | --- | --- |

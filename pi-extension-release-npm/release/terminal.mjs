@@ -84,8 +84,10 @@ export class ReleaseTerminal {
     this.records.set(event.target, { ...event, started: previous?.started ?? this.now(), finished: done ? this.now() : undefined });
   }
 
+  // Unchanged packages need no attention, so their rows leave the table once that result
+  // is known. The header counter still reports how many there are.
   visible() {
-    return [...this.records.values()].filter(record => this.filter === 'all'
+    return [...this.records.values()].filter(record => record.status !== 'unchanged').filter(record => this.filter === 'all'
       || this.filter === 'errors' && ERRORS.has(record.status)
       || this.filter === 'changed' && (['publish-first', 'publish-update'].includes(record.action) || ERRORS.has(record.status)));
   }
@@ -135,7 +137,10 @@ export class ReleaseTerminal {
         const seconds = Math.floor(((item.finished ?? this.now()) - item.started) / 1000);
         lines.push(`${offset + index === this.selected ? '>' : ' '} ${cell(item.name ?? item.target, nameWidth)} ${cell(item.version ?? '-', 12)} ${cell(item.stage, 10)} ${cell(item.status, 10)} ${seconds}s`);
       }
-      if (!records.length && capacity) lines.push('Waiting for packages matching this filter...');
+      if (!records.length && capacity) {
+        const hidden = [...this.records.values()].filter(item => item.status === 'unchanged').length;
+        lines.push(hidden && this.filter === 'all' ? `${hidden} unchanged package(s) hidden.` : 'Waiting for packages matching this filter...');
+      }
     }
     const footer = `[${this.filter}] ${records.length ? this.selected + 1 : 0}/${records.length} | arrows PgUp/PgDn Home/End | f filter | Enter details | Esc back | Ctrl+C abort`;
     const body = lines.slice(0, Math.max(0, height - 1));

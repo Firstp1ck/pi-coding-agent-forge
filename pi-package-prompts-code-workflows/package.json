@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-code-workflows",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Reusable Pi prompt templates for code review, bug fixing, plan implementation, recommendation implementation, issue analysis, incident triage, and landing-page design concepts.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-code-workflows#readme",

@@ -27,8 +27,11 @@ await test('96 package viewport has one selected row, bounded redraw, filters, n
     const log = path.join(temporary, 'log');
     await writeFile(log, 'secret-prefix\n' + 'x'.repeat(100000) + '\nlast log line\n\x1b[31mcolored\x1b[0m\n');
     f.view.start();
-    for (let n = 0; n < 96; n++) f.view.update({ target: `package-${n}`, name: `@test/package-${n}`, version: '1.0.0', stage: 'compare', status: n === 30 ? 'failed' : n === 31 ? 'published' : 'unchanged', action: n >= 30 && n <= 31 ? 'publish-update' : 'skip', detail: 'result', logPath: log });
-    assert.equal(f.view.records.size, 96);
+    for (let n = 0; n < 96; n++) f.view.update({ target: `package-${n}`, name: `@test/package-${n}`, version: '1.0.0', stage: 'compare', status: n === 30 ? 'failed' : n === 31 ? 'published' : 'skipped', action: n >= 30 && n <= 31 ? 'publish-update' : 'skip', detail: 'result', logPath: log });
+    for (let n = 96; n < 106; n++) f.view.update({ target: `package-${n}`, name: `@test/package-${n}`, version: '1.0.0', stage: 'compare', status: 'unchanged', action: 'skip', detail: 'result', logPath: log });
+    assert.equal(f.view.records.size, 106);
+    assert.equal(f.view.visible().length, 96, 'unchanged rows leave the table');
+    assert.match(f.view.frame()[0], /unchanged 10/);
     assert.equal(f.view.frame().length, f.output.rows);
     assert.ok(f.view.frame().every(line => line.length < f.output.columns));
     assert.equal(f.view.frame().filter(line => line.startsWith('>')).length, 1);
@@ -102,6 +105,20 @@ console.log('RESTORED raw='+!!process.stdin.isRaw+' exit='+exit);
       assert.ok(!output.includes('RELEASE_NPM_PROGRESS '));
     }
   } finally { await rm(temporary, { recursive: true, force: true }); }
+});
+
+await test('a row disappears when its result becomes unchanged', () => {
+  const f = terminal();
+  try {
+    f.view.start();
+    const pending = { target: 'same', name: '@test/same', version: '1.0.0', stage: 'compare', status: 'running', action: 'skip', detail: 'Comparing' };
+    f.view.update(pending);
+    assert.match(f.view.frame().join('\n'), /@test\/same/);
+    f.view.update({ ...pending, status: 'unchanged', detail: 'No publishable changes' });
+    assert.doesNotMatch(f.view.frame().slice(1).join('\n'), /@test\/same/);
+    assert.match(f.view.frame()[0], /unchanged 1/);
+    assert.match(f.view.frame().join('\n'), /1 unchanged package\(s\) hidden\./);
+  } finally { f.view.close(); }
 });
 
 await test('registry monitoring stays active in the viewport until publication is verified', () => {
