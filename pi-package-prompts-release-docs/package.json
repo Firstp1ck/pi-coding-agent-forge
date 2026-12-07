@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-prompts-release-docs",
-  "version": "0.1.6",
-  "description": "Reusable Pi prompt templates for release notes, announcements, README updates, and wiki updates.",
+  "version": "0.2.0",
+  "description": "Reusable agent skills for release notes, announcements, README updates, and wiki updates in Pi, OMP, Claude Code, Codex, and Antigravity.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-release-docs#readme",
   "repository": {
@@ -13,19 +13,19 @@
     "pi-package",
     "pi",
     "pi-coding-agent",
-    "prompt-template",
-    "prompts",
+    "skill",
+    "agent-skill",
     "release-notes",
     "documentation",
     "changelog"
   ],
   "pi": {
-    "prompts": [
-      "./commands"
+    "skills": [
+      "./skills"
     ]
   },
   "files": [
-    "commands",
+    "skills",
     "scripts",
     "README.md",
     "TECHNICAL.md",
@@ -33,8 +33,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "sync:aliases": "node scripts/sync-prompt-aliases.mjs",
-    "test": "node scripts/sync-prompt-aliases.mjs --check",
+    "sync:aliases": "node scripts/sync-skill-aliases.mjs",
+    "test": "node scripts/sync-skill-aliases.mjs --check",
     "prepack": "npm test"
   }
 }

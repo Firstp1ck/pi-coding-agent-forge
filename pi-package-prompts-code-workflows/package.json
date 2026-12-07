@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-prompts-code-workflows",
-  "version": "0.1.9",
-  "description": "Reusable Pi prompt templates for code review, bug fixing, plan implementation, recommendation implementation, issue analysis, incident triage, and landing-page design concepts.",
+  "version": "0.2.0",
+  "description": "Reusable agent skills for code review, bug fixing, plan implementation, recommendation implementation, issue analysis, incident triage, and landing-page design concepts in Pi, OMP, Claude Code, Codex, and Antigravity.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-code-workflows#readme",
   "repository": {
@@ -13,8 +13,8 @@
     "pi-package",
     "pi",
     "pi-coding-agent",
-    "prompt-template",
-    "prompts",
+    "skill",
+    "agent-skill",
     "code-review",
     "debugging",
     "plan-implementation",
@@ -23,25 +23,12 @@
     "landing-page"
   ],
   "pi": {
-    "prompts": [
-      "./commands/fix.md",
-      "./commands/test-audit.md",
-      "./commands/edge-case-review.md",
-      "./commands/performance-boost.md",
-      "./commands/incident.md",
-      "./commands/implement.md",
-      "./commands/issue-fix.md",
-      "./commands/issue-new.md",
-      "./commands/land-page.md",
-      "./commands/project.md",
-      "./commands/recomended.md",
-      "./commands/code-review-prompt.md",
-      "./commands/review.md",
-      "./commands/sum-issue.md"
+    "skills": [
+      "./skills"
     ]
   },
   "files": [
-    "commands",
+    "skills",
     "scripts",
     "README.md",
     "TECHNICAL.md",
@@ -49,8 +36,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "sync:aliases": "node scripts/sync-prompt-aliases.mjs",
-    "test": "node scripts/sync-prompt-aliases.mjs --check",
+    "sync:aliases": "node scripts/sync-skill-aliases.mjs",
+    "test": "node scripts/sync-skill-aliases.mjs --check",
     "prepack": "npm test"
   }
 }

@@ -1,4 +1,4 @@
-# Development guide: Release and documentation prompts
+# Development guide: Release and documentation skills
 
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
@@ -6,17 +6,24 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package structure and host discovery
 
-`commands/` contains the seven canonical Markdown templates and one generated alias, `summary-prompt.md`. Front matter supplies descriptions and argument hints. The package's `pi.prompts` manifest points to this directory. OMP 19.2.1 falls back to this manifest when no `omp` manifest exists; a separate manifest is unnecessary here.
+`skills/` contains seven canonical skills and one generated alias, `summary-prompt`. Each skill folder holds:
 
-The alias exists because WebUI registers `/summary` as an extension command, and Pi 1.6.0 dispatches extension commands before prompt templates. `summary-prompt.md` is a byte copy of `summary.md`, frontmatter included. `scripts/sync-prompt-aliases.mjs` owns the map. Edit only `summary.md`, then run `t3-build npm --prefix pi-package-prompts-release-docs run sync:aliases`. The `--check` mode, run by `npm test` and `prepack`, fails when the alias is missing, differs by any byte, or is not exposed by `pi.prompts`.
+- `SKILL.md` — frontmatter (`name`, `description`, optional `argument-hint`, and `disable-model-invocation: true`) followed by the workflow instructions.
+- `agents/openai.yaml` — the Codex policy with `policy.allow_implicit_invocation: false`.
 
-The npm `files` list must ship all eight command files, the alias script, README, TECHNICAL, DEVELOPMENT, and LICENSE. The package has no runtime dependencies or build step. Its only automated test is the alias check. Keep existing command names and policies intact when changing host documentation.
+`package.json` declares `"pi": {"skills": ["./skills"]}`. There are no runtime dependencies or build step. The npm name still contains `prompts` for continuity with the 0.1.x prompt-template releases, which shipped `commands/*.md`.
 
-## Expansion contract
+## Input contract
 
-`announce-version.md` and `release-new.md` substitute `$1` at every occurrence. `ship.md` substitutes `$ARGUMENTS`. The other four templates have no argument placeholders. OMP 19.2.1 appends joined trailing arguments to a template with no placeholders, separated by two newlines; Pi 1.6.0 leaves that body fixed. Do not add placeholders to the canonical policies merely to hide this host difference.
+Skills do not substitute placeholders. `announce-version`, `release-new`, and `ship` tell the agent to read "the invocation input": the text after the command, or the request in the invoking message. The two version skills name it `<version>` and use it, without a leading `v`, at every place the old `$1` appeared. The other four canonical skills have no input field; hosts still deliver trailing text alongside the skill. Do not reintroduce `$ARGUMENTS`, `$@`, `$1`, or `${...}` placeholders.
 
-Check complete delivered bodies, not descriptions, command lists, or a successful process exit. Account separately for OMP's injected system reminder when comparing its user message. Quoted multiword arguments must remain one positional value, and missing arguments must expand to empty strings. Preserve all other text, including the 800-character announcement limits, output paths, category rules, and instructions against invented changes.
+Preserve all other text, including the 800-character announcement limits, output paths, category rules, and instructions against invented changes. Keep existing skill names and policies intact when changing host documentation.
+
+## Alias
+
+The alias was added because WebUI registers `/summary` as an extension command and Pi dispatched extension commands before prompt templates. Skills are reached under `/skill:` in Pi and OMP, so that collision no longer applies there. The alias is kept so the existing name keeps working and as a fallback on hosts that start skills with a bare `/<name>`.
+
+`skills/summary-prompt/SKILL.md` is byte-identical to `skills/summary/SKILL.md` except for its `name:` line. `scripts/sync-skill-aliases.mjs` owns the map. Edit only `summary`, then run `t3-build npm --prefix pi-package-prompts-release-docs run sync:aliases`.
 
 ## Contributor verification
 
@@ -28,23 +35,32 @@ t3-build npm pack ./pi-package-prompts-release-docs --dry-run --json
 git diff --check -- pi-package-prompts-release-docs
 ```
 
-Create an actual archive in disposable NVMe scratch and inspect its contents before release:
+`npm test` runs `node scripts/sync-skill-aliases.mjs --check`, and `prepack` runs `npm test`. The check fails when:
+
+- the alias is missing or differs from `summary` anywhere other than the `name:` line;
+- a skill's frontmatter `name` does not match its folder, or `description` is missing;
+- `disable-model-invocation: true` is missing;
+- `agents/openai.yaml` differs from the exact Codex policy text;
+- a `$ARGUMENTS`, `$@`, `$N`, or `${...}` placeholder remains;
+- `package.json` `pi` is not `{"skills":["./skills"]}` or `files` does not include `skills`.
+
+The npm `files` list must ship `skills`, `scripts`, README, TECHNICAL, DEVELOPMENT, and LICENSE. Create an actual archive in disposable scratch and inspect its contents before release:
 
 ```bash
 package_path="$PWD/pi-package-prompts-release-docs"
-pack_dir="$(mktemp -d)"
+pack_dir="$(t3-build mktemp -d)"
 t3-build npm pack "$package_path" --pack-destination "$pack_dir" --json
-tar -tzf "$pack_dir/firstpick-pi-prompts-release-docs-0.1.8.tgz"
+tar -tzf "$pack_dir"/firstpick-pi-prompts-release-docs-*.tgz
 ```
 
-Also check relative documentation links and balanced Markdown fences. There are no first-party dependency ranges to update.
+Confirm all eight skill folders appear. Also check relative documentation links and balanced Markdown fences. There are no first-party dependency ranges to update.
 
-For behavioral verification, use installed Pi 1.6.0 and OMP 19.2.1 with disposable HOME, XDG directories, and workspace, an environment allowlist, and a scripted loopback SSE provider. Never copy live credentials, settings, sessions, or memory. Configure only the loopback model, link or install this package, and invoke all seven commands in print mode and an actual interactive terminal. Keep OMP prompt discovery enabled. Have the provider echo text only, with no tool calls, so the requested release, documentation, and Git operations cannot run.
+## Skill delivery verification
 
-Compare each complete user body against its original template after argument substitution. For `/summary-prompt`, compare against `summary.md`, with WebUI installed in Pi. Exercise zero arguments and quoted multiword arguments for both hosts. Check both version commands at every `$1` occurrence, all-argument expansion for `/ship`, and the documented trailing-argument difference for each fixed template. Interactive checks catch built-in dispatch precedence that print mode alone can miss.
+On 2026-12-07 on Linux, `release-new 9.9.9` was started in each of Claude Code, Codex, Pi, OMP, and Antigravity. Each produced the path `dev/RELEASES/RELEASE_v9.9.9.md`, which proves the host loaded the skill and passed its input. That run used live hosts rather than isolated homes and does not prove model compliance with the rest of the workflow.
 
-Retain actual requests, exact argv and exit codes, source and package-tree hashes, and raw PTY bytes. Render genuine OMP captures using the repository's `dev/omp/render-terminal.mjs` contract with pinned xterm.js 6.0.0 and headless Chromium, then inspect the PNGs. The readiness evidence is under ignored `reports/omp-readiness/screenshots/pi-package-prompts-release-docs/` in the implementation checkout. This verifies delivery and dispatch, not model obedience or successful release work.
+To repeat it, use a throwaway repository and preferably disposable host homes, install or link the package, start `release-new` with an unusual version in each host, and check the resulting path. Do not run skills that commit, publish, or edit a real wiki during verification. When changing a skill body, compare it with the previous Git revision to catch accidental policy changes.
 
 ## Compatibility limits
 
-Linux delivery checks cover this package linked alone, plus `/summary-prompt` next to WebUI. Other combined-package collisions, other host versions, Windows, macOS, and real model execution need their own verification. Existing prompt text remains the shared source for both hosts.
+The delivery check covered one skill per host on Linux. Other operating systems, combined-package collisions on hosts that use bare `/<name>` commands, and full model execution of each workflow need their own verification.

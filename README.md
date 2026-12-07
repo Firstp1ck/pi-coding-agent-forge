@@ -33,14 +33,14 @@ Eleven packages are excluded from stock OMP 19.2.1 support because required beha
 
 ### Packages
 
-Packages bundle larger features, prompt collections, themes, or related tools.
+Packages bundle larger features, skill collections, themes, or related tools.
 
 - **[Troubleshooting learnings for Pi](pi-package-learnings/README.md)** — Keep a durable, searchable record of troubleshooting lessons that Pi can reuse later.
 - **[Natural Conversation Mode for Pi](pi-package-natural-conversation/README.md)** — Adds a voice-friendly conversation mode with strict limits on what Pi can do while listening.
-- **[Agent memory prompts for Pi](pi-package-prompts-agent-memory/README.md)** — Adds a reusable prompt for keeping Pi’s long-term memory useful and tidy.
-- **[Code workflow prompts for Pi](pi-package-prompts-code-workflows/README.md)** — Adds ready-made prompts for reviews, bug fixes, full plan implementation, issue work, incident triage, and comparing five landing-page design directions.
-- **[Git and PR prompts for Pi](pi-package-prompts-git-pr/README.md)** — Adds ready-made prompts for commits, pull requests, and PR reviews.
-- **[Release documentation prompts for Pi](pi-package-prompts-release-docs/README.md)** — Adds ready-made prompts for release notes, announcements, README updates, and wiki updates.
+- **[Agent memory skills](pi-package-prompts-agent-memory/README.md)** — Adds user-started skills for keeping long-term agent memory useful and tidy in Pi, OMP, Claude Code, Codex, and Antigravity.
+- **[Code workflow skills](pi-package-prompts-code-workflows/README.md)** — Adds user-started skills for reviews, bug fixes, full plan implementation, issue work, incident triage, and comparing five landing-page design directions in Pi, OMP, Claude Code, Codex, and Antigravity.
+- **[Git and PR skills](pi-package-prompts-git-pr/README.md)** — Adds user-started skills for commits, pull requests, and PR reviews in Pi, OMP, Claude Code, Codex, and Antigravity.
+- **[Release and documentation skills](pi-package-prompts-release-docs/README.md)** — Adds user-started skills for release notes, announcements, README updates, and wiki updates in Pi, OMP, Claude Code, Codex, and Antigravity.
 - **[Questionnaires for Pi](pi-package-questionnaire/README.md)** — Lets Pi ask clear single- and multiple-choice questions in the terminal and Web UI.
 - **[Remote access for Pi Web UI](pi-package-remote-webui/README.md)** — Open an existing Pi Web UI safely to devices on a trusted local network.
 - **[Skill lifecycle tools for Pi](pi-package-skill-lifecycle/README.md)** — Bundles the tools used to review, create, organize, and improve Pi skills.

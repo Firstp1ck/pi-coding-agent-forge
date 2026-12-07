@@ -76,32 +76,33 @@ Bundles the skill lifecycle packages that are designed to work together.
 - Does not include repository-level `tests/routing/`; those fixtures are development/evaluation data
 
 ### `@firstpick/pi-prompts-code-workflows`
-Adds reusable prompt templates for code review, bug fixing, issue analysis, and incident triage.
+Adds user-started agent skills for code review, bug fixing, plan implementation, issue analysis, incident triage, and landing-page concepts.
 
-- Prompt templates loaded via `pi.prompts: ["./prompts"]`
-- Includes `/fix`, `/incident`, `/issue-fix`, `/issue-new`, `/review`, and `/sum-issue`
-- Generalized for public repositories and maintainer-friendly workflows
+- Skills loaded via `pi.skills: ["./skills"]`; each `skills/<name>/` also carries a Codex `agents/openai.yaml` that disables implicit invocation
+- Includes `fix`, `implement`, `review` (alias `code-review-prompt`), `test-audit`, `edge-case-review`, and more; `npm test` validates every skill and alias
 
 ### `@firstpick/pi-prompts-git-pr`
-Adds reusable prompt templates for commits, pull requests, and PR review workflows.
+Adds user-started agent skills for commits, pull requests, and PR review workflows.
 
-- Prompt templates loaded via `pi.prompts: ["./prompts"]`
-- Includes `/check-pr`, `/git-staged-msg`, `/pr`, `/pr-review-branch`, `/pr-review-implement`, and `/pr-update`
+- Skills loaded via `pi.skills: ["./skills"]`
+- Includes `check-pr`, `git-staged-msg`, `pr`, `pr-review-branch`, `pr-review-implement`, and `pr-update`, plus generated `-prompt` aliases
 - Detects the repository default branch instead of assuming only `main`
 
 ### `@firstpick/pi-prompts-release-docs`
-Adds reusable prompt templates for release preparation, announcements, and documentation updates.
+Adds user-started agent skills for release preparation, announcements, and documentation updates.
 
-- Prompt templates loaded via `pi.prompts: ["./prompts"]`
-- Includes `/announce-branch`, `/announce-version`, `/readme-update`, `/release-new`, `/ship`, `/summary`, and `/wiki-update`
+- Skills loaded via `pi.skills: ["./skills"]`
+- Includes `announce-branch`, `announce-version`, `readme-update`, `release-new`, `ship`, `summary` (alias `summary-prompt`), and `update-wiki`
 - Writes generated release/announcement artifacts under project-local `dev/` paths
 
 ### `@firstpick/pi-prompts-agent-memory`
-Adds a reusable prompt template for durable Pi agent memory curation.
+Adds user-started agent skills for durable agent memory curation.
 
-- Prompt templates loaded via `pi.prompts: ["./prompts"]`
-- Includes `/update-memory`
+- Skills loaded via `pi.skills: ["./skills"]`
+- Includes `update-memory`, `memory-summarize`, `memory-search-context`, `memory-prune`, `memory-rule-add`, and `memory-session-save`
 - Uses standard Pi memory paths under `~/.pi/agent/`
+
+All four packages ship Agent Skills with `disable-model-invocation: true`, so Pi, OMP, Claude Code, Codex, and Antigravity start them only when the user names them. They replaced the earlier prompt templates in 0.2.0.
 
 ### `@firstpick/pi-themes-bundle`
 Adds Firstpick's custom Pi coding-agent themes.
