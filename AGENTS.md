@@ -278,6 +278,15 @@ git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/*
 
 For large documentation changes, also check local links and scan `TECHNICAL.md` files for internal endpoint calls, payload/schema descriptions, source paths, test commands, and development-only headings.
 
+## Local development installs
+
+Packages in this checkout are development sources that are linked into the local Pi installation. Installing copies into Pi's global npm prefix shadows those links and has stopped Pi from starting.
+
+- Do not install packages from this checkout into the global npm prefix (`npm install -g`, manual copies, or scripts with that side effect) unless the user explicitly asks and the rollback path is clear. Ask before any global install, uninstall or removal there.
+- Preserve the symlink-based workflow; never replace a link with an installed copy.
+- Before running `npm link`, publish or install scripts, or version-bump scripts with install side effects, inspect the target and warn if it writes into the global prefix. Prefer dry runs and read-only checks first.
+- If Pi fails to start, first look for real package directories in the global prefix that shadow the expected development links.
+
 ## Dependency rules
 
 ### Keep first-party dependency ranges current
