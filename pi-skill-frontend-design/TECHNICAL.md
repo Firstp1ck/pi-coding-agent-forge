@@ -70,6 +70,16 @@ The quality floor includes mobile layouts, visible keyboard focus, reduced-motio
 
 ## Expected behavior and scope
 
+### Dashboard work
+
+For dashboards and other data-heavy screens, the skill checks metric definitions, aggregation, reporting windows, and baselines before changing their presentation. Supply existing units, time zones, targets, and alert rules when they affect the result. It must not invent missing business definitions or thresholds.
+
+Chart selection follows the reader's question. Comparisons distinguish relative change from percentage points, and missing data from an observed zero. Where data behavior changes, the skill works out expected answers independently of the dashboard calculation and checks affected outputs against them. It preserves the existing design system, accessible controls, and necessary visible caveats.
+
+This guidance applies only to relevant dashboard work. It does not impose a house style or add backend calculations, alerts, or actions outside your request. Visual-only work preserves existing data behavior. Package checks cannot prove a generated dashboard's numerical correctness; that needs its own data and rendered checks.
+
+### General interfaces
+
 The skill distinguishes three categories:
 
 - Baseline usability, such as readable content, labeled controls, keyboard access, and truthful feedback.

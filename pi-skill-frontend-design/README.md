@@ -8,6 +8,7 @@ Build web interfaces with a distinct visual identity and the everyday behavior p
 - An existing design works but looks generic, overdecorated, or disconnected from its content.
 - Your screens look finished, but users still lose edits, hit dead controls, or cannot recover from errors.
 - You need firm choices for typography, palette, layout, motion, and interface copy before writing code.
+- You are building a dashboard whose charts, comparisons, and summary numbers need to tell the same story.
 
 ## What to share with Pi
 
@@ -19,6 +20,10 @@ Build web interfaces with a distinct visual identity and the everyday behavior p
 ## Try asking
 
 > Redesign our cinema's seat-selection and checkout screens as a working flow. Keep the existing booking service, prices, and brand. Make the screening and selected seats easy to review. Do not change payment or refund policies.
+
+For a dashboard:
+
+> Improve our laboratory's rejection-rate dashboard. Keep the current metric definitions and alert thresholds. Make missing data and incomplete periods clear, and check the headline rate against the daily counts.
 
 ## What you'll get
 
@@ -34,6 +39,7 @@ Build web interfaces with a distinct visual identity and the everyday behavior p
 - Dropdowns styled to the page, including authored open menus and their interaction states.
 - Mobile and keyboard access, reduced-motion support, and useful interface copy.
 - Task-based checks and an honest report of what could and could not be verified.
+- Dashboard guidance for chart selection, comparable periods, missing data, and independently checked numbers.
 
 ## Keep in mind
 

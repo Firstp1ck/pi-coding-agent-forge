@@ -17,6 +17,8 @@ Inspect the existing interface, routes, components, data access, and tests befor
 
 Use anything you know about the person's preferences, what they are building, or earlier designs as evidence. Look to the subject itself for materials, instruments, artifacts, language, and visual references. Use real content from that world throughout the design.
 
+For dashboards, metrics pages, or other data-heavy interfaces, read [Dashboards and data-heavy screens](references/dashboards.md) before designing, reviewing, or changing metric presentation or data behavior. Use its metric-definition checks, comparison rules, chart guidance, data-state rules, and independent numerical verification alongside the existing behavior workflow. For a focused fix, apply only the relevant checks.
+
 For a landing page, draft the first-screen message before arranging the hero. Apply the mirror test: can the intended visitor recognize who it is for, the concrete outcome, and the next action in their own language? Lead with their problem and desired result rather than the provider's self-description or a feature list. Give one primary next action clear priority over secondary paths. In a task interface, make the current task, context, and next action clear instead of adding a sales pitch.
 
 ## Treat expected behavior as part of the requirement

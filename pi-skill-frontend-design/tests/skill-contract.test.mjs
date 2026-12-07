@@ -21,6 +21,7 @@ const packagedFiles = [
   "skills/frontend-design/SKILL.md",
   "skills/frontend-design/references/expected-behavior.md",
   "skills/frontend-design/references/five-design-rules.md",
+  "skills/frontend-design/references/dashboards.md",
   "README.md",
   "TECHNICAL.md",
   "DEVELOPMENT.md",
@@ -172,6 +173,7 @@ test("package documentation has working local links, balanced fences, and no ban
     ["skills/frontend-design/SKILL.md", skill],
     ["skills/frontend-design/references/expected-behavior.md", behavior],
     ["skills/frontend-design/references/five-design-rules.md", await read("skills/frontend-design/references/five-design-rules.md")],
+    ["skills/frontend-design/references/dashboards.md", await read("skills/frontend-design/references/dashboards.md")],
   ];
 
   for (const [relativePath, contents] of documents) {

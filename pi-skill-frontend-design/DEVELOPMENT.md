@@ -9,6 +9,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 - `skills/frontend-design/SKILL.md` contains the installable skill and requires a behavior pass before implementation.
 - `skills/frontend-design/references/expected-behavior.md` contains the behavior classification, trigger-based checklist, application scenarios, acceptance checks, and external sources. The skill requires reading it before coding. Keep it in the published file list.
 - `skills/frontend-design/references/five-design-rules.md` records timestamped video inspiration, model-analysis provenance, evidence limits, and scoped examples. It is loaded for new designs or substantial redesigns and is included in the published file list.
+- `skills/frontend-design/references/dashboards.md` adds conditional metric definitions, chart selection, comparison rules, data states, and an independently worked numerical example. Keep its router in the main skill and include the reference in the published file list.
 - `tests/skill-contract.test.mjs` checks package metadata, frontmatter, required visual and behavior guidance, reference coverage, licensing, documentation links, and Markdown structure.
 - `package.json` declares the Pi skill directory and npm tarball contents.
 
@@ -17,6 +18,14 @@ The package has no runtime code or dependencies.
 ## License and modification notice
 
 The package uses Apache 2.0 and keeps the complete terms in `LICENSE`. The installable skill carries a short modification notice. Keep both files in the npm tarball.
+
+## Dashboard guidance
+
+The dashboard reference is an independently written synthesis inspired by Otabek Abdiraimov's third-party dashboard-design skill, with pinned attribution links in the reference. It adds dashboard-specific decisions without duplicating the general behavior checklist. Preserve the distinctions between counts and rates, percentage points and relative change, and missing data and observed zero. Its worked example must retain unequal denominators so averaging daily rates gives a different answer from the correct period rate.
+
+Load this reference only for dashboard or data-heavy interface work. Existing definitions, thresholds, design systems, accessibility conventions, and task scope remain authoritative. Do not introduce a mandatory visual style, hover-only essential help, custom-control requirement, or promotional sign-off.
+
+The package tests check instruction delivery, file availability, and document integrity. They do not establish numerical correctness in a future application or prove that a model follows the guidance. Verify a generated dashboard using independently expected values and affected rendered outputs in that application.
 
 ## Behavior guidance design
 
