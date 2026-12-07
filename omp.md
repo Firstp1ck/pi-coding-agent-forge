@@ -13,6 +13,20 @@ The [final integration record](plans/planned/omp-final-integration-lock.json) bi
 | User-scope exclusions | 3 | Image Generation, Small Model Reliability and Workflows; unfinished OMP adaptations excluded by user choice |
 | **Total** | **100** | **All remain included in Pi regression** |
 
+## Prompt packages converted to skills, 7 December 2026
+
+The four prompt bundles and the LEARNINGS package no longer ship prompt templates or OMP `commands/` copies. Each workflow is now a user-started Agent Skill, which OMP discovers through `pi.skills` (and `omp.skills` for LEARNINGS) and starts with `/skill:<name>`. OMP's native `/review` no longer competes with a package command, so `/skill:review` works alongside it; the five `-prompt` aliases remain as generated skills.
+
+| Package | New version | Skills | Replaced OMP commands |
+| --- | --- | ---: | --- |
+| @firstpick/pi-prompts-agent-memory | 0.2.0 | 6 | `/memory-*`, `/update-memory` |
+| @firstpick/pi-prompts-code-workflows | 0.2.0 | 14 | `/fix`, `/implement`, `/code-review-prompt` and the other code workflows |
+| @firstpick/pi-prompts-git-pr | 0.2.0 | 10 | `/pr`, `/git-staged-msg`, `/check-pr` and the other Git and PR workflows |
+| @firstpick/pi-prompts-release-docs | 0.2.0 | 8 | `/release-new`, `/summary` and the other release workflows |
+| @firstpick/pi-package-learnings | 0.2.0 | 2 new, plus `learnings` | `/ret-LEARNINGS` and `/sum-LEARNINGS`, now `ret-learnings` and `sum-learnings` |
+
+Current evidence: each package's `npm test` validates its skills, and a live OMP session delivered `/skill:release-new 9.9.9` with its argument intact (the agent derived `dev/RELEASES/RELEASE_v9.9.9.md`). That run used the live host, not an isolated home or the loopback fixture. The prompt-expansion results recorded below for these packages, including the 30 November declarations and exact alias expansion, describe the 0.1.x prompt releases and are historical for them. The LEARNINGS host fixture now asserts `/skill:` delivery with arguments but has not been rerun.
+
 ## Earlier dependency and registration checkpoints
 
 The following sections preserve earlier results and open-gate descriptions. The current readiness above and final records at the end supersede those statuses.
@@ -198,6 +212,8 @@ At `422434d3`, the declarations record the exact names, versions and package tre
 | @firstpick/pi-package-remote-webui | 0.1.12 | accepted-local-evidence |
 | @firstpick/pi-package-skill-lifecycle | 0.1.10 | reviews-passed-vendor-gate-pending |
 | @firstpick/pi-themes-bundle | 0.1.8 | accepted-local-evidence |
+
+The agent-memory, code-workflows, Git PR, release-docs and LEARNINGS rows describe their prompt-template releases. Their 0.2.0 skill releases are covered in [Prompt packages converted to skills](#prompt-packages-converted-to-skills-7-december-2026) and have not been through these declaration gates.
 | @firstpick/pi-package-webui | 0.11.5 | accepted-local-evidence |
 | @firstpick/pi-package-writer | 0.1.0 | excluded-stock-host |
 | @firstpick/pi-skill-acceptance-tester | 0.1.6 | accepted-local-evidence |
