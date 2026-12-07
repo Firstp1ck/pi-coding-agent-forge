@@ -29,13 +29,13 @@ Start a fresh session after installation. The OMP port requires the local `@firs
 
 1. Run `/learnings-setup --dir ~/LEARNINGS --no-timer` and review the archive directory and options. Pi saves with `Ctrl+S`; OMP has an **Apply setup** row. Escape cancels without applying.
 2. After solving a problem, ask your agent to save the issue, attempted fixes, solution, and evidence as a learning.
-3. When a similar problem returns, ask it to search prior learnings, or run:
+3. When a similar problem returns, ask it to search prior learnings, or start the `ret-learnings` skill (`/skill:ret-learnings` in Pi and OMP, `/ret-learnings` in Claude Code and Antigravity, `$ret-learnings` in Codex):
 
 ```text
-/ret-LEARNINGS NetworkManager got a DHCP lease but no default route
+/skill:ret-learnings NetworkManager got a DHCP lease but no default route
 ```
 
-Use `/learnings-setup --check` for a read-only health report. `/sum-LEARNINGS` asks the agent to refresh the summary. Past notes need verification against the current system.
+Use `/learnings-setup --check` for a read-only health report. The `sum-learnings` skill asks the agent to refresh the summary. Both skills run only when you start them. Before 0.2.0 they were the prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`. Past notes need verification against the current system.
 
 ## Before you start
 

@@ -1,10 +1,13 @@
 ---
-description: Retrieve LEARNINGS summary for repeated issue solving
+name: ret-learnings
+description: "Retrieve LEARNINGS summary for repeated issue solving"
 argument-hint: "[issue/context]"
+disable-model-invocation: true
 ---
-Use the canonical LEARNINGS summary as prior troubleshooting memory for this issue/context:
 
-$ARGUMENTS
+The invocation input is the text the user supplied with this skill: the words after its command (such as `/<skill>` in Claude Code, `/skill:<skill>` in Pi, or `$<skill>` in Codex) or the request in the message that invoked it. It may be empty. Expected form: `[issue/context]`.
+
+Use the canonical LEARNINGS summary as prior troubleshooting memory for the issue or context given in the invocation input.
 
 Portable path resolution:
 1. Source `~/.pi/agent/learnings.env` if present and use `$LEARNINGS_DIR`.

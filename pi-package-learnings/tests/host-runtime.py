@@ -235,13 +235,13 @@ try:
         run(['bash', str(skill.parent/'../../scripts/learnings-summary')])
         run(['bash', str(skill.parent/'../../scripts/learnings-sync')])
         assertions.append('OMP-reported linked skill helper paths execute summary and sync')
-    for name in ['ret-LEARNINGS','sum-LEARNINGS']:
-        batch=prompt('/'+name+(' amber route' if name=='ret-LEARNINGS' else ''))
-        template=(source/'prompts'/f'{name}.md').read_text().split('---',2)[2].strip()
-        expected_prompt=template.replace('$ARGUMENTS','amber route')
+    for name in ['ret-learnings','sum-learnings']:
+        arguments=' amber route' if name=='ret-learnings' else ''
+        batch=prompt('/skill:'+name+arguments)
+        body=(source/'skills'/name/'SKILL.md').read_text().split('---',2)[2].strip()
         delivered=batch[0]['user']
-        assert delivered==expected_prompt,(name,delivered,expected_prompt)
-        assertions.append('Complete actual prompt expansion '+name)
+        assert body in delivered and arguments.strip() in delivered,(name,delivered)
+        assertions.append('Complete native skill delivery with arguments '+name)
     batch=prompt('/skill:learnings')
     skill_body=(source/'skills/learnings/SKILL.md').read_text().split('---',2)[2].strip()
     assert skill_body in batch[0]['user'],batch[0]['user']

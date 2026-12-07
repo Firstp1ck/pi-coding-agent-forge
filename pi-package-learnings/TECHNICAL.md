@@ -8,7 +8,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 The native OMP entry targets OMP 19.2.1. Pi installation and discovery remain supported, with verification on Pi 1.6.0. Linux is the verified platform. Helpers need Bash, Python 3.9 or later, and `readlink -f`. Optional scheduling needs a working systemd user session. Desktop notifications run only when `notify-send` is available.
 
-OMP requires a retained local plugin directory. Linking registers the extension, the `learnings` skill, and both prompt templates. Start a fresh session after linking. The local shared utility version 0.3.3 is unpublished; dependent publication and fresh registry-install verification must wait for it.
+OMP requires a retained local plugin directory. Linking registers the extension, the `learnings` skill, and the user-started `ret-learnings` and `sum-learnings` skills. Start a fresh session after linking. The local shared utility version 0.3.3 is unpublished; dependent publication and fresh registry-install verification must wait for it.
 
 ## Setup and health check
 
@@ -46,7 +46,7 @@ The extension resolves storage in this order:
 3. The stable `~/.pi/agent/LEARNINGS` link when present.
 4. The existing setup default `/mnt/SSD_NVME/LEARNINGS`.
 
-Helpers honor explicit `LEARNINGS_DIR` first, otherwise source the selected environment file and fall back to `~/.pi/agent/LEARNINGS`. The bundled skill and prompts retain their original Pi path guidance. When using a custom location, keep the standard file/link aligned, or pass the explicit environment variables to your host and helper invocations.
+Helpers honor explicit `LEARNINGS_DIR` first, otherwise source the selected environment file and fall back to `~/.pi/agent/LEARNINGS`. The bundled skills retain their original Pi path guidance. When using a custom location, keep the standard file/link aligned, or pass the explicit environment variables to your host and helper invocations.
 
 Example for an isolated archive:
 
@@ -77,11 +77,11 @@ Use paths without shell metacharacters in that file, since shell helpers source 
 
 Do not edit generated snapshots or metadata by hand. Update a source note and regenerate. Old snapshots remain available; sync does not prune them.
 
-## Agent tools and prompts
+## Agent tools and skills
 
 The agent can use `learnings_search`, `learnings_read`, `learnings_add`, and `learnings_sync`. Search checks the summary, index, and source/archive notes. Read accepts a title, slug, or Markdown reference within the archive. Add creates or updates a slug-named source note and regenerates the summary. Sync regenerates indexes and reports health. OMP schedules these tools exclusively.
 
-`/ret-LEARNINGS [issue/context]` expands the retrieval instructions with your context. `/sum-LEARNINGS` expands refresh instructions. These prompts ask the agent to act; they are separate from the mechanical helpers. The skill asks agents to read original notes and verify current evidence before relying on past fixes. Instruction delivery does not guarantee model compliance.
+The `ret-learnings [issue/context]` skill loads the retrieval instructions and passes your context to the agent. The `sum-learnings` skill loads the refresh instructions. Start them with `/skill:<name>` in Pi and OMP, `/<name>` in Claude Code and Antigravity, or `$<name>` in Codex. Agents never start these two on their own. To use them outside Pi and OMP, link or copy `skills/ret-learnings` and `skills/sum-learnings` into the host's user skills directory, such as `~/.claude/skills/` or `~/.codex/skills/`. They replace the 0.1.x prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`; skill names must be lowercase. These skills ask the agent to act; they are separate from the mechanical helpers. The skill asks agents to read original notes and verify current evidence before relying on past fixes. Instruction delivery does not guarantee model compliance.
 
 ## Command-line helpers
 

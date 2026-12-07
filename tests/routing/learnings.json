@@ -3,7 +3,7 @@
   "should_trigger": [
     "This DNS issue looks familiar; check previous LEARNINGS before fixing it",
     "Save a short LEARNINGS note for the troubleshooting solution we just found",
-    "Run /ret-LEARNINGS for a repeated Pi startup problem"
+    "Use ret-learnings for a repeated Pi startup problem"
   ],
   "should_not_trigger": [
     "Create a standardized PATCH.md for these source code edits",

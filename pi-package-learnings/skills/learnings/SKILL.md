@@ -14,7 +14,7 @@ The archive is not chat memory. It is a local, file-based knowledge base of shor
 Use this skill when:
 
 - a troubleshooting issue looks similar to something solved before
-- the user asks about LEARNINGS, `/ret-LEARNINGS`, or `/sum-LEARNINGS`
+- the user asks about LEARNINGS or names the `ret-learnings` or `sum-learnings` skill
 - a troubleshooting session ended with a real solution and should be recorded
 - the LEARNINGS symlink/env/timer/scripts need inspection or repair
 

@@ -1,6 +1,9 @@
 ---
-description: Generate one consolidated LEARNINGS summary with references
+name: sum-learnings
+description: "Generate one consolidated LEARNINGS summary with references"
+disable-model-invocation: true
 ---
+
 Refresh and summarize the canonical LEARNINGS archive.
 
 Portable path resolution:

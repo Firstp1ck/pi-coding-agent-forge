@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-package-learnings",
-  "version": "0.1.8",
-  "description": "Shared file-based troubleshooting LEARNINGS archive for Pi and OMP, with retrieval tools, skills, prompts, and helpers.",
+  "version": "0.2.0",
+  "description": "Shared file-based troubleshooting LEARNINGS archive for Pi and OMP, with retrieval tools, skills usable in Pi, OMP, Claude Code, Codex, and Antigravity, and helpers.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-learnings#readme",
   "repository": {
@@ -15,7 +15,6 @@
     "pi-coding-agent",
     "skill",
     "extension",
-    "prompt-template",
     "learnings",
     "troubleshooting-memory"
   ],
@@ -25,9 +24,6 @@
     ],
     "skills": [
       "./skills"
-    ],
-    "prompts": [
-      "./prompts"
     ]
   },
   "dependencies": {
@@ -46,15 +42,13 @@
   "files": [
     "index.ts",
     "skills",
-    "prompts",
     "scripts",
     "README.md",
     "LICENSE",
     "core.ts",
     "omp.ts",
     "TECHNICAL.md",
-    "DEVELOPMENT.md",
-    "commands"
+    "DEVELOPMENT.md"
   ],
   "omp": {
     "extensions": [
@@ -62,13 +56,6 @@
     ],
     "skills": [
       "./skills"
-    ],
-    "prompts": [
-      "./prompts"
-    ],
-    "commands": [
-      "./commands/ret-LEARNINGS.md",
-      "./commands/sum-LEARNINGS.md"
     ]
   },
   "peerDependenciesMeta": {
@@ -83,7 +70,7 @@
     }
   },
   "scripts": {
-    "test": "node scripts/check-prompts.mjs && node --experimental-strip-types --test tests/native.test.mjs && python3 -B -m unittest discover -s tests -p \"test_*.py\" -v",
-    "prepack": "node scripts/check-prompts.mjs"
+    "test": "node scripts/check-skills.mjs && node --experimental-strip-types --test tests/native.test.mjs && python3 -B -m unittest discover -s tests -p \"test_*.py\" -v",
+    "prepack": "node scripts/check-skills.mjs"
   }
 }
