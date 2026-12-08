@@ -53,7 +53,7 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:issue-new` — draft a clean maintainer-friendly issue.
 - `/skill:land-page` — build five landing-page concepts for a second-brain note-taking app at `/1` through `/5`, with a switcher between them.
 - `/skill:recomended` — implement the agent's latest recommendations. Add recommendation numbers, labels, or short descriptions to exclude them.
-- `/skill:review` — review code for correctness, security, performance, and maintainability. `code-review-prompt` is the same skill under another name; use it when your host has its own `/review` command.
+- `/skill:review` — review code for correctness, security, performance, and maintainability. `code-review-prompt` is a deprecated alias of the same skill. It still works, but prefer `review`; use the alias only when your host's own `/review` command takes that name first.
 - `/skill:sum-issue` — summarize current feature/fix state and next step.
 
 For example, `/skill:recomended 2 "documentation changes"` implements the other recommendations but skips recommendation 2 and any documentation changes. Run `/skill:recomended` without input to implement every actionable recommendation.

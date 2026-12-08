@@ -1,6 +1,6 @@
 ---
 name: git-pr-prompt
-description: "Write a short, plain-language PR description from the branch diff and save under dev/PR."
+description: "Deprecated alias of pr; use pr. Write a short, plain-language PR description from the branch diff and save under dev/PR."
 argument-hint: "[language: en|de]"
 disable-model-invocation: true
 ---

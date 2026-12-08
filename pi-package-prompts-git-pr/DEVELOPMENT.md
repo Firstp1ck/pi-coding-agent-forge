@@ -6,7 +6,7 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contract
 
-`skills/` contains seven canonical skills and three generated aliases: `git-pr-prompt` (of `pr`), `git-branch-name-prompt`, and `git-staged-msg-prompt`. Each skill folder holds:
+`skills/` contains seven canonical skills and three generated, deprecated aliases: `git-pr-prompt` (of `pr`), `git-branch-name-prompt`, and `git-staged-msg-prompt`. Each skill folder holds:
 
 - `SKILL.md` — frontmatter (`name`, `description`, optional `argument-hint`, and `disable-model-invocation: true`) followed by the workflow instructions.
 - `agents/openai.yaml` — the Codex policy with `policy.allow_implicit_invocation: false`.
@@ -17,9 +17,9 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 
 ## Aliases
 
-The aliases were added because Guided Git Workflow registers `/pr`, `/git-branch-name`, and `/git-staged-msg` as extension commands, and Pi dispatched extension commands before prompt templates. Skills are reached under `/skill:` in Pi and OMP, so that collision no longer applies there. The aliases are kept so existing names keep working and as a fallback on hosts that start skills with a bare `/<name>`.
+The aliases were added because Guided Git Workflow registers `/pr`, `/git-branch-name`, and `/git-staged-msg` as extension commands, and Pi dispatched extension commands before prompt templates. Skills are reached under `/skill:` in Pi and OMP, so that collision no longer applies there. The aliases are kept so existing names keep working and as a fallback on hosts that start skills with a bare `/<name>`. They are deprecated and stay generated so the alias check still covers them.
 
-Each alias `SKILL.md` is byte-identical to its canonical skill except for the `name:` line; its `agents/openai.yaml` is the standard Codex policy. `scripts/sync-skill-aliases.mjs` owns the map. Edit only the canonical skill, then regenerate:
+Each alias `SKILL.md` is byte-identical to its canonical skill except for the `name:` line and a `description:` prefixed with `Deprecated alias of <canonical>; use <canonical>.`; its `agents/openai.yaml` is the standard Codex policy. `scripts/sync-skill-aliases.mjs` owns the map. Edit only the canonical skill, then regenerate:
 
 ```bash
 t3-build npm --prefix pi-package-prompts-git-pr run sync:aliases
@@ -39,7 +39,7 @@ git diff --check -- pi-package-prompts-git-pr
 
 `npm test` runs `node scripts/sync-skill-aliases.mjs --check` and `tests/git-staged-msg.test.mjs`; `prepack` runs `npm test`. The alias check fails when:
 
-- an alias is missing or differs from its canonical skill anywhere other than the `name:` line;
+- an alias is missing or differs from its canonical skill anywhere other than the `name:` line and the deprecation prefix of its `description:`;
 - a skill's frontmatter `name` does not match its folder, or `description` is missing;
 - `disable-model-invocation: true` is missing;
 - `agents/openai.yaml` differs from the exact Codex policy text;

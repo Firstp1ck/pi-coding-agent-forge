@@ -1,6 +1,6 @@
 ---
 name: git-branch-name-prompt
-description: "Generate a PR branch name from staged changes and generated commit messages."
+description: "Deprecated alias of git-branch-name; use git-branch-name. Generate a PR branch name from staged changes and generated commit messages."
 disable-model-invocation: true
 ---
 

@@ -51,7 +51,7 @@ Start your agent in your Git repository. Stage the changes you want a commit mes
 
 Run `/skill:pr` on your feature branch, then review the saved draft before posting it. It explains the reason for the change, what changed, and what was verified without forcing a report-style layout. Required repository templates still take precedence. Use `/skill:pr de` for German.
 
-`git-pr-prompt`, `git-branch-name-prompt`, and `git-staged-msg-prompt` are the same skills under their older alias names, so existing habits keep working. In Pi, `/skill:pr` no longer collides with Guided Git Workflow's own `/pr`, `/git-branch-name`, and `/git-staged-msg` commands, so you can keep both packages and use either.
+`git-pr-prompt`, `git-branch-name-prompt`, and `git-staged-msg-prompt` are deprecated aliases of the same skills under their older names. They still work, but prefer `pr`, `git-branch-name`, and `git-staged-msg`. In Pi, `/skill:pr` no longer collides with Guided Git Workflow's own `/pr`, `/git-branch-name`, and `/git-staged-msg` commands, so you can keep both packages and use either.
 
 Upgrading from 0.1.x? The commands were prompt templates such as `/pr`. In Pi and OMP, use `/skill:pr` now.
 

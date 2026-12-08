@@ -33,7 +33,7 @@ The skill reads its input from the text after the command, or from the request i
 
 `check-pr`, `git-staged-msg`, and `pr` read whitespace-separated arguments in order and keep quoted phrases together. Quote a file path containing spaces, for example `/skill:pr-review-implement "dev/PR/review feature.md"`. Text you add after a skill without an input field still reaches the agent as extra context.
 
-Three skills also have a `-prompt` alias with identical instructions and input:
+Three skills also have a deprecated `-prompt` alias with identical instructions and input:
 
 | Skill | Alias |
 | --- | --- |
@@ -41,7 +41,7 @@ Three skills also have a `-prompt` alias with identical instructions and input:
 | `git-branch-name` | `git-branch-name-prompt` |
 | `git-staged-msg` | `git-staged-msg-prompt` |
 
-The aliases keep the names from earlier releases working. Use them on any host where another command already claims the original name.
+The aliases keep the names from earlier releases working. They are deprecated: each alias description starts with "Deprecated alias of <name>; use <name>." Use the canonical name, and fall back to an alias only on a host where another command already claims the original name.
 
 ## Install
 

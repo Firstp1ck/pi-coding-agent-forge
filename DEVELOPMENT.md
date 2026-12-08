@@ -80,14 +80,14 @@ Bundles the skill lifecycle packages that are designed to work together.
 Adds user-started agent skills for code review, bug fixing, plan implementation, issue analysis, incident triage, and landing-page concepts.
 
 - Skills loaded via `pi.skills: ["./skills"]`; each `skills/<name>/` also carries a Codex `agents/openai.yaml` that disables implicit invocation
-- Includes `fix`, `implement`, `review` (alias `code-review-prompt`), `test-audit`, `edge-case-review`, and more; `npm test` validates every skill and alias
+- Includes `fix`, `implement`, `review` (deprecated alias `code-review-prompt`), `test-audit`, `edge-case-review`, and more; `npm test` validates every skill and alias
 - `performance-boost` moved to `@firstpick/pi-skill-performance-boost` in 0.2.1
 
 ### `@firstpick/pi-prompts-git-pr`
 Adds user-started agent skills for commits, pull requests, and PR review workflows.
 
 - Skills loaded via `pi.skills: ["./skills"]`
-- Includes `check-pr`, `git-staged-msg`, `pr`, `pr-review-branch`, `pr-review-implement`, and `pr-update`, plus generated `-prompt` aliases
+- Includes `check-pr`, `git-staged-msg`, `pr`, `pr-review-branch`, `pr-review-implement`, and `pr-update`, plus deprecated generated `-prompt` aliases
 - Detects the repository default branch instead of assuming only `main`
 
 ### `@firstpick/pi-prompts-release-docs`

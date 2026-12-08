@@ -1,6 +1,6 @@
 ---
 name: git-staged-msg-prompt
-description: "Generate short + long conventional commit messages from staged diff and save both files."
+description: "Deprecated alias of git-staged-msg; use git-staged-msg. Generate short + long conventional commit messages from staged diff and save both files."
 argument-hint: "[language: en|de] [scope: auto|never|required]"
 disable-model-invocation: true
 ---

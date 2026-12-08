@@ -1,7 +1,8 @@
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 
 // Canonical skill -> generated alias. Aliases keep the names that older releases used to avoid
-// same-named host or extension commands; each alias is the canonical skill with only its name changed.
+// same-named host or extension commands. They are deprecated: each alias is the canonical skill with
+// its name changed and its description prefixed, so hosts that list it point users to the canonical name.
 const ALIASES = {
   pr: "git-pr-prompt",
   "git-branch-name": "git-branch-name-prompt",
@@ -20,10 +21,17 @@ const check = args.includes("--check");
 const skillFile = (name, file = "SKILL.md") => new URL(`skills/${name}/${file}`, root);
 const problems = [];
 
+function deprecatedDescription(value, canonical) {
+  const prefix = `Deprecated alias of ${canonical}; use ${canonical}. `;
+  return value.startsWith('"') ? `"${prefix}${value.slice(1)}` : JSON.stringify(prefix + value);
+}
+
 for (const [canonical, alias] of Object.entries(ALIASES)) {
   const source = await readFile(skillFile(canonical), "utf8");
-  const expected = source.replace(new RegExp(`^name: ${canonical}$`, "m"), `name: ${alias}`);
-  if (expected === source) problems.push(`skills/${canonical}/SKILL.md has no "name: ${canonical}" line`);
+  const renamed = source.replace(new RegExp(`^name: ${canonical}$`, "m"), `name: ${alias}`);
+  if (renamed === source) problems.push(`skills/${canonical}/SKILL.md has no "name: ${canonical}" line`);
+  const expected = renamed.replace(/^description: (.+)$/m, (_line, value) => `description: ${deprecatedDescription(value, canonical)}`);
+  if (expected === renamed) problems.push(`skills/${canonical}/SKILL.md has no "description:" line`);
   if (check) {
     const generated = await readFile(skillFile(alias), "utf8").catch(() => null);
     if (generated !== expected) problems.push(`skills/${alias}/SKILL.md differs from skills/${canonical}/SKILL.md`);

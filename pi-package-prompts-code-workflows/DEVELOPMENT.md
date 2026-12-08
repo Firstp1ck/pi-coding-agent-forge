@@ -27,7 +27,7 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `issue-new` — draft a clean maintainer-friendly issue.
 - `land-page` — build five distinct landing-page concepts at `/1` through `/5`.
 - `recomended` — implement the latest agent recommendations, excluding any points supplied in the invocation input.
-- `review`, plus the generated alias `code-review-prompt` — review code for correctness, security, performance, and maintainability.
+- `review`, plus the generated, deprecated alias `code-review-prompt` — review code for correctness, security, performance, and maintainability.
 - `sum-issue` — summarize current feature/fix state and next step.
 
 ## `land-page` contract
@@ -64,7 +64,7 @@ Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a 
 
 ## Review alias
 
-`skills/review/SKILL.md` is canonical. `skills/code-review-prompt/` is generated from it: the `SKILL.md` is byte-identical except for its `name:` line, and `agents/openai.yaml` is the standard Codex policy. The alias exists so the name used since 0.1.10 keeps working. Its original reason, that Pi's Review extension and OMP's native reviewer take `/review` before a prompt template, no longer applies in Pi and OMP because skills are reached under `/skill:`. It can still matter on hosts that start skills with a bare `/<name>`.
+`skills/review/SKILL.md` is canonical. `skills/code-review-prompt/` is generated from it: the `SKILL.md` is byte-identical except for its `name:` line and a `description:` prefixed with `Deprecated alias of review; use review.`, and `agents/openai.yaml` is the standard Codex policy. The alias is deprecated but still generated, so `npm test` keeps checking it. The alias exists so the name used since 0.1.10 keeps working. Its original reason, that Pi's Review extension and OMP's native reviewer take `/review` before a prompt template, no longer applies in Pi and OMP because skills are reached under `/skill:`. It can still matter on hosts that start skills with a bare `/<name>`.
 
 The alias replaced the earlier OMP-only `firstpick-review` in 0.1.10. Do not reintroduce that name.
 
@@ -75,7 +75,7 @@ t3-build npm run sync:aliases
 t3-build npm test
 ```
 
-Do not edit the generated alias independently. The Git and PR, release-docs, and agent-memory skill packages use the same script shape with their own maps.
+Do not edit the generated alias independently. The Git and PR, release-docs, and agent-memory skill packages use the same script shape with their own maps. Only this package and Git and PR currently add the deprecation prefix to alias descriptions.
 
 ## Validation
 
@@ -88,7 +88,7 @@ t3-build npm pack --dry-run --json
 
 `npm test` runs `node scripts/sync-skill-aliases.mjs --check`, and `prepack` runs `npm test`. The check fails when:
 
-- an alias is missing or differs from its canonical skill anywhere other than the `name:` line;
+- an alias is missing or differs from its canonical skill anywhere other than the `name:` line and the deprecation prefix of its `description:`;
 - a skill's frontmatter `name` does not match its folder, or `description` is missing;
 - `disable-model-invocation: true` is missing;
 - `agents/openai.yaml` differs from the exact Codex policy text;

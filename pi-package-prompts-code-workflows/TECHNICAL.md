@@ -24,7 +24,7 @@ The skill reads its input from the text after the command, or from the request i
 | Skill | Input | Use |
 | --- | --- | --- |
 | `review [files/context]` | Optional | Review selected code and report prioritized findings. |
-| `code-review-prompt [files/context]` | Optional | The same review skill under a name no known host or extension command claims. |
+| `code-review-prompt [files/context]` | Optional | Deprecated alias of `review` under a name no known host or extension command claims. Use `review` instead. |
 | `fix [issue/context]` | Optional | Diagnose and repair an issue, verify it, and review compliance with its requirements. |
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
 | `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon and verify each candidate. |
@@ -122,7 +122,7 @@ A link follows updates to your checkout or installed package. A copy stays at th
 
 ## Review skill names
 
-`review` and `code-review-prompt` contain the same instructions. In Pi and OMP, both are reached under `/skill:`, so `/skill:review` works even when the Review extension (`@firstpick/pi-extension-review`) registers its own `/review` or OMP's built-in reviewer owns `/review`. On hosts that start skills with a bare `/<name>`, a built-in or extension `/review` command can take that name first; use `code-review-prompt` there.
+`review` and `code-review-prompt` contain the same instructions. `code-review-prompt` is deprecated: its description starts with "Deprecated alias of review; use review." so hosts that list skills point you to the canonical name. It still ships so existing habits keep working. In Pi and OMP, both are reached under `/skill:`, so `/skill:review` works even when the Review extension (`@firstpick/pi-extension-review`) registers its own `/review` or OMP's built-in reviewer owns `/review`. On hosts that start skills with a bare `/<name>`, a built-in or extension `/review` command can take that name first; use `code-review-prompt` there.
 
 Version 0.1.10 replaced the earlier OMP-only `/firstpick-review` with `/code-review-prompt`. If you used `/firstpick-review`, use `/skill:code-review-prompt` or `/skill:review` now.
 

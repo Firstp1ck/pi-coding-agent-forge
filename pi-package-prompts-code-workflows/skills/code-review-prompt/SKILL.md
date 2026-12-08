@@ -1,6 +1,6 @@
 ---
 name: code-review-prompt
-description: "Review selected code or files for correctness, security, performance, and maintainability."
+description: "Deprecated alias of review; use review. Review selected code or files for correctness, security, performance, and maintainability."
 argument-hint: "[files/context]"
 disable-model-invocation: true
 ---
