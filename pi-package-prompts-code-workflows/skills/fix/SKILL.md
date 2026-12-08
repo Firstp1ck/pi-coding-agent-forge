@@ -18,9 +18,14 @@ Apply this gate when the input is a review finding labeled low, minor, P3, P4, n
 3. Is the damage one-way or two-way? One-way damage cannot be undone: deleted or overwritten data, a wrong record saved or sent, a gap in an audit trail, an exposed secret. Two-way damage goes away when the user retries, reloads, or corrects it by hand.
 4. Would the user notice? A visible error or obviously wrong output costs less than wrong data that is stored or reported silently.
 5. What does the fix cost? Count the production lines and files it would change, compared with the change under review, and name anything new it adds: a pattern, abstraction, option, or dependency.
+6. How often does it happen? Weigh frequency times cost. A rare problem with two-way damage is almost always a deferral.
+7. Does something already catch it? If a check at the system boundary already rejects the bad input or state, the fix only repeats validation.
+8. Is the fix riskier than the bug? A fix that changes behavior other code or users rely on needs more reason than a low-impact finding gives.
+9. Is a cheaper mitigation enough? A clearer error message or a visible warning can turn silent damage into a visible, two-way problem in a line or two.
 
 Decide from the answers:
 - Fix it when the damage is one-way, or when a realistic path leads to a real cost, and the fix fits the size limit. One-way damage outranks the reviewer's label; report such a finding as underrated.
+- When a cheaper mitigation removes the one-way or silent part of the damage, apply it instead of the larger fix.
 - Otherwise leave the code unchanged and report the finding as deferred, with the answers as the reason.
 - Weaknesses the reviewed change did not cause are pre-existing. Report them; do not fix them here.
 
