@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-release-npm",
-  "version": "0.5.5",
+  "version": "0.5.6",
   "description": "Pi command to run npm package release workflow with publish confirmation.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-release-npm#readme",

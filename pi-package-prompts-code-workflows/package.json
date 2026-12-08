@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-code-workflows",
-  "version": "0.2.1",
+  "version": "0.2.0",
   "description": "Reusable agent skills for code review, bug fixing, plan implementation, recommendation implementation, issue analysis, incident triage, and landing-page design concepts in Pi, OMP, Claude Code, Codex, and Antigravity.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-code-workflows#readme",

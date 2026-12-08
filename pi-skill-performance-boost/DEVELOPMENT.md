@@ -12,7 +12,7 @@ The `pi.skills` entry discovers `skills/performance-boost/SKILL.md`. The skill i
 
 Version 0.1.0 merged two skills:
 
-- `pi-package-prompts-code-workflows/skills/performance-boost` (0.2.0): its six-step ambitious workflow and final report are kept as the "Ambitious speedup" mode. Gemini Neon is now limited to that mode, which runs only when the user names the skill or asks for a major multi-x speedup.
+- `pi-package-prompts-code-workflows/skills/performance-boost` (unreleased skill conversion; npm 0.1.9 shipped it as a prompt template): its six-step ambitious workflow and final report are kept as the "Ambitious speedup" mode. Gemini Neon is now limited to that mode, which runs only when the user names the skill or asks for a major multi-x speedup.
 - `pi-skill-performance-optimizer` (0.1.6, kept in the repository as deprecated): its five-step investigation became the default "Diagnose and advise" mode and its tables moved to `references/profiling.md`. Dropped on purpose: logging findings to `MEMORY.md`, running profilers without asking, the "< 25" cyclomatic and data-flow complexity quota with its refactoring-advisor handoff, and the `_Arc skill_` footer.
 
 ## Tests

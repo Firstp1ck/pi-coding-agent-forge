@@ -71,9 +71,9 @@ Use a single version token such as `/skill:release-new 1.2.0`. The skills use th
 
 `announce-branch`, `readme-update`, `summary`, `summary-prompt`, and `update-wiki` have no input field. Text you add after them still reaches the agent as extra context on every host.
 
-## Upgrading from 0.1.x
+## Upgrading from 0.1.6 or earlier
 
-Versions before 0.2.0 shipped prompt templates instead of skills.
+Versions before 0.1.7 shipped prompt templates instead of skills.
 
 - In Pi and OMP, `/release-new 1.2.0` becomes `/skill:release-new 1.2.0`, and `/summary-prompt` becomes `/skill:summary-prompt`. The same applies to every other name.
 - Claude Code, Codex, and Antigravity users who copied the old prompt files should remove them and install the skill folders as described above.

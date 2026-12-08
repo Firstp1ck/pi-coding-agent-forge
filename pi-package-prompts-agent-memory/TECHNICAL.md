@@ -61,9 +61,9 @@ No settings or environment variables. The skills always use Pi's memory files un
 
 Skill delivery was checked on Linux on 2026-12-07 by starting one skill with an argument in each of Pi, OMP, Claude Code, Codex, and Antigravity. That check used the release-notes skill from the sibling release-docs package, which has the same format as these skills. It shows that each host loads a skill and passes its input. It does not show that a model follows the instructions. Other operating systems were not checked.
 
-## Upgrading from 0.1.x
+## Upgrading from 0.1.5 or earlier
 
-Versions before 0.2.0 shipped prompt templates instead of skills.
+Versions before 0.1.6 shipped prompt templates instead of skills.
 
 - In Pi and OMP, `/update-memory` becomes `/skill:update-memory`. The same applies to the other five names.
 - Claude Code, Codex, and Antigravity users who copied the old prompt files should remove them and install the skill folders as described above.

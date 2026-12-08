@@ -19,11 +19,11 @@ The four prompt bundles and the LEARNINGS package no longer ship prompt template
 
 | Package | New version | Skills | Replaced OMP commands |
 | --- | --- | ---: | --- |
-| @firstpick/pi-prompts-agent-memory | 0.2.0 | 6 | `/memory-*`, `/update-memory` |
-| @firstpick/pi-prompts-code-workflows | 0.2.0 | 14 | `/fix`, `/implement`, `/code-review-prompt` and the other code workflows |
-| @firstpick/pi-prompts-git-pr | 0.2.0 | 10 | `/pr`, `/git-staged-msg`, `/check-pr` and the other Git and PR workflows |
-| @firstpick/pi-prompts-release-docs | 0.2.0 | 8 | `/release-new`, `/summary` and the other release workflows |
-| @firstpick/pi-package-learnings | 0.2.0 | 2 new, plus `learnings` | `/ret-LEARNINGS` and `/sum-LEARNINGS`, now `ret-learnings` and `sum-learnings` |
+| @firstpick/pi-prompts-agent-memory | 0.1.6 | 6 | `/memory-*`, `/update-memory` |
+| @firstpick/pi-prompts-code-workflows | 0.2.0 | 13 | `/fix`, `/implement`, `/code-review-prompt` and the other code workflows; `/performance-boost` moved to @firstpick/pi-skill-performance-boost |
+| @firstpick/pi-prompts-git-pr | 0.1.9 | 10 | `/pr`, `/git-staged-msg`, `/check-pr` and the other Git and PR workflows |
+| @firstpick/pi-prompts-release-docs | 0.1.7 | 8 | `/release-new`, `/summary` and the other release workflows |
+| @firstpick/pi-package-learnings | 0.1.9 | 2 new, plus `learnings` | `/ret-LEARNINGS` and `/sum-LEARNINGS`, now `ret-learnings` and `sum-learnings` |
 
 Current evidence: each package's `npm test` validates its skills, and a live OMP session delivered `/skill:release-new 9.9.9` with its argument intact (the agent derived `dev/RELEASES/RELEASE_v9.9.9.md`). That run used the live host, not an isolated home or the loopback fixture. The prompt-expansion results recorded below for these packages, including the 30 November declarations and exact alias expansion, describe the 0.1.x prompt releases and are historical for them. The LEARNINGS host fixture now asserts `/skill:` delivery with arguments but has not been rerun.
 
@@ -38,8 +38,8 @@ Overlapping skills were merged into one maintained skill each. The retired packa
 | `performance-optimizer` | @firstpick/pi-skill-performance-optimizer 0.1.7 | `performance-boost` (new package @firstpick/pi-skill-performance-boost 0.1.0) |
 | `refactoring-advisor` | @firstpick/pi-skill-refactoring-advisor 0.1.7 | `code-quality` (@firstpick/pi-skill-code-quality 0.2.0, `references/refactoring.md`) |
 | `design-patterns` | @firstpick/pi-skill-design-patterns 0.1.7 | `architecture-review` (@firstpick/pi-skill-architecture-review 0.1.8, `references/design-patterns.md`) |
-| `code-review-prompt`, `git-pr-prompt`, `git-branch-name-prompt`, `git-staged-msg-prompt` | @firstpick/pi-prompts-code-workflows 0.2.1, @firstpick/pi-prompts-git-pr 0.2.1 | Still generated; descriptions now start "Deprecated alias of <name>; use <name>." |
-| `performance-boost` (user-started) | moved out of @firstpick/pi-prompts-code-workflows 0.2.1, which now ships 13 skills | `performance-boost` (@firstpick/pi-skill-performance-boost 0.1.0, model-invocable) |
+| `code-review-prompt`, `git-pr-prompt`, `git-branch-name-prompt`, `git-staged-msg-prompt` | @firstpick/pi-prompts-code-workflows 0.2.0, @firstpick/pi-prompts-git-pr 0.1.9 | Still generated; descriptions now start "Deprecated alias of <name>; use <name>." |
+| `performance-boost` (user-started) | moved out of @firstpick/pi-prompts-code-workflows before its first skill release, 0.2.0, which ships 13 skills | `performance-boost` (@firstpick/pi-skill-performance-boost 0.1.0, model-invocable) |
 
 ## Earlier dependency and registration checkpoints
 

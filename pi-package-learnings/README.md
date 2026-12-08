@@ -35,7 +35,7 @@ Start a fresh session after installation. The OMP port requires the local `@firs
 /skill:ret-learnings NetworkManager got a DHCP lease but no default route
 ```
 
-Use `/learnings-setup --check` for a read-only health report. The `sum-learnings` skill asks the agent to refresh the summary. Both skills run only when you start them. Before 0.2.0 they were the prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`. Past notes need verification against the current system.
+Use `/learnings-setup --check` for a read-only health report. The `sum-learnings` skill asks the agent to refresh the summary. Both skills run only when you start them. Before 0.1.9 they were the prompts `/ret-LEARNINGS` and `/sum-LEARNINGS`. Past notes need verification against the current system.
 
 ## Before you start
 

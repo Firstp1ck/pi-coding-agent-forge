@@ -59,7 +59,7 @@ Both skills follow the host's resource limits and review rules. They return resu
 
 ## Performance improvements
 
-Version 0.2.1 moved `performance-boost` into its own package, `@firstpick/pi-skill-performance-boost`, and merged it with the retired Performance Optimizer skill. Install that package to keep using `/skill:performance-boost`; the ambitious Neon workflow is unchanged. Unlike the skills here, it can also load on its own for ordinary performance questions. If you copied `skills/performance-boost` into another host's skills directory, replace it with the folder from the new package.
+Version 0.2.0 moved `performance-boost` into its own package, `@firstpick/pi-skill-performance-boost`, and merged it with the retired Performance Optimizer skill. Install that package to keep using `/skill:performance-boost`; the ambitious Neon workflow is unchanged. Unlike the skills here, it can also load on its own for ordinary performance questions. If you copied `skills/performance-boost` from an unreleased checkout into another host's skills directory, replace it with the folder from the new package.
 
 ## Plan implementation
 
@@ -124,7 +124,7 @@ A link follows updates to your checkout or installed package. A copy stays at th
 
 `review` and `code-review-prompt` contain the same instructions. `code-review-prompt` is deprecated: its description starts with "Deprecated alias of review; use review." so hosts that list skills point you to the canonical name. It still ships so existing habits keep working. In Pi and OMP, both are reached under `/skill:`, so `/skill:review` works even when the Review extension (`@firstpick/pi-extension-review`) registers its own `/review` or OMP's built-in reviewer owns `/review`. On hosts that start skills with a bare `/<name>`, a built-in or extension `/review` command can take that name first; use `code-review-prompt` there.
 
-Version 0.1.10 replaced the earlier OMP-only `/firstpick-review` with `/code-review-prompt`. If you used `/firstpick-review`, use `/skill:code-review-prompt` or `/skill:review` now.
+Version 0.1.8 replaced the earlier OMP-only `/firstpick-review` with `/code-review-prompt`. If you used `/firstpick-review`, use `/skill:code-review-prompt` or `/skill:review` now.
 
 ## Upgrading from 0.1.x
 

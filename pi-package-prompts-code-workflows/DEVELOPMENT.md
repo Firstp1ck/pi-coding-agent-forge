@@ -60,13 +60,13 @@ Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a 
 
 ## Moved skill
 
-`performance-boost` moved to `pi-skill-performance-boost` in 0.2.1 and became model-invocable there; its contract and provenance are in that package's `DEVELOPMENT.md`. Do not re-add it here: two installed skills with the same name would conflict.
+`performance-boost` moved to `pi-skill-performance-boost` in 0.2.0, the release that converted this package to skills, and became model-invocable there; its contract and provenance are in that package's `DEVELOPMENT.md`. Do not re-add it here: two installed skills with the same name would conflict.
 
 ## Review alias
 
-`skills/review/SKILL.md` is canonical. `skills/code-review-prompt/` is generated from it: the `SKILL.md` is byte-identical except for its `name:` line and a `description:` prefixed with `Deprecated alias of review; use review.`, and `agents/openai.yaml` is the standard Codex policy. The alias is deprecated but still generated, so `npm test` keeps checking it. The alias exists so the name used since 0.1.10 keeps working. Its original reason, that Pi's Review extension and OMP's native reviewer take `/review` before a prompt template, no longer applies in Pi and OMP because skills are reached under `/skill:`. It can still matter on hosts that start skills with a bare `/<name>`.
+`skills/review/SKILL.md` is canonical. `skills/code-review-prompt/` is generated from it: the `SKILL.md` is byte-identical except for its `name:` line and a `description:` prefixed with `Deprecated alias of review; use review.`, and `agents/openai.yaml` is the standard Codex policy. The alias is deprecated but still generated, so `npm test` keeps checking it. The alias exists so the name used since 0.1.8 keeps working. Its original reason, that Pi's Review extension and OMP's native reviewer take `/review` before a prompt template, no longer applies in Pi and OMP because skills are reached under `/skill:`. It can still matter on hosts that start skills with a bare `/<name>`.
 
-The alias replaced the earlier OMP-only `firstpick-review` in 0.1.10. Do not reintroduce that name.
+The alias replaced the earlier OMP-only `firstpick-review` in 0.1.8. Do not reintroduce that name.
 
 `scripts/sync-skill-aliases.mjs` holds the canonical-to-alias map. After editing the canonical review skill, regenerate the alias:
 

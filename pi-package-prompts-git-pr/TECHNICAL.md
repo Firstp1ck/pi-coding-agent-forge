@@ -92,9 +92,9 @@ The PR body is saved to `dev/PR/<current-branch>.md` under the repository root. 
 
 Guided Git Workflow registers its own `/pr`, `/git-branch-name`, and `/git-staged-msg` extension commands in Pi. Its `/pr` has a separate native implementation; see its [technical reference](../pi-extension-git-guided-workflow/TECHNICAL.md) for behavior and input limits. Because this package's skills are reached under `/skill:` in Pi, `/skill:pr` and the extension's `/pr` no longer collide. Keep both packages installed and choose the one you want.
 
-## Upgrading from 0.1.x
+## Upgrading from 0.1.8 or earlier
 
-Versions before 0.2.0 shipped prompt templates instead of skills.
+Versions before 0.1.9 shipped prompt templates instead of skills.
 
 - In Pi and OMP, `/pr ...` becomes `/skill:pr ...`, and `/git-pr-prompt ...` becomes `/skill:git-pr-prompt ...`. The same applies to every other name.
 - Claude Code, Codex, and Antigravity users who copied the old prompt files should remove them and install the skill folders as described above.

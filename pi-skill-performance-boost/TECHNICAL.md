@@ -51,7 +51,7 @@ The final report includes the original bottleneck, what changed and why, reprodu
 ## Troubleshooting
 
 - If the skill is missing in Pi, check that the package installation succeeded and start a fresh session.
-- If both this package and an older `@firstpick/pi-prompts-code-workflows` (0.2.0 or earlier) are installed, two skills named `performance-boost` exist. Update the code-workflows package to 0.2.1 or later.
+- `@firstpick/pi-prompts-code-workflows` 0.1.9 and earlier also ship a `/performance-boost` prompt template, so you may see the workflow twice. Update the code-workflows package to 0.2.0 or later, which leaves `performance-boost` to this package. If you copied a `performance-boost` skill folder from an unreleased code-workflows checkout, remove it; two skills with the same name conflict.
 - If a profiler command is unavailable, choose a tool your project and platform support. The examples are guidance, not bundled tools.
 
 Contributor packaging and verification checks are in [DEVELOPMENT.md](DEVELOPMENT.md).

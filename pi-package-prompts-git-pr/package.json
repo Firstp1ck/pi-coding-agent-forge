@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-git-pr",
-  "version": "0.2.1",
+  "version": "0.1.9",
   "description": "Reusable agent skills for commits, pull requests, and PR review workflows in Pi, OMP, Claude Code, Codex, and Antigravity.",
   "scripts": {
     "sync:aliases": "node scripts/sync-skill-aliases.mjs",

@@ -72,7 +72,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 
 `test-audit` reports findings without editing files unless you add `--fix`. `edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
 
-`performance-boost` moved to its own package in 0.2.1. Install [`@firstpick/pi-skill-performance-boost`](../pi-skill-performance-boost/README.md) to keep using `/skill:performance-boost`.
+`performance-boost` moved to its own package in 0.2.0. Install [`@firstpick/pi-skill-performance-boost`](../pi-skill-performance-boost/README.md) to keep using `/skill:performance-boost`.
 
 ## Technical details
 

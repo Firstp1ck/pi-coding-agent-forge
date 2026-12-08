@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-prompts-release-docs",
-  "version": "0.2.0",
+  "version": "0.1.7",
   "description": "Reusable agent skills for release notes, announcements, README updates, and wiki updates in Pi, OMP, Claude Code, Codex, and Antigravity.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-prompts-release-docs#readme",
