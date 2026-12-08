@@ -1,5 +1,7 @@
 # Design Patterns
 
+> Deprecated: merged into `architecture-review` (`@firstpick/pi-skill-architecture-review`). This package is no longer maintained.
+
 Choose a simple, proven way to organize code when the design choices are not obvious.
 
 ## Helpful when

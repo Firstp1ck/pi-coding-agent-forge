@@ -1,5 +1,7 @@
 # Technical reference: Design Patterns
 
+> Deprecated: merged into `architecture-review` (`@firstpick/pi-skill-architecture-review`). Install that package and ask it to choose patterns or abstraction boundaries; the pattern catalogue moved there. This package is no longer maintained.
+
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)

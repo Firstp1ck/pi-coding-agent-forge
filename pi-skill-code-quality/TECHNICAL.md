@@ -12,7 +12,11 @@ OMP 19.2.1 can load this skill from a local checkout with `omp plugin link /path
 
 Use this skill for dedicated quality review, substantial cleanup, or optional scanner measurements. Routine edits follow project coding and verification rules without loading it. `/skill:code-quality` loads the guidance explicitly.
 
-An explicit review-only request stays read-only. Implementation authorization covers justified improvements within task-owned code, not unrelated refactoring. Measurements and formal reports are optional. The skill registers no file-write hook and cannot guarantee model compliance.
+An explicit review-only request stays read-only. Implementation authorization covers justified improvements within task-owned code, not unrelated refactoring.
+
+The skill also plans or carries out behavior-preserving refactors, duplication removal, interface cleanup, and migrations. A plan request does not authorize edits. The refactoring guidance uses characterization tests where behavior is unprotected, independently verifiable steps, and an explicit justification and integration boundary for any unavoidable atomic cutover. For migrations it chooses between expand-contract, branch by abstraction, and incremental replacement, and checks mixed-version reads and writes of persisted data. A Git revert is not a data rollback: the plan names restore or forward-repair limits, and destructive recovery needs your authorization. Updating a project tracker also needs authorization; naming it as the source of truth is not enough.
+
+Version 0.2.0 merged the retired Refactoring Advisor skill (`@firstpick/pi-skill-refactoring-advisor`) into this skill. Its workflow is unchanged. Uninstall the old package after updating. Measurements and formal reports are optional. The skill registers no file-write hook and cannot guarantee model compliance.
 
 ## Requirements and platform status
 

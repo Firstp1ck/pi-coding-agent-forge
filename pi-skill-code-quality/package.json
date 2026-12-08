@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-code-quality",
-  "version": "0.1.9",
-  "description": "Review code quality, guide substantial cleanup, or collect optional local scanner measurements. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.",
+  "version": "0.2.0",
+  "description": "Review code quality, guide substantial cleanup, or collect optional local scanner measurements; plan or carry out behavior-preserving refactors, duplication removal and migrations. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-code-quality#readme",
   "repository": {

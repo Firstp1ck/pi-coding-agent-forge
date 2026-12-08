@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-refactoring-advisor",
-  "version": "0.1.6",
-  "description": "Plan or carry out behavior-preserving refactors, migrations, duplication removal, and interface cleanup. Use concrete maintenance friction, characterization evidence, incremental changes, and compatibility checks rather than size thresholds.",
+  "version": "0.1.7",
+  "description": "Deprecated: merged into code-quality (@firstpick/pi-skill-code-quality). Plan or carry out behavior-preserving refactors, migrations, duplication removal, and interface cleanup. Use concrete maintenance friction, characterization evidence, incremental changes, and compatibility checks rather than size thresholds.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-refactoring-advisor#readme",
   "repository": {

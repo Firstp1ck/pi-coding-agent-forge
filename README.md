@@ -101,17 +101,16 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 Skills give Pi a reusable workflow for a particular kind of work. You normally ask in plain language rather than calling a command.
 
 - **[Acceptance Tester](pi-skill-acceptance-tester/README.md)** — Check whether substantial work is truly ready to release or hand off.
-- **[Architecture Review](pi-skill-architecture-review/README.md)** — Review a system design before implementation and spot coupling, layering, or boundary problems.
+- **[Architecture Review](pi-skill-architecture-review/README.md)** — Review a system design before implementation, spot coupling, layering, or boundary problems, and choose fitting design patterns.
 - **[Backup Manager](pi-skill-backup-manager/README.md)** — Check backup health, test restore readiness, and find gaps before an emergency.
 - **[Bug Reporter](pi-skill-bug-reporter/README.md)** — Turn a defect or failed test into a clear, reproducible bug report.
-- **[Code Quality](pi-skill-code-quality/README.md)** — Review code for maintainability, guide a substantial cleanup, or measure how a refactor changes complexity.
+- **[Code Quality](pi-skill-code-quality/README.md)** — Review code for maintainability, plan or carry out a safe refactor or migration, or measure how a refactor changes complexity.
 - **[Code Security](pi-skill-code-security/README.md)** — Look for security flaws, leaked secrets, risky dependencies, and unsafe coding patterns.
 - **[Competitor Analysis](pi-skill-competitor-analysis/README.md)** — Compare products, tools, or approaches using clear criteria and practical trade-offs.
 - **[Deep Research](pi-skill-deep-research/README.md)** — Research complex or high-stakes questions with multiple sources and explicit verification.
 - **[Deployment Automation](pi-skill-deployment-automation/README.md)** — Plan and review safer container deployments, updates, health checks, and rollbacks.
 - **[Discover Software](pi-skill-discover-software/README.md)** — Find lesser-known open-source local apps across forges, Show HN, Reddit, and catalogues, with verbatim install/build steps and an interactive visual gallery.
 - **[Desktop Visual Design](pi-skill-desktop-visual-design/README.md)** — Style desktop apps and Quickshell components with coherent palettes, states, spacing, typography, borders, and motion.
-- **[Design Patterns](pi-skill-design-patterns/README.md)** — Choose an appropriate design pattern without adding unnecessary abstraction.
 - **[Dolt Database Version Control](pi-skill-dolt-database-version-control/README.md)** — Evaluate or use Dolt when database history, branching, merging, or rollback matters.
 - **[Explainer Video](pi-skill-explainer-video/README.md)** — Turn a few plain sentences into a short, captioned tutorial video of your app's screens.
 - **[Extended GUI Review](pi-skill-review-extended/README.md)** — Use an app like a human, make plausible mistakes, test recovery and verify saved results with screenshots.
@@ -125,7 +124,6 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Performance Boost](pi-skill-performance-boost/README.md)** — Find why software is slow or resource-heavy, compare fixes with their trade-offs, and on request chase a measured multi-x speedup.
 - **[Project README](pi-skill-project-readme/README.md)** — Create, update, or review evidence-based project READMEs for the right audience.
 - **[PR Writing](pi-skill-pr-writing/README.md)** — Write pull request titles and descriptions with outcome titles, concrete evidence, and stated limits.
-- **[Refactoring Advisor](pi-skill-refactoring-advisor/README.md)** — Plan small, safe refactors that preserve behavior while improving maintainability.
 - **[Repo Explorer](pi-skill-repo-explorer/README.md)** — Map an unfamiliar repository and return the files, symbols, risks, and evidence needed for the next step.
 - **[Requirements engineering](pi-skill-requirements-engineering/README.md)** helps you find the problem behind feature requests, prepare interviews, turn notes into traceable requirements, and settle conflicts and changes with stakeholders.
 - **[Research Orchestration](pi-skill-research-orchestration/README.md)** — Investigate engineering questions, score technology options for a real use case, or get a cited lookup with a clear supported/partial/conflicting/insufficient outcome.
@@ -147,7 +145,9 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 
 These packages stay available for existing installs but are no longer maintained. Install the replacement instead.
 
+- **[Design Patterns](pi-skill-design-patterns/README.md)** — merged into [Architecture Review](pi-skill-architecture-review/README.md).
 - **[Performance Optimizer](pi-skill-performance-optimizer/README.md)** — merged into [Performance Boost](pi-skill-performance-boost/README.md).
+- **[Refactoring Advisor](pi-skill-refactoring-advisor/README.md)** — merged into [Code Quality](pi-skill-code-quality/README.md).
 - **[Tech Deep Dive](pi-skill-tech-deep-dive/README.md)** — merged into [Research Orchestration](pi-skill-research-orchestration/README.md).
 
 ### Local patch packages

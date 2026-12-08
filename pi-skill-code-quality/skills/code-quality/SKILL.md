@@ -1,6 +1,6 @@
 ---
 name: code-quality
-description: Review code quality, guide substantial cleanup, or collect optional local scanner measurements. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.
+description: Review code quality, guide substantial cleanup, or collect optional local scanner measurements; plan or carry out behavior-preserving refactors, duplication removal and migrations. Use for dedicated quality work; routine edits follow the project's normal coding and verification rules.
 license: MIT
 compatibility: Requires access to the code being written. Guidance works without analyzers. The optional scanner needs Node.js; Git comparisons need Git. The Git-only path has Linux evidence. Optional structural evidence remains Windows x64-pinned only.
 ---
@@ -9,7 +9,7 @@ compatibility: Requires access to the code being written. Guidance works without
 
 Write code that is correct, clear, and easy to change. Improve it as you write it, rather than leaving avoidable problems for a later review.
 
-Use for a requested quality review, a substantial cleanup, or optional scanner measurements. Routine code edits follow the project's normal coding and verification rules without loading this skill.
+Use for a requested quality review, a substantial cleanup, a planned refactor or migration, or optional scanner measurements. Routine code edits follow the project's normal coding and verification rules without loading this skill.
 
 ## Work inside the requested task
 
@@ -63,6 +63,10 @@ For small edits, briefly report what changed and what was checked. For larger ch
 
 Do not save workspace memory or a separate report unless the user requests a destination. The normal response is enough.
 
+## Refactors and migrations
+
+For a behavior-preserving refactor, duplication removal, interface cleanup, or migration that needs a plan, read [refactors and migrations](references/refactoring.md). It covers baselines and characterization tests, incremental steps with an explicit justification for any atomic cutover, expand-contract, branch-by-abstraction and incremental-replacement migrations, persisted data across versions (a Git revert is not a data rollback), and the plan deliverable. Keep behavior changes separate from structural changes so each can be assessed, and update a project tracker only when that write is authorized.
+
 ## Optional measurement feedback
 
 Measurement is optional. Use the local scanner when scoped evidence can clarify a larger change, suspected duplication or a growing responsibility. Missing tools do not block writing good code.
@@ -83,8 +87,9 @@ Treat increases as prompts to inspect, not automatic defects or merge blockers. 
 
 ## Related workflows and references
 
-An available architecture-review skill can help with broad design decisions, refactoring-advisor with planning a refactor, and code-security with a dedicated security assessment. They are optional workflows, not dependencies or automatic handoffs.
+An available architecture-review skill can help with broad design decisions, module boundaries and design-pattern choices, and code-security with a dedicated security assessment. They are optional workflows, not dependencies or automatic handoffs. Refactor and migration planning is part of this skill.
 
+- [Refactors and migrations](references/refactoring.md)
 - [Opt-in language checks and security guidance](references/language-checks.md)
 - [How to interpret measurements](references/measurement-guide.md)
 - [Scanner commands, optional tools, limits and privacy](../../TECHNICAL.md)

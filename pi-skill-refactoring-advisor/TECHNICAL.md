@@ -1,5 +1,7 @@
 # Technical reference: Refactoring Advisor
 
+> Deprecated: merged into `code-quality` (`@firstpick/pi-skill-code-quality`). Install that package and ask it for refactor or migration plans; the workflow is unchanged. This package is no longer maintained.
+
 Advanced user inputs, evidence, compatibility, and limitations.
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)

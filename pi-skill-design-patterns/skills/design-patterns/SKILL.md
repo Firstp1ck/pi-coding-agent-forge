@@ -1,9 +1,11 @@
 ---
 name: design-patterns
-description: Agents should invoke this skill when choosing patterns, designing traits/interfaces/components, deciding abstraction boundaries, evaluating dependency injection/callbacks, or comparing implementation approaches in Rust, TypeScript/React, or Django/Python.
+description: "Deprecated: use architecture-review. Agents should invoke this skill when choosing patterns, designing traits/interfaces/components, deciding abstraction boundaries, evaluating dependency injection/callbacks, or comparing implementation approaches in Rust, TypeScript/React, or Django/Python."
 ---
 
 # Design Patterns
+
+> Deprecated: merged into `architecture-review` (`@firstpick/pi-skill-architecture-review`). This package is no longer maintained.
 
 Pattern recommendations tailored to the user's tech stacks. Every pattern recommendation includes when to use it, when to avoid it, and the trade-offs.
 

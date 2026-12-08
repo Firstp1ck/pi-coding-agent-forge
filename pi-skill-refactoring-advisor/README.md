@@ -1,5 +1,7 @@
 # Refactoring Advisor
 
+> Deprecated: merged into `code-quality` (`@firstpick/pi-skill-code-quality`). This package is no longer maintained.
+
 Improve difficult code through small steps while keeping its behavior the same.
 
 ## Helpful when

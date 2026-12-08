@@ -36,6 +36,8 @@ Overlapping skills were merged into one maintained skill each. The retired packa
 | `tech-deep-dive` | @firstpick/pi-skill-tech-deep-dive 0.1.7 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
 | `evidence-first-retrieval` | bundled in @firstpick/pi-extension-small-modal-reliability 0.2.1 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
 | `performance-optimizer` | @firstpick/pi-skill-performance-optimizer 0.1.7 | `performance-boost` (new package @firstpick/pi-skill-performance-boost 0.1.0) |
+| `refactoring-advisor` | @firstpick/pi-skill-refactoring-advisor 0.1.7 | `code-quality` (@firstpick/pi-skill-code-quality 0.2.0, `references/refactoring.md`) |
+| `design-patterns` | @firstpick/pi-skill-design-patterns 0.1.7 | `architecture-review` (@firstpick/pi-skill-architecture-review 0.1.8, `references/design-patterns.md`) |
 | `code-review-prompt`, `git-pr-prompt`, `git-branch-name-prompt`, `git-staged-msg-prompt` | @firstpick/pi-prompts-code-workflows 0.2.1, @firstpick/pi-prompts-git-pr 0.2.1 | Still generated; descriptions now start "Deprecated alias of <name>; use <name>." |
 | `performance-boost` (user-started) | moved out of @firstpick/pi-prompts-code-workflows 0.2.1, which now ships 13 skills | `performance-boost` (@firstpick/pi-skill-performance-boost 0.1.0, model-invocable) |
 

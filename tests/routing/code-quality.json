@@ -3,7 +3,8 @@
   "should_trigger": [
     "Review this feature branch for maintainability and duplicated error handling before I merge it",
     "Compare this refactor with its baseline, keep it read-only, and identify useful cleanup candidates",
-    "Use the local code-quality scanner to compare this refactor with its saved baseline."
+    "Use the local code-quality scanner to compare this refactor with its saved baseline.",
+    "Plan an expand-contract migration of our config format so old and new readers can run side by side"
   ],
   "should_not_trigger": [
     "Fix the one-line null check in src/import.ts and save the file",
@@ -37,8 +38,8 @@
         "code-quality",
         "refactoring-advisor"
       ],
-      "decision": "Handle the local extraction with normal project rules. Use refactoring-advisor or code-quality when broader planning or quality analysis is needed.",
-      "reason": "A routine behavior-preserving edit does not require a separate quality workflow.",
+      "decision": "Handle the local extraction with normal project rules. Use code-quality, whose refactoring reference absorbed refactoring-advisor, when broader planning or quality analysis is needed. Do not route to the deprecated refactoring-advisor.",
+      "reason": "A routine behavior-preserving edit does not require a separate quality workflow, and the retired skill may still be installed.",
       "review_status": "reviewed-by-agent"
     },
     {
@@ -52,5 +53,5 @@
       "review_status": "reviewed-by-agent"
     }
   ],
-  "notes": "Use for dedicated quality review, substantial cleanup, or optional scanner measurements. Routine edits use project rules. Routing examples do not establish model adherence."
+  "notes": "Use for dedicated quality review, substantial cleanup, refactor or migration planning, or optional scanner measurements. Routine edits use project rules. Routing examples do not establish model adherence."
 }

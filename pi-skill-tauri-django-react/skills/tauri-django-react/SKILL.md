@@ -1112,7 +1112,7 @@ python3 {baseDir}/scripts/validate.py --project-root . --format json
 
 ## Integration
 
-- **Cross-reference:** `architecture-review` skill for layer boundary assessment, `design-patterns` for cross-layer communication patterns, `deployment-automation` for CI/CD pipeline implementation
+- **Cross-reference:** `architecture-review` skill for layer boundary assessment and cross-layer communication patterns, `deployment-automation` for CI/CD pipeline implementation
 - **Memory:** Log project-specific quirks, build issues, and platform gotchas to `MEMORY.md`
 
 ---

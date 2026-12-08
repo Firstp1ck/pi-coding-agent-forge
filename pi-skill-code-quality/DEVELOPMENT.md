@@ -35,6 +35,8 @@ The package remains dependency-free for Git-only operation. It has no version bu
 
 The scanner interface, measurements, authorization limits, and safety checks are unchanged. Static metadata and routing checks do not establish model adherence.
 
+`references/refactoring.md` holds the refactor and migration workflow. Version 0.2.0 moved it here from `pi-skill-refactoring-advisor` (kept in the repository as deprecated); the body below its introduction is byte-identical to the retired skill. `SKILL.md` links it from a short "Refactors and migrations" section and from the reference list. The contract and packaging tests require the reference to be packed, readable, and link-valid.
+
 ## Package layout and publication boundary
 
 Runtime content belongs under `skills/code-quality`; contributor tests remain at the package root. The package contains the skill workflow, references, scanner entry point, collection/report/metric modules, optional adapter modules, and packaged AST rules. Test fixtures, evaluation scenarios, and routing fixtures are development-only.

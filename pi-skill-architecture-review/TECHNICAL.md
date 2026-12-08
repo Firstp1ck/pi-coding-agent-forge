@@ -26,6 +26,12 @@ A small wrapper can be worthwhile when it owns validation, resources, or compati
 
 Where domain meaning affects a design, the review checks a concrete scenario against an independent requirement, worked example, or established behavior. Conflicting terminology and missing expectations remain visible rather than being resolved by assuming the code is correct.
 
+## Choosing patterns and abstractions
+
+The skill also answers pattern and abstraction questions: which design pattern fits, how to shape traits, interfaces, or components, where to draw an abstraction boundary, and whether to use dependency injection or callbacks. It describes the problem first, presents two or three options with when to use or avoid each, recommends one, and states what change would make it worth revisiting. Its catalogue covers Rust (newtype, builder, typestate, trait objects versus generics, error handling), TypeScript/React (compound components, custom hooks, discriminated unions, state management), and Django/Python (service layer, custom managers, signals versus explicit calls), plus common anti-patterns.
+
+Version 0.1.8 merged the retired Design Patterns skill (`@firstpick/pi-skill-design-patterns`) into this skill. Its old instruction to log pattern decisions to `MEMORY.md` and its "wait for three instances before extracting" rule were removed; extraction now follows whether callers share the same contract. Uninstall the old package after updating.
+
 ## Compatibility and verification limits
 
 When relevant, the review covers supported consumers, mixed-version data access, migration recovery, cancellation, retries, concurrency, authorization and data isolation, and operational signals. Proposed checks are identified separately from checks actually executed. Substitutes are assessed against the real dependency's relevant behavior; a dependency listing alone cannot prove the source structure is acyclic.

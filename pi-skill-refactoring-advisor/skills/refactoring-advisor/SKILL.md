@@ -1,9 +1,11 @@
 ---
 name: refactoring-advisor
-description: Plan or carry out behavior-preserving refactors, migrations, duplication removal, and interface cleanup. Use concrete maintenance friction, characterization evidence, incremental changes, and compatibility checks rather than size thresholds.
+description: "Deprecated: use code-quality. Plan or carry out behavior-preserving refactors, migrations, duplication removal, and interface cleanup. Use concrete maintenance friction, characterization evidence, incremental changes, and compatibility checks rather than size thresholds."
 ---
 
 # Refactoring advisor
+
+> Deprecated: merged into `code-quality` (`@firstpick/pi-skill-code-quality`). This package is no longer maintained.
 
 Make the next real change easier while preserving the behavior callers depend on. A request for a plan or review does not authorize edits. Separate requested behavior changes from structural changes so their effects remain assessable.
 

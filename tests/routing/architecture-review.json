@@ -1,0 +1,32 @@
+{
+  "skill": "architecture-review",
+  "should_trigger": [
+    "Review the module boundaries of our order-processing service before we add refunds",
+    "Callers keep repeating our retry policy; should ownership move into the client module?",
+    "Should our Rust storage backends use trait objects, generics, or an enum?",
+    "Pick a state management approach for this React dashboard and explain the trade-offs"
+  ],
+  "should_not_trigger": [
+    "Extract this repeated parser branch without changing behavior",
+    "Fix the failing date parsing test in tests/dates.test.ts",
+    "Compare SQLite and PostgreSQL for our offline desktop app and recommend one",
+    "Find why this Django endpoint takes two seconds per request"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Which design pattern should we use for pluggable export formats in Django?",
+      "candidate_skills": ["architecture-review", "design-patterns"],
+      "decision": "Use architecture-review. design-patterns is deprecated and merged into it; do not route to it.",
+      "reason": "The retired skill may still be installed and its description overlaps the merged skill.",
+      "review_status": "reviewed-by-agent"
+    },
+    {
+      "prompt": "Plan how to migrate callers from the old payment client to the new one",
+      "candidate_skills": ["architecture-review", "code-quality"],
+      "decision": "Use code-quality for the behavior-preserving migration plan. Use architecture-review only if the new client's boundary or ownership is still undecided.",
+      "reason": "Migration sequencing is refactoring work; choosing the boundary is a design decision.",
+      "review_status": "reviewed-by-agent"
+    }
+  ],
+  "notes": "Architecture-level design decisions and pattern choices route here; code-level refactors and migrations route to code-quality."
+}

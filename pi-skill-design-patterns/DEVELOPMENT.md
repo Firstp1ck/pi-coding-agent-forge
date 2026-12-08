@@ -1,5 +1,7 @@
 # Development guide: Design Patterns
 
+> Deprecated: the pattern catalogue moved to `pi-skill-architecture-review/skills/architecture-review/references/design-patterns.md`. The files stay in the repository for existing installs; do not add features here.
+
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)

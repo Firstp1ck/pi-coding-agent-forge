@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-design-patterns",
-  "version": "0.1.6",
-  "description": "Agents should invoke this skill when choosing patterns, designing traits/interfaces/components, deciding abstraction boundaries, evaluating dependency injection/callbacks, or comparing implementation approaches in Rust, TypeScript/React, or Django/Python.",
+  "version": "0.1.7",
+  "description": "Deprecated: merged into architecture-review (@firstpick/pi-skill-architecture-review). Agents should invoke this skill when choosing patterns, designing traits/interfaces/components, deciding abstraction boundaries, evaluating dependency injection/callbacks, or comparing implementation approaches in Rust, TypeScript/React, or Django/Python.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-design-patterns#readme",
   "repository": {

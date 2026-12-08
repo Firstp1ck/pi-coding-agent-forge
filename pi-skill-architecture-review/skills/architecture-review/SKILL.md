@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Review module boundaries, interface contracts, dependencies, and design trade-offs before implementation, during an architectural refactor, or when a codebase's structure makes changes or testing difficult. Ground recommendations in actual callers, change patterns, failure modes, and verification needs.
+description: Review module boundaries, interface contracts, dependencies, and design trade-offs before implementation, during an architectural refactor, or when a codebase's structure makes changes or testing difficult. Also choose design patterns, traits/interfaces/components, abstraction boundaries, or dependency injection in Rust, TypeScript/React or Django. Ground recommendations in actual callers, change patterns, failure modes, and verification needs.
 ---
 
 # Architecture review
@@ -45,6 +45,18 @@ Apply only the concerns the change actually touches:
 - Operational signals that distinguish success, failure, and degraded operation.
 
 Do not invent line-count, dependency-count, or inheritance quotas. Splitting, abstraction, messaging, and dependency injection each need a concrete benefit. One production implementation can justify an interface when it enforces ownership or isolates a volatile dependency; a second implementation is not a universal prerequisite.
+
+## Choosing patterns and abstractions
+
+For a request to choose a design pattern, design traits, interfaces, or components, set an abstraction boundary, or decide between dependency injection, callbacks, and direct calls:
+
+1. Describe the problem, not the pattern you expect to fit.
+2. Identify constraints such as performance, extensibility, team familiarity, and timeline.
+3. Present two or three options with when to use each, when to avoid it, and the trade-offs. A plain function, struct, or module is a valid option.
+4. Recommend one for this context with a clear justification.
+5. Note when to revisit: "If X changes, reconsider Y."
+
+Read [design patterns](references/design-patterns.md) for the Rust, TypeScript/React, and Django/Python catalogue, the anti-pattern table, and the selection guide. The review process above still applies: a pattern needs a concrete benefit for real callers and changes.
 
 ## Findings and verification
 

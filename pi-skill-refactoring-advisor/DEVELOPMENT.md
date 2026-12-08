@@ -1,5 +1,7 @@
 # Development guide: Refactoring Advisor
 
+> Deprecated: the skill body moved to `pi-skill-code-quality/skills/code-quality/references/refactoring.md`. The files stay in the repository for existing installs; do not add features here.
+
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)

@@ -7,6 +7,7 @@ Review maintainability, guide substantial cleanup, and collect optional local me
 - You want a dedicated quality review or a substantial cleanup.
 - You want clear control flow, meaningful abstractions and reliable error handling built into the change, not left for a later review.
 - You want to improve maintainability without sacrificing behavior, security checks or useful tests.
+- You need a safe, step-by-step plan for a refactor or migration, such as moving callers to a new API without breaking stored data.
 
 ## What to share with Pi
 
@@ -18,6 +19,10 @@ Review maintainability, guide substantial cleanup, and collect optional local me
 
 > Review how `src/import` handles cancellation during retries. Which paths could leave an import running? Show the relevant code and suggest a focused cleanup. Keep this review read-only.
 
+For a refactor plan:
+
+> Plan how to replace our hand-rolled config parser with the new schema loader without breaking existing config files. Give me small steps with a check after each, and say what cannot be rolled back once new files are written.
+
 Use `/skill:code-quality` for dedicated quality work. Routine edits follow your project's normal coding and verification rules without loading this skill.
 
 ## What you'll get
@@ -25,6 +30,7 @@ Use `/skill:code-quality` for dedicated quality work. Routine edits follow your 
 - Findings with code references for a review, or scoped changes when you request a cleanup.
 - Relevant checks and a concise account of any unresolved risks.
 - Optional before/after evidence when a larger change warrants measurement.
+- For refactors and migrations, a plan with the preserved behavior, steps and checks, and the rollback limits for stored data.
 
 ## Keep in mind
 
@@ -47,6 +53,10 @@ omp plugin link /path/to/pi-skill-code-quality
 ```
 
 Keep the checkout available; the user-level link works across projects. Start OMP in your project and ask it to improve code within a specific scope, like the example above.
+
+## Replaces Refactoring Advisor
+
+This skill now includes the refactoring and migration workflow from the retired Refactoring Advisor skill (`@firstpick/pi-skill-refactoring-advisor`). Ask Code Quality for refactor plans instead.
 
 ## Technical details
 
