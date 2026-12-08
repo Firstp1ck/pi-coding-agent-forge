@@ -6,7 +6,7 @@ import { branchResourceDirective, readResourceDefaults, resolveResourceSelection
 export const SUBAGENT_GOVERNANCE_SKILL_NAME = "subagent-governance";
 
 export const SUBAGENT_GOVERNANCE_SKILL_BRIDGE = [
-	"Before deciding between direct and delegated work, launching or replacing children, accepting integration, or dispositioning reviewer findings, use read to load and follow the enabled `subagent-governance` skill from its path in <available_skills>.",
+	"Before launching or replacing delegated children, accepting their integration, or dispositioning reviewer findings, use read to load and follow the enabled `subagent-governance` skill from its path in <available_skills>.",
 	"Read its references/PI-EXECUTION-ADAPTER.md for Pi-specific posture and use the installed `pi-subagents` skill for runtime mechanics.",
 	"If the governance skill or required reference is unavailable or unreadable, stop delegation and report the configuration error; do not silently weaken governance.",
 ].join(" ");
@@ -15,7 +15,7 @@ export const SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR =
 	"Configuration error: the enabled `subagent-governance` skill or its Pi execution adapter is unavailable or unreadable. Stop delegation until the skill configuration is restored.";
 
 export const OMP_SUBAGENT_GOVERNANCE_SKILL_BRIDGE = [
-	"Before deciding between direct and delegated work, launching or replacing children, accepting integration, or dispositioning reviewer findings, use read to load and follow the enabled `subagent-governance` skill at `skill://subagent-governance`.",
+	"Before launching or replacing delegated children, accepting their integration, or dispositioning reviewer findings, use read to load and follow the enabled `subagent-governance` skill at `skill://subagent-governance`.",
 	"Use OMP's native `task` tool and its runtime documentation for delegation mechanics; the skill governs admissibility.",
 	"If the governance skill or a required reference is unavailable or unreadable, stop delegation and report the configuration error; do not silently weaken governance.",
 ].join(" ");

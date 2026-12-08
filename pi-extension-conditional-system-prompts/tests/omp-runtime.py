@@ -43,7 +43,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
         systems = [m["content"] for m in body["messages"] if m["role"] in ("system", "developer")]
         system = "\n\n".join(systems)
         addition = system.rsplit("\n\n", 1)[-1]
-        text += addition if "Before deciding between" in addition or "Configuration error:" in addition else "No conditional delegation guidance."
+        text += addition if "Before launching or replacing" in addition or "Configuration error:" in addition else "No conditional delegation guidance."
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -141,7 +141,7 @@ meta = {"package": package.name, "version": json.loads((package / "package.json"
         "credentials": "No live credentials. Isolated HOME and env allowlist; fixture key only.", "screenshots": []}
 (out / f"{prefix}provenance.json").write_text(json.dumps(meta, indent=2) + "\n")
 assert all(record["exitCode"] == 0 and record["requests"] == 1 for record in records)
-for scenario, expected in [("valid-governance", "Before deciding between"),
+for scenario, expected in [("valid-governance", "Before launching or replacing"),
                            ("no-delegation", None), ("missing-governance", "Configuration error:")]:
     request = json.loads((out / f"{prefix}{scenario}-requests.json").read_text())[0]["body"]
     system = "\n\n".join(m["content"] for m in request["messages"] if m["role"] in ("system", "developer"))
@@ -153,5 +153,5 @@ for scenario, expected in [("valid-governance", "Before deciding between"),
         assert len(blocks) > 1, f"{scenario}: original prompt blocks were collapsed"
         assert blocks[-1].startswith(expected), f"{scenario}: conditional appendix must be a separate trailing block"
     else:
-        assert "Before deciding between" not in system and "Configuration error:" not in system
+        assert "Before launching or replacing" not in system and "Configuration error:" not in system
 print("PASS: all real OMP provider requests contain the expected conditional prompt and active tools.")

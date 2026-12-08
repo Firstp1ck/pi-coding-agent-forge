@@ -155,7 +155,7 @@ test("OMP governance follows active TUI skill scopes without applying profiles t
 		} }));
 		const check = async (enabled, ctx = context, target = harness) => {
 			const result = await target.runOmp(["BASE"], ctx);
-			assert.match(result.systemPrompt[1], enabled ? /^Before deciding between/ : /^Configuration error:/);
+			assert.match(result.systemPrompt[1], enabled ? /^Before launching or replacing/ : /^Configuration error:/);
 		};
 		save([]);
 		await check(false);
