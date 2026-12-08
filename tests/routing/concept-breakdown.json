@@ -13,7 +13,7 @@
   "ambiguous": [
     {
       "prompt": "Explain why hash maps are faster than lists and include a mini quiz",
-      "candidate_skills": ["concept-breakdown", "tech-deep-dive"],
+      "candidate_skills": ["concept-breakdown", "research-orchestration"],
       "decision": "Use concept-breakdown because the user asks to learn a CS concept, not to choose a technology.",
       "reason": "The word 'faster' could suggest performance evaluation, but the requested teaching format dominates.",
       "review_status": "reviewed-by-agent"

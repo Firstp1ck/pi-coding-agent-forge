@@ -29,7 +29,24 @@ If OMP cannot find the skill, check that the checkout still exists, repeat the l
 
 ## When to use it
 
-Use this skill for engineering documentation/API questions and broad investigations needing multiple evidence passes or a citation audit. A narrow lookup stays a direct, bounded pass. More specialized comparison or paper-summary skills can be used when available and a better fit.
+The skill has three modes:
+
+- **Investigation** for engineering documentation/API questions and broad investigations needing multiple evidence passes or a citation audit.
+- **Technology selection** for choosing or evaluating libraries, frameworks, tools, platforms, models, databases, APIs, or architectures. Each candidate is scored 1–5 on fitness, maturity, ecosystem, maintenance health, performance, API quality, integration, and license. Standard depth needs at least three distinct sources per candidate; deep depth, for high-impact or security-sensitive choices, needs at least eight. Missing sources are reported, not padded.
+- **Bounded lookup** for document questions, fact checks, and small comparisons that need exact cited passages. The answer ends with one outcome: `supported`, `partial`, `conflicting`, or `insufficient`. Freshness is checked only when you give an explicit maximum age and say whether it counts from publication or retrieval.
+
+A narrow lookup stays a direct, bounded pass. Scientific claim classification and other high-stakes evidence synthesis belong to the Deep Research skill. Competitor-analysis or paper-summary skills can be used when available and a better fit.
+
+## Small Model Reliability enforcement
+
+With the Small Model Reliability extension (`@firstpick/pi-extension-small-modal-reliability`) installed and enabled, a bounded lookup can register its sources and claims in the extension's evidence pack. The extension can then block completion for unresolved citations, unsupported material claims, failed explicit freshness policies, or conflicts without a disposition. Without the extension, the same workflow applies but nothing enforces it.
+
+## Migrating from retired skills
+
+- `tech-deep-dive` (`@firstpick/pi-skill-tech-deep-dive`): ask `research-orchestration` for a technology comparison. The scoring rubric, source minimums, and templates are unchanged.
+- `evidence-first-retrieval` (bundled with `@firstpick/pi-extension-small-modal-reliability`): ask `research-orchestration` for a cited lookup. Outcome labels, freshness rules, and conflict dispositions are unchanged.
+
+You can uninstall `@firstpick/pi-skill-tech-deep-dive` after installing this package.
 
 ## What to provide
 
@@ -46,6 +63,8 @@ Use this skill for engineering documentation/API questions and broad investigati
 - Follow-up work for missing or weak evidence
 - A final source and citation check
 - A synthesis that keeps disagreements and uncertainty visible
+- For technology selection: per-candidate score tables, a side-by-side comparison, and a recommendation with trade-offs, migration path, and risk mitigation
+- For bounded lookups: claims tied to exact passages and an explicit outcome label
 
 ## Storage and limitations
 

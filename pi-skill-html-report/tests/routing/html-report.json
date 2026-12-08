@@ -27,9 +27,9 @@
       "prompt": "Compare these frameworks with charts and a recommendation.",
       "candidate_skills": [
         "html-report",
-        "tech-deep-dive"
+        "research-orchestration"
       ],
-      "decision": "Use tech-deep-dive for the evaluation itself; add this skill only when the user explicitly requests the result as an HTML report.",
+      "decision": "Use research-orchestration for the evaluation itself; add this skill only when the user explicitly requests the result as an HTML report.",
       "reason": "The evaluation workflow and the requested output format are separate routing concerns.",
       "review_status": "reviewed"
     }

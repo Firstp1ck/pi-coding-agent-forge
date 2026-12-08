@@ -1,5 +1,7 @@
 # Technical reference: Tech Deep Dive
 
+> Deprecated: merged into `research-orchestration` (`@firstpick/pi-skill-research-orchestration`). Install that package and ask it for a technology comparison; the scoring rubric, source minimums, and templates are unchanged. This package is no longer maintained.
+
 Advanced user setup, configuration, compatibility, security, and troubleshooting information.
 
 [Back to the human-friendly README](README.md) · [Contributor and implementation guide](DEVELOPMENT.md)

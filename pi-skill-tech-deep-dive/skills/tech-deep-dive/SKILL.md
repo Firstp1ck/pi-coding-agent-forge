@@ -1,9 +1,11 @@
 ---
 name: tech-deep-dive
-description: Agents should invoke this skill when choosing or evaluating libraries, frameworks, tools, platforms, models, databases, APIs, or architectures for a use case. Produces criteria scoring, ecosystem assessment, and recommendations.
+description: "Deprecated: use research-orchestration. Agents should invoke this skill when choosing or evaluating libraries, frameworks, tools, platforms, models, databases, APIs, or architectures for a use case. Produces criteria scoring, ecosystem assessment, and recommendations."
 ---
 
 # Technology Deep Dive
+
+> Deprecated: merged into `research-orchestration` (`@firstpick/pi-skill-research-orchestration`). This package is no longer maintained.
 
 Evaluate and compare technologies for specific use cases.
 

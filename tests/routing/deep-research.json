@@ -13,8 +13,8 @@
   "ambiguous": [
     {
       "prompt": "Compare database options and cite benchmarks from several sources",
-      "candidate_skills": ["deep-research", "tech-deep-dive"],
-      "decision": "Use tech-deep-dive when the goal is selecting a database; use deep-research when the goal is fact-checking claims from evidence.",
+      "candidate_skills": ["deep-research", "research-orchestration"],
+      "decision": "Use research-orchestration when the goal is selecting a database; use deep-research when the goal is fact-checking claims from evidence.",
       "reason": "Both skills may use multiple sources, but their final outputs differ: recommendation matrix versus evidence classification.",
       "review_status": "reviewed-by-agent"
     }

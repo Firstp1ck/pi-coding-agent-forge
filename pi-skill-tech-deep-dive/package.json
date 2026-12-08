@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-tech-deep-dive",
-  "version": "0.1.6",
-  "description": "Agents should invoke this skill when choosing or evaluating libraries, frameworks, tools, platforms, models, databases, APIs, or architectures for a use case. Produces criteria scoring, ecosystem assessment, and recommendations.",
+  "version": "0.1.7",
+  "description": "Deprecated: merged into research-orchestration (@firstpick/pi-skill-research-orchestration). Agents should invoke this skill when choosing or evaluating libraries, frameworks, tools, platforms, models, databases, APIs, or architectures for a use case. Produces criteria scoring, ecosystem assessment, and recommendations.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-tech-deep-dive#readme",
   "repository": {

@@ -1,11 +1,13 @@
 ---
 name: evidence-first-retrieval
-description: Bounded source-backed retrieval for document questions, fact finding, local knowledge lookup, comparisons, or current information that needs attributable passages and an explicit supported, partial, conflicting, or insufficient outcome. Do not use for deep high-stakes research, repository exploration, creative writing, or exact-response tasks.
+description: "Deprecated: use research-orchestration. Bounded source-backed retrieval for document questions, fact finding, local knowledge lookup, comparisons, or current information that needs attributable passages and an explicit supported, partial, conflicting, or insufficient outcome. Do not use for deep high-stakes research, repository exploration, creative writing, or exact-response tasks."
 license: MIT
 compatibility: Portable Agent Skills-compatible workflow. It uses available retrieval tools and can record provenance when a harness adapter provides an evidence ledger.
 ---
 
 # Evidence-first retrieval
+
+> Deprecated: merged into `research-orchestration` (`@firstpick/pi-skill-research-orchestration`). This skill is no longer maintained.
 
 Use a small attributable evidence set before synthesizing an answer. Citation references establish declared coverage and source identity; they do not prove that a claim is semantically true.
 

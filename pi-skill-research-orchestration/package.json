@@ -1,7 +1,7 @@
 {
   "name": "@firstpick/pi-skill-research-orchestration",
-  "version": "0.1.9",
-  "description": "Investigate engineering questions or coordinate broad multi-claim research using question-appropriate primary sources, explicit evidence gaps, and citation checks. Use for documentation/API investigations and multi-facet decisions when a narrower comparison or paper-summary skill does not fit.",
+  "version": "0.2.0",
+  "description": "Investigate engineering questions, choose or evaluate libraries/frameworks/tools/databases/APIs with criteria scoring, or answer bounded document/fact lookups with cited passages and a supported/partial/conflicting/insufficient outcome. Scientific claim classification uses deep-research.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-research-orchestration#readme",
   "repository": {
@@ -15,12 +15,17 @@
     "pi-coding-agent",
     "skill",
     "agent-skill",
-    "research-orchestration"
+    "research-orchestration",
+    "technology-selection",
+    "evidence-retrieval"
   ],
   "pi": {
     "skills": [
       "./skills"
     ]
+  },
+  "scripts": {
+    "test": "python3 -B -m unittest discover -s skills/research-orchestration/tests -p 'test_*.py'"
   },
   "files": [
     "skills",

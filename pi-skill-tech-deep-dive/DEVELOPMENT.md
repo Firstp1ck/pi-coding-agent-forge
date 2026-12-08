@@ -1,5 +1,7 @@
 # Development guide: Tech Deep Dive
 
+> Deprecated: the skill content moved to `pi-skill-research-orchestration/skills/research-orchestration/references/TECH-SELECTION.md`. The files stay in the repository for existing installs; do not add features here.
+
 Contributor-only implementation, API, architecture, testing, and maintenance information.
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)

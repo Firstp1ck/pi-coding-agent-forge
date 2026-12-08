@@ -1,12 +1,12 @@
 # Research Orchestration
 
-Organize a broad research project so separate questions, sources, and conclusions fit together.
+Research engineering questions, pick between technologies, or look up a fact with cited passages, and keep the evidence and its gaps visible.
 
 ## Helpful when
 
-- A decision depends on several different topics.
-- Multiple researchers or passes need coordination.
-- You need a final check for gaps and weak citations.
+- A decision depends on several different topics and the sources need to fit together.
+- You are choosing a library, framework, database, API, or tool and want the options scored against your needs.
+- You need a quick, cited answer from documentation and want to know plainly whether the sources support it.
 
 ## What to share with Pi or OMP
 
@@ -18,15 +18,19 @@ Organize a broad research project so separate questions, sources, and conclusion
 
 > Research this platform decision across security, cost, ease of use, and operations. Combine the evidence and check the final citations.
 
+> Compare SQLite and PostgreSQL for an offline desktop app at standard depth. Score both against our needs and recommend one; do not install or migrate anything.
+
+> Does the current ripgrep documentation say `--json` output includes match offsets? Quote the passage and tell me if the answer is supported, partial, conflicting, or insufficient.
+
 ## What you’ll get
 
-- A clear research breakdown
+- A clear research breakdown, or a scored comparison with a recommendation and its trade-offs
 - Combined findings without duplicated work
-- Gap, source, and citation checks
+- Gap, source, and citation checks, and for quick lookups an explicit supported, partial, conflicting, or insufficient outcome
 
 ## Keep in mind
 
-Broader research can still leave unanswered questions. Engineering claims use version-matched documentation, source code, and relevant observations. The skill also handles narrow engineering investigations without requiring a private workspace, background agents, or saved history. Saving a report follows your request and repository conventions.
+Broader research can still leave unanswered questions. A technology recommendation can change when your priorities change, so state important constraints. For scientific claims, use the Deep Research skill instead. Engineering claims use version-matched documentation, source code, and relevant observations. The skill also handles narrow engineering investigations without requiring a private workspace, background agents, or saved history. Saving a report follows your request and repository conventions.
 
 ## Install
 
@@ -53,6 +57,10 @@ To check instruction delivery without starting research:
 ```bash
 omp read skill://research-orchestration
 ```
+
+## Replaces Tech Deep Dive
+
+This skill now includes the scoring workflow from the retired Tech Deep Dive skill (`@firstpick/pi-skill-tech-deep-dive`) and the bounded lookup workflow from Small Model Reliability's retired `evidence-first-retrieval` skill. Ask for a technology comparison or a cited lookup here instead.
 
 ## Technical details
 

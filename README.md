@@ -128,7 +128,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Refactoring Advisor](pi-skill-refactoring-advisor/README.md)** — Plan small, safe refactors that preserve behavior while improving maintainability.
 - **[Repo Explorer](pi-skill-repo-explorer/README.md)** — Map an unfamiliar repository and return the files, symbols, risks, and evidence needed for the next step.
 - **[Requirements engineering](pi-skill-requirements-engineering/README.md)** helps you find the problem behind feature requests, prepare interviews, turn notes into traceable requirements, and settle conflicts and changes with stakeholders.
-- **[Research Orchestration](pi-skill-research-orchestration/README.md)** — Coordinate broad research across several claims, sources, and verification passes.
+- **[Research Orchestration](pi-skill-research-orchestration/README.md)** — Investigate engineering questions, score technology options for a real use case, or get a cited lookup with a clear supported/partial/conflicting/insufficient outcome.
 - **[Rewrite in Rust](pi-skill-rust-rewrite/README.md)** — Assess and carry out Rust migrations with compatibility requirements, ownership analysis, and verification against the original.
 - **[Sailfish OS](pi-skill-sailfishos/README.md)** — Diagnose and maintain Sailfish devices with capability checks, safer package workflows, and privacy-aware diagnostics.
 - **[Server Audit](pi-skill-server-audit/README.md)** — Review a Linux server for exposed services, weak access controls, and practical hardening opportunities.
@@ -139,10 +139,15 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[T3 Environment Setup](pi-skill-t3-environment-setup/README.md)** — Load saved hosts, check T3 and Tailscale, preserve existing services, and pair through HTTPS Remote links.
 - **[Tauri Django React](pi-skill-tauri-django-react/README.md)** — Build and troubleshoot desktop apps that combine Tauri, Django, and React.
 - **[Tech Debt Tracker](pi-skill-tech-debt-tracker/README.md)** — Find, group, and prioritize technical debt so cleanup work becomes actionable.
-- **[Tech Deep Dive](pi-skill-tech-deep-dive/README.md)** — Evaluate libraries, frameworks, platforms, models, databases, APIs, or architectures for a real use case.
 - **[Test Plan Generator](pi-skill-test-plan-generator/README.md)** — Turn a change or specification into a prioritized, practical test plan.
 - **[Unslop](pi-skill-unslop/README.md)** — Strip AI writing tells from prose and restore a human voice.
 - **[Vulnerability Scanner](pi-skill-vulnerability-scanner/README.md)** — Check software, containers, and services for known vulnerabilities and explain the risk.
+
+### Deprecated skills
+
+These packages stay available for existing installs but are no longer maintained. Install the replacement instead.
+
+- **[Tech Deep Dive](pi-skill-tech-deep-dive/README.md)** — merged into [Research Orchestration](pi-skill-research-orchestration/README.md).
 
 ### Local patch packages
 

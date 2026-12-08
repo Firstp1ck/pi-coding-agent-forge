@@ -1,5 +1,7 @@
 # Technology Deep Dive
 
+> Deprecated: merged into `research-orchestration` (`@firstpick/pi-skill-research-orchestration`). This package is no longer maintained.
+
 Compare technologies against your real needs and choose with evidence instead of hype.
 
 ## Helpful when

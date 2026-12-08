@@ -27,6 +27,15 @@ The four prompt bundles and the LEARNINGS package no longer ship prompt template
 
 Current evidence: each package's `npm test` validates its skills, and a live OMP session delivered `/skill:release-new 9.9.9` with its argument intact (the agent derived `dev/RELEASES/RELEASE_v9.9.9.md`). That run used the live host, not an isolated home or the loopback fixture. The prompt-expansion results recorded below for these packages, including the 30 November declarations and exact alias expansion, describe the 0.1.x prompt releases and are historical for them. The LEARNINGS host fixture now asserts `/skill:` delivery with arguments but has not been rerun.
 
+## Overlapping skills merged, 9 December 2026
+
+Overlapping skills were merged into one maintained skill each. The retired packages stay in the repository, marked deprecated, so existing installs keep working; their `skill://` names still resolve but describe themselves as deprecated. The OMP results recorded below for the retired packages are historical. The merged skills have not been re-verified on OMP.
+
+| Retired skill | Package | Merged into |
+| --- | --- | --- |
+| `tech-deep-dive` | @firstpick/pi-skill-tech-deep-dive 0.1.7 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
+| `evidence-first-retrieval` | bundled in @firstpick/pi-extension-small-modal-reliability 0.2.1 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
+
 ## Earlier dependency and registration checkpoints
 
 The following sections preserve earlier results and open-gate descriptions. The current readiness above and final records at the end supersede those statuses.

@@ -24,7 +24,7 @@
       "prompt": "Improve the docs for this project.",
       "candidate_skills": [
         "project-readme",
-        "tech-deep-dive",
+        "research-orchestration",
         "patch-md"
       ],
       "decision": "Use this skill only after confirming that the requested artifact is the repository's primary README and establishing whether the work is creation, update, or review; otherwise route to the workflow for the actual document.",
@@ -35,7 +35,7 @@
       "prompt": "Document this package for users and developers.",
       "candidate_skills": [
         "project-readme",
-        "tech-deep-dive"
+        "research-orchestration"
       ],
       "decision": "Confirm that the primary README is in scope, classify its audience, and ask separately for exact-path creation decisions for missing TECHNICAL.md and DEVELOPMENT.md companions. Keep advanced user operations separate from implementation and preserve existing documents unless their edits are authorized. Route standalone reference work elsewhere.",
       "reason": "The request may span a project README and dedicated technical documents with different allowed content.",

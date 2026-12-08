@@ -1,0 +1,33 @@
+{
+  "skill": "research-orchestration",
+  "should_trigger": [
+    "Compare SQLite, PostgreSQL, and DuckDB for this desktop app use case",
+    "Choose a TypeScript charting library and score the options",
+    "Evaluate local embedding models for private on-device search",
+    "Answer this document question with exact cited passages and say whether the sources support it",
+    "Research this platform decision across security, cost, and operations and audit the final citations"
+  ],
+  "should_not_trigger": [
+    "Find the auth flow in this unfamiliar repository",
+    "Troubleshoot Arch boot failure after mkinitcpio",
+    "Produce evidence-backed GitHub permalinks for a library internals question",
+    "Fact-check whether caffeine improves focus using peer-reviewed studies and classify each claim"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Research the best vector database for a privacy-focused agent with citations",
+      "candidate_skills": ["research-orchestration", "deep-research", "librarian"],
+      "decision": "Use research-orchestration when the outcome is a technology choice; use deep-research for scientific claim fact-checking and librarian for source-code internals.",
+      "reason": "The prompt mixes technology selection, research rigor, and possible library investigation.",
+      "review_status": "reviewed-by-agent"
+    },
+    {
+      "prompt": "Pick a database for our app and cite the decisive documentation passages",
+      "candidate_skills": ["research-orchestration", "tech-deep-dive", "evidence-first-retrieval"],
+      "decision": "Use research-orchestration. tech-deep-dive and evidence-first-retrieval are deprecated and merged into it; do not route to them.",
+      "reason": "The retired skills may still be installed and their descriptions overlap the merged skill.",
+      "review_status": "reviewed-by-agent"
+    }
+  ],
+  "notes": "Technology choice and scoring, bounded cited lookups with an outcome label, and broad engineering investigations route here. Scientific claim classification routes to deep-research."
+}

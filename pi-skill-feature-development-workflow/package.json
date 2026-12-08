@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-feature-development-workflow",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "description": "Plan and deliver substantial new capabilities that need coordination, compatibility decisions, migration planning, or risk-based review. Routine features and bug fixes use the normal project workflow.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-feature-development-workflow#readme",

@@ -31,7 +31,7 @@
       "prompt": "Plan a new audit-log export feature but do not implement it yet.",
       "candidate_skills": [
         "feature-development-workflow",
-        "tech-deep-dive"
+        "research-orchestration"
       ],
       "decision": "Use a planning or research workflow until the user authorizes implementation. Invoke this skill when delivery of the new capability is requested.",
       "reason": "Feature planning and feature delivery have different side effects and completion criteria.",
