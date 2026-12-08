@@ -1,0 +1,32 @@
+{
+  "skill": "performance-boost",
+  "should_trigger": [
+    "This CSV import takes 40 seconds on 500,000 rows; profile it and tell me the main cause",
+    "Our Django list endpoint makes hundreds of queries per request; find and fix the slow part",
+    "Make document loading at least 10x faster and prove it with before/after benchmarks",
+    "Memory peaks at 3 GB during the nightly report job; why, and what can we do?"
+  ],
+  "should_not_trigger": [
+    "Review this branch for maintainability and duplicated error handling",
+    "Compare SQLite and PostgreSQL for our offline desktop app",
+    "Explain why hash maps are faster than lists with a mini quiz",
+    "Fix the failing date parsing test in tests/dates.test.ts"
+  ],
+  "ambiguous": [
+    {
+      "prompt": "Profile this slow Rust parser and suggest optimizations",
+      "candidate_skills": ["performance-boost", "performance-optimizer"],
+      "decision": "Use performance-boost in its default diagnose-and-advise mode without Neon. performance-optimizer is deprecated and merged into it; do not route to it.",
+      "reason": "The retired skill may still be installed and its description overlaps the merged skill.",
+      "review_status": "reviewed-by-agent"
+    },
+    {
+      "prompt": "The sync loop is slow and the code is tangled; clean it up",
+      "candidate_skills": ["performance-boost", "code-quality"],
+      "decision": "Measure first with performance-boost when slowness is the complaint; use code-quality for a behavior-preserving cleanup when no performance target is involved.",
+      "reason": "The request mixes a performance symptom with a structural cleanup.",
+      "review_status": "reviewed-by-agent"
+    }
+  ],
+  "notes": "Neon delegation is limited to explicit multi-x requests or when the user names the skill; ordinary performance questions use the default mode."
+}
