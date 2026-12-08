@@ -56,7 +56,7 @@ Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a 
 
 `skills/test-audit/SKILL.md` accepts optional scope and `--fix`. Keep report-only behavior as the default, independently derived expected results, comparable timing evidence, and preservation of useful coverage. Fix mode changes confirmed test defects and setup, and reports product defects separately.
 
-`skills/edge-case-review/SKILL.md` accepts a plan, diff, files, or workflow. It requests one bounded read-only Neon review, then requires independent verification and explicit disposition of candidates. Missing model access must not become an unreported substitution. The optional Firstpick guidance path must not become a prerequisite on other installations.
+`skills/edge-case-review/SKILL.md` accepts a plan, diff, files, or workflow. It requests one bounded read-only Neon review, then requires independent verification and explicit disposition of candidates. Missing model access must not become an unreported substitution. Host Neon notes are optional and must not become a prerequisite. Skills must not name a personal model version, effort default, or local file path; hosts supply those through their own model guidance.
 
 ## Moved skill
 

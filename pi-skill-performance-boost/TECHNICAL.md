@@ -29,7 +29,7 @@ Without an explicit scope, the skill uses the active task's identified workflow 
 
 ## Model access in the ambitious mode
 
-Gemini Neon investigates and implements the changes. Firstpick's environment selects Gemini 4 Neon at high effort by default, unless you name another model. A session already using the selected model works directly; another model needs the host's supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
+Gemini Neon investigates and implements the changes. The host's model guidance sets the Neon version and effort, unless you name another model. A session already using the selected model works directly; another model needs the host's supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
 
 ## Results
 

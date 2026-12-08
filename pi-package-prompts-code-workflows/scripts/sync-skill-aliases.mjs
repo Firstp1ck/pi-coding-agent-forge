@@ -8,6 +8,8 @@ const ALIASES = { review: "code-review-prompt" };
 const CODEX_POLICY = "# Codex: run only when the user names this skill, like the other hosts' disable-model-invocation.\npolicy:\n  allow_implicit_invocation: false\n";
 // Prompt-template placeholders are not expanded by skill hosts, so a leftover one reaches the model verbatim.
 const PLACEHOLDER = /\$(?:ARGUMENTS|@|\d)|\$\{(?:\d|@|ARGUMENTS)/;
+// Published skills are generic; a maintainer's model defaults and local paths belong in host guidance.
+const PERSONAL_SETUP = /~\/\.dotfiles|Firstpick|Gemini 4 Neon|model-notes\//;
 const root = new URL("../", import.meta.url);
 const args = process.argv.slice(2);
 if (args.length > 1 || args.some((arg) => arg !== "--check")) {
@@ -56,6 +58,8 @@ for (const name of names) {
   if (!/^disable-model-invocation: true$/m.test(frontmatter)) problems.push(`skills/${name}/SKILL.md must set disable-model-invocation: true`);
   const leftover = text.match(PLACEHOLDER);
   if (leftover) problems.push(`skills/${name}/SKILL.md contains prompt placeholder ${leftover[0]}`);
+  const personal = text.match(PERSONAL_SETUP);
+  if (personal) problems.push(`skills/${name}/SKILL.md contains personal host setup ${personal[0]}`);
   const policy = await readFile(skillFile(name, "agents/openai.yaml"), "utf8").catch(() => null);
   if (policy !== CODEX_POLICY) problems.push(`skills/${name}/agents/openai.yaml must disable implicit Codex invocation`);
 }
