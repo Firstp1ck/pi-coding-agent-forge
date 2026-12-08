@@ -25,7 +25,7 @@ The skill reads its input from the text after the command, or from the request i
 | --- | --- | --- |
 | `review [files/context]` | Optional | Review selected code and report prioritized findings. |
 | `code-review-prompt [files/context]` | Optional | The same review skill under a name no known host or extension command claims. |
-| `fix [issue/context]` | Optional | Diagnose and repair an issue, then verify it. |
+| `fix [issue/context]` | Optional | Diagnose and repair an issue, verify it, and review compliance with its requirements. |
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
 | `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon and verify each candidate. |
 | `performance-boost [workflow/context] [target]` | Optional | Use Neon to implement major performance gains and verify equivalent before/after results. |

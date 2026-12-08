@@ -70,7 +70,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 
 `land-page` edits the current frontend project. Commit or stash work you need to protect, and review all five routes before choosing a direction.
 
-`fix` scales investigation to the failure: a focused reproduction for simple repairs, and evidence-driven diagnosis for ambiguous bugs.
+`fix` scales investigation to the failure: a focused reproduction for simple repairs, and evidence-driven diagnosis for ambiguous bugs. Before completion, it reviews the change against the issue's requirements and reports any unmet or unverified items.
 
 `test-audit` reports findings without editing files unless you add `--fix`. `edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
 

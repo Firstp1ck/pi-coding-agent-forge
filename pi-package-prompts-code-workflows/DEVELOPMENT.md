@@ -47,7 +47,9 @@ The skill stays framework-neutral so it can follow the target project's router a
 
 ## `fix` evidence contract
 
-The skill distinguishes observed failures, baseline failures, and inferred causes. It preserves dirty work, derives independent regression expectations, validates the original scenario after fixing, and removes temporary instrumentation. Production-only failures can use captured evidence with explicit limits instead of inventing a successful reproduction. No delegation or new dependency is mandatory.
+The skill distinguishes observed failures, baseline failures, and inferred causes. It preserves dirty work, derives independent regression expectations, validates the original scenario after fixing, and removes temporary instrumentation. Production-only failures can use captured evidence with explicit limits instead of inventing a successful reproduction.
+
+Before edits, it records the issue's requirements and applicable preservation constraints from the request and project sources. Before completion, it reviews the final diff and verification evidence against that checklist, marks each item satisfied, unmet, or unverified, and resolves confirmed deviations within scope. Changes made during review require affected checks and requirements to be reassessed. Unmet or unverified required behavior prevents a completion claim and must appear in the final report. Review effort follows risk and the project's independent review rules; delegation and new dependencies are not mandatory for every fix.
 
 ## Focused review skills
 
