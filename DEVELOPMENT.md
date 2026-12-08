@@ -252,9 +252,10 @@ Session-scoped Fast and Ultrafast modes for subscription-backed Codex requests.
 - preserves on/off status values and adds `ultrafast` for updated consumers
 
 ### `@firstpick/pi-extension-conditional-system-prompts`
-Conditionally appends the local Windows policy and a governance-skill routing bridge.
+Conditionally appends the local Windows policy, optional local-model guidance, and a governance-skill routing bridge.
 
 - loads `APPEND_WINDOWS.md` on Windows
+- loads optional `APPEND_LOCAL_MODEL.md` for local providers (`PI_LOCAL_MODEL_PROVIDERS` overrides the set)
 - routes turns with the `subagent` tool to the enabled `subagent-governance` skill
 - preserves Windows-first ordering and fail-closed missing-skill guidance
 

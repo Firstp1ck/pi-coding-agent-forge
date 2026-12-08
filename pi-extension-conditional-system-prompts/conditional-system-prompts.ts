@@ -23,6 +23,20 @@ export const OMP_SUBAGENT_GOVERNANCE_SKILL_BRIDGE = [
 export const OMP_SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR =
 	"Configuration error: the `subagent-governance` skill is unavailable, unreadable, or disabled by the effective skill profile. Enable its skill command, restore readable files and profile settings, and select it in the active skill scope. Stop delegation until the skill configuration is restored.";
 
+export const LOCAL_MODEL_PROMPT_FILE = "APPEND_LOCAL_MODEL.md";
+
+export const LOCAL_MODEL_PROVIDERS_ENV = "PI_LOCAL_MODEL_PROVIDERS";
+
+// Covers common self-hosted runtimes; llm-gateway is included because it usually fronts self-hosted models.
+export const DEFAULT_LOCAL_MODEL_PROVIDERS: readonly string[] = ["lmstudio", "ollama", "llama.cpp", "llm-gateway"];
+
+/** Returns the providers treated as local; an empty override disables local-model guidance. */
+export function localModelProviders(env: Record<string, string | undefined> = process.env): Set<string> {
+	const configured = env[LOCAL_MODEL_PROVIDERS_ENV];
+	if (configured === undefined) return new Set(DEFAULT_LOCAL_MODEL_PROVIDERS);
+	return new Set(configured.split(",").map((provider) => provider.trim()).filter(Boolean));
+}
+
 interface SkillCommand {
 	name: string;
 	source: string;
@@ -126,6 +140,15 @@ export function createConditionalSystemPrompts(dependencies: ConditionalSystemPr
 			cache.set(fileName, prompt);
 			return prompt;
 		};
+		// Local-model guidance is optional, so any read failure skips it. Failures are not
+		// cached, which lets a file created mid-session apply on the next turn.
+		const loadOptionalPrompt = (fileName: string): string => {
+			try {
+				return loadPrompt(fileName);
+			} catch {
+				return "";
+			}
+		};
 
 		pi.on("before_agent_start", (event, context) => {
 			const prompts: string[] = [];
@@ -136,6 +159,10 @@ export function createConditionalSystemPrompts(dependencies: ConditionalSystemPr
 
 			if (process.platform === "win32") {
 				prompts.push(loadPrompt("APPEND_WINDOWS.md"));
+			}
+			const provider = context?.model?.provider;
+			if (provider && localModelProviders().has(provider)) {
+				prompts.push(loadOptionalPrompt(LOCAL_MODEL_PROMPT_FILE));
 			}
 			const append = (governance?: string): ConditionalPromptResult => {
 				const conditionalPrompt = [...prompts, governance].filter(Boolean).join("\n\n");

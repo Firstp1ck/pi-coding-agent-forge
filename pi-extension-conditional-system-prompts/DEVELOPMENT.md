@@ -23,6 +23,8 @@ OMP's system prompt advertises `skill://` locations rather than local paths. The
 
 Windows loads `APPEND_WINDOWS.md` from the host's configured agent directory and caches its trimmed contents for the lifetime of the extension instance. Windows guidance precedes delegation guidance. Other platforms never read the Windows file. File-read failures propagate to the host's extension error reporting.
 
+Local-model guidance reads `context.model.provider` from the `before_agent_start` context, which both hosts supply. When the provider is in `localModelProviders()` (defaults in `DEFAULT_LOCAL_MODEL_PROVIDERS`, replaced by `PI_LOCAL_MODEL_PROVIDERS`, read per turn), the handler loads `APPEND_LOCAL_MODEL.md` through the same `loadPrompt` cache. `loadOptionalPrompt` turns any read failure into an empty string, which the shared `append` path filters out. Because `loadPrompt` caches only after a successful read, a missing file is retried on later turns while an empty file is cached as empty. The addition sits after Windows and before governance and uses the same Pi string and OMP block paths.
+
 Pi governance validation decodes XML location text and checks that both the advertised skill file and its sibling `references/PI-EXECUTION-ADAPTER.md` are readable and non-empty. Its existing bridge still requires the Pi adapter and `pi-subagents` mechanics.
 
 OMP governance validation checks the skill file returned by the loaded command catalog. Its bridge requires `read` of `skill://subagent-governance` and keeps native `task` documentation authoritative for runtime mechanics. It does not load Pi-specific mechanics. References required by the portable skill must also be readable when the model follows it.
@@ -44,7 +46,7 @@ npm run smoke
 npm pack --dry-run --json
 ```
 
-On Firstpick Linux hosts, run these commands through `~/.local/bin/t3-build`. The unit suite exercises Pi and OMP routing, preservation of earlier prompt text, missing options, absent delegation tools, loaded-skill lookup, missing and empty guidance, Windows ordering, caching and missing-file behavior. Windows routing is simulated in unit tests; a Windows host run remains separate verification.
+On Firstpick Linux hosts, run these commands through `~/.local/bin/t3-build`. The unit suite exercises Pi and OMP routing, preservation of earlier prompt text, missing options, absent delegation tools, loaded-skill lookup, missing and empty guidance, Windows ordering, caching and missing-file behavior. Local-model cases cover every default provider in Pi and OMP, hosted and absent models, the environment override including an empty value, and missing, late-created and empty guidance files. Windows routing is simulated in unit tests; a Windows host run remains separate verification.
 
 For a real OMP 19.2.1 turn, Python 3 and the installed `omp` binary are required:
 

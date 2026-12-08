@@ -1,10 +1,11 @@
 # Conditional system prompts for Pi and OMP
 
-Loads only the extra system guidance that matches the current platform and enabled tools.
+Loads only the extra system guidance that matches the current platform, model provider, and enabled tools.
 
 ## What you can do
 
 - Loads Windows-specific guidance only on Windows.
+- Adds your own working-fundamentals guidance only when the active model runs on a local provider such as LM Studio or Ollama.
 - Loads delegation safety guidance only when delegation is available.
 - Keeps unrelated sessions free of extra instructions.
 - Requires delegation to stop if governance guidance is missing.
@@ -32,7 +33,7 @@ There is no normal command to learn. The extension adds matching guidance before
 
 ## Before you start
 
-The Windows prompt requires `APPEND_WINDOWS.md` in your host's configured agent directory; it is not bundled with this package. Delegation guidance requires the `subagent-governance` skill to be enabled and readable. Pi also requires that skill's Pi execution adapter. OMP requires skill commands to remain enabled.
+The Windows prompt requires `APPEND_WINDOWS.md` in your host's configured agent directory; it is not bundled with this package. Local-model guidance comes from `APPEND_LOCAL_MODEL.md` in the same directory and is optional: without it, local models simply get no extra text. Set `PI_LOCAL_MODEL_PROVIDERS` to a comma-separated provider list to change which providers count as local, or to an empty value to turn it off. Delegation guidance requires the `subagent-governance` skill to be enabled and readable. Pi also requires that skill's Pi execution adapter. OMP requires skill commands to remain enabled.
 
 When you also use OMP's `/firstpick-skills` selector in the interactive terminal, keep governance enabled in its effective global, model or session selection. Missing or excluded governance produces system guidance requiring delegation to stop. This is an instruction to the model, not a tool-call blocker.
 

@@ -5,6 +5,9 @@ import { join } from "node:path";
 import test from "node:test";
 import {
 	createConditionalSystemPrompts,
+	DEFAULT_LOCAL_MODEL_PROVIDERS,
+	LOCAL_MODEL_PROMPT_FILE,
+	localModelProviders,
 	SUBAGENT_GOVERNANCE_CONFIGURATION_ERROR,
 	SUBAGENT_GOVERNANCE_SKILL_BRIDGE,
 	SUBAGENT_GOVERNANCE_SKILL_NAME,
@@ -25,11 +28,11 @@ function createHarness(dependencies = {}, { activeTools = [], commands = [] } = 
 		runOmp(systemPrompt = ["BASE"], context) {
 			return beforeAgentStart({ systemPrompt }, context);
 		},
-		run(systemPrompt = "BASE", selectedTools) {
+		run(systemPrompt = "BASE", selectedTools, context) {
 			return beforeAgentStart({
 				systemPrompt,
 				systemPromptOptions: selectedTools === undefined ? undefined : { selectedTools },
-			});
+			}, context);
 		},
 	};
 }
@@ -43,6 +46,22 @@ function withAgentDir(agentDir, run) {
 		if (previous === undefined) delete process.env.PI_CODING_AGENT_DIR;
 		else process.env.PI_CODING_AGENT_DIR = previous;
 	}
+}
+
+function withEnv(name, value, run) {
+	const previous = process.env[name];
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
+	try {
+		return run();
+	} finally {
+		if (previous === undefined) delete process.env[name];
+		else process.env[name] = previous;
+	}
+}
+
+function modelContext(provider) {
+	return { mode: "tui", model: { provider, id: "fixture-model" }, sessionManager: { getBranch: () => [] } };
 }
 
 function withPlatform(platform, run) {
@@ -267,6 +286,92 @@ test("missing-file failure applies only to Windows while the subagent bridge nee
 				(error) => error?.code === "ENOENT",
 			);
 		});
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("appends local-model guidance for local providers in Pi and OMP after Windows guidance", () => {
+	const agentDir = createAgentDir();
+	try {
+		writePrompt(agentDir, LOCAL_MODEL_PROMPT_FILE, "  LOCAL FUNDAMENTALS\n");
+		writePrompt(agentDir, "APPEND_WINDOWS.md", "WINDOWS POLICY");
+		withAgentDir(agentDir, () => withEnv("PI_LOCAL_MODEL_PROVIDERS", undefined, () => {
+			for (const provider of DEFAULT_LOCAL_MODEL_PROVIDERS) {
+				assert.deepEqual(createHarness().run("BASE", ["read"], modelContext(provider)), {
+					systemPrompt: "BASE\n\nLOCAL FUNDAMENTALS",
+				}, provider);
+			}
+			assert.deepEqual(createHarness().run("BASE", ["subagent"], modelContext("lmstudio")), {
+				systemPrompt: `BASE\n\nLOCAL FUNDAMENTALS\n\n${SUBAGENT_GOVERNANCE_SKILL_BRIDGE}`,
+			});
+			// Without the task tool the OMP path returns synchronously, so the agent-dir override still applies.
+			assert.deepEqual(createHarness({}, { activeTools: ["read"] }).runOmp(["BASE", "SECOND"], modelContext("ollama")), {
+				systemPrompt: ["BASE", "SECOND", "LOCAL FUNDAMENTALS"],
+			});
+			assert.deepEqual(withPlatform("win32", () => createHarness().run("BASE", ["read"], modelContext("lmstudio"))), {
+				systemPrompt: "BASE\n\nWINDOWS POLICY\n\nLOCAL FUNDAMENTALS",
+			});
+		}));
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("adds no local-model guidance for hosted providers or an unknown model", () => {
+	const agentDir = createAgentDir();
+	try {
+		writePrompt(agentDir, LOCAL_MODEL_PROMPT_FILE, "LOCAL FUNDAMENTALS");
+		withAgentDir(agentDir, () => withEnv("PI_LOCAL_MODEL_PROVIDERS", undefined, () => {
+			const harness = createHarness();
+			for (const provider of ["openai", "openai-codex", "openrouter"]) {
+				assert.equal(harness.run("BASE", ["read"], modelContext(provider)), undefined, provider);
+			}
+			assert.equal(harness.run("BASE", ["read"]), undefined);
+			assert.equal(harness.run("BASE", ["read"], { mode: "tui", sessionManager: { getBranch: () => [] } }), undefined);
+		}));
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+});
+
+test("PI_LOCAL_MODEL_PROVIDERS replaces the local provider set and an empty value disables it", () => {
+	const agentDir = createAgentDir();
+	try {
+		writePrompt(agentDir, LOCAL_MODEL_PROMPT_FILE, "LOCAL FUNDAMENTALS");
+		withAgentDir(agentDir, () => {
+			withEnv("PI_LOCAL_MODEL_PROVIDERS", " vllm , openai ,", () => {
+				const harness = createHarness();
+				assert.deepEqual(harness.run("BASE", ["read"], modelContext("vllm")), { systemPrompt: "BASE\n\nLOCAL FUNDAMENTALS" });
+				assert.deepEqual(harness.run("BASE", ["read"], modelContext("openai")), { systemPrompt: "BASE\n\nLOCAL FUNDAMENTALS" });
+				assert.equal(harness.run("BASE", ["read"], modelContext("lmstudio")), undefined);
+			});
+			withEnv("PI_LOCAL_MODEL_PROVIDERS", "", () => {
+				assert.equal(createHarness().run("BASE", ["read"], modelContext("lmstudio")), undefined);
+			});
+		});
+	} finally {
+		rmSync(agentDir, { recursive: true, force: true });
+	}
+	assert.deepEqual([...localModelProviders({})], [...DEFAULT_LOCAL_MODEL_PROVIDERS]);
+	assert.equal(localModelProviders({ PI_LOCAL_MODEL_PROVIDERS: " , " }).size, 0);
+});
+
+test("skips missing or empty local-model guidance without caching the miss", () => {
+	const agentDir = createAgentDir();
+	try {
+		withAgentDir(agentDir, () => withEnv("PI_LOCAL_MODEL_PROVIDERS", undefined, () => {
+			const harness = createHarness();
+			assert.equal(harness.run("BASE", ["read"], modelContext("lmstudio")), undefined);
+			assert.deepEqual(harness.run("BASE", ["subagent"], modelContext("lmstudio")), {
+				systemPrompt: `BASE\n\n${SUBAGENT_GOVERNANCE_SKILL_BRIDGE}`,
+			});
+			writePrompt(agentDir, LOCAL_MODEL_PROMPT_FILE, "LATE FUNDAMENTALS");
+			assert.deepEqual(harness.run("BASE", ["read"], modelContext("lmstudio")), { systemPrompt: "BASE\n\nLATE FUNDAMENTALS" });
+
+			writePrompt(agentDir, LOCAL_MODEL_PROMPT_FILE, " \n");
+			assert.equal(createHarness().run("BASE", ["read"], modelContext("lmstudio")), undefined);
+		}));
 	} finally {
 		rmSync(agentDir, { recursive: true, force: true });
 	}
