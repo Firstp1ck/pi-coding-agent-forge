@@ -35,6 +35,8 @@ Overlapping skills were merged into one maintained skill each. The retired packa
 | --- | --- | --- |
 | `tech-deep-dive` | @firstpick/pi-skill-tech-deep-dive 0.1.7 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
 | `evidence-first-retrieval` | bundled in @firstpick/pi-extension-small-modal-reliability 0.2.1 | `research-orchestration` (@firstpick/pi-skill-research-orchestration 0.2.0) |
+| `performance-optimizer` | @firstpick/pi-skill-performance-optimizer 0.1.7 | `performance-boost` (new package @firstpick/pi-skill-performance-boost 0.1.0) |
+| `performance-boost` (user-started) | moved out of @firstpick/pi-prompts-code-workflows 0.2.1, which now ships 13 skills | `performance-boost` (@firstpick/pi-skill-performance-boost 0.1.0, model-invocable) |
 
 ## Earlier dependency and registration checkpoints
 

@@ -20,7 +20,6 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `fix` — fix a reported issue end-to-end with verification.
 - `test-audit` — audit test quality and runtime; `--fix` permits confirmed test and test-setup corrections only.
 - `edge-case-review` — request a read-only Neon edge-case search and independently verify candidates.
-- `performance-boost` — implement major measured performance improvements with Neon while preserving the workflow's contracts.
 - `project` — start, update, or resume work from an outcome.
 - `implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request.
 - `incident` — triage incidents with impact, severity, mitigation, and investigation plan.
@@ -59,11 +58,9 @@ Review findings labeled low, minor, P3, P4, nit, optional, or suggestion pass a 
 
 `skills/edge-case-review/SKILL.md` accepts a plan, diff, files, or workflow. It requests one bounded read-only Neon review, then requires independent verification and explicit disposition of candidates. Missing model access must not become an unreported substitution. The optional Firstpick guidance path must not become a prerequisite on other installations.
 
-## Performance skill contract
+## Moved skill
 
-`skills/performance-boost/SKILL.md` reads a workflow and optional speedup target from the invocation input. Preserve the ambitious implementation goal, baseline before changes, structural bottleneck investigation, real elapsed-time measurements, equivalent workloads, and correctness and recovery checks. A requested multiplier is a hypothesis. Never convert an operation-count reduction or an isolated faster step into a claim about the complete workflow without measuring it.
-
-The selected Neon model may work directly or through supported delegation. Host worker contracts and independent review rules still apply. The skill must report unavailable model access and material tradeoffs, and must not weaken behavior or raise resource limits to meet a target.
+`performance-boost` moved to `pi-skill-performance-boost` in 0.2.1 and became model-invocable there; its contract and provenance are in that package's `DEVELOPMENT.md`. Do not re-add it here: two installed skills with the same name would conflict.
 
 ## Review alias
 

@@ -1,9 +1,11 @@
 ---
 name: performance-optimizer
-description: Agents should invoke this skill for slow code, high CPU/memory, latency, large data processing, algorithmic complexity, profiling plans, benchmarks, or optimization requests. Profiles first and weighs trade-offs before changing code.
+description: "Deprecated: use performance-boost. Agents should invoke this skill for slow code, high CPU/memory, latency, large data processing, algorithmic complexity, profiling plans, benchmarks, or optimization requests. Profiles first and weighs trade-offs before changing code."
 ---
 
 # Performance Optimizer
+
+> Deprecated: merged into `performance-boost` (`@firstpick/pi-skill-performance-boost`). This package is no longer maintained.
 
 Evidence-based performance optimization. Never optimize without profiling first. Every optimization comes with a trade-off analysis.
 

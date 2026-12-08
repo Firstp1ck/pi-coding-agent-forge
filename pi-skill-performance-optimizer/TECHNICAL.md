@@ -1,5 +1,7 @@
 # Technical reference: Performance optimizer
 
+> Deprecated: merged into `performance-boost` (`@firstpick/pi-skill-performance-boost`). Install that package instead; its profiling reference keeps this skill's profiler tables, patterns, and trade-off template. This package is no longer maintained.
+
 Advanced user setup, compatibility, safety, and troubleshooting information.
 
 [Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)

@@ -122,7 +122,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Network Diagnostics](pi-skill-network-diagnostics/README.md)** — Troubleshoot DNS, routing, ports, firewalls, TLS, and general connectivity problems.
 - **[Paper Summarizer](pi-skill-paper-summarizer/README.md)** — Read technical or academic papers and explain their findings, limits, and practical value.
 - **[Patch MD](pi-skill-patch-md/README.md)** — Create and manage reproducible PATCH.md packages with validation and rollback guidance.
-- **[Performance Optimizer](pi-skill-performance-optimizer/README.md)** — Find why software is slow or resource-heavy before recommending optimizations.
+- **[Performance Boost](pi-skill-performance-boost/README.md)** — Find why software is slow or resource-heavy, compare fixes with their trade-offs, and on request chase a measured multi-x speedup.
 - **[Project README](pi-skill-project-readme/README.md)** — Create, update, or review evidence-based project READMEs for the right audience.
 - **[PR Writing](pi-skill-pr-writing/README.md)** — Write pull request titles and descriptions with outcome titles, concrete evidence, and stated limits.
 - **[Refactoring Advisor](pi-skill-refactoring-advisor/README.md)** — Plan small, safe refactors that preserve behavior while improving maintainability.
@@ -147,6 +147,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 
 These packages stay available for existing installs but are no longer maintained. Install the replacement instead.
 
+- **[Performance Optimizer](pi-skill-performance-optimizer/README.md)** — merged into [Performance Boost](pi-skill-performance-boost/README.md).
 - **[Tech Deep Dive](pi-skill-tech-deep-dive/README.md)** — merged into [Research Orchestration](pi-skill-research-orchestration/README.md).
 
 ### Local patch packages

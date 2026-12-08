@@ -1,5 +1,7 @@
 # Performance optimizer
 
+> Deprecated: merged into `performance-boost` (`@firstpick/pi-skill-performance-boost`). This package is no longer maintained.
+
 Find what is actually making software slow or resource-heavy before changing it.
 
 ## Helpful when

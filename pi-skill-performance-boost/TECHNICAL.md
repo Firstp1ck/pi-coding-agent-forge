@@ -1,0 +1,57 @@
+# Technical reference: Performance Boost
+
+Advanced user setup, compatibility, safety, and troubleshooting information.
+
+[Back to README](README.md) · [Contributor guide](DEVELOPMENT.md)
+
+## Requirements and compatibility
+
+This instruction-only skill provides a profile-first workflow, per-stack profiler suggestions for Rust, TypeScript/React, and Django/Python, a complexity table, optimization patterns with their trade-offs, and an ambitious speedup workflow. It adds no executable runtime, dependencies, or required configuration.
+
+Profilers mentioned in the instructions must be installed separately for your language and operating system. Loading the skill does not install those tools or establish that the suggested commands fit your project. The 0.1.0 release has not been verified on OMP; the earlier Performance Optimizer and code-workflow `performance-boost` skills were.
+
+## Modes
+
+| Mode | Starts when | What it does |
+| --- | --- | --- |
+| Diagnose and advise | The agent recognizes a slow-code, CPU, memory, latency, or scaling task, or you ask for profiling advice | Reproduces the problem, measures it, names the root cause, and compares two or three options with trade-offs. Works in the current session without another model. Edits code only when your request allows changes. |
+| Ambitious speedup | You start the skill by name, or explicitly ask for a major multi-x speedup | Traces the complete workflow, records a baseline and plan, and implements structural changes with Gemini Neon, then reports reproducible before/after timings and the speedup ratio. |
+
+Start the skill by name with an optional workflow and target:
+
+| Host | Example |
+| --- | --- |
+| Pi and OMP | `/skill:performance-boost document loading aim for 10x faster` |
+| Claude Code and Antigravity | `/performance-boost document loading aim for 10x faster` |
+| Codex | `$performance-boost document loading aim for 10x faster` |
+
+Without an explicit scope, the skill uses the active task's identified workflow and asks if the target remains unclear.
+
+## Model access in the ambitious mode
+
+Gemini Neon investigates and implements the changes. Firstpick's environment selects Gemini 4 Neon at high effort by default, unless you name another model. A session already using the selected model works directly; another model needs the host's supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
+
+## Results
+
+The final report includes the original bottleneck, what changed and why, reproducible commands, baseline and final timings, the speedup as baseline time divided by final time, relevant resource use, checks, and remaining limits. Cold and warm results are reported separately where they differ. Faster individual steps and reduced operation counts are reported separately from the complete workflow's elapsed time.
+
+## Safety and operational limits
+
+- The ambitious mode edits the target project. Commit or protect work you need first.
+- The skill never gains speed by skipping required checks, shrinking the workload, returning incomplete or stale data, weakening durability, or raising resource limits.
+- Profilers, benchmarks, and load tests can consume substantial resources or affect live traffic. Use a controlled environment and your project's execution policy; the skill asks before runs your request did not authorize.
+- It does not push, publish, merge, or start hosted CI unless you authorize that separately.
+- It writes no global memory. Reusable findings go into the project's own notes only when the project already keeps them. Do not put credentials or sensitive profile data into prompts or reports.
+
+## Migrating from retired skills
+
+- `performance-optimizer` (`@firstpick/pi-skill-performance-optimizer`): its profiler tables, complexity table, optimization patterns, trade-off template, and "when not to optimize" guidance are in this skill's profiling reference. The old instructions to log findings to `MEMORY.md`, to run profilers without asking, and the fixed cyclomatic-complexity limit were removed. Uninstall the old package after installing this one.
+- `performance-boost` from `@firstpick/pi-prompts-code-workflows`: the ambitious workflow is unchanged, but the skill can now also load on its own for ordinary performance questions. Gemini Neon is used only when you name the skill or ask for a multi-x speedup. If you copied the old skill folder into Claude Code, Codex, or Antigravity, replace it with this package's `skills/performance-boost` folder.
+
+## Troubleshooting
+
+- If the skill is missing in Pi, check that the package installation succeeded and start a fresh session.
+- If both this package and an older `@firstpick/pi-prompts-code-workflows` (0.2.0 or earlier) are installed, two skills named `performance-boost` exist. Update the code-workflows package to 0.2.1 or later.
+- If a profiler command is unavailable, choose a tool your project and platform support. The examples are guidance, not bundled tools.
+
+Contributor packaging and verification checks are in [DEVELOPMENT.md](DEVELOPMENT.md).

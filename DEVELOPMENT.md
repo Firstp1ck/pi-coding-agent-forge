@@ -44,7 +44,8 @@ Extension-bundled skills kept as direct Pi config includes instead of duplicate 
 - `@firstpick/pi-skill-feature-development-workflow` (`pi-skill-feature-development-workflow`) — Use for authorized new-capability implementation to classify lightweight versus complex features and govern planning, implementation, integration, review, reporting, and completion gates.
 - `@firstpick/pi-skill-network-diagnostics` (`pi-skill-network-diagnostics`) — Use automatically for connectivity, DNS, Pi-hole, port reachability, routing, firewall reachability, TLS/network timeouts, or service access failures. Provides structured network troubleshooting commands and interpretation.
 - `@firstpick/pi-skill-paper-summarizer` (`pi-skill-paper-summarizer`) — Use automatically for academic or technical papers, arXiv/PubMed/IEEE/ACM links, PDFs, methodology review, limitations, practical implications, or extracting findings for engineering decisions.
-- `@firstpick/pi-skill-performance-optimizer` (`pi-skill-performance-optimizer`) — Use automatically for slow code, high CPU/memory, latency, large data processing, algorithmic complexity, profiling plans, benchmarks, or optimization requests. Profiles first and weighs trade-offs before changing code.
+- `@firstpick/pi-skill-performance-boost` (`pi-skill-performance-boost`) — Use automatically for slow code, high CPU/memory, latency, or poor scaling. Profiles first and weighs trade-offs; uses Gemini Neon for multi-x speedups only when the user names the skill or asks for one. Replaces `performance-optimizer` and the code-workflows `performance-boost` skill.
+- `@firstpick/pi-skill-performance-optimizer` (`pi-skill-performance-optimizer`) — Deprecated: merged into `performance-boost`. Kept for existing installs; not maintained.
 - `@firstpick/pi-skill-refactoring-advisor` (`pi-skill-refactoring-advisor`) — Use automatically for refactors, code smells, migrations, duplication removal, module splitting, API cleanup, or restructuring plans. Emphasizes small safe steps, behavior preservation, and verification after each change.
 - `@firstpick/pi-skill-repo-explorer` (`pi-skill-repo-explorer`) — Use automatically before modifying unfamiliar codebases, answering where/how something is implemented, tracing dependencies, mapping repo structure, or planning changes. Explores a repository and returns a strict JSON handoff with key files, symbols, risks, and evidence.
 - `@firstpick/pi-skill-research-orchestration` (`pi-skill-research-orchestration`) — Use automatically for engineering investigations, technology selection with 1–5 criteria scoring, and bounded cited lookups with a supported/partial/conflicting/insufficient outcome. Absorbed `tech-deep-dive` and Small Model Reliability's `evidence-first-retrieval` in 0.2.0. Scientific claim classification stays with `deep-research`.
@@ -80,6 +81,7 @@ Adds user-started agent skills for code review, bug fixing, plan implementation,
 
 - Skills loaded via `pi.skills: ["./skills"]`; each `skills/<name>/` also carries a Codex `agents/openai.yaml` that disables implicit invocation
 - Includes `fix`, `implement`, `review` (alias `code-review-prompt`), `test-audit`, `edge-case-review`, and more; `npm test` validates every skill and alias
+- `performance-boost` moved to `@firstpick/pi-skill-performance-boost` in 0.2.1
 
 ### `@firstpick/pi-prompts-git-pr`
 Adds user-started agent skills for commits, pull requests, and PR review workflows.

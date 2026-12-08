@@ -6,7 +6,6 @@ Adds ready-made skills for reviews, bug fixes, full plan implementation, issue w
 
 - Review code and fix bugs.
 - Audit test quality and runtime, and check consequential edge cases with Gemini Neon.
-- Pursue major performance improvements with Gemini Neon and measure the complete workflow before and after.
 - Implement the agent's recommendations while excluding specific points.
 - Implement a complete plan document with delegated workers, reviews, and VM or GUI verification, ending in a pull request ready to merge.
 - Investigate and plan issues, and triage urgent incidents.
@@ -47,7 +46,6 @@ Start a fresh session in the repository you want to work on and try `/skill:revi
 - `/skill:fix` — fix a reported issue end-to-end with verification.
 - `/skill:test-audit [scope]` — inspect test quality and runtime. Add `--fix` to correct confirmed test defects.
 - `/skill:edge-case-review [scope]` — ask Gemini Neon to find edge cases, then independently verify its findings.
-- `/skill:performance-boost [workflow] [target]` — use Gemini Neon to investigate and implement major speed improvements. For example, `/skill:performance-boost document loading aim for 10x faster`.
 - `/skill:project <outcome>` — start, update, or resume a project. For example, `/skill:project Resume the storage migration from the active plan.`
 - `/skill:implement <plan-doc>` — implement a whole plan with delegated workers, risk-based review, edge-case search, and VM or GUI verification, then open a pull request without merging it.
 - `/skill:incident` — triage incidents with impact, severity, mitigation, and investigation plan.
@@ -74,7 +72,7 @@ Upgrading from 0.1.x? The commands were prompt templates such as `/fix`. In Pi a
 
 `test-audit` reports findings without editing files unless you add `--fix`. `edge-case-review` is read-only and needs access to Gemini Neon through the host's delegation tools. It reports missing access instead of silently choosing another model.
 
-`performance-boost` edits the target project. A supplied speedup is a target to investigate, not a guarantee. It requires measured results and preserves the workflow's behavior, reliability, and robustness.
+`performance-boost` moved to its own package in 0.2.1. Install [`@firstpick/pi-skill-performance-boost`](../pi-skill-performance-boost/README.md) to keep using `/skill:performance-boost`.
 
 ## Technical details
 

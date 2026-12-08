@@ -28,7 +28,6 @@ The skill reads its input from the text after the command, or from the request i
 | `fix [issue/context]` | Optional | Diagnose and repair an issue, verify it, and review compliance with its requirements. |
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
 | `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon and verify each candidate. |
-| `performance-boost [workflow/context] [target]` | Optional | Use Neon to implement major performance gains and verify equivalent before/after results. |
 | `project <outcome>` | Required | Start, update, or resume work. |
 | `implement <plan-doc>` | Required | Implement a complete plan and open a pull request ready to merge. |
 | `incident [issue/context]` | Optional | Triage impact, mitigation, and investigation. |
@@ -60,11 +59,7 @@ Both skills follow the host's resource limits and review rules. They return resu
 
 ## Performance improvements
 
-`/skill:performance-boost document loading aim for 10x faster` selects a workflow and an optional target in plain language. Without an explicit scope, it uses the active task's identified workflow and asks if the target remains unclear. The skill edits the project after measuring a baseline and recording a compact plan. It seeks structural improvements that can make the complete workflow multiple times faster. It reports an unsupported target or a limiting tradeoff instead of promising a multiplier.
-
-Gemini Neon investigates and implements the changes. Firstpick's environment selects Gemini 4 Neon at high effort by default, unless you name another model. A session already using the selected model works directly; another model needs supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
-
-The final result includes reproducible benchmarks, equivalent workloads and resource budgets, separate cold and warm results where relevant, and correctness evidence. Faster individual steps and reduced operation counts are reported separately from the complete workflow's elapsed time. Required checks, durability, functionality, and recovery behavior remain part of the contract. The skill does not authorize pushing, publishing, merging, or starting hosted CI.
+Version 0.2.1 moved `performance-boost` into its own package, `@firstpick/pi-skill-performance-boost`, and merged it with the retired Performance Optimizer skill. Install that package to keep using `/skill:performance-boost`; the ambitious Neon workflow is unchanged. Unlike the skills here, it can also load on its own for ordinary performance questions. If you copied `skills/performance-boost` into another host's skills directory, replace it with the folder from the new package.
 
 ## Plan implementation
 

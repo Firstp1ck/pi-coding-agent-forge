@@ -1,0 +1,37 @@
+{
+  "name": "@firstpick/pi-skill-performance-boost",
+  "version": "0.1.0",
+  "description": "Diagnose and fix slow code, high CPU/memory, latency or poor scaling; profile first, weigh trade-offs, and on explicit request pursue multi-x measured speedups.",
+  "license": "MIT",
+  "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-performance-boost#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "pi-skill-performance-boost"
+  },
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "skill",
+    "agent-skill",
+    "performance-boost",
+    "profiling",
+    "optimization"
+  ],
+  "pi": {
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "test": "python3 -B -m unittest discover -s skills/performance-boost/tests -p 'test_*.py'"
+  },
+  "files": [
+    "skills",
+    "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "LICENSE"
+  ]
+}
