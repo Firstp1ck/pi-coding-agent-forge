@@ -6,8 +6,8 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Package contents
 
-- `skills/subagent-governance/SKILL.md` — routing, scope boundary, reference router, and the portable workflow with its core admissibility invariants inline.
-- `skills/subagent-governance/references/WORKER-AND-REVIEW-CONTRACTS.md` — worker task and handoff contracts, integration supervision, reviewer request contract, and finding dispositions.
+- `skills/subagent-governance/SKILL.md` — narrow trigger description, scope boundary, and the core admissibility rules inline. It links each reference at its point of use. The contract test keeps it under 8,000 bytes.
+- `skills/subagent-governance/references/WORKER-AND-REVIEW-CONTRACTS.md` — worker task and handoff contracts, integration supervision (including background-run lifecycle and the inspectable decision record), reviewer request contract, and finding dispositions.
 - `skills/subagent-governance/references/RETRY-AND-RECOVERY.md` — failure classification, live-child deduplication, attempt budgets, write safety, and quorum exhaustion.
 - `skills/subagent-governance/references/PI-EXECUTION-ADAPTER.md` — the only Pi-specific file, including discovery, launch posture, local model defaults, retry helpers, and escalation.
 - `skills/subagent-governance/tests/test_skill_contract.py` — standard-library contract test.
@@ -15,7 +15,21 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 ## Intended routing
 
-Use when the parent is deciding whether to delegate to one or more children, what outcomes and plan-backed worker contracts to declare, how to sequence or isolate writers, how to react to a failed or partial delegated run, or what to do with reviewer output. Do not route launch syntax and tool arguments, agent or workflow authoring, cost and status inspection without a pending decision, direct implementation work, or feature completion gates.
+Route here only when the parent is about to launch, replace, or accept delegated children: declaring plan-backed worker contracts, sequencing or isolating writers, reacting to a failed or partial delegated run, integrating results, or dispositioning reviewer output. Do not route ordinary turns, launch syntax and tool arguments, agent or workflow authoring, cost and status inspection without a pending decision, direct implementation work, or feature completion gates. Positive, negative, and ambiguous examples live in the routing fixture, not in `SKILL.md`.
+
+The name `subagent-governance` is deliberate: it must not collide with, shadow, or substitute for a harness mechanics skill such as `pi-subagents`.
+
+## Design history
+
+0.1.6 cut `SKILL.md` from about 18 KB to under 7 KB. Session transcripts showed hosts loading the skill for routine requests with no delegation, because the old text asked for a role-fit preflight "on ordinary turns whenever delegation is plausible". Current models choose delegation well without a mandatory preflight or fixed role catalogue, so 0.1.6 removed:
+
+- the nine-step workflow and its completion criteria;
+- the role-fit preflight and balanced specialist-routing catalogue (Pi role names stay in `PI-EXECUTION-ADAPTER.md`);
+- the Should-trigger and Should-not-trigger lists (kept in the routing fixture);
+- the Invocation Design section (naming rationale above);
+- restated harness mechanics and the package verification section (kept below).
+
+Rules that lived only in the removed text moved to `WORKER-AND-REVIEW-CONTRACTS.md`: do not end a non-interactive turn with background results outstanding, do not use long shell timeouts in place of lifecycle tracking, and keep the governance decision inspectable.
 
 ## Verification
 

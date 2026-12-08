@@ -14,7 +14,7 @@ Pi's active prompt policies and runtime enforcement extensions remain separate c
 
 1. Call the discovery action before execution and use only executable, non-disabled agents or chains it returns. Do not launch from remembered role names.
 2. Launch through the native `subagent(...)` tool. Never spawn children through `bash`, nested `pi -p` invocations, detached processes, or hand-managed session files.
-3. Pi execution-mode aliases `single`, `parallel`, and `tasks`, workflow scripts, and schedules may launch one or multiple justified children. Apply the same role-fit, plan, isolation, and retry rules regardless of execution mode; cardinality is not an admissibility gate.
+3. Pi execution-mode aliases `single`, `parallel`, and `tasks`, workflow scripts, and schedules may launch one or multiple justified children. Apply the same admissibility, plan, isolation, and retry rules regardless of execution mode; cardinality is not an admissibility gate.
 4. Prefer `async: true` so runs stay trackable in the Pi UI, and give each run a clear `phase`, `label`, and role-specific task. For plan-governed work, include the workstream ID and the expected handoff artifact path.
 5. Prefer fresh context plus explicit plan and file references over hidden parent history. Forked context is a branched thread that inherits parent history, not a filtered review context.
 6. Monitor with the status action and block with `subagent_wait()` only when the current request must run to completion, or when a headless turn must receive results before it ends. Never substitute sleep or status-polling loops for lifecycle tracking.
@@ -22,7 +22,7 @@ Pi's active prompt policies and runtime enforcement extensions remain separate c
 
 ### Specialist role mapping
 
-Use these names only when live discovery reports them executable and non-disabled:
+When delegation is worthwhile, these Pi roles fit the matching outcomes. Use them only when live discovery reports them executable and non-disabled:
 
 | Necessary outcome | Pi role |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Worker And Review Contracts
 
-Read this reference when writing a worker task, judging a returned handoff, supervising integration, or dispositioning reviewer findings. It carries branch detail for steps 6, 7, and 9 of the portable workflow in `../SKILL.md`. It never lowers an invariant stated there, and it does not describe any harness's launch syntax, tool arguments, or runtime behavior.
+Read this reference when writing a worker task, judging a returned handoff, supervising integration, or dispositioning reviewer findings. It carries branch detail for the worker, integration, and reviewer-finding sections of `../SKILL.md`. It never lowers an invariant stated there, and it does not describe any harness's launch syntax, tool arguments, or runtime behavior.
 
 ## 1. Worker task contract
 
@@ -54,6 +54,8 @@ Reject a handoff that claims success while the delegated task expected changes t
 5. Integrate isolated results in recorded order. The integration owner alone resolves conflicts and shared-file changes.
 6. After each integration wave, run the affected checks against the combined state. Before review, run the cross-workstream checks and verify that interfaces, migrations, generated files, documentation, and rollback or rollout notes agree.
 7. Reviewers assess the integrated implementation, not isolated worker branches. Worker self-checks and handoffs never replace a required review quorum.
+8. Do not end a non-interactive turn while required background results are outstanding, and do not substitute long blocking shell timeouts for the harness's own lifecycle tracking.
+9. Record selected outcomes, sequencing or isolation, worker contracts, retry provenance, and finding dispositions so the governance decision can be inspected rather than asserted from memory.
 
 ## 4. Reviewer request contract
 

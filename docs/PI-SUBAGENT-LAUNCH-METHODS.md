@@ -548,4 +548,4 @@ These are often confused with launching a child:
 - Installed `pi-subagents` skill and references — extension tool, commands, schedules, event-bus RPC, worktrees, and lifecycle controls.
 - `pi-package-webui/lib/subagent-gate.mjs` — `subagent_gate` implementation.
 - [`pi-extension-workflows/README.md`](../pi-extension-workflows/README.md), [`TECHNICAL.md`](../pi-extension-workflows/TECHNICAL.md), and [`DEVELOPMENT.md`](../pi-extension-workflows/DEVELOPMENT.md) — reusable workflow behavior and legacy dialect context.
-- `pi-skill-subagent-governance` — role fit, one-writer isolation, retry safety, and integration rules.
+- `pi-skill-subagent-governance` — one-writer isolation, worker contracts, retry safety, and integration rules.

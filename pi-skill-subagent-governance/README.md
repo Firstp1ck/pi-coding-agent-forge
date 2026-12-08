@@ -4,9 +4,9 @@ Keep delegated AI work properly divided, isolated, reviewed, and safely recovere
 
 ## Helpful when
 
-- A task may benefit from one or more delegated specialists.
+- You are about to hand a bounded workstream to one or more child agents.
 - More than one worker could edit the same project.
-- Delegated results need review or a safe retry decision.
+- A delegated run failed, or its results need integration and review.
 
 ## What to share with Pi or OMP
 
@@ -16,17 +16,17 @@ Keep delegated AI work properly divided, isolated, reviewed, and safely recovere
 
 ## Try asking
 
-> Decide whether this migration should be delegated. Keep writers isolated and explain the required handoffs and review.
+> Split this migration between two workers in separate worktrees. Write their task contracts and tell me what each handoff must prove.
 
 ## What you’ll get
 
-- An outcome-driven decision to work directly or delegate to one or more children
-- Clear plan, ownership, sequencing, and safety boundaries
-- Rules for handoff, review, and recovery
+- Worker tasks with clear ownership, sequencing, and stop conditions
+- A checklist for accepting handoffs and integrating results
+- Safe rules for relaunching failed runs and handling reviewer findings
 
 ## Keep in mind
 
-This skill guides delegation decisions; it is not a runtime guard and does not make unavailable agents or tools available. This package is not installed or enabled automatically, requires explicit authorization to install, and has no npm runtime dependencies.
+Routine requests stay with the main agent; this skill is meant for the moment you actually delegate. It guides delegation decisions; it is not a runtime guard and does not make unavailable agents or tools available. This package is not installed or enabled automatically, requires explicit authorization to install, and has no npm runtime dependencies.
 
 ## Install in Pi
 

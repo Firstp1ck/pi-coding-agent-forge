@@ -14,7 +14,9 @@
     "Show the token cost and status of the last background runs.",
     "Fix the missing null check in the auth module.",
     "Write the final HTML report for the finished feature.",
-    "Explain what this stack trace means."
+    "Explain what this stack trace means.",
+    "What is currently built on this branch?",
+    "Review this diff and tell me whether it is ready to merge."
   ],
   "ambiguous": [
     {
@@ -34,7 +36,7 @@
         "pi-subagents"
       ],
       "decision": "Use this skill to verify that the single child has one bounded, necessary outcome and, if it writes, an approved plan-backed task contract; use the mechanics skill to launch it.",
-      "reason": "A single child is admissible, but role fit, ownership, validation, and handoff safety are still governance decisions.",
+      "reason": "A single child is admissible, but whether delegation helps at all, ownership, validation, and handoff safety are still governance decisions.",
       "review_status": "reviewed"
     },
     {

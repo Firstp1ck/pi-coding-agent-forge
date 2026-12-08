@@ -1,6 +1,6 @@
 # Retry And Recovery
 
-Read this reference when a child failed, was interrupted, returned nothing, was rejected at acceptance, or when a whole delegation call reported failure and replacement launches are being considered. It carries branch detail for step 8 of the portable workflow in `../SKILL.md`. It never lowers an invariant stated there, and it does not describe any harness's recovery syntax, tool arguments, or status payload shapes.
+Read this reference when a child failed, was interrupted, returned nothing, was rejected at acceptance, or when a whole delegation call reported failure and replacement launches are being considered. It carries branch detail for the retry-safety section of `../SKILL.md`. It never lowers an invariant stated there, and it does not describe any harness's recovery syntax, tool arguments, or status payload shapes.
 
 ## 1. Count qualifying successes, not attempts
 

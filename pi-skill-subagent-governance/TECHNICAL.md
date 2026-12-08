@@ -6,9 +6,15 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 Portable Agent Skill package for a parent orchestrator that is about to delegate work, replace a failed delegated run, or accept delegated results. It allows one or multiple justified children, including sequential workers, while deciding which delegation shapes and evidence are admissible without duplicating any harness's mechanics or claiming runtime enforcement.
 
+## When it applies
+
+The skill description asks the host to load it only when the parent is about to launch, replace, or accept delegated children: writing a worker task, running concurrent writers, relaunching after a failed run, integrating child results, or dispositioning reviewer findings. Ordinary turns the parent can handle directly, such as status questions or single edits, should not load it. Direct work is the default; the skill names independent workstreams, separate-context needs, and parallel research as the usual reasons to delegate.
+
+Version 0.1.6 removed the mandatory role-fit preflight, the fixed role catalogue, and the step-by-step workflow from the skill. The isolation, worker contract, integration, retry, and finding-disposition rules are unchanged. Pi role names remain in the Pi execution adapter. If you relied on the preflight, ask for a role mapping explicitly when you delegate.
+
 ## Governance versus mechanics
 
-This skill controls **admissibility**: whether delegation adds value, which children and outcomes are justified, how workers are planned and sequenced, who may write, what a worker must be told, what a handoff must return, when a replacement launch is legal, and how a reviewer finding is dispositioned.
+This skill controls **admissibility**: which children and outcomes are justified, how workers are planned and sequenced, who may write, what a worker must be told, what a handoff must return, when a replacement launch is legal, and how a reviewer finding is dispositioned.
 
 The harness's own delegation documentation controls **runtime mechanics**. In Pi, the installed `pi-subagents` skill remains canonical for tool schemas, actions, execution and context modes, authoring, configuration, and error handling. In OMP, use the native host's task documentation and available tools. The bundled Pi execution adapter and its local model defaults apply only to Pi. This package supplies no OMP task syntax and makes no delegation tool available.
 

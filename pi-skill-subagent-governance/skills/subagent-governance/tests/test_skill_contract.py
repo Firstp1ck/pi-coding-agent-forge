@@ -30,20 +30,36 @@ class SubagentGovernanceContractTests(unittest.TestCase):
         )
         for section in [
             "## Scope and Boundary",
-            "## When to Use",
-            "## Invocation Design",
-            "## Reference Router",
-            "## Inputs and Assumptions",
-            "## Portable Workflow",
-            "## Safety and Side Effects",
-            "## Scripts, References, and Dependencies",
-            "## Verification",
+            "## When Delegation Is Worthwhile",
+            "## Writers and Isolation",
+            "## Worker Task and Handoff",
+            "## Integration",
+            "## Retry Safety",
+            "## Reviewer Findings",
             "## Pi Adapter",
         ]:
             self.assertIn(section, text)
-        for heading in ["### Should trigger", "### Should not trigger", "### Ambiguous requests"]:
-            self.assertIn(heading, text)
-        self.assertGreaterEqual(text.count("Completion criterion:"), 9)
+
+    def test_skill_stays_a_compact_admissibility_core(self):
+        self.assertLess(len(SKILL.read_bytes()), 8000, "SKILL.md must stay well under 8 KB; move detail to references")
+        text = SKILL.read_text(encoding="utf-8")
+        for removed in [
+            "role-fit preflight",
+            "Apply this on ordinary turns",
+            "Balance means equal consideration",
+            "### Should trigger",
+            "### Should not trigger",
+            "## Invocation Design",
+            "Completion criterion:",
+        ]:
+            self.assertNotIn(removed, text, f"over-prescriptive content returned to SKILL.md: {removed}")
+
+    def test_description_triggers_only_for_imminent_delegation(self):
+        text = SKILL.read_text(encoding="utf-8")
+        description = re.search(r"^description:\s*(.+)$", text, re.MULTILINE).group(1)
+        self.assertIn("about to launch, replace, or accept delegated child runs", description)
+        self.assertIn("Not for ordinary turns the parent can handle directly", description)
+        self.assertNotIn("deciding whether to launch", description)
 
     def test_skill_name_matches_directory_and_does_not_collide(self):
         name = re.search(r"^name:\s*(\S+)\s*$", SKILL.read_text(encoding="utf-8"), re.MULTILINE).group(1)
@@ -51,25 +67,23 @@ class SubagentGovernanceContractTests(unittest.TestCase):
         self.assertEqual(SKILL_DIR.name, name)
         self.assertNotEqual(name, "pi-subagents")
 
-    def test_top_level_router_states_parent_scope_and_reference_load_conditions(self):
+    def test_skill_states_parent_scope_and_links_every_reference(self):
         text = SKILL.read_text(encoding="utf-8")
         self.assertIn("**Parent-only.**", text)
         self.assertIn("Do not inject or follow this skill inside a spawned child.", text)
-        self.assertIn("| Situation | Read |", text)
-        router = text.split("## Reference Router", 1)[1].split("## Inputs and Assumptions", 1)[0]
-        for reference, cue in [
-            ("references/WORKER-AND-REVIEW-CONTRACTS.md", "handoff"),
-            ("references/RETRY-AND-RECOVERY.md", "failed"),
-            ("references/PI-EXECUTION-ADAPTER.md", "Pi"),
+        self.assertIn("unless the parent explicitly assigned it bounded fanout", text)
+        for reference in [
+            "references/WORKER-AND-REVIEW-CONTRACTS.md",
+            "references/RETRY-AND-RECOVERY.md",
+            "references/PI-EXECUTION-ADAPTER.md",
         ]:
-            self.assertIn(reference, router, f"router does not link {reference}")
-            self.assertIn(cue, router, f"router does not state when to load {reference}")
-        self.assertIn("The core admissibility invariants below stay in this file.", router)
+            self.assertIn(f"]({reference})", text, f"SKILL.md does not link {reference}")
+        self.assertIn("Linked references carry branch detail and never lower a rule stated here.", text)
 
     def test_admissibility_versus_mechanics_boundary_is_explicit(self):
         text = SKILL.read_text(encoding="utf-8")
-        self.assertIn("**This skill controls admissibility.**", text)
-        self.assertIn("**The harness's delegation documentation controls runtime mechanics.**", text)
+        self.assertIn("**This skill controls admissibility:**", text)
+        self.assertIn("**The harness's delegation documentation controls runtime mechanics:**", text)
         self.assertIn("the installed `pi-subagents` skill remains canonical for those mechanics", text)
         self.assertIn("this skill does not restate, replace, or override it", text)
 
@@ -82,42 +96,35 @@ class SubagentGovernanceContractTests(unittest.TestCase):
         text = SKILL.read_text(encoding="utf-8")
         core = text.split("## Pi Adapter", 1)[0]
         required = [
-            # outcome-driven cardinality and sequencing
-            "Use zero, one, or multiple children according to the necessary outcomes.",
-            "A single child is admissible when one bounded specialist outcome is useful.",
-            "Prefer direct parent work when delegation adds no material value",
-            "Sequential child launches are allowed",
-            "have no governance-level cardinality minimum",
-            # plan-backed workers and anti-filler
-            "Launch an implementation worker only after the parent has established an approved plan or bounded workstream contract",
-            "One implementation worker is admissible for one bounded write outcome.",
-            "Sequential workers may share one working tree",
-            "Dynamic worker fanout is admissible only when",
-            "duplicate, token, filler, or unrelated children to manufacture fanout",
-            # balanced specialist routing
-            "Balance means equal consideration and opportunity-appropriate selection",
-            "It is not a quota, an equal invocation count, or a correction for historical usage.",
-            "Advisory challenge is **one** capability.",
+            # direct work by default; delegation only when it helps
+            "Direct parent work is the default for routine requests",
+            "Delegate only when it materially helps",
+            "independent workstreams",
+            "needs a separate context",
+            "parallel research",
+            "A single child is admissible when one bounded outcome is useful",
+            "Do not add duplicate or filler children to manufacture fanout.",
+            "Launch an implementation worker only from an approved plan or bounded workstream contract.",
+            "Dynamic fanout needs its expansion source, ownership rule, concurrency bound, and integration path",
             "Use reviewers only after an inspectable target exists.",
+            "Never simulate delegation through shells, detached processes, or hand-managed session files.",
             # one-writer isolation
-            "Enforce one active writer per working tree.",
-            "Never run concurrent writers in a shared tree; sequence them instead.",
-            "Writers sharing a tree run sequentially.",
+            "One active writer per working tree.",
+            "Concurrent writers require clean, isolated working trees and non-overlapping ownership.",
             "A dirty repository must not use automatic isolated-tree fanout.",
             "Workers must not edit the canonical plan",
             # worker contracts and handoffs
-            "identity and prerequisites; approved context and non-goals; the exact write boundary",
+            "identity and prerequisites; approved context and non-goals; the write boundary and forbidden or shared paths",
             "workstream and run identity and status",
             # integration supervision
-            "Launch only dependency-ready work",
             "A completion claim is not evidence.",
             "instead of normalizing scope drift",
             "Reviewers assess the integrated result, not isolated branches.",
             # retry safety and live-child deduplication
-            "Count successful qualifying outputs, not requested tasks, launch attempts, or occupied slots.",
+            "Count successful qualifying outputs, not launch attempts or occupied slots.",
             "Never include a queued, running, paused, detached, or otherwise live child identity in a replacement payload",
-            "Never duplicate a live child or bundle unrelated work into the replacement.",
-            "Never automatically replace a stopped or interrupted child",
+            "Replace only failed or unstarted slots, within the attempt budget.",
+            "Never automatically replace a stopped or interrupted child, and never automatically replace a writer",
             # reviewer dispositions
             "Reviewer output is advisory.",
             "`accepted`, `rejected`, `deferred`, or `needs verification`",
@@ -126,21 +133,10 @@ class SubagentGovernanceContractTests(unittest.TestCase):
         for phrase in required:
             self.assertIn(phrase, core, f"core admissibility invariant missing from the inline skill: {phrase}")
 
-    def test_preflight_alias_pairing_and_live_retry_rules_resist_inversion(self):
+    def test_live_retry_rules_resist_inversion(self):
         core = SKILL.read_text(encoding="utf-8").split("## Pi Adapter", 1)[0].lower()
-        self.assertIn("before choosing any execution shape", core)
-        self.assertLess(core.index("run the role-fit preflight"), core.index("before choosing any execution shape"))
-        for permissive in [
-            "hesitate to pair",
-            "feel free to pair",
-            "free to pair",
-            "encouraged to pair",
-            "should pair",
-            "always pair",
-        ]:
+        for permissive in ["always delegate", "delegate by default", "should pair", "always pair"]:
             self.assertNotIn(permissive, core)
-        self.assertIn("never launch two advisory aliases together merely to raise a child count", core)
-        self.assertIn("a single child is admissible", core)
 
         retry = RETRY.read_text(encoding="utf-8").lower()
         self.assertIn("queued, running, paused, detached, or otherwise live child identity", retry)
@@ -164,6 +160,9 @@ class SubagentGovernanceContractTests(unittest.TestCase):
             "never through a vote or a tally",
             "A fix worker never decides disposition",
             "keep the gate incomplete and report the exact limitation",
+            "Do not end a non-interactive turn while required background results are outstanding",
+            "do not substitute long blocking shell timeouts",
+            "rather than asserted from memory",
         ]:
             self.assertIn(phrase, worker_review, f"missing worker/review detail: {phrase}")
 
