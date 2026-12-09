@@ -7,7 +7,6 @@ import { Type, type Static, type TSchema } from "typebox";
 import { isPathInside } from "@firstpick/pi-utils/paths";
 import { slugify } from "@firstpick/pi-utils/text";
 
-const DEFAULT_DIR = "/mnt/SSD_NVME/LEARNINGS";
 const DEFAULT_TIMER = "20:00";
 const DEFAULT_INSTALL_SCRIPTS = true;
 const DEFAULT_CREATE_README = true;
@@ -37,6 +36,12 @@ function envPath(): string {
 
 function symlinkPath(): string {
   return path.join(agentDir(), "LEARNINGS");
+}
+
+// Without a configured archive, the archive lives at the stable link path itself, which is
+// also the fallback of the bundled helper scripts.
+function defaultDir(): string {
+  return symlinkPath();
 }
 
 function systemdUserDir(): string {
@@ -182,7 +187,7 @@ function resolveLearningsDir(): ResolvedLearningsDir {
     }
   }
 
-  return { dir: normalizeDir(DEFAULT_DIR), source: "default" };
+  return { dir: normalizeDir(defaultDir()), source: "default" };
 }
 
 function safeResolveInLearningsDir(rootDir: string, reference: string): string {
@@ -264,16 +269,12 @@ async function runLearningsSummary(root = resolveLearningsDir().dir): Promise<{ 
 
 async function setup<C extends SetupContext>(args: string, ctx: C, configureSetupSettings: ConfigureSetup<C>): Promise<void> {
   const parsed = parseArgs(args);
-  const configured = process.env.LEARNINGS_DIR || readConfiguredDir();
-  let targetDir = parsed.dir;
+  let targetDir = parsed.dir ? normalizeDir(parsed.dir) : resolveLearningsDir().dir;
 
   if (parsed.check) {
-    const dir = normalizeDir(targetDir || configured || DEFAULT_DIR);
-    ctx.ui.notify(healthLines(dir).join("\n"), "info");
+    ctx.ui.notify(healthLines(targetDir).join("\n"), "info");
     return;
   }
-
-  targetDir = normalizeDir(targetDir || configured || DEFAULT_DIR);
 
   let useTimer = !parsed.noTimer;
   let timer = parsed.timer || DEFAULT_TIMER;
@@ -333,9 +334,14 @@ async function setup<C extends SetupContext>(args: string, ctx: C, configureSetu
   fs.writeFileSync(configuredEnvPath, `LEARNINGS_DIR=${targetDir}\n`, "utf8");
   lines.push(`Wrote ${configuredEnvPath}`);
 
-  fs.mkdirSync(path.dirname(configuredSymlinkPath), { recursive: true });
-  replaceWithSymlink(configuredSymlinkPath, targetDir, backupExisting, lines);
-  lines.push(`Linked ${configuredSymlinkPath} -> ${targetDir}`);
+  // Linking the archive's own path to itself would move the new archive aside or delete it.
+  if (normalizeDir(configuredSymlinkPath) === normalizeDir(targetDir)) {
+    lines.push(`Archive is at ${configuredSymlinkPath}; no link needed`);
+  } else {
+    fs.mkdirSync(path.dirname(configuredSymlinkPath), { recursive: true });
+    replaceWithSymlink(configuredSymlinkPath, targetDir, backupExisting, lines);
+    lines.push(`Linked ${configuredSymlinkPath} -> ${targetDir}`);
+  }
 
   if (installScripts) {
     for (const script of ["sync-learnings.py", "summarize-learnings.py", "run-sync-with-notification.sh"]) copyScript(script, targetDir);

@@ -44,7 +44,7 @@ The extension resolves storage in this order:
 1. An explicit `LEARNINGS_DIR` environment variable.
 2. `LEARNINGS_DIR` in the file named by `LEARNINGS_ENV`, defaulting to `~/.pi/agent/learnings.env`.
 3. The stable `~/.pi/agent/LEARNINGS` link when present.
-4. The existing setup default `/mnt/SSD_NVME/LEARNINGS`.
+4. Otherwise `~/.pi/agent/LEARNINGS` itself. `/learnings-setup` offers it as the starting path and creates it only after you apply setup; `--check` reports it as missing until then.
 
 Helpers honor explicit `LEARNINGS_DIR` first, otherwise source the selected environment file and fall back to `~/.pi/agent/LEARNINGS`. The bundled skills retain their original Pi path guidance. When using a custom location, keep the standard file/link aligned, or pass the explicit environment variables to your host and helper invocations.
 

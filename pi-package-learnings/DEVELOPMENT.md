@@ -27,6 +27,8 @@ Source markers remain `env`, `symlink`, and `default`. An explicit environment o
 
 Path checks use lexical containment and the nearest existing ancestor's real path. Candidate reads and note enumeration exclude escaped links. Explicit escaped read paths refuse before title fallback. Dangling links are refused when containment cannot be proven. Helpers validate resolved note/archive/output paths. These are local filesystem checks, without a new locking or hostile-concurrency contract.
 
+Without a configured archive or link, the default is `~/.pi/agent/LEARNINGS`, computed from the home directory like the helper fallback. Setup and `--check` resolve through the same env, link, default order as the tools. When the archive is the stable link path itself, setup creates a real directory there and skips linking, because replacing that path with a link would move the new archive aside or delete it and leave a self-referencing link. `tests/default-archive.test.mjs` runs with a scratch HOME and covers the unconfigured check, a cancelled setup, the applied default and a link without an environment file. `scripts/check-skills.mjs` also rejects the maintainer's disk layout, name, dotfiles path and home directory in every shipped file except the license; its pattern list is in that script.
+
 Native setup trims path input before expanding `~/`, keeping the draft, applied directory and environment-file reader consistent. A bare `.md` reference is an explicit path: an escaping symlink must fail before title lookup, even when another note mentions that filename. Regression tests cover both boundaries alongside ordinary title lookup.
 
 ## Generated formats

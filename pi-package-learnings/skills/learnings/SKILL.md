@@ -5,7 +5,7 @@ description: Use for repeated-looking troubleshooting, solved-issue recall, addi
 
 # LEARNINGS
 
-This skill manages and uses Firstpick's durable troubleshooting LEARNINGS archive.
+This skill manages and uses your durable troubleshooting LEARNINGS archive.
 
 The archive is not chat memory. It is a local, file-based knowledge base of short solved-issue notes plus generated indexes and summaries.
 
@@ -27,12 +27,6 @@ Resolve the archive root in this order:
 1. Source `~/.pi/agent/learnings.env` if present and use `$LEARNINGS_DIR`.
 2. Otherwise use the stable symlink `~/.pi/agent/LEARNINGS`.
 3. Otherwise ask before creating a new archive.
-
-Expected current value on Firstpick's system:
-
-```text
-/mnt/SSD_NVME/LEARNINGS
-```
 
 Portable shell snippet:
 
