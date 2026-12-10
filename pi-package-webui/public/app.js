@@ -8049,14 +8049,29 @@ function resizePromptInput() {
     && input.style.height === promptResizeSingleLineCache.heightPx
     && input.style.overflowY === "hidden"
   ) {
-    // Fast path for short ASCII single-line text: mathematically fits on one line
-    // without touching clientWidth or scrollHeight (zero forced layouts per keystroke).
-    if (value.length <= promptResizeSingleLineCache.safeSingleLineChars && !/[^\x00-\x7f]/.test(value)) {
+    // Only skip the height="auto" reflow reset when the textarea is already at its
+    // confirmed empty single-line geometry, typography/padding are unchanged, and
+    // scrollHeight proves the current content has not wrapped.
+    const width = promptInputObservedWidth || input.clientWidth;
+    const style = getComputedStyle(input);
+    if (
+      promptResizeSingleLineCache.width === width
+      && promptResizeSingleLineCache.fontSize === style.fontSize
+      && promptResizeSingleLineCache.lineHeight === style.lineHeight
+      && promptResizeSingleLineCache.paddingTop === style.paddingTop
+      && promptResizeSingleLineCache.paddingBottom === style.paddingBottom
+      && input.scrollHeight <= promptResizeSingleLineCache.scrollHeight
+    ) {
       return;
     }
-    const width = promptInputObservedWidth || input.clientWidth;
-    if (promptResizeSingleLineCache.width === width && input.scrollHeight <= promptResizeSingleLineCache.scrollHeight) {
-      return;
+    if (
+      promptResizeSingleLineCache.width !== width
+      || promptResizeSingleLineCache.fontSize !== style.fontSize
+      || promptResizeSingleLineCache.lineHeight !== style.lineHeight
+      || promptResizeSingleLineCache.paddingTop !== style.paddingTop
+      || promptResizeSingleLineCache.paddingBottom !== style.paddingBottom
+    ) {
+      promptResizeSingleLineCache = null;
     }
   }
   input.style.height = "auto";
@@ -8069,16 +8084,16 @@ function resizePromptInput() {
   input.style.height = heightPx;
   input.style.overflowY = isCapped ? "auto" : "hidden";
   const width = promptInputObservedWidth || input.clientWidth;
-  if (!isCapped && !value.includes("\n") && width > 0) {
-    const measuredScrollHeight = naturalHeight - borderBlock;
-    const fontSize = Number.parseFloat(style.fontSize) || 15;
-    const paddingInline = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
-    const usableWidth = Math.max(0, width - paddingInline - 12);
-    // Conservative ASCII char-width bound (~0.85em covers wide proportional glyphs safely).
-    const safeSingleLineChars = Math.max(0, Math.floor(usableWidth / (fontSize * 0.85)));
-    if (!promptResizeSingleLineCache || promptResizeSingleLineCache.width !== width || measuredScrollHeight < promptResizeSingleLineCache.scrollHeight) {
-      promptResizeSingleLineCache = { width, scrollHeight: measuredScrollHeight, heightPx, safeSingleLineChars };
-    }
+  if (!isCapped && value.length === 0 && width > 0) {
+    promptResizeSingleLineCache = {
+      width,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      paddingTop: style.paddingTop,
+      paddingBottom: style.paddingBottom,
+      scrollHeight: naturalHeight - borderBlock,
+      heightPx,
+    };
   }
 }
 
@@ -12551,27 +12566,29 @@ async function refreshThemeCatalog(tabContext = activeTabContext()) {
   if (!force && themeCatalogLastFetchedAt > 0 && cwdKey === themeCatalogLastCwd && now - themeCatalogLastFetchedAt < 30_000) {
     return null;
   }
+  let promise;
   if (!force && themeCatalogInflightPromise && themeCatalogInflightKey === cwdKey) {
-    return themeCatalogInflightPromise;
+    promise = themeCatalogInflightPromise;
+  } else {
+    promise = (async () => {
+      const response = await api("/api/themes", { tabId: tabContext.tabId });
+      return response.data || {};
+    })();
+    themeCatalogInflightKey = cwdKey;
+    themeCatalogInflightPromise = promise;
+    promise.finally(() => {
+      if (themeCatalogInflightPromise === promise) {
+        themeCatalogInflightPromise = null;
+        themeCatalogInflightKey = "";
+      }
+    }).catch(() => {});
   }
-  const promise = (async () => {
-    const response = await api("/api/themes", { tabId: tabContext.tabId });
-    if (tabContext.tabId && !isCurrentTabContext(tabContext)) return response.data;
-    installThemeCatalog(response.data || {});
-    themeCatalogLastCwd = cwdKey;
-    themeCatalogLastFetchedAt = performance.now();
-    return response.data || {};
-  })();
-  themeCatalogInflightKey = cwdKey;
-  themeCatalogInflightPromise = promise;
-  try {
-    return await promise;
-  } finally {
-    if (themeCatalogInflightPromise === promise) {
-      themeCatalogInflightPromise = null;
-      themeCatalogInflightKey = "";
-    }
-  }
+  const data = await promise;
+  if (tabContext.tabId && !isCurrentTabContext(tabContext)) return data;
+  installThemeCatalog(data);
+  themeCatalogLastCwd = cwdKey;
+  themeCatalogLastFetchedAt = performance.now();
+  return data;
 }
 
 async function openThemeCustomizer() {

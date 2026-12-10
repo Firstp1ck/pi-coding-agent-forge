@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
+import vm from "node:vm";
 import { createGitReadService } from "../lib/server/git-reads.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
 import { createWorkspaceFilesService } from "../lib/server/workspace-files.mjs";
@@ -285,4 +286,121 @@ test("filterActionItems preserves deterministic ranking with precompiled token m
   ];
   const ranked = filterActionItems(items, "git");
   assert.deepEqual(ranked.map((item) => item.id), ["3", "2", "1", "4", "5"]);
+});
+
+test("getGitRoot immediately reflects a newly initialized nested repository (no stale parent root)", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "perf-nested-git-root-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const nested = path.join(root, "nested");
+  await mkdir(nested, { recursive: true });
+  const git = async (cwd, ...args) => {
+    const res = await realRunCommand("git", args, { cwd });
+    assert.equal(res.exitCode, 0, res.stderr);
+  };
+  await git(root, "init", "-b", "main");
+  const reads = makeGitService();
+  assert.equal(await reads.getGitRoot(nested), path.resolve(root));
+
+  await git(nested, "init", "-b", "main");
+  assert.equal(await reads.getGitRoot(nested), path.resolve(nested));
+});
+
+test("readWorkspaceGitIgnoredPaths invalidates immediately when a nested .gitignore changes", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "perf-nested-gitignore-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const srcDir = path.join(root, "src");
+  await mkdir(srcDir, { recursive: true });
+  const git = async (...args) => {
+    const res = await realRunCommand("git", args, { cwd: root });
+    assert.equal(res.exitCode, 0, res.stderr);
+  };
+  await git("init", "-b", "main");
+  await writeFile(path.join(srcDir, ".gitignore"), "*.hidden\n");
+  await writeFile(path.join(srcDir, "foo.hidden"), "a\n");
+  await writeFile(path.join(srcDir, "foo.tmp"), "b\n");
+
+  const reads = makeGitService();
+  const entries = [{ path: "src/foo.hidden" }, { path: "src/foo.tmp" }];
+  const before = await reads.readWorkspaceGitIgnoredPaths(root, entries, root);
+  assert.deepEqual([...before.paths], ["src/foo.hidden"]);
+
+  await writeFile(path.join(srcDir, ".gitignore"), "*.hidden\n*.tmp\n");
+  const after = await reads.readWorkspaceGitIgnoredPaths(root, entries, root);
+  assert.deepEqual([...after.paths].sort(), ["src/foo.hidden", "src/foo.tmp"]);
+});
+
+test("workspace session summaries parse valid Unicode-escaped discriminator records", async (t) => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "perf-summary-escaped-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cwd = path.join(root, "workspace");
+  const sessionDir = path.join(root, "sessions");
+  await Promise.all([mkdir(cwd), mkdir(sessionDir)]);
+
+  const t1 = "2026-08-05T10:00:00.000Z";
+  const header = JSON.stringify({ type: "session", version: 3, id: "s-esc", timestamp: t1, cwd });
+  const escapedType = `\\u${SESSION_SUMMARY_STATE_TYPE.charCodeAt(0).toString(16).padStart(4, "0")}${SESSION_SUMMARY_STATE_TYPE.slice(1)}`;
+  const summaryLine = JSON.stringify(makeSummaryRecord("s-esc", "Escaped Title", "Escaped body", t1, 1))
+    .replace(SESSION_SUMMARY_STATE_TYPE, escapedType);
+  await writeFile(path.join(sessionDir, "s-esc.jsonl"), `${header}\n${summaryLine}\n`);
+
+  const summaries = await discoverPersistedWorkspaceSummaries({ cwd, sessionDir, currentSessionId: "other" });
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].title, "Escaped Title");
+});
+
+test("service-worker openAppShellCache retries caches.open after a transient failure", async () => {
+  const swSource = await readFile(new URL("../public/service-worker.js", import.meta.url), "utf8");
+  let openCalls = 0;
+  let putCalls = 0;
+  const listeners = new Map();
+  const fakeCache = {
+    async match() { return null; },
+    async put() { putCalls += 1; },
+    async addAll() {},
+  };
+  const sandbox = {
+    URL,
+    Request,
+    Response,
+    Headers,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    Set,
+    Promise,
+    self: {
+      location: { origin: "http://127.0.0.1:31415", href: "http://127.0.0.1:31415/service-worker.js" },
+      addEventListener(type, fn) { listeners.set(type, fn); },
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+    },
+    caches: {
+      async open() {
+        openCalls += 1;
+        if (openCalls === 1) throw new Error("transient storage failure");
+        return fakeCache;
+      },
+      async keys() { return []; },
+      async delete() { return true; },
+      async match() { return null; },
+    },
+    fetch: async () => new Response("ok", { status: 200, headers: { ETag: '"v1"' } }),
+  };
+  vm.runInNewContext(swSource, sandbox);
+  const fetchHandler = listeners.get("fetch");
+  assert.equal(typeof fetchHandler, "function");
+
+  for (let i = 0; i < 2; i += 1) {
+    const waits = [];
+    let responsePromise;
+    fetchHandler({
+      request: new Request("http://127.0.0.1:31415/app.js", { method: "GET" }),
+      respondWith(p) { responsePromise = p; },
+      waitUntil(p) { waits.push(p); },
+    });
+    await responsePromise;
+    await Promise.allSettled(waits);
+  }
+  assert.equal(openCalls, 2, "second fetch must retry caches.open after first failure");
+  assert.equal(putCalls, 1, "second fetch must populate cache once storage recovers");
 });

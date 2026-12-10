@@ -94,11 +94,11 @@ export function createWorkspaceFilesService({
         const relative = relativePrefix ? `${relativePrefix}/${dirent.name}` : dirent.name;
         const isSymlink = dirent.isSymbolicLink();
         try {
-          // Since realDirPath is already canonicalized inside realRoot, only
-          // symlinks can resolve outside realRoot.
-          const info = await stat(targetPath);
-          const realTarget = isSymlink ? await realpath(targetPath).catch(() => targetPath) : path.join(realDirPath, dirent.name);
-          const outsideRoot = isSymlink && realTarget !== realRoot && !pathInside(realRoot, realTarget);
+          const [info, realTarget] = await Promise.all([
+            stat(targetPath),
+            realpath(targetPath).catch(() => targetPath),
+          ]);
+          const outsideRoot = realTarget !== realRoot && !pathInside(realRoot, realTarget);
           const type = outsideRoot ? "other" : fileTreeEntryType(dirent, info);
           entries[index] = {
             name: dirent.name,
@@ -184,7 +184,19 @@ export function createWorkspaceFilesService({
       const batchEnd = Math.min(queue.length, queueHead + 16);
       const batch = queue.slice(queueHead, batchEnd);
       queueHead = batchEnd;
-      const batchDirents = await Promise.all(batch.map((current) => readdir(current.dirPath, { withFileTypes: true }).catch(() => null)));
+      const batchResults = await Promise.all(batch.map(async (current) => {
+        // Re-verify canonical containment right before reading each directory so a
+        // rename-to-symlink race after parent readdir cannot descend outside realRoot.
+        let verifiedRealDir = current.realDir;
+        if (current.depth > 0) {
+          verifiedRealDir = await realpath(current.dirPath).catch(() => "");
+          if (!verifiedRealDir || (verifiedRealDir !== resolved.realRoot && !pathInside(resolved.realRoot, verifiedRealDir))) {
+            return null;
+          }
+        }
+        const dirents = await readdir(current.dirPath, { withFileTypes: true }).catch(() => null);
+        return dirents ? { verifiedRealDir, dirents } : null;
+      }));
 
       for (let batchIndex = 0; batchIndex < batch.length; batchIndex += 1) {
         if (scanned >= FILE_SEARCH_MAX_SCANNED || matchedCandidates.length >= FILE_SEARCH_MAX_RESULTS) {
@@ -193,8 +205,13 @@ export function createWorkspaceFilesService({
           break;
         }
         const current = batch[batchIndex];
-        const dirents = batchDirents[batchIndex];
-        if (!dirents || !dirents.length) continue;
+        const batchResult = batchResults[batchIndex];
+        if (!batchResult || !batchResult.dirents.length) continue;
+        if (current.depth > 0) {
+          if (visitedRealDirs.has(batchResult.verifiedRealDir)) continue;
+          visitedRealDirs.add(batchResult.verifiedRealDir);
+        }
+        const dirents = batchResult.dirents;
         dirents.sort((a, b) => {
           const aRank = a.isDirectory() ? 0 : a.isFile() ? 1 : 2;
           const bRank = b.isDirectory() ? 0 : b.isFile() ? 1 : 2;
@@ -218,11 +235,7 @@ export function createWorkspaceFilesService({
               matchedCandidates.push({ dirent, targetPath, relative, depth, isSymlink: false, knownType: isDirectory ? "directory" : isFile ? "file" : "" });
             }
             if (depth < FILE_SEARCH_MAX_DEPTH && isDirectory && !FILE_SEARCH_EXCLUDED_DIRS.has(dirent.name)) {
-              const realTarget = path.join(current.realDir, dirent.name);
-              if (!visitedRealDirs.has(realTarget)) {
-                visitedRealDirs.add(realTarget);
-                queue.push({ dirPath: targetPath, realDir: realTarget, relative, depth });
-              }
+              queue.push({ dirPath: targetPath, realDir: path.join(batchResult.verifiedRealDir, dirent.name), relative, depth });
             }
             continue;
           }
@@ -251,7 +264,6 @@ export function createWorkspaceFilesService({
               });
             }
             if (depth < FILE_SEARCH_MAX_DEPTH && type === "directory" && !FILE_SEARCH_EXCLUDED_DIRS.has(dirent.name) && !visitedRealDirs.has(realTarget)) {
-              visitedRealDirs.add(realTarget);
               queue.push({ dirPath: targetPath, realDir: realTarget, relative, depth });
             }
           } catch (error) {
@@ -265,7 +277,7 @@ export function createWorkspaceFilesService({
       }
     }
 
-    // Stat only matching non-symlink entries in parallel with bounded concurrency.
+    // Stat and canonicalize only matching non-symlink entries in parallel with bounded concurrency.
     const entries = new Array(matchedCandidates.length);
     let statCursor = 0;
     const statWorker = async () => {
@@ -277,8 +289,12 @@ export function createWorkspaceFilesService({
           continue;
         }
         try {
-          const info = await stat(candidate.targetPath);
-          const type = fileTreeEntryType(candidate.dirent, info);
+          const [info, realTarget] = await Promise.all([
+            stat(candidate.targetPath),
+            realpath(candidate.targetPath).catch(() => candidate.targetPath),
+          ]);
+          const outsideRoot = realTarget !== resolved.realRoot && !pathInside(resolved.realRoot, realTarget);
+          const type = outsideRoot ? "other" : fileTreeEntryType(candidate.dirent, info);
           entries[idx] = {
             name: candidate.dirent.name,
             path: candidate.relative,
@@ -286,7 +302,7 @@ export function createWorkspaceFilesService({
             directory: type === "directory",
             file: type === "file",
             symlink: false,
-            outsideRoot: false,
+            outsideRoot,
             size: info.size,
             mtimeMs: info.mtimeMs,
             extension: path.extname(candidate.dirent.name).toLowerCase(),

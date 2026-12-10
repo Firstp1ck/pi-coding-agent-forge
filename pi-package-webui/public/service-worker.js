@@ -87,7 +87,12 @@ const APP_SHELL = [
 const APP_SHELL_SET = new Set(APP_SHELL);
 let runtimeCachePromise = null;
 function openAppShellCache() {
-  if (!runtimeCachePromise) runtimeCachePromise = caches.open(CACHE_NAME);
+  if (!runtimeCachePromise) {
+    runtimeCachePromise = caches.open(CACHE_NAME).catch((error) => {
+      runtimeCachePromise = null;
+      throw error;
+    });
+  }
   return runtimeCachePromise;
 }
 

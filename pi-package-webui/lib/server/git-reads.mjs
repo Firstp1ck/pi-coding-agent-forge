@@ -12,10 +12,9 @@ const GIT_FILE_DIFF_LABELS = Object.freeze({
   untracked: "Untracked",
 });
 const GIT_STATUS_KIND_RANK = Object.freeze({ changed: 0, untracked: 1, modified: 2, staged: 3, conflicted: 4 });
-const GIT_ROOT_CACHE_LIMIT = 128;
-const GIT_ROOT_CACHE_TTL_MS = 5_000;
 const GIT_HISTORY_CACHE_LIMIT = 64;
 const GIT_IGNORED_CACHE_LIMIT = 256;
+const GIT_IGNORED_FINGERPRINT_DIR_LIMIT = 64;
 const GIT_UNTRACKED_READ_CONCURRENCY = 16;
 
 function setBoundedCacheEntry(cache, key, value, limit) {
@@ -45,7 +44,6 @@ export function createGitReadService({
   sanitizeError,
   formatGitCommand,
 }) {
-  const gitRootCache = new Map();
   const gitRootInflight = new Map();
   const statusIndexInflight = new Map();
   const gitHistoryCache = new Map();
@@ -105,22 +103,49 @@ export function createGitReadService({
     }
   }
 
-  async function readGitIgnoreFingerprint(root, workspaceRoot) {
+  async function readGitIgnoreFingerprint(root, workspaceRoot, candidateList = []) {
     const gitDir = await resolveGitDirPath(root);
     if (!gitDir) return "";
-    const files = [path.join(gitDir, "info", "exclude")];
-    let current = path.resolve(workspaceRoot || root);
-    const resolvedRoot = path.resolve(root);
-    let guard = 0;
-    while (guard < 64) {
-      files.push(path.join(current, ".gitignore"));
-      if (current === resolvedRoot) break;
-      const parent = path.dirname(current);
-      if (parent === current || !pathInside(resolvedRoot, parent)) break;
-      current = parent;
-      guard += 1;
+    let commonDir = gitDir;
+    try {
+      const commonRel = (await readFile(path.join(gitDir, "commondir"), "utf8")).trim();
+      if (commonRel) commonDir = path.resolve(gitDir, commonRel);
+    } catch {
+      // Non-worktree repo.
     }
-    const stats = await Promise.all(files.map(async (filePath) => {
+    const files = new Set([
+      path.join(gitDir, "info", "exclude"),
+      path.join(commonDir, "info", "exclude"),
+      path.join(gitDir, "index"),
+      path.join(commonDir, "config"),
+    ]);
+    const resolvedRoot = path.resolve(root);
+    const dirSet = new Set([resolvedRoot]);
+    const addAncestorsToRoot = (startDir) => {
+      let current = path.resolve(startDir);
+      let guard = 0;
+      while (guard < 64) {
+        if (dirSet.has(current)) break;
+        dirSet.add(current);
+        if (dirSet.size > GIT_IGNORED_FINGERPRINT_DIR_LIMIT) return false;
+        if (current === resolvedRoot) break;
+        const parent = path.dirname(current);
+        if (parent === current || !pathInside(resolvedRoot, parent)) break;
+        current = parent;
+        guard += 1;
+      }
+      return true;
+    };
+    if (!addAncestorsToRoot(workspaceRoot || root)) return "";
+    for (const candidate of candidateList) {
+      const relDir = path.posix.dirname(candidate);
+      if (relDir && relDir !== ".") {
+        if (!addAncestorsToRoot(path.join(resolvedRoot, relDir))) return "";
+      }
+    }
+    for (const dir of dirSet) files.add(path.join(dir, ".gitignore"));
+    const orderedFiles = [...files].sort();
+    const stats = await Promise.all(orderedFiles.map(async (filePath) => {
       try {
         const info = await stat(filePath);
         return `${filePath}:${info.mtimeMs}:${info.size}`;
@@ -128,22 +153,11 @@ export function createGitReadService({
         return "";
       }
     }));
-    return `${gitDir}|${stats.join("|")}`;
+    return `${gitDir}|${commonDir}|${stats.join("|")}`;
   }
 
   async function getGitRoot(cwd) {
     const normalizedCwd = path.resolve(String(cwd || "."));
-    const now = Date.now();
-    const cached = gitRootCache.get(normalizedCwd);
-    if (cached && cached.expiresAt > now) {
-      // Confirm .git still exists on disk so deleted/reinitialized repos never stay stale.
-      try {
-        await stat(path.join(cached.root, ".git"));
-        return cached.root;
-      } catch {
-        gitRootCache.delete(normalizedCwd);
-      }
-    }
     const inflight = gitRootInflight.get(normalizedCwd);
     if (inflight) return inflight;
     const promise = (async () => {
@@ -151,15 +165,7 @@ export function createGitReadService({
       if (result.exitCode !== 0) {
         throw makeUserFacingError((result.stderr || result.stdout || "Not inside a git repository").trim());
       }
-      const root = path.resolve(result.stdout.trim());
-      // Only cache real repositories present on disk (leaves mocked unit paths uncached).
-      try {
-        await stat(path.join(root, ".git"));
-        setBoundedCacheEntry(gitRootCache, normalizedCwd, { root, expiresAt: Date.now() + GIT_ROOT_CACHE_TTL_MS }, GIT_ROOT_CACHE_LIMIT);
-      } catch {
-        // Non-existent mocked root; skip cache.
-      }
-      return root;
+      return path.resolve(result.stdout.trim());
     })();
     gitRootInflight.set(normalizedCwd, promise);
     try {
@@ -351,7 +357,7 @@ export function createGitReadService({
       if (!candidates.size) return null;
       const candidateList = [...candidates];
       const input = `${candidateList.join("\0")}\0`;
-      const fingerprint = await readGitIgnoreFingerprint(root, workspaceRoot);
+      const fingerprint = await readGitIgnoreFingerprint(root, workspaceRoot, candidateList);
       const cacheKey = fingerprint ? `${fingerprint}\0${input}` : "";
       if (cacheKey && gitIgnoredCache.has(cacheKey)) {
         const cached = gitIgnoredCache.get(cacheKey);

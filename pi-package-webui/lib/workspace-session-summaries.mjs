@@ -169,6 +169,7 @@ function normalizePersistedEntry(header, entries, modifiedAt) {
 
 const SUMMARY_STATE_TYPE_MARKER = Buffer.from(SESSION_SUMMARY_STATE_TYPE, "utf8");
 const SESSION_INFO_MARKER = Buffer.from("session_info", "utf8");
+const UNICODE_ESCAPE_MARKER = Buffer.from("\\u", "utf8");
 const SESSION_PROJECTION_CACHE_LIMIT = 256;
 const SESSION_STAT_CONCURRENCY = 16;
 const SESSION_READ_CONCURRENCY = 8;
@@ -222,7 +223,8 @@ function parseBoundedLines(buffer, maxLineBytes, { skipPartialFirstLine = false,
       const shouldParse = !onlyRelevantAfterFirst
         || isFirstLine
         || line.indexOf(SUMMARY_STATE_TYPE_MARKER) !== -1
-        || line.indexOf(SESSION_INFO_MARKER) !== -1;
+        || line.indexOf(SESSION_INFO_MARKER) !== -1
+        || line.indexOf(UNICODE_ESCAPE_MARKER) !== -1;
       if (shouldParse) {
         try {
           lines.push(JSON.parse(line.toString("utf8")));
