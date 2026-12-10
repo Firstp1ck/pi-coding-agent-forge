@@ -8021,16 +8021,65 @@ function isAbortAvailable() {
   return runIndicatorIsActive() || isUserBashActive();
 }
 
+let promptResizeSingleLineCache = null;
+let promptInputObservedWidth = 0;
+let promptInputResizeObserverInstalled = false;
+
+function ensurePromptInputResizeObserver(input) {
+  if (promptInputResizeObserverInstalled || !input || typeof ResizeObserver !== "function") return;
+  promptInputResizeObserverInstalled = true;
+  const observer = new ResizeObserver((entries) => {
+    const entry = entries[entries.length - 1];
+    const nextWidth = Math.round(entry?.contentBoxSize?.[0]?.inlineSize ?? entry?.contentRect?.width ?? 0);
+    if (nextWidth > 0 && nextWidth !== promptInputObservedWidth) {
+      promptInputObservedWidth = nextWidth;
+      promptResizeSingleLineCache = null;
+    }
+  });
+  observer.observe(input);
+}
+
 function resizePromptInput() {
   const input = elements.promptInput;
+  ensurePromptInputResizeObserver(input);
+  const value = input.value;
+  if (
+    promptResizeSingleLineCache
+    && !value.includes("\n")
+    && input.style.height === promptResizeSingleLineCache.heightPx
+    && input.style.overflowY === "hidden"
+  ) {
+    // Fast path for short ASCII single-line text: mathematically fits on one line
+    // without touching clientWidth or scrollHeight (zero forced layouts per keystroke).
+    if (value.length <= promptResizeSingleLineCache.safeSingleLineChars && !/[^\x00-\x7f]/.test(value)) {
+      return;
+    }
+    const width = promptInputObservedWidth || input.clientWidth;
+    if (promptResizeSingleLineCache.width === width && input.scrollHeight <= promptResizeSingleLineCache.scrollHeight) {
+      return;
+    }
+  }
   input.style.height = "auto";
   const style = getComputedStyle(input);
   const maxHeight = Number.parseFloat(style.maxHeight);
   const borderBlock = Number.parseFloat(style.borderTopWidth) + Number.parseFloat(style.borderBottomWidth);
   const naturalHeight = input.scrollHeight + borderBlock;
   const isCapped = Number.isFinite(maxHeight) && naturalHeight > Math.ceil(maxHeight);
-  input.style.height = `${Math.ceil(isCapped ? maxHeight : naturalHeight)}px`;
+  const heightPx = `${Math.ceil(isCapped ? maxHeight : naturalHeight)}px`;
+  input.style.height = heightPx;
   input.style.overflowY = isCapped ? "auto" : "hidden";
+  const width = promptInputObservedWidth || input.clientWidth;
+  if (!isCapped && !value.includes("\n") && width > 0) {
+    const measuredScrollHeight = naturalHeight - borderBlock;
+    const fontSize = Number.parseFloat(style.fontSize) || 15;
+    const paddingInline = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+    const usableWidth = Math.max(0, width - paddingInline - 12);
+    // Conservative ASCII char-width bound (~0.85em covers wide proportional glyphs safely).
+    const safeSingleLineChars = Math.max(0, Math.floor(usableWidth / (fontSize * 0.85)));
+    if (!promptResizeSingleLineCache || promptResizeSingleLineCache.width !== width || measuredScrollHeight < promptResizeSingleLineCache.scrollHeight) {
+      promptResizeSingleLineCache = { width, scrollHeight: measuredScrollHeight, heightPx, safeSingleLineChars };
+    }
+  }
 }
 
 function updateComposerModeButtons() {
@@ -8749,9 +8798,22 @@ function registerPwaServiceWorker() {
     addEvent("PWA install needs HTTPS or localhost for service-worker support on most mobile browsers.", "warn");
     return;
   }
-  navigator.serviceWorker.register("/service-worker.js").catch((error) => {
-    addEvent(`PWA service worker registration failed: ${error.message}`, "warn");
-  });
+  const doRegister = () => {
+    if (currentState?.isStreaming) {
+      setTimeout(doRegister, 1500);
+      return;
+    }
+    navigator.serviceWorker.register("/service-worker.js").catch((error) => {
+      addEvent(`PWA service worker registration failed: ${error.message}`, "warn");
+    });
+  };
+  // Defer service-worker registration until initial page load settles so its
+  // 80+ asset precache does not compete with critical boot API/module fetches.
+  if (document.readyState === "complete") {
+    setTimeout(doRegister, 1500);
+  } else {
+    window.addEventListener("load", () => setTimeout(doRegister, 1500), { once: true });
+  }
 }
 
 function readStoredServerStartCwd() {
@@ -9450,16 +9512,31 @@ async function openPiReleaseNotes() {
   }
 }
 
+let webuiVersionRefreshInflight = null;
+let webuiVersionLastFetchedAt = 0;
+
 async function refreshWebuiVersion() {
-  const health = await api("/api/health", { scoped: false });
-  if (health.bootIdentity) serverBootIdentity = health.bootIdentity;
-  setWebuiVersion(health.webuiVersion);
-  agentBackend = health.agent || "pi";
-  document.documentElement.dataset.agentBackend = agentBackend;
-  const backendBadge = document.querySelector("#agentBackendBadge");
-  if (backendBadge) { backendBadge.hidden = agentBackend !== "omp"; backendBadge.textContent = "OMP backend"; }
-  setPiVersion(health.piVersion);
-  setWebuiDevServer(isWebuiDevMetadata(health));
+  const force = arguments[0]?.force === true;
+  const now = performance.now();
+  if (!force && webuiVersionLastFetchedAt > 0 && now - webuiVersionLastFetchedAt < 30_000) return;
+  if (webuiVersionRefreshInflight) return webuiVersionRefreshInflight;
+  webuiVersionRefreshInflight = (async () => {
+    const health = await api("/api/health", { scoped: false });
+    if (health.bootIdentity) serverBootIdentity = health.bootIdentity;
+    setWebuiVersion(health.webuiVersion);
+    agentBackend = health.agent || "pi";
+    document.documentElement.dataset.agentBackend = agentBackend;
+    const backendBadge = document.querySelector("#agentBackendBadge");
+    if (backendBadge) { backendBadge.hidden = agentBackend !== "omp"; backendBadge.textContent = "OMP backend"; }
+    setPiVersion(health.piVersion);
+    setWebuiDevServer(isWebuiDevMetadata(health));
+    webuiVersionLastFetchedAt = performance.now();
+  })();
+  try {
+    await webuiVersionRefreshInflight;
+  } finally {
+    webuiVersionRefreshInflight = null;
+  }
 }
 
 function packageUpdateText(label, status = {}) {
@@ -12462,11 +12539,39 @@ function installThemeCatalog(data) {
   renderThemeSelect();
 }
 
+let themeCatalogLastCwd = null;
+let themeCatalogLastFetchedAt = 0;
+let themeCatalogInflightKey = "";
+let themeCatalogInflightPromise = null;
+
 async function refreshThemeCatalog(tabContext = activeTabContext()) {
-  const response = await api("/api/themes", { tabId: tabContext.tabId });
-  if (tabContext.tabId && !isCurrentTabContext(tabContext)) return response.data;
-  installThemeCatalog(response.data || {});
-  return response.data || {};
+  const force = arguments[1]?.force === true;
+  const cwdKey = tabContext.tabId ? (tabs.find((t) => t.id === tabContext.tabId)?.cwd || tabContext.tabId) : "";
+  const now = performance.now();
+  if (!force && themeCatalogLastFetchedAt > 0 && cwdKey === themeCatalogLastCwd && now - themeCatalogLastFetchedAt < 30_000) {
+    return null;
+  }
+  if (!force && themeCatalogInflightPromise && themeCatalogInflightKey === cwdKey) {
+    return themeCatalogInflightPromise;
+  }
+  const promise = (async () => {
+    const response = await api("/api/themes", { tabId: tabContext.tabId });
+    if (tabContext.tabId && !isCurrentTabContext(tabContext)) return response.data;
+    installThemeCatalog(response.data || {});
+    themeCatalogLastCwd = cwdKey;
+    themeCatalogLastFetchedAt = performance.now();
+    return response.data || {};
+  })();
+  themeCatalogInflightKey = cwdKey;
+  themeCatalogInflightPromise = promise;
+  try {
+    return await promise;
+  } finally {
+    if (themeCatalogInflightPromise === promise) {
+      themeCatalogInflightPromise = null;
+      themeCatalogInflightKey = "";
+    }
+  }
 }
 
 async function openThemeCustomizer() {
@@ -12481,7 +12586,7 @@ async function openThemeCustomizer() {
   themeCustomizerState = { generation, tabContext, opening, validTheme: null, draftValid: false, initialTheme: null, overwrite: null, saving: false, restored: false };
   setThemeCustomizerStatus("Loading project and global theme destinations…");
   try {
-    await refreshThemeCatalog(tabContext);
+    await refreshThemeCatalog(tabContext, { force: true });
   } catch (error) {
     if (themeCustomizerState?.generation === generation) setThemeCustomizerStatus(`Theme catalog refresh failed: ${error.message || String(error)}`, "warn");
   }
@@ -12798,6 +12903,7 @@ function reconcileReplacedSession(context) {
   transientMessages = [];
   liveToolRuns.clear();
   tabMessagesCache.delete(context.tabId);
+  if (typeof tabTranscriptDomCache !== "undefined") tabTranscriptDomCache.delete(context.tabId);
   tabStatsCache.delete(context.tabId);
   latestStats = null;
   resetChatOutput();
@@ -16089,6 +16195,7 @@ function syncTabMetadata(nextTabs = []) {
       skillUsageByTab.delete(tabId);
       clearFeatureDecisionStateForTab(tabId);
       tabMessagesCache.delete(tabId);
+      tabTranscriptDomCache.delete(tabId);
       widgetsByTab.delete(tabId);
       projectRunners.forgetTab(tabId);
       conversationModeByTab.delete(tabId);
@@ -16115,6 +16222,9 @@ function syncTabMetadata(nextTabs = []) {
   }
   for (const tabId of tabMessagesCache.keys()) {
     if (!liveIds.has(tabId)) tabMessagesCache.delete(tabId);
+  }
+  for (const tabId of tabTranscriptDomCache.keys()) {
+    if (!liveIds.has(tabId)) tabTranscriptDomCache.delete(tabId);
   }
   pruneSkillUsageForKnownTabs(liveIds);
   reconcileSessionShelves(nextTabs, { pruneMissing: true });
@@ -16645,7 +16755,7 @@ function resetActiveTabUi({ preserveFileTree = false } = {}) {
   renderGitWorkflow();
   // renderMessages() is transcript-only, so tab-level chrome is rendered here
   // explicitly whether or not a cached transcript was restored.
-  if (!restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
+  if (!restoreCachedTranscriptDomForActiveTab() && !restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
   renderFooter();
   renderFeedbackTray();
   restoreComposerActionSlotLayout();
@@ -18273,6 +18383,7 @@ async function switchTab(tabId) {
   saveActiveDraft();
   draftNavigationRevision += 1;
   cacheMessagesForTab(activeTabId);
+  cacheTranscriptDomForTab(activeTabId);
   cacheWidgetsForTab(activeTabId);
   cacheActiveFileViewerForTab(activeTabId);
   if (activeTabId && currentState) tabStateCache.set(activeTabId, currentState);
@@ -18938,6 +19049,7 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       commandCatalogsByTab.delete(id);
       projectRunners.forgetTab(id);
       tabMessagesCache.delete(id);
+      tabTranscriptDomCache.delete(id);
       projectFiles.forgetTab(id);
       btwWidgetDismissedIdsByTab.delete(id);
       removeSubagentTerminalViewsForParent(id);
@@ -35826,11 +35938,17 @@ function appendInlineMarkdown(parent, text, depth = 0) {
         continue;
       }
     }
-    const nextSpecials = ["`", "[", "**", "__", "~~", "*", "_", "http://", "https://"]
-      .map((marker) => value.indexOf(marker, index + 1))
-      .filter((pos) => pos !== -1);
-    appendPlain(nextSpecials.length ? Math.min(...nextSpecials) : value.length);
+    const nextSpecial = findNextInlineMarkdownSpecial(value, index + 1);
+    appendPlain(nextSpecial === -1 ? value.length : nextSpecial);
   }
+}
+
+const INLINE_MARKDOWN_SPECIAL_REGEX = /[`[*_]|~~|https?:\/\//g;
+
+function findNextInlineMarkdownSpecial(value, fromIndex) {
+  INLINE_MARKDOWN_SPECIAL_REGEX.lastIndex = fromIndex;
+  const match = INLINE_MARKDOWN_SPECIAL_REGEX.exec(value);
+  return match ? match.index : -1;
 }
 
 // CommonMark-ish flanking rules so identifiers such as snake_case_name, MAX_RETRY_COUNT or
@@ -36101,7 +36219,12 @@ function appendMarkdownCodeTokens(codeNode, source, language) {
     codeNode.textContent = source;
     return;
   }
-  for (const { type, text } of tokens) {
+  if (tokens.length === 1 && tokens[0].type === "plain") {
+    codeNode.textContent = tokens[0].text;
+    return;
+  }
+  for (let i = 0; i < tokens.length; i += 1) {
+    const { type, text } = tokens[i];
     if (type === "plain") codeNode.append(document.createTextNode(text));
     else codeNode.append(make("span", `syntax-token syntax-${type}`, text));
   }
@@ -37385,10 +37508,32 @@ function resetChatOutput() {
   transcriptRenderer.replaceChildren(elements.chat, ...preservedNodes);
 }
 
-function appendChatMessageBubble(bubble, { liveTail = false } = {}) {
+let chatBubbleBatchFragment = null;
+
+function findLiveTranscriptTailAnchor(excludeNode = null) {
   const liveBubbles = standaloneLiveTranscriptBubbles();
-  const tailAnchor = [...elements.chat.children]
-    .find((child) => child !== bubble && !liveTail && liveBubbles.has(child));
+  if (!liveBubbles.size) return null;
+  for (let child = elements.chat.firstElementChild; child; child = child.nextElementSibling) {
+    if (child !== excludeNode && liveBubbles.has(child)) return child;
+  }
+  return null;
+}
+
+function appendChatMessageBubble(bubble, { liveTail = false } = {}) {
+  if (chatBubbleBatchFragment && !liveTail) {
+    chatBubbleBatchFragment.append(bubble);
+    return;
+  }
+  const liveBubbles = standaloneLiveTranscriptBubbles();
+  let tailAnchor = null;
+  if (!liveTail && liveBubbles.size) {
+    for (let child = elements.chat.firstElementChild; child; child = child.nextElementSibling) {
+      if (child !== bubble && !liveTail && liveBubbles.has(child)) {
+        tailAnchor = child;
+        break;
+      }
+    }
+  }
   if (tailAnchor) elements.chat.insertBefore(bubble, tailAnchor);
   else elements.chat.append(bubble);
 }
@@ -37528,38 +37673,105 @@ function renderEmptyStartState() {
   if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = true;
 }
 
+function userPromptNodesInOrder() {
+  const nodes = elements.chat.querySelectorAll('.message[data-user-prompt="true"][data-message-index]');
+  const ordered = [];
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+    const index = Number(node.dataset.messageIndex);
+    if (!Number.isInteger(index)) continue;
+    const message = latestMessages[index];
+    if (!message) continue;
+    ordered.push({ index, message, node });
+  }
+  return ordered;
+}
+
 function userPromptTargets() {
-  return [...elements.chat.querySelectorAll('.message[data-user-prompt="true"][data-message-index]')]
-    .map((node) => {
-      const index = Number(node.dataset.messageIndex);
-      if (!Number.isInteger(index)) return null;
-      const message = latestMessages[index];
-      if (!message) return null;
-      return { index, message, node, top: chatScrollTopForNode(node), preview: stickyUserPromptPreview(message) };
-    })
-    .filter(Boolean)
+  const ordered = userPromptNodesInOrder();
+  if (!ordered.length) return [];
+  const chatRectTop = elements.chat.getBoundingClientRect().top;
+  const scrollTop = elements.chat.scrollTop;
+  return ordered
+    .map((entry) => ({
+      ...entry,
+      top: scrollTop + entry.node.getBoundingClientRect().top - chatRectTop,
+      preview: stickyUserPromptPreview(entry.message),
+    }))
     .sort((a, b) => a.index - b.index);
 }
 
-function findStickyUserPromptTarget(targets = userPromptTargets()) {
-  if (targets.length === 0) return cachedLastUserPromptTarget();
-  const viewportTop = elements.chat.scrollTop + stickyUserPromptViewportGap();
-  const previousPrompt = targets.filter((target) => target.top < viewportTop - STICKY_USER_PROMPT_TOP_GAP_PX).at(-1);
-  if (previousPrompt) return previousPrompt;
+function findStickyUserPromptTarget(targets = null) {
+  if (targets !== null) {
+    if (targets.length === 0) return cachedLastUserPromptTarget();
+    const viewportTop = elements.chat.scrollTop + stickyUserPromptViewportGap();
+    const previousPrompt = targets.filter((target) => target.top < viewportTop - STICKY_USER_PROMPT_TOP_GAP_PX).at(-1);
+    if (previousPrompt) return previousPrompt;
 
-  const latestPrompt = targets.at(-1);
-  const latestTopInView = latestPrompt.top - elements.chat.scrollTop;
+    const latestPrompt = targets.at(-1);
+    const latestTopInView = latestPrompt.top - elements.chat.scrollTop;
+    const latestVisibleNearTop = latestTopInView >= 0 && latestTopInView <= Math.min(elements.chat.clientHeight * 0.55, 180);
+    if (targets.length === 1 && latestVisibleNearTop) return null;
+    return latestPrompt;
+  }
+  const ordered = userPromptNodesInOrder();
+  if (ordered.length === 0) return { target: cachedLastUserPromptTarget(), total: 0, ordinal: 1 };
+  const chatRectTop = elements.chat.getBoundingClientRect().top;
+  const scrollTop = elements.chat.scrollTop;
+  const threshold = scrollTop + stickyUserPromptViewportGap() - STICKY_USER_PROMPT_TOP_GAP_PX;
+  const topOf = (entry) => scrollTop + entry.node.getBoundingClientRect().top - chatRectTop;
+
+  // Fast path: when scrolled at or near the bottom (streaming/chatting), the
+  // last user prompt is almost always strictly above the top threshold. Checking
+  // it first avoids probing offscreen content-visibility:auto nodes.
+  const lastIdx = ordered.length - 1;
+  const latest = ordered[lastIdx];
+  const latestTop = topOf(latest);
+  if (latestTop < threshold) {
+    return {
+      target: { ...latest, preview: stickyUserPromptPreview(latest.message) },
+      total: ordered.length,
+      ordinal: ordered.length,
+    };
+  }
+
+  // Binary search for the last user prompt positioned strictly above threshold.
+  let lo = 0;
+  let hi = lastIdx - 1;
+  let foundIdx = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (topOf(ordered[mid]) < threshold) {
+      foundIdx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  if (foundIdx >= 0) {
+    const chosen = ordered[foundIdx];
+    return {
+      target: { ...chosen, preview: stickyUserPromptPreview(chosen.message) },
+      total: ordered.length,
+      ordinal: foundIdx + 1,
+    };
+  }
+  const latestTopInView = latestTop - scrollTop;
   const latestVisibleNearTop = latestTopInView >= 0 && latestTopInView <= Math.min(elements.chat.clientHeight * 0.55, 180);
-  if (targets.length === 1 && latestVisibleNearTop) return null;
-  return latestPrompt;
+  if (ordered.length === 1 && latestVisibleNearTop) return { target: null, total: 1, ordinal: 1 };
+  return {
+    target: { ...latest, preview: stickyUserPromptPreview(latest.message) },
+    total: ordered.length,
+    ordinal: ordered.length,
+  };
 }
 
 function updateStickyUserPromptButton() {
   if (deferUiRenderDuringPointerActivation("sticky-user-prompt", updateStickyUserPromptButton)) return;
   const button = elements.stickyUserPromptButton;
   if (!button) return;
-  const targets = userPromptTargets();
-  const target = findStickyUserPromptTarget(targets);
+  const resolved = findStickyUserPromptTarget();
+  const target = resolved.target;
   if (!target) {
     if (button.hidden && button.childElementCount === 0) return;
     button.hidden = true;
@@ -37570,13 +37782,14 @@ function updateStickyUserPromptButton() {
     return;
   }
 
-  const ordinal = target.compacted ? 1 : targets.findIndex((item) => item.index === target.index) + 1;
-  const isLatest = target.compacted || ordinal === targets.length;
+  const totalTargets = resolved.total;
+  const ordinal = target.compacted ? 1 : resolved.ordinal;
+  const isLatest = target.compacted || ordinal === totalTargets;
   const label = target.compacted ? "Last user prompt (compacted)" : isLatest ? "Last user prompt" : "Previous user prompt";
-  const meta = target.compacted ? "summary ↑" : `${ordinal}/${targets.length} ↑`;
+  const meta = target.compacted ? "summary ↑" : `${ordinal}/${totalTargets} ↑`;
   const messageIndex = Number.isInteger(target.index) && target.index >= 0 ? String(target.index) : "";
   const baseTitle = target.compacted ? `Prompt was compacted; jump to compaction summary: ${target.preview}` : `Jump to ${label.toLowerCase()}: ${target.preview}`;
-  const baseAriaLabel = target.compacted ? `Prompt was compacted; jump to compaction summary: ${target.preview}` : `Jump to ${label.toLowerCase()} (${ordinal} of ${targets.length}): ${target.preview}`;
+  const baseAriaLabel = target.compacted ? `Prompt was compacted; jump to compaction summary: ${target.preview}` : `Jump to ${label.toLowerCase()} (${ordinal} of ${totalTargets}): ${target.preview}`;
   const renderSignature = JSON.stringify([target.compacted === true, messageIndex, baseTitle, baseAriaLabel, label, target.preview, meta]);
   if (!button.hidden && button.dataset.renderSignature === renderSignature) return;
   button.hidden = false;
@@ -39558,6 +39771,21 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
     while (prefixLength < limit && previous[prefixLength].key === nextEntries[prefixLength].key && previous[prefixLength].sig === nextEntries[prefixLength].sig) {
       prefixLength += 1;
     }
+    // Exact no-op reconciliation: when every rendered message matches and no
+    // adoptions or empty-state transitions are pending, avoid walking 10k+ DOM
+    // nodes and forcing layout reads.
+    if (
+      prefixLength === nextEntries.length
+      && prefixLength === previous.length
+      && prefixLength > 0
+      && !pendingTranscriptAdoptions.size
+      && !elements.chat.querySelector(":scope > .empty-start")
+    ) {
+      runIndicatorRemovalDeferred = false;
+      renderRunIndicator({ scroll: false });
+      if (shouldFollow) scrollChatToBottom({ force: true });
+      return;
+    }
   }
   const prefixKeys = new Set(nextEntries.slice(0, prefixLength).map((entry) => entry.key));
   const adoptedKeys = new Set([...pendingTranscriptAdoptions.entries()]
@@ -39584,27 +39812,41 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       } else {
         removeChatBubblesAfterPrefix(new Set([...prefixKeys, ...adoptedKeys]));
       }
-      for (let index = prefixLength; index < nextEntries.length; index += 1) {
-        const entry = nextEntries[index];
-        const adoptedBubble = pendingTranscriptAdoptions.get(entry.key);
-        if (adoptedBubble?.isConnected && adoptedBubble.parentElement === elements.chat) {
-          adoptedBubble.classList.remove("streaming");
-          adoptedBubble.dataset.itemKey = entry.key;
-          if (entry.item.messageIndex >= 0) adoptedBubble.dataset.messageIndex = String(entry.item.messageIndex);
-          finalizeAdoptedAssistantBubble(adoptedBubble, entry.item.message, entry.key);
-          ownTranscriptBubble(adoptedBubble, adoptedBubble.querySelector(":scope > .message-body"), entry.item.message, { itemKey: entry.key });
-          if (!entry.item.transient && entry.item.messageIndex >= 0) renderActionFeedbackControls(adoptedBubble, entry.item.message, entry.item.messageIndex);
-          appendChatMessageBubble(adoptedBubble);
-          pendingTranscriptAdoptions.delete(entry.key);
-          continue;
+      const batchAppendCount = nextEntries.length - prefixLength;
+      const useBatch = batchAppendCount > 1;
+      const previousBatch = chatBubbleBatchFragment;
+      if (useBatch) chatBubbleBatchFragment = document.createDocumentFragment();
+      try {
+        for (let index = prefixLength; index < nextEntries.length; index += 1) {
+          const entry = nextEntries[index];
+          const adoptedBubble = pendingTranscriptAdoptions.get(entry.key);
+          if (adoptedBubble?.isConnected && adoptedBubble.parentElement === elements.chat) {
+            adoptedBubble.classList.remove("streaming");
+            adoptedBubble.dataset.itemKey = entry.key;
+            if (entry.item.messageIndex >= 0) adoptedBubble.dataset.messageIndex = String(entry.item.messageIndex);
+            finalizeAdoptedAssistantBubble(adoptedBubble, entry.item.message, entry.key);
+            ownTranscriptBubble(adoptedBubble, adoptedBubble.querySelector(":scope > .message-body"), entry.item.message, { itemKey: entry.key });
+            if (!entry.item.transient && entry.item.messageIndex >= 0) renderActionFeedbackControls(adoptedBubble, entry.item.message, entry.item.messageIndex);
+            appendChatMessageBubble(adoptedBubble);
+            pendingTranscriptAdoptions.delete(entry.key);
+            continue;
+          }
+          appendTranscriptMessage(entry.item.message, {
+            messageIndex: entry.item.messageIndex,
+            transient: entry.item.transient,
+            animateEntry: shouldAnimateActionEntry(entry.item),
+            reusableToolCards,
+            itemKey: entry.key,
+          });
         }
-        appendTranscriptMessage(entry.item.message, {
-          messageIndex: entry.item.messageIndex,
-          transient: entry.item.transient,
-          animateEntry: shouldAnimateActionEntry(entry.item),
-          reusableToolCards,
-          itemKey: entry.key,
-        });
+      } finally {
+        const flushed = useBatch ? chatBubbleBatchFragment : null;
+        chatBubbleBatchFragment = previousBatch;
+        if (flushed && flushed.childNodes.length) {
+          const tailAnchor = findLiveTranscriptTailAnchor();
+          if (tailAnchor) elements.chat.insertBefore(flushed, tailAnchor);
+          else elements.chat.append(flushed);
+        }
       }
       pruneDisconnectedLiveToolCards();
       if (nextEntries.length === 0 && !runIndicatorIsActive()) renderEmptyStartState();
@@ -39614,7 +39856,6 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       restoreInteractedToolInteractionState(toolInteractionSnapshots);
       runIndicatorRemovalDeferred = false;
       renderRunIndicator({ scroll: false });
-      updateStickyUserPromptButton();
       if (shouldFollow) scrollChatToBottom({ force: true });
       else {
         lastChatProgrammaticScrollAt = performance.now();
@@ -45278,11 +45519,13 @@ function handleCompactMessageUpdate(event) {
 }
 
 function acceptOutputModeAcknowledgement(event) {
+  const previousCompact = compactOutputActive();
   const acknowledgement = outputModeAcknowledgement(event);
   if (acknowledgement) {
     activeOutputMode = acknowledgement.activeMode;
     outputModeAcknowledged = true;
-    if (!currentState?.isStreaming) renderAllMessages({ preserveScroll: true, forceRebuild: true });
+    const modeChanged = compactOutputActive() !== previousCompact;
+    if (!currentState?.isStreaming && modeChanged) renderAllMessages({ preserveScroll: true, forceRebuild: true });
     return true;
   }
   activeOutputMode = "normal";
@@ -46017,32 +46260,48 @@ function renderNetworkStatus() {
   }
 }
 
+let networkStatusInflight = null;
+let networkStatusLastFetchedAt = 0;
+
 async function refreshNetworkStatus() {
-  const hadNetworkStatus = networkStatusLoaded;
-  const wasOpen = !!latestNetwork?.open;
+  const force = arguments[0]?.force === true;
+  const now = performance.now();
+  if (!force && networkStatusLoaded && now - networkStatusLastFetchedAt < 30_000) return;
+  if (!force && networkStatusInflight) return networkStatusInflight;
+  const run = (async () => {
+    const hadNetworkStatus = networkStatusLoaded;
+    const wasOpen = !!latestNetwork?.open;
+    try {
+      const response = await api("/api/network", { scoped: false });
+      latestNetwork = response.data || null;
+    } catch {
+      const health = await api("/api/health", { scoped: false });
+      latestNetwork = health.network || { open: false, opening: false, localUrl: window.location.origin };
+    }
+    renderNetworkStatus();
+    networkStatusLoaded = true;
+    networkStatusLastFetchedAt = performance.now();
+
+    const open = !!latestNetwork?.open;
+    if (!open) {
+      remoteQrAutoPopupShown = false;
+      return;
+    }
+
+    if (!hadNetworkStatus) {
+      remoteQrAutoPopupShown = true;
+      return;
+    }
+
+    if (!wasOpen && !remoteQrAutoPopupShown && isLocalWebuiBrowserOrigin()) {
+      showRemoteWebuiQrPopupFromNetwork({ auto: true }).catch((error) => addEvent(error.message || String(error), "warn"));
+    }
+  })();
+  networkStatusInflight = run;
   try {
-    const response = await api("/api/network", { scoped: false });
-    latestNetwork = response.data || null;
-  } catch {
-    const health = await api("/api/health", { scoped: false });
-    latestNetwork = health.network || { open: false, opening: false, localUrl: window.location.origin };
-  }
-  renderNetworkStatus();
-  networkStatusLoaded = true;
-
-  const open = !!latestNetwork?.open;
-  if (!open) {
-    remoteQrAutoPopupShown = false;
-    return;
-  }
-
-  if (!hadNetworkStatus) {
-    remoteQrAutoPopupShown = true;
-    return;
-  }
-
-  if (!wasOpen && !remoteQrAutoPopupShown && isLocalWebuiBrowserOrigin()) {
-    showRemoteWebuiQrPopupFromNetwork({ auto: true }).catch((error) => addEvent(error.message || String(error), "warn"));
+    await run;
+  } finally {
+    if (networkStatusInflight === run) networkStatusInflight = null;
   }
 }
 
@@ -46064,7 +46323,7 @@ async function toggleRemoteAuth() {
   try {
     await runRemoteWebuiCommand(remoteWebuiCommand(enable ? "authOn" : "authOff", enable ? "/remote auth on" : "/remote auth off"));
     await delay(250);
-    await refreshNetworkStatus();
+    await refreshNetworkStatus({ force: true });
   } catch (error) {
     addEvent(error.message || String(error), "error");
   } finally {
@@ -46087,6 +46346,108 @@ function resolveMessagesSessionKey(tabId = activeTabId) {
   const cached = tabMessagesCache.get(tabId);
   if (cached?.sessionKey?.startsWith(`${tabId}|`)) return cached.sessionKey;
   return `${tabId}|`;
+}
+
+const TAB_TRANSCRIPT_DOM_CACHE_LIMIT = 6;
+const tabTranscriptDomCache = new Map();
+
+function cacheTranscriptDomForTab(tabId = activeTabId) {
+  if (!tabId) return false;
+  if (
+    liveStreamRenderActive()
+    || compactLiveStreamRenderActive()
+    || !renderedTranscriptState.entries.length
+    || transientMessages.length > 0
+    || pendingTranscriptAdoptions.size > 0
+    || !Array.isArray(latestMessages)
+    || !latestMessages.length
+  ) {
+    tabTranscriptDomCache.delete(tabId);
+    return false;
+  }
+  const liveBubbles = standaloneLiveTranscriptBubbles();
+  const fragment = document.createDocumentFragment();
+  const nodesToMove = [];
+  for (let child = elements.chat.firstElementChild; child; child = child.nextElementSibling) {
+    if (
+      child === elements.stickyUserPromptButton
+      || child === elements.workspaceDashboard
+      || liveBubbles.has(child)
+      || child.classList.contains("runIndicator")
+      || child.classList.contains("empty-start")
+    ) continue;
+    nodesToMove.push(child);
+  }
+  if (!nodesToMove.length) {
+    tabTranscriptDomCache.delete(tabId);
+    return false;
+  }
+  const scrollTop = elements.chat.scrollTop;
+  const autoFollow = autoFollowChat;
+  // Use a single native Range.extractContents() when committed bubbles form a
+  // contiguous DOM run, avoiding hundreds of individual JS->DOM removals.
+  let contiguous = nodesToMove.length > 1;
+  for (let i = 1; contiguous && i < nodesToMove.length; i += 1) {
+    if (nodesToMove[i - 1].nextSibling !== nodesToMove[i]) contiguous = false;
+  }
+  let cachedFragment = fragment;
+  if (contiguous) {
+    const range = document.createRange();
+    range.setStartBefore(nodesToMove[0]);
+    range.setEndAfter(nodesToMove[nodesToMove.length - 1]);
+    cachedFragment = range.extractContents();
+  } else {
+    for (let i = 0; i < nodesToMove.length; i += 1) cachedFragment.append(nodesToMove[i]);
+  }
+  const sessionKey = resolveMessagesSessionKey(tabId);
+  tabTranscriptDomCache.delete(tabId);
+  tabTranscriptDomCache.set(tabId, {
+    fragment: cachedFragment,
+    epoch: renderedTranscriptState.epoch,
+    entries: renderedTranscriptState.entries,
+    messages: latestMessages,
+    sessionKey,
+    scrollTop,
+    autoFollow,
+  });
+  while (tabTranscriptDomCache.size > TAB_TRANSCRIPT_DOM_CACHE_LIMIT) {
+    tabTranscriptDomCache.delete(tabTranscriptDomCache.keys().next().value);
+  }
+  renderedTranscriptState = { epoch: "", entries: [] };
+  return true;
+}
+
+function restoreCachedTranscriptDomForActiveTab() {
+  if (!activeTabId) return false;
+  const cached = tabTranscriptDomCache.get(activeTabId);
+  if (!cached) return false;
+  tabTranscriptDomCache.delete(activeTabId);
+  const expectedSessionKey = tabMessagesCache.get(activeTabId)?.sessionKey || cached.sessionKey;
+  if (cached.epoch !== transcriptRenderEpoch() || cached.sessionKey !== expectedSessionKey || !cached.fragment.childNodes.length) {
+    return false;
+  }
+  latestMessages = cached.messages;
+  latestMessagesSessionKey = cached.sessionKey;
+  renderedTranscriptState = { epoch: cached.epoch, entries: cached.entries };
+  autoFollowChat = cached.autoFollow;
+  const tailAnchor = findLiveTranscriptTailAnchor();
+  if (tailAnchor) elements.chat.insertBefore(cached.fragment, tailAnchor);
+  else elements.chat.append(cached.fragment);
+  if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
+  // Defer layout-reading scroll/sticky updates to the animation frame so
+  // renderTabs() and restoreActiveDraft() complete before a single layout pass.
+  if (autoFollowChat) {
+    scrollChatToBottom({ force: true });
+  } else {
+    const restoredScrollTop = cached.scrollTop;
+    requestAnimationFrame(() => {
+      lastChatProgrammaticScrollAt = performance.now();
+      setChatScrollTopInstant(Math.min(restoredScrollTop, elements.chat.scrollHeight));
+      updateJumpToLatestButton();
+      updateStickyUserPromptButton();
+    });
+  }
+  return true;
 }
 
 function cacheMessagesForTab(tabId = activeTabId, messages = latestMessages, sessionKey = latestMessagesSessionKey) {
@@ -47312,14 +47673,21 @@ function reportRefreshFailures(results, prefix = "") {
 async function refreshAll(tabContext = activeTabContext()) {
   if (!tabContext.tabId) return;
   noteRecentFullRefresh();
-  const results = await Promise.allSettled([
+  // Prioritize critical tab state and transcript messages ahead of supplemental
+  // catalog/panel refreshes so HTTP/1.1 connection limits do not delay rendering.
+  const criticalResults = await Promise.allSettled([
     refreshState(tabContext),
     refreshMessages(tabContext),
+  ]);
+  runDeferredStartupTasksOnce();
+  if (!isCurrentTabContext(tabContext)) return;
+  reportRefreshFailures(criticalResults);
+  const supplementalResults = await Promise.allSettled([
     activityIntercom.refreshSummaries(projectTargetFromContext(tabContext)),
     ...supplementalRefreshRequests(tabContext),
   ]);
   if (!isCurrentTabContext(tabContext)) return;
-  reportRefreshFailures(results);
+  reportRefreshFailures(supplementalResults);
   resumeGitWorkflowForActiveTab(tabContext);
 }
 
@@ -47446,14 +47814,14 @@ async function openToNetwork() {
   try {
     await runRemoteWebuiCommand(remoteWebuiCommand(open ? "close" : "open", open ? "/remote close" : "/remote"));
     await delay(350);
-    await refreshNetworkStatus();
+    await refreshNetworkStatus({ force: true });
     if (!open && latestNetwork?.open) {
       offerUndo({
         message: "Remote access is open.",
         undo: async () => {
           await runRemoteWebuiCommand(remoteWebuiCommand("close", "/remote close"));
           await delay(350);
-          await refreshNetworkStatus();
+          await refreshNetworkStatus({ force: true });
           renderNetworkStatus();
         },
         successMessage: "Remote access closed; Pi Web UI is local-only again.",
@@ -51526,6 +51894,8 @@ elements.promptInput.addEventListener("keydown", (event) => {
   }
 });
 
+let lastPromptSuggestionSignature = "";
+
 elements.promptInput.addEventListener("input", () => {
   if (!activeTabId && draftConversations.activeId) {
     draftConversations.edit(draftConversations.activeId, elements.promptInput.value);
@@ -51535,6 +51905,7 @@ elements.promptInput.addEventListener("input", () => {
   // Typed text always stays editable in the composer; only large pastes become attachments
   // (handleAttachmentPaste). Ripping a prompt out mid-typing was surprising and lossy.
   resizePromptInput();
+  lastPromptSuggestionSignature = `${elements.promptInput.value}\0${elements.promptInput.selectionStart}`;
   renderCommandSuggestions();
   scheduleMobileContinuityPersist();
 });
@@ -51550,6 +51921,9 @@ elements.promptInput.addEventListener("click", () => {
 });
 elements.promptInput.addEventListener("keyup", (event) => {
   if (["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) return;
+  const sig = `${elements.promptInput.value}\0${elements.promptInput.selectionStart}`;
+  if (sig === lastPromptSuggestionSignature) return;
+  lastPromptSuggestionSignature = sig;
   renderCommandSuggestions({ keepIndex: true });
 });
 elements.promptInput.addEventListener("blur", () => {
@@ -51589,7 +51963,6 @@ installSessionSkillTagResizeHandling();
 activityIntercom.install();
 updateOptionalFeatureAvailability();
 renderOptionalFeatureMigrationSurface();
-refreshOptionalFeaturePackageStatuses({ announce: true });
 renderAppRunnerControls();
 renderLoadedPromptListPreview();
 loadLastUserPromptCache();
@@ -51597,11 +51970,6 @@ loadPromptHistoryCache();
 installViewportHandlers();
 currentThemeName = storedThemeName();
 renderBackgroundControl();
-initializeThemes().catch((error) => {
-  addEvent(`failed to load themes: ${error.message}`, "warn");
-  initializeCustomBackground().catch((backgroundError) => addEvent(`failed to initialize background: ${backgroundError.message}`, "warn"));
-});
-initializeFastPicks().catch((error) => addEvent(`failed to initialize path fast picks: ${error.message}`, "error"));
 restoreAgentDoneNotificationsSetting();
 restoreThinkingVisibilitySetting();
 restoreTerminalTabsLayoutSetting();
@@ -51621,13 +51989,8 @@ reconcileControlDeckHosts();
 setSidePanelSectionEditMode(false);
 bindSidePanelSectionToggles();
 restoreSidePanelState();
-activityUsage.start();
 syncUsageVisibility();
-initializeSubagents();
-initializeSubagentLaunchSlots();
 initializeSamplingParameters();
-initializeSidebarUpdateMenu();
-initializeUpdateNotifications();
 bindMobileViewChanges();
 bindSidePanelOverlayViewChanges();
 mobileInstallEducation = readMobileInstallEducation();
@@ -51653,6 +52016,27 @@ installMobilePhoneExperience();
 initializeFocusedShell();
 registerPwaServiceWorker();
 renderServerOfflinePanel();
+let deferredStartupTasksStarted = false;
+function runDeferredStartupTasksOnce() {
+  if (deferredStartupTasksStarted) return;
+  deferredStartupTasksStarted = true;
+  initializeThemes().catch((error) => {
+    addEvent(`failed to load themes: ${error.message}`, "warn");
+    initializeCustomBackground().catch((backgroundError) => addEvent(`failed to initialize background: ${backgroundError.message}`, "warn"));
+  });
+  initializeFastPicks().catch((error) => addEvent(`failed to initialize path fast picks: ${error.message}`, "error"));
+  refreshOptionalFeaturePackageStatuses({ announce: true });
+  activityUsage.start();
+  initializeSubagents();
+  initializeSubagentLaunchSlots();
+  initializeSidebarUpdateMenu();
+  initializeUpdateNotifications();
+}
+
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
-refreshCodexFastMode().catch((error) => addEvent(error.message || String(error), "error"));
-initializeTabs().catch((error) => addEvent(error.message, "error"));
+const initialTabsPromise = initializeTabs()
+  .catch((error) => addEvent(error.message, "error"))
+  .finally(() => runDeferredStartupTasksOnce());
+// Fallback timer ensures background widgets still start even if tab bootstrap stalls.
+setTimeout(runDeferredStartupTasksOnce, 1200);
+void initialTabsPromise;

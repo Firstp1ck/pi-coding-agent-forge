@@ -807,14 +807,14 @@ function sendJson(res, statusCode, payload, headers = {}) {
   if (encoding === "br") {
     body = brotliCompressSync(raw, {
       params: {
-        [zlibConstants.BROTLI_PARAM_QUALITY]: 4,
+        [zlibConstants.BROTLI_PARAM_QUALITY]: 2,
         [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length,
       },
     });
     responseHeaders["content-encoding"] = "br";
     responseHeaders.vary = "Accept-Encoding";
   } else if (encoding === "gzip") {
-    body = gzipSync(raw, { level: 5 });
+    body = gzipSync(raw, { level: 3 });
     responseHeaders["content-encoding"] = "gzip";
     responseHeaders.vary = "Accept-Encoding";
   }
@@ -4343,24 +4343,119 @@ const compressWithBrotli = promisify(brotliCompress);
 const compressWithGzip = promisify(gzip);
 const STATIC_COMPRESSIBLE_EXTENSIONS = new Set([".html", ".css", ".js", ".mjs", ".svg", ".json", ".webmanifest"]);
 const STATIC_COMPRESSION_MIN_BYTES = 1024;
-// filePath -> { mtimeMs, size, etag, raw, br, gz }; invalidated by mtime/size change.
+// filePath -> { mtimeMs, size, etag, raw, br, gz, brPromise, gzPromise }; invalidated by mtime/size change.
 const staticAssetCache = new Map();
+const staticAssetLoadInflight = new Map();
 
 async function loadStaticAsset(filePath) {
-  const stats = await stat(filePath);
-  const cached = staticAssetCache.get(filePath);
-  if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) return cached;
-  const raw = await readFile(filePath);
-  const entry = {
-    mtimeMs: stats.mtimeMs,
-    size: stats.size,
-    etag: `"${createHash("sha1").update(raw).digest("base64url")}"`,
-    raw,
-    br: null,
-    gz: null,
-  };
-  staticAssetCache.set(filePath, entry);
-  return entry;
+  const inflight = staticAssetLoadInflight.get(filePath);
+  if (inflight) return inflight;
+  const promise = (async () => {
+    const stats = await stat(filePath);
+    const cached = staticAssetCache.get(filePath);
+    if (cached && cached.mtimeMs === stats.mtimeMs && cached.size === stats.size) return cached;
+    const raw = await readFile(filePath);
+    const entry = {
+      mtimeMs: stats.mtimeMs,
+      size: stats.size,
+      etag: `"${createHash("sha1").update(raw).digest("base64url")}"`,
+      raw,
+      br: null,
+      gz: null,
+      brPromise: null,
+      gzPromise: null,
+      preloadLink: path.basename(filePath) === "index.html" ? computeIndexPreloadLinkHeader(raw) : "",
+    };
+    staticAssetCache.set(filePath, entry);
+    return entry;
+  })();
+  staticAssetLoadInflight.set(filePath, promise);
+  try {
+    return await promise;
+  } finally {
+    if (staticAssetLoadInflight.get(filePath) === promise) staticAssetLoadInflight.delete(filePath);
+  }
+}
+
+function computeIndexPreloadLinkHeader(htmlBuffer) {
+  try {
+    const html = htmlBuffer.toString("utf8");
+    const match = html.match(/id="webuiBootLoader"[^>]*data-app-src="(\/app\.js(?:\?[^"]*)?)"/);
+    if (!match) return "";
+    return `<${match[1]}>; rel=modulepreload`;
+  } catch {
+    return "";
+  }
+}
+
+function getCompressedStaticBody(asset, encoding) {
+  if (encoding === "br") {
+    if (asset.br) return Promise.resolve(asset.br);
+    if (!asset.brPromise) {
+      asset.brPromise = compressWithBrotli(asset.raw, {
+        params: {
+          [zlibConstants.BROTLI_PARAM_QUALITY]: 6,
+          [zlibConstants.BROTLI_PARAM_SIZE_HINT]: asset.raw.length,
+        },
+      }).then((compressed) => {
+        asset.br = compressed;
+        asset.brPromise = null;
+        return compressed;
+      }, (error) => {
+        asset.brPromise = null;
+        throw error;
+      });
+    }
+    return asset.brPromise;
+  }
+  if (encoding === "gzip") {
+    if (asset.gz) return Promise.resolve(asset.gz);
+    if (!asset.gzPromise) {
+      asset.gzPromise = compressWithGzip(asset.raw, { level: 7 }).then((compressed) => {
+        asset.gz = compressed;
+        asset.gzPromise = null;
+        return compressed;
+      }, (error) => {
+        asset.gzPromise = null;
+        throw error;
+      });
+    }
+    return asset.gzPromise;
+  }
+  return Promise.resolve(asset.raw);
+}
+
+// Pre-warm critical static assets in the background after listening so cold browser
+// loads do not pay first-request Brotli compression latency on app.js / styles.css.
+function prewarmCriticalStaticAssets() {
+  const priorityFiles = ["index.html", "app.js", "styles.css"];
+  (async () => {
+    try {
+      const dirents = await readdir(publicDir, { withFileTypes: true });
+      const others = dirents
+        .filter((d) => d.isFile() && STATIC_COMPRESSIBLE_EXTENSIONS.has(path.extname(d.name)) && !priorityFiles.includes(d.name))
+        .map((d) => d.name);
+      const queue = [...priorityFiles, ...others];
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < queue.length) {
+          const name = queue[cursor++];
+          const filePath = path.join(publicDir, name);
+          try {
+            const asset = await loadStaticAsset(filePath);
+            if (asset.raw.length >= STATIC_COMPRESSION_MIN_BYTES) {
+              await getCompressedStaticBody(asset, "br");
+            }
+          } catch {
+            // Best-effort warmup; serveStatic handles errors on demand.
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: 3 }, () => worker()));
+    } catch {
+      // Ignore prewarm failures.
+    }
+  })();
 }
 
 function acceptedStaticEncoding(req) {
@@ -4391,6 +4486,7 @@ async function serveStatic(req, res, url) {
     etag: asset.etag,
     vary: "Accept-Encoding",
     "x-content-type-options": "nosniff",
+    ...(asset.preloadLink ? { link: asset.preloadLink } : {}),
   };
   if (requestEtagMatches(req, asset.etag)) {
     res.writeHead(304, headers);
@@ -4400,19 +4496,9 @@ async function serveStatic(req, res, url) {
   let body = asset.raw;
   if (STATIC_COMPRESSIBLE_EXTENSIONS.has(ext) && asset.raw.length >= STATIC_COMPRESSION_MIN_BYTES) {
     const encoding = acceptedStaticEncoding(req);
-    if (encoding === "br") {
-      asset.br ||= await compressWithBrotli(asset.raw, {
-        params: {
-          [zlibConstants.BROTLI_PARAM_QUALITY]: 6,
-          [zlibConstants.BROTLI_PARAM_SIZE_HINT]: asset.raw.length,
-        },
-      });
-      body = asset.br;
-      headers["content-encoding"] = "br";
-    } else if (encoding === "gzip") {
-      asset.gz ||= await compressWithGzip(asset.raw, { level: 7 });
-      body = asset.gz;
-      headers["content-encoding"] = "gzip";
+    if (encoding === "br" || encoding === "gzip") {
+      body = await getCompressedStaticBody(asset, encoding);
+      headers["content-encoding"] = encoding;
     }
   }
   headers["content-length"] = body.length;
@@ -4687,6 +4773,7 @@ const {
   sendSse,
   activateOutputMode,
   sendSseToClient,
+  broadcastSseToClients,
 } = createSseDelivery();
 
 const {
@@ -8120,7 +8207,7 @@ function rememberClosedRestorableTab(tab, state = null) {
 
 function broadcastTabEvent(tab, event) {
   recordEvent(event);
-  for (const client of tab.sseClients) sendSseToClient(client, event);
+  if (tab.sseClients.size) broadcastSseToClients(tab.sseClients, event);
 }
 
 function broadcastServerEvent(event) {
@@ -8129,7 +8216,7 @@ function broadcastServerEvent(event) {
   for (const tab of tabs.values()) {
     for (const client of tab.sseClients) clients.add(client);
   }
-  for (const client of clients) sendSseToClient(client, event);
+  if (clients.size) broadcastSseToClients(clients, event);
 }
 
 const gitLiveWatcher = createGitLiveWatcher({
@@ -12276,6 +12363,7 @@ sweepWebuiTempArtifacts();
 setInterval(sweepWebuiTempArtifacts, TEMP_ARTIFACT_SWEEP_INTERVAL_MS).unref();
 
 await listenWithRetry(server, { port: options.port, host: currentHost, attempts: 40, initialDelayMs: 250 });
+prewarmCriticalStaticAssets();
 
 const urlHost = formatUrlHost(currentHost);
 console.log(`Pi Web UI: http://${urlHost}:${options.port}/`);

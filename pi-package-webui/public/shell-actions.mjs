@@ -7,13 +7,15 @@ function actionSearchText(item) {
   return [item.label, item.description, item.kind, item.keywords, aliases].map(paletteText).join(" ");
 }
 
-function actionScore(item, tokens) {
+function actionScore(item, tokens, boundaryRegexes) {
   const label = paletteText(item.label);
+  const labelWithoutSlash = label.startsWith("/") ? label.slice(1) : label;
   let score = 0;
-  for (const token of tokens) {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
     if (label.startsWith(token)) score += 40;
-    else if (label.replace(/^\//, "").startsWith(token)) score += 36;
-    else if (new RegExp(`(^|[\\s/_-])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(label)) score += 24;
+    else if (labelWithoutSlash.startsWith(token)) score += 36;
+    else if (boundaryRegexes[i].test(label)) score += 24;
     else if (label.includes(token)) score += 12;
     else score += 1;
   }
@@ -25,15 +27,26 @@ export function filterActionItems(items, query, { limit = 80 } = {}) {
   const normalizedQuery = paletteText(query).trim();
   if (!normalizedQuery) return items.slice(0, limit);
   const tokens = normalizedQuery.split(/\s+/).filter(Boolean);
-  return items
-    .map((item, index) => {
-      const text = actionSearchText(item);
-      return { item, index, score: tokens.every((token) => text.includes(token)) ? actionScore(item, tokens) : -1 };
-    })
-    .filter((entry) => entry.score >= 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, limit)
-    .map((entry) => entry.item);
+  const boundaryRegexes = tokens.map((token) => new RegExp(`(^|[\\s/_-])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  const matched = [];
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
+    const text = actionSearchText(item);
+    let allMatch = true;
+    for (let t = 0; t < tokens.length; t += 1) {
+      if (!text.includes(tokens[t])) {
+        allMatch = false;
+        break;
+      }
+    }
+    if (!allMatch) continue;
+    matched.push({ item, index, score: actionScore(item, tokens, boundaryRegexes) });
+  }
+  matched.sort((a, b) => b.score - a.score || a.index - b.index);
+  const count = Math.min(limit, matched.length);
+  const result = new Array(count);
+  for (let i = 0; i < count; i += 1) result[i] = matched[i].item;
+  return result;
 }
 
 function nonemptyString(value) {

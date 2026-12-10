@@ -355,6 +355,28 @@ The separate `WS3 paced cadence and slow-renderer queue pressure remain bounded`
 
 `tests/stream-markdown-tail.test.mjs` reference semantics are the authoritative specification of the streaming boundary behavior going forward, anchored by the browser exact-output hash gate.
 
+## Runtime caching, pre-warming, and DOM fast paths
+
+Several hot paths keep bounded in-memory caches or skip redundant work while preserving exact invalidation and DOM contracts:
+
+- **Static asset delivery (`bin/pi-webui.mjs`)**: `serveStatic()` deduplicates concurrent disk loads (`staticAssetLoadInflight`) and coalesces in-flight Brotli/gzip compression promises (`brPromise`, `gzPromise`). Right after `listenWithRetry()`, `prewarmCriticalStaticAssets()` asynchronously loads and compresses `index.html`, `app.js`, `styles.css`, and top-level `public/*` modules so the first cold HTTP request hits pre-compressed buffers. `index.html` responses also attach `Link: <appSrc>; rel=modulepreload` derived from the `data-app-src` attribute instead of adding an early `<link>` tag to `index.html`, preserving the boot-loader ordering assertion in `tests/boot-failure-diagnostics.test.mjs`. Dynamic JSON responses use Brotli quality 2 and gzip level 3.
+- **SSE broadcast fanout (`lib/server/sse-delivery.mjs`)**: `broadcastSseToClients()` encodes each SSE frame and computes `Buffer.byteLength(frame)` at most once per distinct client `activeMode` and evaluates `isOutputModeSemanticBarrier(event)` once per broadcast.
+- **Workspace session summaries (`lib/workspace-session-summaries.mjs`)**: `discoverPersistedWorkspaceSummaries()` runs bounded parallel `stat()` (concurrency 16) and file reads (concurrency 8), pre-filters raw UTF-8 line buffers with `Buffer.indexOf()` so only line 0 and summary/session-info lines are `JSON.parse()`d, and maintains a 256-entry LRU cache keyed by `(filePath, size, mtimeMs, ino, maxFileBytes, maxLineBytes)` so appends and atomic inode replacements invalidate immediately.
+- **Workspace file search and tree stats (`lib/server/workspace-files.mjs`)**: `statFileTreeEntries()` skips redundant `realpath()` on non-symlinks when the parent directory is already canonicalized inside `realRoot`. `getFileSearchData()` walks directories with bounded concurrency (16), classifies non-symlinks via `dirent` methods without `stat()`ing non-matches, and stats only matching entries (concurrency 32) while keeping symlink boundary (`outsideRoot`) and cycle (`visitedRealDirs`) enforcement intact.
+- **Git reads (`lib/server/git-reads.mjs`)**: `getGitRoot()` deduplicates concurrent lookups and caches existing roots for 5 seconds (128-entry LRU, gated by a `.git` `stat()` check so mocked paths never hit stale cache). `readWorkspaceGitStatusIndex()` coalesces in-flight `git status` spawns. `readWorkspaceGitIgnoredPaths()` uses a 256-entry LRU invalidated by a `stat()` fingerprint of ancestor `.gitignore` files and `.git/info/exclude`. `readGitPanel()` and `readGitChanges()` consolidate status/branch/untracked scans into a single `git status --porcelain=2 --branch -z` parsed by `parseGitPorcelainV2Status()`, cache `git log -n30` history keyed by exact `.git/HEAD` + resolved ref OID (or `packed-refs` mtime/size), and read untracked entries with concurrency 16.
+- **Client boot, rendering, and switching (`public/app.js`, `public/styles.css`, `public/syntax-highlight.mjs`, `public/service-worker.js`, `public/shell-actions.mjs`)**:
+  - `refreshAll()` prioritizes `/api/state` and `/api/messages` ahead of supplemental metadata, defers non-critical startup widgets (`runDeferredStartupTasksOnce()`), deduplicates and caches `refreshWebuiVersion()`, `refreshNetworkStatus()`, and `refreshThemeCatalog()` for 30 s (with `{ force: true }` on mutations), and defers PWA service-worker registration by 1,500 ms after `load`.
+  - `acceptOutputModeAcknowledgement()` skips `renderAllMessages({ forceRebuild: true })` when `compactOutputActive()` did not change.
+  - `tabTranscriptDomCache` keeps up to 6 detached transcript `DocumentFragment`s across tab switches via `Range.extractContents()` and re-attaches them in `resetActiveTabUi()` before message-cache fallback.
+  - `.chat` and `.message:not(.streaming)` set `contain: layout style` (intentionally avoiding `content-visibility: auto`, which caused severe snapshot/inspection stalls on 1,000-message transcripts in Chromium). `findStickyUserPromptTarget()` reads `chat.getBoundingClientRect()` once, checks the last user prompt first, and binary-searches older prompts when scrolled up.
+  - `resizePromptInput()` caches composer width via `ResizeObserver` and takes a zero-layout-read fast path for short single-line ASCII input. `syntax-highlight.mjs` uses 128-entry `Uint8Array` char-class tables and chunked scanning for lossless tokenization. `service-worker.js` uses `Set` membership and skips `cache.put()` when an existing entry matches the response `ETag`.
+
+Focused regression validation:
+
+```bash
+node tests/performance-caching-invalidation.test.mjs
+```
+
 ## Project and Activity ownership
 
 The app composes flat native modules around the existing HTTP/SSE contracts. Project controllers own file buffers and guarded requests (`project-file-viewer-controller.mjs`), Git tool cache and mutations (`project-git-tools-controller.mjs`), runner data and stdin drafts (`project-runners-controller.mjs`), and the canonical document viewer (`project-artifact-controller.mjs`). Targets capture tab ID, session lifetime and working directory before asynchronous work. Navigation never owns process shutdown.

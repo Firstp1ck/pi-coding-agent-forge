@@ -84,6 +84,12 @@ const APP_SHELL = [
   "/matrix-background.webp",
   "/manifest.webmanifest",
 ];
+const APP_SHELL_SET = new Set(APP_SHELL);
+let runtimeCachePromise = null;
+function openAppShellCache() {
+  if (!runtimeCachePromise) runtimeCachePromise = caches.open(CACHE_NAME);
+  return runtimeCachePromise;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).then(() => self.skipWaiting()));
@@ -159,7 +165,14 @@ function fetchThenCache(event) {
     networkResponse
       .then((response) => {
         if (!response.ok) return undefined;
-        return caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
+        const etag = response.headers?.get?.("etag") || "";
+        return openAppShellCache().then(async (cache) => {
+          if (etag) {
+            const existing = await cache.match(request);
+            if (existing?.headers?.get?.("etag") === etag) return undefined;
+          }
+          return cache.put(request, response.clone());
+        });
       })
       .catch(() => undefined),
   );
@@ -186,6 +199,6 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (!APP_SHELL.includes(url.pathname)) return;
+  if (!APP_SHELL_SET.has(url.pathname)) return;
   event.respondWith(fetchThenCache(event).catch(() => cachedAppShell(request)));
 });

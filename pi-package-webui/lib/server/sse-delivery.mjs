@@ -67,11 +67,11 @@ export function createSseDelivery() {
     client.pendingFrameBytes = 0;
   }
 
-  function writeSseFrame(client, frame) {
+  function writeSseFrame(client, frame, precomputedFrameBytes) {
     const res = client?.res || client;
     if (!res || res.destroyed || res.writableEnded || client?.evicted) return false;
     if (client?.res && client.backpressured) {
-      const frameBytes = Buffer.byteLength(frame);
+      const frameBytes = typeof precomputedFrameBytes === "number" ? precomputedFrameBytes : Buffer.byteLength(frame);
       const pendingFrames = client.pendingFrames || (client.pendingFrames = []);
       const pendingBytes = Number(client.pendingFrameBytes) || 0;
       if (pendingFrames.length >= SSE_BACKPRESSURE_MAX_PENDING_FRAMES || pendingBytes + frameBytes > SSE_BACKPRESSURE_MAX_PENDING_BYTES) {
@@ -125,7 +125,58 @@ export function createSseDelivery() {
     return sent;
   }
 
-  return {
+  /**
+   * Fan out one event across many SSE clients while encoding at most once per
+   * active output mode and evaluating the semantic barrier check once.
+   */
+  function broadcastSseToClients(clients, event) {
+    if (!clients) return;
+    let firstMode;
+    let firstFrame;
+    let firstBytes;
+    let framesByMode;
+    let barrierChecked = false;
+    let barrier = false;
+    for (const client of clients) {
+      if (!client || client.evicted) continue;
+      const mode = client.activeMode || OUTPUT_MODE_NORMAL;
+      let frame;
+      let frameBytes;
+      if (firstMode === undefined) {
+        firstMode = mode;
+        const payload = encodeBrowserSseEvent(event, { outputMode: mode });
+        firstFrame = payload === undefined ? null : `data: ${payload}\n\n`;
+        firstBytes = firstFrame ? Buffer.byteLength(firstFrame) : 0;
+        frame = firstFrame;
+        frameBytes = firstBytes;
+      } else if (mode === firstMode) {
+        frame = firstFrame;
+        frameBytes = firstBytes;
+      } else {
+        if (!framesByMode) framesByMode = new Map();
+        let cached = framesByMode.get(mode);
+        if (cached === undefined) {
+          const payload = encodeBrowserSseEvent(event, { outputMode: mode });
+          const encoded = payload === undefined ? null : `data: ${payload}\n\n`;
+          cached = { frame: encoded, bytes: encoded ? Buffer.byteLength(encoded) : 0 };
+          framesByMode.set(mode, cached);
+        }
+        frame = cached.frame;
+        frameBytes = cached.bytes;
+      }
+      if (!frame) continue;
+      const sent = writeSseFrame(client, frame, frameBytes);
+      if (sent && client.pendingMode) {
+        if (!barrierChecked) {
+          barrierChecked = true;
+          barrier = isOutputModeSemanticBarrier(event);
+        }
+        if (barrier) activateOutputMode(client, client.pendingMode);
+      }
+    }
+  }
+
+  const api = {
     clearSseBackpressureTimer,
     evictSlowSseClient,
     scheduleSseBackpressureTimeout,
@@ -135,4 +186,10 @@ export function createSseDelivery() {
     activateOutputMode,
     sendSseToClient,
   };
+  Object.defineProperty(api, "broadcastSseToClients", {
+    value: broadcastSseToClients,
+    enumerable: false,
+    configurable: true,
+  });
+  return api;
 }

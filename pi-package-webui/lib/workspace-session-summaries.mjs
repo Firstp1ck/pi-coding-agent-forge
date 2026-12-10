@@ -167,9 +167,47 @@ function normalizePersistedEntry(header, entries, modifiedAt) {
   });
 }
 
-function parseBoundedLines(buffer, maxLineBytes, skipPartialFirstLine = false) {
+const SUMMARY_STATE_TYPE_MARKER = Buffer.from(SESSION_SUMMARY_STATE_TYPE, "utf8");
+const SESSION_INFO_MARKER = Buffer.from("session_info", "utf8");
+const SESSION_PROJECTION_CACHE_LIMIT = 256;
+const SESSION_STAT_CONCURRENCY = 16;
+const SESSION_READ_CONCURRENCY = 8;
+
+// Bounded LRU cache keyed by filePath -> { size, mtimeMs, ino, maxFileBytes, maxLineBytes, value }.
+const sessionProjectionCache = new Map();
+
+function getCachedSessionProjection(filePath, key) {
+  const entry = sessionProjectionCache.get(filePath);
+  if (!entry) return undefined;
+  if (
+    entry.size !== key.size
+    || entry.mtimeMs !== key.mtimeMs
+    || entry.ino !== key.ino
+    || entry.maxFileBytes !== key.maxFileBytes
+    || entry.maxLineBytes !== key.maxLineBytes
+  ) {
+    sessionProjectionCache.delete(filePath);
+    return undefined;
+  }
+  // Refresh LRU order.
+  sessionProjectionCache.delete(filePath);
+  sessionProjectionCache.set(filePath, entry);
+  return entry;
+}
+
+function setCachedSessionProjection(filePath, key, value) {
+  sessionProjectionCache.delete(filePath);
+  sessionProjectionCache.set(filePath, { ...key, value });
+  while (sessionProjectionCache.size > SESSION_PROJECTION_CACHE_LIMIT) {
+    const oldest = sessionProjectionCache.keys().next().value;
+    sessionProjectionCache.delete(oldest);
+  }
+}
+
+function parseBoundedLines(buffer, maxLineBytes, { skipPartialFirstLine = false, onlyRelevantAfterFirst = false } = {}) {
   const lines = [];
   let start = 0;
+  let isFirstLine = !skipPartialFirstLine;
   if (skipPartialFirstLine) {
     const newline = buffer.indexOf(0x0a);
     if (newline < 0) return lines;
@@ -181,37 +219,72 @@ function parseBoundedLines(buffer, maxLineBytes, skipPartialFirstLine = false) {
     let line = buffer.subarray(start, end);
     if (line.at(-1) === 0x0d) line = line.subarray(0, -1);
     if (line.length > 0 && line.length <= maxLineBytes) {
-      try {
-        lines.push(JSON.parse(line.toString("utf8")));
-      } catch {
-        // Malformed lines are intentionally ignored; discovery never repairs session files.
+      const shouldParse = !onlyRelevantAfterFirst
+        || isFirstLine
+        || line.indexOf(SUMMARY_STATE_TYPE_MARKER) !== -1
+        || line.indexOf(SESSION_INFO_MARKER) !== -1;
+      if (shouldParse) {
+        try {
+          lines.push(JSON.parse(line.toString("utf8")));
+        } catch {
+          // Malformed lines are intentionally ignored; discovery never repairs session files.
+        }
       }
+      isFirstLine = false;
     }
     start = end + 1;
   }
   return lines;
 }
 
+async function runWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+  const count = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(Array.from({ length: count }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      results[index] = await worker(items[index], index);
+    }
+  }));
+  return results;
+}
+
 async function readSessionProjection(filePath, fileSize, modifiedAt, { maxFileBytes, maxLineBytes }) {
   const handle = await open(filePath, "r");
   try {
-    let entries;
+    let header;
+    let tailEntries;
     if (fileSize <= maxFileBytes) {
-      const buffer = Buffer.alloc(fileSize);
+      const buffer = Buffer.allocUnsafe(fileSize);
       const { bytesRead } = await handle.read(buffer, 0, fileSize, 0);
-      entries = parseBoundedLines(buffer.subarray(0, bytesRead), maxLineBytes);
+      const parsed = parseBoundedLines(buffer.subarray(0, bytesRead), maxLineBytes, { onlyRelevantAfterFirst: true });
+      header = parsed[0];
+      tailEntries = parsed.slice(1);
     } else {
-      const headerBuffer = Buffer.alloc(Math.min(maxLineBytes + 1, fileSize));
+      const headerBuffer = Buffer.allocUnsafe(Math.min(maxLineBytes + 1, fileSize));
       const headerRead = await handle.read(headerBuffer, 0, headerBuffer.length, 0);
-      const headerEntries = parseBoundedLines(headerBuffer.subarray(0, headerRead.bytesRead), maxLineBytes);
-      const tailBuffer = Buffer.alloc(maxFileBytes);
+      const headerSlice = headerBuffer.subarray(0, headerRead.bytesRead);
+      const firstNewline = headerSlice.indexOf(0x0a);
+      const firstLineBuf = firstNewline >= 0 ? headerSlice.subarray(0, firstNewline) : headerSlice;
+      const headerEntries = parseBoundedLines(firstLineBuf, maxLineBytes);
+      header = headerEntries[0];
+      if (!header || header.type !== "session" || header.version !== CURRENT_SESSION_FILE_VERSION
+        || !validIdentifier(header.id) || typeof header.cwd !== "string") return undefined;
+      const tailBuffer = Buffer.allocUnsafe(maxFileBytes);
       const tailRead = await handle.read(tailBuffer, 0, maxFileBytes, fileSize - maxFileBytes);
-      entries = [headerEntries[0], ...parseBoundedLines(tailBuffer.subarray(0, tailRead.bytesRead), maxLineBytes, true)].filter(Boolean);
+      tailEntries = parseBoundedLines(tailBuffer.subarray(0, tailRead.bytesRead), maxLineBytes, {
+        skipPartialFirstLine: true,
+        onlyRelevantAfterFirst: true,
+      });
     }
-    const header = entries[0];
     if (!header || header.type !== "session" || header.version !== CURRENT_SESSION_FILE_VERSION
       || !validIdentifier(header.id) || typeof header.cwd !== "string") return undefined;
-    return { header, projection: normalizePersistedEntry(header, entries.slice(1), modifiedAt) };
+    return {
+      header,
+      canonicalCwd: canonicalizeWorkspaceCwd(header.cwd),
+      projection: normalizePersistedEntry(header, tailEntries, modifiedAt),
+    };
   } finally {
     await handle.close();
   }
@@ -240,30 +313,52 @@ export async function discoverPersistedWorkspaceSummaries({
   } catch {
     return [];
   }
-  const candidates = [];
+  const jsonlFiles = [];
   for (const dirent of dirents) {
-    if (!dirent.isFile() || !dirent.name.endsWith(".jsonl")) continue;
-    const filePath = path.join(sessionDir, dirent.name);
+    if (dirent.isFile() && dirent.name.endsWith(".jsonl")) jsonlFiles.push(path.join(sessionDir, dirent.name));
+  }
+  const statResults = await runWithConcurrency(jsonlFiles, SESSION_STAT_CONCURRENCY, async (filePath) => {
     try {
       const metadata = await stat(filePath);
-      if (metadata.isFile() && metadata.size > 0) candidates.push({ filePath, size: metadata.size, modifiedAt: metadata.mtime.toISOString() });
+      if (metadata.isFile() && metadata.size > 0) {
+        return { filePath, size: metadata.size, mtimeMs: metadata.mtimeMs, ino: metadata.ino, modifiedAt: metadata.mtime.toISOString() };
+      }
     } catch {
       // Concurrently removed and unreadable files are ignored.
     }
-  }
+    return null;
+  });
+  const candidates = statResults.filter(Boolean);
   candidates.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.filePath.localeCompare(b.filePath));
-  const discovered = [];
-  for (const candidate of candidates.slice(0, fileLimit)) {
+  const selected = candidates.slice(0, fileLimit);
+  const reads = await runWithConcurrency(selected, SESSION_READ_CONCURRENCY, async (candidate) => {
+    const cacheKey = {
+      size: candidate.size,
+      mtimeMs: candidate.mtimeMs,
+      ino: candidate.ino,
+      maxFileBytes: byteLimit,
+      maxLineBytes: lineLimit,
+    };
+    const cached = getCachedSessionProjection(candidate.filePath, cacheKey);
+    if (cached !== undefined) return cached.value;
     try {
       const read = await readSessionProjection(candidate.filePath, candidate.size, candidate.modifiedAt, {
         maxFileBytes: byteLimit,
         maxLineBytes: lineLimit,
       });
-      if (!read?.projection || read.header.id === currentSessionId || !workspaceCwdsEqual(read.header.cwd, canonicalCwd)) continue;
-      discovered.push(read.projection);
+      setCachedSessionProjection(candidate.filePath, cacheKey, read ?? null);
+      return read ?? null;
     } catch {
       // Discovery is best-effort and fail-closed for individual files.
+      return null;
     }
+  });
+  const discovered = [];
+  for (const read of reads) {
+    if (!read?.projection || read.header.id === currentSessionId) continue;
+    const readCwd = read.canonicalCwd ?? canonicalizeWorkspaceCwd(read.header.cwd);
+    if (!readCwd || readCwd !== canonicalCwd) continue;
+    discovered.push(read.projection);
   }
   return discovered.sort(compareWorkspaceEntries).slice(0, WORKSPACE_SUMMARY_MAX_ENTRIES);
 }

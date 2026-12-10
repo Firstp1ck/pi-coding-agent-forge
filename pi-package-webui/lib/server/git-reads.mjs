@@ -12,6 +12,30 @@ const GIT_FILE_DIFF_LABELS = Object.freeze({
   untracked: "Untracked",
 });
 const GIT_STATUS_KIND_RANK = Object.freeze({ changed: 0, untracked: 1, modified: 2, staged: 3, conflicted: 4 });
+const GIT_ROOT_CACHE_LIMIT = 128;
+const GIT_ROOT_CACHE_TTL_MS = 5_000;
+const GIT_HISTORY_CACHE_LIMIT = 64;
+const GIT_IGNORED_CACHE_LIMIT = 256;
+const GIT_UNTRACKED_READ_CONCURRENCY = 16;
+
+function setBoundedCacheEntry(cache, key, value, limit) {
+  cache.delete(key);
+  cache.set(key, value);
+  while (cache.size > limit) {
+    const oldest = cache.keys().next().value;
+    cache.delete(oldest);
+  }
+}
+
+function sliceAfterNthSpace(text, spaceCount) {
+  let pos = 0;
+  for (let i = 0; i < spaceCount; i += 1) {
+    const next = text.indexOf(" ", pos);
+    if (next < 0) return "";
+    pos = next + 1;
+  }
+  return text.slice(pos);
+}
 
 export function createGitReadService({
   runCommand,
@@ -21,12 +45,128 @@ export function createGitReadService({
   sanitizeError,
   formatGitCommand,
 }) {
-  async function getGitRoot(cwd) {
-    const result = await runCommand("git", ["rev-parse", "--show-toplevel"], { cwd, timeoutMs: 2000 });
-    if (result.exitCode !== 0) {
-      throw makeUserFacingError((result.stderr || result.stdout || "Not inside a git repository").trim());
+  const gitRootCache = new Map();
+  const gitRootInflight = new Map();
+  const statusIndexInflight = new Map();
+  const gitHistoryCache = new Map();
+  const gitIgnoredCache = new Map();
+
+  async function resolveGitDirPath(root) {
+    const dotGit = path.join(root, ".git");
+    try {
+      const info = await stat(dotGit);
+      if (info.isDirectory()) return dotGit;
+      if (info.isFile()) {
+        const text = await readFile(dotGit, "utf8");
+        const match = text.match(/^gitdir:\s*(.+)$/mi);
+        if (match) return path.resolve(root, match[1].trim());
+      }
+    } catch {
+      return "";
     }
-    return path.resolve(result.stdout.trim());
+    return "";
+  }
+
+  async function readGitHeadRevisionKey(root) {
+    const gitDir = await resolveGitDirPath(root);
+    if (!gitDir) return "";
+    try {
+      const headText = (await readFile(path.join(gitDir, "HEAD"), "utf8")).trim();
+      if (!headText) return "";
+      if (!headText.startsWith("ref:")) return `${gitDir}|${headText}`;
+      const refName = headText.slice(4).trim();
+      const refPath = path.join(gitDir, refName);
+      try {
+        const oid = (await readFile(refPath, "utf8")).trim();
+        return `${gitDir}|${refName}|${oid}`;
+      } catch {
+        // Check commondir for worktrees or packed-refs for packed branches.
+        let commonDir = gitDir;
+        try {
+          const commonRel = (await readFile(path.join(gitDir, "commondir"), "utf8")).trim();
+          if (commonRel) commonDir = path.resolve(gitDir, commonRel);
+        } catch {
+          // Non-worktree repo.
+        }
+        try {
+          const oid = (await readFile(path.join(commonDir, refName), "utf8")).trim();
+          return `${gitDir}|${refName}|${oid}`;
+        } catch {
+          try {
+            const packed = await stat(path.join(commonDir, "packed-refs"));
+            return `${gitDir}|${refName}|packed:${packed.mtimeMs}:${packed.size}`;
+          } catch {
+            return "";
+          }
+        }
+      }
+    } catch {
+      return "";
+    }
+  }
+
+  async function readGitIgnoreFingerprint(root, workspaceRoot) {
+    const gitDir = await resolveGitDirPath(root);
+    if (!gitDir) return "";
+    const files = [path.join(gitDir, "info", "exclude")];
+    let current = path.resolve(workspaceRoot || root);
+    const resolvedRoot = path.resolve(root);
+    let guard = 0;
+    while (guard < 64) {
+      files.push(path.join(current, ".gitignore"));
+      if (current === resolvedRoot) break;
+      const parent = path.dirname(current);
+      if (parent === current || !pathInside(resolvedRoot, parent)) break;
+      current = parent;
+      guard += 1;
+    }
+    const stats = await Promise.all(files.map(async (filePath) => {
+      try {
+        const info = await stat(filePath);
+        return `${filePath}:${info.mtimeMs}:${info.size}`;
+      } catch {
+        return "";
+      }
+    }));
+    return `${gitDir}|${stats.join("|")}`;
+  }
+
+  async function getGitRoot(cwd) {
+    const normalizedCwd = path.resolve(String(cwd || "."));
+    const now = Date.now();
+    const cached = gitRootCache.get(normalizedCwd);
+    if (cached && cached.expiresAt > now) {
+      // Confirm .git still exists on disk so deleted/reinitialized repos never stay stale.
+      try {
+        await stat(path.join(cached.root, ".git"));
+        return cached.root;
+      } catch {
+        gitRootCache.delete(normalizedCwd);
+      }
+    }
+    const inflight = gitRootInflight.get(normalizedCwd);
+    if (inflight) return inflight;
+    const promise = (async () => {
+      const result = await runCommand("git", ["rev-parse", "--show-toplevel"], { cwd, timeoutMs: 2000 });
+      if (result.exitCode !== 0) {
+        throw makeUserFacingError((result.stderr || result.stdout || "Not inside a git repository").trim());
+      }
+      const root = path.resolve(result.stdout.trim());
+      // Only cache real repositories present on disk (leaves mocked unit paths uncached).
+      try {
+        await stat(path.join(root, ".git"));
+        setBoundedCacheEntry(gitRootCache, normalizedCwd, { root, expiresAt: Date.now() + GIT_ROOT_CACHE_TTL_MS }, GIT_ROOT_CACHE_LIMIT);
+      } catch {
+        // Non-existent mocked root; skip cache.
+      }
+      return root;
+    })();
+    gitRootInflight.set(normalizedCwd, promise);
+    try {
+      return await promise;
+    } finally {
+      if (gitRootInflight.get(normalizedCwd) === promise) gitRootInflight.delete(normalizedCwd);
+    }
   }
 
   async function runGitReadCommandDetailed(root, args, { timeoutMs = GIT_CHANGES_COMMAND_TIMEOUT_MS, maxOutputLength = GIT_CHANGES_DIFF_MAX_OUTPUT } = {}) {
@@ -155,8 +295,18 @@ export function createGitReadService({
   async function readWorkspaceGitStatusIndex(workspaceRoot) {
     try {
       const root = await getGitRoot(workspaceRoot);
-      const statusText = await runGitReadCommand(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { maxOutputLength: 120_000 });
-      return { root, entries: buildGitStatusIndexFromPorcelain(statusText) };
+      const inflight = statusIndexInflight.get(root);
+      if (inflight) return inflight;
+      const promise = (async () => {
+        const statusText = await runGitReadCommand(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { maxOutputLength: 120_000 });
+        return { root, entries: buildGitStatusIndexFromPorcelain(statusText) };
+      })();
+      statusIndexInflight.set(root, promise);
+      try {
+        return await promise;
+      } finally {
+        if (statusIndexInflight.get(root) === promise) statusIndexInflight.delete(root);
+      }
     } catch {
       return null;
     }
@@ -199,7 +349,14 @@ export function createGitReadService({
         candidates.add(relative.split(path.sep).join("/"));
       }
       if (!candidates.size) return null;
-      const input = `${[...candidates].join("\0")}\0`;
+      const candidateList = [...candidates];
+      const input = `${candidateList.join("\0")}\0`;
+      const fingerprint = await readGitIgnoreFingerprint(root, workspaceRoot);
+      const cacheKey = fingerprint ? `${fingerprint}\0${input}` : "";
+      if (cacheKey && gitIgnoredCache.has(cacheKey)) {
+        const cached = gitIgnoredCache.get(cacheKey);
+        return { root, paths: new Set(cached) };
+      }
       const result = await runCommand("git", ["check-ignore", "-z", "--stdin"], {
         cwd: root,
         timeoutMs: GIT_CHANGES_COMMAND_TIMEOUT_MS,
@@ -209,7 +366,9 @@ export function createGitReadService({
         utf8Output: true,
       });
       if (![0, 1].includes(result.exitCode) || result.timedOut || result.error || result.stdoutTruncated) return null;
-      return { root, paths: new Set(result.stdout.split("\0").filter(Boolean)) };
+      const ignoredList = result.stdout.split("\0").filter(Boolean);
+      if (cacheKey) setBoundedCacheEntry(gitIgnoredCache, cacheKey, ignoredList, GIT_IGNORED_CACHE_LIMIT);
+      return { root, paths: new Set(ignoredList) };
     } catch {
       return null;
     }
@@ -281,14 +440,21 @@ export function createGitReadService({
   }
 
   async function readGitUntrackedEntries(root, files) {
-    const entries = [];
-    for (const file of files) {
-      try {
-        entries.push(await readGitUntrackedEntry(root, file));
-      } catch (error) {
-        entries.push({ path: file, size: 0, binary: false, content: "", error: sanitizeError(error) });
+    if (!files.length) return [];
+    const entries = new Array(files.length);
+    let cursor = 0;
+    const workerCount = Math.min(GIT_UNTRACKED_READ_CONCURRENCY, files.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (cursor < files.length) {
+        const index = cursor++;
+        const file = files[index];
+        try {
+          entries[index] = await readGitUntrackedEntry(root, file);
+        } catch (error) {
+          entries[index] = { path: file, size: 0, binary: false, content: "", error: sanitizeError(error) };
+        }
       }
-    }
+    }));
     return entries;
   }
 
@@ -361,10 +527,111 @@ export function createGitReadService({
     }
   }
 
-  async function readGitIncomingChanges(root, summary) {
-    const upstream = await gitUpstreamRef(root);
+  function parseGitPorcelainV2Status(statusText = "") {
+    const raw = String(statusText || "");
+    const records = raw.includes("\0") ? raw.split("\0") : raw.split(/\r?\n/);
+    const summary = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, ahead: 0, behind: 0 };
+    const entries = [];
+    const untrackedFiles = [];
+    let branch = "detached";
+    let upstream = "";
+    let hasBranchHeader = false;
+    let isInitial = false;
+
+    for (let index = 0; index < records.length; index += 1) {
+      const record = records[index];
+      if (!record) continue;
+      if (record.startsWith("# branch.oid ")) {
+        hasBranchHeader = true;
+        if (record.slice("# branch.oid ".length).trim() === "(initial)") isInitial = true;
+        continue;
+      }
+      if (record.startsWith("# branch.head ")) {
+        hasBranchHeader = true;
+        const head = record.slice("# branch.head ".length).trim();
+        branch = head && head !== "(detached)" ? head : "detached";
+        continue;
+      }
+      if (record.startsWith("# branch.upstream ")) {
+        upstream = record.slice("# branch.upstream ".length).trim();
+        continue;
+      }
+      if (record.startsWith("# branch.ab ")) {
+        const match = record.match(/\+(\d+)\s+-(\d+)/);
+        if (match) {
+          summary.ahead = Number.parseInt(match[1] || "0", 10) || 0;
+          summary.behind = Number.parseInt(match[2] || "0", 10) || 0;
+        }
+        continue;
+      }
+      if (record.startsWith("1 ")) {
+        const xy = record.slice(2, 4);
+        addGitPorcelainTrackedSummary(summary, xy);
+        const filePath = sliceAfterNthSpace(record, 8);
+        if (filePath) {
+          entries.push({ x: xy[0] === "." ? " " : xy[0], y: xy[1] === "." ? " " : xy[1], path: filePath });
+        }
+        continue;
+      }
+      if (record.startsWith("2 ")) {
+        const xy = record.slice(2, 4);
+        addGitPorcelainTrackedSummary(summary, xy);
+        const filePath = sliceAfterNthSpace(record, 9);
+        const oldPath = index + 1 < records.length ? records[++index] : "";
+        if (filePath) {
+          entries.push({
+            x: xy[0] === "." ? " " : xy[0],
+            y: xy[1] === "." ? " " : xy[1],
+            path: filePath,
+            ...(oldPath ? { oldPath } : {}),
+          });
+        }
+        continue;
+      }
+      if (record.startsWith("u ")) {
+        summary.conflicted += 1;
+        const xy = record.slice(2, 4);
+        const filePath = sliceAfterNthSpace(record, 10);
+        if (filePath) {
+          entries.push({ x: xy[0] === "." ? " " : xy[0], y: xy[1] === "." ? " " : xy[1], path: filePath });
+        }
+        continue;
+      }
+      if (record.startsWith("? ")) {
+        summary.untracked += 1;
+        const filePath = record.slice(2);
+        if (filePath) {
+          entries.push({ x: "?", y: "?", path: filePath });
+          untrackedFiles.push(filePath);
+        }
+      }
+    }
+
+    const shortLines = [];
+    if (hasBranchHeader) {
+      let branchLine = isInitial ? `## No commits yet on ${branch}` : `## ${branch}`;
+      if (upstream) {
+        branchLine += `...${upstream}`;
+        const ab = [];
+        if (summary.ahead > 0) ab.push(`ahead ${summary.ahead}`);
+        if (summary.behind > 0) ab.push(`behind ${summary.behind}`);
+        if (ab.length) branchLine += ` [${ab.join(", ")}]`;
+      }
+      shortLines.push(branchLine);
+      for (const entry of entries) {
+        const display = entry.oldPath ? `${entry.oldPath} -> ${entry.path}` : entry.path;
+        shortLines.push(`${entry.x}${entry.y} ${display}`);
+      }
+    }
+
+    return { branch, upstream, hasBranchHeader, summary, entries, untrackedFiles, shortStatus: shortLines.join("\n") };
+  }
+
+  async function readGitIncomingChanges(root, summary, { upstreamHint = "", upstreamKnown = false } = {}) {
     const ahead = Number(summary?.ahead || 0) || 0;
     const behind = Number(summary?.behind || 0) || 0;
+    const upstream = upstreamHint
+      || (upstreamKnown && ahead === 0 && behind === 0 ? "" : await gitUpstreamRef(root));
     const diverged = ahead > 0 && behind > 0;
     const remote = {
       upstream,
@@ -398,25 +665,34 @@ export function createGitReadService({
   async function readGitChanges(cwd) {
     const root = await getGitRoot(cwd);
     const diffArgs = ["diff", "--no-ext-diff", "--no-color", "--find-renames", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/"];
-    const [statusText, porcelainStatusText, unstagedDiff, stagedDiff, untrackedText] = await Promise.all([
-      runGitReadCommand(root, ["status", "--short", "--branch", "--untracked-files=all"], { maxOutputLength: 120_000 }),
-      runGitReadCommand(root, ["status", "--porcelain=2", "--branch", "--untracked-files=all"], { maxOutputLength: 120_000 }),
+    const [porcelainStatusText, unstagedDiff, stagedDiff] = await Promise.all([
+      runGitReadCommand(root, ["status", "--porcelain=2", "--branch", "-z", "--untracked-files=all"], { maxOutputLength: 120_000 }),
       runGitReadCommandDetailed(root, diffArgs),
       runGitReadCommandDetailed(root, ["diff", "--cached", "--no-ext-diff", "--no-color", "--find-renames", "--unified=0", "--src-prefix=a/", "--dst-prefix=b/"]),
-      runGitReadCommand(root, ["ls-files", "--others", "--exclude-standard"], { maxOutputLength: 120_000 }),
     ]);
-    const summary = summarizeGitPorcelainStatus(porcelainStatusText);
-    const incoming = await readGitIncomingChanges(root, summary);
-    const untrackedFiles = untrackedText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-    const untracked = await readGitUntrackedEntries(root, untrackedFiles);
+    const parsed = parseGitPorcelainV2Status(porcelainStatusText);
+    const incomingPromise = readGitIncomingChanges(root, parsed.summary, {
+      upstreamHint: parsed.upstream,
+      upstreamKnown: parsed.hasBranchHeader,
+    });
+    let untrackedFiles = parsed.untrackedFiles;
+    if (!parsed.hasBranchHeader && !untrackedFiles.length) {
+      // Fallback for test mocks or environments where porcelain=2 returned empty output.
+      const untrackedText = await runGitReadCommand(root, ["ls-files", "--others", "--exclude-standard"], { maxOutputLength: 120_000 });
+      untrackedFiles = untrackedText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    }
+    const [incoming, untracked] = await Promise.all([
+      incomingPromise,
+      readGitUntrackedEntries(root, untrackedFiles),
+    ]);
     return {
       cwd,
       root,
-      branch: gitBranchFromPorcelainStatus(porcelainStatusText),
+      branch: parsed.branch,
       generatedAt: new Date().toISOString(),
-      summary,
+      summary: parsed.summary,
       remote: incoming.remote,
-      status: statusText.trimEnd(),
+      status: parsed.shortStatus.trimEnd(),
       sections: [
         incoming.section,
         { key: "staged", label: "Staged", command: "git diff --cached --unified=0", diff: stagedDiff.output.trimEnd(), truncated: stagedDiff.truncated, capBytes: stagedDiff.capBytes },
@@ -428,6 +704,21 @@ export function createGitReadService({
 
   const GIT_PANEL_HISTORY_LIMIT = 30;
   const GIT_PANEL_MAX_OUTPUT = 240_000;
+
+  async function readGitPanelHistoryCached(root) {
+    const headKey = await readGitHeadRevisionKey(root);
+    if (headKey && gitHistoryCache.has(headKey)) {
+      return gitHistoryCache.get(headKey);
+    }
+    const historyText = await runGitReadCommand(root, [
+      "log", `-n${GIT_PANEL_HISTORY_LIMIT}`, "-z", "--date=iso-strict", "--format=%H%x00%h%x00%an%x00%aI%x00%s",
+    ], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }).catch(() => "");
+    const history = parseGitPanelHistory(historyText);
+    if (headKey && history.length > 0) {
+      setBoundedCacheEntry(gitHistoryCache, headKey, history, GIT_HISTORY_CACHE_LIMIT);
+    }
+    return history;
+  }
 
   function parseGitNumstatZ(text = "") {
     const stats = new Map();
@@ -508,29 +799,26 @@ export function createGitReadService({
 
   async function readGitPanel(cwd) {
     const root = await getGitRoot(cwd);
-    const historyPromise = runGitReadCommand(root, [
-      "log", `-n${GIT_PANEL_HISTORY_LIMIT}`, "-z", "--date=iso-strict", "--format=%H%x00%h%x00%an%x00%aI%x00%s",
-    ], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }).catch(() => "");
-    const [statusText, porcelainStatusText, stagedNumstatText, unstagedNumstatText, historyText] = await Promise.all([
-      runGitReadCommand(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }),
-      runGitReadCommand(root, ["status", "--porcelain=2", "--branch", "--untracked-files=all"], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }),
+    const [porcelainStatusText, stagedNumstatText, unstagedNumstatText, history] = await Promise.all([
+      runGitReadCommand(root, ["status", "--porcelain=2", "--branch", "-z", "--untracked-files=all"], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }),
       runGitReadCommand(root, ["diff", "--cached", "--numstat", "-z", "--no-renames", "--"], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }),
       runGitReadCommand(root, ["diff", "--numstat", "-z", "--no-renames", "--"], { maxOutputLength: GIT_PANEL_MAX_OUTPUT }),
-      historyPromise,
+      readGitPanelHistoryCached(root),
     ]);
+    const parsed = parseGitPorcelainV2Status(porcelainStatusText);
     const stagedStats = parseGitNumstatZ(stagedNumstatText);
     const unstagedStats = parseGitNumstatZ(unstagedNumstatText);
-    const changes = parseGitPorcelainZEntries(statusText)
+    const changes = parsed.entries
       .map((entry) => gitPanelChangeEntry(entry, stagedStats, unstagedStats))
       .filter((entry) => entry.path);
     return {
       cwd,
       root,
-      branch: gitBranchFromPorcelainStatus(porcelainStatusText),
+      branch: parsed.branch,
       generatedAt: new Date().toISOString(),
-      summary: summarizeGitPorcelainStatus(porcelainStatusText),
+      summary: parsed.summary,
       changes,
-      history: parseGitPanelHistory(historyText),
+      history,
     };
   }
 

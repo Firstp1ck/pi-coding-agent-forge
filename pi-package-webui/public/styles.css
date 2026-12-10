@@ -8268,6 +8268,7 @@ button.git-workflow-step:hover:not(:disabled) {
   overflow-anchor: none;
   padding: 1rem;
   scroll-behavior: smooth;
+  contain: layout style;
 }
 .footer-status-host {
   position: relative;
@@ -8423,6 +8424,9 @@ button.git-workflow-step:hover:not(:disabled) {
   border-radius: 0.95rem;
   background: linear-gradient(145deg, rgba(var(--ctp-surface-rgb), 0.66), rgba(var(--ctp-mantle-rgb), 0.7));
   box-shadow: 0 0.8rem 1.8rem rgba(var(--ctp-crust-rgb), 0.34), inset 0 1px 0 rgba(255,255,255,0.045);
+}
+.message:not(.streaming) {
+  contain: layout style;
 }
 .message.action-enter {
   animation: action-card-slide-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;

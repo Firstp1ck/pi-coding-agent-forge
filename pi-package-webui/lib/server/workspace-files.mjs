@@ -76,39 +76,45 @@ export function createWorkspaceFilesService({
     return dirent?.isSymbolicLink?.() ? "symlink" : "other";
   }
 
-  async function statFileTreeEntries(dirPath, dirents, root, realRoot) {
+  async function statFileTreeEntries(dirPath, dirents, root, realRoot, realDirPath = dirPath) {
     const ordered = [...dirents].sort((a, b) => {
       const aRank = a.isDirectory() ? 0 : a.isFile() ? 1 : 2;
       const bRank = b.isDirectory() ? 0 : b.isFile() ? 1 : 2;
       return aRank - bRank || a.name.localeCompare(b.name);
     });
     const selected = ordered.slice(0, FILE_TREE_MAX_ENTRIES);
-    const entries = [];
+    const entries = new Array(selected.length);
+    const relativePrefix = path.relative(root, dirPath).split(path.sep).join("/");
     let cursor = 0;
     async function worker() {
       while (cursor < selected.length) {
-        const dirent = selected[cursor++];
+        const index = cursor++;
+        const dirent = selected[index];
         const targetPath = path.join(dirPath, dirent.name);
-        const relative = path.relative(root, targetPath).split(path.sep).join("/");
+        const relative = relativePrefix ? `${relativePrefix}/${dirent.name}` : dirent.name;
+        const isSymlink = dirent.isSymbolicLink();
         try {
-          const [info, realTarget] = await Promise.all([stat(targetPath), realpath(targetPath).catch(() => targetPath)]);
-          const outsideRoot = realTarget !== realRoot && !pathInside(realRoot, realTarget);
+          // Since realDirPath is already canonicalized inside realRoot, only
+          // symlinks can resolve outside realRoot.
+          const info = await stat(targetPath);
+          const realTarget = isSymlink ? await realpath(targetPath).catch(() => targetPath) : path.join(realDirPath, dirent.name);
+          const outsideRoot = isSymlink && realTarget !== realRoot && !pathInside(realRoot, realTarget);
           const type = outsideRoot ? "other" : fileTreeEntryType(dirent, info);
-          entries.push({
+          entries[index] = {
             name: dirent.name,
             path: relative,
             type,
             directory: type === "directory",
             file: type === "file",
-            symlink: dirent.isSymbolicLink(),
+            symlink: isSymlink,
             outsideRoot,
             size: info.size,
             mtimeMs: info.mtimeMs,
             extension: path.extname(dirent.name).toLowerCase(),
             canOpenInWebui: type === "file",
-          });
+          };
         } catch (error) {
-          entries.push({ name: dirent.name, path: relative, type: "error", directory: false, file: false, error: sanitizeError(error), canOpenInWebui: false });
+          entries[index] = { name: dirent.name, path: relative, type: "error", directory: false, file: false, error: sanitizeError(error), canOpenInWebui: false };
         }
       }
     }
@@ -127,7 +133,7 @@ export function createWorkspaceFilesService({
     if (!resolved.info?.isDirectory()) throw makeHttpError(400, "Path is not a directory");
     const dirents = await readdir(resolved.targetPath, { withFileTypes: true });
     const [listed, gitStatus] = await Promise.all([
-      statFileTreeEntries(resolved.targetPath, dirents, resolved.root, resolved.realRoot),
+      statFileTreeEntries(resolved.targetPath, dirents, resolved.root, resolved.realRoot, resolved.realTarget),
       readWorkspaceGitStatusIndex(resolved.root),
     ]);
     const gitIgnored = await readWorkspaceGitIgnoredPaths(resolved.root, listed.entries, gitStatus?.root);
@@ -164,64 +170,146 @@ export function createWorkspaceFilesService({
     }
     const resolved = await resolveWorkspacePath(tab, "");
     if (!resolved.info?.isDirectory()) throw makeHttpError(400, "Workspace root is not a directory");
-    const gitStatus = await readWorkspaceGitStatusIndex(resolved.root);
+    const gitStatusPromise = readWorkspaceGitStatusIndex(resolved.root);
     const queryLower = query.toLowerCase();
-    const entries = [];
-    const queue = [{ dirPath: resolved.root, relative: "", depth: 0 }];
+    const matchedCandidates = [];
+    const queue = [{ dirPath: resolved.root, realDir: resolved.realRoot, relative: "", depth: 0 }];
     const visitedRealDirs = new Set([resolved.realRoot]);
     let scanned = 0;
-    let truncated = false;
+    let queueHead = 0;
 
-    while (queue.length && scanned < FILE_SEARCH_MAX_SCANNED && entries.length < FILE_SEARCH_MAX_RESULTS) {
-      const current = queue.shift();
-      let dirents = [];
-      try {
-        dirents = await readdir(current.dirPath, { withFileTypes: true });
-      } catch {
-        continue;
-      }
-      dirents.sort((a, b) => {
-        const aRank = a.isDirectory() ? 0 : a.isFile() ? 1 : 2;
-        const bRank = b.isDirectory() ? 0 : b.isFile() ? 1 : 2;
-        return aRank - bRank || a.name.localeCompare(b.name);
-      });
+    while (queueHead < queue.length && scanned < FILE_SEARCH_MAX_SCANNED && matchedCandidates.length < FILE_SEARCH_MAX_RESULTS) {
+      // Read the current BFS frontier (bounded batch) concurrently to hide directory I/O latency
+      // while preserving exact deterministic BFS ordering.
+      const batchEnd = Math.min(queue.length, queueHead + 16);
+      const batch = queue.slice(queueHead, batchEnd);
+      queueHead = batchEnd;
+      const batchDirents = await Promise.all(batch.map((current) => readdir(current.dirPath, { withFileTypes: true }).catch(() => null)));
 
-      for (const dirent of dirents) {
-        if (scanned >= FILE_SEARCH_MAX_SCANNED || entries.length >= FILE_SEARCH_MAX_RESULTS) break;
-        scanned += 1;
-        const targetPath = path.join(current.dirPath, dirent.name);
-        const relative = (current.relative ? `${current.relative}/${dirent.name}` : dirent.name).split(path.sep).join("/");
-        const depth = current.depth + 1;
-        try {
-          const [info, realTarget] = await Promise.all([stat(targetPath), realpath(targetPath).catch(() => targetPath)]);
-          const outsideRoot = realTarget !== resolved.realRoot && !pathInside(resolved.realRoot, realTarget);
-          const type = outsideRoot ? "other" : fileTreeEntryType(dirent, info);
-          const entry = {
-            name: dirent.name,
-            path: relative,
-            type,
-            directory: type === "directory",
-            file: type === "file",
-            symlink: dirent.isSymbolicLink(),
-            outsideRoot,
-            size: info.size,
-            mtimeMs: info.mtimeMs,
-            extension: path.extname(dirent.name).toLowerCase(),
-            depth,
-            canOpenInWebui: type === "file",
-          };
-          if (fileSearchMatches(entry, queryLower)) entries.push(entry);
-          if (depth < FILE_SEARCH_MAX_DEPTH && type === "directory" && !FILE_SEARCH_EXCLUDED_DIRS.has(dirent.name) && !visitedRealDirs.has(realTarget)) {
-            visitedRealDirs.add(realTarget);
-            queue.push({ dirPath: targetPath, relative, depth });
+      for (let batchIndex = 0; batchIndex < batch.length; batchIndex += 1) {
+        if (scanned >= FILE_SEARCH_MAX_SCANNED || matchedCandidates.length >= FILE_SEARCH_MAX_RESULTS) {
+          // Rewind unconsumed directories so `truncated` accurately reflects remaining queue work.
+          queueHead -= (batch.length - batchIndex);
+          break;
+        }
+        const current = batch[batchIndex];
+        const dirents = batchDirents[batchIndex];
+        if (!dirents || !dirents.length) continue;
+        dirents.sort((a, b) => {
+          const aRank = a.isDirectory() ? 0 : a.isFile() ? 1 : 2;
+          const bRank = b.isDirectory() ? 0 : b.isFile() ? 1 : 2;
+          return aRank - bRank || a.name.localeCompare(b.name);
+        });
+
+        for (const dirent of dirents) {
+          if (scanned >= FILE_SEARCH_MAX_SCANNED || matchedCandidates.length >= FILE_SEARCH_MAX_RESULTS) break;
+          scanned += 1;
+          const targetPath = path.join(current.dirPath, dirent.name);
+          const relative = current.relative ? `${current.relative}/${dirent.name}` : dirent.name;
+          const depth = current.depth + 1;
+          const isSymlink = dirent.isSymbolicLink();
+          const nameLower = dirent.name.toLowerCase();
+          const matches = nameLower.includes(queryLower) || relative.toLowerCase().includes(queryLower);
+
+          if (!isSymlink) {
+            const isDirectory = dirent.isDirectory();
+            const isFile = !isDirectory && dirent.isFile();
+            if (matches) {
+              matchedCandidates.push({ dirent, targetPath, relative, depth, isSymlink: false, knownType: isDirectory ? "directory" : isFile ? "file" : "" });
+            }
+            if (depth < FILE_SEARCH_MAX_DEPTH && isDirectory && !FILE_SEARCH_EXCLUDED_DIRS.has(dirent.name)) {
+              const realTarget = path.join(current.realDir, dirent.name);
+              if (!visitedRealDirs.has(realTarget)) {
+                visitedRealDirs.add(realTarget);
+                queue.push({ dirPath: targetPath, realDir: realTarget, relative, depth });
+              }
+            }
+            continue;
           }
-        } catch (error) {
-          const entry = { name: dirent.name, path: relative, type: "error", directory: false, file: false, depth, error: sanitizeError(error), canOpenInWebui: false };
-          if (fileSearchMatches(entry, queryLower)) entries.push(entry);
+
+          // Symlinks must be stat + realpath verified to enforce workspace boundary and avoid cycles.
+          try {
+            const [info, realTarget] = await Promise.all([stat(targetPath), realpath(targetPath).catch(() => targetPath)]);
+            const outsideRoot = realTarget !== resolved.realRoot && !pathInside(resolved.realRoot, realTarget);
+            const type = outsideRoot ? "other" : fileTreeEntryType(dirent, info);
+            if (matches) {
+              matchedCandidates.push({
+                entry: {
+                  name: dirent.name,
+                  path: relative,
+                  type,
+                  directory: type === "directory",
+                  file: type === "file",
+                  symlink: true,
+                  outsideRoot,
+                  size: info.size,
+                  mtimeMs: info.mtimeMs,
+                  extension: path.extname(dirent.name).toLowerCase(),
+                  depth,
+                  canOpenInWebui: type === "file",
+                },
+              });
+            }
+            if (depth < FILE_SEARCH_MAX_DEPTH && type === "directory" && !FILE_SEARCH_EXCLUDED_DIRS.has(dirent.name) && !visitedRealDirs.has(realTarget)) {
+              visitedRealDirs.add(realTarget);
+              queue.push({ dirPath: targetPath, realDir: realTarget, relative, depth });
+            }
+          } catch (error) {
+            if (matches) {
+              matchedCandidates.push({
+                entry: { name: dirent.name, path: relative, type: "error", directory: false, file: false, depth, error: sanitizeError(error), canOpenInWebui: false },
+              });
+            }
+          }
         }
       }
     }
-    truncated = queue.length > 0 || scanned >= FILE_SEARCH_MAX_SCANNED || entries.length >= FILE_SEARCH_MAX_RESULTS;
+
+    // Stat only matching non-symlink entries in parallel with bounded concurrency.
+    const entries = new Array(matchedCandidates.length);
+    let statCursor = 0;
+    const statWorker = async () => {
+      while (statCursor < matchedCandidates.length) {
+        const idx = statCursor++;
+        const candidate = matchedCandidates[idx];
+        if (candidate.entry) {
+          entries[idx] = candidate.entry;
+          continue;
+        }
+        try {
+          const info = await stat(candidate.targetPath);
+          const type = fileTreeEntryType(candidate.dirent, info);
+          entries[idx] = {
+            name: candidate.dirent.name,
+            path: candidate.relative,
+            type,
+            directory: type === "directory",
+            file: type === "file",
+            symlink: false,
+            outsideRoot: false,
+            size: info.size,
+            mtimeMs: info.mtimeMs,
+            extension: path.extname(candidate.dirent.name).toLowerCase(),
+            depth: candidate.depth,
+            canOpenInWebui: type === "file",
+          };
+        } catch (error) {
+          entries[idx] = {
+            name: candidate.dirent.name,
+            path: candidate.relative,
+            type: "error",
+            directory: false,
+            file: false,
+            depth: candidate.depth,
+            error: sanitizeError(error),
+            canOpenInWebui: false,
+          };
+        }
+      }
+    };
+    const statWorkers = Array.from({ length: Math.min(FILE_TREE_ENTRY_STAT_CONCURRENCY, matchedCandidates.length) }, () => statWorker());
+    const [gitStatus] = await Promise.all([gitStatusPromise, Promise.all(statWorkers)]);
+    const truncated = queueHead < queue.length || scanned >= FILE_SEARCH_MAX_SCANNED || entries.length >= FILE_SEARCH_MAX_RESULTS;
     const gitIgnored = await readWorkspaceGitIgnoredPaths(resolved.root, entries, gitStatus?.root);
     return {
       root: resolved.root,
