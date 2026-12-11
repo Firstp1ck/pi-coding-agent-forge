@@ -262,8 +262,8 @@ assert.equal(
 );
 assert.match(
   app,
-  /function renderControlVisibilitySetupDialog\(\)[\s\S]*CONTROL_VISIBILITY_GROUP_LABELS\.map[\s\S]*CONTROL_VISIBILITY_CATALOG\.filter[\s\S]*checkbox\.dataset\.visibilitySetupId = entry\.id[\s\S]*body\.replaceChildren\(\.\.\.groups\)/,
-  "the five setup groups and their checkboxes should be generated from the canonical catalog",
+  /function renderControlVisibilitySetupDialog\(\)[\s\S]*activeControlVisibilityCatalog\(\)[\s\S]*CONTROL_VISIBILITY_GROUP_LABELS\.map[\s\S]*checkbox\.dataset\.visibilitySetupId = entry\.id[\s\S]*body\.replaceChildren\(\.\.\.groups\)/,
+  "the five setup groups and their checkboxes should be generated from the active canonical catalog",
 );
 assert.match(
   app,

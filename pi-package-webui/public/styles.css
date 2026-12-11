@@ -2559,9 +2559,9 @@ body.control-deck-section-dragging .side-panel-empty-drop-target {
   outline-offset: 0.16rem;
   border-radius: 0.2rem;
 }
-.side-panel-controls select,
-.side-panel-controls button,
-.side-panel-controls input:not([type="checkbox"]):not([type="file"]) {
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) select,
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) button,
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) input:not([type="checkbox"]):not([type="file"]) {
   width: 100%;
   min-width: 0;
   min-height: 2.25rem;
@@ -2623,7 +2623,7 @@ body.control-deck-section-dragging .side-panel-empty-drop-target {
   border-radius: 0.78rem;
   background: rgba(var(--ctp-crust-rgb), 0.42);
 }
-.side-panel-controls .model-search-result {
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) .model-search-result {
   display: grid;
   align-content: center;
   gap: 0.12rem;
@@ -2969,14 +2969,14 @@ body.control-deck-section-dragging .side-panel-empty-drop-target {
   font-size: var(--text-xs);
   font-weight: 650;
 }
-.side-panel-controls .toggle-control > span {
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) .toggle-control > span {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 0.45rem;
   min-width: 0;
 }
-.side-panel-controls .toggle-control-hint {
+:is(.side-panel-controls, :where(.settings-workspace) .control-group) .toggle-control-hint {
   margin-top: 0;
 }
 .toggle-control-hint.warning {
@@ -11669,6 +11669,9 @@ body:not(.mobile-keyboard-open) .composer-input-row:has(.composer-workflow-mode-
   padding-block: 0.28rem;
   font-size: var(--text-xs);
 }
+.event-filter-bar #eventDisplayModeSelect {
+  grid-column: 2 / -1;
+}
 .event-filter-status {
   color: var(--ctp-overlay);
   font-size: var(--text-xs);
@@ -15212,10 +15215,10 @@ button.git-workflow-step { min-height: 1.9rem; }
   .git-side-panel-file,
   button.git-workflow-step,
   .git-workflow-message-input,
-  .side-panel-controls select,
-  .side-panel-controls button,
-  .side-panel-controls input:not([type="checkbox"]):not([type="file"]),
-  .side-panel-controls .toggle-control {
+  :is(.side-panel-controls, :where(.settings-workspace) .control-group) select,
+  :is(.side-panel-controls, :where(.settings-workspace) .control-group) button,
+  :is(.side-panel-controls, :where(.settings-workspace) .control-group) input:not([type="checkbox"]):not([type="file"]),
+  :is(.side-panel-controls, :where(.settings-workspace) .control-group) .toggle-control {
     min-height: 44px;
   }
 }

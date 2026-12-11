@@ -36,19 +36,30 @@ let responseState=currentState, requests=[], errors=[], latestMessages=[];
 let tabStateCache=new Map(), availableModels=[];
 let workspaceDashboardCollapsed=false, thinkingOutputVisible=false;
 let toolOutputGloballyExpanded=false, mobilePhoneExperienceInstalled=false;
+let focusedShell={active:false}, focusedShellState={destination:'conversation',inspector:null};
+let draftConversations={activeId:null}, draftCwd='', agentBackend='pi';
+const activeDraftCwd=()=>draftCwd;
 const document={body:{classList:{contains(){return false;}}}};
 const elements={compactButton:{disabled:false,textContent:'Compact'},
   commandPaletteDialog:{open:true,close(){this.open=false;}}};
 const noop=()=>{};
 const contextUsageDetail=()=>'', footerAutoCompactionEnabled=()=>true;
 const footerAutoCompactionToggleAction=()=>'', isOptionalFeatureEnabled=()=>false;
+const detectedFeatures=new Set(['gitWorkflow']);
+const isOptionalFeatureDetected=id=>detectedFeatures.has(id);
+const optionalFeatureUnavailableMessage=id=>\`Feature \${id} unavailable\`;
+const hasAvailableCommand=()=>false;
 const OPTIONAL_FEATURE_BY_ID=new Map([
   ['tuiToolsCommand',{id:'tuiToolsCommand',setupAvailable:true}],
   ['tuiSkillsCommand',{id:'tuiSkillsCommand',setupAvailable:false}],
+  ['gitWorkflow',{id:'gitWorkflow',setupAvailable:true}],
+  ['workflows',{id:'workflows',setupAvailable:true}],
+  ['safetyGuard',{id:'safetyGuard',setupAvailable:false}],
 ]);
 const optionalFeatureSetupAvailable=feature=>feature?.setupAvailable===true;
-const setupRequests=[];
+const setupRequests=[], settingsOpenRequests=[];
 const openOptionalFeatureSetup=feature=>setupRequests.push(feature.id);
+const openNativeSettingsDialog=()=>settingsOpenRequests.push({tabId:activeTabId,draftId:draftConversations.activeId,cwd:draftCwd});
 const tabIndicator=()=>({label:'Idle'}), normalizeDisplayPath=value=>value;
 const hasLoadedRpcCommand=()=>false, commandUnavailableMessage=()=>"Unavailable in this fixture";
 const visibleCommands=()=>[], gitFooterRelevantStateChanged=()=>false;
@@ -154,16 +165,77 @@ test('explicit Setup actions retain current availability and captured session ch
   await run(`(async () => {
     const tools = buildCommandPaletteItems().find(action => action.id === 'settings:tools-setup');
     const skills = buildCommandPaletteItems().find(action => action.id === 'settings:skills-setup');
+    const gitSetup = buildCommandPaletteItems().find(action => action.id === 'settings:git-workflow-setup');
+    const workflowSetup = buildCommandPaletteItems().find(action => action.id === 'settings:workflow-setup');
+    const safetySetup = buildCommandPaletteItems().find(action => action.id === 'settings:safety-guard-setup');
     assert.equal(tools.available, true);
     assert.equal(skills.available, false);
+    assert.equal(gitSetup.available, true);
+    assert.equal(workflowSetup.available, true);
+    assert.equal(safetySetup.available, false);
     await executeCommandPaletteItem(skills);
+    await executeCommandPaletteItem(safetySetup);
     assert.equal(setupRequests.length, 0);
     await executeCommandPaletteItem(tools);
-    assert.equal(setupRequests[0], 'tuiToolsCommand');
+    await executeCommandPaletteItem(gitSetup);
+    await executeCommandPaletteItem(workflowSetup);
+    assert.deepEqual(setupRequests, ['tuiToolsCommand', 'gitWorkflow', 'workflows']);
     setupRequests.length = 0;
     invalidateShellSessionActions(activeTabId);
     await executeCommandPaletteItem(tools);
     assert.equal(setupRequests.length, 0);
     assert.match(errors.at(-1), /session has changed/);
+  })()`);
+});
+
+test('draft-ok Runtime settings captures draft identity and rejects same-folder draft switch or cwd change', async () => {
+  const run = fixture();
+  await run(`(async () => {
+    const liveSettings = buildCommandPaletteItems().find(action => action.id === 'native:settings');
+    assert.equal(liveSettings.scope, 'draft-ok');
+    assert.equal(checkActionTarget(liveSettings, shellActionTarget()).ok, true);
+    await executeCommandPaletteItem(liveSettings);
+    assert.equal(settingsOpenRequests.length, 1);
+
+    // Switch to draft A in /project
+    activeTabId = null;
+    sessionContext.activate(null);
+    activeTabGeneration = sessionContext.generation;
+    draftConversations.activeId = 'draft-A';
+    draftCwd = '/project';
+    settingsOpenRequests.length = 0;
+
+    const draftSettings = buildCommandPaletteItems().find(action => action.id === 'native:settings');
+    assert.equal(draftSettings.target.tabId, null);
+    assert.equal(draftSettings.target.draftId, 'draft-A');
+    assert.equal(draftSettings.target.cwd, '/project');
+    assert.equal(checkActionTarget(draftSettings, shellActionTarget()).ok, true);
+    await executeCommandPaletteItem(draftSettings);
+    assert.equal(settingsOpenRequests.length, 1);
+
+    // Same-folder switch to draft B must invalidate captured draft-A action
+    draftConversations.activeId = 'draft-B';
+    assert.equal(checkActionTarget(draftSettings, shellActionTarget()).ok, false);
+    await executeCommandPaletteItem(draftSettings);
+    assert.equal(settingsOpenRequests.length, 1);
+    assert.match(errors.at(-1), /active draft has changed/);
+
+    // Same draft ID with changed cwd must also invalidate captured action
+    const draftBSettings = buildCommandPaletteItems().find(action => action.id === 'native:settings');
+    draftCwd = '/other-project';
+    assert.equal(checkActionTarget(draftBSettings, shellActionTarget()).ok, false);
+    await executeCommandPaletteItem(draftBSettings);
+    assert.equal(settingsOpenRequests.length, 1);
+    assert.match(errors.at(-1), /working directory has changed/);
+
+    // OMP backend disables Pi-only settings/auth actions with clear reason even on drafts
+    agentBackend = 'omp';
+    const ompItems = buildCommandPaletteItems();
+    for (const id of ['native:settings', 'native:login', 'native:logout']) {
+      const item = ompItems.find(action => action.id === id);
+      assert.equal(item.available, false, id + ' should be unavailable on OMP');
+      assert.match(item.unavailableReason, /OMP backend/);
+      assert.equal(checkActionTarget(item, shellActionTarget()).ok, false);
+    }
   })()`);
 });

@@ -78,8 +78,8 @@ assert.match(
 // switches, OS changes) never persists, so a degraded bundle load cannot clobber picks.
 assert.match(
   app,
-  /if \(persist\) \{\s*storeSchemeTheme\(isLight \? "light" : "dark", theme\.name\);\s*storeThemeName\(theme\.name\);\s*\}/,
-  "applyTheme's persist branch must write the theme's matching scheme slot and the legacy key",
+  /if \(persist\) \{\s*const resolvedScheme = isLight \? "light" : "dark";\s*storeSchemeTheme\(resolvedScheme, theme\.name\);\s*storeThemeName\(theme\.name\);\s*if \(themeSchemeMode !== resolvedScheme\) \{[\s\S]*?themeSchemeMode = resolvedScheme;\s*storeThemeMode\(themeSchemeMode\);\s*updateColorSchemeListener\(\);\s*renderThemeSchemeToggle\(\);/,
+  "applyTheme's persist branch must write the matching scheme slot, legacy key, and align themeSchemeMode when picking an opposite-scheme theme",
 );
 assert.equal(
   (app.match(/setThemeByName\([^;]*persist: true/g) || []).length,

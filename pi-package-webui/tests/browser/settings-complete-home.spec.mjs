@@ -161,8 +161,13 @@ test('tool output expansion uses the existing browser preference and stays in Ap
   const initial = await stored();
   await search(page).fill('bash');
   await result(page, 'Tool output expansion').getByRole('button').click();
-  await expect.poll(stored).not.toBe(initial);
+  // Search must reveal and focus the card without mutating the preference.
   await expect(category(page, 'Appearance')).toHaveAttribute('aria-current', 'page');
+  await expect(card(page, 'Tool output expansion')).toBeFocused();
+  expect(await stored()).toBe(initial);
+  await expect(card(page, 'Tool output expansion').locator('..')).toContainText('Collapsed');
+  await card(page, 'Tool output expansion').click();
+  await expect.poll(stored).not.toBe(initial);
   await expect(card(page, 'Tool output expansion').locator('..')).toContainText('Expanded');
   await card(page, 'Tool output expansion').click();
   await expect(card(page, 'Tool output expansion').locator('..')).toContainText('Collapsed');

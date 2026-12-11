@@ -43,7 +43,7 @@ import { createSessionEventStream } from "./platform-event-stream.mjs";
 import { createExtensionRequestStore } from "./session-extension-requests.mjs";
 import { filterActionItems, checkActionTarget } from "./shell-actions.mjs";
 import { createShellHistory } from "./shell-navigation.mjs";
-import { readShellPreferences, writeShellPreferences, effectiveShellPreferences, resolveShellMode } from "./shell-preferences.mjs";
+import { SHELL_PREFERENCES_STORAGE_KEY, readShellPreferences, writeShellPreferences, effectiveShellPreferences, resolveShellMode } from "./shell-preferences.mjs";
 import { createViewHost } from "./shell-view-host.mjs";
 import { createSurfaceCoordinator } from "./shell-surfaces.mjs";
 import { aurReviewSafePath as parsedAurReviewSafePath, parseAurReviewPayload as parseValidatedAurReviewPayload } from "./aur-review-payload.mjs";
@@ -180,6 +180,7 @@ const elements = {
   followUpQueueCloseButton: $("#followUpQueueCloseButton"),
   busyPromptBehaviorTag: $("#busyPromptBehaviorTag"),
   busyPromptBehaviorMenu: $("#busyPromptBehaviorMenu"),
+  busyPromptBehaviorSelect: $("#busyPromptBehaviorSelect"),
   sessionSkillTags: $("#sessionSkillTags"),
   intercomConversationTags: $("#intercomConversationTags"),
   intercomConversationDialog: $("#intercomConversationDialog"),
@@ -408,6 +409,7 @@ const elements = {
   gitFooterContextMenu: $("#gitFooterContextMenu"),
   eventTreeContextMenu: $("#eventTreeContextMenu"),
   eventFilterSelect: $("#eventFilterSelect"),
+  eventDisplayModeSelect: $("#eventDisplayModeSelect"),
   eventFilterStatus: $("#eventFilterStatus"),
   eventFilterEmpty: $("#eventFilterEmpty"),
   eventDisplayDetailedAction: $("#eventDisplayDetailedAction"),
@@ -1446,6 +1448,7 @@ let subagentLaunchSlotLoading = false;
 let subagentLaunchSlotSaving = false;
 let subagentLaunchSlotError = "";
 let subagentLaunchSlotRequestSerial = 0;
+let subagentLaunchSlotRequestToken = 0;
 let subagentLaunchSlotReloadRequired = false;
 const subagentLaunchSlotReloadTabs = new Set();
 registerTabScoped(subagentLaunchSlotReloadTabs);
@@ -2495,12 +2498,23 @@ function renderFocusedShell() {
     },
   });
   syncFocusedComposerDisclosure();
+  // Restoration order on Compact exit is load-bearing:
+  // 1. focusedShell.update({ enabled: false }) restores inspector sections & settingsRoot.
+  // 2. settingsWorkspace.update({ enabled: false }) restores nested panels & borrowed groups.
+  // 3. reconcileControlDeckHosts() moves restored version/footer nodes into the active Classic deck.
+  const remoteEnabled = isOptionalFeatureEnabled("remoteWebui");
+  const remoteReady = remoteEnabled && hasAvailableCommand("remote");
   settingsWorkspace?.update({
     enabled: focusedShell.active, destination: focusedShellState.destination,
     category: settingsCategory(focusedShellState.inspector), target: shellActionTarget(),
     actions: focusedToolsActions(),
     features: OPTIONAL_FEATURES.map(feature => ({ ...feature, description: `${feature.description} ${optionalFeatureStatus(feature.id).detail || ""}` })),
+    connectionState: {
+      readyForLiveSession: remoteEnabled && !remoteReady && !activeTabId,
+      message: optionalFeatureUnavailableMessage("remoteWebui"),
+    },
   });
+  if (wasActive && !focusedShell.active) reconcileControlDeckHosts();
   const resourcesVisible = focusedShell.active && focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "resources";
   const activitySamplingVisible = focusedShell.active && focusedShellState.destination === "activity" && focusedShellState.inspector === "sampling";
   if (activitySamplingVisible) ensureSamplingParametersLoaded();
@@ -2508,6 +2522,7 @@ function renderFocusedShell() {
     const target = shellActionTarget();
     settingsResourcesTarget = target;
     ensureSamplingParametersLoaded();
+    if (elements.subagentLaunchSlots?.open) revealSubagentLaunchSlotConfigIfDeferred();
     void refreshCodexFastMode(activeTabContext(), { readOnly: true }).then(() => {
       if (settingsResourcesTarget === target && isCurrentSettingsTarget(target)) renderFocusedShell();
     }).catch(error => {
@@ -2520,12 +2535,19 @@ function renderFocusedShell() {
   const voiceTarget = focusedShell.active && focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "voice" ? shellActionTarget() : null;
   if (voiceTarget && (!settingsVoiceTarget || !isCurrentSettingsTarget(settingsVoiceTarget))) {
     settingsVoiceTarget = voiceTarget;
-    renderConversationVoicePanelNotice("Loading voices…");
-    void loadConversationVoices(activeTabContext());
+    if (!activeTabId) {
+      renderConversationVoicePanelNotice("Open or start a session to load and switch Piper voices.");
+    } else {
+      renderConversationVoicePanelNotice("Loading voices…");
+      void loadConversationVoices(activeTabContext());
+    }
   } else if (!voiceTarget) settingsVoiceTarget = null;
   if (focusedShell.active && focusedShellState.destination === "settings" && pendingSettingsReveal) {
     const entry = settingsWorkspace.reveal(pendingSettingsReveal);
-    if (entry) pendingSettingsReveal = null;
+    if (entry) {
+      pendingSettingsReveal = null;
+      if (entry.id === "agent-models") revealSubagentLaunchSlotConfigIfDeferred();
+    }
   }
   syncDocumentArtifactHost();
   syncFocusedWidgetPlacement();
@@ -2541,6 +2563,13 @@ function renderFocusedShell() {
     setComposerActionsOpen(false);
     composerModeRenderSignature = "";
     updateComposerModeButtons();
+    refreshControlVisibilitySetupDialog();
+  }
+  if (focusedShell.active && elements.workspaceDashboardToggleButton) {
+    const homeOpen = focusedShellState.destination === "home";
+    elements.workspaceDashboardToggleButton.setAttribute("aria-expanded", homeOpen ? "true" : "false");
+    const tooltip = homeOpen ? "Hide workspace overview" : "Show workspace overview";
+    elements.workspaceDashboardToggleButton.setAttribute("aria-label", tooltip);
   }
   if (focusedShell.active && focusedShell.inspector !== previousInspector) {
     if (focusedShell.inspector === "git") renderGitPanel();
@@ -2570,8 +2599,9 @@ function saveFocusedShellPreferences(patch) {
   try { result = writeShellPreferences(window.localStorage, value); }
   catch { result = { ok: false, reason: "unavailable" }; }
   if (!result.ok) {
-    addEvent(`Desktop layout could not be saved (${result.reason}). Your current layout is unchanged.`, "error");
+    addEvent(`Shell preference could not be saved (${result.reason}). Your current layout is unchanged.`, "error");
     $("#desktopShellSelect").value = shellPreferenceState.value.desktopLayout;
+    $("#focusedNavigationSelect").value = shellPreferenceState.value.navigation || "left";
     return false;
   }
   shellPreferenceRecord = { status: "valid", value };
@@ -2648,13 +2678,17 @@ function restoreShellNavigation(event) {
 
 function isCurrentSettingsTarget(target) {
   const current = shellActionTarget();
-  return target?.tabId === current.tabId && target?.generation === current.generation && target?.sessionIdentity === current.sessionIdentity;
+  return target?.tabId === current.tabId
+    && target?.generation === current.generation
+    && target?.sessionIdentity === current.sessionIdentity
+    && (target?.draftId || null) === (current.draftId || null)
+    && (target?.cwd || "") === (current.cwd || "");
 }
 
-function invokeSettingsAction(actionId, target) {
+function invokeSettingsAction(actionId, target, { triggerButton = null } = {}) {
   if (!isCurrentSettingsTarget(target)) return;
   const action = focusedToolsActions().find(action => action.id === actionId);
-  if (action) return invokeFocusedTool({ ...action, target });
+  if (action) return invokeFocusedTool({ ...action, target }, { triggerButton });
 }
 
 function navigateSettings(category, setting, target) {
@@ -2662,13 +2696,24 @@ function navigateSettings(category, setting, target) {
   if (!navigateFocusedShell("settings", `settings:${category}`, { setting })) return;
   settingsWorkspace.clearSearch();
   const entry = settingsWorkspace.getEntries().find(entry => entry.id === setting);
-  if (entry?.actionId && entry.available) invokeSettingsAction(entry.actionId, target);
+  if (entry?.actionId && entry.available && !entry.mutatesOnInvoke) {
+    const triggerButton = settingsWorkspace.getActionButton?.(entry.id) || null;
+    invokeSettingsAction(entry.actionId, target, { triggerButton });
+  }
 }
 
 function focusedToolsActions() {
   const context = shellActionTarget();
   const sectionActions = focusedInspectorRecords().map(record => {
     const destination = focusedSectionDestination(record.id);
+    if (record.id === "controls") {
+      return {
+        id: "view:controls", scope: "browser", category: "Settings",
+        label: "Settings",
+        description: "Open WebUI settings", keywords: "settings controls preferences appearance", available: true,
+        run: () => navigateFocusedShell("settings", "settings:appearance"),
+      };
+    }
     return {
       id: `view:${record.id}`, scope: "browser", category: destination === "settings" ? "Settings" : destination === "project" ? "Project" : destination === "conversation" ? "Session" : "Activity",
       label: record.label || record.button?.querySelector(".side-panel-section-label")?.textContent || record.id,
@@ -2700,7 +2745,10 @@ function focusedToolsActions() {
   };
   const paletteActions = buildCommandPaletteItems();
   const nativeLabels = new Set(paletteActions.filter(action => action.id.startsWith("native:")).map(action => action.label));
-  const distinctActions = paletteActions.filter(action => !action.id.startsWith("command:") || !nativeLabels.has(action.label));
+  const distinctActions = paletteActions.filter(action =>
+    (!action.id.startsWith("command:") || !nativeLabels.has(action.label))
+    && !(focusedShell?.active && action.id === "layout:control-deck")
+  );
   return [...sectionActions, modelShortcuts, modelShortcutsLayout, ...distinctActions.map(action => ({
     ...action,
     category: action.kind === "Model" ? "Models" : action.kind === "Thread" ? "Sessions" : action.destination === "project" ? "Project" : action.destination === "settings" ? "Settings" : action.destination === "activity" ? "Activity" : "Session",
@@ -2724,7 +2772,7 @@ function focusedToolsSnapshot() {
   return { actions, pinnedIds, contextLabel: threadDisplayTitle(activeTab()?.title) || "No active session" };
 }
 
-async function invokeFocusedTool(captured) {
+async function invokeFocusedTool(captured, { triggerButton: explicitTrigger = null } = {}) {
   try {
     const target = checkActionTarget(captured, shellActionTarget());
     if (!target.ok) throw new Error(target.reason);
@@ -2732,7 +2780,8 @@ async function invokeFocusedTool(captured) {
     if (!current) throw new Error("This action is no longer available. Reopen All tools.");
     const availability = checkActionTarget({ ...current, target: captured.target }, shellActionTarget());
     if (!availability.ok) throw new Error(availability.reason);
-    const triggerButton = focusedShell.closeTools();
+    const closedTrigger = focusedShell.closeTools();
+    const triggerButton = explicitTrigger || closedTrigger;
     await current.run({ triggerButton });
   } catch (error) { addEvent(error.message || String(error), "error"); }
 }
@@ -3890,7 +3939,7 @@ const OPTIONAL_FEATURES = [
     label: "Codex Fast mode",
     packageName: "@firstpick/pi-extension-codex-fast-mode",
     capabilityLabel: "/fast-mode",
-    description: "Session-scoped Codex subscription Fast mode selector in the Codex Usage panel. Spends extra subscription credits while enabled.",
+    description: "Session-scoped Codex subscription Fast mode selector in Codex Usage (Classic) and Settings → Models and resources (Compact). Spends extra subscription credits while enabled.",
   },
   {
     id: "themeBundle",
@@ -4383,8 +4432,8 @@ const SETTINGS_DOUBLE_ESCAPE_OPTIONS = [
 ];
 const SETTINGS_TREE_FILTER_OPTIONS = ["default", "no-tools", "user-only", "labeled-only", "all"];
 const SETTINGS_OUTPUT_MODE_OPTIONS = [
-  { value: "normal", label: "normal" },
-  { value: "compact-v1", label: "compact-v1" },
+  { value: "normal", label: "Normal" },
+  { value: "compact-v1", label: "Compact (compact-v1)" },
 ];
 const SETTINGS_IMAGE_WIDTH_OPTIONS = ["60", "80", "120"];
 const SETTINGS_EDITOR_PADDING_OPTIONS = ["0", "1", "2", "3"];
@@ -5604,7 +5653,10 @@ function restoreSidePanelSectionVisibility() {
 
 function setSidePanelSectionCollapsed(record, collapsed, { persist = true } = {}) {
   record.section.classList.toggle("collapsed", collapsed);
-  record.content.hidden = collapsed;
+  // Keep borrowed content visible while mounted in Compact; Classic's section class remains source of truth.
+  if (record.content.parentElement === record.section) {
+    record.content.hidden = collapsed;
+  }
   syncUsageVisibility();
   record.button.setAttribute("aria-expanded", collapsed ? "false" : "true");
   updateSidePanelSectionEditAffordance(record);
@@ -6291,6 +6343,7 @@ function renderAgentDoneNotificationsToggle() {
   elements.agentDoneNotificationsToggle.disabled = !supported || permission === "denied";
   elements.agentDoneNotificationsToggle.setAttribute("aria-describedby", "agentDoneNotificationsStatus");
   if (elements.agentDoneNotificationsStatus) elements.agentDoneNotificationsStatus.textContent = agentDoneNotificationsStatusText();
+  scheduleFocusedShellRender();
 }
 
 async function setAgentDoneNotificationsEnabled(enabled, { requestPermission = false, announce = false } = {}) {
@@ -8016,9 +8069,10 @@ async function saveSkillEditor() {
 }
 
 function renderBusyPromptBehaviorTag() {
+  const behavior = normalizeBusyPromptBehavior(busyPromptBehavior);
+  if (elements.busyPromptBehaviorSelect) elements.busyPromptBehaviorSelect.value = behavior;
   const tag = elements.busyPromptBehaviorTag;
   if (!tag) return;
-  const behavior = normalizeBusyPromptBehavior(busyPromptBehavior);
   const label = BUSY_PROMPT_BEHAVIOR_LABELS[behavior] || BUSY_PROMPT_BEHAVIOR_LABELS.followUp;
   tag.textContent = label;
   tag.classList.toggle("follow-up", behavior === "followUp");
@@ -8853,7 +8907,7 @@ function persistWorkspaceDashboardCollapsed(collapsed) {
 function setWorkspaceDashboardCollapsed(collapsed, { persist = true } = {}) {
   if (focusedShell?.active && persist) { navigateFocusedShell(collapsed ? "conversation" : "home"); return; }
   workspaceDashboardCollapsed = !!collapsed;
-  if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
+  if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
   if (elements.workspaceDashboardToggleButton) {
     elements.workspaceDashboardToggleButton.setAttribute("aria-expanded", workspaceDashboardCollapsed ? "false" : "true");
     const tooltip = workspaceDashboardCollapsed ? "Show workspace overview" : "Hide workspace overview";
@@ -9497,14 +9551,14 @@ async function retryServerConnection() {
   }
 }
 
-function scopedApiPath(path, tabId = activeTabId) {
+function scopedApiPath(path, tabId = activeTabId, cwd) {
   if (!path.startsWith("/api/") || path === "/api/tabs" || path.startsWith("/api/tabs?") || path.startsWith("/api/tabs/")) return path;
   const url = new URL(path, window.location.origin);
   if (tabId) {
     url.searchParams.set("tab", tabId);
   } else {
     url.searchParams.set("draft", "1");
-    const draftCwd = activeDraftCwd();
+    const draftCwd = cwd !== undefined ? cwd : activeDraftCwd();
     if (draftCwd && !url.searchParams.has("cwd")) url.searchParams.set("cwd", draftCwd);
   }
   return `${url.pathname}${url.search}${url.hash}`;
@@ -9514,8 +9568,8 @@ function scopedApiPath(path, tabId = activeTabId) {
 // the same catalogs) share one in-flight fetch. Callers still get their own resolved value.
 const inFlightGetRequests = new Map();
 
-async function api(path, { method = "GET", body, tabId = activeTabId, scoped = true, signal, timeoutMs } = {}) {
-  const url = scoped ? scopedApiPath(path, tabId) : path;
+async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scoped = true, signal, timeoutMs } = {}) {
+  const url = scoped ? scopedApiPath(path, tabId, cwd) : path;
   const normalizedMethod = String(method || "GET").toUpperCase();
   if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
     const requestKey = scoped ? `${activeTabGeneration}:${url}` : url;
@@ -9589,7 +9643,11 @@ function isWebuiDevMetadata(data) {
 function renderPiVersionButton() {
   const button = elements.piVersionButton;
   if (!button) return;
-  if (agentBackend === "omp") { button.hidden = true; return; }
+  if (agentBackend === "omp") {
+    button.hidden = true;
+    scheduleFocusedShellRender();
+    return;
+  }
   const label = formatWebuiVersion(piVersion);
   button.hidden = !label;
   button.textContent = label ? `Pi ${label}` : "";
@@ -9602,6 +9660,7 @@ function renderPiVersionButton() {
     button.title = stateText ? `${base} — ${stateText}` : base;
     button.setAttribute("aria-label", stateText ? `${base}, ${stateText}` : base);
   }
+  scheduleFocusedShellRender();
 }
 
 function renderWebuiVersionButton() {
@@ -9619,6 +9678,7 @@ function renderWebuiVersionButton() {
     button.title = stateText ? `${base} — ${stateText}` : base;
     button.setAttribute("aria-label", stateText ? `${base}, ${stateText}` : base);
   }
+  scheduleFocusedShellRender();
 }
 
 function renderWebuiDevBadge() {
@@ -9750,6 +9810,7 @@ async function refreshWebuiVersion() {
     document.documentElement.dataset.agentBackend = agentBackend;
     const backendBadge = document.querySelector("#agentBackendBadge");
     if (backendBadge) { backendBadge.hidden = agentBackend !== "omp"; backendBadge.textContent = "OMP backend"; }
+    scheduleFocusedShellRender();
     setPiVersion(health.piVersion);
     setWebuiDevServer(isWebuiDevMetadata(health));
     webuiVersionLastFetchedAt = performance.now();
@@ -11781,10 +11842,11 @@ async function switchConversationVoice(voiceId) {
   const voice = conversationVoiceById(conversationVoiceLastData, wanted);
   const downloading = voice?.downloaded !== true;
   const startMessage = conversationVoiceStartMessage(voice, wanted);
+  const inlineVoiceSettings = Boolean(elements.conversationVoiceMenuPanel?.closest?.('.settings-page[data-settings-category="voice"]'));
   conversationVoiceSwitching = true;
   const label = conversationVoiceShortLabel(wanted);
   conversationVoicePending = { voiceId: wanted, phase: downloading ? "downloading" : "selecting", message: downloading ? `${label} ↓${conversationVoiceDownloadSizeText(voice)}…` : `${label}…` };
-  setConversationVoiceMenuOpen(true);
+  if (!inlineVoiceSettings) setConversationVoiceMenuOpen(true);
   renderConversationVoiceOptions();
   if (elements.conversationVoiceButton) elements.conversationVoiceButton.disabled = true;
   if (elements.conversationVoiceButtonLabel) elements.conversationVoiceButtonLabel.textContent = `→ ${conversationVoiceShortLabel(wanted)}…`;
@@ -11792,7 +11854,7 @@ async function switchConversationVoice(voiceId) {
     uiState: downloading ? "downloading" : "testing",
     statusText: downloading ? `Voice: downloading ${wanted} starting` : `Voice: testing ${wanted}`,
   }, { render: true, voiceLoop: true });
-  showConversationVoiceFeedback(`${startMessage} Progress appears on the Voice chip.`, "info");
+  showConversationVoiceFeedback(inlineVoiceSettings ? startMessage : `${startMessage} Progress appears on the Voice chip.`, "info");
   try {
     const response = await api("/api/conversation-voice", { method: "POST", body: { voice: wanted }, tabId: tabContext.tabId });
     if (isCurrentTabContext(tabContext)) {
@@ -11803,7 +11865,7 @@ async function switchConversationVoice(voiceId) {
       const output = cleanStatusText(response.data?.response?.data?.output || response.data?.response?.data?.message || "");
       renderConversationVoiceOptions(response.data);
       showConversationVoiceFeedback(`${downloading ? "Downloaded and selected" : "Selected"} conversation voice ${current}.${output ? ` ${output}` : ""}`, "info");
-      setConversationVoiceMenuOpen(false);
+      if (!inlineVoiceSettings) setConversationVoiceMenuOpen(false);
     }
   } catch (error) {
     if (isCurrentTabContext(tabContext)) {
@@ -12330,8 +12392,19 @@ function applyTheme(theme, { persist = false, announce = false } = {}) {
   currentThemeName = theme.name;
   if (elements.themeSelect && elements.themeSelect.value !== theme.name) elements.themeSelect.value = theme.name;
   if (persist) {
-    storeSchemeTheme(isLight ? "light" : "dark", theme.name);
+    const resolvedScheme = isLight ? "light" : "dark";
+    storeSchemeTheme(resolvedScheme, theme.name);
     storeThemeName(theme.name);
+    if (themeSchemeMode !== resolvedScheme) {
+      const switchedFromAuto = themeSchemeMode === "auto";
+      themeSchemeMode = resolvedScheme;
+      storeThemeMode(themeSchemeMode);
+      updateColorSchemeListener();
+      renderThemeSchemeToggle();
+      if (switchedFromAuto && announce) {
+        addEvent(`Theme mode switched from Auto to ${resolvedScheme === "light" ? "Light" : "Dark"} to match ${themeDisplayLabel(theme)}.`);
+      }
+    }
   }
   if (announce) addEvent(`theme changed to ${theme.label || displayThemeName(theme.name) || theme.name}`);
 }
@@ -13128,6 +13201,15 @@ function isAliveProjectTarget(target) {
 
 function isCurrentProjectTarget(target) {
   return isCurrentTabContext(target) && isAliveProjectTarget(target);
+}
+
+function isCurrentTabOrDraftTarget(target) {
+  if (!target) return false;
+  if (target.tabId) return isCurrentProjectTarget(target);
+  return isCurrentTabContext(target)
+    && !activeTabId
+    && (draftConversations.activeId || null) === (target.draftId || null)
+    && (activeDraftCwd() || "") === (target.cwd || "");
 }
 
 function isCurrentTabContext(context) {
@@ -14593,6 +14675,14 @@ const CONTROL_VISIBILITY_CATALOG = [
   { id: "tag.workflow-mode", group: "tags", label: "Workflow-mode tag", selector: "#workflowModeChip" },
 ];
 const CONTROL_VISIBILITY_REGISTRY = new Map(CONTROL_VISIBILITY_CATALOG.map((entry) => [entry.id, entry]));
+const COMPACT_INACTIVE_CONTROL_VISIBILITY_IDS = new Set(["composer.steer", "composer.follow-up", "tag.prompt-behavior"]);
+let renderedControlVisibilityCompactMode = null;
+
+function activeControlVisibilityCatalog() {
+  return focusedShell?.active
+    ? CONTROL_VISIBILITY_CATALOG.filter((item) => !COMPACT_INACTIVE_CONTROL_VISIBILITY_IDS.has(item.id))
+    : CONTROL_VISIBILITY_CATALOG;
+}
 
 function readStoredControlVisibilityHiddenIds() {
   const raw = readDurableLayoutCache(CONTROL_VISIBILITY_HIDDEN_IDS_STORAGE_KEY);
@@ -14631,6 +14721,7 @@ function applyControlVisibility(hiddenIdsOverride) {
   // Hiding composer actions leaves grid holes; repack/restore the saved layout.
   if (composerChanged) scheduleComposerActionSlotLayoutRestore();
   refreshControlVisibilitySetupDialog();
+  scheduleFocusedShellRender();
 }
 
 function persistControlVisibilityHiddenIds(hiddenIds) {
@@ -14664,11 +14755,15 @@ function setControlVisibilitySetupStatus(message = "") {
 function renderControlVisibilitySetupDialog() {
   const body = elements.controlVisibilitySetupBody;
   if (!body) return;
+  const catalog = activeControlVisibilityCatalog();
+  renderedControlVisibilityCompactMode = Boolean(focusedShell?.active);
   const groups = CONTROL_VISIBILITY_GROUP_LABELS.map(([groupId, groupLabel], groupIndex) => {
+    const entries = catalog.filter((item) => item.group === groupId);
+    if (!entries.length) return null;
     const fieldset = make("fieldset", "control-visibility-setup-group");
     fieldset.append(make("legend", "control-visibility-setup-group-label", groupLabel));
     const grid = make("div", "control-visibility-setup-grid");
-    for (const [entryIndex, entry] of CONTROL_VISIBILITY_CATALOG.filter((item) => item.group === groupId).entries()) {
+    for (const [entryIndex, entry] of entries.entries()) {
       const label = make("label", "control-visibility-setup-toggle");
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
@@ -14681,7 +14776,7 @@ function renderControlVisibilitySetupDialog() {
     }
     fieldset.append(grid);
     return fieldset;
-  });
+  }).filter(Boolean);
   body.replaceChildren(...groups);
 }
 
@@ -14689,19 +14784,25 @@ function refreshControlVisibilitySetupDialog() {
   const dialog = elements.controlVisibilitySetupDialog;
   const body = elements.controlVisibilitySetupBody;
   if (!dialog?.open || !body) return;
+  if (renderedControlVisibilityCompactMode !== Boolean(focusedShell?.active) || !body.childElementCount) {
+    renderControlVisibilitySetupDialog();
+  }
+  const catalog = activeControlVisibilityCatalog();
   const hiddenSet = new Set(userControlHiddenIds());
   for (const checkbox of body.querySelectorAll("[data-visibility-setup-id]")) {
     checkbox.checked = !hiddenSet.has(checkbox.dataset.visibilitySetupId);
   }
-  const visibleCount = CONTROL_VISIBILITY_CATALOG.filter((entry) => !hiddenSet.has(entry.id)).length;
-  setControlVisibilitySetupStatus(`${visibleCount} of ${CONTROL_VISIBILITY_CATALOG.length} optional controls shown by preference.`);
+  const visibleCount = catalog.filter((entry) => !hiddenSet.has(entry.id)).length;
+  setControlVisibilitySetupStatus(`${visibleCount} of ${catalog.length} optional controls shown by preference.`);
 }
 
 function openControlVisibilitySetupDialog(trigger = null) {
   const dialog = elements.controlVisibilitySetupDialog;
   if (!dialog) return;
   controlVisibilitySetupFocusReturn = trigger instanceof HTMLElement ? trigger : elements.promptInput;
-  if (!elements.controlVisibilitySetupBody?.childElementCount) renderControlVisibilitySetupDialog();
+  if (renderedControlVisibilityCompactMode !== Boolean(focusedShell?.active) || !elements.controlVisibilitySetupBody?.childElementCount) {
+    renderControlVisibilitySetupDialog();
+  }
   if (!dialog.open) dialog.showModal();
   refreshControlVisibilitySetupDialog();
   queueMicrotask(() => elements.controlVisibilitySetupBody?.querySelector("input")?.focus({ preventScroll: true }));
@@ -14806,9 +14907,12 @@ function showControlVisibilityRegionMenu(trigger, { clientX, clientY }) {
   if (!menu) return;
   const hiddenSet = new Set(userControlHiddenIds());
   const children = [controlVisibilityMenuLabel("Choose visible controls")];
+  const catalog = activeControlVisibilityCatalog();
   for (const [groupId, groupLabel] of CONTROL_VISIBILITY_GROUP_LABELS) {
+    const entries = catalog.filter((item) => item.group === groupId);
+    if (!entries.length) continue;
     children.push(controlVisibilityMenuLabel(groupLabel));
-    for (const entry of CONTROL_VISIBILITY_CATALOG.filter((item) => item.group === groupId)) {
+    for (const entry of entries) {
       const button = make("button", "control-visibility-menu-item side-panel-context-menu-item", entry.label);
       button.type = "button";
       button.setAttribute("role", "menuitemcheckbox");
@@ -19891,7 +19995,10 @@ function clearUnreadEvents() { activityEvents.clearUnread(); }
 function revealSidePanelSectionById(id) {
   if (focusedShell?.active) {
     const destination = focusedSectionDestination(id);
-    navigateFocusedShell(destination, destination === "settings" ? null : id);
+    const inspector = destination === "settings"
+      ? (id === "optional-features" ? "settings:features" : "settings:appearance")
+      : id;
+    navigateFocusedShell(destination, inspector);
     return;
   }
   const record = sidePanelSectionRecords().find((entry) => entry.id === id);
@@ -26283,42 +26390,56 @@ async function reloadSubagentLaunchSlotConfig() {
   await loadSubagentLaunchSlotConfig();
 }
 
-function applySavedSubagentLaunchSlotConfig(data) {
+function applySavedSubagentLaunchSlotConfig(data, targetTabId = activeTabId) {
   subagentLaunchSlotConfig = data || null;
-  subagentLaunchSlotConfigTabId = activeTabId;
+  subagentLaunchSlotConfigTabId = targetTabId;
   subagentLaunchSlotDraft = cloneLaunchSlotRoles(data?.roles || {});
-  if (data?.changed === true && data?.reloadRequired === true && activeTabId) {
-    subagentLaunchSlotReloadTabs.add(activeTabId);
+  if (data?.changed === true && data?.reloadRequired === true && targetTabId) {
+    subagentLaunchSlotReloadTabs.add(targetTabId);
   }
-  subagentLaunchSlotReloadRequired = subagentLaunchSlotReloadTabs.has(activeTabId);
+  subagentLaunchSlotReloadRequired = subagentLaunchSlotReloadTabs.has(targetTabId);
 }
 
 async function saveSubagentLaunchSlotConfig({ inherit = false } = {}) {
-  if (!subagentLaunchSlotConfig || !subagentLaunchSlotConfigTabId || subagentLaunchSlotConfigTabId !== activeTabId) {
+  const originTarget = projectTargetFromContext();
+  if (!subagentLaunchSlotConfig || !subagentLaunchSlotConfigTabId || !originTarget.tabId || subagentLaunchSlotConfigTabId !== originTarget.tabId) {
     subagentLaunchSlotError = "Return to the thread that owns this launch-slot draft before saving.";
     renderSubagentLaunchSlots();
     return;
   }
+  const originScope = subagentLaunchSlotScope;
+  const requestToken = ++subagentLaunchSlotRequestToken;
   subagentLaunchSlotSaving = true;
   subagentLaunchSlotError = "";
   renderSubagentLaunchSlots();
   try {
     const body = {
-      tab: activeTabId,
-      scope: subagentLaunchSlotScope,
+      tab: originTarget.tabId,
+      scope: originScope,
       revision: subagentLaunchSlotConfig.revision,
     };
     if (inherit) body.inherit = true;
     else body.roles = cloneLaunchSlotRoles(subagentLaunchSlotDraftRoles());
     const response = await api("/api/subagents/config", { method: "POST", body, scoped: false });
-    applySavedSubagentLaunchSlotConfig(response.data);
+    if (response.data?.changed === true && response.data?.reloadRequired === true && isAliveProjectTarget(originTarget)) {
+      subagentLaunchSlotReloadTabs.add(originTarget.tabId);
+    }
+    if (requestToken !== subagentLaunchSlotRequestToken || !isCurrentProjectTarget(originTarget) || subagentLaunchSlotScope !== originScope) {
+      return;
+    }
+    applySavedSubagentLaunchSlotConfig(response.data, originTarget.tabId);
     setSubagentLaunchSlotAnnouncement(inherit ? "This project now uses user-default agent models." : "Agent models saved.");
   } catch (error) {
+    if (requestToken !== subagentLaunchSlotRequestToken || !isCurrentProjectTarget(originTarget) || subagentLaunchSlotScope !== originScope) {
+      return;
+    }
     const conflict = error?.statusCode === 409;
     subagentLaunchSlotError = `${conflict ? "Conflict: reload configuration before saving." : "Could not save agent models:"} ${conflict ? "" : error.message || String(error)}`.trim();
   } finally {
-    subagentLaunchSlotSaving = false;
-    renderSubagentLaunchSlots();
+    if (requestToken === subagentLaunchSlotRequestToken) {
+      subagentLaunchSlotSaving = false;
+      renderSubagentLaunchSlots();
+    }
   }
 }
 
@@ -26329,21 +26450,32 @@ async function resetSubagentLaunchSlotProjectScope() {
 }
 
 async function reloadActiveTabForSubagentLaunchSlots() {
-  if (!subagentLaunchSlotReloadRequired || subagentLaunchSlotConfigTabId !== activeTabId) return;
+  const originTarget = projectTargetFromContext();
+  if (!subagentLaunchSlotReloadRequired || !originTarget.tabId || subagentLaunchSlotConfigTabId !== originTarget.tabId) return;
+  const originScope = subagentLaunchSlotScope;
+  const requestToken = ++subagentLaunchSlotRequestToken;
   subagentLaunchSlotSaving = true;
   subagentLaunchSlotError = "";
   renderSubagentLaunchSlots();
   try {
-    await sendPrompt("prompt", "/reload", { targetTabId: activeTabId, throwOnError: true });
-    subagentLaunchSlotReloadTabs.delete(activeTabId);
+    await sendPrompt("prompt", "/reload", { targetTabId: originTarget.tabId, throwOnError: true });
+    subagentLaunchSlotReloadTabs.delete(originTarget.tabId);
+    if (requestToken !== subagentLaunchSlotRequestToken || !isCurrentProjectTarget(originTarget) || subagentLaunchSlotScope !== originScope) {
+      return;
+    }
     subagentLaunchSlotReloadRequired = false;
     setSubagentLaunchSlotAnnouncement("Active thread reloaded. Agent model guidance now applies to future launches.");
     await loadSubagentLaunchSlotConfig();
   } catch (error) {
+    if (requestToken !== subagentLaunchSlotRequestToken || !isCurrentProjectTarget(originTarget) || subagentLaunchSlotScope !== originScope) {
+      return;
+    }
     subagentLaunchSlotError = `Could not reload the active thread: ${error.message || String(error)}`;
   } finally {
-    subagentLaunchSlotSaving = false;
-    renderSubagentLaunchSlots();
+    if (requestToken === subagentLaunchSlotRequestToken) {
+      subagentLaunchSlotSaving = false;
+      renderSubagentLaunchSlots();
+    }
   }
 }
 
@@ -26354,7 +26486,7 @@ let subagentLaunchSlotConfigDeferred = false;
 
 function subagentLaunchSlotsVisible() {
   const details = elements.subagentLaunchSlots;
-  if (!details || !details.open) return false;
+  if (!details || !details.open || !details.isConnected || details.closest?.("[hidden]")) return false;
   const section = details.closest?.("[data-side-panel-section]");
   return !section || (!section.hidden && !section.classList.contains("collapsed"));
 }
@@ -26476,7 +26608,10 @@ function samplingParametersSectionRecord() {
 }
 
 function samplingParametersSectionActive() {
-  if (focusedShell?.active) return focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "resources";
+  if (focusedShell?.active) {
+    return (focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "resources")
+      || (focusedShellState.destination === "activity" && focusedShellState.inspector === "sampling");
+  }
   const record = samplingParametersSectionRecord();
   return !!record && !record.section.hidden && !record.section.classList.contains("collapsed");
 }
@@ -35813,7 +35948,7 @@ function renderEmptyStartState() {
   if (recent) card.append(recent);
   if (context) card.append(context);
   appendChatMessageBubble(card);
-  if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = true;
+  if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = true;
 }
 
 function userPromptNodesInOrder() {
@@ -37993,7 +38128,7 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       }
       pruneDisconnectedLiveToolCards();
       if (nextEntries.length === 0 && !runIndicatorIsActive()) renderEmptyStartState();
-      else if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
+      else if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
       renderedTranscriptState = { epoch, entries: nextEntries.map(({ key, sig }) => ({ key, sig })) };
       rememberActionEntries(transcriptItems);
       restoreInteractedToolInteractionState(toolInteractionSnapshots);
@@ -40223,6 +40358,7 @@ function renderOptionalFeatureControls() {
   syncRemoteWebuiControlVisibility(hasRemoteWebuiCommand);
 
   renderOptionalFeaturePanel();
+  scheduleFocusedShellRender();
 }
 
 function syncRemoteWebuiControlVisibility(hasRemoteWebuiCommand = isOptionalFeatureEnabled("remoteWebui") && hasAvailableCommand("remote")) {
@@ -40957,7 +41093,8 @@ function closeNativeCommandDialog({ force = false } = {}) {
 }
 
 function nativeCommandApi(path, options = {}) {
-  return api(path, { ...options, tabId: options.tabId || nativeCommandTabId || activeTabId });
+  const tabId = Object.hasOwn(options, "tabId") ? options.tabId : (nativeCommandTabId || activeTabId);
+  return api(path, { ...options, tabId });
 }
 
 function setNativeCommandError(message) {
@@ -41626,14 +41763,15 @@ async function applySidebarOutputMode() {
   }
 }
 
-function collectNativeSettingsPayload(controls) {
+function collectNativeSettingsPayload(controls, initialHideThinkingBlock = undefined) {
+  const hideThinkingBlock = controls.hideThinkingBlock.input.checked;
   return {
     transport: controls.transport.select.value,
     httpIdleTimeoutMs: Number(controls.httpIdleTimeout.select.value),
     autoResizeImages: controls.autoResizeImages.input.checked,
     blockImages: controls.blockImages.input.checked,
     enableSkillCommands: controls.skillCommands.input.checked,
-    hideThinkingBlock: !controls.thinkingOutput.input.checked,
+    ...(initialHideThinkingBlock === undefined || hideThinkingBlock !== initialHideThinkingBlock ? { hideThinkingBlock } : {}),
     showImages: controls.showImages.input.checked,
     imageWidthCells: Number(controls.imageWidth.select.value),
     collapseChangelog: controls.collapseChangelog.input.checked,
@@ -41660,13 +41798,24 @@ function nativeSettingsChangedMessage(response, reloadRequested) {
 }
 
 async function openNativeSettingsDialog() {
-  openNativeCommandDialog({ title: "/settings", message: "Settings show their scope in plain language. Apply reloads the active thread only when a changed global field requires it." });
+  const dialogGeneration = openNativeCommandDialog({ title: "/settings", message: "Settings show their scope in plain language. Apply reloads the active thread only when a changed global field requires it." });
+  const target = {
+    ...projectTargetFromContext(activeTabContext(nativeCommandTabId)),
+    draftId: (nativeCommandTabId || activeTabId) ? null : (draftConversations.activeId || null),
+  };
+  const hasLiveTab = Boolean(target.tabId);
+  const dialogAlive = () => dialogGeneration === nativeCommandDialogGeneration
+    && elements.nativeCommandDialog.open
+    && isCurrentTabOrDraftTarget(target);
+  const settingsApiOptions = { tabId: target.tabId, cwd: target.cwd };
   renderNativeLoading("Loading settings…");
   let settingsData;
   try {
-    const response = await nativeCommandApi("/api/settings");
+    const response = await nativeCommandApi("/api/settings", settingsApiOptions);
+    if (!dialogAlive()) return;
     settingsData = response.data || {};
   } catch (error) {
+    if (!dialogAlive()) return;
     setNativeCommandError(error.message || String(error));
     elements.nativeCommandBody.replaceChildren();
     return;
@@ -41676,8 +41825,10 @@ async function openNativeSettingsDialog() {
   let outputModeApiDiagnostic = "";
   try {
     const response = await api("/api/webui-output-mode", { scoped: false });
+    if (!dialogAlive()) return;
     outputModeMetadata = normalizeWebuiOutputModeMetadata(response.data);
   } catch (error) {
+    if (!dialogAlive()) return;
     outputModeApiDiagnostic = `Output-mode API unavailable: ${error.message || String(error)}. Showing the normal default; other settings can still be applied.`;
   }
 
@@ -41687,15 +41838,15 @@ async function openNativeSettingsDialog() {
 
   const controls = {
     thinking: nativeSettingSelect("Thinking level", state.thinkingLevel || "off", SETTINGS_THINKING_OPTIONS, "Reasoning depth for thinking-capable models.", { label: "now", tone: "now" }),
-    autoCompact: nativeSettingToggle("Auto-compact", state.autoCompactionEnabled !== false, "Let Pi compact when context is nearly full.", { label: "now", tone: "now" }),
+    autoCompact: nativeSettingToggle("Auto-compact", state.autoCompactionEnabled !== false, hasLiveTab ? "Let Pi compact when context is nearly full." : "Available once a session starts.", { label: "now", tone: "now" }),
     steering: nativeSettingSelect("Steering mode", state.steeringMode || "one-at-a-time", [
       { value: "one-at-a-time", label: "one at a time" },
       { value: "all", label: "all queued" },
-    ], "How Enter messages are delivered while the agent is streaming.", { label: "now", tone: "now" }),
+    ], hasLiveTab ? "How Enter messages are delivered while the agent is streaming." : "Available once a session starts.", { label: "now", tone: "now" }),
     followUp: nativeSettingSelect("Follow-up mode", state.followUpMode || "one-at-a-time", [
       { value: "one-at-a-time", label: "one at a time" },
       { value: "all", label: "all queued" },
-    ], "How queued follow-ups are delivered after the current response.", { label: "now", tone: "now" }),
+    ], hasLiveTab ? "How queued follow-ups are delivered after the current response." : "Available once a session starts.", { label: "now", tone: "now" }),
     transport: nativeSettingSelect("Transport", settings.transport || "auto", SETTINGS_TRANSPORT_OPTIONS, "Preferred provider transport when multiple transports are supported.", { label: "reload", tone: "reload" }),
     httpIdleTimeout: nativeSettingSelect("HTTP idle timeout", currentHttpIdleTimeoutValue(settings), httpIdleTimeoutOptions(settings), "Maximum idle gap while waiting for provider HTTP data.", { label: "reload", tone: "reload" }),
     busyBehavior: nativeSettingSelect("Busy prompt behavior", busyPromptBehavior, [
@@ -41704,9 +41855,8 @@ async function openNativeSettingsDialog() {
     ], "When you submit a normal prompt while a thread is already busy.", { label: "browser", tone: "browser" }),
     density: nativeSettingSelect("Interface density", interfaceDensity, [
       { value: "comfortable", label: "Comfortable" },
-      { value: "compact", label: "Compact" },
-    ], "Compact reduces spacing while preserving the 12 px text floor.", { label: "browser", tone: "browser" }),
-    thinkingOutput: nativeSettingToggle("Show thinking output", settings.hideThinkingBlock !== true, "Browser transcript visibility; also writes Pi's hide-thinking setting.", { label: "browser", tone: "browser" }),
+      { value: "compact", label: "Dense" },
+    ], "Reduces spacing in supported controls and content areas.", { label: "browser", tone: "browser" }),
     doneNotifications: nativeSettingToggle("Agent done notifications", agentDoneNotificationsEnabled, "Active-client-only browser notification after background thread work completes or fails. Activity remains the fallback; this is not Web Push after every client closes.", { label: "browser", tone: "browser" }),
     autocompleteMax: nativeSettingSelect("Autocomplete max items", settings.autocompleteMaxVisible ?? autocompleteMaxVisible, SETTINGS_AUTOCOMPLETE_OPTIONS, "Maximum visible slash/path suggestions.", { label: "browser", tone: "browser" }),
     doubleEscape: nativeSettingSelect("Double-escape action", settings.doubleEscapeAction || doubleEscapeAction, SETTINGS_DOUBLE_ESCAPE_OPTIONS, "Action when pressing Escape twice with an empty composer.", { label: "browser", tone: "browser" }),
@@ -41728,11 +41878,17 @@ async function openNativeSettingsDialog() {
         : "Send anonymous version/update ping after changelog-detected updates.",
       { label: "startup", tone: "startup" },
     ),
+    hideThinkingBlock: nativeSettingToggle("Hide thinking block", settings.hideThinkingBlock === true, "Native TUI thinking block setting. WebUI transcript thinking visibility is owned by WebUI defaults and Ctrl+T.", { label: "TUI", tone: "tui" }),
     hardwareCursor: nativeSettingToggle("Show hardware cursor", settings.showHardwareCursor === true, "Native TUI cursor display for IME support.", { label: "TUI", tone: "tui" }),
     editorPadding: nativeSettingSelect("Editor padding", settings.editorPaddingX ?? 0, SETTINGS_EDITOR_PADDING_OPTIONS, "Native TUI horizontal input padding.", { label: "TUI", tone: "tui" }),
     clearOnShrink: nativeSettingToggle("Clear on shrink", settings.clearOnShrink === true, "Native TUI row clearing when content shrinks; may flicker.", { label: "TUI", tone: "tui" }),
     terminalProgress: nativeSettingToggle("Terminal progress", settings.showTerminalProgress === true, "Native TUI OSC 9;4 terminal progress indicators.", { label: "TUI", tone: "tui" }),
   };
+  if (!hasLiveTab) {
+    controls.autoCompact.input.disabled = true;
+    controls.steering.select.disabled = true;
+    controls.followUp.select.disabled = true;
+  }
   if (settingsData.capabilities?.enableInstallTelemetry === false) {
     controls.installTelemetry.input.disabled = true;
   }
@@ -41781,22 +41937,24 @@ async function openNativeSettingsDialog() {
   remoteAccessSection.append(remoteAccessBody);
 
   const body = make("div", "native-settings-panel");
+  const showRemoteAccessSection = isOptionalFeatureEnabled("remoteWebui") && hasAvailableCommand("remote");
   body.append(
     nativeSettingsNote("Scopes", "Each field says whether it affects this thread, this browser, global Pi settings, or the native TUI."),
-    remoteAccessSection,
+    ...(showRemoteAccessSection ? [remoteAccessSection] : []),
     nativeSettingsSection("Runtime", "Model behavior and request transport.", [controls.thinking, controls.autoCompact, controls.steering, controls.followUp, controls.transport, controls.httpIdleTimeout], { open: true }),
-    nativeSettingsSection("Browser workflow", "Local Web UI behavior, shared composer defaults, and server output processing.", [controls.busyBehavior, controls.density, controls.thinkingOutput, controls.doneNotifications, controls.autocompleteMax, controls.doubleEscape, controls.treeFilter, controls.outputMode], { open: true }),
+    nativeSettingsSection("Browser workflow", "Local Web UI behavior, shared composer defaults, and server output processing.", [controls.busyBehavior, controls.density, controls.doneNotifications, controls.autocompleteMax, controls.doubleEscape, controls.treeFilter, controls.outputMode], { open: true }),
     nativeSettingsSection("Images", "Provider image policy and native terminal image display.", [controls.autoResizeImages, controls.blockImages, controls.showImages, controls.imageWidth], { open: true }),
     nativeSettingsSection("Startup & safety", "Command registration, warnings, update/startup behavior.", [controls.skillCommands, controls.anthropicWarning, controls.collapseChangelog, controls.quietStartup, controls.installTelemetry], { open: false }),
-    nativeSettingsSection("Native TUI advanced", "Saved for the terminal UI; mostly informational in the browser.", [controls.hardwareCursor, controls.editorPadding, controls.clearOnShrink, controls.terminalProgress], { open: false })
+    nativeSettingsSection("Native TUI advanced", "Saved for the terminal UI; mostly informational in the browser.", [controls.hideThinkingBlock, controls.hardwareCursor, controls.editorPadding, controls.clearOnShrink, controls.terminalProgress], { open: false })
   );
   elements.nativeCommandBody.replaceChildren(body);
   elements.nativeCommandActions.replaceChildren();
-  addNativeCommandAction("Model…", () => openNativeModelSelector());
+  if (hasLiveTab) addNativeCommandAction("Model…", () => openNativeModelSelector());
   addNativeCommandAction("Theme…", () => openNativeThemeSelector());
   addNativeCommandAction("Cancel", () => closeNativeCommandDialog());
 
-  const initialPayload = collectNativeSettingsPayload(controls);
+  const initialHideThinkingBlock = settings.hideThinkingBlock === true;
+  const initialPayload = collectNativeSettingsPayload(controls, initialHideThinkingBlock);
   const initialOutputModeDefault = controls.outputMode.select.value;
   const initialRuntime = JSON.stringify({
     thinking: state.thinkingLevel || "off",
@@ -41809,7 +41967,7 @@ async function openNativeSettingsDialog() {
   });
   const reloadKeys = new Set(["transport", "httpIdleTimeoutMs", "autoResizeImages", "blockImages", "enableSkillCommands"]);
   const reloadNeeded = () => {
-    const payload = collectNativeSettingsPayload(controls);
+    const payload = collectNativeSettingsPayload(controls, initialHideThinkingBlock);
     return [...reloadKeys].some((key) => JSON.stringify(payload[key]) !== JSON.stringify(initialPayload[key]));
   };
   const currentRuntime = () => JSON.stringify({
@@ -41824,7 +41982,7 @@ async function openNativeSettingsDialog() {
   let applyButton;
   const updateDirtyState = () => {
     nativeSettingsDirty = currentRuntime() !== initialRuntime
-      || JSON.stringify(collectNativeSettingsPayload(controls)) !== JSON.stringify(initialPayload)
+      || JSON.stringify(collectNativeSettingsPayload(controls, initialHideThinkingBlock)) !== JSON.stringify(initialPayload)
       || controls.outputMode.select.value !== initialOutputModeDefault;
     if (applyButton) {
       applyButton.disabled = !nativeSettingsDirty;
@@ -41834,31 +41992,44 @@ async function openNativeSettingsDialog() {
   body.addEventListener("input", updateDirtyState);
   body.addEventListener("change", updateDirtyState);
 
+  // Multi-step Apply is non-atomic across browser preferences, session RPCs, Pi settings, and
+  // server output mode. If the dialog closes or the target thread/draft changes mid-Apply, halt
+  // remaining steps and report it without claiming earlier completed writes were rolled back.
   const applySettings = async (button) => {
-    const reload = reloadNeeded();
+    if (!dialogAlive()) return;
+    const reload = hasLiveTab && reloadNeeded();
     setNativeActionBusy(button, true, reload ? "Applying and reloading…" : "Applying…");
     setNativeCommandError("");
+    const notifyRetiredApply = () => {
+      addEvent("Settings Apply stopped because the active thread or dialog changed; earlier completed steps were not rolled back.", "warn");
+    };
     try {
       const requests = [];
       const thinkingLevelChanged = controls.thinking.select.value !== (state.thinkingLevel || "off");
       const outputModeChanged = controls.outputMode.select.value !== initialOutputModeDefault;
-      const hasLiveTab = Boolean(nativeCommandTabId || activeTabId);
       if (hasLiveTab) {
-        if (thinkingLevelChanged) requests.push(nativeCommandApi("/api/thinking", { method: "POST", body: { level: controls.thinking.select.value } }));
-        if (controls.steering.select.value !== (state.steeringMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/steering-mode", { method: "POST", body: { mode: controls.steering.select.value } }));
-        if (controls.followUp.select.value !== (state.followUpMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/follow-up-mode", { method: "POST", body: { mode: controls.followUp.select.value } }));
-        if (controls.autoCompact.input.checked !== (state.autoCompactionEnabled !== false)) requests.push(nativeCommandApi("/api/auto-compaction", { method: "POST", body: { enabled: controls.autoCompact.input.checked } }));
+        if (thinkingLevelChanged) requests.push(nativeCommandApi("/api/thinking", { ...settingsApiOptions, method: "POST", body: { level: controls.thinking.select.value } }));
+        if (controls.steering.select.value !== (state.steeringMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/steering-mode", { ...settingsApiOptions, method: "POST", body: { mode: controls.steering.select.value } }));
+        if (controls.followUp.select.value !== (state.followUpMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/follow-up-mode", { ...settingsApiOptions, method: "POST", body: { mode: controls.followUp.select.value } }));
+        if (controls.autoCompact.input.checked !== (state.autoCompactionEnabled !== false)) requests.push(nativeCommandApi("/api/auto-compaction", { ...settingsApiOptions, method: "POST", body: { enabled: controls.autoCompact.input.checked } }));
       } else if (thinkingLevelChanged) {
         setActiveDraftSelection({ thinkingLevel: controls.thinking.select.value });
         syncDraftPreviewState();
       }
       setBusyPromptBehavior(controls.busyBehavior.select.value);
       setInterfaceDensity(controls.density.select.value);
-      if (controls.thinkingOutput.input.checked !== thinkingOutputVisible) setThinkingOutputVisible(controls.thinkingOutput.input.checked);
-      if (controls.doneNotifications.input.checked !== agentDoneNotificationsEnabled) await setAgentDoneNotificationsEnabled(controls.doneNotifications.input.checked);
-      await Promise.all(requests);
-      const payload = collectNativeSettingsPayload(controls);
-      const response = await nativeCommandApi("/api/settings", { method: "POST", body: { settings: payload, reload } });
+      if (controls.doneNotifications.input.checked !== agentDoneNotificationsEnabled) {
+        const actualEnabled = await setAgentDoneNotificationsEnabled(controls.doneNotifications.input.checked, { requestPermission: true });
+        if (!dialogAlive()) { notifyRetiredApply(); return; }
+        controls.doneNotifications.input.checked = actualEnabled;
+      }
+      if (requests.length) {
+        await Promise.all(requests);
+        if (!dialogAlive()) { notifyRetiredApply(); return; }
+      }
+      const payload = collectNativeSettingsPayload(controls, initialHideThinkingBlock);
+      const response = await nativeCommandApi("/api/settings", { ...settingsApiOptions, method: "POST", body: { settings: payload, reload } });
+      if (!dialogAlive()) { notifyRetiredApply(); return; }
       applyResponseTab(response);
       applyNativeSettingsForBrowser(response.data?.settings || payload);
       if (outputModeChanged) {
@@ -41868,7 +42039,9 @@ async function openNativeSettingsDialog() {
             body: { outputModeDefault: controls.outputMode.select.value },
             scoped: false,
           });
+          if (!dialogAlive()) { notifyRetiredApply(); return; }
           const refreshedOutputMode = await api("/api/webui-output-mode", { scoped: false });
+          if (!dialogAlive()) { notifyRetiredApply(); return; }
           outputModeMetadata = normalizeWebuiOutputModeMetadata(refreshedOutputMode.data);
           outputModeApiDiagnostic = "";
           sidebarOutputModeMetadata = outputModeMetadata;
@@ -41877,6 +42050,7 @@ async function openNativeSettingsDialog() {
           sidebarOutputModeLoaded = true;
           renderSidebarOutputModeControl();
         } catch (error) {
+          if (!dialogAlive()) throw error;
           outputModeApiDiagnostic = `Output-mode API unavailable after saving: ${error.message || String(error)}. Showing the normal default; other settings can still be applied.`;
           outputModeMetadata = normalizeWebuiOutputModeMetadata();
           renderOutputModeMetadata();
@@ -41884,16 +42058,22 @@ async function openNativeSettingsDialog() {
         }
         renderOutputModeMetadata();
       }
-      if (thinkingLevelChanged) requestGitFooterWebuiPayload(activeTabContext(), { force: true });
+      if (thinkingLevelChanged && hasLiveTab) requestGitFooterWebuiPayload(activeTabContext(), { force: true });
       const outputModeMessage = outputModeChanged ? ` ${webuiOutputModeMetadataText(outputModeMetadata)}` : "";
       addTransientMessage({ role: "native", title: "/settings", content: `${nativeSettingsChangedMessage(response, reload)}${outputModeMessage}`, level: response.data?.reloadRecommended?.length && !response.data?.reloaded ? "warn" : "info" });
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
       await refreshAll();
     } catch (error) {
+      if (!dialogAlive()) {
+        addEvent(`Settings Apply failed after the active thread or dialog changed: ${error.message || String(error)}. Earlier completed steps were not rolled back.`, "error");
+        return;
+      }
       setNativeCommandError(error.message || String(error));
     } finally {
-      setNativeActionBusy(button, false);
+      if (dialogGeneration === nativeCommandDialogGeneration && elements.nativeCommandDialog.open) {
+        setNativeActionBusy(button, false);
+      }
     }
   };
 
@@ -41924,17 +42104,23 @@ const SAFETY_GUARD_CATEGORY_LABELS = Object.freeze({
 });
 
 async function openNativeSafetyGuardSetupDialog() {
-  openNativeCommandDialog({
+  const dialogGeneration = openNativeCommandDialog({
     title: "/safety-guard-setup",
     message: "Configure persistent command categories, protected-path checks, preview context, and optional model auto-review.",
   });
+  const target = projectTargetFromContext(activeTabContext(nativeCommandTabId));
+  const dialogAlive = () => dialogGeneration === nativeCommandDialogGeneration
+    && elements.nativeCommandDialog.open
+    && isCurrentProjectTarget(target);
   renderNativeLoading("Loading safety guard setup and authenticated models…");
 
   let data;
   try {
-    const response = await nativeCommandApi("/api/safety-guard/config");
+    const response = await nativeCommandApi("/api/safety-guard/config", { tabId: target.tabId });
+    if (!dialogAlive()) return;
     data = response.data || {};
   } catch (error) {
+    if (!dialogAlive()) return;
     setNativeCommandError(error.message || String(error));
     elements.nativeCommandBody.replaceChildren();
     return;
@@ -42079,13 +42265,21 @@ async function openNativeSafetyGuardSetupDialog() {
   );
   elements.nativeCommandBody.replaceChildren(body);
   elements.nativeCommandActions.replaceChildren();
+  const initialConfigJson = JSON.stringify(collectConfig());
+  const updateSafetyGuardDirtyState = () => {
+    nativeSettingsDirty = JSON.stringify(collectConfig()) !== initialConfigJson;
+  };
+  body.addEventListener("input", updateSafetyGuardDirtyState);
+  body.addEventListener("change", updateSafetyGuardDirtyState);
   addNativeCommandAction("Cancel", closeNativeCommandDialog);
   addNativeCommandAction("Reset defaults", () => {
     applyConfig(defaults);
     setNativeCommandError("");
+    updateSafetyGuardDirtyState();
   });
 
   const save = addNativeCommandAction("Save setup", async () => {
+    if (!dialogAlive()) return;
     setNativeActionBusy(save, true, "Saving…");
     setNativeCommandError("");
     try {
@@ -42099,9 +42293,11 @@ async function openNativeSafetyGuardSetupDialog() {
         throw new Error(`${selectedModelKey} does not support thinking level ${submitted.autoReview.model.thinkingLevel}.`);
       }
       const response = await nativeCommandApi("/api/safety-guard/config", {
+        tabId: target.tabId,
         method: "POST",
         body: { config: submitted },
       });
+      if (!dialogAlive()) return;
       const saved = response.data?.config || submitted;
       const activeCategories = categories.filter((category) => saved.categories?.[category]).length;
       const autoReviewSummary = saved.autoReview?.enabled
@@ -42113,11 +42309,18 @@ async function openNativeSafetyGuardSetupDialog() {
         content: `Safety guard ${saved.enabled ? "enabled" : "disabled"}; ${activeCategories}/${categories.length} command categories active; ${autoReviewSummary}; preview ${saved.contextLines?.before ?? 3} before and ${saved.contextLines?.after ?? 3} after.`,
         level: saved.enabled ? "info" : "warn",
       });
-      closeNativeCommandDialog();
+      nativeSettingsDirty = false;
+      closeNativeCommandDialog({ force: true });
     } catch (error) {
+      if (!dialogAlive()) {
+        addEvent(`Settings Apply failed after the active thread or dialog changed: ${error.message || String(error)}. Earlier completed steps were not rolled back.`, "error");
+        return;
+      }
       setNativeCommandError(error.message || String(error));
     } finally {
-      setNativeActionBusy(save, false);
+      if (dialogGeneration === nativeCommandDialogGeneration && elements.nativeCommandDialog.open) {
+        setNativeActionBusy(save, false);
+      }
     }
   }, "primary");
 }
@@ -42668,17 +42871,20 @@ function applyDeniedWorkflowPolicyControls(controls) {
 }
 
 async function openNativeWorkflowSetupDialog() {
-  openNativeCommandDialog({
+  const dialogGeneration = openNativeCommandDialog({
     title: "/workflow-setup",
     message: "Review and save the global workflow permission ceiling. This browser flow never starts an agent turn.",
   });
+  const dialogAlive = () => dialogGeneration === nativeCommandDialogGeneration && elements.nativeCommandDialog.open;
   renderNativeLoading("Loading workflow permission ceiling…");
 
   let data;
   try {
     const response = await api("/api/workflow-policy", { scoped: false });
+    if (!dialogAlive()) return;
     data = response.data || {};
   } catch (error) {
+    if (!dialogAlive()) return;
     setNativeCommandError(`Could not load workflow policy: ${error.message || String(error)}`);
     elements.nativeCommandBody.replaceChildren();
     return;
@@ -42802,7 +43008,7 @@ async function openNativeWorkflowSetupDialog() {
       undoable: false,
       confirmLabel: "Save reviewed policy",
     });
-    if (!reviewed) return;
+    if (!reviewed || !dialogAlive()) return;
 
     setNativeActionBusy(saveButton, true, "Saving…");
     setNativeCommandError("");
@@ -42812,6 +43018,7 @@ async function openNativeWorkflowSetupDialog() {
         body: { policy: policyToSave, expectedRevision: data.revision ?? null },
         scoped: false,
       });
+      if (!dialogAlive()) return;
       const saved = response.data || {};
       addTransientMessage({
         role: "native",
@@ -42822,12 +43029,13 @@ async function openNativeWorkflowSetupDialog() {
       nativeSettingsDirty = false;
       closeNativeCommandDialog({ force: true });
     } catch (error) {
+      if (!dialogAlive()) return;
       const message = error.message || String(error);
       setNativeCommandError(error.statusCode === 409
         ? `${message} Reload /workflow-setup and review the latest policy before saving again.`
         : `Workflow policy save failed: ${message}`);
     } finally {
-      setNativeActionBusy(saveButton, false);
+      if (dialogAlive()) setNativeActionBusy(saveButton, false);
     }
   }, "primary");
   renderPreview();
@@ -43312,14 +43520,16 @@ async function openNativeSkillsSelector() { return openNativeResourceSelector("s
 
 async function openNativeAuthSelector(mode) {
   const command = mode === "logout" ? "/logout" : "/login";
-  openNativeCommandDialog({
+  const dialogGeneration = openNativeCommandDialog({
     title: command,
     message: mode === "logout" ? "Remove stored provider credentials from auth.json." : "Provider login still requires the Pi TUI.",
     searchPlaceholder: "Filter providers…",
   });
+  const dialogAlive = () => dialogGeneration === nativeCommandDialogGeneration && elements.nativeCommandDialog.open;
   renderNativeLoading("Loading provider auth status…");
   try {
-    const response = await nativeCommandApi("/api/auth-providers");
+    const response = await nativeCommandApi("/api/auth-providers", { scoped: false });
+    if (!dialogAlive()) return;
     const providers = mode === "logout" ? response.data?.logoutProviders || [] : response.data?.loginProviders || [];
     const guidance = String(response.data?.guidance || "").trim();
     const items = providers.map((provider) => ({
@@ -43347,16 +43557,20 @@ async function openNativeAuthSelector(mode) {
           return;
         }
         if (!(await appConfirmText(`Remove stored credentials for ${item.label}?`, { affected: `${item.label} stored credentials`, confirmLabel: "Remove credentials" }))) return;
+        if (!dialogAlive()) return;
         setNativeCommandError("");
         try {
           const result = await nativeCommandApi("/api/auth-logout", {
             method: "POST",
             body: { provider: item.provider.id, confirmed: true },
+            scoped: false,
           });
+          if (!dialogAlive()) return;
           addTransientMessage({ role: "native", title: "/logout", content: result.data?.message || "Provider credentials removed.", level: "info" });
           closeNativeCommandDialog();
           scheduleRefreshState(120);
         } catch (error) {
+          if (!dialogAlive()) return;
           setNativeCommandError(error.message || String(error));
         }
       },
@@ -43364,6 +43578,7 @@ async function openNativeAuthSelector(mode) {
     elements.nativeCommandSearch.oninput = render;
     render();
   } catch (error) {
+    if (!dialogAlive()) return;
     setNativeCommandError(error.message || String(error));
     elements.nativeCommandBody.replaceChildren();
   }
@@ -44376,6 +44591,7 @@ function renderNetworkStatus() {
     elements.showRemoteQrButton.disabled = rebinding || !open;
     elements.showRemoteQrButton.textContent = "Open QR-Code";
   }
+  scheduleFocusedShellRender();
 }
 
 let networkStatusInflight = null;
@@ -44551,7 +44767,7 @@ function restoreCachedTranscriptDomForActiveTab() {
   const tailAnchor = findLiveTranscriptTailAnchor();
   if (tailAnchor) elements.chat.insertBefore(cached.fragment, tailAnchor);
   else elements.chat.append(cached.fragment);
-  if (elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
+  if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
   // Defer layout-reading scroll/sticky updates to the animation frame so
   // renderTabs() and restoreActiveDraft() complete before a single layout pass.
   if (autoFollowChat) {
@@ -45712,7 +45928,7 @@ function commandPaletteCoreItems() {
     { id: "session:new", scope: "session", destination: "conversation", kind: "Action", label: "New session", description: "Start a fresh session in the active thread", keywords: "/new clear", run: () => elements.newSessionButton.click() },
     { id: "session:compact", scope: "session", destination: "conversation", available: !currentState?.isCompacting && !composerStore.isCompactionPending(activeTabId), unavailableReason: "Context compaction is already running. Wait for it to finish.", kind: "Action", label: "Compact context", description: contextUsageDetail(), keywords: "/compact context window tokens", run: () => requestManualCompaction() },
     { id: "session:auto-compaction", scope: "session", destination: "conversation", kind: "Action", label: footerAutoCompactionEnabled() ? "Disable auto-compaction" : "Enable auto-compaction", description: footerAutoCompactionToggleAction(), keywords: "context automatic", run: () => toggleFooterAutoCompaction() },
-    { id: "home:toggle", scope: "browser", destination: "home", kind: "Action", label: workspaceDashboardCollapsed ? "Show workspace dashboard" : "Hide workspace dashboard", description: "Toggle the launch/workspace overview", keywords: "home overview", run: () => setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed) },
+    { id: "home:toggle", scope: "browser", destination: "home", kind: "Action", label: (focusedShell?.active ? focusedShellState.destination !== "home" : workspaceDashboardCollapsed) ? "Show workspace dashboard" : "Hide workspace dashboard", description: "Toggle the launch/workspace overview", keywords: "home overview", run: () => focusedShell?.active ? navigateFocusedShell(focusedShellState.destination === "home" ? "conversation" : "home") : setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed) },
     { id: "layout:control-deck", scope: "browser", destination: "settings", kind: "Action", label: document.body.classList.contains("side-panel-collapsed") ? "Show side panel" : "Hide side panel", description: "Toggle the Control Deck", keywords: "controls settings", run: () => setSidePanelCollapsed(!document.body.classList.contains("side-panel-collapsed"), { focusPanel: true }) },
     { id: "session:cwd", scope: "session", destination: "conversation", kind: "Action", label: "Change working directory", description: "Restart active thread in another cwd", keywords: "cwd folder workspace", run: () => changeActiveTabCwd() },
     { id: "conversation:search", scope: "session", destination: "conversation", kind: "Action", label: "Search transcript", description: "Open transcript search", keywords: "find", run: () => openChatSearch() },
@@ -45724,8 +45940,8 @@ function commandPaletteCoreItems() {
     { id: "native:summary-setup", scope: "session", destination: "settings", kind: "Setup", label: "/summary-setup", description: "Configure summary models, prompts, titles and privacy; saving asks before generation", keywords: "summary preferences configuration", available: hasLoadedRpcCommand("summary-setup"), unavailableReason: commandUnavailableMessage("summary-setup"), run: () => runNativeCommandMenu("/summary-setup") },
     { id: "settings:runner-configuration", scope: "project", destination: "settings", kind: "Setup", label: "Runner configuration", description: "Configure project discovery paths and custom runners", keywords: "project runners paths command args", run: () => openAppRunnerInfoDialog() },
     { id: "settings:git-footer-visibility", scope: "session", destination: "settings", kind: "Setup", label: "Git-footer Visibility", description: "Choose the globally saved Git-footer fields", keywords: "footer visibility show hide", available: isOptionalFeatureEnabled("gitFooterStatus") && gitFooterVisibilityCommandAvailable(), unavailableReason: commandUnavailableMessage("git-footer-visibility"), run: () => openGitFooterVisibilityDialog() },
-    { id: "native:settings", scope: "session", destination: "settings", kind: "Pi", label: "/settings", description: "Open settings", keywords: "configuration", run: () => runNativeCommandMenu("/settings") },
-    { id: "native:scoped-models", scope: "session", destination: "settings", kind: "Pi", label: "/scoped-models", description: "Manage model cycling scope", keywords: "models cycle ctrl p", run: () => runNativeCommandMenu("/scoped-models") },
+    { id: "native:settings", scope: "draft-ok", destination: "settings", kind: "Pi", label: "/settings", description: "Open settings", keywords: "configuration", available: agentBackend !== "omp", unavailableReason: "Runtime settings are unavailable when running with the OMP backend.", run: () => openNativeSettingsDialog() },
+    { id: "native:scoped-models", scope: "browser", destination: "settings", kind: "Pi", label: "/scoped-models", description: "View model cycling guidance (editing remains TUI-only)", keywords: "models cycle ctrl p", run: () => openNativeScopedModelsInfo() },
     ...[["tools", "tuiToolsCommand"], ["skills", "tuiSkillsCommand"]].map(([kind, featureId]) => ({
       id: `settings:${kind}-setup`, scope: "session", destination: "settings", kind: "Setup",
       label: `${kind === "tools" ? "Tools" : "Skills"} Setup`, description: "Configure resource defaults, including when this companion is disabled", keywords: "resources defaults configuration",
@@ -45733,9 +45949,30 @@ function commandPaletteCoreItems() {
       unavailableReason: `${kind === "tools" ? "Tools" : "Skills"} Setup is unavailable in this session. Check the companion in Settings → Features.`,
       run: () => openOptionalFeatureSetup(OPTIONAL_FEATURE_BY_ID.get(featureId)),
     })),
+    {
+      id: "settings:git-workflow-setup", scope: "session", destination: "settings", kind: "Setup",
+      label: "Guided Git Setup", description: "Configure guided Git commit, push, and release preferences", keywords: "guided git commit push pr release setup",
+      available: isOptionalFeatureDetected("gitWorkflow"),
+      unavailableReason: optionalFeatureUnavailableMessage("gitWorkflow"),
+      run: () => openOptionalFeatureSetup(OPTIONAL_FEATURE_BY_ID.get("gitWorkflow")),
+    },
+    {
+      id: "settings:workflow-setup", scope: "session", destination: "settings", kind: "Setup",
+      label: "Workflow Permission Setup", description: "Configure the global workflow permission ceiling and allowlists", keywords: "workflow permissions allowlist verification setup",
+      available: optionalFeatureSetupAvailable(OPTIONAL_FEATURE_BY_ID.get("workflows")),
+      unavailableReason: commandUnavailableMessage("workflow-setup"),
+      run: () => openOptionalFeatureSetup(OPTIONAL_FEATURE_BY_ID.get("workflows")),
+    },
+    {
+      id: "settings:safety-guard-setup", scope: "session", destination: "settings", kind: "Setup",
+      label: "Safety Guard Setup", description: "Configure command guard categories, protected paths, and optional auto-review", keywords: "safety guard auto-review protected paths setup",
+      available: optionalFeatureSetupAvailable(OPTIONAL_FEATURE_BY_ID.get("safetyGuard")),
+      unavailableReason: commandUnavailableMessage("safety-guard-setup"),
+      run: () => openOptionalFeatureSetup(OPTIONAL_FEATURE_BY_ID.get("safetyGuard")),
+    },
     { id: "native:tools", scope: "session", destination: "settings", kind: "Pi", label: "/tools", description: "Manage active tools", keywords: "capabilities", run: () => runNativeCommandMenu("/tools") },
     { id: "native:skills", scope: "session", destination: "settings", kind: "Pi", label: "/skills", description: "Manage active skills", keywords: "system prompt", run: () => runNativeCommandMenu("/skills") },
-    { id: "native:append-system", scope: "server", destination: "settings", kind: "Pi", label: "/append-system", description: "Choose the APPEND_SYSTEM.md append prompt", keywords: "append system prompt settings global", run: () => openNativeAppendSystemSelector() },
+    { id: "native:append-system", scope: "session", destination: "settings", kind: "Pi", label: "/append-system", description: "Choose the APPEND_SYSTEM.md append prompt", keywords: "append system prompt settings global", run: () => openNativeAppendSystemSelector() },
     { id: "native:theme", scope: "browser", destination: "settings", kind: "Pi", label: "/theme", description: "Choose the Web UI theme", keywords: "dark light colors appearance", run: () => openNativeThemeSelector() },
     { id: "project:guided-git", scope: "project", destination: "project", kind: "Git", label: "Guided Git workflow", description: "Stage, commit, push, or open a pull request step by step", keywords: "git commit push pr publish", run: () => launchGuidedGitWorkflow() },
     { id: "project:changes", scope: "project", destination: "project", kind: "Git", label: "Git changes", description: "Review and stage local changes with diffs", keywords: "git diff stage unstage discard status", run: () => openGitChangesDialog() },
@@ -45744,9 +45981,9 @@ function commandPaletteCoreItems() {
     { id: "activity:events", scope: "browser", destination: "activity", kind: "Action", label: "Events log", description: "Open the Events section of the Control Deck", keywords: "errors warnings log diagnostics", run: () => revealEventsSection() },
     { id: "conversation:thinking-visibility", scope: "browser", destination: "conversation", kind: "Action", label: thinkingOutputVisible ? "Hide thinking output" : "Show thinking output", description: "Toggle thinking cards in the transcript (Ctrl/Cmd+T in the composer)", keywords: "reasoning thinking toggle", run: () => setThinkingOutputVisible(!thinkingOutputVisible, { announce: true }) },
     { id: "conversation:tool-output", scope: "browser", destination: "conversation", kind: "Action", label: toolOutputGloballyExpanded ? "Collapse tool output" : "Expand tool output", description: `${toolOutputGloballyExpanded ? "Expanded" : "Collapsed"}. Toggle tool result cards (Ctrl/Cmd+O in the composer)`, keywords: "tools results collapse expand", run: () => setToolOutputGloballyExpanded(!toolOutputGloballyExpanded, { announce: true }) },
-    { id: "native:login", scope: "session", destination: "settings", kind: "Pi", label: "Provider login", description: "Open provider sign-in guidance", keywords: "account authentication credentials", run: () => runNativeCommandMenu("/login") },
-    { id: "native:logout", scope: "session", destination: "settings", kind: "Pi", label: "Provider logout", description: "Review stored provider credentials before removal", keywords: "account authentication credentials", run: () => runNativeCommandMenu("/logout") },
-    { id: "settings:visibility", scope: "server", destination: "settings", kind: "Action", label: "Control visibility", description: "Choose which controls are shown", keywords: "hidden buttons recovery", run: () => openControlVisibilitySetupDialog() },
+    { id: "native:login", scope: "server", destination: "settings", kind: "Pi", label: "Provider login", description: "Open provider sign-in guidance", keywords: "account authentication credentials", available: agentBackend !== "omp", unavailableReason: "Provider login guidance is unavailable when running with the OMP backend.", run: () => openNativeAuthSelector("login") },
+    { id: "native:logout", scope: "server", destination: "settings", kind: "Pi", label: "Provider logout", description: "Review stored provider credentials before removal", keywords: "account authentication credentials", available: agentBackend !== "omp", unavailableReason: "Provider logout is unavailable when running with the OMP backend.", run: () => openNativeAuthSelector("logout") },
+    { id: "settings:visibility", scope: "server", destination: "settings", kind: "Action", label: "Control visibility", description: "Choose which controls are shown", keywords: "hidden buttons recovery", run: ({ triggerButton } = {}) => openControlVisibilitySetupDialog(triggerButton) },
     { id: "settings:show-controls", scope: "server", destination: "settings", kind: "Action", label: "Show all controls", description: "Restore every hidden button and input tag", keywords: "visibility hidden restore controls buttons", run: () => showAllControls() },
     { id: "settings:reset-controls", scope: "server", destination: "settings", kind: "Action", label: "Reset control visibility", description: "Return hidden/visible controls to the defaults", keywords: "visibility defaults controls buttons", run: () => resetControlVisibilityDefaults() },
   ];
@@ -45817,7 +46054,8 @@ function shellActionTarget() {
   return {
     ...activeTabContext(),
     sessionIdentity: `${shellActionSessionEpoch}:${currentState?.sessionId || currentState?.sessionFile || ""}`,
-    cwd: tabs.find((tab) => tab.id === activeTabId)?.cwd || "",
+    cwd: activeTabId ? (tabs.find((tab) => tab.id === activeTabId)?.cwd || "") : (activeDraftCwd() || ""),
+    draftId: activeTabId ? null : (draftConversations.activeId || null),
     liveTabIds: tabs.map((tab) => tab.id),
   };
 }
@@ -45830,10 +46068,16 @@ function buildCommandPaletteItems() {
     ...commandPaletteModelItems(),
     ...commandPaletteSlashItems(),
   ].map((item) => {
-    if (item.scope !== "session" && item.scope !== "project") return item;
+    if (item.scope !== "session" && item.scope !== "project" && item.scope !== "draft-ok") return item;
     return {
       ...item,
-      target: { tabId: context.tabId, generation: context.generation, sessionIdentity: context.sessionIdentity, ...(item.scope === "project" ? { cwd: context.cwd } : {}) },
+      target: {
+        tabId: context.tabId,
+        generation: context.generation,
+        sessionIdentity: context.sessionIdentity,
+        ...((item.scope === "project" || item.scope === "draft-ok") ? { cwd: context.cwd } : {}),
+        ...(item.scope === "draft-ok" ? { draftId: context.draftId } : {}),
+      },
     };
   });
 }
@@ -48418,7 +48662,14 @@ elements.workspaceSaveButton?.addEventListener("click", () => saveWebuiWorkspace
 elements.terminalSplitCloseButton?.addEventListener("click", () => closeTerminalSplitView());
 elements.closeAllTabsButton.addEventListener("click", () => closeAllTerminalTabs());
 elements.commandPaletteButton?.addEventListener("click", () => openCommandPalette());
-elements.workspaceDashboardToggleButton?.addEventListener("click", () => setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed));
+elements.busyPromptBehaviorSelect?.addEventListener("change", (event) => setBusyPromptBehavior(event.target.value));
+elements.workspaceDashboardToggleButton?.addEventListener("click", () => {
+  if (focusedShell?.active) {
+    navigateFocusedShell(focusedShellState.destination === "home" ? "conversation" : "home");
+    return;
+  }
+  setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed);
+});
 elements.gitWorkflowButton.addEventListener("click", () => {
   setComposerActionsOpen(false);
   launchGuidedGitWorkflow();
@@ -49813,6 +50064,21 @@ window.addEventListener("storage", (event) => {
   }
   if (event.key === FOOTER_SCOPED_MODEL_LAYOUT_STORAGE_KEY) setFooterScopedModelLayout(event.newValue, { persist: false });
   if (event.key === FILE_VIEWER_WIDTH_STORAGE_KEY) restoreFileViewerWidthPreference();
+  // Ignore about:blank child frames (such as a reparented #terminalSplitFrame).
+  if (event.key === SHELL_PREFERENCES_STORAGE_KEY && event.url !== "about:blank") {
+    shellPreferenceRecord = readShellPreferences(window.localStorage);
+    const value = effectiveShellPreferences(shellPreferenceRecord, shellRolloutCohort);
+    shellPreferenceState = { ...shellPreferenceRecord, value };
+    const desktopSelect = $("#desktopShellSelect");
+    const navSelect = $("#focusedNavigationSelect");
+    if (desktopSelect) desktopSelect.value = value.desktopLayout;
+    if (navSelect) navSelect.value = value.navigation || "left";
+    const status = $("#desktopShellStatus");
+    if (status && forceClassicShell) {
+      status.textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
+    }
+    renderFocusedShell();
+  }
 });
 // Durable layout reconciliation runs on its own foreground/online lifecycle
 // listeners so retained dirty state retries without changing the existing
@@ -49990,6 +50256,7 @@ elements.fileTreeSearchClearButton?.addEventListener("click", () => clearFileTre
 syncEventDisplayModeUi();
 syncEventFilterUi();
 elements.eventFilterSelect?.addEventListener("change", () => setEventFilter(elements.eventFilterSelect.value));
+elements.eventDisplayModeSelect?.addEventListener("change", () => setEventDisplayMode(elements.eventDisplayModeSelect.value));
 elements.eventLog?.addEventListener("contextmenu", (event) => {
   const line = event.target?.closest?.(".event") || null;
   if (!line && event.target !== elements.eventLog) return;

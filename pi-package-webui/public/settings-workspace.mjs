@@ -8,8 +8,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
 const CONTROLS = [
   ['desktop-layout', 'appearance', 'Desktop layout', '#desktopShellSelect', 'This browser', 'compact classic preview'],
   ['navigation', 'appearance', 'Session navigation', '#focusedNavigationSelect', 'This browser', 'sidebar top bar'],
-  ['tab-placement', 'appearance', 'Classic thread placement', '#terminalTabsLayoutSelect', 'Shared WebUI layout', 'threads tabs sidebar'],
-  ['deck-placement', 'appearance', 'Control Deck placement', '#controlDeckPlacementSelect', 'Shared WebUI layout', 'left right'],
+  ['busy-prompt', 'appearance', 'When sending while busy', '#busyPromptBehaviorSelect', 'This browser', 'busy prompt queue follow-up steer'],
   ['theme-mode', 'appearance', 'Theme mode', '#themeSchemeToggle button', 'This browser', 'light dark auto'],
   ['theme', 'appearance', 'Theme', '#themeSelect', 'This browser', 'colour color appearance'],
   ['background', 'appearance', 'Background', '#backgroundChooseButton', 'This browser', 'image wallpaper'],
@@ -17,8 +16,9 @@ const CONTROLS = [
   ['webui-default-model', 'resources', 'Default model', '#modelSelect', 'WebUI default (new threads)', 'model provider default webui'],
   ['webui-default-thinking', 'resources', 'Default thinking effort', '#thinkingSelect', 'WebUI default (new threads)', 'thinking effort reasoning default webui'],
   ['thinking-output', 'resources', 'Default thinking output', '#thinkingVisibilityToggle', 'WebUI default', 'reasoning transcript thinking output appearance'],
-  ['sampling', 'resources', 'Sampling parameters', '.sampling-parameters', 'Current Pi session', 'temperature top-p top-k min-p sampling defaults overrides'],
+  ['sampling', 'resources', 'Sampling parameters', '.sampling-parameters', 'Current Pi session', 'temperature top-p top-k min-p seed frequency penalty presence penalty sampling defaults overrides'],
   ['codex-speed', 'resources', 'Codex speed', '#codexFastModeSelect', 'Current session branch', 'normal fast ultrafast service tier'],
+  ['agent-models', 'resources', 'Agent models', '#subagentLaunchSlots', 'User default / This project', 'subagents agent models launch slots roles presets'],
   ['output-processing', 'system', 'Output processing', '#fastOutputModeSelect', 'Server', 'normal compact-v1 performance'],
   ['remote-access', 'connection', 'Remote access', '#openNetworkButton', 'Server network', 'lan qr connection'],
   ['remote-pin', 'connection', 'PIN protection', '#remoteAuthToggle', 'Server network', 'security authentication'],
@@ -33,14 +33,17 @@ const ACTIONS = [
   ['skills', 'resources', 'Skills', 'settings:skills-setup', 'Session / Global / exact Model', 'instructions resources'],
   ['models', 'resources', 'Model cycling', 'native:scoped-models', 'Pi settings', 'scoped models'],
   ['append-system', 'resources', 'Append system prompt', 'native:append-system', 'Global; new or reloaded threads', 'append_system instructions'],
-  ['runtime', 'resources', 'Runtime settings', 'native:settings', 'Scope shown beside each setting', 'thinking compaction auto-compaction auto-compact images startup safety transport busy prompt steering follow-up density autocomplete double escape tree filter'],
+  ['runtime', 'resources', 'Runtime settings', 'native:settings', 'Scope shown beside each setting', 'thinking compaction auto-compaction auto-compact images startup safety transport http idle timeout install telemetry busy prompt steering follow-up density autocomplete double escape tree filter'],
   ['summary-setup', 'resources', 'Summary Setup', 'native:summary-setup', 'Global preferences; selected session generation', 'summary model effort cadence prompts privacy context injection automatic titles'],
+  ['git-workflow-setup', 'resources', 'Guided Git Setup', 'settings:git-workflow-setup', 'Global; commit and release guidance', 'guided git commit push pr release'],
+  ['workflow-setup', 'system', 'Workflow Permission Setup', 'settings:workflow-setup', 'Global workflow permission ceiling', 'workflow permissions allowlist verification'],
+  ['safety-guard-setup', 'system', 'Safety Guard Setup', 'settings:safety-guard-setup', 'Global command and protected-path guards', 'safety guard auto-review protected paths'],
   ['runner-configuration', 'system', 'Runner configuration', 'settings:runner-configuration', 'Current project', 'runners discovery paths custom command args'],
   ['git-footer-visibility', 'appearance', 'Git-footer Visibility', 'settings:git-footer-visibility', 'Global; commands run in the selected session', 'git footer hidden show hide webui'],
-  ['tool-output', 'appearance', 'Tool output expansion', 'conversation:tool-output', 'This browser', 'expand collapse bash results output'],
+  ['tool-output', 'appearance', 'Tool output expansion', 'conversation:tool-output', 'This browser', 'expand collapse bash results output', { mutatesOnInvoke: true }],
   ['visibility', 'appearance', 'Control visibility', 'settings:visibility', 'Shared WebUI layout', 'hidden controls recovery'],
-  ['show-controls', 'appearance', 'Show all controls', 'settings:show-controls', 'Shared WebUI layout', 'restore buttons'],
-  ['reset-controls', 'appearance', 'Reset control visibility', 'settings:reset-controls', 'Shared WebUI layout', 'defaults'],
+  ['show-controls', 'appearance', 'Show all controls', 'settings:show-controls', 'Shared WebUI layout', 'restore buttons', { mutatesOnInvoke: true }],
+  ['reset-controls', 'appearance', 'Reset control visibility', 'settings:reset-controls', 'Shared WebUI layout', 'defaults', { mutatesOnInvoke: true }],
   ['login', 'accounts', 'Provider login', 'native:login', 'Pi account; TUI login guidance', 'authentication credentials account'],
   ['logout', 'accounts', 'Provider logout', 'native:logout', 'Stored Pi credentials', 'authentication remove account'],
 ];
@@ -74,7 +77,21 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     ['help', '.sponsor-link'],
   ].map(([category, selector, expand]) => ({ category, node: document.querySelector(selector), expand, hidden: null })).filter(record => record.node);
   const samplingPanel = document.querySelector('.sampling-parameters');
+  const agentModelsPanel = document.getElementById('subagentLaunchSlots');
   const voicePanel = document.getElementById('conversationVoiceMenuPanel');
+  const connectionEmpty = document.createElement('div');
+  connectionEmpty.className = 'settings-connection-empty';
+  connectionEmpty.hidden = true;
+  const connectionEmptyText = document.createElement('p');
+  connectionEmptyText.className = 'settings-connection-empty-text';
+  const connectionFeaturesButton = document.createElement('button');
+  connectionFeaturesButton.type = 'button';
+  connectionFeaturesButton.className = 'settings-connection-features-button';
+  connectionFeaturesButton.textContent = 'Manage in Features';
+  connectionFeaturesButton.addEventListener('click', () => {
+    if (mounted) onNavigate('features', 'feature:remoteWebui', snapshot?.target);
+  });
+  connectionEmpty.append(connectionEmptyText, connectionFeaturesButton);
   for (const [category, text] of [
     ['resources', 'Sampling parameters apply to the current Pi session. Codex speed overrides apply to the current session branch. Summary Setup saves global preferences and asks before generating for the selected session.'],
     ['system', 'Runner configuration saves discovery paths and custom commands for the current project. Running and stopping runners remain in Project.'],
@@ -88,6 +105,7 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     note.textContent = text;
     pages.get(category).append(note);
   }
+  pages.get('connection').append(connectionEmpty);
 
   function entries() {
     const controls = CONTROLS.map(([id, category, label, selector, scopeLabel, aliases]) => {
@@ -96,14 +114,18 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
       const userHidden = !!node?.closest('.webui-user-hidden');
       return { id, category, label, scopeLabel, aliases: [aliases], description: '', node,
         available: !!node && !hidden && !userHidden && !node.disabled,
-        reason: userHidden ? 'Hidden by control visibility preferences.' : id === 'codex-speed'
-          ? document.getElementById('codexFastModeStatus')?.textContent || 'Unavailable for this session.'
-          : 'Unavailable for the current server or session.',
+        reason: userHidden ? 'Hidden by control visibility preferences.'
+          : id === 'codex-speed'
+            ? document.getElementById('codexFastModeStatus')?.textContent || 'Unavailable for this session.'
+            : id === 'notifications'
+              ? document.getElementById('agentDoneNotificationsStatus')?.textContent || 'Unavailable in this browser.'
+              : 'Unavailable for the current server or session.',
         setupActionId: userHidden ? 'settings:visibility' : undefined };
     });
-    const actions = ACTIONS.map(([id, category, label, actionId, scopeLabel, aliases]) => {
+    const actions = ACTIONS.map(([id, category, label, actionId, scopeLabel, aliases, options]) => {
       const action = snapshot?.actions.find(item => item.id === actionId);
       return { id, category, label, actionId, scopeLabel, aliases: [aliases], description: action?.description || '',
+        mutatesOnInvoke: Boolean(options?.mutatesOnInvoke),
         available: !!action && action.available !== false, reason: action?.unavailableReason || 'Unavailable for this session.' };
     });
     const features = (snapshot?.features || []).map(feature => ({
@@ -118,16 +140,20 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     snapshot = next;
     if (next.enabled && !mounted) {
       for (const record of groups) {
-        if (record.expand) { record.hidden = record.node.hidden; record.node.hidden = false; }
+        if (record.expand) record.node.hidden = false;
         viewHost.move(record.node, pages.get(record.category));
       }
       mounted = true;
     } else if (!next.enabled && mounted) {
       if (samplingPanel) viewHost.restore(samplingPanel);
+      if (agentModelsPanel) viewHost.restore(agentModelsPanel);
       if (voicePanel) viewHost.restore(voicePanel);
       for (const record of groups) {
         viewHost.restore(record.node);
-        if (record.expand) record.node.hidden = record.hidden;
+        if (record.expand) {
+          const section = record.node.closest?.('[data-side-panel-section]');
+          record.node.hidden = Boolean(section?.classList.contains('collapsed'));
+        }
       }
       mounted = false;
     }
@@ -146,9 +172,32 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
         viewHost.restore(samplingPanel);
       }
     }
+    if (agentModelsPanel) {
+      if (next.category === 'resources' && next.destination === 'settings') {
+        const resourcesPage = pages.get('resources');
+        viewHost.move(agentModelsPanel, resourcesPage);
+        const firstActionRow = resourcesPage.querySelector('.settings-action-row');
+        if (firstActionRow && agentModelsPanel.nextElementSibling !== firstActionRow) {
+          resourcesPage.insertBefore(agentModelsPanel, firstActionRow);
+        }
+      } else {
+        viewHost.restore(agentModelsPanel);
+      }
+    }
     if (voicePanel) {
       if (next.category === 'voice' && next.destination === 'settings') viewHost.move(voicePanel, pages.get('voice'));
       else viewHost.restore(voicePanel);
+    }
+    const networkField = document.getElementById('networkControlField');
+    if (networkField?.hidden) {
+      const readyForLiveSession = Boolean(next.connectionState?.readyForLiveSession);
+      connectionEmpty.hidden = false;
+      connectionEmptyText.textContent = readyForLiveSession
+        ? 'Start a conversation to manage remote network access.'
+        : next.connectionState?.message || 'Remote WebUI is not enabled. Install or enable it in Settings → Features to manage remote network access.';
+      connectionFeaturesButton.hidden = readyForLiveSession;
+    } else {
+      connectionEmpty.hidden = true;
     }
     for (const [id, page] of pages) page.hidden = id !== next.category;
     if (next.destination !== 'settings') return;
@@ -167,7 +216,11 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
       card.scope.textContent = entry.scopeLabel;
       card.detail.textContent = entry.available ? entry.description : entry.reason;
       const target = next.target;
-      card.button.onclick = () => { if (mounted && card.button.isConnected && !card.button.closest('[hidden]')) onInvoke(entry.actionId, target); };
+      card.button.onclick = () => {
+        if (mounted && card.button.isConnected && !card.button.closest('[hidden]')) {
+          onInvoke(entry.actionId, target, { triggerButton: card.button });
+        }
+      };
     }
     navigator.update({ category: next.category, categories: SETTINGS_CATEGORIES, entries: records, target: next.target });
   }
@@ -176,15 +229,28 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     const entry = entries().find(record => record.id === id);
     if (!entry?.available || !mounted) return null;
     navigator.clearSearch();
+    let focusNode = null;
     if (entry.node) {
-      const node = entry.id === 'theme' && entry.node.classList.contains('model-select-expanded')
-        ? document.getElementById('themeSearchInput') : entry.node;
-      if (!node.matches('input,select,button,a,[tabindex]')) node.tabIndex = -1;
-      node.scrollIntoView({ block: 'nearest' });
-      node.focus({ preventScroll: true });
+      if (entry.id === 'agent-models' && entry.node.tagName === 'DETAILS') {
+        entry.node.open = true;
+        focusNode = entry.node.querySelector('summary') || entry.node;
+      } else {
+        focusNode = entry.id === 'theme' && entry.node.classList.contains('model-select-expanded')
+          ? document.getElementById('themeSearchInput')
+          : entry.id === 'webui-default-model' && entry.node.classList.contains('model-select-expanded')
+            ? document.getElementById('modelSearchInput')
+            : entry.node;
+      }
+    } else if (entry.actionId) {
+      focusNode = cards.get(entry.id)?.button || null;
     }
-    return entry;
+    if (focusNode) {
+      if (!focusNode.matches('input,select,button,a,[tabindex]')) focusNode.tabIndex = -1;
+      focusNode.scrollIntoView({ block: 'nearest' });
+      focusNode.focus({ preventScroll: true });
+    }
+    return { ...entry, focusNode };
   }
 
-  return { element, update, reveal, clearSearch: navigator.clearSearch, getEntries: entries };
+  return { element, update, reveal, clearSearch: navigator.clearSearch, getEntries: entries, getActionButton: id => cards.get(id)?.button || null };
 }

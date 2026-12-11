@@ -9289,9 +9289,10 @@ async function setNativeSettingsData(tab, body) {
   }
 
   await settingsManager.flush();
+  const hasLiveRpc = Boolean(tab?.rpc);
   let activeTab = tab;
   let reloaded = false;
-  const shouldReload = body?.reload === true && reloadRecommended.length > 0;
+  const shouldReload = hasLiveRpc && body?.reload === true && reloadRecommended.length > 0;
   if (shouldReload) {
     activeTab = await restartTabRpc(tab, "settings");
     reloaded = true;
@@ -9302,7 +9303,7 @@ async function setNativeSettingsData(tab, body) {
     changed,
     reloadRecommended: [...new Set(reloadRecommended)],
     reloaded,
-    tab: tabMeta(activeTab),
+    tab: hasLiveRpc ? tabMeta(activeTab) : null,
   };
 }
 

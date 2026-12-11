@@ -4,6 +4,10 @@ html[data-desktop-shell="focused"] .layout[hidden] { display: none !important; }
 html[data-desktop-shell="focused"] #focusedWorkspace .composer { z-index: 15; }
 html[data-desktop-shell="focused"] #busyPromptBehaviorTag,
 html[data-desktop-shell="focused"] #busyPromptBehaviorMenu { display: none !important; }
+html[data-desktop-shell="focused"] .terminal-tabs-layout-control-field,
+html[data-desktop-shell="focused"] .control-deck-placement-control-field { display: none; }
+html:not([data-desktop-shell="focused"]) .focused-navigation-control-field,
+html:not([data-desktop-shell="focused"]) .busy-prompt-behavior-control-field { display: none; }
 html[data-desktop-shell="focused"] #composerActionsButton { display: inline-flex; }
 html[data-desktop-shell="focused"] #focusedWorkspace .composer-row {
   position: relative;
@@ -165,6 +169,7 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 #focusedWorkspace[data-navigation="top"] .terminal-tabs-shell,
 #focusedWorkspace[data-navigation="top"] .terminal-tabs-drawer-content,
 #focusedWorkspace[data-navigation="top"] .terminal-tabs { flex-direction: row; height: auto; align-items: center; }
+#focusedWorkspace[data-navigation="top"] .terminal-sidebar-actions { flex-wrap: nowrap; flex: 0 0 auto; }
 #focusedWorkspace[data-navigation="top"] .terminal-tab { width: auto; min-width: 180px; }
 #focusedWorkspace[data-navigation="top"] .terminal-tab-group-menu { max-height: 100px; overflow: auto; }
 

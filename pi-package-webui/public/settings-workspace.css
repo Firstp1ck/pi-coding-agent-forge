@@ -8,9 +8,17 @@
 .settings-workspace .settings-action-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem .75rem; padding: .65rem 0; border-bottom: 1px solid var(--border); align-items: center; }
 .settings-workspace .settings-action-row > button { justify-self: start; padding: .35rem .6rem; font-size: var(--text-sm); box-shadow: none; }
 .settings-workspace .settings-action-row > p { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); color: var(--muted); }
-.settings-workspace #conversationVoiceMenuPanel { display: flex; position: static; width: 100%; max-width: none; max-height: none; opacity: 1; visibility: visible; transform: none; box-shadow: none; flex-direction: column; border: 0; padding: 0; }
+.settings-workspace #conversationVoiceMenuPanel { display: flex; position: static; width: 100%; max-width: none; max-height: none; opacity: 1; visibility: visible; transform: none; box-shadow: none; flex-direction: column; gap: .5rem; border: 0; padding: 0; }
+.settings-workspace #conversationVoiceMenuPanel .composer-conversation-voice-item { width: 100%; min-width: 0; max-width: 100%; justify-content: flex-start; padding: .65rem .85rem; text-align: left; white-space: normal; line-height: 1.45; box-shadow: none; }
+.settings-workspace #conversationVoiceMenuPanel .composer-conversation-voice-notice { color: var(--muted); border-color: var(--border); background: var(--panel-2, var(--panel)); border-radius: .65rem; font-size: var(--text-sm); cursor: default; }
+.settings-workspace #conversationVoiceMenuPanel .composer-conversation-voice-notice.error { color: var(--ctp-red); border-color: rgba(243, 139, 168, 0.55); }
 .settings-workspace .optional-feature-row { padding: .65rem; }
 .settings-workspace .side-panel-version-row { margin: 1rem 0; }
+.settings-workspace #subagentLaunchSlots { margin: 0 0 1rem; }
+.settings-workspace .settings-connection-empty { display: grid; gap: .6rem; justify-items: start; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--panel-2, var(--panel)); margin-bottom: 1rem; }
+.settings-workspace .settings-connection-empty[hidden] { display: none; }
+.settings-workspace .settings-connection-empty-text { margin: 0; font-size: var(--text-sm); color: var(--muted); line-height: 1.45; }
+.settings-workspace .settings-connection-features-button { padding: .35rem .7rem; font-size: var(--text-sm); box-shadow: none; }
 .settings-workspace .sponsor-link { display: inline-flex; margin-top: 1rem; }
 @media (max-width: 760px) {
   .settings-workspace .settings-navigation-layout { grid-template-columns: minmax(0, 1fr); gap: .75rem; }

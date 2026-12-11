@@ -12,7 +12,7 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
   let toolsTrigger = null;
   const modalHosts = new WeakMap();
   let modalStack = [];
-  const contentHidden = new Map();
+  const mountedContents = new Set();
   const settingsIds = ['controls', 'optional-features'];
   const byId = new Map(sections.map(record => [record.id, record]));
   const composer = createFocusedComposerControls({ document, onBehaviorChange, onModel, onEffort, onScopedModels, showSettings: false });
@@ -147,17 +147,18 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
   function mountContent(id, host) {
     const record = byId.get(id);
     if (!record) return;
-    if (!contentHidden.has(id)) contentHidden.set(id, record.content.hidden);
+    mountedContents.add(id);
     record.content.hidden = false;
     viewHost.move(record.content, host);
   }
 
   function restoreContent(id) {
     const record = byId.get(id);
-    if (!record || !contentHidden.has(id)) return;
-    record.content.hidden = contentHidden.get(id);
+    if (!record || !mountedContents.has(id)) return;
     viewHost.restore(record.content);
-    contentHidden.delete(id);
+    const section = record.section || record.content.closest?.('[data-side-panel-section]');
+    record.content.hidden = Boolean(section?.classList.contains('collapsed'));
+    mountedContents.delete(id);
   }
 
   function contextSnapshot(category) {
@@ -193,7 +194,7 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
     snapshot = next;
     if (['project', 'activity'].includes(next.destination) && next.inspector) lastInspector = { destination: next.destination, inspector: next.inspector };
     overview.update(next.enabled ? next.overview || { open: false } : { open: false });
-    sidebarSettings.hidden = !next.enabled || next.navigation === 'top';
+    sidebarSettings.hidden = !next.enabled;
     if (next.destination === 'settings') sidebarSettings.setAttribute('aria-current', 'page');
     else sidebarSettings.removeAttribute('aria-current');
     if (!next.enabled) {
@@ -205,7 +206,7 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
       nodes.layout.hidden = false;
       nodes.layout.inert = false;
       document.documentElement.removeAttribute('data-desktop-shell');
-      for (const id of [...contentHidden.keys()]) restoreContent(id);
+      for (const id of [...mountedContents]) restoreContent(id);
       for (const node of [nodes.abortButton, nodes.conversationModeEndButton, nodes.navigation, nodes.home, nodes.footer, nodes.versions, nodes.settingsRoot, nodes.conversation]) {
         if (node) viewHost.restore(node);
       }
@@ -249,6 +250,9 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
       if (inspector) restoreContent(inspector);
       inspector = nextInspector;
       if (inspector) mountContent(inspector, workspace.slots.inspector);
+    } else if (inspector) {
+      const activeRecord = byId.get(inspector);
+      if (activeRecord) activeRecord.content.hidden = false;
     }
     sizeOverview();
   }

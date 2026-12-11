@@ -12,16 +12,16 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=167" />
+    <link rel="stylesheet" href="/styles.css?v=168" />
     <link rel="stylesheet" href="/shell-workspace.css?v=7" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=2" />
-    <link rel="stylesheet" href="/focused-shell-adapter.css?v=13" />
+    <link rel="stylesheet" href="/focused-shell-adapter.css?v=14" />
     <link rel="stylesheet" href="/session-shelves.css?v=2" />
     <link rel="stylesheet" href="/focused-composer-controls.css?v=2" />
     <link rel="stylesheet" href="/shell-context-actions.css?v=1" />
     <link rel="stylesheet" href="/shell-attention-inbox.css?v=1" />
     <link rel="stylesheet" href="/settings-navigation.css?v=1" />
-    <link rel="stylesheet" href="/settings-workspace.css?v=1" />
+    <link rel="stylesheet" href="/settings-workspace.css?v=2" />
     <link rel="stylesheet" href="/sidebar-update-menu.css?v=3" />
     <link rel="stylesheet" href="/conversation-overview.css?v=3" />
     <link rel="stylesheet" href="/themed-selects.css?v=1" />
@@ -842,9 +842,18 @@
                     <select id="desktopShellSelect"><option value="classic">Classic</option><option value="focused">Compact preview</option></select>
                     <span id="desktopShellStatus" class="toggle-control-hint control-row-full">Saved in this browser. Phone and tablet preferences stay independent.</span>
                   </div>
-                  <div class="control-row">
-                    <span class="control-row-label" data-tooltip="Place compact session navigation at the left or above the conversation." role="button" tabindex="0"><label for="focusedNavigationSelect">Compact session navigation</label></span>
+                  <div class="control-row focused-navigation-control-field">
+                    <span class="control-row-label" data-tooltip="Place compact session navigation at the left or above the conversation." role="button" tabindex="0"><label for="focusedNavigationSelect">Session navigation</label></span>
                     <select id="focusedNavigationSelect"><option value="left">Sidebar</option><option value="top">Top bar</option></select>
+                  </div>
+                  <div class="control-row busy-prompt-behavior-control-field">
+                    <span class="control-row-label" data-tooltip="Choose what sending a normal message does while the current session is busy." aria-label="When sending while busy. Choose what sending a normal message does while the current session is busy." role="button" tabindex="0">
+                      <label for="busyPromptBehaviorSelect">When sending while busy</label>
+                    </span>
+                    <select id="busyPromptBehaviorSelect" title="When sending while busy">
+                      <option value="followUp">Queue message</option>
+                      <option value="steer">Steer run</option>
+                    </select>
                   </div>
                   <div class="control-row terminal-tabs-layout-control-field">
                     <span class="control-row-label" data-tooltip="Where your open threads are listed: in a bar above the chat or in a Sidebar on the right." aria-label="Thread placement. Where your open threads are listed: in a bar above the chat or in a Sidebar on the right." role="button" tabindex="0">
@@ -923,8 +932,8 @@
                     <span class="control-scope-badge">Server</span>
                   </div>
                   <div class="control-row">
-                    <span class="control-row-label" data-tooltip="Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Experimental and faster on slow devices." aria-label="Compact mode, experimental. Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Faster on slow devices." role="button" tabindex="0">
-                      <label for="fastOutputModeSelect">Compact mode (Experimental)</label>
+                    <span class="control-row-label" data-tooltip="Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Experimental and faster on slow devices." aria-label="Output mode, experimental. Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Faster on slow devices." role="button" tabindex="0">
+                      <label for="fastOutputModeSelect">Output mode (Experimental)</label>
                     </span>
                     <div class="control-action-row">
                       <select id="fastOutputModeSelect" title="Output processing mode" aria-describedby="fastOutputModeStatus">
@@ -1249,6 +1258,11 @@
                   <option value="tree">Tree available</option>
                 </select>
                 <span id="eventFilterStatus" class="event-filter-status" role="status" aria-live="polite">No events yet</span>
+                <label for="eventDisplayModeSelect">View</label>
+                <select id="eventDisplayModeSelect" aria-label="Event display mode">
+                  <option value="detailed">Detailed</option>
+                  <option value="compact">Compact</option>
+                </select>
               </div>
               <p id="eventFilterEmpty" class="event-filter-empty muted" hidden>No events match this filter.</p>
               <div id="eventLog" class="event-log"></div>
@@ -1953,7 +1967,7 @@
       </form>
     </dialog>
 
-    <script id="webuiBootLoader" data-app-src="/app.js?v=220">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=221">
       (() => {
         "use strict";
 
