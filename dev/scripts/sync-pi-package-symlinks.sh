@@ -49,7 +49,9 @@ Ensures local pi-coding-agent-forge Pi resources are live-linked for development
   generated wrapper files for TUI testing so relative imports resolve from the
   source checkout; they remain excluded from package manifests and npm publication
 - every discovered skill gets a matching
-  ~/.pi/agent/skills/<skill-name> symlink to that skill directory
+  ~/.pi/agent/skills/<skill-name> symlink to that skill directory, except
+  deprecated skills (SKILL.md description starting with "Deprecated"), which
+  are skipped and whose existing links are removed
 - every discovered prompt template gets a matching
   ~/.pi/agent/prompts/<prompt>.md symlink
 - every discovered theme gets a matching
@@ -829,6 +831,26 @@ sync_extension_symlinks() {
   fi
 }
 
+# Returns success when the SKILL.md frontmatter description starts with
+# "Deprecated", the marker retired skills use (for example "Deprecated: use X").
+skill_is_deprecated() {
+  local skill_file="$1"
+  local line in_frontmatter=0
+  local pattern=$'^description:[[:space:]]*["\']?Deprecated'
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    if [[ "$line" == "---" ]]; then
+      [[ $in_frontmatter -eq 1 ]] && return 1
+      in_frontmatter=1
+      continue
+    fi
+    [[ $in_frontmatter -eq 1 ]] || return 1
+    [[ "$line" =~ $pattern ]] && return 0
+  done < "$skill_file"
+  return 1
+}
+
 sync_skill_symlinks() {
   local count_total=0 count_ok=0 count_linked=0 count_relinked=0 count_renamed=0 count_skipped=0
   local expected_names=""
@@ -840,6 +862,13 @@ sync_skill_symlinks() {
     local skill_source skill_name dest source_real
     skill_source="$(dirname "$skill_file")"
     skill_name="$(basename "$skill_source")"
+    # Deprecated skills stay published for existing installs but must not load
+    # locally; leaving them out of expected_names lets stale cleanup drop old links.
+    if skill_is_deprecated "$skill_file"; then
+      printf '%s deprecated skill %s from %s\n' "$(label_skip)" "$skill_name" "$skill_source"
+      count_skipped=$((count_skipped+1))
+      continue
+    fi
     if expected_name_in_list "$skill_name" "$expected_names"; then
       printf '%s duplicate skill link name %s from %s\n' "$(label_skip)" "$skill_name" "$skill_source"
       count_skipped=$((count_skipped+1))
