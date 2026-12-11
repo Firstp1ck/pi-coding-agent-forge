@@ -8914,6 +8914,7 @@ function setServerRestartOverlay(active, message = "Waiting for the server to co
 }
 
 function setBackendOffline(offline, error) {
+  const reconnected = backendOffline && !offline;
   backendOffline = !!offline;
   mobileConnectionState = backendOffline ? "offline" : mobileConnectionState === "reconnecting" ? "reconnecting" : "online";
   mobileConnectionLabel = backendOffline ? "Paused/offline" : mobileConnectionState === "reconnecting" ? "Reconnecting" : "Online";
@@ -8934,6 +8935,9 @@ function setBackendOffline(offline, error) {
   if (backendOfflineNoticeShown) addEvent("Pi Web UI server is back online", "info");
   backendOfflineNoticeShown = false;
   renderMobilePhoneExperience();
+  // A restart started from this page is tracked by waitForServerRestart. Any other reconnect may
+  // be a server that was restarted elsewhere, which only shows up as a changed boot identity.
+  if (reconnected && !serverRestartInProgress) refreshWebuiVersion({ force: true }).catch(() => {});
 }
 
 async function copyText(text) {
@@ -9566,7 +9570,7 @@ async function refreshWebuiVersion() {
   if (webuiVersionRefreshInflight) return webuiVersionRefreshInflight;
   webuiVersionRefreshInflight = (async () => {
     const health = await api("/api/health", { scoped: false });
-    if (health.bootIdentity) serverBootIdentity = health.bootIdentity;
+    noteServerBootIdentity(health.bootIdentity);
     setWebuiVersion(health.webuiVersion);
     agentBackend = health.agent || "pi";
     document.documentElement.dataset.agentBackend = agentBackend;
@@ -48259,6 +48263,20 @@ function resetServerActionControls() {
     elements.serverActionSelect.value = "";
   }
   updateServerActionButton();
+}
+
+// Server actions such as Stop leave the panel busy until this page sees the server again. When the
+// server was restarted outside this page (terminal, another browser tab), that busy state belongs to
+// the previous server process and must not stay selected and ready to run against the new one.
+function noteServerBootIdentity(bootIdentity) {
+  if (!bootIdentity) return false;
+  const previousBootIdentity = serverBootIdentity;
+  serverBootIdentity = bootIdentity;
+  if (!previousBootIdentity || previousBootIdentity === bootIdentity || serverRestartInProgress) return false;
+  resetServerActionControls();
+  setServerActionStatus("Server restarted and reconnected.", "success");
+  addEvent("Pi Web UI server restarted outside this page; server actions were reset", "warn");
+  return true;
 }
 
 async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {

@@ -213,3 +213,39 @@ test('System restart reconnect rejects the old boot identity and retains the liv
   await writeFile(evidencePath, JSON.stringify({ oldBoot: originalHealth.bootIdentity, changedBoot, oldBootReads, newBootReads, restartRequests }, null, 2));
   await info.attach('simulated boot handshake', { path: evidencePath, contentType: 'application/json' });
 });
+
+test('System stop panel resets when the server returns with a new boot identity after an external restart', async ({ page, ownership }) => {
+  await mockUpdates(page);
+  const originalHealth = await (await page.request.get(`${ownership.baseURL}/api/health`)).json();
+  const changedBoot = '55555555-5555-4555-8555-555555555555';
+  let serverDown = false;
+  let restartedElsewhere = false;
+  let shutdownRequests = 0;
+  await page.route('**/api/health*', route => route.fulfill({ json: { ...originalHealth, bootIdentity: restartedElsewhere ? changedBoot : originalHealth.bootIdentity } }));
+  await page.route('**/api/shutdown', route => {
+    shutdownRequests += 1;
+    serverDown = true;
+    return route.fulfill({ json: { ok: true, data: { stopping: true } } });
+  });
+  // Registered last so it takes precedence: while the server is "down" every API call fails like a refused connection.
+  await page.route('**/api/**', route => (serverDown ? route.abort('connectionrefused') : route.fallback()));
+  await openFocused(page, ownership);
+  await openSystem(page);
+  await page.locator('#serverActionSelect').selectOption('stop');
+  await page.locator('#runServerActionButton').click();
+  await page.locator('#confirmationConfirmButton').click();
+  await expect(page.locator('#runServerActionButton')).toHaveText('Stopping…');
+  await expect(page.locator('#serverActionSelect')).toBeDisabled();
+  expect(shutdownRequests).toBe(1);
+
+  restartedElsewhere = true;
+  serverDown = false;
+  await destinations(page).getByRole('button', { name: 'Conversation', exact: true }).click();
+  await openSystem(page);
+  await expect(page.locator('#serverActionSelect')).toBeEnabled();
+  await expect(page.locator('#serverActionSelect')).toHaveValue('');
+  await expect(page.locator('#runServerActionButton')).toBeDisabled();
+  await expect(page.locator('#runServerActionButton')).toHaveText('Run');
+  await expect(page.locator('#serverActionStatus')).toContainText('Server restarted and reconnected.');
+  expect(shutdownRequests).toBe(1);
+});

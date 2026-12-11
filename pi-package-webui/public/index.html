@@ -979,14 +979,14 @@
                       <label for="serverActionSelect">Action</label>
                     </span>
                     <div class="server-action-row">
-                      <select id="serverActionSelect" title="Server action" aria-label="Server action">
+                      <select id="serverActionSelect" title="Server action" aria-label="Server action" autocomplete="off">
                         <option value="" selected>Choose action…</option>
                         <option value="restart">Restart Server</option>
                         <option value="update">Apply exact Pi update</option>
                         <option value="update-webui">Update Web UI</option>
                         <option value="stop">Stop Server</option>
                       </select>
-                      <button id="runServerActionButton" type="button" disabled>Run</button>
+                      <button id="runServerActionButton" type="button" autocomplete="off" disabled>Run</button>
                     </div>
                     <div id="serverActionStatus" class="server-action-status muted control-row-full" role="status" aria-live="polite"></div>
                   </div>
