@@ -287,6 +287,65 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 /* The compact inspector owns panel navigation; Classic keeps its floating controls. */
 html[data-desktop-shell="focused"] .side-panel-expand-button { display: none !important; }
 
+#focusedWorkspace .focused-inspector {
+  --inspector-surface: color-mix(in srgb, var(--ctp-base) 70%, Canvas);
+  --inspector-edge: color-mix(in srgb, var(--text) 18%, transparent);
+  container: inspector / inline-size;
+  z-index: 1;
+  border-color: var(--focused-rule);
+  background: var(--ctp-mantle);
+}
+#focusedWorkspace .focused-inspector-navigation {
+  padding: 10px 10px 8px;
+  gap: 6px;
+  border: 0;
+}
+#focusedWorkspace .focused-inspector-destinations {
+  padding: 3px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 12px;
+  background: var(--inspector-surface);
+}
+#focusedWorkspace .focused-inspector-destinations .focused-button {
+  padding-inline: 3px;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+#focusedWorkspace .focused-inspector-destinations [aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  box-shadow: none;
+  font-weight: 700;
+}
+#focusedWorkspace .focused-inspector-header {
+  padding: 0 10px 10px;
+  border-color: var(--focused-rule);
+}
+#focusedWorkspace .focused-inspector-section {
+  min-height: 36px;
+  padding-left: 10px;
+  border-color: var(--inspector-edge);
+  border-radius: 9px;
+  background-color: var(--inspector-surface);
+}
+#focusedWorkspace .focused-inspector-section:is(:hover, :focus-visible, :open) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focused-selection);
+}
+#focusedWorkspace .focused-inspector-content { padding: 12px 10px; }
+#focusedWorkspace .focused-inspector-resize::after {
+  content: "";
+  position: absolute;
+  inset: 50% 2px auto;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 26%, var(--ctp-mantle));
+}
+#focusedWorkspace .focused-inspector-resize:is(:hover, :focus-visible)::after,
+#focusedWorkspace.focused-inspector-resizing .focused-inspector-resize::after {
+  background: var(--accent);
+}
+
 .focused-inbox-button { position: relative; }
 .focused-inbox-button .focused-attention { position: static; }
 .focused-finished { color: var(--muted); font-size: 11px; }
