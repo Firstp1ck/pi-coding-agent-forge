@@ -19,7 +19,10 @@ test("policy-v1 catalog and every canonical template remain byte-compatible with
   assert.ok(liveLabels.length > 0, "the parity fixture must extract the live OPTIONAL_FEATURES labels");
   const browserCatalog = createIssueWizardCatalog(liveLabels);
   assert.deepEqual(CATALOG.categories.map((entry) => entry.label), browserCatalog.categories.map((entry: { label: string }) => entry.label));
-  assert.deepEqual(CATALOG.components.map((entry) => entry.label), browserCatalog.components.map((entry: { label: string }) => entry.label));
+  assert.deepEqual(
+    CATALOG.components.map((entry) => ({ id: entry.id, label: entry.label, source: entry.source })),
+    browserCatalog.components.map((entry: { id: string; label: string; source: string }) => ({ id: entry.id, label: entry.label, source: entry.source })),
+  );
 
   for (const template of CATALOG.templates) {
     const state = {
