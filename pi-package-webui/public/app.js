@@ -1,3 +1,11 @@
+import {
+  HEALTH_PROBE_TIMEOUT_MS,
+  createBoundedFetchSignal,
+  isAbortError,
+  isApiTimeoutError,
+  readJsonBodyWithDeadline,
+  resolveApiTimeoutMs,
+} from "./api-recovery.mjs";
 import { createSidebarUpdateMenu } from "./sidebar-update-menu.mjs";
 import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
@@ -9354,52 +9362,66 @@ function scopedApiPath(path, tabId = activeTabId) {
 // the same catalogs) share one in-flight fetch. Callers still get their own resolved value.
 const inFlightGetRequests = new Map();
 
-async function api(path, { method = "GET", body, tabId = activeTabId, scoped = true, signal } = {}) {
+async function api(path, { method = "GET", body, tabId = activeTabId, scoped = true, signal, timeoutMs } = {}) {
   const url = scoped ? scopedApiPath(path, tabId) : path;
-  if (method === "GET" && !signal) {
+  const normalizedMethod = String(method || "GET").toUpperCase();
+  if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
     const requestKey = scoped ? `${activeTabGeneration}:${url}` : url;
     const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
-    const request = apiUncached(url, { method, body, signal }).finally(() => {
+    const request = apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs }).finally(() => {
       if (inFlightGetRequests.get(requestKey) === request) inFlightGetRequests.delete(requestKey);
     });
     inFlightGetRequests.set(requestKey, request);
     return request;
   }
-  return apiUncached(url, { method, body, signal });
+  return apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs });
 }
 
-async function apiUncached(url, { method = "GET", body, signal } = {}) {
+async function apiUncached(url, { method = "GET", body, signal, timeoutMs } = {}) {
+  const effectiveTimeoutMs = resolveApiTimeoutMs({ method, timeoutMs });
+  const bounded = createBoundedFetchSignal({ timeoutMs: effectiveTimeoutMs, signal });
   let response;
   try {
-    response = await fetch(url, {
-      method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-  } catch (error) {
-    // Aborted autocomplete requests are expected while the user keeps typing;
-    // they do not indicate that the Web UI backend became unreachable.
-    if (signal?.aborted || error?.name === "AbortError") throw error;
-    const offlineError = error instanceof Error ? error : new Error(String(error));
-    offlineError.backendOffline = true;
-    setBackendOffline(true, offlineError);
-    throw offlineError;
-  }
-  setBackendOffline(false);
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    if (response.status === 401 && data.remoteAuthRequired) {
-      const returnPath = `${window.location.pathname}${window.location.search || ""}` || "/";
-      window.location.assign(`/remote-auth?return=${encodeURIComponent(returnPath)}`);
+    try {
+      response = await fetch(url, {
+        method,
+        headers: body === undefined ? undefined : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: bounded.signal,
+      });
+    } catch (error) {
+      if (bounded.didTimeout()) throw bounded.timeoutError();
+      // Aborted autocomplete requests are expected while the user keeps typing;
+      // they do not indicate that the Web UI backend became unreachable.
+      if (signal?.aborted || error?.name === "AbortError") throw error;
+      if (bounded.didCallerAbort() || isApiTimeoutError(error) || isAbortError(error)) throw error;
+      const offlineError = error instanceof Error ? error : new Error(String(error));
+      offlineError.backendOffline = true;
+      setBackendOffline(true, offlineError);
+      throw offlineError;
     }
-    const error = new Error(data.error || data.message || JSON.stringify(data));
-    error.statusCode = response.status;
-    error.data = data;
-    throw error;
+    setBackendOffline(false);
+    const data = await readJsonBodyWithDeadline(response, {
+      signal: bounded.signal,
+      didTimeout: bounded.didTimeout,
+      timeoutMs: bounded.timeoutMs,
+      timeoutError: bounded.timeoutError,
+    });
+    if (!response.ok) {
+      if (response.status === 401 && data.remoteAuthRequired) {
+        const returnPath = `${window.location.pathname}${window.location.search || ""}` || "/";
+        window.location.assign(`/remote-auth?return=${encodeURIComponent(returnPath)}`);
+      }
+      const error = new Error(data.error || data.message || JSON.stringify(data));
+      error.statusCode = response.status;
+      error.data = data;
+      throw error;
+    }
+    return data;
+  } finally {
+    bounded.cleanup();
   }
-  return data;
 }
 
 function formatWebuiVersion(version) {
@@ -48841,6 +48863,7 @@ async function sendEmptyStartPrompt(inputMessage) {
   // plain prompts can be shown and sent as soon as the thread exists.
   const needsSessionCatalog = inputMessage.trim().startsWith("/");
   let startingPromptId = "";
+  let promotedPromptId = "";
   if (!needsSessionCatalog) {
     startingPromptId = appendOptimisticUserPrompt(inputMessage);
     setRunIndicatorActivity("Starting Pi…");
@@ -48851,7 +48874,10 @@ async function sendEmptyStartPrompt(inputMessage) {
     // Creation must not switch away from a destination chosen while it was pending.
     const tab = await createTerminalTab(sourceCwd, { workspaceKind: sourceCwd ? "project" : "no-project", triggerButton: null, activate: false });
     if (!tab?.id) {
-      if (startingPromptId) restoreUnstartedDraftPrompt(sourceDraftId, inputMessage, startingPromptId);
+      if (startingPromptId) {
+        restoreUnstartedDraftPrompt(sourceDraftId, inputMessage, startingPromptId);
+        startingPromptId = "";
+      }
       return;
     }
     const selected = !activeTabId && draftConversations.activeId === sourceDraftId;
@@ -48874,8 +48900,14 @@ async function sendEmptyStartPrompt(inputMessage) {
       // switchTab activates the thread synchronously, then loads its full UI.
       // Only slash commands wait for that load before dispatch.
       switching = switchTab(tab.id);
+      startingPromptId = "";
       if (needsSessionCatalog) await switching;
     } else {
+      if (startingPromptId) {
+        discardOptimisticUserPrompt(startingPromptId);
+        if (!activeTabId) clearRunIndicatorActivity();
+        startingPromptId = "";
+      }
       renderTabs();
       if (selected) restoreActiveDraft();
     }
@@ -48899,11 +48931,50 @@ async function sendEmptyStartPrompt(inputMessage) {
       addEvent(`Select ${threadDisplayTitle(tab.title) || "the new conversation"} to finish ${inputMessage.trim()}. Its command is saved in that conversation's draft.`, "info");
       return;
     }
-    if (sourceDraftSelection?.model?.provider && sourceDraftSelection?.model?.id) {
-      await api("/api/model", { method: "POST", body: { provider: sourceDraftSelection.model.provider, modelId: sourceDraftSelection.model.id }, tabId: tab.id }).catch(() => {});
+    const hasDraftModel = Boolean(sourceDraftSelection?.model?.provider && sourceDraftSelection?.model?.id);
+    const hasDraftThinking = Boolean(sourceDraftSelection?.thinkingLevel);
+    if (!needsSessionCatalog && (hasDraftModel || hasDraftThinking) && isCurrentTabContext(tabContext)) {
+      promotedPromptId = appendOptimisticUserPrompt(inputMessage);
+      setRunIndicatorActivity(hasDraftModel ? "Applying selected model…" : "Applying selected thinking level…");
     }
-    if (sourceDraftSelection?.thinkingLevel) {
-      await api("/api/thinking", { method: "POST", body: { level: sourceDraftSelection.thinkingLevel }, tabId: tab.id }).catch(() => {});
+    if (hasDraftModel) {
+      try {
+        await api("/api/model", { method: "POST", body: { provider: sourceDraftSelection.model.provider, modelId: sourceDraftSelection.model.id }, tabId: tab.id });
+      } catch (error) {
+        if (promotedPromptId) {
+          discardOptimisticUserPrompt(promotedPromptId);
+          promotedPromptId = "";
+        }
+        if (isCurrentTabContext(tabContext)) clearRunIndicatorActivity();
+        retainSubmittedText();
+        const detail = error?.message || String(error);
+        const modelLabel = `${sourceDraftSelection.model.provider}/${sourceDraftSelection.model.id}`;
+        const message = `Could not apply selected model (${modelLabel}): ${detail}. Your prompt was kept in the new thread's composer.`;
+        addEvent(message, "error");
+        if (isCurrentTabContext(tabContext)) {
+          addTransientMessage({ role: "error", title: "Model switch failed", content: message, level: "error" });
+        }
+        await switching?.catch?.(() => {});
+        return;
+      }
+    }
+    if (hasDraftThinking) {
+      try {
+        await api("/api/thinking", { method: "POST", body: { level: sourceDraftSelection.thinkingLevel }, tabId: tab.id });
+      } catch (error) {
+        const detail = error?.message || String(error);
+        const warning = `Could not apply selected thinking level (${sourceDraftSelection.thinkingLevel}): ${detail}. Continuing with the thread's default thinking level.`;
+        addEvent(warning, "warn");
+        if (isCurrentTabContext(tabContext)) {
+          addTransientMessage({ role: "warn", title: "Thinking level warning", content: warning, level: "warn" });
+        }
+      }
+    }
+    if (promotedPromptId) {
+      // Remove the promotion placeholder before sendPrompt appends its live
+      // optimistic prompt so draft promotion never renders duplicate user bubbles.
+      discardOptimisticUserPrompt(promotedPromptId, { render: false });
+      promotedPromptId = "";
     }
     try {
       await sendPrompt("prompt", inputMessage, { targetTabId: tab.id, throwOnError: true, preserveWhitespace: true });
@@ -48915,6 +48986,8 @@ async function sendEmptyStartPrompt(inputMessage) {
     }
     await switching;
   } finally {
+    if (startingPromptId) discardOptimisticUserPrompt(startingPromptId);
+    if (promotedPromptId) discardOptimisticUserPrompt(promotedPromptId);
     draftSubmissions.delete(sourceDraftId);
     persistDesktopDrafts();
   }
@@ -49788,6 +49861,10 @@ function handleEvent(event) {
   if (eventMayAffectSkillUsage(event)) trackSkillsFromEvent(event);
   if (handleGitWorkflowFallbackLifecycleEvent(event)) return;
   if (!eventTargetsActiveTab(event)) {
+    if (event?.type === "webui_tab_closing") {
+      refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+      return;
+    }
     handleInactiveTabEvent(event);
     return;
   }
@@ -49802,6 +49879,7 @@ function handleEvent(event) {
       if (resumedWithFreshSnapshot) foregroundReconnectSnapshotFreshUntil = performance.now() + 2_000;
       clearFeatureDecisionStateForTab(connectedTabId, { render: true });
       acceptOutputModeAcknowledgement(event);
+      if (event.bootIdentity) noteServerBootIdentity(event.bootIdentity);
       setWebuiVersion(event.version);
       agentBackend = event.agent || "pi";
       document.documentElement.dataset.agentBackend = agentBackend;
@@ -49834,6 +49912,52 @@ function handleEvent(event) {
       applyTabMetadata(event.tab || { id: event.tabId, title: event.tabTitle, activity: event.tabActivity });
       addEvent(`${threadDisplayTitle(event.previousTabTitle) || "thread"} renamed to ${threadDisplayTitle(event.tabTitle) || "thread"}`);
       break;
+    case "webui_tab_closing": {
+      const closingTabId = event.tabId || activeTabId;
+      const initialDraftRevision = draftNavigationRevision;
+      // Close the EventSource immediately so the browser does not enter a 404
+      // reconnect loop against the deleted tab.
+      if (!event.tabId || event.tabId === activeTabId) {
+        sessionEvents.close();
+        streamOutputController.cancel();
+        clearRunIndicatorActivity();
+      }
+      addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} was closed`, "info");
+      if (closingTabId && closingTerminalTabIds.has(closingTabId)) break;
+      const reconcileClosedTab = async (attempt = 0) => {
+        if (activeTabId !== closingTabId) return;
+        await refreshTabs();
+        if (activeTabId === closingTabId) {
+          if (attempt < 1 && tabs.some((tab) => tab.id === closingTabId)) {
+            setTimeout(() => {
+              if (activeTabId === closingTabId && !closingTerminalTabIds.has(closingTabId)) {
+                reconcileClosedTab(attempt + 1).catch((error) => addEvent(error.message || String(error), "error"));
+              }
+            }, 250);
+          }
+          return;
+        }
+        // If the user already switched to another tab or draft while refreshTabs()
+        // was in flight, avoid resetting their newly chosen destination.
+        if (activeTabId && sessionEvents.source) return;
+        if (!activeTabId && draftNavigationRevision !== initialDraftRevision) return;
+        if (!activeTabId && !draftConversations.activeId) {
+          draftConversations.select(draftConversations.create());
+        }
+        const nextContext = activeTabContext();
+        resetActiveTabUi();
+        renderTabs();
+        restoreActiveDraft();
+        if (activeTabId) {
+          connectEvents(nextContext);
+          await refreshAll(nextContext);
+        } else {
+          refreshDraftContext().catch(() => {});
+        }
+      };
+      reconcileClosedTab().catch((error) => addEvent(error.message || String(error), "error"));
+      break;
+    }
     case "webui_recovery_opened":
       addEvent(`opened ${event.recoveryTabTitle || "recovery plan"}`);
       refreshTabs()
@@ -49916,6 +50040,16 @@ function handleEvent(event) {
       refreshAppRunners(tabContext).catch((error) => addEvent(error.message, "error"));
       scheduleRefreshFooter();
       break;
+    case "webui_cwd_change_failed": {
+      const targetLabel = threadDisplayTitle(event.tabTitle) || "thread";
+      const targetCwd = event.cwd ? ` to ${normalizeDisplayPath(event.cwd)}` : "";
+      const detail = String(event.error || "Unknown working folder switch failure.").trim();
+      surfaceRuntimeDiagnostic("Working folder change failed", `Could not change ${targetLabel} working folder${targetCwd}: ${detail}`, "error");
+      refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+      scheduleRefreshState(0, tabContext);
+      scheduleRefreshFooter();
+      break;
+    }
     case "webui_network_rebinding": {
       const closing = !!event.closing;
       const opening = event.opening === undefined ? !closing : !!event.opening;
@@ -49951,6 +50085,9 @@ function handleEvent(event) {
       if (message) surfaceRuntimeDiagnostic("Pi runtime diagnostic", message, stderrDiagnosticLevel(message));
       break;
     }
+    case "pi_stdin_error":
+      surfaceRuntimeDiagnostic("Pi stdin error", event.error || "Failed to write to the Pi RPC stdin stream.");
+      break;
     case "pi_stderr_sink_error":
     case "pi_stdout_line_too_large":
     case "pi_stdout_parse_error":
@@ -50197,7 +50334,24 @@ function handleSessionStreamError() {
   fallbackStreamDerivedOutput("disconnect");
   if (compactOutputActive()) compactLiveScheduler.flushNow();
   addEvent("event stream disconnected; browser will retry", "warn");
-  fetch("/api/health", { cache: "no-store" }).catch((error) => setBackendOffline(true, error));
+  const bounded = createBoundedFetchSignal({ timeoutMs: HEALTH_PROBE_TIMEOUT_MS });
+  fetch("/api/health", { cache: "no-store", signal: bounded.signal })
+    .then(async (response) => {
+      if (!response.ok) return;
+      const health = await readJsonBodyWithDeadline(response, {
+        signal: bounded.signal,
+        didTimeout: bounded.didTimeout,
+        timeoutMs: bounded.timeoutMs,
+        timeoutError: bounded.timeoutError,
+      });
+      if (health?.bootIdentity) noteServerBootIdentity(health.bootIdentity);
+      if (backendOffline) setBackendOffline(false);
+    })
+    .catch((error) => {
+      const failure = bounded.didTimeout() ? bounded.timeoutError() : error;
+      setBackendOffline(true, failure);
+    })
+    .finally(() => bounded.cleanup());
 }
 
 function connectEvents(tabContext = activeTabContext(), { requestedMode = "auto", fallbackAttempted = false } = {}) {
