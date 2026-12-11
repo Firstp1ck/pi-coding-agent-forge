@@ -126,6 +126,7 @@ import {
   WEBUI_SIDE_PANEL_WIDTH_MIN_PX,
   initializeWebuiShellRollout,
   legacyWebuiSettingsFile,
+  normalizeSessionDefaults,
   validatedShellRolloutCohort,
   readWebuiSettings,
   updateWebuiSettings,
@@ -6974,6 +6975,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     }
     tab.prompt = launch.prompt;
     await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
     if (identity.workspaceKind === "no-project") {
       await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected No Project tab: ${sanitizeError(cleanupError)}`));
@@ -9366,7 +9368,8 @@ async function draftModelCacheSignature(cwd) {
 async function getDraftModelData(cwd = "") {
   const effectiveCwd = cwd || options.cwd;
   const now = Date.now();
-  const signature = await draftModelCacheSignature(effectiveCwd);
+  const defaultsSignature = JSON.stringify(persistedSessionDefaults);
+  const signature = `${await draftModelCacheSignature(effectiveCwd)}|webuiDefaults:${defaultsSignature}`;
   if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
     return draftModelsCache.data;
   }
@@ -9389,11 +9392,13 @@ async function getDraftModelData(cwd = "") {
       try { runtime?.dispose?.(); } catch {}
     }
   }
+  const defaults = webuiDefaultsPayload(effectiveCwd, settingsManager);
   const data = {
     models,
-    defaultProvider: typeof settingsManager.getDefaultProvider === "function" ? (settingsManager.getDefaultProvider() || "") : "",
-    defaultModel: typeof settingsManager.getDefaultModel === "function" ? (settingsManager.getDefaultModel() || "") : "",
-    defaultThinkingLevel: typeof settingsManager.getDefaultThinkingLevel === "function" ? (settingsManager.getDefaultThinkingLevel() || "off") : "off",
+    defaultProvider: defaults.effective.model?.provider || "",
+    defaultModel: defaults.effective.model?.modelId || "",
+    defaultThinkingLevel: defaults.effective.thinkingLevel || "off",
+    webuiDefaults: defaults,
     enabledModels: typeof settingsManager.getEnabledModels === "function" && Array.isArray(settingsManager.getEnabledModels())
       ? settingsManager.getEnabledModels()
       : [],
@@ -10566,6 +10571,7 @@ const serverStartedAt = new Date().toISOString();
 const persistedStartupSettings = await readWebuiSettings(undefined, { reportInvalidOutputMode: true });
 let persistedRemoteAuthEnabled = persistedStartupSettings.remoteAuthEnabled === true;
 let persistedOutputModeDefault = persistedStartupSettings.outputModeDefault;
+let persistedSessionDefaults = normalizeSessionDefaults(persistedStartupSettings.sessionDefaults);
 optionalFeatureMigrationStore = new OptionalFeatureMigrationStore({
   filePath: process.env.PI_WEBUI_OPTIONAL_FEATURE_MIGRATION_FILE || path.join(agentDir, "webui", "optional-feature-migration.json"),
 });
@@ -10682,6 +10688,145 @@ async function saveOutputModeDefault(value) {
   persistedOutputModeDefault = settings.outputModeDefault;
   refreshAutoOutputModes();
   return outputModeMetadata();
+}
+
+function cliSessionDefaultOverrides(piArgs = options.piArgs) {
+  const args = Array.isArray(piArgs) ? piArgs : [];
+  let model = false;
+  let thinkingLevel = false;
+  for (const arg of args) {
+    if (arg === "--model" || arg.startsWith("--model=") || arg === "--provider" || arg.startsWith("--provider=")) model = true;
+    if (arg === "--thinking" || arg.startsWith("--thinking=")) thinkingLevel = true;
+  }
+  return { model, thinkingLevel };
+}
+
+function webuiDefaultsPayload(cwd = options.cwd, settingsManager = null) {
+  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, agentDir);
+  const piProvider = typeof manager?.getDefaultProvider === "function" ? String(manager.getDefaultProvider() || "").trim() : "";
+  const piModelId = typeof manager?.getDefaultModel === "function" ? String(manager.getDefaultModel() || "").trim() : "";
+  const piModel = piProvider && piModelId ? { provider: piProvider, modelId: piModelId } : null;
+  const piThinkingLevel = typeof manager?.getDefaultThinkingLevel === "function"
+    ? String(manager.getDefaultThinkingLevel() || "").trim()
+    : "";
+  const normalizedPiThinking = THINKING_LEVELS.includes(piThinkingLevel) ? piThinkingLevel : "off";
+  const piHideThinking = typeof manager?.getHideThinkingBlock === "function" ? manager.getHideThinkingBlock() : undefined;
+  const piThinkingOutputVisible = typeof piHideThinking === "boolean" ? !piHideThinking : true;
+  const cliOverrides = cliSessionDefaultOverrides();
+  const persisted = normalizeSessionDefaults(persistedSessionDefaults);
+  const effectiveModel = !cliOverrides.model && persisted.model ? persisted.model : piModel;
+  const effectiveThinking = !cliOverrides.thinkingLevel && persisted.thinkingLevel ? persisted.thinkingLevel : normalizedPiThinking;
+  const effectiveThinkingOutputVisible = typeof persisted.thinkingOutputVisible === "boolean"
+    ? persisted.thinkingOutputVisible
+    : piThinkingOutputVisible;
+  return {
+    persisted,
+    piDefaults: {
+      model: piModel,
+      thinkingLevel: normalizedPiThinking,
+      thinkingOutputVisible: piThinkingOutputVisible,
+    },
+    effective: {
+      model: effectiveModel,
+      thinkingLevel: effectiveThinking,
+      thinkingOutputVisible: effectiveThinkingOutputVisible,
+    },
+    sources: {
+      model: cliOverrides.model ? "cli" : persisted.model ? "webui" : piModel ? "pi" : "none",
+      thinkingLevel: cliOverrides.thinkingLevel ? "cli" : persisted.thinkingLevel ? "webui" : piThinkingLevel ? "pi" : "default",
+      thinkingOutputVisible: typeof persisted.thinkingOutputVisible === "boolean" ? "webui" : typeof piHideThinking === "boolean" ? "pi" : "default",
+    },
+    cliOverrides,
+  };
+}
+
+async function saveWebuiDefaults(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw makeHttpError(400, "Web UI defaults body must be a JSON object");
+  }
+  const patch = {};
+  if (Object.hasOwn(body, "model")) {
+    if (body.model === null || body.model === "") {
+      patch.model = null;
+    } else if (body.model && typeof body.model === "object" && !Array.isArray(body.model)) {
+      const provider = String(body.model.provider || "").trim();
+      const modelId = String(body.model.modelId || body.model.id || "").trim();
+      if (!provider || !modelId) throw makeHttpError(400, "model must include non-empty provider and modelId, or null to inherit Pi's default");
+      patch.model = { provider, modelId };
+    } else {
+      throw makeHttpError(400, "model must be an object with provider and modelId, or null");
+    }
+  }
+  if (Object.hasOwn(body, "thinkingLevel")) {
+    if (body.thinkingLevel === null || body.thinkingLevel === "") {
+      patch.thinkingLevel = null;
+    } else {
+      const level = String(body.thinkingLevel).trim();
+      if (!THINKING_LEVELS.includes(level)) throw makeHttpError(400, `thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}, or null`);
+      patch.thinkingLevel = level;
+    }
+  }
+  if (Object.hasOwn(body, "thinkingOutputVisible")) {
+    if (body.thinkingOutputVisible === null) {
+      patch.thinkingOutputVisible = null;
+    } else if (typeof body.thinkingOutputVisible === "boolean") {
+      patch.thinkingOutputVisible = body.thinkingOutputVisible;
+    } else {
+      throw makeHttpError(400, "thinkingOutputVisible must be a boolean or null");
+    }
+  }
+  if (!Object.keys(patch).length) {
+    throw makeHttpError(400, "Provide at least one default field: model, thinkingLevel, or thinkingOutputVisible");
+  }
+  const settings = await writeWebuiSettings({ sessionDefaults: patch });
+  persistedSessionDefaults = normalizeSessionDefaults(settings.sessionDefaults);
+  draftModelsCache.key = "";
+  draftModelsCache.expiresAt = 0;
+  draftModelsCache.data = null;
+  const payload = webuiDefaultsPayload(options.cwd);
+  broadcastServerEvent({ type: "webui_defaults_changed", defaults: payload });
+  return payload;
+}
+
+async function applyWebuiDefaultsToNewTab(tab) {
+  if (!tab?.rpc?.isRunning?.()) return;
+  const cliOverrides = cliSessionDefaultOverrides();
+  const defaults = normalizeSessionDefaults(persistedSessionDefaults);
+  let appliedAny = false;
+  if (!cliOverrides.model && defaults.model) {
+    try {
+      const modelResponse = await tab.rpc.send({
+        type: "set_model",
+        provider: defaults.model.provider,
+        modelId: defaults.model.modelId,
+      }, STATUS_RPC_TIMEOUT_MS);
+      if (modelResponse?.success === false) {
+        console.warn(`Web UI default model ${defaults.model.provider}/${defaults.model.modelId} could not be applied to ${tab.title}: ${modelResponse.error || "unknown error"}`);
+      } else {
+        appliedAny = true;
+      }
+    } catch (error) {
+      console.warn(`Web UI default model ${defaults.model.provider}/${defaults.model.modelId} could not be applied to ${tab.title}: ${sanitizeError(error)}`);
+    }
+  }
+  if (!cliOverrides.thinkingLevel && defaults.thinkingLevel) {
+    try {
+      const thinkingResponse = await tab.rpc.send({
+        type: "set_thinking_level",
+        level: defaults.thinkingLevel,
+      }, STATUS_RPC_TIMEOUT_MS);
+      if (thinkingResponse?.success === false) {
+        console.warn(`Web UI default thinking level ${defaults.thinkingLevel} could not be applied to ${tab.title}: ${thinkingResponse.error || "unknown error"}`);
+      } else {
+        appliedAny = true;
+      }
+    } catch (error) {
+      console.warn(`Web UI default thinking level ${defaults.thinkingLevel} could not be applied to ${tab.title}: ${sanitizeError(error)}`);
+    }
+  }
+  if (appliedAny) {
+    await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS).catch(() => {});
+  }
 }
 
 function interfacePreferencesResponse(settings) {
@@ -11361,6 +11506,17 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/webui-output-mode" && req.method === "PUT") {
       const body = await readJsonBody(req);
       sendJson(res, 200, { ok: true, data: await saveOutputModeDefault(body.outputModeDefault) });
+      return;
+    }
+
+    if (url.pathname === "/api/webui-defaults" && req.method === "GET") {
+      sendJson(res, 200, { ok: true, data: webuiDefaultsPayload(options.cwd) });
+      return;
+    }
+
+    if (url.pathname === "/api/webui-defaults" && req.method === "PUT") {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, { ok: true, data: await saveWebuiDefaults(body) });
       return;
     }
 
@@ -12960,6 +13116,7 @@ const server = createServer(async (req, res) => {
           clearWebuiSubagents(tab);
           resetNaturalConversationMode(tab);
           resetCodexFastMode(tab);
+          await applyWebuiDefaultsToNewTab(tab);
         }
         sendJson(res, response.success === false ? 400 : 200, responseWithTab(response, tab));
         return;

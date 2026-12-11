@@ -14,7 +14,9 @@ const CONTROLS = [
   ['theme', 'appearance', 'Theme', '#themeSelect', 'This browser', 'colour color appearance'],
   ['background', 'appearance', 'Background', '#backgroundChooseButton', 'This browser', 'image wallpaper'],
   ['notifications', 'appearance', 'Notifications', '#agentDoneNotificationsToggle', 'This browser', 'permission completion blockers'],
-  ['thinking-output', 'appearance', 'Thinking output', '#thinkingVisibilityToggle', 'This browser', 'reasoning transcript'],
+  ['webui-default-model', 'resources', 'Default model', '#modelSelect', 'WebUI default (new threads)', 'model provider default webui'],
+  ['webui-default-thinking', 'resources', 'Default thinking effort', '#thinkingSelect', 'WebUI default (new threads)', 'thinking effort reasoning default webui'],
+  ['thinking-output', 'resources', 'Default thinking output', '#thinkingVisibilityToggle', 'WebUI default', 'reasoning transcript thinking output appearance'],
   ['sampling', 'resources', 'Sampling parameters', '.sampling-parameters', 'Current Pi session', 'temperature top-p top-k min-p sampling defaults overrides'],
   ['codex-speed', 'resources', 'Codex speed', '#codexFastModeSelect', 'Current session branch', 'normal fast ultrafast service tier'],
   ['output-processing', 'system', 'Output processing', '#fastOutputModeSelect', 'Server', 'normal compact-v1 performance'],
@@ -61,7 +63,7 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
   }));
   const groups = [
     ['appearance', 'section[aria-labelledby="interfaceControlsTitle"]'],
-    ['appearance', '.thinking-visibility-control-field'],
+    ['resources', 'section[aria-labelledby="sessionControlsTitle"]'],
     ['resources', '.codex-fast-mode-control'],
     ['features', '#sidePanelSectionOptionalFeatures', true],
     ['connection', '#networkControlField'],

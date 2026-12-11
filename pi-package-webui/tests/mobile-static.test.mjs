@@ -105,7 +105,7 @@ assert.doesNotMatch(app, /confirmationAlternative|\balternative:\s*options\.alte
 assert.doesNotMatch(html, /id="sessionLine"/, "Control Deck title should not show verbose session status metadata");
 assert.match(html, /id="themeSelect"/, "side panel should expose a theme selector");
 assert.match(html, /class="controls-intro"[\s\S]*aria-labelledby="sessionControlsTitle"[\s\S]*aria-labelledby="interfaceControlsTitle"[\s\S]*id="networkControlField"[\s\S]*aria-labelledby="serverControlsTitle"/, "Controls should explain scope and group session, interface, remote-access, and server settings in task order");
-assert.match(html, /id="sessionControlsTitle">Active session<[\s\S]*class="control-scope-badge">This thread<[\s\S]*id="interfaceControlsTitle">Interface<[\s\S]*class="control-scope-badge">Browser and shared layout</, "Controls groups should distinguish active-tab settings from browser and shared layout controls");
+assert.match(html, /id="sessionControlsTitle">WebUI defaults<[\s\S]*class="control-scope-badge">New threads &amp; WebUI<[\s\S]*id="interfaceControlsTitle">Interface<[\s\S]*class="control-scope-badge">Browser and shared layout</, "Controls groups should distinguish WebUI defaults from browser and shared layout controls");
 assert.match(html, /class="control-action-row">[\s\S]*id="modelSelect"[\s\S]*id="setModelButton"[^>]*>Apply<\/button>[\s\S]*id="thinkingSelect"[\s\S]*id="setThinkingButton"[^>]*>Apply<\/button>/, "model and thinking controls should keep their apply actions beside the selection");
 assert.match(css, /\.control-group-header[\s\S]*\.control-scope-badge[\s\S]*\.control-action-row/, "Controls should visually separate group headers, scope badges, and compact action rows");
 assert.match(html, /<label for="themeSelect"[^>]*id="themeControlLabel"[^>]*>Theme<\/label>/, "theme selector should be labeled in side-panel controls");
@@ -121,7 +121,7 @@ assert.match(html, /id="thinkingVisibilityToggle"/, "side panel should expose a 
 assert.match(html, /id="thinkingVisibilityStatus"/, "thinking-output visibility toggle should expose status text");
 assert.match(html, /<option value="xhigh">xhigh<\/option>\s*<option value="max">max<\/option>/, "side panel should expose Pi's max thinking effort after xhigh");
 assert.match(app, /const SETTINGS_THINKING_OPTIONS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "native settings should expose every Pi thinking effort");
-assert.match(app, /return levels\.length \? levels : \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "footer thinking picker fallback should include max effort");
+assert.match(app, /const FOOTER_THINKING_LEVELS = Object\.freeze\(\["off", "minimal", "low", "medium", "high", "xhigh", "max"\]\)/, "footer thinking picker levels should include max effort");
 assert.match(server, /const THINKING_LEVELS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "server should accept Pi's max thinking effort");
 assert.match(html, /id="terminalTabsLayoutSelect"[\s\S]*<option value="left">Sidebar<\/option>/, "side panel controls should expose a terminal-tabs layout selector");
 assert.match(html, /id="terminalTabsLayoutStatus"/, "terminal-tabs layout selector should expose status text");

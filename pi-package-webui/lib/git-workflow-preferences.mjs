@@ -20,10 +20,12 @@ export {
 export {
   WEBUI_SIDE_PANEL_WIDTH_MIN_PX,
   WEBUI_SIDE_PANEL_WIDTH_MAX_PX,
+  WEBUI_SESSION_DEFAULT_THINKING_LEVELS,
   webuiSettingsFile,
   legacyWebuiSettingsFile,
   normalizeResourceDefaults,
   normalizeInterfacePreferences,
+  normalizeSessionDefaults,
   normalizeWebuiSettings,
   withWebuiSettingsLock,
   migrateLegacyWebuiSettings,

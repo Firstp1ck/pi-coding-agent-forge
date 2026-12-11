@@ -5808,6 +5808,9 @@ button.footer-tui-item {
   color: rgba(var(--ctp-text-rgb), 0.86);
   text-align: right;
 }
+.footer-tui-item.footer-thinking {
+  flex: 0 0 auto;
+}
 .footer-details-toggle { display: none; }
 .footer-metric,
 .footer-meta {

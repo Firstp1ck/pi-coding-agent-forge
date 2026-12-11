@@ -996,8 +996,14 @@ Product screenshots are maintained in the [user-facing README](README.md#feature
 
 ### Thinking effort picker
 
-- **What it is:** A browser picker for Pi's model thinking/reasoning effort setting.
-- **What you can do:** Switch between `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`, confirm the effective effort in the footer, and tune speed/cost/quality before sending a prompt.
+- **What it is:** A thread-bounded browser picker in the Git footer for Pi's model thinking/reasoning effort setting.
+- **What you can do:** Switch between `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` for the active thread (or draft before first send), confirm the effective or pending effort in the footer, and tune speed/cost/quality without affecting other open threads.
+
+### WebUI session defaults (`Controls → WebUI defaults`)
+
+- **Storage:** `sessionDefaults` in `~/.pi/webui/settings.json` (`{ model: { provider, modelId } | null, thinkingLevel: string | null, thinkingOutputVisible: boolean | null }`), normalized and merged atomically by `lib/server/settings-store.mjs`.
+- **HTTP API:** `GET /api/webui-defaults` and `PUT /api/webui-defaults` (registered in `lib/server/route-policy.mjs` under `system-network`, `tab: "none"`). `PUT` validates partial patches, invalidates `draftModelsCache`, and broadcasts `{ type: "webui_defaults_changed", defaults }` to connected clients.
+- **Lifecycle:** `createTab` applies persisted WebUI defaults via RPC (`set_model`, then `set_thinking_level`) only for brand-new threads (`!sessionFile`) and after `new_session`, skipping any field explicitly overridden by `--model`/`--provider`/`--thinking` CLI flags. Resumed, forked, restored, or reloaded tabs keep their own session transcript model and effort. `GET /api/models?draft=1` surfaces effective defaults for draft thread previews.
 
 ### Scoped models
 

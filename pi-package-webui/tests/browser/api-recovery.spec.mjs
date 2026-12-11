@@ -265,10 +265,13 @@ test("draft-to-tab promotion aborts dispatch and keeps prompt text on /api/model
         ok: true,
         data: {
           models: [
-            { provider: "fake", id: "default-model", name: "Default Model" },
-            { provider: "fake", id: "chosen-draft-model", name: "Chosen Draft Model" },
+            { provider: "fake", id: "default-model", name: "Default Model", reasoning: true },
+            { provider: "fake", id: "chosen-draft-model", name: "Chosen Draft Model", reasoning: true },
           ],
-          defaults: { provider: "fake", model: "default-model", thinkingLevel: "low" },
+          defaultProvider: "fake",
+          defaultModel: "default-model",
+          defaultThinkingLevel: "low",
+          enabledModels: ["fake/default-model", "fake/chosen-draft-model"],
         },
       },
     });
@@ -315,13 +318,16 @@ test("draft-to-tab promotion aborts dispatch and keeps prompt text on /api/model
   await expect(page.locator("#emptyStartTitle")).toHaveText("Start a conversation");
   await expect(page.locator("#promptInput")).toBeEditable();
 
-  // Select folder and draft model before sending.
+  // Select folder and draft model via the git footer picker before sending.
   await page.locator(".empty-start-recent-item").click();
-  await page.locator("#sidePanelSectionToggleControls").click();
-  const chosenModelValue = JSON.stringify({ provider: "fake", modelId: "chosen-draft-model" });
-  await expect(page.locator(`#modelSelect option[value='${chosenModelValue}']`)).toBeAttached();
-  await page.locator("#modelSelect").selectOption(chosenModelValue);
-  await page.locator("#setModelButton").click();
+  const selectDraftFooterModel = async () => {
+    await page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first().click();
+    const picker = page.locator("#statusBar .footer-model-picker");
+    await expect(picker).toBeVisible();
+    await picker.locator('[data-footer-model-key="fake/chosen-draft-model"]').click();
+    await expect(page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first()).toContainText("chosen-draft-model");
+  };
+  await selectDraftFooterModel();
 
   // 1. /api/model failure must abort dispatch, keep text in the promoted tab,
   //    remove any optimistic user bubble, and display a clear error card.
@@ -349,10 +355,11 @@ test("draft-to-tab promotion aborts dispatch and keeps prompt text on /api/model
   await page.locator("#newThreadList").getByRole("option", { name: /draft-promotion-project/ }).click();
   await expect(page.locator("#emptyStartTitle")).toHaveText("Start a conversation");
 
-  await page.locator("#modelSelect").selectOption(chosenModelValue);
-  await page.locator("#setModelButton").click();
-  await page.locator("#thinkingSelect").selectOption("high");
-  await page.locator("#setThinkingButton").click();
+  await selectDraftFooterModel();
+  await page.locator("#statusBar .footer-thinking").first().click();
+  const thinkingPicker = page.locator("#statusBar .footer-thinking-picker");
+  await expect(thinkingPicker).toBeVisible();
+  await thinkingPicker.locator('[data-footer-thinking-level="high"]').click();
 
   const successText = "Exactly one optimistic user bubble";
   await page.locator("#promptInput").fill(successText);

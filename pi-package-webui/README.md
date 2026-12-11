@@ -198,7 +198,7 @@ Review follow-ups, steering messages, user-bash work, and prompt lists while a t
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
-Choose the supported reasoning effort before sending the next prompt. Local models that return tagged `<think>…</think>` reasoning keep that content in the Thinking card, including literal tag examples inside the reasoning.
+Choose the supported reasoning effort for the current thread from the footer before sending the next prompt. Local models that return tagged `<think>…</think>` reasoning keep that content in the Thinking card, including literal tag examples inside the reasoning. To change the default model, thinking effort, or thinking output visibility for new Web UI threads without affecting open threads, use **Controls → WebUI defaults**.
 
 #### Scoped models
 
@@ -206,7 +206,7 @@ Choose the supported reasoning effort before sending the next prompt. Local mode
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
-Search available models and control project or global model scope and cycling order.
+Switch the active thread’s model from the footer without affecting other open threads, search available models, and control project or global model scope and cycling order.
 
 For a long scoped-model list, right-click the Git footer **Model** box and choose **Toggle advanced**. The picker groups models into alphabetized provider columns. Drag a model within its provider column, or use `Alt+Up` / `Alt+Down`, to change that provider's cycling order. Models cannot move between providers. Use the arrow keys to navigate, `Enter` or `Space` to select, and `Escape` to close. On desktop the picker grows with the provider count, can overlay the side panels, and stops at the viewport edge with internal scrolling. Choose **Toggle Simple** to return to the flat list.
 

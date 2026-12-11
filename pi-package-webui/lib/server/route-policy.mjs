@@ -431,6 +431,8 @@ export const ROUTE_POLICIES = Object.freeze([
   }),
   policy({ method: "GET", path: "/api/webui-output-mode", group: "system-network", tab: "none" }),
   policy({ method: "PUT", path: "/api/webui-output-mode", group: "system-network", tab: "none" }),
+  policy({ method: "GET", path: "/api/webui-defaults", group: "system-network", tab: "none" }),
+  policy({ method: "PUT", path: "/api/webui-defaults", group: "system-network", tab: "none" }),
   policy({ method: "GET", path: "/api/interface-preferences", group: "system-network", tab: "none" }),
   policy({ method: "PUT", path: "/api/interface-preferences", group: "system-network", tab: "none" }),
 ]);

@@ -2676,22 +2676,20 @@ export function createGitFooterController(deps = {}) {
       line.append(make("span", "footer-tui-spacer"));
       const modelButton = footerTuiItem(model, "footer-tui-model", {
         onClick: () => setFooterModelPickerOpen(!getFooterModelPickerOpen()),
-        title: `Change scoped model: ${model}`,
+        title: `Change scoped model for this thread: ${model}`,
       });
       modelButton.setAttribute("aria-haspopup", "listbox");
       modelButton.setAttribute("aria-expanded", String(getFooterModelPickerOpen()));
       line.append(modelButton);
-      if (getFocusedShellActive()) {
-        const currentState = getCurrentState();
-        const level = currentState?.pendingThinkingLevel || currentState?.thinkingLevel || "off";
-        const effort = footerTuiItem(`Effort: ${level}`, "footer-thinking footer-meta-action", {
-          onClick: () => setFooterThinkingPickerOpen(!getFooterThinkingPickerOpen()),
-          title: "Change thinking effort for this session",
-        });
-        effort.setAttribute("aria-haspopup", "listbox");
-        effort.setAttribute("aria-expanded", String(getFooterThinkingPickerOpen()));
-        line.append(effort);
-      }
+      const currentState = getCurrentState();
+      const level = currentState?.pendingThinkingLevel || currentState?.thinkingLevel || "off";
+      const effort = footerTuiItem(`Effort: ${level}`, "footer-thinking footer-meta-action", {
+        onClick: () => setFooterThinkingPickerOpen(!getFooterThinkingPickerOpen()),
+        title: "Change thinking effort for this thread",
+      });
+      effort.setAttribute("aria-haspopup", "listbox");
+      effort.setAttribute("aria-expanded", String(getFooterThinkingPickerOpen()));
+      line.append(effort);
     }
     return line;
   }

@@ -38,16 +38,42 @@ async function state(ownership, tabId) {
   return ownership.api(`/api/state?tab=${encodeURIComponent(tabId)}`);
 }
 
-async function chooseModel(page, tabId, id) {
-  const value = JSON.stringify({ provider: "fake", modelId: id });
-  await page.locator("#modelSelect").selectOption(value);
+async function chooseFooterModel(page, tabId, id) {
+  await page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first().click();
+  const picker = page.locator("#statusBar .footer-model-picker");
+  await expect(picker).toBeVisible();
   const response = waitForPost(page, "/api/model");
-  await page.locator("#setModelButton").click();
+  await picker.locator(`[data-footer-model-key="fake/${id}"]`).click();
   await expectPost(response, tabId, { provider: "fake", modelId: id });
-  await expect(page.locator("#modelSelect")).toHaveValue(value);
+  await expect(page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first()).toContainText(id);
+}
+
+async function chooseFooterThinking(page, tabId, level) {
+  await page.locator("#statusBar .footer-thinking").first().click();
+  const picker = page.locator("#statusBar .footer-thinking-picker");
+  await expect(picker).toBeVisible();
+  const response = waitForPost(page, "/api/thinking");
+  await picker.locator(`[data-footer-thinking-level="${level}"]`).click();
+  await expectPost(response, tabId, { level });
+  await expect(page.locator("#statusBar .footer-thinking").first()).toContainText(level);
 }
 
 test.beforeEach(async ({ page, ownership }) => {
+  await page.route("**/api/scoped-models?*", async (route) => {
+    await route.fulfill({
+      json: {
+        ok: true,
+        data: {
+          models: [
+            { provider: "fake", id: defaultModel, name: "Fake Model", reasoning: true },
+            { provider: "fake", id: alternateModel, name: "Fake Model Alt", reasoning: true },
+          ],
+          patterns: [`fake/${defaultModel}`, `fake/${alternateModel}`],
+          source: "global",
+        },
+      },
+    });
+  });
   await page.goto(`${ownership.baseURL}/?tab=${encodeURIComponent(ownership.tabs[0].id)}`);
   await expect(page.locator("#promptInput")).toBeVisible();
   await expect(page.locator("#chat")).toContainText("fake answer");
@@ -63,26 +89,78 @@ test.afterEach(async ({ page }, testInfo) => {
   }
 });
 
-test("model choices remain independent across real session tabs", async ({ page, ownership }) => {
+test("footer model and thinking choices remain thread-bounded across real session tabs", async ({ page, ownership }) => {
   const [source, peer] = ownership.tabs;
   const initialSource = await state(ownership, source.id);
   const initialPeer = await state(ownership, peer.id);
   expect(initialSource.sessionId).not.toBe(initialPeer.sessionId);
-  await page.locator("#sidePanelSectionToggleControls").click();
-  await chooseModel(page, source.id, alternateModel);
+
+  await chooseFooterModel(page, source.id, alternateModel);
+  await chooseFooterThinking(page, source.id, "high");
   expect((await state(ownership, source.id)).model).toEqual({ provider: "fake", id: alternateModel });
+  expect((await state(ownership, source.id)).thinkingLevel).toBe("high");
   expect((await state(ownership, peer.id)).model).toEqual({ provider: "fake", id: defaultModel });
+  expect((await state(ownership, peer.id)).thinkingLevel).toBe("off");
 
   await selectTab(page, peer.id);
-  await expect(page.locator("#modelSelect")).toHaveValue(JSON.stringify({ provider: "fake", modelId: defaultModel }));
-  await chooseModel(page, peer.id, alternateModel);
-  await chooseModel(page, peer.id, defaultModel);
+  await expect(page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first()).toContainText(defaultModel);
+  await expect(page.locator("#statusBar .footer-thinking").first()).toContainText("off");
+  await chooseFooterModel(page, peer.id, alternateModel);
+  await chooseFooterModel(page, peer.id, defaultModel);
+
   await selectTab(page, source.id);
-  await expect(page.locator("#modelSelect")).toHaveValue(JSON.stringify({ provider: "fake", modelId: alternateModel }));
+  await expect(page.locator("#statusBar .footer-model, #statusBar .footer-tui-model").first()).toContainText(alternateModel);
+  await expect(page.locator("#statusBar .footer-thinking").first()).toContainText("high");
   expect((await state(ownership, source.id)).sessionId).toBe(initialSource.sessionId);
   expect((await state(ownership, peer.id)).sessionId).toBe(initialPeer.sessionId);
   expect((await state(ownership, source.id)).model.id).toBe(alternateModel);
   expect((await state(ownership, peer.id)).model.id).toBe(defaultModel);
+  expect((await ownership.api("/api/webui-defaults")).persisted).toEqual({
+    model: null,
+    thinkingLevel: null,
+    thinkingOutputVisible: null,
+  });
+});
+
+test("Controls WebUI defaults configure new threads and thinking output without changing open threads", async ({ page, ownership }) => {
+  const [source, peer] = ownership.tabs;
+  await page.locator("#sidePanelSectionToggleControls").click();
+  await expect(page.locator("#sessionControlsTitle")).toHaveText("WebUI defaults");
+
+  const altValue = JSON.stringify({ provider: "fake", modelId: alternateModel });
+  await page.locator("#modelSelect").selectOption(altValue);
+  const saveModel = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/webui-defaults" && response.request().method() === "PUT");
+  await page.locator("#setModelButton").click();
+  expect((await saveModel).ok()).toBe(true);
+
+  await page.locator("#thinkingSelect").selectOption("medium");
+  const saveThinking = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/webui-defaults" && response.request().method() === "PUT");
+  await page.locator("#setThinkingButton").click();
+  expect((await saveThinking).ok()).toBe(true);
+
+  const saveOutput = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/webui-defaults" && response.request().method() === "PUT");
+  await page.locator("#thinkingVisibilityToggle").uncheck();
+  expect((await saveOutput).ok()).toBe(true);
+
+  // Open threads MUST keep their own model & effort untouched.
+  expect((await state(ownership, source.id)).model).toEqual({ provider: "fake", id: defaultModel });
+  expect((await state(ownership, source.id)).thinkingLevel).toBe("off");
+  expect((await state(ownership, peer.id)).model).toEqual({ provider: "fake", id: defaultModel });
+  expect((await state(ownership, peer.id)).thinkingLevel).toBe("off");
+
+  // Reload preserves saved WebUI defaults in Controls.
+  await page.reload();
+  await expect(page.locator("#promptInput")).toBeVisible();
+  await page.locator("#sidePanelSectionToggleControls").click();
+  await expect(page.locator("#modelSelect")).toHaveValue(altValue);
+  await expect(page.locator("#thinkingSelect")).toHaveValue("medium");
+  await expect(page.locator("#thinkingVisibilityToggle")).not.toBeChecked();
+
+  // Newly created thread inherits saved WebUI defaults.
+  const created = (await ownership.api("/api/tabs", {})).tab;
+  const createdState = await state(ownership, created.id);
+  expect(createdState.model).toEqual({ provider: "fake", id: alternateModel });
+  expect(createdState.thinkingLevel).toBe("medium");
 });
 
 test("new_session replaces the current session and keeps SSE usable in the same tab", async ({ page, ownership }, testInfo) => {

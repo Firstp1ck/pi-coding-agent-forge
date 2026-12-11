@@ -60,6 +60,7 @@ test.afterAll(async () => {
 });
 
 async function openControls(page) {
+  await page.route("**/api/update-status*", (route) => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.goto(baseURL);
   await page.locator("#updateNotification").evaluate((notification) => { notification.hidden = true; notification.classList.remove("show"); });
   const sidePanel = page.locator("#sidePanel");
@@ -75,9 +76,9 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
 
   const rows = page.locator("#sidePanelSectionControls .control-row");
   const rowLabels = [
-    "Model",
-    "Thinking effort",
-    "Thinking output",
+    "Default model",
+    "Default thinking effort",
+    "Default thinking output",
     "Desktop layout",
     "Compact session navigation",
     "Thread placement",
@@ -105,7 +106,7 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
   await thinkingLabel.hover();
   const tooltip = page.locator("#footerFloatingTooltip");
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText("hidden reasoning");
+  await expect(tooltip).toContainText("Default reasoning effort");
   const box = await tooltip.boundingBox();
   assert.ok(box, "tooltip should have a visible bounding box");
   assert.ok(box.x >= 0 && box.y >= 0, "tooltip should stay inside the top and left viewport edges");
@@ -115,7 +116,7 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
   await thinkingLabel.focus();
   await page.keyboard.press("Enter");
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText("hidden reasoning");
+  await expect(tooltip).toContainText("Default reasoning effort");
 });
 
 test("Controls stay two-column and touch-sized on a narrow viewport", async ({ page }) => {

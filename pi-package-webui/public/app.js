@@ -775,10 +775,19 @@ let tabSeenCompletionSerials = new Map();
 registerTabScoped(tabSeenCompletionSerials);
 let streamBubble = null;
 let streamText = null;
-// Controls-panel Model / Thinking selections the user has made but not applied yet. While set,
-// status refreshes must not snap the selects back to the live value.
-let controlsPendingModelValue = "";
-let controlsPendingThinkingValue = "";
+const FOOTER_THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+// Controls-panel WebUI default Model / Thinking selections the user has made but not saved yet.
+// null means no unapplied edit; "" is a valid choice ("Use Pi default").
+let controlsPendingModelValue = null;
+let controlsPendingThinkingValue = null;
+let webuiDefaults = {
+  persisted: { model: null, thinkingLevel: null, thinkingOutputVisible: null },
+  piDefaults: { model: null, thinkingLevel: "off", thinkingOutputVisible: true },
+  effective: { model: null, thinkingLevel: "off", thinkingOutputVisible: true },
+  sources: { model: "none", thinkingLevel: "default", thinkingOutputVisible: "default" },
+  cliOverrides: { model: false, thinkingLevel: false },
+};
+let webuiDefaultsLoaded = false;
 const PATH_SUGGEST_DEBOUNCE_MS = 120;
 const NOTICE_TOAST_LIMIT = 3;
 const NOTICE_TOAST_TIMEOUT_MS = { info: 5000, success: 5000, warn: 6000, error: 10000 };
@@ -6371,7 +6380,8 @@ function persistToolOutputExpanded(expanded) {
 }
 
 function thinkingVisibilityStatusText() {
-  return thinkingOutputVisible ? "Visible" : "Hidden from transcript";
+  const base = thinkingOutputVisible ? "Visible" : "Hidden from transcript";
+  return typeof webuiDefaults?.persisted?.thinkingOutputVisible === "boolean" ? `${base} · WebUI default` : base;
 }
 
 function renderThinkingVisibilityToggle() {
@@ -16793,13 +16803,16 @@ async function refreshDraftModels(draftContext) {
     if (!isCurrentDraftContext(draftContext)) return;
     const data = response.data || {};
     const models = Array.isArray(data.models) ? data.models : [];
+    availableModels = models;
+    if (data.webuiDefaults) {
+      applyWebuiDefaultsPayload(data.webuiDefaults, { syncThinkingOutput: !webuiDefaultsLoaded, syncDraftPreview: false });
+    }
     draftModelDefaults = {
       provider: String(data.defaultProvider || ""),
       model: String(data.defaultModel || ""),
       thinkingLevel: String(data.defaultThinkingLevel || "off"),
       enabledModels: Array.isArray(data.enabledModels) ? data.enabledModels : [],
     };
-    availableModels = models;
     if (draftModelDefaults.enabledModels.length && models.length) {
       const enabledSet = new Set(draftModelDefaults.enabledModels.map((entry) => String(entry || "").trim()));
       const scoped = models.filter((model) => enabledSet.has(`${model.provider}/${model.id}`) || enabledSet.has(model.id));
@@ -17062,8 +17075,6 @@ function cachedStateForTabSwitch(tabId = activeTabId) {
 function resetActiveTabUi({ preserveFileTree = false } = {}) {
   clearRefreshTimers();
   sessionEvents.close();
-  setControlsPendingModel("");
-  setControlsPendingThinking("");
   currentState = cachedStateForTabSwitch(activeTabId);
   latestStats = activeTabId ? tabStatsCache.get(activeTabId) || null : null;
   latestStatsOverlayPayload = null;
@@ -20423,15 +20434,16 @@ function applyOptimisticThinkingSelection(data, tabContext = activeTabContext())
 }
 
 function footerThinkingLevels() {
-  const levels = Array.from(elements.thinkingSelect?.options || []).map((option) => option.value).filter(Boolean);
-  return levels.length ? levels : ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+  return [...FOOTER_THINKING_LEVELS];
 }
 
-// Which thinking levels the active model actually honors (mirrors the server-side rule used for
+// Which thinking levels a model actually honors (mirrors the server-side rule used for
 // launch slots): non-reasoning models only "off"; xhigh/max only when the model maps them.
 function activeModelSupportedThinkingLevels(model = currentState?.model) {
-  const catalogModel = model && Array.isArray(availableModels)
-    ? availableModels.find((candidate) => candidate?.provider === model.provider && candidate?.id === model.id) || model
+  const targetProvider = String(model?.provider || "").trim();
+  const targetId = String(model?.id || model?.modelId || "").trim();
+  const catalogModel = targetProvider && targetId && Array.isArray(availableModels)
+    ? availableModels.find((candidate) => candidate?.provider === targetProvider && candidate?.id === targetId) || model
     : model;
   if (!catalogModel || typeof catalogModel.reasoning !== "boolean") return null; // unknown → don't restrict
   if (!catalogModel.reasoning) return ["off"];
@@ -20448,13 +20460,33 @@ function thinkingLevelSupportedByActiveModel(level) {
   return !supported || supported.includes(level);
 }
 
+function webuiDefaultReferenceModel() {
+  if (controlsPendingModelValue !== null) {
+    if (!controlsPendingModelValue) return webuiDefaults?.piDefaults?.model || null;
+    try {
+      const parsed = JSON.parse(controlsPendingModelValue);
+      if (parsed?.provider && (parsed.modelId || parsed.id)) {
+        return { provider: parsed.provider, id: parsed.modelId || parsed.id };
+      }
+    } catch {}
+  }
+  const effective = webuiDefaults?.effective?.model;
+  return effective?.provider && effective?.modelId ? { provider: effective.provider, id: effective.modelId } : null;
+}
+
 function syncThinkingSelectSupport() {
-  const supported = activeModelSupportedThinkingLevels();
+  const supported = activeModelSupportedThinkingLevels(webuiDefaultReferenceModel());
+  const inheritLabel = webuiDefaultThinkingInheritLabel();
   for (const option of elements.thinkingSelect?.options || []) {
+    if (!option.value) {
+      option.disabled = false;
+      option.textContent = inheritLabel;
+      continue;
+    }
     const ok = !supported || supported.includes(option.value);
     option.disabled = !ok && option.value !== elements.thinkingSelect.value;
     const base = option.dataset.baseLabel || (option.dataset.baseLabel = option.textContent);
-    option.textContent = ok ? base : `${base} (not supported by this model)`;
+    option.textContent = ok ? base : `${base} (not supported by this default model)`;
   }
 }
 
@@ -23377,7 +23409,6 @@ async function applyFooterModel(model) {
   document.body.classList.toggle("footer-model-picker-open", isFooterPickerOpen());
   if (!tabContext.tabId) {
     setActiveDraftSelection({ model });
-    setControlsPendingModel("");
     syncDraftPreviewState();
     addEvent(`Model set to ${model.name || model.id} for this new thread.`, "info");
     footerModelApplyInFlight = false;
@@ -23554,8 +23585,8 @@ function renderFooterModelPicker() {
   picker.setAttribute("aria-label", advanced ? "Scoped models by provider" : "Scoped models");
   picker.append(make("div", "footer-model-picker-title", advanced ? "Scoped models by provider" : "Scoped models"));
   const help = make("div", "footer-model-picker-source", advanced
-    ? "Drag within provider · Alt+Up/Down reorders · Left/Right changes provider · Up/Down changes model · Home/End jumps within provider · Enter/Space selects · Escape closes"
-    : "Drag models to reorder · Alt+Up/Down moves focused model");
+    ? "Applies to this Pi thread · Drag within provider · Alt+Up/Down reorders · Left/Right changes provider · Up/Down changes model · Home/End jumps within provider · Enter/Space selects · Escape closes"
+    : "Applies to this Pi thread · Drag models to reorder · Alt+Up/Down moves focused model");
   help.id = "footerModelPickerHelp";
   picker.setAttribute("aria-describedby", help.id);
   picker.append(help);
@@ -23601,7 +23632,6 @@ async function applyFooterThinking(level) {
   if (!tabContext.tabId) {
     footerThinkingPickerOpen = false;
     setActiveDraftSelection({ thinkingLevel: nextLevel });
-    setControlsPendingThinking("");
     syncDraftPreviewState();
     addEvent(`Thinking effort set to ${nextLevel} for this new thread.`, "info");
     return;
@@ -26951,12 +26981,8 @@ function renderStatus() {
   );
   elements.stateDetails.append(overview, infoGrid);
 
-  if (controlsPendingThinkingValue && shownThinkingLevel === controlsPendingThinkingValue) setControlsPendingThinking("");
-  if (shownThinkingLevel && !controlsPendingThinkingValue) elements.thinkingSelect.value = shownThinkingLevel;
-  syncThinkingSelectSupport();
   elements.compactButton.disabled = !!state?.isCompacting;
   elements.compactButton.textContent = state?.isCompacting ? "Compacting…" : "Compact";
-  syncModelSelectToState();
   renderFooter();
   renderContextMeter();
   renderWorkspaceDashboard();
@@ -41202,7 +41228,6 @@ async function openNativeModelSelector() {
       renderNativeSelectorItems(items, {
         emptyText: "No models match this filter.", activeId, grouped: true,
         onSelect: item => owner.apply("/api/model", { provider: item.model.provider, modelId: item.model.id }, data => {
-          setControlsPendingModel("");
           applyOptimisticModelSelection(data || item.model, owner.tabContext);
           addTransientMessage({ role: "native", title: "Model", content: `Model set to ${item.label}.`, level: "info" });
         }),
@@ -41237,7 +41262,6 @@ function openNativeEffortSelector() {
     renderNativeSelectorItems(items, {
       emptyText: "No effort levels match this filter.", activeId: pending || current,
       onSelect: item => owner.apply("/api/thinking", { level: item.id }, data => {
-        setControlsPendingThinking("");
         applyOptimisticThinkingSelection(data, owner.tabContext);
         const effective = data?.level || item.id;
         const content = data?.pending ? `Effort ${effective} is saved for the next prompt.`
@@ -44708,9 +44732,107 @@ async function refreshModels(tabContext = activeTabContext()) {
   if (scopedModelError) addEvent(`failed to load scoped models: ${scopedModelError.message}`, "warn");
   populateModelSelect(models, elements.modelSearchInput?.value || "");
   syncModelSelectToState();
+  syncThinkingSelectSupport();
   renderFooter();
   renderFeedbackTray();
   if (elements.commandPaletteDialog?.open) renderCommandPalette({ preserveScroll: true });
+}
+
+function normalizeWebuiDefaultsPayload(data) {
+  const source = data && typeof data === "object" ? data : {};
+  const normalizeModel = (value) => {
+    if (!value || typeof value !== "object") return null;
+    const provider = String(value.provider || "").trim();
+    const modelId = String(value.modelId || value.id || "").trim();
+    return provider && modelId ? { provider, modelId } : null;
+  };
+  const normalizeThinking = (value, fallback = null) => {
+    const level = typeof value === "string" ? value.trim() : "";
+    return FOOTER_THINKING_LEVELS.includes(level) ? level : fallback;
+  };
+  const persisted = {
+    model: normalizeModel(source.persisted?.model),
+    thinkingLevel: normalizeThinking(source.persisted?.thinkingLevel, null),
+    thinkingOutputVisible: typeof source.persisted?.thinkingOutputVisible === "boolean"
+      ? source.persisted.thinkingOutputVisible
+      : null,
+  };
+  const piDefaults = {
+    model: normalizeModel(source.piDefaults?.model),
+    thinkingLevel: normalizeThinking(source.piDefaults?.thinkingLevel, "off"),
+    thinkingOutputVisible: typeof source.piDefaults?.thinkingOutputVisible === "boolean"
+      ? source.piDefaults.thinkingOutputVisible
+      : true,
+  };
+  const effective = {
+    model: normalizeModel(source.effective?.model) || persisted.model || piDefaults.model,
+    thinkingLevel: normalizeThinking(source.effective?.thinkingLevel, persisted.thinkingLevel || piDefaults.thinkingLevel || "off"),
+    thinkingOutputVisible: typeof source.effective?.thinkingOutputVisible === "boolean"
+      ? source.effective.thinkingOutputVisible
+      : (typeof persisted.thinkingOutputVisible === "boolean" ? persisted.thinkingOutputVisible : piDefaults.thinkingOutputVisible),
+  };
+  return {
+    persisted,
+    piDefaults,
+    effective,
+    sources: {
+      model: String(source.sources?.model || (persisted.model ? "webui" : piDefaults.model ? "pi" : "none")),
+      thinkingLevel: String(source.sources?.thinkingLevel || (persisted.thinkingLevel ? "webui" : "default")),
+      thinkingOutputVisible: String(source.sources?.thinkingOutputVisible || (typeof persisted.thinkingOutputVisible === "boolean" ? "webui" : "default")),
+    },
+    cliOverrides: {
+      model: source.cliOverrides?.model === true,
+      thinkingLevel: source.cliOverrides?.thinkingLevel === true,
+    },
+  };
+}
+
+function webuiDefaultModelInheritLabel() {
+  const piModel = webuiDefaults?.piDefaults?.model;
+  return piModel ? `Use Pi default (${piModel.provider}/${piModel.modelId})` : "Use Pi default";
+}
+
+function webuiDefaultThinkingInheritLabel() {
+  const piLevel = webuiDefaults?.piDefaults?.thinkingLevel;
+  return piLevel ? `Use Pi default (${piLevel})` : "Use Pi default";
+}
+
+function webuiDefaultSelectedModelValue() {
+  const saved = webuiDefaults?.persisted?.model;
+  return saved ? JSON.stringify({ provider: saved.provider, modelId: saved.modelId }) : "";
+}
+
+function webuiDefaultSelectedThinkingValue() {
+  return webuiDefaults?.persisted?.thinkingLevel || "";
+}
+
+function applyWebuiDefaultsPayload(data, { syncThinkingOutput = true, syncDraftPreview = true } = {}) {
+  webuiDefaults = normalizeWebuiDefaultsPayload(data);
+  webuiDefaultsLoaded = true;
+  draftModelDefaults = {
+    ...draftModelDefaults,
+    provider: webuiDefaults.effective.model?.provider || "",
+    model: webuiDefaults.effective.model?.modelId || "",
+    thinkingLevel: webuiDefaults.effective.thinkingLevel || "off",
+  };
+  populateModelSelect(availableModels, elements.modelSearchInput?.value || "");
+  syncModelSelectToState();
+  syncThinkingSelectToDefaults();
+  if (syncThinkingOutput && typeof webuiDefaults.persisted.thinkingOutputVisible === "boolean") {
+    if (thinkingOutputVisible !== webuiDefaults.persisted.thinkingOutputVisible) {
+      setThinkingOutputVisible(webuiDefaults.persisted.thinkingOutputVisible, { announce: false });
+    } else {
+      renderThinkingVisibilityToggle();
+    }
+  } else {
+    renderThinkingVisibilityToggle();
+  }
+  if (syncDraftPreview && !activeTabId) syncDraftPreviewState();
+}
+
+async function refreshWebuiDefaults({ syncThinkingOutput = true } = {}) {
+  const response = await api("/api/webui-defaults", { scoped: false });
+  if (response?.data) applyWebuiDefaultsPayload(response.data, { syncThinkingOutput });
 }
 
 function modelSelectOptionText(model) {
@@ -44733,22 +44855,45 @@ let modelSearchResultsSignature = null;
 
 function renderModelSearchResults(models = []) {
   if (!elements.modelSearchResults) return;
-  // Skip redundant rebuilds (e.g. extension status pushes during streaming that
-  // funnel through renderStatus -> syncModelSelectToState) so the Controls-panel
-  // model list does not flicker or drop an in-progress interaction.
+  const query = String(elements.modelSearchInput?.value || "").trim().toLowerCase();
+  const inheritLabel = webuiDefaultModelInheritLabel();
+  const includeInherit = !query || inheritLabel.toLowerCase().includes(query);
+  // Skip redundant rebuilds so the Controls-panel model list does not flicker
+  // or drop an in-progress interaction.
   const signature = JSON.stringify({
     hidden: !!elements.modelSearchInput?.hidden,
     selected: elements.modelSelect?.value || "",
+    inherit: includeInherit ? inheritLabel : "",
     models: models.map((model) => `${modelSelectValue(model)}\u0000${modelSelectOptionText(model)}`),
   });
   if (signature === modelSearchResultsSignature) return;
   modelSearchResultsSignature = signature;
   elements.modelSearchResults.replaceChildren();
   if (elements.modelSearchInput?.hidden) return;
-  if (!models.length) {
+  if (!includeInherit && !models.length) {
     elements.modelSearchResults.append(make("div", "model-search-empty", "No models match the search"));
     elements.modelSearchResults.hidden = false;
     return;
+  }
+  if (includeInherit) {
+    const selected = (elements.modelSelect?.value || "") === "";
+    const button = make("button", `model-search-result${selected ? " active" : ""}`);
+    button.type = "button";
+    button.setAttribute("role", "option");
+    button.setAttribute("aria-selected", String(selected));
+    button.title = inheritLabel;
+    button.append(
+      make("span", "model-search-result-main", "Use Pi default"),
+      make("span", "model-search-result-name", webuiDefaults?.piDefaults?.model ? `${webuiDefaults.piDefaults.model.provider}/${webuiDefaults.piDefaults.model.modelId}` : "Inherit from Pi settings"),
+    );
+    button.addEventListener("click", () => {
+      if (elements.modelSelect) elements.modelSelect.value = "";
+      setControlsPendingModel("");
+      syncThinkingSelectSupport();
+      renderModelSearchResults(models);
+    });
+    button.addEventListener("dblclick", () => elements.setModelButton?.click());
+    elements.modelSearchResults.append(button);
   }
   for (const model of models) {
     const value = modelSelectValue(model);
@@ -44766,6 +44911,7 @@ function renderModelSearchResults(models = []) {
     button.addEventListener("click", () => {
       if (elements.modelSelect) elements.modelSelect.value = value;
       setControlsPendingModel(value);
+      syncThinkingSelectSupport();
       renderModelSearchResults(models);
     });
     button.addEventListener("dblclick", () => elements.setModelButton?.click());
@@ -44776,20 +44922,40 @@ function renderModelSearchResults(models = []) {
 
 function populateModelSelect(models = availableModels, query = "") {
   if (!elements.modelSelect) return;
-  const previousValue = elements.modelSelect.value;
+  const hadOptions = elements.modelSelect.options.length > 0;
+  const previousValue = hadOptions ? elements.modelSelect.value : null;
   const normalizedQuery = String(query || "").trim().toLowerCase();
+  const inheritLabel = webuiDefaultModelInheritLabel();
+  const includeInherit = !normalizedQuery || inheritLabel.toLowerCase().includes(normalizedQuery);
   const matchingModels = models.filter((model) => !normalizedQuery || modelSelectOptionText(model).toLowerCase().includes(normalizedQuery));
-  const optionsSignature = JSON.stringify(matchingModels.map((model) => [modelSelectValue(model), modelSelectOptionText(model)]));
+  const savedModel = webuiDefaults?.persisted?.model;
+  const savedModelMissing = savedModel
+    && !models.some((model) => model?.provider === savedModel.provider && model?.id === savedModel.modelId)
+    && (!normalizedQuery || `${savedModel.provider}/${savedModel.modelId}`.toLowerCase().includes(normalizedQuery));
+  const optionsSignature = JSON.stringify(matchingModels.map((model) => [modelSelectValue(model), modelSelectOptionText(model)]))
+    + `\u0000${includeInherit ? inheritLabel : ""}\u0000${savedModelMissing ? `${savedModel.provider}/${savedModel.modelId}` : ""}`;
   if (elements.modelSelect.dataset.optionsSignature !== optionsSignature) {
     elements.modelSelect.dataset.optionsSignature = optionsSignature;
     elements.modelSelect.replaceChildren();
+    if (includeInherit) {
+      const inheritOption = document.createElement("option");
+      inheritOption.value = "";
+      inheritOption.textContent = inheritLabel;
+      elements.modelSelect.append(inheritOption);
+    }
+    if (savedModelMissing) {
+      const savedOption = document.createElement("option");
+      savedOption.value = JSON.stringify({ provider: savedModel.provider, modelId: savedModel.modelId });
+      savedOption.textContent = `${savedModel.provider}/${savedModel.modelId} (saved default)`;
+      elements.modelSelect.append(savedOption);
+    }
     for (const model of matchingModels) {
       const option = document.createElement("option");
       option.value = modelSelectValue(model);
       option.textContent = modelSelectOptionText(model);
       elements.modelSelect.append(option);
     }
-    if (!matchingModels.length) {
+    if (!includeInherit && !savedModelMissing && !matchingModels.length) {
       const option = document.createElement("option");
       option.value = "";
       option.textContent = "No models match the search";
@@ -44797,7 +44963,9 @@ function populateModelSelect(models = availableModels, query = "") {
       elements.modelSelect.append(option);
     }
   }
-  if (previousValue && [...elements.modelSelect.options].some((option) => option.value === previousValue)) elements.modelSelect.value = previousValue;
+  if (previousValue !== null && [...elements.modelSelect.options].some((option) => option.value === previousValue && !option.disabled)) {
+    elements.modelSelect.value = previousValue;
+  }
   renderModelSearchResults(matchingModels);
 }
 
@@ -44830,29 +44998,47 @@ function hideModelSearchInput() {
 }
 
 function setControlsPendingModel(value) {
-  controlsPendingModelValue = value || "";
-  elements.setModelButton?.classList.toggle("pending", Boolean(controlsPendingModelValue));
-  if (elements.setModelButton) elements.setModelButton.title = controlsPendingModelValue ? "Apply the selected model (not applied yet)" : "Apply selected model";
+  const saved = webuiDefaultSelectedModelValue();
+  const normalized = value === null || value === undefined ? null : String(value);
+  controlsPendingModelValue = normalized === null || normalized === saved ? null : normalized;
+  const pending = controlsPendingModelValue !== null;
+  elements.setModelButton?.classList.toggle("pending", pending);
+  if (elements.setModelButton) {
+    elements.setModelButton.title = pending ? "Save default WebUI model (not saved yet)" : "Apply default WebUI model";
+  }
 }
 
 function setControlsPendingThinking(value) {
-  controlsPendingThinkingValue = value || "";
-  elements.setThinkingButton?.classList.toggle("pending", Boolean(controlsPendingThinkingValue));
-  if (elements.setThinkingButton) elements.setThinkingButton.title = controlsPendingThinkingValue ? "Apply the selected thinking effort (not applied yet)" : "Apply selected thinking effort";
+  const saved = webuiDefaultSelectedThinkingValue();
+  const normalized = value === null || value === undefined ? null : String(value);
+  controlsPendingThinkingValue = normalized === null || normalized === saved ? null : normalized;
+  const pending = controlsPendingThinkingValue !== null;
+  elements.setThinkingButton?.classList.toggle("pending", pending);
+  if (elements.setThinkingButton) {
+    elements.setThinkingButton.title = pending ? "Save default WebUI thinking effort (not saved yet)" : "Apply default WebUI thinking effort";
+  }
 }
 
 function syncModelSelectToState() {
-  if (!currentState?.model || !elements.modelSelect.options.length) return;
-  const value = JSON.stringify({ provider: currentState.model.provider, modelId: currentState.model.id });
-  if (controlsPendingModelValue && controlsPendingModelValue === value) setControlsPendingModel("");
-  if (controlsPendingModelValue) return; // keep the user's unapplied choice visible
+  if (!elements.modelSelect?.options?.length) return;
+  const value = webuiDefaultSelectedModelValue();
+  if (controlsPendingModelValue !== null && controlsPendingModelValue === value) setControlsPendingModel(null);
+  if (controlsPendingModelValue !== null) return; // keep the user's unsaved choice visible
   for (const option of elements.modelSelect.options) {
-    if (option.value === value) {
+    if (option.value === value && !option.disabled) {
       elements.modelSelect.value = value;
       renderModelSearchResults(availableModels.filter((model) => !elements.modelSearchInput?.value.trim() || modelSelectOptionText(model).toLowerCase().includes(elements.modelSearchInput.value.trim().toLowerCase())));
       break;
     }
   }
+}
+
+function syncThinkingSelectToDefaults() {
+  if (!elements.thinkingSelect) return;
+  const value = webuiDefaultSelectedThinkingValue();
+  if (controlsPendingThinkingValue !== null && controlsPendingThinkingValue === value) setControlsPendingThinking(null);
+  if (controlsPendingThinkingValue === null) elements.thinkingSelect.value = value;
+  syncThinkingSelectSupport();
 }
 
 function normalizedCommandIdentity(command) {
@@ -47472,6 +47658,10 @@ function handleEvent(event) {
     applyOptionalFeatureMigrationSnapshot(event.snapshot);
     return;
   }
+  if (event?.type === "webui_defaults_changed") {
+    if (event.defaults) applyWebuiDefaultsPayload(event.defaults);
+    return;
+  }
   if (["webui_optional_feature_restart_completed", "webui_optional_feature_restart_deferred"].includes(event?.type)) {
     optionalFeatureRestartNotice = {
       tabId: event.tabId || activeTabId,
@@ -48914,59 +49104,43 @@ elements.modelSearchInput?.addEventListener("keydown", (event) => {
     elements.modelSearchInput.focus();
   }
 });
-elements.modelSelect?.addEventListener("change", () => setControlsPendingModel(elements.modelSelect.value));
+elements.modelSelect?.addEventListener("change", () => {
+  setControlsPendingModel(elements.modelSelect.value);
+  syncThinkingSelectSupport();
+});
 elements.thinkingSelect?.addEventListener("change", () => setControlsPendingThinking(elements.thinkingSelect.value));
 elements.setModelButton.addEventListener("click", async () => {
-  if (!elements.modelSelect.value) return;
-  const tabContext = activeTabContext();
+  const rawValue = elements.modelSelect?.value || "";
   try {
-    const selected = JSON.parse(elements.modelSelect.value);
-    if (!tabContext.tabId) {
-      const model = availableModels.find((item) => item?.provider === selected.provider && item?.id === (selected.modelId || selected.id))
-        || { provider: selected.provider, id: selected.modelId || selected.id, name: selected.modelId || selected.id };
-      setActiveDraftSelection({ model });
-      setControlsPendingModel("");
-      syncDraftPreviewState();
-      addEvent(`Model set to ${model.name || model.id} for this new thread.`, "info");
-      return;
-    }
-    const response = await api("/api/model", { method: "POST", body: selected, tabId: tabContext.tabId });
-    if (isCurrentTabContext(tabContext)) {
-      setControlsPendingModel("");
-      applyOptimisticModelSelection(response.data || selected, tabContext);
-      await refreshState(tabContext);
+    const model = rawValue ? JSON.parse(rawValue) : null;
+    const response = await api("/api/webui-defaults", { method: "PUT", body: { model }, scoped: false });
+    setControlsPendingModel(null);
+    if (response?.data) applyWebuiDefaultsPayload(response.data, { syncThinkingOutput: false });
+    if (elements.modelSearchInput && !elements.modelSearchInput.hidden) hideModelSearchInput();
+    if (model) {
+      const label = `${model.provider}/${model.modelId || model.id}`;
+      addEvent(`Default WebUI model set to ${label} for new threads. Open threads keep their current model.`, "info");
+    } else {
+      addEvent("Default WebUI model reset to Pi default for new threads. Open threads keep their current model.", "info");
     }
   } catch (error) {
-    if (isCurrentTabContext(tabContext)) addEvent(error.message, "error");
+    addEvent(error.message || String(error), "error");
   }
 });
 elements.setThinkingButton.addEventListener("click", async () => {
-  const tabContext = activeTabContext();
+  const rawValue = String(elements.thinkingSelect?.value || "").trim();
   try {
-    if (!tabContext.tabId) {
-      const nextLevel = String(elements.thinkingSelect.value || "off").trim() || "off";
-      setActiveDraftSelection({ thinkingLevel: nextLevel });
-      setControlsPendingThinking("");
-      syncDraftPreviewState();
-      addEvent(`Thinking level set to ${nextLevel} for this new thread.`, "info");
-      return;
-    }
-    const response = await api("/api/thinking", { method: "POST", body: { level: elements.thinkingSelect.value }, tabId: tabContext.tabId });
-    if (isCurrentTabContext(tabContext)) {
-      setControlsPendingThinking("");
-      applyOptimisticThinkingSelection(response.data, tabContext);
-      if (response.data?.pending) {
-        addEvent(response.data.message || `Thinking level ${response.data.level} will apply to the next prompt.`, "info");
-      } else if (response.data?.level) {
-        const requested = response.data.requestedLevel;
-        const effective = response.data.level;
-        if (requested && requested !== effective) addEvent(`Thinking level set to ${effective}: the active model does not support ${requested}.`, "warn");
-        else addEvent(`Thinking level set to ${effective}.`, "info");
-      }
-      await refreshState(tabContext);
+    const thinkingLevel = rawValue || null;
+    const response = await api("/api/webui-defaults", { method: "PUT", body: { thinkingLevel }, scoped: false });
+    setControlsPendingThinking(null);
+    if (response?.data) applyWebuiDefaultsPayload(response.data, { syncThinkingOutput: false });
+    if (thinkingLevel) {
+      addEvent(`Default WebUI thinking effort set to ${thinkingLevel} for new threads. Open threads keep their current effort.`, "info");
+    } else {
+      addEvent("Default WebUI thinking effort reset to Pi default for new threads. Open threads keep their current effort.", "info");
     }
   } catch (error) {
-    if (isCurrentTabContext(tabContext)) addEvent(error.message, "error");
+    addEvent(error.message || String(error), "error");
   }
 });
 elements.themeControlLabel?.addEventListener("click", (event) => {
@@ -49069,8 +49243,22 @@ elements.agentDoneNotificationsToggle.addEventListener("change", () => {
   });
 });
 if (elements.thinkingVisibilityToggle) {
-  elements.thinkingVisibilityToggle.addEventListener("change", () => {
-    setThinkingOutputVisible(elements.thinkingVisibilityToggle.checked, { announce: true });
+  elements.thinkingVisibilityToggle.addEventListener("change", async () => {
+    const nextVisible = elements.thinkingVisibilityToggle.checked;
+    const previousVisible = thinkingOutputVisible;
+    setThinkingOutputVisible(nextVisible, { announce: false });
+    try {
+      const response = await api("/api/webui-defaults", {
+        method: "PUT",
+        body: { thinkingOutputVisible: nextVisible },
+        scoped: false,
+      });
+      if (response?.data) applyWebuiDefaultsPayload(response.data, { syncThinkingOutput: true });
+      addEvent(`Default WebUI thinking output ${nextVisible ? "shown" : "hidden"}.`, nextVisible ? "info" : "warn");
+    } catch (error) {
+      setThinkingOutputVisible(previousVisible, { announce: false });
+      addEvent(`Could not save default thinking output: ${error.message || String(error)}`, "error");
+    }
   });
 }
 elements.fastOutputModeSelect?.addEventListener("change", () => {
@@ -50355,6 +50543,7 @@ function runDeferredStartupTasksOnce() {
 }
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
+refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());
