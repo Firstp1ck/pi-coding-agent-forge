@@ -14,7 +14,7 @@ const browserState = {
 
 test("policy-v1 catalog and every canonical template remain byte-compatible with the live browser catalog", () => {
   const app = readFileSync(new URL("../../../pi-package-webui/public/app.js", import.meta.url), "utf8");
-  const optionalBlock = app.match(/const OPTIONAL_FEATURES = \[([\s\S]*?)\n\];\nconst OPTIONAL_FEATURE_BY_ID/u)?.[1] ?? "";
+  const optionalBlock = app.match(/const OPTIONAL_FEATURES = \[([\s\S]*?)\n\];/u)?.[1] ?? "";
   const liveLabels = [...optionalBlock.matchAll(/\n\s+label: "([^"]+)"/gu)].map((match) => match[1]);
   assert.ok(liveLabels.length > 0, "the parity fixture must extract the live OPTIONAL_FEATURES labels");
   const browserCatalog = createIssueWizardCatalog(liveLabels);

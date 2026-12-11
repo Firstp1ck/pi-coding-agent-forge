@@ -3,15 +3,27 @@ import fs from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import net from "node:net";
 import http from "node:http";
 import https from "node:https";
+import { pathToFileURL } from "node:url";
 
-const dist = fileURLToPath(new URL(".", import.meta.resolve("@earendil-works/pi-coding-agent")));
+const piEntryPath = fileURLToPath(import.meta.resolve("@earendil-works/pi-coding-agent"));
+const dist = fileURLToPath(new URL(".", pathToFileURL(piEntryPath)));
+const nestedPiAiDist = join(dist, "../node_modules/@earendil-works/pi-ai/dist");
 const { DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager, createAgentSession } = await import("@earendil-works/pi-coding-agent");
-const { fauxProvider, fauxAssistantMessage } = await import("@earendil-works/pi-ai/providers/faux");
-const { getCurrentSystemPrompt } = await import("@earendil-works/pi-ai");
+const { fauxProvider, fauxAssistantMessage } = await import(
+  existsSync(join(nestedPiAiDist, "providers/faux.js"))
+    ? pathToFileURL(join(nestedPiAiDist, "providers/faux.js")).href
+    : "@earendil-works/pi-ai/providers/faux"
+);
+const { getCurrentSystemPrompt } = await import(
+  existsSync(join(nestedPiAiDist, "index.js"))
+    ? pathToFileURL(join(nestedPiAiDist, "index.js")).href
+    : "@earendil-works/pi-ai"
+);
 const { buildSystemPromptSections } = await import(join(dist, "core/system-prompt.js"));
 const root = await fs.mkdtemp(join(tmpdir(), "pi-t3-preflight-regression-"));
 const originalRead = fs.readFile;

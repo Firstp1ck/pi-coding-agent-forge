@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createServer } from "node:http";
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import braveSearch from "../index.ts";
@@ -142,5 +142,6 @@ test("search and setup retain their Pi contract through the shared implementatio
 		process.env = originalEnv;
 		server.closeAllConnections();
 		await new Promise<void>((resolve) => server.close(() => resolve()));
+		rmSync(work, { recursive: true, force: true });
 	}
 });

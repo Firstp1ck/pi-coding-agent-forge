@@ -26,6 +26,12 @@ async function waitFor(check) {
 }
 for (const scenario of ["saved log", "stale close"]) test(`native output retains ownership after ${scenario}`, async () => {
   const root = mkdtempSync(join(tmpdir(), "release-aur-output-"));
+  const home = join(root, "home");
+  mkdirSync(home, { recursive: true });
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
   mkdirSync(join(root, "alpha"));writeFileSync(join(root, "alpha/PKGBUILD"), "pkgname=alpha\n");
   const script = join(root, "aur-release-workflow.sh");
   writeFileSync(script, "printf 'AUR release summary:\\nalpha: PASS fixture\\n'\n");
@@ -66,6 +72,11 @@ for (const scenario of ["saved log", "stale close"]) test(`native output retains
     assert.ok(!current.closed, "unsubscribing an older saved log cannot close running output");
     await command("abort");await waitFor(() => notices.some(text => text.includes("release-aur aborted")));
   } finally {
-    await events.get("session_shutdown")();rmSync(root, { recursive: true, force: true });
+    await events.get("session_shutdown")();
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevUserProfile;
+    rmSync(root, { recursive: true, force: true });
   }
 });

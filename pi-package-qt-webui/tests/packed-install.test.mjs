@@ -54,9 +54,11 @@ test("packed package installs in isolation and resolves packaged paths", { timeo
   await mkdir(path.join(fakeWebuiRoot, "lib"), { recursive: true });
   await mkdir(artifacts, { recursive: true });
   await mkdir(fakeBin, { recursive: true });
+  const packageManifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
+  const minVersion = (range, fallback) => String(range || fallback).replace(/^[^0-9]*/, "") || fallback;
   await writeFile(path.join(fakePiRoot, "package.json"), JSON.stringify({
     name: "@earendil-works/pi-coding-agent",
-    version: "1.6.0",
+    version: minVersion(packageManifest.dependencies?.["@earendil-works/pi-coding-agent"], "1.8.0"),
     type: "module",
     main: "dist/index.js",
     bin: { pi: "dist/bundle/cli.js" },
@@ -83,53 +85,53 @@ export class DefaultPackageManager {
 
   await writeFile(path.join(fakeWebuiRoot, "package.json"), JSON.stringify({
     name: "@firstpick/pi-package-webui",
-    version: "0.11.6",
+    version: minVersion(packageManifest.dependencies?.["@firstpick/pi-package-webui"], "0.11.6"),
     type: "module",
     files: ["lib"],
   }));
   await writeFile(path.join(fakeWebuiRoot, "lib", "resource-selection.mjs"), `
-+const names = value => Array.isArray(value) ? [...new Set(value.filter(item => typeof item === "string" && item))] : null;
-+export function exactModelProfile(defaults, provider, modelId) { return (defaults.modelProfiles || []).find(profile => profile.provider === provider && profile.modelId === modelId) || null; }
-+export function preserveUnavailableResourceNames(previous, visible, selected) {
-+  const visibleSet = new Set(names(visible) || []);
-+  return names([...(names(selected) || []), ...(names(previous) || []).filter(name => !visibleSet.has(name))]) || [];
-+}
-+export function setExactModelProfile(defaults, provider, modelId, type, selected) {
-+  const key = type === "tools" ? "enabledTools" : "enabledSkills";
-+  const profiles = structuredClone(defaults.modelProfiles || []);
-+  let index = profiles.findIndex(profile => profile.provider === provider && profile.modelId === modelId);
-+  const profile = index >= 0 ? profiles[index] : { provider, modelId, tools: { enabledTools: null }, skills: { enabledSkills: null } };
-+  profile[type][key] = names(selected);
-+  if (profile.tools.enabledTools === null && profile.skills.enabledSkills === null) { if (index >= 0) profiles.splice(index, 1); }
-+  else if (index >= 0) profiles[index] = profile;
-+  else profiles.push(profile);
-+  return profiles;
-+}
-+export function branchResourceDirective(data, type) {
-+  if (data?.version === 2 && data?.mode === "inherit") return { pinned: false, names: null, legacyDisabledNames: null };
-+  const selected = names(data?.[type === "tools" ? "enabledTools" : "enabledSkills"]);
-+  if (selected !== null) return { pinned: true, names: selected, legacyDisabledNames: null };
-+  const disabled = type === "skills" ? names(data?.disabledSkills) : null;
-+  return disabled !== null ? { pinned: true, names: null, legacyDisabledNames: disabled } : { pinned: false, names: null, legacyDisabledNames: null };
-+}
-+`.replace(/^\+/gm, ""));
-+  await writeFile(path.join(fakeWebuiRoot, "lib", "git-workflow-preferences.mjs"), `
-+import { mkdir, readFile, writeFile } from "node:fs/promises";
-+import os from "node:os";
-+import path from "node:path";
-+const empty = () => ({ version: 8, resourceDefaults: { tools: { enabledTools: null }, skills: { enabledSkills: null }, modelProfiles: [] } });
-+export function webuiSettingsFile(env = process.env) { return env.PI_WEBUI_SETTINGS_FILE || path.join(os.homedir(), ".pi", "webui", "settings.json"); }
-+export async function readWebuiSettings(file = webuiSettingsFile()) { try { return { ...empty(), ...JSON.parse(await readFile(file, "utf8")) }; } catch (error) { if (error.code === "ENOENT") return empty(); throw error; } }
-+export async function updateWebuiSettings(updater, file = webuiSettingsFile()) {
-+  const current = await readWebuiSettings(file);
-+  const patch = await updater(current);
-+  if (patch === undefined) return current;
-+  const next = { ...current, ...patch, resourceDefaults: patch.resourceDefaults ? { ...current.resourceDefaults, ...patch.resourceDefaults } : current.resourceDefaults };
-+  await mkdir(path.dirname(file), { recursive: true });
-+  await writeFile(file, JSON.stringify(next));
-+  return next;
-+}
-+`.replace(/^\+/gm, ""));
+const names = value => Array.isArray(value) ? [...new Set(value.filter(item => typeof item === "string" && item))] : null;
+export function exactModelProfile(defaults, provider, modelId) { return (defaults.modelProfiles || []).find(profile => profile.provider === provider && profile.modelId === modelId) || null; }
+export function preserveUnavailableResourceNames(previous, visible, selected) {
+  const visibleSet = new Set(names(visible) || []);
+  return names([...(names(selected) || []), ...(names(previous) || []).filter(name => !visibleSet.has(name))]) || [];
+}
+export function setExactModelProfile(defaults, provider, modelId, type, selected) {
+  const key = type === "tools" ? "enabledTools" : "enabledSkills";
+  const profiles = structuredClone(defaults.modelProfiles || []);
+  let index = profiles.findIndex(profile => profile.provider === provider && profile.modelId === modelId);
+  const profile = index >= 0 ? profiles[index] : { provider, modelId, tools: { enabledTools: null }, skills: { enabledSkills: null } };
+  profile[type][key] = names(selected);
+  if (profile.tools.enabledTools === null && profile.skills.enabledSkills === null) { if (index >= 0) profiles.splice(index, 1); }
+  else if (index >= 0) profiles[index] = profile;
+  else profiles.push(profile);
+  return profiles;
+}
+export function branchResourceDirective(data, type) {
+  if (data?.version === 2 && data?.mode === "inherit") return { pinned: false, names: null, legacyDisabledNames: null };
+  const selected = names(data?.[type === "tools" ? "enabledTools" : "enabledSkills"]);
+  if (selected !== null) return { pinned: true, names: selected, legacyDisabledNames: null };
+  const disabled = type === "skills" ? names(data?.disabledSkills) : null;
+  return disabled !== null ? { pinned: true, names: null, legacyDisabledNames: disabled } : { pinned: false, names: null, legacyDisabledNames: null };
+}
+`);
+  await writeFile(path.join(fakeWebuiRoot, "lib", "git-workflow-preferences.mjs"), `
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+const empty = () => ({ version: 8, resourceDefaults: { tools: { enabledTools: null }, skills: { enabledSkills: null }, modelProfiles: [] } });
+export function webuiSettingsFile(env = process.env) { return env.PI_WEBUI_SETTINGS_FILE || path.join(os.homedir(), ".pi", "webui", "settings.json"); }
+export async function readWebuiSettings(file = webuiSettingsFile()) { try { return { ...empty(), ...JSON.parse(await readFile(file, "utf8")) }; } catch (error) { if (error.code === "ENOENT") return empty(); throw error; } }
+export async function updateWebuiSettings(updater, file = webuiSettingsFile()) {
+  const current = await readWebuiSettings(file);
+  const patch = await updater(current);
+  if (patch === undefined) return current;
+  const next = { ...current, ...patch, resourceDefaults: patch.resourceDefaults ? { ...current.resourceDefaults, ...patch.resourceDefaults } : current.resourceDefaults };
+  await mkdir(path.dirname(file), { recursive: true });
+  await writeFile(file, JSON.stringify(next));
+  return next;
+}
+`);
 
   const fakePiPack = run("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", artifacts], { cwd: fakePiRoot });
   const fakePiTarball = path.join(artifacts, packedFilename(fakePiPack.stdout));

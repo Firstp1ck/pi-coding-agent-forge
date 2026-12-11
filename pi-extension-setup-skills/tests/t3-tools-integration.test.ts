@@ -95,7 +95,7 @@ describe("T3 tools and skills integration", () => {
     const h = await fixture(skillsFirst, ["enabled"]);
     expect(process.env.T3_PI_RESOURCE_PROFILES).toBe(`t3-v1:${process.pid}`);
     expect(h.active()).toEqual(["read", "codemode", h.native]);
-    const options = { skills: [...h.skills] };
+    const options = { skills: [...h.skills], sections: {} as Record<string, string> };
     await h.emit("before_agent_start", { systemPromptOptions: options });
     expect(options.skills.map((skill) => skill.name)).toEqual(["enabled"]);
     expect(await h.emit("input", { text: "/skill:disabled" })).toEqual({ action: "handled" });
@@ -103,23 +103,15 @@ describe("T3 tools and skills integration", () => {
     expect(await h.emit("tool_call", { toolName: h.native })).toBeUndefined();
     expect(await h.emit("tool_call", { toolName: "write" })).toMatchObject({ block: true });
 
-    const codemode = h.definitions.get("codemode");
-    const entries = [...h.tools.values()];
-    const prepared = codemode.prepareLoadout({
-      declared: entries, callable: entries, registered: entries,
-      getExposure: (name: string) => h.tools.get(name)?.exposure,
-      getNamespace: () => undefined,
-      getPromptGuidelines: () => [],
-    });
-    const description = prepared.descriptions.codemode;
-    expect(description).toContain(h.native);
-    expect(description).not.toContain("tools.write(");
+    const section = options.sections.codemode ?? "";
+    expect(section).toContain(h.native);
+    expect(section).not.toContain("write(");
     expect(h.notifications).toHaveLength(1);
   });
 
   test("retaining T3 tools does not enable any skill in an empty skill selection", async () => {
     const h = await fixture(true, []);
-    const options = { skills: [...h.skills] };
+    const options = { skills: [...h.skills], sections: {} as Record<string, string> };
     await h.emit("before_agent_start", { systemPromptOptions: options });
     expect(options.skills).toEqual([]);
     expect(await h.emit("input", { text: "/skill:enabled" })).toEqual({ action: "handled" });

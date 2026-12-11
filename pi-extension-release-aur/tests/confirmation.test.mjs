@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir, homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 
@@ -16,8 +16,27 @@ async function waitFor(check) {
   }
 }
 
+function withIsolatedHome(root) {
+  const home = join(root, "home");
+  mkdirSync(home, { recursive: true });
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  return {
+    home,
+    restore() {
+      if (prevHome === undefined) delete process.env.HOME;
+      else process.env.HOME = prevHome;
+      if (prevUserProfile === undefined) delete process.env.USERPROFILE;
+      else process.env.USERPROFILE = prevUserProfile;
+    },
+  };
+}
+
 for (const approve of [false, true]) test(`pending plan confirmation ${approve ? "invalidated" : "declined"} cannot publish`, async () => {
   const root = mkdtempSync(join(tmpdir(), "release-aur-confirm-"));
+  const isolated = withIsolatedHome(root);
   const calls = join(root, "calls");
   mkdirSync(join(root, "alpha"));
   writeFileSync(join(root, "alpha/PKGBUILD"), "pkgname=alpha\npkgver=1\npkgrel=1\n");
@@ -49,14 +68,15 @@ for (const approve of [false, true]) test(`pending plan confirmation ${approve ?
     assert.equal(readFileSync(join(root, "alpha/PKGBUILD"), "utf8"), "pkgname=alpha\npkgver=1\npkgrel=1\n");
   } finally {
     controller.abort(); core?.cancel?.();
+    isolated.restore();
     if (existsSync(root)) rmSync(root, { recursive: true, force: true });
   }
 });
 
 // Use the native lifetime's throwing answer path, rather than a resolved stale Yes.
 const { createReleaseLifetime } = await import("../native-lifetime.mjs");
-function logsFor(cwd) {
-  const dir = join(homedir(), ".pi/agent/release-aur-logs");
+function logsFor(home, cwd) {
+  const dir = join(home, ".pi/agent/release-aur-logs");
   return existsSync(dir) ? readdirSync(dir).map(name => readFileSync(join(dir, name), "utf8"))
     .filter(text => text.includes(cwd)) : [];
 }
@@ -72,6 +92,7 @@ for (const flow of ["publish", "create", "ssh"]) {
 }
 async function dialogFailure(flow, boundary) {
   const root = mkdtempSync(join(tmpdir(), "release-aur-dialog-"));
+  const isolated = withIsolatedHome(root);
   const calls = join(root, "calls");
   mkdirSync(join(root, "alpha"));
   writeFileSync(join(root, "alpha/PKGBUILD"), "pkgname=alpha\npkgver=1\npkgrel=1\n");
@@ -107,7 +128,7 @@ async function dialogFailure(flow, boundary) {
     }
     const beforeNotices = notices.length;
     await running;
-    const logs = logsFor(root);
+    const logs = logsFor(isolated.home, root);
     if (boundary === "unexpected") {
       const status = flow === "ssh" ? "setup-crashed" : flow === "create" ? "crashed-create" : "crashed";
       assert.equal(logs.length, 1);
@@ -123,6 +144,6 @@ async function dialogFailure(flow, boundary) {
     assert.equal(existsSync(calls) ? readFileSync(calls, "utf8") : "", expectedCalls);
     assert.equal(readFileSync(join(root, "alpha/PKGBUILD"), "utf8"), "pkgname=alpha\npkgver=1\npkgrel=1\n");
   } finally {
-    lifetime.invalidate(); core.cancel(); rmSync(root, { recursive: true, force: true });
+    lifetime.invalidate(); core.cancel(); isolated.restore(); rmSync(root, { recursive: true, force: true });
   }
 }

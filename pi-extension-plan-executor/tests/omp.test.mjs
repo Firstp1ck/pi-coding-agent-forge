@@ -4,8 +4,25 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import fsPromises from 'node:fs/promises';
-import {syncBuiltinESMExports} from 'node:module';
-import ompExecutor from '../omp.ts';
+import {registerHooks,syncBuiltinESMExports} from 'node:module';
+
+const ompKeyStub='data:text/javascript,'+encodeURIComponent(`
+  export function decodeKey(data) {
+    const map = { '\\x1b': 'escape', '\\x03': 'ctrl+c', '\\r': 'enter', '\\n': 'enter', '\\x1b[A': 'up', '\\x1b[B': 'down' };
+    return { kind: 'press', id: map[data] ?? data };
+  }
+`);
+const keyHook=registerHooks({
+  resolve(specifier,context,next){
+    if(specifier==='@oh-my-pi/pi-tui/driver/input/keys'){
+      try{return next(specifier,context);}
+      catch(error){if(error?.code==='ERR_MODULE_NOT_FOUND')return {shortCircuit:true,url:ompKeyStub};throw error;}
+    }
+    return next(specifier,context);
+  },
+});
+const {default:ompExecutor}=await import('../omp.ts');
+keyHook.deregister();
 
 async function fixture(t){
  const cwd=await mkdtemp(join(tmpdir(),'executor-native-'));t.after(()=>rm(cwd,{recursive:true,force:true}));

@@ -129,10 +129,17 @@ test('failed dispatch stops only its own generation', async t=>{
 
 test('default tool resolution selects latest unmarked archive and explicit paths keep bytes', async t=>{
   const f=await fixture(t);await rm(f.plan);
-  const archiveRoot=join(process.env.PI_CODING_AGENT_DIR,'docs');
+  const previousAgentDir=process.env.PI_CODING_AGENT_DIR;
+  const isolatedAgentDir=await mkdtemp(join(tmpdir(),'executor-agent-'));
+  process.env.PI_CODING_AGENT_DIR=isolatedAgentDir;
+  t.after(async()=>{
+    if(previousAgentDir===undefined)delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR=previousAgentDir;
+    await rm(isolatedAgentDir,{recursive:true,force:true});
+  });
+  const archiveRoot=join(isolatedAgentDir,'docs');
   const older=join(archiveRoot,'executor-older'),newer=join(archiveRoot,'executor-newer');
   await mkdir(older,{recursive:true});await mkdir(newer,{recursive:true});
-  t.after(async()=>{await rm(older,{recursive:true,force:true});await rm(newer,{recursive:true,force:true});});
   await writeFile(join(older,'PLAN.md'),'- [ ] Older\n');await writeFile(join(newer,'PLAN.md'),'- [ ] Newer\n');
   const {utimes}=await import('node:fs/promises');await utimes(join(older,'PLAN.md'),1,1);await utimes(join(newer,'PLAN.md'),2,2);
   const result=await f.call('start_plan_executor',{confirmAutonomousExecution:true});
