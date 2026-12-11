@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createGitFooterController } from "../public/git-footer-controller.mjs";
+import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const app = await readFile(join(root, "public", "app.js"), "utf8");
@@ -102,7 +104,6 @@ const handleEvent = findFunctionBody(app, "handleEvent");
 const markTabOutputSeen = findFunctionBody(app, "markTabOutputSeen");
 const trackSkillsFromEvent = findFunctionBody(app, "trackSkillsFromEvent");
 const trackAutoRetryStateFromEvent = findFunctionBody(app, "trackAutoRetryStateFromEvent");
-const requestGitFooterWebuiPayload = findFunctionBody(app, "requestGitFooterWebuiPayload");
 
 // Fixed theory #0 should stay fixed while the remaining tests fail until their
 // corresponding stream/UI coupling issues are removed.
@@ -210,7 +211,30 @@ assert.match(trackAutoRetryStateFromEvent, /event\.type === "auto_retry_start"/,
 
 // Theory #8 is a correctness guard: the current design still uses a steer prompt,
 // but it must never run while the agent is active.
-assert.match(requestGitFooterWebuiPayload, /currentState\?\.isStreaming \|\| currentState\?\.isCompacting/, "theory #8: git-footer steer refresh must remain guarded during active streaming/compaction");
+{
+  const steerRequests = [];
+  let state = { isStreaming: true, isCompacting: false };
+  const footerController = createGitFooterController({
+    tabScopedState: createTabScopedRegistry(),
+    getContext: () => ({ tabId: "tab-stream", generation: 1 }),
+    isCurrent: () => true,
+    isAlive: () => true,
+    getCurrentState: () => state,
+    resolveAvailableCommandName: () => "git-footer-refresh",
+    api: async (url, opts) => {
+      steerRequests.push({ url, opts });
+      return { ok: true };
+    },
+  });
+  footerController.requestPayload({ tabId: "tab-stream", generation: 1 }, { force: true });
+  assert.equal(steerRequests.length, 0, "theory #8: git-footer steer refresh must remain guarded during active streaming");
+  state = { isStreaming: false, isCompacting: true };
+  footerController.requestPayload({ tabId: "tab-stream", generation: 1 }, { force: true });
+  assert.equal(steerRequests.length, 0, "theory #8: git-footer steer refresh must remain guarded during active compaction");
+  state = { isStreaming: false, isCompacting: false };
+  await footerController.requestPayload({ tabId: "tab-stream", generation: 1 }, { force: true });
+  assert.equal(steerRequests.length, 1, "theory #8: forced git-footer refresh should run once streaming/compaction clears");
+}
 assert.match(findCaseBody(handleEvent, "agent_settled"), /currentState\) currentState = \{ \.\.\.currentState, isStreaming: false \};[\s\S]*?requestGitFooterWebuiPayload\(tabContext, \{ force: true \}\)/, "theory #8: forced git-footer refresh should only happen after agent settlement clears streaming state");
 assert.doesNotMatch(findCaseBody(handleEvent, "agent_end"), /isStreaming: false|requestGitFooterWebuiPayload/, "theory #8: low-level agent_end must not expose an idle window before retry or continuation");
 

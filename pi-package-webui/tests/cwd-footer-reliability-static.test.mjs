@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  GIT_FOOTER_PAYLOAD_REQUEST_TIMEOUT_MS,
+  GIT_FOOTER_PAYLOAD_SETTLEMENT_TIMEOUT_MS,
+  GIT_FOOTER_WEBUI_PAYLOAD_TYPE,
+  GIT_FOOTER_WEBUI_PAYLOAD_VERSION,
+  GIT_FOOTER_WEBUI_STATUS_KEY,
+  createGitFooterController,
+} from "../public/git-footer-controller.mjs";
+import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [app, server, supervisor] = await Promise.all([
@@ -31,41 +40,135 @@ assert.match(
   "a successful cwd change should discard the old workspace viewer instead of restoring its path in the replacement workspace",
 );
 
+// Behavioral checks + negative controls for the extracted Git footer controller reliability invariants.
+{
+  const timers = new Map();
+  let nextTimerId = 1;
+  const capturedRequests = [];
+  const statusEntries = new Map();
+  let rpcRefreshAvailable = true;
+  let extensionDetected = true;
+  let commandsLoaded = true;
+  let activeTabId = "tab-cwd";
+  let alive = true;
+  let renderCount = 0;
+
+  const controller = createGitFooterController({
+    tabScopedState: createTabScopedRegistry(),
+    getContext: (tabId = activeTabId) => ({ tabId, generation: 1 }),
+    isCurrent: (ctx) => ctx?.tabId === activeTabId && ctx?.generation === 1,
+    isAlive: () => alive,
+    setTimer: (fn, ms) => {
+      const id = nextTimerId++;
+      timers.set(id, { id, fn, ms });
+      return id;
+    },
+    clearTimer: (id) => timers.delete(id),
+    getActiveTabId: () => activeTabId,
+    getStatusEntries: () => statusEntries,
+    getAvailableCommands: () => (commandsLoaded ? [{ name: "git-footer-refresh" }] : []),
+    getRawAvailableCommands: () => (commandsLoaded ? [{ name: "git-footer-refresh" }] : []),
+    getOptionalFeatureAvailability: () => ({ gitFooterStatus: extensionDetected }),
+    hasAvailableCommand: (name) => name === "git-footer-refresh" && extensionDetected,
+    resolveAvailableCommandName: (name) => (name === "git-footer-refresh" && rpcRefreshAvailable ? "git-footer-refresh" : ""),
+    api: async (url, opts) => {
+      capturedRequests.push({ url, opts });
+      return { ok: true };
+    },
+    renderFooter: () => { renderCount += 1; },
+  });
+
+  // Fallback copy distinguishes discovery, waiting, failed, cleared/idle, and unavailable states.
+  assert.equal(controller.fallbackMessage(), "Loading git footer status…", "detected extension should report loading");
+  extensionDetected = false;
+  assert.equal(controller.fallbackMessage(), "Git footer status extension unavailable", "undetected extension should report unavailable");
+  extensionDetected = true;
+
+  // Request is bounded by AbortSignal timeout and arms bounded settlement timer.
+  await controller.requestPayload({ tabId: "tab-cwd", generation: 1 }, { force: true });
+  assert.equal(capturedRequests.length, 1);
+  assert.ok(capturedRequests[0].opts.signal instanceof AbortSignal, "hung footer refresh HTTP request must be bounded by AbortSignal");
+  assert.equal(GIT_FOOTER_PAYLOAD_REQUEST_TIMEOUT_MS, 10_000);
+  assert.equal(controller.fallbackMessage(), "Loading git footer status…");
+  assert.equal(timers.size, 1);
+  const firstTimer = [...timers.values()][0];
+  assert.equal(firstTimer.ms, GIT_FOOTER_PAYLOAD_SETTLEMENT_TIMEOUT_MS);
+
+  // Negative control: stale request serial callback after clearPayloadState must NOT flip state to failed.
+  const staleCallback = firstTimer.fn;
+  controller.clearPayloadState("tab-cwd");
+  controller.settlePayload("tab-cwd", "waiting");
+  staleCallback();
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "waiting", "negative control: stale settlement callback must not overwrite newer state");
+
+  // Active serial timeout transitions waiting -> failed with actionable message.
+  controller.clearPayloadState("tab-cwd");
+  await controller.requestPayload({ tabId: "tab-cwd", generation: 1 }, { force: true });
+  const activeTimer = [...timers.values()][0];
+  timers.delete(activeTimer.id);
+  activeTimer.fn();
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "failed");
+  assert.equal(controller.fallbackMessage(), "Git footer status was not received — refresh to retry");
+
+  // Late valid live payload recovers failed footer state -> ready; invalid JSON keeps it failed.
+  const bad = controller.handleStatusUpdate("{invalid", "tab-cwd");
+  assert.equal(bad.valid, false);
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "failed");
+  const validRaw = JSON.stringify({
+    type: GIT_FOOTER_WEBUI_PAYLOAD_TYPE,
+    version: GIT_FOOTER_WEBUI_PAYLOAD_VERSION,
+    main: [{ key: "tokens", label: "tokens", value: "1k" }],
+    meta: [{ key: "cwd", label: "cwd", value: "/tmp" }],
+  });
+  const good = controller.handleStatusUpdate(validRaw, "tab-cwd");
+  assert.equal(good.valid, true);
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "ready");
+
+  // Clearing status moves to idle fallback copy.
+  controller.handleStatusUpdate("", "tab-cwd");
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "idle");
+  assert.equal(controller.fallbackMessage(), "Git footer status unavailable — refresh to retry");
+
+  // RPC command discovery timeout settles with actionable reload message.
+  rpcRefreshAvailable = false;
+  controller.requestPayload({ tabId: "tab-cwd", generation: 1 }, { force: true });
+  const discoveryTimer = [...timers.values()][0];
+  assert.equal(discoveryTimer.ms, GIT_FOOTER_PAYLOAD_SETTLEMENT_TIMEOUT_MS);
+  timers.delete(discoveryTimer.id);
+  discoveryTimer.fn();
+  assert.equal(controller.state.payloadStateByTab.get("tab-cwd")?.phase, "failed");
+  assert.equal(controller.fallbackMessage(), "Git footer refresh command is unavailable — reload to retry");
+
+  // Feature toggle clears status entries, state, timers, and in-flight markers.
+  rpcRefreshAvailable = true;
+  statusEntries.set(GIT_FOOTER_WEBUI_STATUS_KEY, validRaw);
+  controller.state.payloadRefreshInFlightByTab.add("tab-cwd");
+  controller.waitForPayloadSettlement({ tabId: "tab-cwd", generation: 1 }, 999);
+  controller.handleFeatureToggle();
+  assert.equal(statusEntries.has(GIT_FOOTER_WEBUI_STATUS_KEY), false);
+  assert.equal(controller.state.payloadStateByTab.size, 0);
+  assert.equal(controller.state.payloadSettlementTimersByTab.size, 0);
+  assert.equal(controller.state.payloadRefreshInFlightByTab.size, 0);
+  assert.equal(timers.size, 0);
+  assert.ok(renderCount > 0);
+}
+
+// Verify app.js routes feature toggle and incoming setStatus through gitFooterController.
 assert.match(
   app,
-  /function gitFooterFallbackMessage\(\)[\s\S]*?payloadState\?\.phase === "waiting"[\s\S]*?payloadState\?\.phase === "failed"[\s\S]*?payloadState\?\.phase === "idle"[\s\S]*?if \(extensionDetected\) return "Loading git footer status…"/,
-  "git footer fallback copy should distinguish active loading, terminal failure, cleared status, and discovery",
+  /if \(featureId === "gitFooterStatus"\) \{\s*gitFooterController\.handleFeatureToggle\(\);/,
+  "app.js feature toggle should delegate gitFooterStatus cleanup to gitFooterController",
 );
 assert.match(
   app,
-  /function waitForGitFooterPayloadSettlement\(tabContext, requestSerial\)[\s\S]*?gitFooterPayloadRequestSerialByTab\.get\(tabContext\.tabId\) !== requestSerial[\s\S]*?settleGitFooterPayload\(tabContext\.tabId, "failed"/,
-  "no-payload settlement should be bounded and reject stale request callbacks",
-);
-assert.match(
-  app,
-  /signal: AbortSignal\.timeout\(GIT_FOOTER_PAYLOAD_REQUEST_TIMEOUT_MS\)/,
-  "a hung footer refresh HTTP request should be bounded",
-);
-assert.match(
-  app,
-  /GIT_FOOTER_PAYLOAD_SETTLEMENT_TIMEOUT_MS[\s\S]*?Git footer refresh command is unavailable — reload to retry/,
-  "RPC command discovery should have a bounded loading window before actionable failure",
-);
-assert.match(
-  app,
-  /const footerPayload = parseGitFooterWebuiPayloadRaw\(request\.statusText\);[\s\S]*?const validPayload = !!footerPayload;[\s\S]*?validPayload \? "ready" : "failed"/,
-  "a later valid live payload should recover failed or waiting footer state",
-);
-assert.match(
-  app,
-  /new Set\(\[\.\.\.gitFooterPayloadStateByTab\.keys\(\), \.\.\.gitFooterPayloadSettlementTimersByTab\.keys\(\), \.\.\.gitFooterPayloadRefreshInFlightByTab\]\)\) clearGitFooterPayloadState\(tabId\)/,
-  "feature toggles should clear footer state, timers, and in-flight markers",
+  /statusKey === GIT_FOOTER_WEBUI_STATUS_KEY[\s\S]*?gitFooterController\.handleStatusUpdate\(request\.statusText, request\.tabId \|\| activeTabId\)/,
+  "app.js incoming git-footer status should delegate settlement/recovery to gitFooterController",
 );
 
 assert.match(
   server,
-  /async function updateTabCwd\(id, cwd\)[\s\S]*?cwdChangeInProgress[\s\S]*?makeHttpError\(409,[\s\S]*?performTabCwdUpdate/,
-  "overlapping cwd changes should be rejected per tab",
+  /async function updateTabCwd\(id, cwd\)[\s\S]*?return await performTabCwdUpdate\(tab, cwd\);[\s\S]*?async function performTabCwdUpdate\(tab, cwd\)[\s\S]*?beginTabTransition\(tab, "cwd"\)[\s\S]*?tab\.cwdChangeInProgress = true;/,
+  "overlapping cwd changes should be rejected per tab via beginTabTransition and cwdChangeInProgress",
 );
 assert.match(
   server,

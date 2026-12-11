@@ -1,52 +1,15 @@
 import assert from "node:assert/strict";
-import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  createGitFooterController,
+  setMiddleTruncatedText,
+  splitMiddleTruncationText,
+} from "../public/git-footer-controller.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const [app, css] = await Promise.all([
-  readFile(join(root, "public", "app.js"), "utf8"),
-  readFile(join(root, "public", "styles.css"), "utf8"),
-]);
-
-function findFunctionSource(source, name) {
-  const signature = new RegExp(`function\\s+${name}\\s*\\(`, "m");
-  const match = signature.exec(source);
-  assert.ok(match, `${name} should be defined`);
-  let parenDepth = 0;
-  let openBrace = -1;
-  for (let index = match.index + match[0].length - 1; index < source.length; index += 1) {
-    const char = source[index];
-    if (char === "(") parenDepth += 1;
-    else if (char === ")") parenDepth -= 1;
-    else if (char === "{" && parenDepth === 0) {
-      openBrace = index;
-      break;
-    }
-  }
-  assert.notEqual(openBrace, -1, `${name} body should open`);
-  let depth = 0;
-  for (let index = openBrace; index < source.length; index += 1) {
-    const char = source[index];
-    if (char === "{") depth += 1;
-    else if (char === "}") {
-      depth -= 1;
-      if (depth === 0) return source.slice(match.index, index + 1);
-    }
-  }
-  assert.fail(`${name} body should close`);
-}
-
-const context = {
-  FOOTER_MIDDLE_TRUNCATION_END_CHARS: 16,
-  FOOTER_MIDDLE_TRUNCATION_MIN_START_CHARS: 6,
-};
-vm.runInNewContext(
-  `${findFunctionSource(app, "splitMiddleTruncationText")}\nthis.splitMiddleTruncationText = splitMiddleTruncationText;`,
-  context,
-);
-const { splitMiddleTruncationText } = context;
+const css = await readFile(join(root, "public", "styles.css"), "utf8");
 
 assert.deepEqual(
   { ...splitMiddleTruncationText("/tmp/project") },
@@ -89,26 +52,84 @@ assert.ok(unicodeSplit.end.includes("😀"), "the suffix split should preserve a
 assert.doesNotMatch(unicodeSplit.start, /[\uD800-\uDBFF]$/, "the prefix should not end with an unpaired high surrogate");
 assert.doesNotMatch(unicodeSplit.end, /^[\uDC00-\uDFFF]/, "the suffix should not begin with an unpaired low surrogate");
 
-assert.match(
-  app,
-  /function setMiddleTruncatedText[\s\S]*?if \(!parts\.end\)[\s\S]*?classList\.remove\("middle-truncate-value"\)[\s\S]*?classList\.add\("middle-truncate-value"\)/,
-  "short unsplit CWD values should retain the normal end-ellipsis fallback",
+// Behavioral DOM checks with minimal stub (plus negative controls).
+function makeNode(tag, className = "", text) {
+  const classes = new Set(String(className || "").split(/\s+/).filter(Boolean));
+  const attrs = new Map();
+  const node = {
+    tagName: tag.toUpperCase(),
+    children: [],
+    _text: text !== undefined ? String(text) : "",
+    classList: {
+      add: (...c) => c.forEach((x) => x && classes.add(x)),
+      remove: (...c) => c.forEach((x) => classes.delete(x)),
+      contains: (c) => classes.has(c),
+      toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+    },
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+    addEventListener() {},
+    append(...items) { this.children.push(...items.filter(Boolean)); },
+    replaceChildren(...items) { this.children = items.filter(Boolean); this._text = ""; },
+    get textContent() { return this.children.length ? this.children.map((c) => c.textContent).join("") : this._text; },
+    set textContent(v) { this.children = []; this._text = String(v ?? ""); },
+    querySelector(sel) {
+      const cls = sel.replace(/^\./, "");
+      for (const child of this.children) {
+        if (child.classList.contains(cls)) return child;
+        const nested = child.querySelector?.(sel);
+        if (nested) return nested;
+      }
+      return null;
+    },
+  };
+  return node;
+}
+
+// 1. setMiddleTruncatedText: short unsplit vs long split.
+const valueNode = makeNode("span", "footer-meta-value");
+setMiddleTruncatedText(valueNode, longPath, undefined, makeNode);
+assert.equal(valueNode.classList.contains("middle-truncate-value"), true);
+assert.equal(valueNode.children.length, 2);
+assert.equal(valueNode.children[0].classList.contains("middle-truncate-start"), true);
+assert.equal(valueNode.children[1].classList.contains("middle-truncate-end"), true);
+assert.equal(valueNode.textContent, longPath);
+
+setMiddleTruncatedText(valueNode, "/tmp/short", undefined, makeNode);
+assert.equal(valueNode.classList.contains("middle-truncate-value"), false, "short unsplit CWD values should retain end-ellipsis fallback");
+assert.equal(valueNode.textContent, "/tmp/short");
+
+// 2. Fallback TUI footer middle-truncates its CWD.
+const controller = createGitFooterController({
+  make: makeNode,
+  getActiveTab: () => ({ id: "t1", title: "T1", cwd: longPath }),
+});
+const tuiLine = controller.renderTuiLine({ cwd: longPath, message: "ready" });
+const tuiCwd = tuiLine.querySelector(".footer-tui-cwd");
+assert.ok(tuiCwd);
+assert.equal(tuiCwd.classList.contains("middle-truncate-value"), true, "fallback TUI footer should middle-truncate its CWD");
+
+// 3. Enhanced git footer middle-truncates ONLY its CWD chip (negative control: git chip does not).
+const cwdMeta = controller.renderPayloadMeta(
+  { key: "cwd", label: "cwd", value: longPath },
+  { id: "t1", title: "T1" },
+  { main: [], meta: [] },
 );
-assert.match(
-  app,
-  /function renderTuiFooterLine[\s\S]*?footer-tui-cwd[\s\S]*?middleTruncate: true/,
-  "the fallback TUI footer should middle-truncate its CWD",
+assert.equal(cwdMeta.querySelector(".footer-meta-value").classList.contains("middle-truncate-value"), true, "enhanced git footer should middle-truncate CWD");
+
+const gitMeta = controller.renderPayloadMeta(
+  { key: "git", label: "git", value: longPath },
+  { id: "t1", title: "T1" },
+  { main: [], meta: [] },
 );
-assert.match(
-  app,
-  /function renderGitFooterPayloadMeta[\s\S]*?options\.middleTruncate = chip\.key === "cwd";[\s\S]*?footerMeta\(chip\.label, chip\.value/,
-  "the enhanced git footer should middle-truncate only its CWD chip",
-);
-assert.match(
-  app,
-  /function updateGitFooterChipNodeValue[\s\S]*?chip\.key === "cwd"[\s\S]*?setMiddleTruncatedText\(valueNode, nextValue\)/,
-  "dynamic CWD updates should retain structured middle truncation",
-);
+assert.equal(gitMeta.querySelector(".footer-meta-value").classList.contains("middle-truncate-value"), false, "negative control: enhanced git footer must NOT middle-truncate non-CWD chips");
+
+// 4. Dynamic in-place CWD updates retain structured middle truncation.
+controller.updateChipNodeValue(cwdMeta, { key: "cwd", label: "cwd", value: "/tmp/short" }, ".footer-meta-value");
+assert.equal(cwdMeta.querySelector(".footer-meta-value").classList.contains("middle-truncate-value"), false);
+controller.updateChipNodeValue(cwdMeta, { key: "cwd", label: "cwd", value: longPath }, ".footer-meta-value");
+assert.equal(cwdMeta.querySelector(".footer-meta-value").classList.contains("middle-truncate-value"), true, "dynamic CWD updates should retain structured middle truncation");
+
 assert.match(
   css,
   /\.middle-truncate-start \{[\s\S]*?flex:\s*0 1 auto;[\s\S]*?min-width:\s*6ch;[\s\S]*?text-overflow:\s*ellipsis[\s\S]*?\.middle-truncate-end \{[\s\S]*?flex:\s*0 0 auto/,

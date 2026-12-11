@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
+import { createGitFooterController } from "../public/git-footer-controller.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -241,8 +242,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     "todoProgressSignatureByTab",
     "releaseNpmOutputExpandedByTab",
     "workflowTerminalScrollByTab",
-    "gitFooterSyncInFlightByTab",
-    "gitFooterPiCalibrationInFlightByTab",
     "gitWorkflowMessageLoadsByTab",
     "mobileDismissedActivityKeys",
     "clearBlockedTabNotificationKeys",
@@ -282,14 +281,72 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     "tabStatsCache",
     "tabWorkspaceCache",
     "sessionSummaryByTab",
-    "gitFooterPayloadRefreshInFlightByTab",
-    "gitFooterPayloadStateByTab",
-    "gitFooterPayloadSettlementTimersByTab",
-    "gitFooterPayloadRequestSerialByTab",
   ];
 
   for (const name of [...previouslyLeaked, ...previouslyHandDeleted]) {
     assert.ok(isRegisteredInApp(name), `${name} must be registered with tabScopedState in public/app.js`);
+  }
+
+  // Audit public/git-footer-controller.mjs: verify the 6 extracted gitFooter*ByTab collections
+  // are registered with the injected tabScopedState and retire cleanly on tab close.
+  const gitFooterSource = await readFile(path.join(root, "public", "git-footer-controller.mjs"), "utf8");
+  assert.match(
+    appSource,
+    /createGitFooterController\(\{[\s\S]*?\btabScopedState\b/,
+    "app.js must inject tabScopedState into createGitFooterController",
+  );
+  const extractedGitFooterCollections = [
+    "gitFooterPayloadRefreshInFlightByTab",
+    "gitFooterPayloadStateByTab",
+    "gitFooterPayloadSettlementTimersByTab",
+    "gitFooterPayloadRequestSerialByTab",
+    "gitFooterSyncInFlightByTab",
+    "gitFooterPiCalibrationInFlightByTab",
+  ];
+  for (const name of extractedGitFooterCollections) {
+    assert.match(
+      gitFooterSource,
+      new RegExp(`const\\s+${name}\\s*=\\s*registerScoped(?:Timers)?\\(`),
+      `${name} must be registered with tabScopedState inside public/git-footer-controller.mjs`,
+    );
+  }
+  {
+    const registry = createTabScopedRegistry();
+    const cleared = [];
+    const controller = createGitFooterController({
+      tabScopedState: registry,
+      setTimer: () => 42,
+      clearTimer: (id) => cleared.push(id),
+      isAlive: (ctx) => ctx?.tabId === "tab-keep",
+    });
+    const s = controller.state;
+    s.payloadRefreshInFlightByTab.add("tab-drop");
+    s.payloadRefreshInFlightByTab.add("tab-keep");
+    s.payloadStateByTab.set("tab-drop", { phase: "waiting", error: "" });
+    s.payloadStateByTab.set("tab-keep", { phase: "ready", error: "" });
+    s.payloadSettlementTimersByTab.set("tab-drop", 42);
+    s.payloadSettlementTimersByTab.set("tab-keep", 99);
+    s.payloadRequestSerialByTab.set("tab-drop", 3);
+    s.payloadRequestSerialByTab.set("tab-keep", 4);
+    s.syncInFlightByTab.add("tab-drop");
+    s.syncInFlightByTab.add("tab-keep");
+    s.piCalibrationInFlightByTab.add("tab-drop");
+    s.piCalibrationInFlightByTab.add("tab-keep");
+
+    registry.retireMissing(["tab-keep"]);
+    assert.equal(s.payloadRefreshInFlightByTab.has("tab-drop"), false);
+    assert.equal(s.payloadStateByTab.has("tab-drop"), false);
+    assert.equal(s.payloadSettlementTimersByTab.has("tab-drop"), false);
+    assert.equal(s.payloadRequestSerialByTab.has("tab-drop"), false);
+    assert.equal(s.syncInFlightByTab.has("tab-drop"), false);
+    assert.equal(s.piCalibrationInFlightByTab.has("tab-drop"), false);
+    assert.deepEqual(cleared, [42], "retired tab settlement timer must be cleared once");
+    assert.equal(s.payloadRefreshInFlightByTab.has("tab-keep"), true);
+    assert.equal(s.payloadStateByTab.get("tab-keep")?.phase, "ready");
+    assert.equal(s.payloadSettlementTimersByTab.get("tab-keep"), 99);
+    assert.equal(s.payloadRequestSerialByTab.get("tab-keep"), 4);
+    assert.equal(s.syncInFlightByTab.has("tab-keep"), true);
+    assert.equal(s.piCalibrationInFlightByTab.has("tab-keep"), true);
   }
 
   // Negative controls: non-tab-keyed / mid-close maps must NOT be registered for tab retirement.
