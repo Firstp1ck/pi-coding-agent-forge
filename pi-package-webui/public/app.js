@@ -6,6 +6,7 @@ import {
   readJsonBodyWithDeadline,
   resolveApiTimeoutMs,
 } from "./api-recovery.mjs";
+import { createTabScopedRegistry } from "./tab-scoped-state.mjs";
 import { createSidebarUpdateMenu } from "./sidebar-update-menu.mjs";
 import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
@@ -656,17 +657,36 @@ const transcriptRenderer = createTranscriptRenderer({
 
 const PI_WEBUI_NPM_URL = "https://www.npmjs.com/package/@firstpick/pi-package-webui";
 
+const tabScopedState = createTabScopedRegistry({
+  onError(error, tabId) {
+    console.error(`[pi-webui] tab-scoped state retirement failed${tabId ? ` (${tabId})` : ""}:`, error);
+  },
+});
+const registerTabScoped = (target, options) => tabScopedState.register(target, options);
+const registerTabScopedTimers = (map, clearTimer) => tabScopedState.registerTimers(map, clearTimer);
+
 let currentState = null;
 let tabStateCache = new Map();
 let tabStatsCache = new Map();
 let tabWorkspaceCache = new Map();
+registerTabScoped(tabStateCache);
+registerTabScoped(tabStatsCache);
+registerTabScoped(tabWorkspaceCache);
 let tabs = [];
 const sessionContext = createSessionContext();
+registerTabScoped((tabId) => sessionContext.invalidate(tabId));
 // Legacy renderers read this projection; the session owner alone changes identity.
 let activeTabId = sessionContext.activeTabId;
 let activeTabGeneration = sessionContext.generation;
 let shellActionSessionEpoch = 0;
 const composerStore = createSessionComposerStore();
+registerTabScoped({
+  keys: () => [...composerStore.draftEntries()].map(([tabId]) => tabId),
+  retire(tabId) {
+    if (composerStore.hasAttachments(tabId)) clearAttachments(tabId);
+    composerStore.clearTab(tabId);
+  },
+});
 const activityTodo = createActivityTodoView({ document, stripAnsi, parseItem: parseTodoProgressItemLine });
 const activityIntercom = createActivityIntercomController({
   document, nodes: elements, api,
@@ -703,6 +723,7 @@ const projectFiles = createProjectFileViewerController({
   },
   addEvent,
 });
+registerTabScoped((tabId) => projectFiles.forgetTab(tabId));
 let fileViewerSearchMatches = [];
 let fileViewerSearchIndex = -1;
 let fileViewerSearchTruncated = false;
@@ -741,9 +762,10 @@ let terminalTabsResizeState = null;
 let sidePanelWidthPreferenceRevision = 0;
 let fileTreeSearchTimer = null;
 let fileTreeSearchRequestSerial = 0;
-let tabActivities = new Map();
-const promptRoutingTabs = new Set();
+let tabActivities = registerTabScoped(new Map());
+const promptRoutingTabs = registerTabScoped(new Set());
 let tabSeenCompletionSerials = new Map();
+registerTabScoped(tabSeenCompletionSerials);
 let streamBubble = null;
 let streamText = null;
 // Controls-panel Model / Thinking selections the user has made but not applied yet. While set,
@@ -1097,7 +1119,7 @@ let lifecycleComposerSignature = null;
 // partitioned by agent-run epoch so provider tool IDs may be reused next turn.
 const TOOL_BOUNDARY_RECORD_LIMIT = 400;
 const recordedToolBoundaryKeys = new Set();
-const toolBoundaryRunEpochByTab = new Map();
+const toolBoundaryRunEpochByTab = registerTabScoped(new Map());
 // Dirty flags owned by the coalesced semantic reconciler. Requests remain
 // partitioned by originating tab generation; raw stream deltas never reach it.
 const SEMANTIC_RECONCILE_FLAGS = Object.freeze([
@@ -1146,6 +1168,28 @@ const supervisorEventCursors = new Map();
 const supervisorRetiredEpochs = new Map();
 const supervisorGapWarnings = new Set();
 const supervisorContinuityRefreshes = new Map();
+registerTabScoped((tabId) => {
+  const matchesTab = (cursorKey) => {
+    try { return JSON.parse(cursorKey)?.[1] === tabId; } catch { return false; }
+  };
+  for (const key of supervisorEventCursors.keys()) {
+    if (matchesTab(key)) supervisorEventCursors.delete(key);
+  }
+  for (const key of supervisorRetiredEpochs.keys()) {
+    if (matchesTab(key)) supervisorRetiredEpochs.delete(key);
+  }
+  for (const key of supervisorGapWarnings) {
+    const sep = key.lastIndexOf("|");
+    if (sep > 0 && matchesTab(key.slice(0, sep))) supervisorGapWarnings.delete(key);
+  }
+  for (const [key, timer] of supervisorContinuityRefreshes.entries()) {
+    const sep = key.lastIndexOf("|");
+    if (sep > 0 && matchesTab(key.slice(0, sep))) {
+      clearTimeout(timer);
+      supervisorContinuityRefreshes.delete(key);
+    }
+  }
+});
 const closingTerminalTabIds = new Set();
 const supervisorEnvelopeWarnings = new Set();
 const extensionRequests = createExtensionRequestStore();
@@ -1224,12 +1268,15 @@ let sessionSummaryOverlayTabId = null;
 let sessionSummaryOverlayFocusReturn = null;
 let sessionSummaryOverlayFocusReturnKey = "";
 let sessionSummaryControlsRenderSignature = "";
-const sessionSummaryByTab = new Map();
-const sessionSummaryGenerationByTab = new Map();
+const sessionSummaryByTab = registerTabScoped(new Map());
+const sessionSummaryGenerationByTab = registerTabScoped(new Map());
+registerTabScoped((tabId) => {
+  if (sessionSummaryOverlayTabId === tabId) closeSessionSummaryOverlay({ restoreFocus: false });
+});
 let pathPickerState = null;
 let pathFastPicks = [];
 // Most recent activation per thread id; orders the "Recent" folder choices.
-const threadActivationOrder = new Map();
+const threadActivationOrder = registerTabScoped(new Map());
 let threadActivationSerial = 0;
 const newThreadPaletteState = { choices: [], index: 0, returnFocus: null, restoreFocus: true };
 let draftWorkspacePicker = null;
@@ -1254,7 +1301,7 @@ let nativeCommandMenuOpen = false;
 let appRunnerMenuOpen = false;
 let appRunnerMenuIntent = 0;
 let busyPromptBehaviorMenuOpen = false;
-const skillUsageByTab = new Map();
+const skillUsageByTab = registerTabScoped(new Map(), { onDelete: () => persistSkillUsage() });
 let appRunnerInfoTarget = null;
 let appRunnerInfoLoading = false;
 let appRunnerInfoError = "";
@@ -1286,8 +1333,8 @@ let optionsSubmenuSyncing = false;
 let optionsMenuLabelFitFrame = 0;
 let availableCommands = [];
 let rawAvailableCommands = [];
-const commandCatalogsByTab = new Map();
-const commandCatalogRefreshesByTab = new Map();
+const commandCatalogsByTab = registerTabScoped(new Map());
+const commandCatalogRefreshesByTab = registerTabScoped(new Map());
 let commandSuggestions = [];
 let pathSuggestions = [];
 let bangSuggestions = [];
@@ -1310,6 +1357,7 @@ let statsOverlayCalibrationBusy = "";
 let latestStatsOverlayPayload = null;
 let latestBtwWidgetPayload = null;
 const btwWidgetDismissedIdsByTab = new Map();
+registerTabScoped(btwWidgetDismissedIdsByTab);
 let btwWidgetComposerOpen = false;
 let btwWidgetInputDraft = "";
 let btwWidgetFocusAfterRender = false;
@@ -1371,6 +1419,7 @@ let subagentOverlayRequestSerial = 0;
 let subagentOpenMode = "overlay";
 const subagentTerminalViews = new Map();
 const subagentTerminalRestoredParentTabs = new Set();
+registerTabScoped((tabId) => removeSubagentTerminalViewsForParent(tabId));
 let activeSubagentTerminalId = null;
 let subagentTerminalRefreshTimer = null;
 let subagentLaunchSlotConfig = null;
@@ -1383,10 +1432,11 @@ let subagentLaunchSlotError = "";
 let subagentLaunchSlotRequestSerial = 0;
 let subagentLaunchSlotReloadRequired = false;
 const subagentLaunchSlotReloadTabs = new Set();
+registerTabScoped(subagentLaunchSlotReloadTabs);
 let subagentLaunchSlotFocusTarget = null;
 let samplingParametersState = null;
 let samplingParametersStateTabId = null;
-const samplingParametersDrafts = new Map();
+const samplingParametersDrafts = registerTabScoped(new Map());
 let samplingParametersLoading = false;
 let samplingParametersBusy = false;
 let samplingParametersError = "";
@@ -1413,15 +1463,20 @@ let backendOfflineNoticeShown = false;
 let latestMessages = [];
 let latestMessagesSessionKey = "";
 const tabMessagesCache = new Map();
-let promptHistoryByTab = new Map();
+registerTabScoped(tabMessagesCache);
+let promptHistoryByTab = registerTabScoped(new Map(), { onDelete: () => persistPromptHistoryCache() });
 let promptHistoryNavigation = null;
+registerTabScoped((tabId) => {
+  if (promptHistoryNavigation?.tabId === tabId) resetPromptHistoryNavigation();
+});
 let transientMessages = [];
-let actionEntrySeenKeysByTab = new Map();
-let actionEntryAnimationPrimedTabs = new Set();
-let lastUserPromptByTab = new Map();
-let actionFeedbackByTab = new Map();
+let actionEntrySeenKeysByTab = registerTabScoped(new Map());
+let actionEntryAnimationPrimedTabs = registerTabScoped(new Set());
+let lastUserPromptByTab = registerTabScoped(new Map(), { onDelete: () => persistLastUserPromptCache() });
+let actionFeedbackByTab = registerTabScoped(new Map());
 let actionFeedbackSendBusy = false;
 let blockedTabNotificationKeys = new Set();
+registerTabScoped((tabId) => clearBlockedTabNotificationKeys(tabId));
 let blockedTabNotificationPermissionRequested = false;
 let blockedTabNotificationFallbackNoted = false;
 let agentDoneNotificationsEnabled = false;
@@ -1440,7 +1495,14 @@ let agentDoneNotificationPermissionRequested = false;
 let agentDoneNotificationFallbackNoted = false;
 let agentDoneNotificationKeys = new Set();
 let pendingAgentDoneNotificationTimers = new Map();
-let autoRetryingTabs = new Set();
+registerTabScoped((tabId) => {
+  suppressPendingAgentDoneNotificationsForTab(tabId, { markSeen: false });
+  const prefix = `${tabId}:`;
+  for (const key of agentDoneNotificationKeys) {
+    if (key.startsWith(prefix)) agentDoneNotificationKeys.delete(key);
+  }
+});
+let autoRetryingTabs = registerTabScoped(new Set());
 let availableModels = [];
 let availableThemes = [];
 let currentThemeName = "catppuccin-mocha";
@@ -1451,7 +1513,7 @@ let footerScopedModels = [];
 let footerScopedModelPatterns = [];
 let footerScopedModelSource = "none";
 let footerScopedModelLayout = "flat";
-const contextUsageUnknownAfterCompactionByTab = new Map();
+const contextUsageUnknownAfterCompactionByTab = registerTabScoped(new Map());
 let autoFollowChat = true;
 let chatFollowFrame = null;
 let chatFollowSettleTimer = null;
@@ -1481,9 +1543,10 @@ let publishMenuOpen = false;
 let maxVisualViewportHeight = 0;
 let visualViewportPixelRatio = window.devicePixelRatio || 1;
 let abortRequestInFlight = false;
-let userBashByTab = new Map();
+let userBashByTab = registerTabScoped(new Map());
 let userBashQueuesByTab = new Map();
-let latestQueuedMessagesByTab = new Map();
+registerTabScoped(userBashQueuesByTab);
+let latestQueuedMessagesByTab = registerTabScoped(new Map());
 const activityQueue = createActivityQueueController({
   document, nodes: elements, api,
   getContext: (tabId = activeTabId) => projectTargetFromContext(activeTabContext(tabId)),
@@ -1879,6 +1942,12 @@ let mobileInstallPrompt = null;
 let mobileInstallEducation = { visits: 0, dismissed: false };
 const mobileDiagnosticEvents = [];
 const mobileDismissedActivityKeys = new Set();
+registerTabScoped((tabId) => {
+  const prefix = `${tabId}:`;
+  for (const key of mobileDismissedActivityKeys) {
+    if (key.startsWith(prefix)) mobileDismissedActivityKeys.delete(key);
+  }
+});
 
 function applyMobileShellEvent(event) {
   mobileShellState = reduceMobileShellState(mobileShellState, event);
@@ -3613,19 +3682,36 @@ function receiveMobileNavigationTarget(value) {
 
 syncMobileShellRoot();
 const statusEntries = new Map();
-const featureCategoryByTab = new Map();
-const featureDecisionOutputByTab = new Map();
+const featureCategoryByTab = registerTabScoped(new Map());
+const featureDecisionOutputByTab = registerTabScoped(new Map());
+registerTabScoped((tabId) => clearFeatureDecisionStateForTab(tabId));
 let featureDecisionDialogTabId = null;
 const widgets = new Map();
-const widgetsByTab = new Map();
+const widgetsByTab = registerTabScoped(new Map());
 const todoProgressWidgetExpandedByTab = new Map();
-const compactThinkingDisclosureStateByTab = new Map();
-const todoProgressGoalByTab = new Map();
+registerTabScoped(todoProgressWidgetExpandedByTab);
+const compactThinkingDisclosureStateByTab = registerTabScoped(new Map());
+const todoProgressGoalByTab = registerTabScoped(new Map());
 const todoProgressSignatureByTab = new Map();
+registerTabScoped(todoProgressSignatureByTab);
 const releaseNpmOutputExpandedByTab = new Map();
+registerTabScoped((tabId) => {
+  const prefix = `${tabId}:`;
+  for (const key of releaseNpmOutputExpandedByTab.keys()) {
+    if (key.startsWith(prefix)) releaseNpmOutputExpandedByTab.delete(key);
+  }
+});
 const workflowTerminalScrollByTab = new Map();
 const workflowSubprocessMinimizedByTab = new Set();
 const workflowOverlayMinimizedByTab = new Set();
+registerTabScoped((tabId) => {
+  const prefix = `${tabId}:workflow:subprocess:`;
+  for (const key of workflowTerminalScrollByTab.keys()) {
+    if (key.startsWith(prefix)) workflowTerminalScrollByTab.delete(key);
+  }
+});
+registerTabScoped(workflowSubprocessMinimizedByTab);
+registerTabScoped(workflowOverlayMinimizedByTab);
 const appRunnerFormTargets = new WeakMap();
 const projectRunners = createProjectRunnersController({
   api,
@@ -3652,12 +3738,18 @@ const projectRunners = createProjectRunnersController({
     scheduleRefreshState(120, target);
   },
 });
+registerTabScoped((tabId) => projectRunners.forgetTab(tabId));
 const conversationModeByTab = new Map();
+registerTabScoped(conversationModeByTab);
 const workflowModeByTab = new Map();
-const workflowModeTogglePendingByTab = new Set();
+registerTabScoped(workflowModeByTab);
+const workflowModeTogglePendingByTab = registerTabScoped(new Set());
 const workflowInspectorByTab = new Map();
 const workflowInspectorSelectionByTab = new Map();
 const workflowInspectorMinimizedByTab = new Set();
+registerTabScoped(workflowInspectorByTab);
+registerTabScoped(workflowInspectorSelectionByTab);
+registerTabScoped(workflowInspectorMinimizedByTab);
 const scopedScrollContinuityByKey = new Map();
 const liveToolRuns = new Map();
 const liveToolCards = new Map();
@@ -4374,14 +4466,18 @@ let optionalFeatureMigrationCompletionFocusKey = "";
 let optionalFeatureRestartNotice = null;
 let optionalFeaturePackageStatusesLoaded = false;
 let optionalFeaturePackageStatusError = "";
-const gitFooterPayloadRefreshInFlightByTab = new Set();
-const gitFooterPayloadStateByTab = new Map();
-const gitFooterPayloadSettlementTimersByTab = new Map();
-const gitFooterPayloadRequestSerialByTab = new Map();
-const gitFooterSyncInFlightByTab = new Set();
+const gitFooterPayloadRefreshInFlightByTab = registerTabScoped(new Set());
+const gitFooterPayloadStateByTab = registerTabScoped(new Map());
+const gitFooterPayloadSettlementTimersByTab = registerTabScopedTimers(new Map());
+const gitFooterPayloadRequestSerialByTab = registerTabScoped(new Map());
+const gitFooterSyncInFlightByTab = registerTabScoped(new Set());
 let gitPullErrorText = "";
 let gitPullErrorContext = { code: "", tabId: null, syncValue: "", busy: false, requestId: 0 };
-const gitFooterPiCalibrationInFlightByTab = new Set();
+const gitFooterPiCalibrationInFlightByTab = registerTabScoped(new Set());
+registerTabScoped((tabId) => {
+  clearGitFooterPayloadState(tabId);
+  gitFooterPayloadRequestSerialByTab.delete(tabId);
+});
 let gitFooterVisibilityTarget = null;
 let gitFooterVisibilityApplyInFlight = false;
 let gitFooterVisibilityDirty = false;
@@ -4480,6 +4576,9 @@ function createGitWorkflowState() {
 
 const gitWorkflowsByTab = new Map();
 const gitWorkflowMessageLoadsByTab = new Map();
+registerTabScoped(gitWorkflowsByTab);
+registerTabScoped(gitWorkflowMessageLoadsByTab);
+registerTabScoped((tabId) => clearGitWorkflowForTab(tabId));
 const guidedGitLaunchPermits = createGuidedGitLaunchPermitController();
 const guidedGitActivationController = createGuidedGitActivationController({
   claimStart: (tabId, _payload, request, now) => guidedGitLaunchPermits.consume(tabId, request?.guidedGitLaunchId, now),
@@ -11676,7 +11775,10 @@ async function switchConversationVoice(voiceId) {
 // app.js stays parseable as a plain script) and is tab-scoped: switching tabs
 // or disabling the mode tears the loop down.
 
-const remoteMicConsentTabs = new Set();
+const remoteMicConsentTabs = registerTabScoped(new Set());
+registerTabScoped((tabId) => {
+  if (voiceConversationTabId === tabId) stopVoiceConversationLoop();
+});
 const VOICE_CONVERSATION_SILENCE_TIMEOUT_MS = 8000;
 let voiceConversation = null;
 let voiceConversationTabId = null;
@@ -16283,48 +16385,7 @@ function syncTabMetadata(nextTabs = []) {
     if (Object.prototype.hasOwnProperty.call(tab, "conversationMode")) updateConversationModeForTab(tab.id, tab.conversationMode, { render: false });
     if (tab.sessionSummary) updateSessionSummaryForTab(tab.id, tab.sessionSummary);
   }
-  for (const tabId of tabActivities.keys()) {
-    if (!liveIds.has(tabId)) {
-      tabActivities.delete(tabId);
-      tabSeenCompletionSerials.delete(tabId);
-      autoRetryingTabs.delete(tabId);
-      suppressPendingAgentDoneNotificationsForTab(tabId, { markSeen: false });
-      actionFeedbackByTab.delete(tabId);
-      skillUsageByTab.delete(tabId);
-      clearFeatureDecisionStateForTab(tabId);
-      tabMessagesCache.delete(tabId);
-      tabTranscriptDomCache.delete(tabId);
-      widgetsByTab.delete(tabId);
-      projectRunners.forgetTab(tabId);
-      conversationModeByTab.delete(tabId);
-      workflowModeByTab.delete(tabId);
-      workflowModeTogglePendingByTab.delete(tabId);
-      workflowInspectorByTab.delete(tabId);
-      workflowInspectorSelectionByTab.delete(tabId);
-      workflowInspectorMinimizedByTab.delete(tabId);
-      workflowSubprocessMinimizedByTab.delete(tabId);
-      workflowOverlayMinimizedByTab.delete(tabId);
-      compactThinkingDisclosureStateByTab.delete(tabId);
-      remoteMicConsentTabs.delete(tabId);
-      if (voiceConversationTabId === tabId) stopVoiceConversationLoop();
-      clearGitWorkflowForTab(tabId);
-      commandCatalogsByTab.delete(tabId);
-      tabStateCache.delete(tabId);
-      tabStatsCache.delete(tabId);
-      tabWorkspaceCache.delete(tabId);
-      sessionSummaryByTab.delete(tabId);
-      if (sessionSummaryOverlayTabId === tabId) closeSessionSummaryOverlay({ restoreFocus: false });
-      clearGitFooterPayloadState(tabId);
-      gitFooterPayloadRequestSerialByTab.delete(tabId);
-    }
-  }
-  for (const tabId of tabMessagesCache.keys()) {
-    if (!liveIds.has(tabId)) tabMessagesCache.delete(tabId);
-  }
-  for (const tabId of tabTranscriptDomCache.keys()) {
-    if (!liveIds.has(tabId)) tabTranscriptDomCache.delete(tabId);
-  }
-  pruneSkillUsageForKnownTabs(liveIds);
+  tabScopedState.retireMissing(liveIds);
   reconcileSessionShelves(nextTabs, { pruneMissing: true });
 }
 
@@ -37717,13 +37778,15 @@ function setPromptHistoryForTab(tabId, history, { persist = true } = {}) {
 }
 
 function loadPromptHistoryCache() {
+  promptHistoryByTab.clear();
   try {
     const raw = JSON.parse(localStorage.getItem(PROMPT_HISTORY_STORAGE_KEY) || "{}");
-    promptHistoryByTab = new Map(Object.entries(raw)
-      .map(([tabId, entries]) => [tabId, Array.isArray(entries) ? entries.map(promptHistoryText).filter(Boolean).slice(-PROMPT_HISTORY_LIMIT_PER_TAB) : []])
-      .filter(([, entries]) => entries.length));
+    for (const [tabId, entries] of Object.entries(raw)) {
+      const normalized = Array.isArray(entries) ? entries.map(promptHistoryText).filter(Boolean).slice(-PROMPT_HISTORY_LIMIT_PER_TAB) : [];
+      if (normalized.length) promptHistoryByTab.set(tabId, normalized);
+    }
   } catch {
-    promptHistoryByTab = new Map();
+    promptHistoryByTab.clear();
   }
 }
 
@@ -37814,11 +37877,14 @@ function recallNextPromptFromHistory() {
 }
 
 function loadLastUserPromptCache() {
+  lastUserPromptByTab.clear();
   try {
     const raw = JSON.parse(localStorage.getItem(LAST_USER_PROMPT_STORAGE_KEY) || "{}");
-    lastUserPromptByTab = new Map(Object.entries(raw).filter(([, entry]) => entry && typeof entry.text === "string"));
+    for (const [tabId, entry] of Object.entries(raw)) {
+      if (entry && typeof entry.text === "string") lastUserPromptByTab.set(tabId, entry);
+    }
   } catch {
-    lastUserPromptByTab = new Map();
+    lastUserPromptByTab.clear();
   }
 }
 
@@ -46807,7 +46873,7 @@ function resolveMessagesSessionKey(tabId = activeTabId) {
 }
 
 const TAB_TRANSCRIPT_DOM_CACHE_LIMIT = 6;
-const tabTranscriptDomCache = new Map();
+const tabTranscriptDomCache = registerTabScoped(new Map());
 
 function cacheTranscriptDomForTab(tabId = activeTabId) {
   if (!tabId) return false;

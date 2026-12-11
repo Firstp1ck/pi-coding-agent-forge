@@ -1,4 +1,5 @@
 import { createActivityAgentsController } from "../public/activity-agents-controller.mjs";
+import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -526,7 +527,7 @@ assert.match(html, /id="followUpQueueTrigger"[^>]*aria-controls="followUpQueueOv
 assert.match(css, /\.follow-up-queue-overlay \{[\s\S]*bottom:\s*calc\(100% \+ 0\.42rem\)[\s\S]*var\(--visual-viewport-height, 100dvh\)[\s\S]*body\.mobile-keyboard-open \.follow-up-queue-trigger:not\(\[hidden\]\) \{ display: inline-flex; \}/, "mobile queue overlay should float above the composer, fit the visual viewport, and keep its trigger usable with the keyboard open");
 assert.doesNotMatch(app, /nextQueuedFollowUpPrompt|sticky-user-follow-up-prompt|Next follow-up prompt:/, "the mobile sticky prompt control should not duplicate a queued follow-up preview");
 assert.match(css, /\.message\.extension,[\s\S]*?\.message\.native/, "extension and native command output should have visible transcript styling");
-assert.match(app, /const FEATURE_DECISION_OUTPUT_STATUS_KEY = "feature-decision-output";\s+const FEATURE_CATEGORY_STATUS_KEY = "feature-category";[\s\S]*const featureCategoryByTab = new Map\(\);\s+const featureDecisionOutputByTab = new Map\(\)/, "feature category and exact decision output should use separate transport keys and per-tab maps");
+assert.match(app, /const FEATURE_DECISION_OUTPUT_STATUS_KEY = "feature-decision-output";\s+const FEATURE_CATEGORY_STATUS_KEY = "feature-category";[\s\S]*const featureCategoryByTab = registerTabScoped\(new Map\(\)\);\s+const featureDecisionOutputByTab = registerTabScoped\(new Map\(\)\);\s+registerTabScoped\(\(tabId\) => clearFeatureDecisionStateForTab\(tabId\)\);/, "feature category and exact decision output should use separate transport keys and registered per-tab maps");
 assert.match(app, /function normalizeFeatureCategory\(value\) \{\s+return value === "lightweight-feature" \|\| value === "complex-feature" \? value : "";/, "feature category normalization should accept only the two approved exact labels");
 assert.match(app, /function normalizeFeatureDecisionKind\(value\) \{\s+return value === "feature_lightweight" \|\| value === "feature_complex" \? value : "";/, "feature decision kind normalization should accept only the two approved exact labels");
 assert.match(app, /function parseFeatureDecisionPayload\(value\) \{[\s\S]*value\.length > FEATURE_DECISION_PAYLOAD_MAX_CHARS\) return null;[\s\S]*const legacyKind = normalizeFeatureDecisionKind\(value\);[\s\S]*JSON\.parse\(value\)[\s\S]*return kind && reason \? \{ kind, reason \} : null;/, "the decision payload parser should bound size, accept the legacy exact label, and otherwise fail closed on the structured payload");
@@ -534,7 +535,24 @@ assert.match(app, /function formatFeatureDecisionText\(decision\) \{[\s\S]*`Deci
 assert.match(app, /function renderFeatureCategoryTag\(tabId = activeTabId\) \{[\s\S]*featureCategoryByTab\.get\(tabId\)[\s\S]*featureDecisionOutputForTab\(tabId\)[\s\S]*tag\.hidden = !category;\s+tag\.disabled = !output;\s+tag\.textContent = category/, "feature category rendering should preserve category text while enabling the active-tab popup only for matching exact output");
 assert.match(app, /function handleFeatureCategoryStatus\(statusText, tabId = activeTabId\) \{[\s\S]*featureCategoryByTab\.set\(tabId, category\)[\s\S]*clearFeatureDecisionStateForTab\(tabId\)[\s\S]*tabId === activeTabId/, "feature category status should update only the addressed tab and defensively clear exact output when category clears");
 assert.match(app, /case "setStatus": \{[\s\S]*statusKey === FEATURE_DECISION_OUTPUT_STATUS_KEY[\s\S]*handleFeatureDecisionOutputStatus\(request\.statusText, request\.tabId \|\| activeTabId\);[\s\S]*statusKey === FEATURE_CATEGORY_STATUS_KEY[\s\S]*handleFeatureCategoryStatus\(request\.statusText, request\.tabId \|\| activeTabId\);[\s\S]*statusEntries\.set\(statusKey, request\.statusText\)/, "feature output and category statuses should be consumed before generic footer status storage");
-assert.match(app, /function setActiveTabId\(tabId, \{ remember = false \} = \{\}\) \{[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)[\s\S]*renderFeatureCategoryTag\(nextTabId\)[\s\S]*function syncTabMetadata\(nextTabs = \[\]\) \{[\s\S]*clearFeatureDecisionStateForTab\(tabId\)/, "tab activation and cleanup should close stale popup content, render only active-tab state, and remove closed-tab state");
+assert.match(app, /function setActiveTabId\(tabId, \{ remember = false \} = \{\}\) \{[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)[\s\S]*renderFeatureCategoryTag\(nextTabId\)[\s\S]*function syncTabMetadata\(nextTabs = \[\]\) \{[\s\S]*tabScopedState\.retireMissing\(liveIds\)/, "tab activation and cleanup should close stale popup content, render only active-tab state, and retire closed-tab state via tabScopedState");
+{
+  const registry = createTabScopedRegistry();
+  const categories = registry.register(new Map([["tab-closed", "complex-feature"], ["tab-live", "lightweight-feature"]]));
+  const decisions = registry.register(new Map([["tab-closed", { kind: "feature_complex", reason: "gone" }], ["tab-live", { kind: "feature_lightweight", reason: "kept" }]]));
+  const closedDialogs = [];
+  registry.register((tabId) => {
+    categories.delete(tabId);
+    decisions.delete(tabId);
+    closedDialogs.push(tabId);
+  });
+  registry.retireMissing(["tab-live"]);
+  assert.equal(categories.has("tab-closed"), false, "retired tab category should be removed");
+  assert.equal(decisions.has("tab-closed"), false, "retired tab decision should be removed");
+  assert.deepEqual(closedDialogs, ["tab-closed"], "closed-tab disposer should run only for retired tabs");
+  assert.equal(categories.get("tab-live"), "lightweight-feature", "negative control: live tab category must remain");
+  assert.equal(decisions.get("tab-live")?.kind, "feature_lightweight", "negative control: live tab decision must remain");
+}
 assert.match(app, /function remoteWebuiQrSvg\(qrLines = \[\]\)[\s\S]*?viewBox[\s\S]*?shape-rendering[\s\S]*?crispEdges/, "remote WebUI QR popup should render terminal QR output as square SVG modules");
 assert.match(app, /function showRemoteWebuiQrLoadingPopup\(message = "Opening Remote WebUI QR…"\)[\s\S]*?remote-qr-loading[\s\S]*?showModal\(\)/, "remote WebUI QR popup should show a loading state while QR generation is pending");
 assert.match(app, /function handleRemoteWebuiStatus\(statusText\)[\s\S]*?opening remote webui[\s\S]*?refreshing remote qr[\s\S]*?enabling remote pin auth[\s\S]*?showRemoteWebuiQrLoadingPopup/, "remote WebUI status updates should open the QR loading popup before widget lines arrive");
@@ -1917,7 +1935,20 @@ assert.match(app, /function workflowInspectorSetMinimized\(minimized\)[\s\S]*wor
 assert.match(app, /function renderWorkflowInspectorWidget\(\)[\s\S]*workflow-inspector-body[\s\S]*workflow-inspector-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*if \(minimized\) return node/, "Workflow inspector should expose an accessible minimize and restore disclosure control");
 assert.match(app, /function workflowSubprocessSetMinimized\(minimized\)[\s\S]*workflowSubprocessMinimizedByTab\.(?:add|delete)[\s\S]*renderWidgets\(\)[\s\S]*requestAnimationFrame[\s\S]*workflow-subprocess-minimize-button[\s\S]*focus\(\{ preventScroll: true \}\)/, "Workflow subprocess minimize state should survive live rerenders and restore focus to the replacement control");
 assert.match(app, /function renderWorkflowSubprocessWidget\(\)[\s\S]*workflow-subprocess-body[\s\S]*workflow-subprocess-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*node\.append\(header, body\);\s*if \(minimized\) return node;[\s\S]*body\.append\(outputDetails\)/, "Workflow subprocess output should expose an accessible minimize and restore disclosure control without rebuilding its terminal while minimized");
-assert.match(app, /workflowInspectorMinimizedByTab\.delete\(tabId\)[\s\S]*workflowSubprocessMinimizedByTab\.delete\(tabId\)[\s\S]*workflowOverlayMinimizedByTab\.delete\(tabId\)/, "closing a terminal tab should discard its Workflow inspector, subprocess, and complete-overlay minimize state");
+assert.match(app, /registerTabScoped\(workflowSubprocessMinimizedByTab\);\s*registerTabScoped\(workflowOverlayMinimizedByTab\);[\s\S]*registerTabScoped\(workflowInspectorMinimizedByTab\);[\s\S]*function syncTabMetadata\(nextTabs = \[\]\) \{[\s\S]*tabScopedState\.retireMissing\(liveIds\)/, "closing a terminal tab should retire its Workflow inspector, subprocess, and complete-overlay minimize state via tabScopedState");
+{
+  const registry = createTabScopedRegistry();
+  const inspectorMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  const subprocessMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  const overlayMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  registry.retireMissing(["tab-live"]);
+  assert.equal(inspectorMin.has("tab-closed"), false, "closed tab workflow inspector minimize state should be retired");
+  assert.equal(subprocessMin.has("tab-closed"), false, "closed tab workflow subprocess minimize state should be retired");
+  assert.equal(overlayMin.has("tab-closed"), false, "closed tab workflow overlay minimize state should be retired");
+  assert.equal(inspectorMin.has("tab-live"), true, "negative control: live tab workflow inspector minimize state must remain");
+  assert.equal(subprocessMin.has("tab-live"), true, "negative control: live tab workflow subprocess minimize state must remain");
+  assert.equal(overlayMin.has("tab-live"), true, "negative control: live tab workflow overlay minimize state must remain");
+}
 assert.match(app, /handleInactiveTabEvent\(event\)[\s\S]*WORKFLOW_INSPECTOR_WIDGET_KEY[\s\S]*updateWorkflowInspectorForTab\(event\.tabId, inspector\)[\s\S]*renderTabs\(\)/, "inactive tabs should consume replayed Workflow inspector payloads for badges");
 assert.match(app, /terminal-tab-workflow-indicator[\s\S]*workflowRunningCountForTab/, "terminal tabs should display Workflow Mode or active-run badges");
 assert.match(css, /\.workflow-inspector-layout \{[\s\S]*grid-template-columns:[\s\S]*\.workflow-inspector-run-list[\s\S]*\.workflow-inspector-agent/, "Workflow inspector should have responsive run and agent layout styling");

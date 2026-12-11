@@ -5,6 +5,7 @@ const APP_SHELL = [
   "/styles.css",
   "/app.js",
   "/api-recovery.mjs",
+  "/tab-scoped-state.mjs",
   "/issue-wizard-state.mjs",
   "/issue-bot-client.mjs",
   "/mobile-shell-state.mjs",
