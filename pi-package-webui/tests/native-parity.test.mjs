@@ -151,7 +151,24 @@ assert.match(server, /url\.pathname === "\/api\/session-delete" && req\.method =
 assert.match(server, /url\.pathname === "\/api\/auth-providers" && req\.method === "GET"/, "server should expose GET /api/auth-providers");
 assert.match(server, /url\.pathname === "\/api\/auth-logout" && req\.method === "POST"/, "server should expose localhost-only POST /api/auth-logout");
 assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "GET"[\s\S]*requireLocalhost\(req, "Workflow policy setup is only allowed from localhost\."\)/, "workflow policy reads should be localhost-only");
-assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "POST"[\s\S]*requireLocalhostRoute\(req, url\.pathname\)[\s\S]*requireWorkflowPolicyJsonRequest\(req\)[\s\S]*expectedRevision: body\.expectedRevision/, "workflow policy saves should be registry-guarded, same-origin JSON, and revision protected");
+assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "POST"[\s\S]*requireLocalhostRoute\(req, url\.pathname\)[\s\S]*workflowPolicySaveBody\(await readJsonBody\(req\)\)[\s\S]*expectedRevision: body\.expectedRevision/, "workflow policy saves should be registry-guarded, validated, and revision protected");
+{
+  // Same-origin JSON enforcement for workflow policy and summary mutations lives in the shared /api/* gate.
+  const serverHead = server.slice(server.indexOf("const server = createServer(async (req, res) => {"));
+  assert.match(serverHead, /^const server = createServer\(async \(req, res\) => \{\s*try \{\s*res\.piAcceptedEncoding = [^\n]+\n\s*const url = [^\n]+\n\s*if \(url\.pathname\.startsWith\("\/api\/"\)\) assertApiRequestAdmission\(req, url\);/, "every /api/* request should pass the shared admission gate before any route runs");
+  assert.doesNotMatch(server, /function require(?:WorkflowPolicy|SessionSummary)JsonRequest\(/, "route-local copies of the shared JSON/same-origin gate should not return");
+  const challengeIndex = serverHead.indexOf("if (shouldChallengeRemoteAuth(req, url))");
+  const ompIndex = serverHead.indexOf("This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+  assert.ok(challengeIndex > 0 && ompIndex > challengeIndex, "the OMP 501 response must come after remote PIN auth so unauthenticated clients cannot probe the backend");
+  const { evaluateApiRequestTrust } = await import("../lib/trust-boundaries.mjs");
+  const context = { bindHosts: ["127.0.0.1"], interfaceAddresses: [], allowedHosts: [] };
+  const gate = (method, headers) => evaluateApiRequestTrust({ method, headers: { host: "127.0.0.1:8787", ...headers } }, context);
+  for (const method of ["POST", "PUT"]) {
+    assert.equal(gate(method, { "content-type": "text/plain", "content-length": "2" }).statusCode, 415, `${method} cross-origin-simple bodies should be rejected`);
+    assert.equal(gate(method, { "content-type": "application/json", "content-length": "2", "sec-fetch-site": "cross-site" }).statusCode, 403, `${method} cross-site mutations should be rejected`);
+    assert.equal(gate(method, { "content-type": "application/json", "content-length": "2", "sec-fetch-site": "same-origin" }).allowed, true, `${method} same-origin JSON mutations should be admitted`);
+  }
+}
 assert.match(app, /\(name === "workflow-setup" \|\| name === "summary" \|\| name === "summary-setup"\) && !hasLoadedRpcCommand\(name\)[\s\S]*case "workflow-setup":[\s\S]*openNativeWorkflowSetupDialog\(\)/, "frontend should gate exact summary and setup commands on the active Pi tab's loaded extension catalog");
 assert.ok(app.includes('const summaryMatch = String(message || "").trim().match(/^\\/summary(?:\\s+(refresh))?$/i);'), "frontend should intercept only exact /summary and /summary refresh command forms");
 assert.match(app, /case "summary":[\s\S]*openSessionSummaryForTab\(activeTabId, \{ refresh: summaryMatch\?\.\[1\][\s\S]*case "summary-setup":[\s\S]*openNativeSessionSummarySetupDialog\(\)/, "frontend should route exact summary commands to the non-blocking overlay without normal prompt dispatch");
@@ -160,7 +177,6 @@ assert.match(app, /function normalizeSessionSummaryClientState\(value, previous 
 assert.match(app, /title: "Save session summary setup\?"[\s\S]*if \(!reviewed\) return;[\s\S]*confirmed: true[\s\S]*requestSessionSummaryGeneration/, "summary setup should require explicit privacy/cost confirmation before persistence and immediate first generation");
 assert.match(server, /args\.includes\(sessionSummaryExtensionPath\)[\s\S]*args\.push\("--extension", sessionSummaryExtensionPath\)/, "each WebUI child should explicitly receive the package-owned summary extension");
 assert.match(server, /url\.pathname === "\/api\/session-summary\/preferences" && req\.method === "GET"[\s\S]*url\.pathname === "\/api\/session-summary\/preferences" && req\.method === "PUT"[\s\S]*url\.pathname === "\/api\/session-summary\/generate" && req\.method === "POST"/, "server should expose authenticated tab-scoped preferences and generation routes");
-assert.match(server, /function requireSessionSummaryJsonRequest\(req\)[\s\S]*application\/json[\s\S]*same-origin/, "summary mutations should fail closed on cross-origin-simple request shapes");
 assert.match(server, /function publicSessionSummaryPreferences\(value\)[\s\S]*scope: "text-and-tool-names"[\s\S]*preferences: publicSessionSummaryPreferences\(storedPreferences\)/, "summary preference responses should project only approved bounded fields instead of exposing preserved unknown keys");
 assert.match(server, /tab\.titleSource === "default" \|\| tab\.titleSource === "auto"[\s\S]*renameTab\(tab, details\.title, \{ source: "auto"/, "summary title bridge should preserve explicit tab names");
 assert.match(server, /filterSessionSummaryTranscriptMessages[\s\S]*SESSION_SUMMARY_RPC_TYPE[\s\S]*SESSION_SUMMARY_DISPLAY_TYPE/, "summary control and display messages should remain outside the normal WebUI transcript");

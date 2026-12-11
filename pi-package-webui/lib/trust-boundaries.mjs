@@ -28,9 +28,12 @@ export const LOCALHOST_ONLY_POST_ROUTES = new Map([
   ["/api/update/rollback", "Rolling back updates is only allowed from localhost"],
   ["/api/shutdown", "Shutdown is only allowed from localhost"],
   ["/api/optional-feature-install", "Installing optional Web UI features is only allowed from localhost"],
+  ["/api/optional-feature-migration/recheck", "Rechecking optional feature migration is only allowed from localhost"],
+  ["/api/optional-feature-migration/dismiss", "Dismissing optional feature migration is only allowed from localhost"],
   ["/api/skill-file", "Saving skill files is only allowed from localhost"],
   ["/api/files", "Deleting files from the Web UI is only allowed from localhost"],
   ["/api/files/content", "Saving files from the Web UI is only allowed from localhost"],
+  ["/api/files/create", "Creating files from the Web UI is only allowed from localhost"],
   ["/api/files/move", "Moving files from the Web UI is only allowed from localhost"],
   ["/api/files/open-default", "Opening files in the default editor is only allowed from localhost"],
   ["/api/session-delete", "Deleting sessions is only allowed from localhost"],
@@ -105,9 +108,211 @@ export function requireLocalhost(req, message = "This action is only allowed fro
   if (!isLocalRequest(req)) throw makeTrustError(403, message, { guard: "localhost" });
 }
 
+/**
+ * Enforces the localhost guard registered for `pathname`.
+ *
+ * Throws a plain Error when the route is not registered: a missing registry
+ * entry is a programming error, and silently skipping the guard would expose a
+ * localhost-only mutation to network clients.
+ */
 export function requireLocalhostRoute(req, pathname) {
   const message = LOCALHOST_ONLY_POST_ROUTES.get(pathname);
-  if (message) requireLocalhost(req, message);
+  if (!message) throw new Error(`Localhost route guard is not registered for ${pathname}`);
+  requireLocalhost(req, message);
+}
+
+const WILDCARD_BIND_HOSTS = new Set(["", "0.0.0.0", "::", "[::]"]);
+const DEFAULT_HTTP_PORTS = new Set(["80", "443"]);
+const JSON_BODY_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const SAFE_METHODS = new Set(["GET", "HEAD"]);
+const ACCEPTED_FETCH_SITES = new Set(["same-origin", "none"]);
+
+function headerValue(req, name) {
+  const value = req?.headers?.[name];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export function isWildcardBindHost(host = "") {
+  return WILDCARD_BIND_HOSTS.has(String(host ?? "").trim().toLowerCase());
+}
+
+/** Formats an interface address as a Host literal: IPv6 bracketed, zone id dropped. */
+export function hostLiteralForAddress(address = "") {
+  const value = String(address || "").trim();
+  if (!value.includes(":")) return value;
+  return `[${value.replace(/^\[|\]$/g, "").replace(/%.*$/, "")}]`;
+}
+
+/**
+ * Parses an HTTP Host-style authority into `{ hostname, port }`.
+ *
+ * The hostname is lowercased, IPv6 literals are bracketed and canonical, and a
+ * trailing DNS dot is removed. `port` is a decimal string or null when omitted.
+ * Returns null for anything that is not a bare authority (userinfo, paths,
+ * unbracketed IPv6, zone ids, invalid ports).
+ */
+export function parseHostAuthority(value) {
+  const text = String(value ?? "").trim();
+  if (!text || text.length > 300 || /[\s,@/\\?#%*]/.test(text)) return null;
+  let host;
+  let port = null;
+  if (text.startsWith("[")) {
+    const close = text.indexOf("]");
+    if (close < 0) return null;
+    host = text.slice(0, close + 1);
+    const rest = text.slice(close + 1);
+    if (rest) {
+      if (!rest.startsWith(":")) return null;
+      port = rest.slice(1);
+    }
+  } else {
+    const separator = text.indexOf(":");
+    if (separator !== text.lastIndexOf(":")) return null;
+    if (separator >= 0) {
+      host = text.slice(0, separator);
+      port = text.slice(separator + 1);
+    } else {
+      host = text;
+    }
+  }
+  if (port !== null && !validAuthorityPort(port)) return null;
+  let hostname;
+  try {
+    hostname = new URL(`http://${host}/`).hostname;
+  } catch {
+    return null;
+  }
+  if (!hostname.startsWith("[")) hostname = hostname.replace(/\.$/, "");
+  if (!hostname) return null;
+  return { hostname, port: port === null ? null : String(Number(port)) };
+}
+
+/** Default HTTP(S) ports compare equal to an omitted port because scheme is not compared. */
+function comparablePort(port) {
+  return port === null || port === undefined || DEFAULT_HTTP_PORTS.has(String(port)) ? null : String(port);
+}
+
+/**
+ * Normalizes one `--allowed-host` / `PI_WEBUI_ALLOWED_HOSTS` entry.
+ * A bare host matches any port; `host:port` matches only that port.
+ * Throws an Error naming `source` for entries that cannot be a Host authority.
+ */
+export function normalizeAllowedHostEntry(value, source = "--allowed-host") {
+  const raw = String(value ?? "").trim();
+  const parsed = parseHostAuthority(raw);
+  if (!parsed || parsed.port === "0" || isWildcardBindHost(parsed.hostname)) {
+    throw new Error(`Invalid ${source} entry ${JSON.stringify(raw)}: expected host or host:port (bracket IPv6 addresses, for example [2001:db8::1]:8787).`);
+  }
+  return { ...parsed, label: parsed.port === null ? parsed.hostname : `${parsed.hostname}:${parsed.port}` };
+}
+
+/** Parses repeatable values that may each hold comma-separated entries; duplicates are removed. */
+export function parseAllowedHostList(values, source = "--allowed-host") {
+  const entries = new Map();
+  for (const value of Array.isArray(values) ? values : [values]) {
+    for (const item of String(value ?? "").split(",")) {
+      if (!item.trim()) continue;
+      const entry = normalizeAllowedHostEntry(item, source);
+      entries.set(entry.label, entry);
+    }
+  }
+  return [...entries.values()];
+}
+
+/**
+ * Decides whether an HTTP Host header names this server.
+ *
+ * `context.bindHosts` holds the configured/current bind hosts (wildcards are
+ * ignored), `context.interfaceAddresses` the local interface addresses that are
+ * reachable while network access is open, and `context.allowedHosts` the parsed
+ * `--allowed-host` entries. Loopback authorities are always allowed.
+ */
+export function isAllowedHostAuthority(authority, context = {}) {
+  if (isLoopbackHostAuthority(authority)) return true;
+  const parsed = parseHostAuthority(authority);
+  if (!parsed) return false;
+  const literals = [
+    ...(context.bindHosts || []).filter((host) => !isWildcardBindHost(host)),
+    ...(context.interfaceAddresses || []).map(hostLiteralForAddress),
+  ];
+  for (const literal of literals) {
+    if (parseHostAuthority(hostLiteralForAddress(literal))?.hostname === parsed.hostname) return true;
+  }
+  return (context.allowedHosts || []).some((entry) => entry.hostname === parsed.hostname
+    && (entry.port === null || comparablePort(entry.port) === comparablePort(parsed.port)));
+}
+
+/** True when the request declares a body via a positive Content-Length or any Transfer-Encoding. */
+export function requestCarriesBody(req) {
+  if (headerValue(req, "transfer-encoding")) return true;
+  const length = Number.parseInt(String(headerValue(req, "content-length") ?? ""), 10);
+  return Number.isFinite(length) && length > 0;
+}
+
+function displayHeader(value) {
+  return JSON.stringify(String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200));
+}
+
+function rejectRequest(statusCode, reason, message) {
+  return { allowed: false, statusCode, reason, message };
+}
+
+/**
+ * Admission policy shared by every `/api/*` request.
+ *
+ * Order: Host allowlist, Origin authority, Sec-Fetch-Site on mutations, then
+ * JSON Content-Type on mutations that carry a body. Forwarding headers
+ * (`X-Forwarded-*`, `Forwarded`) are never consulted. Returns
+ * `{ allowed: true }` or `{ allowed: false, statusCode, reason, message }`
+ * where reason is one of host, origin, fetch-site, content-type.
+ */
+export function evaluateApiRequestTrust(req, context = {}) {
+  const host = headerValue(req, "host");
+  if (!isAllowedHostAuthority(host, context)) {
+    return rejectRequest(403, "host", host
+      ? `Host ${displayHeader(host)} is not allowed for Pi Web UI API requests. If you reach Pi Web UI through this name, restart it with --allowed-host <host[:port]> or add the host to PI_WEBUI_ALLOWED_HOSTS.`
+      : "Pi Web UI API requests require a Host header.");
+  }
+  const hostAuthority = parseHostAuthority(host);
+
+  const origin = headerValue(req, "origin");
+  if (origin !== undefined) {
+    let originUrl = null;
+    try {
+      originUrl = new URL(String(origin));
+    } catch {
+      // Opaque ("null") or malformed origins cannot match the Host authority.
+    }
+    const originHostname = originUrl && /^https?:$/.test(originUrl.protocol) ? originUrl.hostname.replace(/\.$/, "") : "";
+    const matches = originHostname
+      && hostAuthority
+      && originHostname === hostAuthority.hostname
+      && comparablePort(originUrl.port || null) === comparablePort(hostAuthority.port);
+    if (!matches) return rejectRequest(403, "origin", `Cross-origin Pi Web UI API requests are blocked (Origin ${displayHeader(origin)} does not match Host ${displayHeader(host)}).`);
+  }
+
+  const method = String(req?.method || "GET").toUpperCase();
+  if (!SAFE_METHODS.has(method)) {
+    const fetchSite = String(headerValue(req, "sec-fetch-site") ?? "").trim().toLowerCase();
+    if (fetchSite && !ACCEPTED_FETCH_SITES.has(fetchSite)) {
+      return rejectRequest(403, "fetch-site", `Pi Web UI API changes are only accepted from the same origin (Sec-Fetch-Site: ${fetchSite}).`);
+    }
+  }
+
+  if (JSON_BODY_METHODS.has(method) && requestCarriesBody(req)) {
+    const contentType = String(headerValue(req, "content-type") ?? "").split(";", 1)[0].trim().toLowerCase();
+    if (contentType !== "application/json") {
+      return rejectRequest(415, "content-type", "Pi Web UI API request bodies require Content-Type: application/json.");
+    }
+  }
+  return { allowed: true };
+}
+
+/** Throws a trust error (with `trust.reason`) when `evaluateApiRequestTrust` rejects the request. */
+export function assertApiRequestTrust(req, context = {}) {
+  const verdict = evaluateApiRequestTrust(req, context);
+  if (!verdict.allowed) throw makeTrustError(verdict.statusCode, verdict.message, { guard: "request-trust", reason: verdict.reason });
+  return verdict;
 }
 
 /** Uses the installed Pi trust store, including nearest-ancestor decisions. */

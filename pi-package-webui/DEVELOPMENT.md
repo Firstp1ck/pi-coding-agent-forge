@@ -198,6 +198,37 @@ node tests/append-system-http.test.mjs
 node tests/append-system-selector-static.test.mjs
 ```
 
+## API request trust gate
+
+Every `/api/*` request passes `assertApiRequestAdmission(req, url)` in `bin/pi-webui.mjs` before any route, including remote-PIN and recovery routes, runs. It calls `evaluateApiRequestTrust(req, context)` from `lib/trust-boundaries.mjs`, which returns `{ allowed: true }` or `{ allowed: false, statusCode, reason, message }`. Checks run in this order, and the first failure wins:
+
+1. **`host` (403):** `isAllowedHostAuthority()` accepts loopback authorities (`isLoopbackHostAuthority`), non-wildcard bind hosts (`currentHost`, `options.host`), interface addresses from `localInterfaceHostAddresses()` while `currentHost` is not loopback, and parsed `--allowed-host` / `PI_WEBUI_ALLOWED_HOSTS` entries. Bind hosts and interface addresses match any port. Allowed entries match any port when bare and the exact port otherwise, with 80/443 compared as "no port". The message echoes the sanitized `Host` value and names both configuration sources.
+2. **`origin` (403):** when `Origin` is present (all methods), its hostname and port must equal the validated `Host` authority. Scheme is deliberately not compared, so TLS-terminating proxies work. Opaque or non-HTTP origins fail.
+3. **`fetch-site` (403):** on non-GET/HEAD requests, a present `Sec-Fetch-Site` must be `same-origin` or `none`. `Sec-Fetch-Mode` alone never marks a browser request, because Node `fetch` sends `sec-fetch-mode: cors`.
+4. **`content-type` (415):** POST/PUT/PATCH/DELETE requests that declare a body (`Content-Length > 0` or any `Transfer-Encoding`) must use `application/json`. Bodyless callers such as `index.ts` `requestWebuiShutdown` and `pi-package-remote-webui` `openNetwork`/`closeNetwork` need no content type. Every current body-reading route uses `readJsonBody`, so there is no upload exemption.
+
+`X-Forwarded-*` and `Forwarded` are never read. `localInterfaceHostAddresses()` returns IPv4 and IPv6 addresses (IPv6 bracketed, zone id dropped, at match time) and caches them for 2 seconds. It is intentionally separate from `localNetworkAddresses()`, which must stay IPv4-only because it builds the shareable `networkStatus().networkUrls`.
+
+Route-specific contracts kept on top of the gate:
+
+- `/api/themes/custom` maps gate rejections to `THEME_CROSS_SITE_BLOCKED` (origin or fetch-site) and `THEME_JSON_REQUIRED` (content-type); `requireCustomThemeJsonRequest` still requires JSON even without a body.
+- `requireAppendSystemRequest` still requires a loopback `Host` and rejects cross-site `Sec-Fetch-Site` on GET discovery.
+- Workflow-policy and session-summary mutations no longer carry route-local copies of the gate; their 415/403 behavior comes from the shared gate.
+
+`requireLocalhostRoute(req, pathname)` throws a plain `Error` (HTTP 500) when `pathname` is missing from `LOCALHOST_ONLY_POST_ROUTES`, so a forgotten registry entry cannot silently drop the localhost guard. GET-only checks such as `/api/update/startup-probe` call `requireLocalhost()` directly. `tests/native-parity-harness.test.mjs` scans the server for handlers that call `requireLocalhostRoute(req, url.pathname)` and asserts each path is registered.
+
+For the OMP backend, the 501 response for Pi-management routes runs after `shouldChallengeRemoteAuth()`, so unauthenticated remote clients get the PIN challenge rather than learning the backend.
+
+### Draft routing
+
+`getRequestedTab()` keeps the legacy first-tab fallback only when no tab id and no draft marker are present. `draft=1` (query) or `draft: true` (body) without a tab id throws 409, because a draft has no tab and the fallback would act on an unrelated one. `optionalRequestedTab()` and `GET /api/themes` return `null` for drafts instead, so draft-safe reads keep working. `requestedTabOrDraftTarget()` resolves the draft `cwd` through `resolveCwd()` (relative to `options.cwd`, `~` expanded) and rejects any path that `resolveNoProjectWorkspace()` classifies as, or refuses as, a managed No Project folder.
+
+### Tests
+
+- `tests/request-trust-gate.test.mjs`: unit matrix for parsing, allowed-host normalization, Host/Origin/Sec-Fetch-Site/Content-Type decisions, spoofed forwarding headers and the fail-closed localhost registry.
+- `tests/http-mutation-admission-harness.test.mjs`: real server on a wildcard and a loopback bind, including invalid startup configuration, IPv4/IPv6 interface Hosts, TLS-proxy Origins, bodyless CLI shapes, draft 409/null routing and No Project draft rejection. Cases that need an external interface print `SKIP:` and are listed in the final line.
+- `tests/http-endpoints-harness.test.mjs` and `tests/append-system-http.test.mjs` cover the preserved route contracts.
+
 ## Shell rollout initialization
 
 Immediately after CLI and startup-CWD validation, before service construction, registry initialization or restore reads, the server calls initializeWebuiShellRollout from the canonical settings store. Prior-use evidence includes the default settings root, legacy config root, XDG Web UI state, configured agent Web UI state and explicit fast-pick, optional-feature migration and restore paths. Only absence proven under the bounded sibling initialization lock can qualify a default root as fresh. Custom settings targets and ambiguous evidence cannot establish freshness. The existing settings lock and private atomic writer persist the raw-preserving version-1 shellRollout marker without changing settings schema 8, layout v3 or layout revisions. Generic settings reads never initialize the marker.

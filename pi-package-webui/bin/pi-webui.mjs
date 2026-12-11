@@ -166,10 +166,12 @@ import {
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
 import {
+  evaluateApiRequestTrust,
   evaluateDispatchTrustGuards,
   guardsForNativeCommand,
   isLocalRequest,
   isLoopbackHostAuthority,
+  parseAllowedHostList,
   projectTrustDecision,
   remoteShellTrustWarning,
   requireLocalhost,
@@ -444,6 +446,9 @@ Options:
   --pi <command>      Executable override for the selected backend
   --no-session        Start Pi RPC with --no-session
   --name <name>       Initial Web UI tab display name
+  --allowed-host <host[:port]>
+                      Also accept this Host name for API requests, for example
+                      a reverse-proxy or DNS name (repeatable)
   --remote-auth       Enable startup PIN authentication for non-local clients
   --no-remote-auth    Disable startup PIN authentication
   --output-mode <mode>  Web UI output default: normal or compact-v1
@@ -464,7 +469,9 @@ Examples:
 Security:
   The web UI controls Pi tools. It binds to localhost by default. Remote PIN
   authentication is off by default on first use; enabling it in Controls saves
-  that preference for later starts.
+  that preference for later starts. API requests must use a loopback Host,
+  the bind address, a local interface address while network access is open,
+  or a name added with --allowed-host / PI_WEBUI_ALLOWED_HOSTS (comma-separated).
 `);
 }
 
@@ -497,6 +504,7 @@ function parseArgs(argv) {
     name: undefined,
     remoteAuth: isTruthyEnv(process.env.PI_WEBUI_REMOTE_AUTH),
     remoteAuthExplicit: process.env.PI_WEBUI_REMOTE_AUTH !== undefined,
+    allowedHosts: [],
     outputMode: undefined,
     envOutputMode: process.env.PI_WEBUI_OUTPUT_MODE === undefined ? undefined : requiredOutputMode(process.env.PI_WEBUI_OUTPUT_MODE, "PI_WEBUI_OUTPUT_MODE"),
     migrateOptionalFeatures: false,
@@ -573,6 +581,11 @@ function parseArgs(argv) {
       options.migrationDryRun = true;
       continue;
     }
+    if (arg === "--allowed-host") {
+      options.allowedHosts.push(...parseAllowedHostList([takeValue(argv, i, arg)], "--allowed-host"));
+      i++;
+      continue;
+    }
     if (arg === "--remote-auth") {
       options.remoteAuth = true;
       options.remoteAuthExplicit = true;
@@ -589,6 +602,10 @@ function parseArgs(argv) {
   if (!Number.isFinite(options.port) || options.port <= 0 || options.port > 65535) {
     throw new Error("Invalid PI_WEBUI_PORT; expected a TCP port between 1 and 65535");
   }
+  options.allowedHosts = parseAllowedHostList([
+    ...parseAllowedHostList([process.env.PI_WEBUI_ALLOWED_HOSTS ?? ""], "PI_WEBUI_ALLOWED_HOSTS").map((entry) => entry.label),
+    ...options.allowedHosts.map((entry) => entry.label),
+  ]);
 
   if (options.agent === "omp" && (options.migrateOptionalFeatures || options.migrationDryRun)) throw new Error("Optional Pi package migration is unavailable for OMP. Use the OMP plugin manager.");
   if (options.agent === "omp" && options.piArgs.some((arg) => arg === "--profile" || arg.startsWith("--profile="))) throw new Error("Select an OMP profile through PI_CODING_AGENT_DIR before starting Web UI; --profile forwarding is unavailable.");
@@ -2149,24 +2166,6 @@ async function workflowPolicyModule() {
     });
   }
   return workflowPolicyModulePromise;
-}
-
-function requireWorkflowPolicyJsonRequest(req) {
-  const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") throw makeHttpError(415, "Workflow policy saves require Content-Type: application/json.");
-  const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    throw makeHttpError(403, "Cross-origin workflow policy saves are blocked.");
-  }
-}
-
-function requireSessionSummaryJsonRequest(req) {
-  const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") throw makeHttpError(415, "Session summary changes require Content-Type: application/json.");
-  const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    throw makeHttpError(403, "Cross-origin session summary changes are blocked.");
-  }
 }
 
 function workflowPolicySaveBody(body) {
@@ -4153,7 +4152,7 @@ function requireCustomThemeJsonRequest(req) {
   const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") throw themeHttpError(415, "THEME_JSON_REQUIRED", "Custom theme saves require Content-Type: application/json.");
   const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && !["same-origin", "same-site", "none"].includes(fetchSite)) {
+  if (fetchSite && !["same-origin", "none"].includes(fetchSite)) {
     throw themeHttpError(403, "THEME_CROSS_SITE_BLOCKED", "Cross-site custom theme saves are blocked.");
   }
 }
@@ -10165,9 +10164,21 @@ function requestedTabId(req, url, body) {
   return String(url.searchParams.get("tab") || url.searchParams.get("tabId") || body?.tabId || body?.tab || headerValue || "").trim();
 }
 
+function isDraftRequestWithoutTab(req, url, body = {}) {
+  return !requestedTabId(req, url, body) && (url.searchParams.get("draft") === "1" || body?.draft === true);
+}
+
+/**
+ * Resolves the tab a tab-required route acts on.
+ *
+ * Header-less legacy callers without a tab id still get the first tab. An
+ * explicit draft request has no tab by definition, so it fails with 409 rather
+ * than silently acting on an unrelated tab.
+ */
 function getRequestedTab(req, url, body = {}) {
   const id = requestedTabId(req, url, body);
   if (!id) {
+    if (isDraftRequestWithoutTab(req, url, body)) throw makeHttpError(409, "This action needs an open Pi conversation; send the draft first.");
     const tab = firstTab();
     if (!tab) throw makeHttpError(503, "No Pi tabs are available");
     return tab;
@@ -10178,7 +10189,7 @@ function getRequestedTab(req, url, body = {}) {
 }
 
 function optionalRequestedTab(req, url, body = {}) {
-  if (!requestedTabId(req, url, body) && tabs.size === 0) return null;
+  if (!requestedTabId(req, url, body) && (tabs.size === 0 || isDraftRequestWithoutTab(req, url, body))) return null;
   return getRequestedTab(req, url, body);
 }
 
@@ -10192,9 +10203,19 @@ async function requestedTabOrDraftTarget(req, url, body = {}) {
   if (explicitDraft) {
     const rawCwd = String(url.searchParams.get("cwd") ?? body?.cwd ?? "").trim();
     if (!rawCwd) return { tab: null, cwd: "", isDraft: true };
-    const resolvedCwd = path.resolve(rawCwd);
-    const info = await stat(resolvedCwd).catch(() => null);
-    if (!info?.isDirectory()) throw makeHttpError(400, "Draft workspace folder does not exist");
+    let resolvedCwd;
+    try {
+      resolvedCwd = await resolveCwd(rawCwd);
+    } catch {
+      throw makeHttpError(400, "Draft workspace folder does not exist");
+    }
+    // Owned No Project folders are only reachable through their own conversations, never as draft targets.
+    const ownedNoProject = await resolveNoProjectWorkspace(agentDir, { cwd: resolvedCwd })
+      .then((workspace) => workspace.workspaceKind === "no-project", (error) => {
+        if (error?.statusCode === 400) return true;
+        throw error;
+      });
+    if (ownedNoProject) throw makeHttpError(400, "Draft workspace folder cannot be a managed No Project folder");
     return { tab: null, cwd: resolvedCwd, isDraft: true };
   }
   const tab = getRequestedTab(req, url, body);
@@ -10542,6 +10563,52 @@ function localNetworkAddresses() {
     }
   }
   return [...new Set(addresses)].sort();
+}
+
+/**
+ * IPv4 and IPv6 interface addresses accepted as API Host authorities while the
+ * listener is reachable from the network. Kept separate from
+ * localNetworkAddresses(), whose IPv4-only result builds the shareable
+ * networkUrls and must not contain unbracketed or link-local IPv6 literals.
+ */
+const HOST_ALLOWLIST_INTERFACE_CACHE_MS = 2_000;
+let hostAllowlistInterfaceCache = { expiresAt: 0, addresses: [] };
+
+function localInterfaceHostAddresses() {
+  const now = Date.now();
+  if (hostAllowlistInterfaceCache.expiresAt > now) return hostAllowlistInterfaceCache.addresses;
+  const addresses = new Set();
+  for (const entries of Object.values(networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.internal || (entry.family !== "IPv4" && entry.family !== "IPv6")) continue;
+      addresses.add(entry.address);
+    }
+  }
+  hostAllowlistInterfaceCache = { expiresAt: now + HOST_ALLOWLIST_INTERFACE_CACHE_MS, addresses: [...addresses].sort() };
+  return hostAllowlistInterfaceCache.addresses;
+}
+
+function apiRequestTrustContext() {
+  // Wildcard binds are non-local too, so interface addresses follow the live listener.
+  const networkReachable = !isLocalHost(currentHost);
+  return {
+    bindHosts: [currentHost, options.host],
+    interfaceAddresses: networkReachable ? localInterfaceHostAddresses() : [],
+    allowedHosts: options.allowedHosts,
+  };
+}
+
+/** Shared /api/* admission gate; keeps the custom-theme error codes clients already rely on. */
+function assertApiRequestAdmission(req, url) {
+  const verdict = evaluateApiRequestTrust(req, apiRequestTrustContext());
+  if (verdict.allowed) return;
+  if (url.pathname === "/api/themes/custom" && (verdict.reason === "origin" || verdict.reason === "fetch-site")) {
+    throw themeHttpError(403, "THEME_CROSS_SITE_BLOCKED", "Cross-site custom theme saves are blocked.");
+  }
+  if (url.pathname === "/api/themes/custom" && verdict.reason === "content-type") {
+    throw themeHttpError(415, "THEME_JSON_REQUIRED", "Custom theme saves require Content-Type: application/json.");
+  }
+  throw makeHttpError(verdict.statusCode, verdict.message);
 }
 
 function remoteAuthRequired() {
@@ -10957,7 +11024,7 @@ const server = createServer(async (req, res) => {
     res.piAcceptedEncoding = acceptedStaticEncoding(req);
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+    if (url.pathname.startsWith("/api/")) assertApiRequestAdmission(req, url);
 
     if (url.pathname === "/remote-auth" && req.method === "GET") {
       sendRemoteAuthPage(res, url.searchParams.get("return") || "/");
@@ -10990,6 +11057,9 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Checked after remote PIN auth so unauthenticated clients cannot probe the backend.
+    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+
     if (url.pathname === "/api/session-summary/preferences" && req.method === "GET") {
       const tab = getRequestedTab(req, url);
       sendJson(res, 200, { ok: true, data: await sessionSummaryPreferencesData(tab) }, { "cache-control": "private, no-store" });
@@ -10997,7 +11067,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/session-summary/preferences" && req.method === "PUT") {
-      requireSessionSummaryJsonRequest(req);
       const body = await readJsonBody(req, { limitBytes: SESSION_SUMMARY_REQUEST_MAX_BYTES });
       const tab = getRequestedTab(req, url, body);
       sendJson(res, 200, { ok: true, data: await saveSessionSummaryPreferencesData(tab, body) }, { "cache-control": "private, no-store" });
@@ -11005,7 +11074,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/session-summary/generate" && req.method === "POST") {
-      requireSessionSummaryJsonRequest(req);
       const body = await readJsonBody(req, { limitBytes: SESSION_SUMMARY_REQUEST_MAX_BYTES });
       requiredSessionSummaryObject(body, "request", ["refresh", "tab"]);
       if (body.refresh !== undefined && typeof body.refresh !== "boolean") throw makeHttpError(400, "refresh must be true or false");
@@ -11029,7 +11097,6 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/workflow-policy" && req.method === "POST") {
       requireLocalhostRoute(req, url.pathname);
-      requireWorkflowPolicyJsonRequest(req);
       const body = workflowPolicySaveBody(await readJsonBody(req));
       ensureWorkflowPolicyMutationAllowed();
       try {
@@ -11486,7 +11553,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/themes" && req.method === "GET") {
-      const tab = tabs.size ? getRequestedTab(req, url) : null;
+      const tab = tabs.size && !isDraftRequestWithoutTab(req, url) ? getRequestedTab(req, url) : null;
       sendJson(res, 200, { ok: true, data: await readThemeCatalog(tab) });
       return;
     }
@@ -11576,7 +11643,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/update/startup-probe" && req.method === "GET" && process.env.PI_WEBUI_STARTUP_PROBE === "1") {
-      requireLocalhostRoute(req, url.pathname);
+      requireLocalhost(req, "Startup probes are only allowed from localhost");
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
       sendJson(res, 200, { ok: true, data: { schemaVersion: 1, packageName: WEBUI_PACKAGE, version: packageJson.version,
         bootIdentity, restoredTabCount: restoreTabs.length, runningTabCount: tabs.size,

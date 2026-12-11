@@ -135,6 +135,7 @@ Useful options:
 - `--host` and `--port` change the listening address.
 - `--output-mode normal|compact-v1` chooses the default output style.
 - `--remote-auth` enables PIN protection for non-local browsers.
+- `--allowed-host <host[:port]>` accepts an extra name in the HTTP `Host` header, such as a reverse-proxy or DNS name. Repeat it for several names. See [Remote access](#remote-access).
 - `--migration-dry-run` previews optional-feature migration without changing packages.
 
 Without `--cwd`, a fresh start opens **No Project** with no active session or Pi child. The first submitted message creates a conversation and its own working directory. Existing supervised sessions and explicit restore information take precedence. This does not enable `--no-session`; conversations still persist normally.
@@ -177,6 +178,7 @@ Common overrides:
 - `PI_WEBUI_HOST` and `PI_WEBUI_PORT` set the default address.
 - `PI_WEBUI_PI_BIN` overrides the selected backend executable, like `--pi`.
 - `PI_WEBUI_REMOTE_AUTH=1` starts with PIN protection enabled.
+- `PI_WEBUI_ALLOWED_HOSTS=name1,name2:port` adds allowed `Host` names, like repeated `--allowed-host` options. Both sources are combined.
 - `PI_WEBUI_OUTPUT_MODE=normal|compact-v1` sets the default output style.
 - `PI_WEBUI_SETTINGS_FILE` chooses another settings file.
 - `PI_SESSION_SUMMARY_CONFIG_FILE` chooses another session-summary profile.
@@ -539,6 +541,29 @@ Web UI listens on localhost by default. Do not expose it directly to an untruste
 
 Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection details, and PIN protection. When LAN access is open, the same control toggles to "Close for network". Close LAN access when finished. PIN protection is a trusted-network convenience, not hardened multi-user authentication.
 
+### Allowed host names
+
+Every API request is checked before it runs. Web UI accepts a request only when its HTTP `Host` header names one of these:
+
+- a loopback address: `localhost`, any `127.x.x.x` address, or `[::1]`, on any port;
+- the address given with `--host` or `PI_WEBUI_HOST`, unless it is a wildcard such as `0.0.0.0` or `::`;
+- while LAN access is open (or Web UI listens on a wildcard address), the computer's own IPv4 and IPv6 network addresses;
+- names you add with `--allowed-host` or `PI_WEBUI_ALLOWED_HOSTS`.
+
+This protects the local server from DNS-rebinding pages that try to reach it under a foreign name. A rejected request gets HTTP 403 with the rejected `Host` value and a hint to use `--allowed-host`.
+
+Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare name such as `pi.example.com` matches any port. `pi.example.com:8443` matches only port 8443. Ports 80 and 443 are treated like an omitted port. Write IPv6 addresses in brackets, for example `[2001:db8::1]:31415`. Wildcards, URLs, and paths are not accepted: an invalid entry stops startup with an error that names the bad value.
+
+`/webui-start` passes its environment to the server, so set `PI_WEBUI_ALLOWED_HOSTS` before starting Pi when you launch Web UI from Pi.
+
+### Browser and reverse-proxy rules
+
+- When a browser sends an `Origin` header, its host name and port must match the `Host` header. The scheme is not compared, so a proxy that serves `https://pi.example.com` and forwards plain HTTP to Web UI works.
+- Changes from a browser (any method other than GET or HEAD) must come from the same origin. Requests marked `Sec-Fetch-Site: same-site` or `cross-site` are rejected.
+- Request bodies must be JSON (`Content-Type: application/json`). Requests without a body, such as a plain `POST` to shut down or open the network, need no content type.
+- `X-Forwarded-Host`, `X-Forwarded-Proto`, and `Forwarded` headers are ignored for these checks. Configure your proxy to pass the public host name through unchanged (for nginx, `proxy_set_header Host $host;`) and add that name with `--allowed-host`.
+- Allowing a host name does not bypass localhost-only actions or the remote PIN. Those still depend on the real client address.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -558,6 +583,8 @@ Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection d
 
 ## Troubleshooting
 
+- If the browser shows `Host "…" is not allowed for Pi Web UI API requests`, you are using a name Web UI does not know. Start it with `--allowed-host <that name>` or add the name to `PI_WEBUI_ALLOWED_HOSTS`. Check that your reverse proxy keeps the original `Host` header.
+- A "needs an open Pi conversation" message means a draft tried an action that requires a running conversation. Send the draft first, then retry.
 - Use `/webui-status detailed` when the browser cannot reconnect or a tab looks stale.
 - Keep the same port and Pi configuration location when restarting for session continuity.
 - Explicitly stop managed tabs before disabling continuity or removing private runtime files.
