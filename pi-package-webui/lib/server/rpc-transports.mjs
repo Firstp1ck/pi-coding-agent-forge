@@ -1,7 +1,18 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
+import { stopProcessTree } from "../process-tree.mjs";
 import { PI_RPC_JSONL_LINE_MAX_BYTES } from "../rpc-supervisor-protocol.mjs";
+
+// Supervisor one-way flushes use the same order of magnitude; the literal
+// default lives in the PiRpcProcess constructor because a static test
+// evaluates that class body without this module scope.
+const DIRECT_STOP_GRACE_MS = 3_000;
+const DIRECT_STOP_KILL_TIMEOUT_MS = 3_000;
+
+function notRunningError() {
+  return new Error("Pi RPC process is not running");
+}
 
 export function createRpcTransportTypes({
   assertNativeRpcAdmission,
@@ -174,7 +185,7 @@ export function createRpcTransportTypes({
   }
 
   class PiRpcProcess {
-    constructor({ command, args, displayCommand, cwd, env = process.env }) {
+    constructor({ command, args, displayCommand, cwd, env = process.env, stdinWriteTimeoutMs = 5_000 }) {
       this.command = command;
       this.args = args;
       this.displayCommand = displayCommand;
@@ -186,6 +197,9 @@ export function createRpcTransportTypes({
       this.listeners = new Set();
       this.startedAt = new Date().toISOString();
       this.stderrMirrorFailureReported = false;
+      this.stdinWriteTimeoutMs = stdinWriteTimeoutMs;
+      this.admissionTail = Promise.resolve();
+      this.stopping = null;
     }
 
     reportStderrMirrorFailure(error) {
@@ -203,7 +217,19 @@ export function createRpcTransportTypes({
         cwd: this.cwd,
         env: this.env,
         stdio: ["pipe", "pipe", "pipe"],
+        // A POSIX process-group leader lets stop() reap Pi's descendants too.
+        detached: process.platform !== "win32",
         windowsHide: true,
+      });
+      const child = this.child;
+
+      // ChildProcess does not forward stdin pipe errors to its own `error`
+      // event; an async EPIPE after Pi exits would otherwise crash the server.
+      child.stdin?.on("error", (error) => {
+        if (this.child !== child) return;
+        const message = sanitizeError(error);
+        this.emit({ type: "pi_stdin_error", error: message });
+        this.rejectAll(new Error(`Pi RPC stdin failed: ${message}`));
       });
 
       const startup = new Promise((resolve, reject) => {
@@ -240,7 +266,7 @@ export function createRpcTransportTypes({
     }
 
     isRunning() {
-      return this.spawned && !!this.child && this.child.exitCode === null && !this.child.killed;
+      return this.spawned && !!this.child && this.child.exitCode === null && (this.child.signalCode ?? null) === null && !this.child.killed;
     }
 
     onEvent(listener) {
@@ -370,14 +396,54 @@ export function createRpcTransportTypes({
 
     async writeRaw(command) {
       command = adaptCommand(command);
-      if (!this.isRunning() || !this.child?.stdin) {
-        throw new Error("Pi RPC process is not running");
-      }
-      await assertNativeRpcAdmission(command);
-      const line = `${JSON.stringify(command)}\n`;
-      if (!this.child.stdin.write(line)) {
-        await new Promise((resolve) => this.child.stdin.once("drain", resolve));
-      }
+      if (!this.isRunning() || !this.child?.stdin) throw notRunningError();
+      // Reserve FIFO order before admission's await, and hold the barrier only
+      // until the line is handed to stdin so a slow flush cannot block later
+      // writes that Node would queue in order anyway.
+      const dispatched = await this.dispatchInOrder(async () => {
+        await assertNativeRpcAdmission(command);
+        const child = this.child;
+        if (!this.isRunning() || !child?.stdin) throw notRunningError();
+        const line = `${JSON.stringify(command)}\n`;
+        return { flushed: child.stdin.write(line) ? null : this.waitForStdinDrain(child) };
+      });
+      if (dispatched.flushed) await dispatched.flushed;
+    }
+
+    dispatchInOrder(operation) {
+      const dispatch = this.admissionTail.catch(() => {}).then(operation);
+      this.admissionTail = dispatch.then(() => {}, () => {});
+      return dispatch;
+    }
+
+    // Bound a backpressured flush: settle on drain, stdin error/close, child
+    // exit, or timeout so callers never wait forever on a stalled Pi.
+    waitForStdinDrain(child) {
+      const stdin = child.stdin;
+      return new Promise((resolve, reject) => {
+        let timer = null;
+        const cleanup = () => {
+          clearTimeout(timer);
+          stdin.off("drain", onDrain);
+          stdin.off("error", onError);
+          stdin.off("close", onClose);
+          child.off?.("exit", onExit);
+        };
+        const fail = (error) => { cleanup(); reject(error); };
+        const onDrain = () => { cleanup(); resolve(); };
+        const onError = (error) => fail(new Error(`Pi RPC stdin failed: ${sanitizeError(error)}`));
+        const onClose = () => fail(new Error("Pi RPC stdin closed before the write was flushed"));
+        const onExit = () => fail(new Error("Pi RPC process exited before the write was flushed"));
+        stdin.on("drain", onDrain);
+        stdin.on("error", onError);
+        stdin.on("close", onClose);
+        child.on?.("exit", onExit);
+        timer = setTimeout(() => fail(Object.assign(
+          new Error(`Timed out flushing a Pi RPC write after ${this.stdinWriteTimeoutMs}ms; Pi may or may not receive it`),
+          { code: "PI_RPC_STDIN_WRITE_TIMEOUT" },
+        )), this.stdinWriteTimeoutMs);
+        timer.unref?.();
+      });
     }
 
     rejectAll(error) {
@@ -388,12 +454,27 @@ export function createRpcTransportTypes({
       }
     }
 
-    stop() {
-      if (!this.child || this.child.exitCode !== null) return;
-      this.child.kill("SIGTERM");
-      setTimeout(() => {
-        if (this.child && this.child.exitCode === null) this.child.kill("SIGKILL");
-      }, 3000).unref();
+    /**
+     * Stop the Pi process group and wait for confirmed termination.
+     *
+     * Resolves `{ ok, exited, groupEmpty, timedOut, signal, error }` and never
+     * rejects by default, because some callers still invoke it without
+     * awaiting. Pass `throwOnError: true` to reject when cleanup is incomplete.
+     */
+    stop({ graceMs = DIRECT_STOP_GRACE_MS, killTimeoutMs = DIRECT_STOP_KILL_TIMEOUT_MS, throwOnError = false } = {}) {
+      if (!this.stopping) {
+        const child = this.child;
+        this.stopping = (async () => {
+          if (!child?.pid) return { ok: true, exited: true, groupEmpty: true, closed: true, timedOut: false, signal: null, error: null };
+          return stopProcessTree(child, { graceMs, killTimeoutMs });
+        })().catch((error) => ({ ok: false, exited: false, groupEmpty: false, closed: false, timedOut: false, signal: null, error }))
+          .finally(() => { this.stopping = null; });
+      }
+      if (!throwOnError) return this.stopping;
+      return this.stopping.then((result) => {
+        if (!result.ok) throw Object.assign(result.error || new Error("Pi RPC process tree did not stop"), { stopResult: result });
+        return result;
+      });
     }
   }
 
