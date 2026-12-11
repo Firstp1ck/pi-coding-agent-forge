@@ -58,16 +58,19 @@ const cleanupDirs = new Set([workRoot]);
 
 try {
   // 1. Hanging fixture test: spawns a SIGTERM-ignoring descendant AND a detached
-  //    simulated RPC supervisor recorded in <PI_WEBUI_TEST_TEMP_DIR>/agent/webui-rpc-supervisor/*.json.
+  //    simulated RPC supervisor (with its own detached child process group) under
+  //    os.tmpdir() — matching real harnesses like durable-rpc-supervisor-harness.
   const hangingDir = path.join(workRoot, "hanging-suite");
   await mkdir(hangingDir, { recursive: true });
   const descendantPidFile = path.join(workRoot, "descendant.pid");
   const supervisorPidFile = path.join(workRoot, "supervisor.pid");
+  const supervisedChildPidFile = path.join(workRoot, "supervised-child.pid");
   const failureEnvPathsFile = path.join(workRoot, "failure-env-paths.json");
 
   const hangingFixtureSource = `
 import { spawn } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 const descendantScript = ${JSON.stringify('process.on("SIGTERM", () => {}); setInterval(() => {}, 60_000);')};
@@ -77,8 +80,9 @@ const descendant = spawn(process.execPath, ["-e", descendantScript], {
 });
 await writeFile(${JSON.stringify(descendantPidFile)}, String(descendant.pid), "utf8");
 
-// Simulate a detached RPC supervisor in its own process group whose PID is recorded
-// in a webui-rpc-supervisor state file inside PI_WEBUI_TEST_TEMP_DIR.
+// Simulate a detached RPC supervisor in its own process group AND a detached
+// supervised Pi child in a second process group, stored under os.tmpdir()
+// (without reading PI_WEBUI_TEST_TEMP_DIR directly, like existing harnesses).
 const supervisor = spawn(process.execPath, ["-e", descendantScript], {
   detached: true,
   stdio: "ignore",
@@ -87,8 +91,16 @@ const supervisor = spawn(process.execPath, ["-e", descendantScript], {
 supervisor.unref();
 await writeFile(${JSON.stringify(supervisorPidFile)}, String(supervisor.pid), "utf8");
 
-const tempDir = process.env.PI_WEBUI_TEST_TEMP_DIR;
-const supervisorDir = path.join(tempDir, "agent", "webui-rpc-supervisor");
+const supervisedChild = spawn(process.execPath, ["-e", descendantScript], {
+  detached: true,
+  stdio: "ignore",
+  windowsHide: true,
+});
+supervisedChild.unref();
+await writeFile(${JSON.stringify(supervisedChildPidFile)}, String(supervisedChild.pid), "utf8");
+
+const harnessRoot = await mkdtemp(path.join(tmpdir(), "webui-continuity-"));
+const supervisorDir = path.join(harnessRoot, "agent", "webui-rpc-supervisor");
 await mkdir(supervisorDir, { recursive: true });
 const scopeId = "a".repeat(64);
 await writeFile(
@@ -100,16 +112,19 @@ await writeFile(
     pid: supervisor.pid,
     instanceId: "test-supervisor-instance",
     token: "test-token",
+    tabs: [{ id: "tab-1", pid: supervisedChild.pid }],
   }),
   "utf8",
 );
 
+const tempDir = process.env.PI_WEBUI_TEST_TEMP_DIR;
 await writeFile(
   ${JSON.stringify(failureEnvPathsFile)},
   JSON.stringify({
     coordinationHome: process.env.PI_WEBUI_UPDATE_TEST_HOME,
     testTempDir: tempDir,
     testTempRoot: path.dirname(tempDir),
+    harnessRoot,
   }),
   "utf8",
 );
@@ -127,8 +142,10 @@ setInterval(() => {}, 60_000);
 
   const descendantPid = Number((await readFile(descendantPidFile, "utf8")).trim());
   const supervisorPid = Number((await readFile(supervisorPidFile, "utf8")).trim());
+  const supervisedChildPid = Number((await readFile(supervisedChildPidFile, "utf8")).trim());
   cleanupPids.add(descendantPid);
   cleanupPids.add(supervisorPid);
+  cleanupPids.add(supervisedChildPid);
 
   const failureEnvPaths = JSON.parse(await readFile(failureEnvPathsFile, "utf8"));
   cleanupDirs.add(failureEnvPaths.coordinationHome);
@@ -144,6 +161,10 @@ setInterval(() => {}, 60_000);
     /hanging\.test\.mjs \(timed out after 1200ms\)/,
     `expected timeout diagnostic in stderr; got:\n${timeoutResult.stderr}`,
   );
+  assert.ok(
+    failureEnvPaths.harnessRoot.startsWith(failureEnvPaths.testTempDir),
+    "os.tmpdir() inside test children must resolve under the runner-owned testTempDir",
+  );
 
   assert.equal(
     isPidAlive(descendantPid),
@@ -153,7 +174,12 @@ setInterval(() => {}, 60_000);
   assert.equal(
     isPidAlive(supervisorPid),
     false,
-    `detached RPC supervisor PID ${supervisorPid} recorded in test temp domain must be terminated on timeout`,
+    `detached RPC supervisor PID ${supervisorPid} recorded under os.tmpdir() must be terminated on timeout`,
+  );
+  assert.equal(
+    isPidAlive(supervisedChildPid),
+    false,
+    `detached supervised child PID ${supervisedChildPid} recorded in supervisor state must be terminated on timeout`,
   );
   assert.equal(
     await pathExists(failureEnvPaths.coordinationHome),

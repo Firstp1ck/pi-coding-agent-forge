@@ -552,7 +552,7 @@ Every API request is checked before it runs. Web UI accepts a request only when 
 
 This protects the local server from DNS-rebinding pages that try to reach it under a foreign name. A rejected request gets HTTP 403 with the rejected `Host` value and a hint to use `--allowed-host`.
 
-Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare name such as `pi.example.com` matches any port. `pi.example.com:8443` matches only port 8443. Ports 80 and 443 are treated like an omitted port. Write IPv6 addresses in brackets, for example `[2001:db8::1]:31415`. Wildcards, URLs, and paths are not accepted: an invalid entry stops startup with an error that names the bad value.
+Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare name such as `pi.example.com` matches any port. `pi.example.com:8443`, `pi.example.com:80`, and `pi.example.com:443` match only that exact port. Write IPv6 addresses in brackets, for example `[2001:db8::1]:31415`. Wildcards, URLs, and paths are not accepted: an invalid entry stops startup with an error that names the bad value.
 
 `/webui-start` passes its environment to the server, so set `PI_WEBUI_ALLOWED_HOSTS` before starting Pi when you launch Web UI from Pi.
 

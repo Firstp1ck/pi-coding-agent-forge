@@ -824,15 +824,16 @@ class SupervisorHost {
     this.emit(tab.id, { type: "pi_process_stopping", reason });
     // Escalate on the whole owned group even after the Pi leader exits, so a
     // descendant that ignores SIGTERM cannot outlive its tab.
-    await stopProcessTree(child, { graceMs: CHILD_STOP_GRACE_MS, killTimeoutMs: 1_000 });
+    const stopResult = await stopProcessTree(child, { graceMs: CHILD_STOP_GRACE_MS, killTimeoutMs: 1_000 });
     if (tabRunning(tab)) {
       terminateProcessTree(child, "SIGKILL");
       await exitPromise(child, 1_000);
     }
-    if (tabRunning(tab)) {
-      throw Object.assign(new Error(`Pi RPC process ${child.pid || "unknown"} did not stop for ${reason}`), {
-        code: "RPC_SUPERVISOR_CHILD_STOP_TIMEOUT",
-      });
+    if (tabRunning(tab) || stopResult?.ok === false) {
+      throw Object.assign(
+        new Error(stopResult?.error?.message || `Pi RPC process ${child.pid || "unknown"} did not stop for ${reason}`),
+        { code: stopResult?.error?.code || "RPC_SUPERVISOR_CHILD_STOP_TIMEOUT" },
+      );
     }
     this.rejectPending(tab, new Error(`Pi RPC process stopped for ${reason}`));
   }

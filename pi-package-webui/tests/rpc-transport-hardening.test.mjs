@@ -165,6 +165,35 @@ test("XDG runtime fallback is chosen only when safe and persisted fallback paths
     await closeServer(liveSocket).catch(() => {});
   }
 
+  // State published under a custom user-owned XDG_RUNTIME_DIR survives both
+  // unsetting XDG_RUNTIME_DIR and switching to a different XDG_RUNTIME_DIR.
+  const xdgOther = await mkdtemp(path.join(base, "xdg2-"));
+  const pathsOtherXdg = await supervisorPaths({ agentDir, port, env: { XDG_RUNTIME_DIR: xdgOther }, fallbackTmpRoot: base });
+  await writeSupervisorState(pathsXdg, { token: "t", instanceId: "xdg-instance", pid: process.pid, tabs: [] });
+  const xdgSocket = await listen(pathsXdg.socketPath);
+  try {
+    const adoptedUnset = await inspectSupervisorState(pathsTmp);
+    assert.equal(adoptedUnset.status, "valid", adoptedUnset.error?.message);
+    assert.equal(adoptedUnset.state.socketPath, pathsXdg.socketPath);
+
+    const adoptedOther = await inspectSupervisorState(pathsOtherXdg);
+    assert.equal(adoptedOther.status, "valid", adoptedOther.error?.message);
+    assert.equal(adoptedOther.state.socketPath, pathsXdg.socketPath);
+
+    // Unsafe custom XDG socket directory (group-readable) still fails closed.
+    const xdgSockDir = path.dirname(pathsXdg.socketPath);
+    await chmod(xdgSockDir, 0o755);
+    const unsafeXdg = await inspectSupervisorState(pathsTmp);
+    assert.equal(unsafeXdg.status, "corrupt", "unsafe custom XDG socket dir must fail closed");
+    await chmod(xdgSockDir, 0o700);
+
+    // Removing from the new environment cleans the recorded custom XDG socket.
+    assert.equal(await removeSupervisorState(pathsOtherXdg, { removeSocket: true, instanceId: "xdg-instance" }), true);
+    await assert.rejects(lstat(pathsXdg.socketPath), { code: "ENOENT" });
+  } finally {
+    await closeServer(xdgSocket).catch(() => {});
+  }
+
   // Arbitrary socket paths from JSON are never accepted.
   await ensureSupervisorRuntime(pathsTmp);
   const forged = JSON.parse(JSON.stringify(await writeSupervisorState(pathsTmp, { token: "t", instanceId: "forged", pid: process.pid, tabs: [] })));
@@ -556,4 +585,13 @@ test("direct PiRpcProcess owns a process group, stop() awaits termination, and f
   await assert.rejects(unprovable.stop({ graceMs: 50, killTimeoutMs: 100, throwOnError: true }), { code: "PROCESS_TREE_STOP_INCOMPLETE" });
   const neverStarted = await new PiRpcProcess({ command: "unused", args: [] }).stop();
   assert.equal(neverStarted.ok, true);
+});
+
+test("SupervisorHost stopChild rejects incomplete process-tree cleanup instead of ignoring it", { skip: !posix }, async () => {
+  const supervisorSource = await readFile(new URL("../bin/pi-webui-rpc-supervisor.mjs", import.meta.url), "utf8");
+  assert.match(
+    supervisorSource,
+    /const stopResult = await stopProcessTree\(child,[\s\S]*?if \(tabRunning\(tab\) \|\| stopResult\?\.ok === false\)\s*\{\s*throw Object\.assign\(/,
+    "stopChild must inspect stopProcessTree result and propagate incomplete cleanup failures",
+  );
 });

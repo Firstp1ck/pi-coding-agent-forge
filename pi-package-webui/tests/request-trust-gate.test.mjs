@@ -69,6 +69,17 @@ assert.equal(isAllowedHostAuthority("PI.example.com.:9999", lanOpen), true, "bar
 assert.equal(isAllowedHostAuthority("proxy.example.com:8443", lanOpen), true, "host:port matches the exact port");
 assert.equal(isAllowedHostAuthority("proxy.example.com:8444", lanOpen), false, "host:port rejects other ports");
 assert.equal(isAllowedHostAuthority("proxy.example.com", lanOpen), false, "host:port rejects the default port");
+const explicit443 = { ...loopbackOnly, allowedHosts: parseAllowedHostList(["proxy.example:443"], "--allowed-host") };
+assert.equal(isAllowedHostAuthority("proxy.example:443", explicit443), true, "explicit :443 allowlist entry matches :443");
+assert.equal(isAllowedHostAuthority("proxy.example:80", explicit443), false, "explicit :443 allowlist entry must reject :80");
+assert.equal(isAllowedHostAuthority("proxy.example", explicit443), false, "explicit :443 allowlist entry must reject omitted port");
+assert.equal(verdict(req({ headers: { host: "proxy.example:80" } }), explicit443), 403);
+assert.equal(verdict(req({ headers: { host: "proxy.example" } }), explicit443), 403);
+assert.equal(verdict(req({ method: "POST", headers: { host: "proxy.example:443", origin: "https://proxy.example" } }), explicit443), 200, "Origin default-port matching still works once Host matches :443");
+const explicit80 = { ...loopbackOnly, allowedHosts: parseAllowedHostList(["proxy.example:80"], "--allowed-host") };
+assert.equal(isAllowedHostAuthority("proxy.example:80", explicit80), true, "explicit :80 allowlist entry matches :80");
+assert.equal(isAllowedHostAuthority("proxy.example:443", explicit80), false, "explicit :80 allowlist entry must reject :443");
+assert.equal(isAllowedHostAuthority("proxy.example", explicit80), false, "explicit :80 allowlist entry must reject omitted port");
 assert.equal(isAllowedHostAuthority("attacker.example", lanOpen), false);
 assert.equal(isAllowedHostAuthority(undefined, lanOpen), false, "missing Host fails closed");
 

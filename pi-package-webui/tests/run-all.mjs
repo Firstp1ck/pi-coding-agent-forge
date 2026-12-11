@@ -194,9 +194,31 @@ export async function findSupervisorStateFiles(searchDirs) {
   return stateFiles.sort();
 }
 
+async function readDirectChildPids(pid) {
+  if (process.platform !== "linux") return [];
+  const childPids = new Set();
+  try {
+    const taskDir = `/proc/${pid}/task`;
+    const tids = await readdir(taskDir);
+    for (const tid of tids) {
+      const content = await readFile(`${taskDir}/${tid}/children`, "utf8").catch(() => "");
+      for (const token of content.trim().split(/\s+/)) {
+        const childPid = Number(token);
+        if (Number.isInteger(childPid) && childPid > 1 && childPid !== process.pid && childPid !== process.ppid) {
+          childPids.add(childPid);
+        }
+      }
+    }
+  } catch {
+    // Best-effort process discovery when /proc is unavailable or process exited.
+  }
+  return [...childPids];
+}
+
 /**
- * Terminates any detached RPC supervisor processes recorded in state files under the
- * test's disposable directories (`PI_WEBUI_TEST_TEMP_DIR`, `coordinationHome`, etc.).
+ * Terminates any detached RPC supervisor processes and their owned detached
+ * child process groups recorded in state files under the test's disposable
+ * directories (`TMPDIR`, `PI_WEBUI_TEST_TEMP_DIR`, `coordinationHome`, etc.).
  */
 export async function cleanupDetachedSupervisors(
   searchDirs,
@@ -204,6 +226,13 @@ export async function cleanupDetachedSupervisors(
 ) {
   const stateFiles = await findSupervisorStateFiles(searchDirs);
   const candidatePids = new Set();
+  const addCandidate = (rawPid) => {
+    const pid = Number(rawPid);
+    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid || pid === process.ppid) return;
+    if (isPidAlive(pid) || isProcessGroupAlive(pid)) {
+      candidatePids.add(pid);
+    }
+  };
 
   for (const stateFile of stateFiles) {
     let parsed;
@@ -216,9 +245,12 @@ export async function cleanupDetachedSupervisors(
     const hasScope = typeof parsed?.scopeId === "string" && parsed.scopeId.length > 0;
     const hasSocket = typeof parsed?.socketPath === "string" && parsed.socketPath.length > 0;
     if (!hasScope || !hasSocket) continue;
-    if (!Number.isInteger(pid) || pid <= 1 || pid === process.pid || pid === process.ppid) continue;
-    if (isPidAlive(pid) || isProcessGroupAlive(pid)) {
-      candidatePids.add(pid);
+    addCandidate(pid);
+    if (Array.isArray(parsed?.tabs)) {
+      for (const tab of parsed.tabs) addCandidate(tab?.pid);
+    }
+    if (Number.isInteger(pid) && pid > 1) {
+      for (const childPid of await readDirectChildPids(pid)) addCandidate(childPid);
     }
   }
 
@@ -263,7 +295,14 @@ export async function runTestFile(
     NODE_ENV: "test",
     PI_WEBUI_UPDATE_TEST_HOME: coordinationHome,
     PI_WEBUI_RPC_SUPERVISOR: "0",
-    ...(testTempDir ? { PI_WEBUI_TEST_TEMP_DIR: testTempDir } : {}),
+    ...(testTempDir
+      ? {
+          PI_WEBUI_TEST_TEMP_DIR: testTempDir,
+          TMPDIR: testTempDir,
+          TEMP: testTempDir,
+          TMP: testTempDir,
+        }
+      : {}),
   };
 
   const spawnOptions = {

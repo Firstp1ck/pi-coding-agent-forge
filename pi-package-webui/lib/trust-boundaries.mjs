@@ -239,7 +239,7 @@ export function isAllowedHostAuthority(authority, context = {}) {
     if (parseHostAuthority(hostLiteralForAddress(literal))?.hostname === parsed.hostname) return true;
   }
   return (context.allowedHosts || []).some((entry) => entry.hostname === parsed.hostname
-    && (entry.port === null || comparablePort(entry.port) === comparablePort(parsed.port)));
+    && (entry.port === null || entry.port === parsed.port));
 }
 
 /** True when the request declares a body via a positive Content-Length or any Transfer-Encoding. */

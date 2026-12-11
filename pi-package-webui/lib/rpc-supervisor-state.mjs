@@ -136,7 +136,7 @@ export async function supervisorPaths({
       code: "RPC_SUPERVISOR_SOCKET_PATH_TOO_LONG",
     });
   }
-  return { ...files, socketPath, legacySocketPath, socketCandidates, socketFallback: socketPath !== legacySocketPath, uid };
+  return { ...files, socketPath, legacySocketPath, socketCandidates, socketFallback: socketPath !== legacySocketPath, uid, platform };
 }
 
 export async function ensureSupervisorRuntime(paths) {
@@ -152,18 +152,46 @@ export function newSupervisorToken() {
   return randomBytes(32).toString("base64url");
 }
 
+async function isTrustedScopeXdgSocketPath(socketPath, paths, uid) {
+  if (!path.isAbsolute(socketPath) || path.normalize(socketPath) !== socketPath) return false;
+  const maxBytes = maxUnixSocketPathBytes(paths.platform || process.platform);
+  if (Buffer.byteLength(socketPath) > maxBytes) return false;
+  const expectedName = `${paths.scopeId.slice(0, 24)}.sock`;
+  if (path.basename(socketPath) !== expectedName) return false;
+  const parent = path.dirname(socketPath);
+  if (path.basename(parent) !== SOCKET_DIRECTORY_NAME) return false;
+  const xdgRoot = path.dirname(parent);
+  if (!xdgRoot || xdgRoot === parent) return false;
+  if (!await trustedRuntimeParent(xdgRoot, uid)) return false;
+  const parentInfo = await lstat(parent).catch(() => null);
+  if (!parentInfo || privateDirectoryProblem(parentInfo, uid) !== null) return false;
+  const sockInfo = await lstat(socketPath).catch((error) => (error?.code === "ENOENT" ? "missing" : null));
+  if (sockInfo === "missing") return true;
+  if (!sockInfo || sockInfo.isSymbolicLink() || !sockInfo.isSocket()) return false;
+  if (uid !== undefined && sockInfo.uid !== uid) return false;
+  return true;
+}
+
 async function socketPathProblem(socketPath, paths) {
   if (typeof socketPath !== "string" || !socketPath) return "socketPath is missing";
   const candidates = Array.isArray(paths.socketCandidates) ? paths.socketCandidates : [];
-  // Never trust an arbitrary path from JSON: only this scope's deterministic
-  // legacy/fallback locations, and only below a private parent directory.
-  if (socketPath !== paths.socketPath && !candidates.includes(socketPath)) return `socketPath ${socketPath} is not a known location for this scope`;
+  const uid = paths.uid === undefined ? currentUid() : paths.uid;
+  const isKnownCandidate = socketPath === paths.socketPath || candidates.includes(socketPath);
+  if (!isKnownCandidate) {
+    if (process.platform === "win32" || socketPath.startsWith("\\\\.\\pipe\\")) {
+      return `socketPath ${socketPath} is not a known location for this scope`;
+    }
+    // Preserve continuity when a retained supervisor was created under a
+    // different user-owned XDG_RUNTIME_DIR, while still enforcing scope-bound
+    // naming, length limits, and owner-only 0700 directory checks.
+    if (await isTrustedScopeXdgSocketPath(socketPath, paths, uid)) return null;
+    return `socketPath ${socketPath} is not a known location for this scope`;
+  }
   if (process.platform === "win32" || socketPath.startsWith("\\\\.\\pipe\\")) return null;
   const parent = path.dirname(socketPath);
   if (path.resolve(parent) === path.resolve(paths.root)) return null;
   // Re-check shared-tmp fallbacks on every read: after a reboot another user
   // could recreate the directory and impersonate the recorded supervisor.
-  const uid = paths.uid === undefined ? currentUid() : paths.uid;
   return await privateDirectoryAcceptable(parent, uid) ? null : `socket directory ${parent} is not private to this user`;
 }
 
