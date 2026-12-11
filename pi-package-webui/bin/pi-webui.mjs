@@ -10233,27 +10233,39 @@ async function closeTab(id, { allowLast = false } = {}) {
   // late spawn is stopped immediately and can never attach to this closed tab.
   invalidateTabTransitionsForClose(tab);
 
-  let restorableState = null;
-  if (!options.noSession) {
-    const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-    if (stateResult.ok) restorableState = stateResult.data;
-  }
-  rememberClosedRestorableTab(tab, restorableState);
-  gitLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.unsubscribe(tab.id);
+  try {
+    let restorableState = null;
+    if (!options.noSession) {
+      const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+      if (stateResult.ok) restorableState = stateResult.data;
+    }
+    rememberClosedRestorableTab(tab, restorableState);
+    gitLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.unsubscribe(tab.id);
 
-  const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
-  recordEvent(closingEvent);
-  for (const client of [...tab.sseClients]) {
-    sendSseToClient(client, closingEvent);
-    evictSlowSseClient(client);
+    const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
+    recordEvent(closingEvent);
+    for (const client of [...tab.sseClients]) {
+      sendSseToClient(client, closingEvent);
+      evictSlowSseClient(client);
+    }
+    tab.sseClients.clear();
+    tab.rpcUnsubscribe?.();
+    tab.rpcUnsubscribe = undefined;
+    rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
+    stopAppRunnerForTab(tab, "tab closed", { force: true });
+    await tab.rpc.stop();
+  } catch (error) {
+    if (tabs.get(id) === tab) {
+      // Keep the incremented transitionGeneration so earlier transitions stay
+      // invalidated, while releasing closing state and restoring listeners for
+      // recovery or retry when the tab remains registered.
+      tab.closing = false;
+      if (!tab.rpcUnsubscribe && tab.rpc) attachRpcToTab(tab, tab.rpc);
+      if (tab.cwd) workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+    }
+    throw error;
   }
-  tab.sseClients.clear();
-  tab.rpcUnsubscribe?.();
-  tab.rpcUnsubscribe = undefined;
-  rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
-  stopAppRunnerForTab(tab, "tab closed", { force: true });
-  await tab.rpc.stop();
   tab.rpc.dispose?.();
   tabs.delete(id);
   return tab;
@@ -10904,7 +10916,10 @@ async function remoteNetworkQrPayload() {
   return { url: displayUrl, qrUrl, qrLines, network };
 }
 
+let sseAdmissionGeneration = 0;
+
 function closeSseClientsForRebind(nextHost) {
+  sseAdmissionGeneration += 1;
   for (const tab of tabs.values()) {
     const rebindEvent = {
       type: "webui_network_rebinding",
@@ -10925,6 +10940,7 @@ function closeSseClientsForRebind(nextHost) {
 }
 
 function closeSseClientsForRemoteAuthChange() {
+  sseAdmissionGeneration += 1;
   for (const tab of tabs.values()) {
     const authEvent = {
       type: "webui_remote_auth_changed",
@@ -11617,6 +11633,7 @@ const server = createServer(async (req, res) => {
         disconnected = true;
         evictSlowSseClient(client);
       };
+      const admissionGeneration = sseAdmissionGeneration;
       req.on("close", onDisconnect);
       res.on("close", onDisconnect);
 
@@ -11625,6 +11642,21 @@ const server = createServer(async (req, res) => {
         : undefined;
       if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded) {
         evictSlowSseClient(client);
+        return;
+      }
+      if (shouldChallengeRemoteAuth(req, url)) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        sendRemoteAuthRequired(req, res, url);
+        return;
+      }
+      if (shutdownInProgress || admissionGeneration !== sseAdmissionGeneration) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        sendJson(res, 503, {
+          ok: false,
+          error: shutdownInProgress ? "Pi Web UI is shutting down" : "Event stream invalidated; reconnect required",
+        });
         return;
       }
       if (!tabs.has(tab.id) || tab.closing) {
@@ -11708,7 +11740,7 @@ const server = createServer(async (req, res) => {
       } finally {
         if (typeof res.uncork === "function") res.uncork();
       }
-      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded || !tabs.has(tab.id) || tab.closing) {
+      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded || !tabs.has(tab.id) || tab.closing || shutdownInProgress || admissionGeneration !== sseAdmissionGeneration) {
         evictSlowSseClient(client);
         return;
       }
@@ -13096,6 +13128,7 @@ if (restoreTabs.length) console.log(`Restored Web UI tabs: ${initialTabs.length}
 async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {}) {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
+  sseAdmissionGeneration += 1;
   clearInterval(tempArtifactSweepTimer);
   nativeAdmissionPollStop?.();
   nativeAdmissionPollStop = null;

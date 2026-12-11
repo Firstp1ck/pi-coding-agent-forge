@@ -137,14 +137,27 @@ function pidAlive(pid) {
     const start = serverSource.indexOf(`async function ${name}(`);
     const syncStart = start === -1 ? serverSource.indexOf(`function ${name}(`) : start;
     assert.ok(syncStart >= 0, `expected ${name} in bin/pi-webui.mjs`);
-    let depth = 0;
-    let bodyStarted = false;
-    for (let i = syncStart; i < serverSource.length; i += 1) {
+    let parenDepth = 0;
+    let bodyStart = -1;
+    for (let i = serverSource.indexOf("(", syncStart); i < serverSource.length; i += 1) {
       const ch = serverSource[i];
-      if (ch === "{") { depth += 1; bodyStarted = true; }
+      if (ch === "(") parenDepth += 1;
+      else if (ch === ")") {
+        parenDepth -= 1;
+        if (parenDepth === 0) {
+          bodyStart = serverSource.indexOf("{", i);
+          break;
+        }
+      }
+    }
+    assert.ok(bodyStart >= 0, `expected body brace for ${name}`);
+    let depth = 0;
+    for (let i = bodyStart; i < serverSource.length; i += 1) {
+      const ch = serverSource[i];
+      if (ch === "{") depth += 1;
       else if (ch === "}") {
         depth -= 1;
-        if (bodyStarted && depth === 0) return serverSource.slice(syncStart, i + 1);
+        if (depth === 0) return serverSource.slice(syncStart, i + 1);
       }
     }
     throw new Error(`Could not find closing brace for ${name}`);
@@ -295,6 +308,221 @@ function pidAlive(pid) {
   await assert.rejects(() => restartTabRpc(supervisedTab, "reload"), /supervisor replace rejected/);
   assert.equal(supervisedUnsubscribed, 0, "failed supervised reload must preserve old tab.rpcUnsubscribe listener");
   assert.equal(supervisedTab.rpc, failingSupervisedRpc, "failed supervised reload must keep old RPC attached");
+
+  // 2c. Behavioral verification (W2-R2): rejected tab.rpc.stop() in closeTab releases closing state,
+  // restores RPC/watcher subscriptions, retains the advanced transitionGeneration, and allows retry.
+  const invalidateFn = extractFn("invalidateTabTransitionsForClose");
+  const closeTabSrc = extractFn("closeTab");
+  let reattachedCount = 0;
+  let workspaceResubscribed = 0;
+  let closeStopShouldFail = true;
+  const closeTabsMap = new Map();
+  const buildCloseHarness = new Function(
+    "deps",
+    `
+      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab } = deps;
+      ${invalidateFn}
+      ${closeTabSrc}
+      return { closeTab };
+    `,
+  );
+  const { closeTab } = buildCloseHarness({
+    tabs: closeTabsMap,
+    makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
+    options: { noSession: true },
+    safeRpcData: async () => ({ ok: false }),
+    STATUS_RPC_TIMEOUT_MS: 1000,
+    rememberClosedRestorableTab: () => {},
+    gitLiveWatcher: { unsubscribe: () => {} },
+    workspaceFilesLiveWatcher: { unsubscribe: () => {}, subscribe: () => { workspaceResubscribed += 1; } },
+    recordEvent: () => {},
+    sendSseToClient: () => {},
+    evictSlowSseClient: () => {},
+    rejectTabBashQueue: () => {},
+    stopAppRunnerForTab: () => {},
+    attachRpcToTab: (tab, rpc) => {
+      reattachedCount += 1;
+      tab.rpc = rpc;
+      tab.rpcUnsubscribe = () => {};
+    },
+  });
+  const fencedCloseTab = {
+    id: "tab-fenced-close",
+    title: "Fenced Close Tab",
+    cwd: "/workspace/fenced",
+    closing: false,
+    transitionGeneration: 3,
+    transitionInFlight: null,
+    sseClients: new Set(),
+    rpcUnsubscribe: () => {},
+    rpc: {
+      stop: async () => {
+        if (closeStopShouldFail) throw new Error("supervisor close fenced during update");
+        return { ok: true };
+      },
+      dispose: () => {},
+    },
+  };
+  closeTabsMap.set(fencedCloseTab.id, fencedCloseTab);
+  closeTabsMap.set("tab-other", { id: "tab-other", title: "Other" });
+
+  await assert.rejects(() => closeTab(fencedCloseTab.id), /supervisor close fenced during update/);
+  assert.equal(closeTabsMap.has(fencedCloseTab.id), true, "failed close must keep the tab registered");
+  assert.equal(fencedCloseTab.closing, false, "failed close must release tab.closing so retry and recovery work");
+  assert.equal(fencedCloseTab.transitionGeneration, 4, "failed close must keep transitionGeneration advanced");
+  assert.equal(reattachedCount, 1, "failed close must re-attach the surviving RPC event listener");
+  assert.equal(workspaceResubscribed, 1, "failed close must re-subscribe workspaceFilesLiveWatcher");
+
+  closeStopShouldFail = false;
+  await closeTab(fencedCloseTab.id);
+  assert.equal(closeTabsMap.has(fencedCloseTab.id), false, "retried closeTab must succeed once stop() stops rejecting");
+
+  // 2d. Behavioral verification (W2-R1): pending /api/events handshake must reject and never register
+  // when remote PIN auth changes, network rebinds, or shutdown occurs during resolvedPiRuntimeVersions await.
+  const rebindFn = extractFn("closeSseClientsForRebind");
+  const authChangeFn = extractFn("closeSseClientsForRemoteAuthChange");
+  const eventsIdx = serverSource.indexOf('if (url.pathname === "/api/events" && req.method === "GET") {');
+  assert.ok(eventsIdx >= 0, "expected GET /api/events handler in bin/pi-webui.mjs");
+  let eventsDepth = 0;
+  let eventsEnd = -1;
+  for (let i = serverSource.indexOf("{", eventsIdx); i < serverSource.length; i += 1) {
+    if (serverSource[i] === "{") eventsDepth += 1;
+    else if (serverSource[i] === "}") {
+      eventsDepth -= 1;
+      if (eventsDepth === 0) { eventsEnd = i + 1; break; }
+    }
+  }
+  const eventsBlock = serverSource.slice(eventsIdx, eventsEnd);
+  const sseTabs = new Map();
+  const makeEventsHarness = (initialAuthRequired) => {
+    let remoteAuthEnabled = initialAuthRequired;
+    let shutdownInProgress = false;
+    let resolveVersion;
+    const versionEntered = new Promise((r) => { resolveVersion = { markEntered: r }; });
+    const versionGate = new Promise((r) => { resolveVersion.release = r; });
+    const responses = [];
+    const buildSse = new Function(
+      "deps",
+      `
+        let sseAdmissionGeneration = 0;
+        let shutdownInProgress = false;
+        const {
+          tabs, options, piPackageJson, packageJson, bootIdentity, webuiDevServer,
+          getRequestedTab, resolvedOutputModeDefault, negotiateOutputMode, evictSlowSseClient,
+          resolvedPiRuntimeVersions, shouldChallengeRemoteAuth, sendRemoteAuthRequired, sendJson,
+          makeHttpError, encodeBrowserSseEvent, writeSseFrame, sendSseToClient, rpcSupervisor,
+          rpcSupervisorSnapshot, rpcSupervisorBrowserState, tabActivitySnapshot,
+          pendingExtensionUiRequests, publicAppRunnerState, replayExtensionStatuses,
+          replayExtensionWidgets, replayGitWorkflowFallbackLifecycle, publicSessionSummaryState,
+          replayPendingExtensionUiRequests, recordEvent, remoteAuthStatus, isLocalHost,
+        } = deps;
+        ${rebindFn}
+        ${authChangeFn}
+        async function handleEvents(req, res, url) {
+          ${eventsBlock}
+        }
+        return {
+          handleEvents,
+          closeSseClientsForRemoteAuthChange,
+          closeSseClientsForRebind,
+          markShutdown: () => { shutdownInProgress = true; sseAdmissionGeneration += 1; },
+        };
+      `,
+    );
+    const tab = {
+      id: "tab-sse-race",
+      title: "SSE Race Tab",
+      cwd: "/tmp",
+      closing: false,
+      sseClients: new Set(),
+      rpc: { child: { pid: 123 }, startedAt: Date.now() },
+      appRunner: null,
+      sessionSummary: null,
+    };
+    sseTabs.set(tab.id, tab);
+    const api = buildSse({
+      tabs: sseTabs,
+      options: { agent: "pi", piBin: "pi", port: 8787 },
+      piPackageJson: { version: "1.0.0" },
+      packageJson: { version: "0.11.7" },
+      bootIdentity: "boot-race-test",
+      webuiDevServer: false,
+      getRequestedTab: () => tab,
+      resolvedOutputModeDefault: () => ({ mode: "normal", source: "default" }),
+      negotiateOutputMode: () => ({ requestedMode: "normal", protocolVersion: 1, activeMode: "normal" }),
+      evictSlowSseClient: (c) => { c.evicted = true; if (c.keepAliveTimer) clearInterval(c.keepAliveTimer); tab.sseClients.delete(c); },
+      resolvedPiRuntimeVersions: async () => { resolveVersion.markEntered(); await versionGate; return { activeVersion: "1.0.0" }; },
+      shouldChallengeRemoteAuth: () => remoteAuthEnabled,
+      sendRemoteAuthRequired: (_req, _res) => { responses.push({ kind: "auth-401" }); },
+      sendJson: (_res, status, body) => { responses.push({ kind: "json", status, body }); },
+      makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
+      encodeBrowserSseEvent: (e) => JSON.stringify(e),
+      writeSseFrame: () => true,
+      sendSseToClient: () => true,
+      rpcSupervisor: null,
+      rpcSupervisorSnapshot: null,
+      rpcSupervisorBrowserState: () => ({}),
+      tabActivitySnapshot: () => ({}),
+      pendingExtensionUiRequests: () => [],
+      publicAppRunnerState: () => null,
+      replayExtensionStatuses: () => {},
+      replayExtensionWidgets: () => {},
+      replayGitWorkflowFallbackLifecycle: () => {},
+      publicSessionSummaryState: () => null,
+      replayPendingExtensionUiRequests: () => {},
+      recordEvent: () => {},
+      remoteAuthStatus: () => ({ required: remoteAuthEnabled }),
+      isLocalHost: () => false,
+    });
+    const fakeReq = { method: "GET", destroyed: false, on() {}, off() {} };
+    let writeHeadCalls = 0;
+    const fakeRes = {
+      destroyed: false,
+      writableEnded: false,
+      on() {},
+      off() {},
+      writeHead() { writeHeadCalls += 1; },
+      end() { this.writableEnded = true; },
+    };
+    return {
+      api,
+      tab,
+      fakeReq,
+      fakeRes,
+      versionEntered,
+      releaseVersion: () => resolveVersion.release(),
+      setRemoteAuthEnabled: (v) => { remoteAuthEnabled = v; },
+      responses,
+      getWriteHeadCalls: () => writeHeadCalls,
+    };
+  };
+
+  // Case A: remote PIN auth enabled while /api/events awaits resolvedPiRuntimeVersions.
+  {
+    const h = makeEventsHarness(false);
+    const pending = h.api.handleEvents(h.fakeReq, h.fakeRes, new URL("http://127.0.0.1:8787/api/events?tab=tab-sse-race"));
+    await h.versionEntered;
+    h.setRemoteAuthEnabled(true);
+    h.api.closeSseClientsForRemoteAuthChange();
+    h.releaseVersion();
+    await pending;
+    assert.equal(h.getWriteHeadCalls(), 0, "stale SSE handshake after remote auth change must not send HTTP 200 headers");
+    assert.equal(h.tab.sseClients.size, 0, "stale SSE handshake after remote auth change must not register client");
+    assert.deepEqual(h.responses, [{ kind: "auth-401" }], "stale SSE handshake after remote auth enable must receive remote auth challenge");
+  }
+
+  // Case B: network rebind during pending /api/events await invalidates handshake with 503.
+  {
+    const h = makeEventsHarness(false);
+    const pending = h.api.handleEvents(h.fakeReq, h.fakeRes, new URL("http://127.0.0.1:8787/api/events?tab=tab-sse-race"));
+    await h.versionEntered;
+    h.api.closeSseClientsForRebind("0.0.0.0");
+    h.releaseVersion();
+    await pending;
+    assert.equal(h.getWriteHeadCalls(), 0, "stale SSE handshake after rebind must not send HTTP 200 headers");
+    assert.equal(h.tab.sseClients.size, 0, "stale SSE handshake after rebind must not register client");
+    assert.equal(h.responses[0]?.status, 503);
+  }
 }
 
 // 3. Real-server harness tests with a controllable direct-mode fake Pi child.
