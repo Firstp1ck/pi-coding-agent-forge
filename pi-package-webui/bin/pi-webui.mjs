@@ -158,6 +158,7 @@ import {
   validateSubagentLaunchSlotRoles,
 } from "../lib/subagent-launch-slots.mjs";
 import {
+  encodeBrowserSseEvent,
   negotiateOutputMode,
   normalizeOutputMode,
   OUTPUT_MODE_COMPACT_V1,
@@ -165,6 +166,7 @@ import {
   OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
+import { enforceRoutePolicyPreamble } from "../lib/server/route-policy.mjs";
 import {
   evaluateApiRequestTrust,
   evaluateDispatchTrustGuards,
@@ -813,6 +815,14 @@ async function assertNativeRpcAdmission(command) {
 const JSON_COMPRESSION_MIN_BYTES = 2048;
 
 function sendJson(res, statusCode, payload, headers = {}) {
+  if (!res || res.headersSent || res.writableEnded || res.destroyed) {
+    try {
+      if (res && !res.writableEnded && !res.destroyed) res.end();
+    } catch {
+      try { res?.destroy?.(); } catch { /* socket already closed */ }
+    }
+    return;
+  }
   const raw = Buffer.from(JSON.stringify(payload));
   const responseHeaders = {
     "content-type": "application/json; charset=utf-8",
@@ -848,6 +858,14 @@ function makeHttpError(statusCode, message) {
 }
 
 function sendError(res, statusCode, error) {
+  if (!res || res.headersSent || res.writableEnded || res.destroyed) {
+    try {
+      if (res && !res.writableEnded && !res.destroyed) res.end();
+    } catch {
+      try { res?.destroy?.(); } catch { /* socket already closed */ }
+    }
+    return;
+  }
   const message = error?.gitWorkflowGeneration
     ? "Guided Git generation failed after the configured model attempts."
     : statusCode >= 500 ? sanitizeError(error) : formatCliError(error);
@@ -1359,8 +1377,15 @@ async function handleActionFeedback(tab, body) {
   }
 
   const command = { type: "prompt", message: formatActionFeedbackLearningPrompt(feedbackItems) };
+  const wasWorkingBeforeSend = tab.activity?.isWorking === true;
   markTabWorking(tab);
-  const response = await tab.rpc.send(command);
+  let response;
+  try {
+    response = await tab.rpc.send(command);
+  } catch (error) {
+    if (!wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) markTabIdle(tab);
+    throw error;
+  }
   if (response.success === false) markTabIdle(tab);
   return response;
 }
@@ -6631,6 +6656,45 @@ function markTabIdle(tab, timestamp = new Date().toISOString()) {
   tab.activity = activity;
 }
 
+const DEFINITE_PRE_SEND_RPC_ERROR_CODES = new Set([
+  "UPDATE_FENCED",
+  "RPC_SUPERVISOR_DEDUPE_CAPACITY",
+  "RPC_SUPERVISOR_STARTUP_SETTLED",
+  "RPC_SUPERVISOR_STARTUP_RETAINED",
+  "RPC_SUPERVISOR_RESTART_REQUIRED",
+]);
+
+/**
+ * Returns true only when an RPC send failure proves execution did not start
+ * (pre-send liveness, admission, or serialization rejection). Unknown-outcome
+ * timeouts and mid-flight transport disconnects return false so live work is
+ * never falsely marked idle.
+ */
+function isDefinitePreSendRpcError(error) {
+  if (!error) return false;
+  if (error?.outcome === "unknown") return false;
+  const code = String(error?.code || "");
+  if (
+    code === "RPC_SUPERVISOR_REQUEST_TIMEOUT"
+    || code === "PI_RPC_STDIN_WRITE_TIMEOUT"
+    || code === "RPC_SUPERVISOR_CHILD_WRITE_TIMEOUT"
+    || code === "RPC_SUPERVISOR_DISCONNECTED"
+    || code === "RPC_SUPERVISOR_FENCED"
+  ) {
+    return false;
+  }
+  if (DEFINITE_PRE_SEND_RPC_ERROR_CODES.has(code)) return true;
+  if (error instanceof TypeError) return true;
+  const message = String(error?.message || "");
+  if (/Timed out waiting for RPC response/i.test(message) || /Timed out flushing/i.test(message)) return false;
+  return (
+    message === "Pi RPC process is not running"
+    || message === "Update admission is not initialized."
+    || /^An affected installation is fenced for an update or recovery\./i.test(message)
+    || /^Unknown supervised tab:/i.test(message)
+  );
+}
+
 function commandStartsVisibleWork(command) {
   return command?.type === "compact" || (command?.type === "prompt" && !command.streamingBehavior);
 }
@@ -6840,6 +6904,9 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     compactionQueueDraining: false,
     cwdChangeInProgress: false,
     noProjectResetInProgress: false,
+    transitionGeneration: 0,
+    transitionInFlight: null,
+    closing: false,
     rpc,
     rpcUnsubscribe: undefined,
     sseClients: new Set(),
@@ -8315,8 +8382,44 @@ function resetAutomaticTabTitleForNewSession(tab) {
   return renameTab(tab, defaultTabTitle(tab.index), { source: "default", unique: false });
 }
 
+function beginTabTransition(tab, kind) {
+  if (!tab || tab.closing || !tabs.has(tab.id)) throw makeHttpError(409, `${tab?.title || "Tab"} is closing`);
+  if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
+  if (tab.transitionInFlight) {
+    if (tab.transitionInFlight.kind === "cwd") throw makeHttpError(409, `${tab.title} is already changing its working folder`);
+    if (tab.transitionInFlight.kind === "reload") throw makeHttpError(409, `${tab.title} is already reloading`);
+    throw makeHttpError(409, `${tab.title} is closing`);
+  }
+  const generation = (Number(tab.transitionGeneration) || 0) + 1;
+  tab.transitionGeneration = generation;
+  const token = { kind, generation };
+  tab.transitionInFlight = token;
+  return {
+    generation,
+    isCurrent: () => !tab.closing && tabs.has(tab.id) && tab.transitionGeneration === generation,
+    release: () => {
+      if (tab.transitionInFlight === token) tab.transitionInFlight = null;
+    },
+  };
+}
+
+function invalidateTabTransitionsForClose(tab) {
+  tab.closing = true;
+  const generation = (Number(tab.transitionGeneration) || 0) + 1;
+  tab.transitionGeneration = generation;
+  tab.transitionInFlight = { kind: "close", generation };
+}
+
+function directStopFailureDetail(stopResult) {
+  if (stopResult?.error) return sanitizeError(stopResult.error);
+  if (stopResult?.timedOut) return "timed out waiting for the previous Pi process tree to exit";
+  return "the previous Pi process tree did not terminate cleanly";
+}
+
 async function createNoProjectResetTab(source) {
-  if (source.noProjectResetInProgress || source.cwdChangeInProgress) throw makeHttpError(409, "A No Project session change is already in progress");
+  if (source.noProjectResetInProgress || source.cwdChangeInProgress || source.transitionInFlight || source.closing) {
+    throw makeHttpError(409, "A No Project session change is already in progress");
+  }
   source.noProjectResetInProgress = true;
   try {
     enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
@@ -8338,97 +8441,130 @@ function responseWithTab(response, tab) {
 async function updateTabCwd(id, cwd) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
-  if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
-  if (tab.cwdChangeInProgress) throw makeHttpError(409, `${tab.title} is already changing its working folder`);
-
-  tab.cwdChangeInProgress = true;
   try {
     return await performTabCwdUpdate(tab, cwd);
   } finally {
-    tab.cwdChangeInProgress = false;
-    scheduleSupervisorMetadataUpdate(tab);
+    if (tabs.has(tab.id) && !tab.closing) scheduleSupervisorMetadataUpdate(tab);
   }
 }
 
 async function performTabCwdUpdate(tab, cwd) {
-  const nextCwd = await resolveCwd(cwd, tab.cwd);
-  const identity = await resolveNoProjectWorkspace(agentDir, { cwd: nextCwd });
-  if (nextCwd === tab.cwd) return { tab, changed: false };
-  if (tab.rpc instanceof SupervisorPiRpcProcess && !tab.rpc.supervisor.isCurrentVersion()) {
-    throw makeHttpError(503, "The detached Pi supervisor is from an older WebUI build. Fully shut down Pi WebUI (not Restart), then start it again before changing working folders.");
-  }
-
-  // Capture the live session before stopping the old RPC so the conversation
-  // survives the cwd restart, mirroring restartTabRpc. Best-effort: a dead RPC
-  // falls back to the last remembered session file.
-  if (tab.rpc?.isRunning()) await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-  const sessionFile = tabRestorableSessionFile(tab);
-
-  const launch = await buildPiLaunchForTab(tab.index, tab.title, nextCwd, identity.workspaceKind);
-  const piArgs = launch.args;
-  if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
-  const piCommand = await resolvePiCommand(piArgs);
-  const restartingEvent = { type: "webui_tab_restarting", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, sessionFile };
-  broadcastTabEvent(tab, restartingEvent);
-
-  const oldRpc = tab.rpc;
-  rejectTabBashQueue(tab, new Error("Pi tab is restarting; queued bash commands were cancelled"));
-  stopAppRunnerForTab(tab, "cwd changed", { force: true });
-  clearPendingExtensionUiRequests(tab);
-  clearExtensionStatuses(tab);
-  clearExtensionWidgets(tab);
-  clearWebuiSubagents(tab);
-  resetNaturalConversationMode(tab);
-  resetCodexFastMode(tab);
-
-  let rpc;
-  let startDirectRpc = false;
+  const activeTransition = beginTabTransition(tab, "cwd");
+  tab.cwdChangeInProgress = true;
   try {
+    const nextCwd = await resolveCwd(cwd, tab.cwd);
+    const identity = await resolveNoProjectWorkspace(agentDir, { cwd: nextCwd });
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+    if (nextCwd === tab.cwd) return { tab, changed: false };
+    if (tab.rpc instanceof SupervisorPiRpcProcess && !tab.rpc.supervisor.isCurrentVersion()) {
+      throw makeHttpError(503, "The detached Pi supervisor is from an older WebUI build. Fully shut down Pi WebUI (not Restart), then start it again before changing working folders.");
+    }
+
+    // Capture the live session before stopping the old RPC so the conversation
+    // survives the cwd restart, mirroring restartTabRpc. Best-effort: a dead RPC
+    // falls back to the last remembered session file.
+    if (tab.rpc?.isRunning()) await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+    const sessionFile = tabRestorableSessionFile(tab);
+
+    const launch = await buildPiLaunchForTab(tab.index, tab.title, nextCwd, identity.workspaceKind);
+    const piArgs = launch.args;
+    if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
+    const piCommand = await resolvePiCommand(piArgs);
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+
+    const restartingEvent = { type: "webui_tab_restarting", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, sessionFile };
+    broadcastTabEvent(tab, restartingEvent);
+
+    const oldRpc = tab.rpc;
+    const clearTransientTabState = () => {
+      rejectTabBashQueue(tab, new Error("Pi tab is restarting; queued bash commands were cancelled"));
+      stopAppRunnerForTab(tab, "cwd changed", { force: true });
+      clearPendingExtensionUiRequests(tab);
+      clearExtensionStatuses(tab);
+      clearExtensionWidgets(tab);
+      clearWebuiSubagents(tab);
+      resetNaturalConversationMode(tab);
+      resetCodexFastMode(tab);
+    };
+
+    let rpc;
     if (oldRpc instanceof SupervisorPiRpcProcess) {
-      const snapshot = await oldRpc.replace({
-        child: { command: piCommand.command, args: piCommand.args, cwd: nextCwd },
-        metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
-        displayCommand: piCommand.displayCommand,
-      });
+      let snapshot;
+      try {
+        snapshot = await oldRpc.replace({
+          child: { command: piCommand.command, args: piCommand.args, cwd: nextCwd },
+          metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
+          displayCommand: piCommand.displayCommand,
+        });
+      } catch (error) {
+        const detail = sanitizeError(error);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        oldRpc.dispose();
+        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
       oldRpc.dispose();
       rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: nextCwd, snapshot });
+      attachRpcToTab(tab, rpc);
     } else {
-      oldRpc.stop();
+      // Await confirmed process-tree termination before launching the replacement
+      // so two Pi processes can never write the same --session file concurrently.
+      const stopResult = await oldRpc.stop();
+      if (!stopResult?.ok) {
+        const detail = directStopFailureDetail(stopResult);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: nextCwd, env: piRpcEnvironment() });
-      startDirectRpc = true;
+      attachRpcToTab(tab, rpc);
+      try {
+        await rpc.start();
+      } catch (error) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        const detail = sanitizeError(error);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        await rpc.stop().catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
     }
-  } catch (error) {
-    const detail = sanitizeError(error);
-    broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
-    throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
-  }
 
-  tab.rpcUnsubscribe?.();
-  tab.rpcUnsubscribe = undefined;
-  attachRpcToTab(tab, rpc);
-  if (startDirectRpc) {
-    try {
-      await rpc.start();
-    } catch (error) {
-      const detail = sanitizeError(error);
-      broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
-      throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
-    }
-  }
-  tab.cwd = nextCwd;
-  tab.workspaceKind = identity.workspaceKind;
-  tab.noProjectId = identity.noProjectId;
-  resetTabActivity(tab);
-  tab.prompt = launch.prompt;
-  gitLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
-  // Non-fatal: a failed start surfaces through pi_process_error/exit events.
-  await primeTabRpc(tab).catch(() => {});
+    tab.cwd = nextCwd;
+    tab.workspaceKind = identity.workspaceKind;
+    tab.noProjectId = identity.noProjectId;
+    resetTabActivity(tab);
+    tab.prompt = launch.prompt;
+    gitLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+    // Non-fatal: a failed start surfaces through pi_process_error/exit events.
+    await primeTabRpc(tab).catch(() => {});
 
-  const changedEvent = { type: "webui_cwd_changed", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, sessionFile, tabActivity: tabActivitySnapshot(tab) };
-  broadcastTabEvent(tab, changedEvent);
-  return { tab, changed: true };
+    const changedEvent = { type: "webui_cwd_changed", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, sessionFile, tabActivity: tabActivitySnapshot(tab) };
+    broadcastTabEvent(tab, changedEvent);
+    return { tab, changed: true };
+  } finally {
+    tab.cwdChangeInProgress = false;
+    activeTransition.release();
+  }
 }
 
 async function writeNativeRestartMarker(restart, tabId, metadata, child) {
@@ -8449,63 +8585,107 @@ async function writeNativeRestartMarker(restart, tabId, metadata, child) {
 }
 
 async function restartTabRpc(tab, reason = "reload", restart = null) {
-  const state = await tab.rpc.send({ type: "get_state" });
-  if (state.success === false) throw makeHttpError(400, state.error || "Unable to read Pi state before reload");
-  rememberTabState(tab, state.data);
-  if (state.data?.isStreaming) throw makeHttpError(409, "Wait for the current response to finish before reloading.");
-  if (state.data?.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before reloading.");
-
-  await resolveNoProjectWorkspace(agentDir, tab);
-  const launch = await buildPiLaunchForTab(tab.index, tab.title, tab.cwd, tab.workspaceKind);
-  const piArgs = launch.args;
-  if (state.data?.sessionFile && !options.noSession) piArgs.push("--session", state.data.sessionFile);
-  const piCommand = await resolvePiCommand(piArgs);
-  const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
-  broadcastTabEvent(tab, reloadingEvent);
-
-  const expectedSessionFile = state.data?.sessionFile || "";
-  const oldRpc = tab.rpc;
-  tab.rpcUnsubscribe?.();
-  tab.rpcUnsubscribe = undefined;
-  rejectTabBashQueue(tab, new Error("Pi tab is reloading; queued bash commands were cancelled"));
-
-  resetTabActivity(tab);
-  clearPendingExtensionUiRequests(tab);
-  clearExtensionStatuses(tab);
-  clearExtensionWidgets(tab);
-  clearWebuiSubagents(tab);
-  resetNaturalConversationMode(tab);
-  resetCodexFastMode(tab);
-  let rpc;
-  if (oldRpc instanceof SupervisorPiRpcProcess) {
-    const child = { command: piCommand.command, args: piCommand.args, cwd: tab.cwd };
-    const metadata = supervisedTabMetadata(tab, { prompt: launch.prompt });
-    if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
-    const snapshot = await oldRpc.replace({
-      child, metadata, restart,
-      displayCommand: piCommand.displayCommand,
-    });
-    oldRpc.dispose();
-    rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: tab.cwd, snapshot });
-    attachRpcToTab(tab, rpc);
-    if (restart) {
-      const restored = await rpc.send({ type: "get_state" }, 5_000);
-      assertRestoredPiState(restored, expectedSessionFile);
-      if (!rpc.isRunning()) throw new Error("Restored Pi child exited before session verification.");
-      rememberTabState(tab, restored.data);
+  const transition = beginTabTransition(tab, "reload");
+  try {
+    const state = await tab.rpc.send({ type: "get_state" });
+    if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+    if (state.success === false) throw makeHttpError(400, state.error || "Unable to read Pi state before reload");
+    rememberTabState(tab, state.data);
+    if (state.data?.isStreaming) throw makeHttpError(409, "Wait for the current response to finish before reloading.");
+    if (state.data?.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before reloading.");
+    if (!(tab.rpc instanceof SupervisorPiRpcProcess) && restart) {
+      throw makeHttpError(409, "A direct Pi tab cannot be restarted while the update fence is held; supervised handoff is required.");
     }
-  } else {
-    if (restart) throw makeHttpError(409, "A direct Pi tab cannot be restarted while the update fence is held; supervised handoff is required.");
-    oldRpc.stop();
-    rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
-    attachRpcToTab(tab, rpc);
-    await rpc.start();
-  }
-  tab.prompt = launch.prompt;
 
-  const reloadedEvent = { type: "webui_tab_reloaded", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, reason, sessionFile: state.data?.sessionFile, tabActivity: tabActivitySnapshot(tab) };
-  broadcastTabEvent(tab, reloadedEvent);
-  return tab;
+    await resolveNoProjectWorkspace(agentDir, tab);
+    const launch = await buildPiLaunchForTab(tab.index, tab.title, tab.cwd, tab.workspaceKind);
+    const piArgs = launch.args;
+    if (state.data?.sessionFile && !options.noSession) piArgs.push("--session", state.data.sessionFile);
+    const piCommand = await resolvePiCommand(piArgs);
+    if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+
+    const expectedSessionFile = state.data?.sessionFile || "";
+    const oldRpc = tab.rpc;
+    const clearTransientTabState = () => {
+      rejectTabBashQueue(tab, new Error("Pi tab is reloading; queued bash commands were cancelled"));
+      resetTabActivity(tab);
+      clearPendingExtensionUiRequests(tab);
+      clearExtensionStatuses(tab);
+      clearExtensionWidgets(tab);
+      clearWebuiSubagents(tab);
+      resetNaturalConversationMode(tab);
+      resetCodexFastMode(tab);
+    };
+
+    let rpc;
+    if (oldRpc instanceof SupervisorPiRpcProcess) {
+      const child = { command: piCommand.command, args: piCommand.args, cwd: tab.cwd };
+      const metadata = supervisedTabMetadata(tab, { prompt: launch.prompt });
+      // Retain tab.rpcUnsubscribe until replacement succeeds so a failed marker
+      // or rejected replace never permanently detaches live event delivery.
+      if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
+      if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
+      broadcastTabEvent(tab, reloadingEvent);
+      const snapshot = await oldRpc.replace({
+        child, metadata, restart,
+        displayCommand: piCommand.displayCommand,
+      });
+      if (!transition.isCurrent()) {
+        oldRpc.dispose();
+        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed during reload`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
+      oldRpc.dispose();
+      rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: tab.cwd, snapshot });
+      attachRpcToTab(tab, rpc);
+      if (restart) {
+        const restored = await rpc.send({ type: "get_state" }, 5_000);
+        assertRestoredPiState(restored, expectedSessionFile);
+        if (!rpc.isRunning()) throw new Error("Restored Pi child exited before session verification.");
+        rememberTabState(tab, restored.data);
+      }
+    } else {
+      const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
+      broadcastTabEvent(tab, reloadingEvent);
+      // Await confirmed process-tree termination before launching the replacement
+      // so two Pi processes can never write the same --session file concurrently.
+      const stopResult = await oldRpc.stop();
+      if (!stopResult?.ok) {
+        const detail = directStopFailureDetail(stopResult);
+        throw makeHttpError(502, `Could not stop existing Pi process for ${tab.title} before reload: ${detail}`);
+      }
+      if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
+      rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
+      attachRpcToTab(tab, rpc);
+      try {
+        await rpc.start();
+      } catch (error) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        throw error;
+      }
+      if (!transition.isCurrent()) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        await rpc.stop().catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed during reload`);
+      }
+    }
+    tab.prompt = launch.prompt;
+
+    const reloadedEvent = { type: "webui_tab_reloaded", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, reason, sessionFile: state.data?.sessionFile, tabActivity: tabActivitySnapshot(tab) };
+    broadcastTabEvent(tab, reloadedEvent);
+    return tab;
+  } finally {
+    transition.release();
+  }
 }
 
 function rpcUnavailableMessage(tab) {
@@ -9529,6 +9709,7 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
     }
   }
 
+  await mkdir(path.dirname(sessionFile), { recursive: true });
   await writeFile(sessionFile, `${outputEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`, { flag: "wx" });
   return sessionFile;
 }
@@ -10045,7 +10226,12 @@ async function handleNativeSlashCommand(tab, body, req) {
 async function closeTab(id, { allowLast = false } = {}) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
+  if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
   if (!allowLast && tabs.size <= 1) throw makeHttpError(400, "Cannot close the last Pi thread");
+
+  // Invalidate any in-flight reload or CWD replacement before awaiting so a
+  // late spawn is stopped immediately and can never attach to this closed tab.
+  invalidateTabTransitionsForClose(tab);
 
   let restorableState = null;
   if (!options.noSession) {
@@ -10058,12 +10244,13 @@ async function closeTab(id, { allowLast = false } = {}) {
 
   const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
   recordEvent(closingEvent);
-  for (const client of tab.sseClients) {
+  for (const client of [...tab.sseClients]) {
     sendSseToClient(client, closingEvent);
-    client.res.end();
+    evictSlowSseClient(client);
   }
   tab.sseClients.clear();
   tab.rpcUnsubscribe?.();
+  tab.rpcUnsubscribe = undefined;
   rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
   stopAppRunnerForTab(tab, "tab closed", { force: true });
   await tab.rpc.stop();
@@ -10074,9 +10261,13 @@ async function closeTab(id, { allowLast = false } = {}) {
 
 async function discardTab(tab) {
   if (!tab || !tabs.has(tab.id)) return;
+  invalidateTabTransitionsForClose(tab);
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
+  for (const client of [...tab.sseClients]) evictSlowSseClient(client);
+  tab.sseClients.clear();
   tab.rpcUnsubscribe?.();
+  tab.rpcUnsubscribe = undefined;
   rejectTabBashQueue(tab, new Error("Pi recovery tab initialization failed"));
   stopAppRunnerForTab(tab, "recovery initialization failed", { force: true });
   try {
@@ -10725,9 +10916,9 @@ function closeSseClientsForRebind(nextHost) {
       closing: isLocalHost(nextHost),
     };
     recordEvent(rebindEvent);
-    for (const client of tab.sseClients) {
+    for (const client of [...tab.sseClients]) {
       sendSseToClient(client, rebindEvent);
-      client.res.end();
+      evictSlowSseClient(client);
     }
     tab.sseClients.clear();
   }
@@ -10742,9 +10933,9 @@ function closeSseClientsForRemoteAuthChange() {
       auth: remoteAuthStatus(),
     };
     recordEvent(authEvent);
-    for (const client of tab.sseClients) {
+    for (const client of [...tab.sseClients]) {
       sendSseToClient(client, authEvent);
-      client.res.end();
+      evictSlowSseClient(client);
     }
     tab.sseClients.clear();
   }
@@ -11003,11 +11194,20 @@ async function handlePromptRequest(tab, body, req) {
       return { status: 400, payload: responseWithTab(pendingThinkingResponse, tab) };
     }
     const startsVisibleWork = commandStartsVisibleWork(command);
+    const wasWorkingBeforeSend = tab.activity?.isWorking === true;
     if (startsVisibleWork) {
       maybeNameTabForConversation(tab, command);
       markTabWorking(tab);
     }
-    const response = await tab.rpc.send(command, PROMPT_REQUEST_TIMEOUT_MS);
+    let response;
+    try {
+      response = await tab.rpc.send(command, PROMPT_REQUEST_TIMEOUT_MS);
+    } catch (error) {
+      if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+        markTabIdle(tab);
+      }
+      throw error;
+    }
     if (response.success === false) {
       releaseGuidedGitLaunch();
       if (startsVisibleWork) markTabIdle(tab);
@@ -11058,7 +11258,13 @@ const server = createServer(async (req, res) => {
     }
 
     // Checked after remote PIN auth so unauthenticated clients cannot probe the backend.
-    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+    if (url.pathname.startsWith("/api/")) {
+      enforceRoutePolicyPreamble(req, url, {
+        agent: options.agent,
+        isLocalRequest,
+        startupProbeEnabled: process.env.PI_WEBUI_STARTUP_PROBE === "1",
+      });
+    }
 
     if (url.pathname === "/api/session-summary/preferences" && req.method === "GET") {
       const tab = getRequestedTab(req, url);
@@ -11404,21 +11610,42 @@ const server = createServer(async (req, res) => {
         activeMode: negotiated.activeMode,
         pendingMode: undefined,
         defaultSource: resolvedDefault.source,
+        keepAliveTimer: undefined,
       };
+      let disconnected = false;
+      const onDisconnect = () => {
+        disconnected = true;
+        evictSlowSseClient(client);
+      };
+      req.on("close", onDisconnect);
+      res.on("close", onDisconnect);
+
+      const piVersion = options.agent === "pi"
+        ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || ""))
+        : undefined;
+      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded) {
+        evictSlowSseClient(client);
+        return;
+      }
+      if (!tabs.has(tab.id) || tab.closing) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        throw makeHttpError(404, `Unknown Pi tab: ${tab.id}`);
+      }
+
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-cache, no-transform",
         connection: "keep-alive",
         "x-content-type-options": "nosniff",
       });
-      res.write(": connected\n\n");
-      tab.sseClients.add(client);
-      sendSseToClient(client, {
+      const connectedEvent = {
         type: "webui_connected",
+        bootIdentity,
         version: packageJson.version,
         agent: options.agent,
         agentExecutable: options.piBin,
-        piVersion: options.agent === "pi" ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || "")) : undefined,
+        piVersion,
         webuiDev: webuiDevServer,
         webuiMode: webuiDevServer ? "dev" : "production",
         outputMode: {
@@ -11437,42 +11664,56 @@ const server = createServer(async (req, res) => {
         pendingExtensionUiRequestCount: pendingExtensionUiRequests(tab).length,
         activeRun: publicAppRunnerState(tab.appRunner),
         ...rpcSupervisorBrowserState(),
-      });
-      if (rpcSupervisor) {
-        sendSseToClient(client, {
-          type: "webui_supervisor_reconnected",
-          tabId: tab.id,
-          tabTitle: tab.title,
-          ...rpcSupervisorBrowserState(),
-        });
-        if (rpcSupervisorSnapshot?.gap === true) {
+      };
+      // Coalesce `: connected` and `webui_connected` in one write inside cork/uncork
+      // so the first TCP chunk deterministically carries `webui_connected` before live events.
+      const connectedPayload = encodeBrowserSseEvent(connectedEvent, { outputMode: client.activeMode });
+      const initialChunk = connectedPayload === undefined ? ": connected\n\n" : `: connected\n\ndata: ${connectedPayload}\n\n`;
+      if (typeof res.cork === "function") res.cork();
+      try {
+        tab.sseClients.add(client);
+        writeSseFrame(client, initialChunk);
+        if (!client.evicted && rpcSupervisor) {
           sendSseToClient(client, {
-            type: "webui_supervisor_replay_gap",
+            type: "webui_supervisor_reconnected",
             tabId: tab.id,
             tabTitle: tab.title,
             ...rpcSupervisorBrowserState(),
           });
+          if (rpcSupervisorSnapshot?.gap === true) {
+            sendSseToClient(client, {
+              type: "webui_supervisor_replay_gap",
+              tabId: tab.id,
+              tabTitle: tab.title,
+              ...rpcSupervisorBrowserState(),
+            });
+          }
         }
+        if (!client.evicted) {
+          replayExtensionStatuses(tab, client);
+          replayExtensionWidgets(tab, client);
+          replayGitWorkflowFallbackLifecycle(tab, client);
+          if (tab.sessionSummary) {
+            sendSseToClient(client, {
+              type: "webui_session_summary",
+              kind: "replay",
+              tabId: tab.id,
+              tabTitle: tab.title,
+              summary: publicSessionSummaryState(tab),
+              replayed: true,
+            });
+          }
+          replayPendingExtensionUiRequests(tab, client);
+        }
+      } finally {
+        if (typeof res.uncork === "function") res.uncork();
       }
-      replayExtensionStatuses(tab, client);
-      replayExtensionWidgets(tab, client);
-      replayGitWorkflowFallbackLifecycle(tab, client);
-      if (tab.sessionSummary) {
-        sendSseToClient(client, {
-          type: "webui_session_summary",
-          kind: "replay",
-          tabId: tab.id,
-          tabTitle: tab.title,
-          summary: publicSessionSummaryState(tab),
-          replayed: true,
-        });
-      }
-      replayPendingExtensionUiRequests(tab, client);
-      const keepAlive = setInterval(() => writeSseFrame(client, ": keepalive\n\n"), 15000);
-      req.on("close", () => {
-        clearInterval(keepAlive);
+      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded || !tabs.has(tab.id) || tab.closing) {
         evictSlowSseClient(client);
-      });
+        return;
+      }
+      client.keepAliveTimer = setInterval(() => writeSseFrame(client, ": keepalive\n\n"), 15000);
+      client.keepAliveTimer.unref?.();
       return;
     }
 
@@ -12647,15 +12888,24 @@ const server = createServer(async (req, res) => {
           return;
         }
         const startsVisibleWork = commandStartsVisibleWork(command);
+        const wasWorkingBeforeSend = tab.activity?.isWorking === true;
         if (startsVisibleWork) {
           maybeNameTabForConversation(tab, command);
           markTabWorking(tab);
         }
-        let response = command.type === "set_thinking_level"
-          ? await setThinkingLevelForTab(tab, command.level)
-          : command.type === "bash"
-            ? await sendQueuedBashCommand(tab, command)
-            : await tab.rpc.send(command);
+        let response;
+        try {
+          response = command.type === "set_thinking_level"
+            ? await setThinkingLevelForTab(tab, command.level)
+            : command.type === "bash"
+              ? await sendQueuedBashCommand(tab, command)
+              : await tab.rpc.send(command);
+        } catch (error) {
+          if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+            markTabIdle(tab);
+          }
+          throw error;
+        }
         if (command.type === "bash" && response.success !== false) {
           const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
           if (trustWarning) response = { ...response, warnings: [trustWarning] };
@@ -12701,8 +12951,39 @@ function sweepWebuiTempArtifacts() {
   sweepStaleTempEntries(NATIVE_EXPORT_TEMP_ROOT, { ttlMs: NATIVE_EXPORT_TEMP_TTL_MS }).catch(() => {});
 }
 
+let shutdownInProgress = false;
+let nativeAdmissionPollStop = null;
+let nativeUpdateJobPollStop = null;
+
+function startNonOverlappingAsyncLoop(task, intervalMs) {
+  let stopped = false;
+  let timer = null;
+  const scheduleNext = () => {
+    if (stopped || shutdownInProgress) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      if (stopped || shutdownInProgress) return;
+      try {
+        await task();
+      } finally {
+        scheduleNext();
+      }
+    }, intervalMs);
+    timer.unref?.();
+  };
+  scheduleNext();
+  return () => {
+    stopped = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+}
+
 sweepWebuiTempArtifacts();
-setInterval(sweepWebuiTempArtifacts, TEMP_ARTIFACT_SWEEP_INTERVAL_MS).unref();
+const tempArtifactSweepTimer = setInterval(sweepWebuiTempArtifacts, TEMP_ARTIFACT_SWEEP_INTERVAL_MS);
+tempArtifactSweepTimer.unref?.();
 
 await listenWithRetry(server, { port: options.port, host: currentHost, attempts: 40, initialDelayMs: 250 });
 prewarmCriticalStaticAssets();
@@ -12727,7 +13008,8 @@ async function initializeNativeAdmission() {
   const participant = await registerUpdateParticipant(root, { kind: "server", roots });
   process.env.PI_WEBUI_UPDATE_EFFECT_ROOTS = JSON.stringify(participant.canonicalRoots);
   nativeAdmissionState = { root, participant };
-  setInterval(async () => {
+  nativeAdmissionPollStop?.();
+  nativeAdmissionPollStop = startNonOverlappingAsyncLoop(async () => {
     try {
       for (const effect of participant.canonicalRoots) {
         const lock = await effectLockForRoot(root, effect);
@@ -12738,7 +13020,7 @@ async function initializeNativeAdmission() {
         await acknowledgeUpdateFence(participant, { token: lock.token, effects: [effect] }, idle);
       }
     } catch (error) { console.warn(`update admission check failed: ${sanitizeError(error)}`); }
-  }, 250).unref();
+  }, 250);
 }
 await sweepRestoreFiles(agentDir).catch(() => {});
 // Startup package migrations need the same shared admission as interactive ones.
@@ -12795,29 +13077,37 @@ if (restartTransaction || restartToken) {
 }
 if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
 startupProbeReady = true;
-setInterval(async () => {
-  try {
-    const jobsDir = path.join((await sharedUpdateRoot()), "jobs");
-    for (const entry of (await readdir(jobsDir).catch((error) => error.code === "ENOENT" ? [] : Promise.reject(error))).filter((name) => /^[a-f0-9-]{36}\.json$/.test(name))) {
-      await finalizeNativeJob(entry.slice(0, -5));
-    }
-  } catch (error) { console.warn(`Native update recovery needs attention: ${sanitizeError(error)}`); }
-}, 1_000).unref();
+if (options.agent !== "omp") {
+  nativeUpdateJobPollStop = startNonOverlappingAsyncLoop(async () => {
+    try {
+      const jobsDir = path.join((await sharedUpdateRoot()), "jobs");
+      for (const entry of (await readdir(jobsDir).catch((error) => error.code === "ENOENT" ? [] : Promise.reject(error))).filter((name) => /^[a-f0-9-]{36}\.json$/.test(name))) {
+        await finalizeNativeJob(entry.slice(0, -5));
+      }
+    } catch (error) { console.warn(`Native update recovery needs attention: ${sanitizeError(error)}`); }
+  }, 1_000);
+}
 const initialTab = initialTabs[0] || null;
 optionalFeatureStartupReady = true;
 if (initialTab) console.log(`Pi RPC: ${initialTab.rpc.displayCommand}`);
 else console.log("Pi RPC: waiting for CWD selection in the Web UI");
 if (restoreTabs.length) console.log(`Restored Web UI tabs: ${initialTabs.length}`);
 
-let shutdownInProgress = false;
-
 async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {}) {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
+  clearInterval(tempArtifactSweepTimer);
+  nativeAdmissionPollStop?.();
+  nativeAdmissionPollStop = null;
+  nativeUpdateJobPollStop?.();
+  nativeUpdateJobPollStop = null;
   console.log(`\n${signal}: shutting down Pi Web UI...`);
   gitLiveWatcher.closeAll();
   workspaceFilesLiveWatcher.closeAll();
-  for (const tab of tabs.values()) stopAppRunnerForTab(tab, "server shutdown", { force: true });
+  for (const tab of tabs.values()) {
+    for (const client of [...tab.sseClients]) evictSlowSseClient(client);
+    stopAppRunnerForTab(tab, "server shutdown", { force: true });
+  }
 
   const forceExit = setTimeout(() => process.exit(exitCode), 4000);
   forceExit.unref?.();

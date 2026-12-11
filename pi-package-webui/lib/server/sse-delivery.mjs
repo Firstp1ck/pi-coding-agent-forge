@@ -17,11 +17,18 @@ export function createSseDelivery() {
     client.backpressureTimer = undefined;
   }
 
+  function clearSseKeepAliveTimer(client) {
+    if (!client?.keepAliveTimer) return;
+    clearInterval(client.keepAliveTimer);
+    client.keepAliveTimer = undefined;
+  }
+
   function evictSlowSseClient(client) {
     if (!client || client.evicted) return;
     client.evicted = true;
     client.backpressured = false;
     clearSseBackpressureTimer(client);
+    clearSseKeepAliveTimer(client);
     client.pendingFrames = [];
     client.pendingFrameBytes = 0;
     client.tab?.sseClients?.delete(client);

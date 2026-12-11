@@ -158,8 +158,20 @@ assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method 
   assert.match(serverHead, /^const server = createServer\(async \(req, res\) => \{\s*try \{\s*res\.piAcceptedEncoding = [^\n]+\n\s*const url = [^\n]+\n\s*if \(url\.pathname\.startsWith\("\/api\/"\)\) assertApiRequestAdmission\(req, url\);/, "every /api/* request should pass the shared admission gate before any route runs");
   assert.doesNotMatch(server, /function require(?:WorkflowPolicy|SessionSummary)JsonRequest\(/, "route-local copies of the shared JSON/same-origin gate should not return");
   const challengeIndex = serverHead.indexOf("if (shouldChallengeRemoteAuth(req, url))");
-  const ompIndex = serverHead.indexOf("This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
-  assert.ok(challengeIndex > 0 && ompIndex > challengeIndex, "the OMP 501 response must come after remote PIN auth so unauthenticated clients cannot probe the backend");
+  const preambleIndex = serverHead.indexOf("enforceRoutePolicyPreamble(req, url");
+  assert.ok(challengeIndex > 0 && preambleIndex > challengeIndex, "the canonical route policy preamble (including OMP 501) must come after remote PIN auth so unauthenticated clients cannot probe the backend");
+  const { enforceRoutePolicyPreamble, OMP_UNSUPPORTED_MESSAGE } = await import("../lib/server/route-policy.mjs");
+  for (const [method, pathname] of [["GET", "/api/settings"], ["POST", "/api/update/plan"], ["GET", "/api/optional-features"], ["POST", "/api/auth-logout"]]) {
+    assert.throws(
+      () => enforceRoutePolicyPreamble({ method, socket: { remoteAddress: "127.0.0.1" } }, new URL(`http://127.0.0.1:8787${pathname}`), { agent: "omp" }),
+      (error) => error.statusCode === 501 && error.message === OMP_UNSUPPORTED_MESSAGE,
+      `OMP preamble must reject ${method} ${pathname} with 501`,
+    );
+  }
+  assert.doesNotThrow(
+    () => enforceRoutePolicyPreamble({ method: "GET", socket: { remoteAddress: "127.0.0.1" } }, new URL("http://127.0.0.1:8787/api/health"), { agent: "omp" }),
+    "OMP preamble must admit supported routes such as /api/health",
+  );
   const { evaluateApiRequestTrust } = await import("../lib/trust-boundaries.mjs");
   const context = { bindHosts: ["127.0.0.1"], interfaceAddresses: [], allowedHosts: [] };
   const gate = (method, headers) => evaluateApiRequestTrust({ method, headers: { host: "127.0.0.1:8787", ...headers } }, context);

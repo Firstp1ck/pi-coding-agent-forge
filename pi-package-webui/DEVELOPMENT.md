@@ -215,9 +215,31 @@ Route-specific contracts kept on top of the gate:
 - `requireAppendSystemRequest` still requires a loopback `Host` and rejects cross-site `Sec-Fetch-Site` on GET discovery.
 - Workflow-policy and session-summary mutations no longer carry route-local copies of the gate; their 415/403 behavior comes from the shared gate.
 
-`requireLocalhostRoute(req, pathname)` throws a plain `Error` (HTTP 500) when `pathname` is missing from `LOCALHOST_ONLY_POST_ROUTES`, so a forgotten registry entry cannot silently drop the localhost guard. GET-only checks such as `/api/update/startup-probe` call `requireLocalhost()` directly. `tests/native-parity-harness.test.mjs` scans the server for handlers that call `requireLocalhostRoute(req, url.pathname)` and asserts each path is registered.
+`requireLocalhostRoute(req, pathname)` throws a plain `Error` (HTTP 500) when `pathname` is missing from `LOCALHOST_ONLY_POST_ROUTES` (defined canonically in `lib/server/route-policy.mjs` and re-exported by `lib/trust-boundaries.mjs`), so a forgotten registry entry cannot silently drop the localhost guard. GET-only checks such as `/api/update/startup-probe` are enforced via `ROUTE_POLICIES` and `requireLocalhost()` directly rather than `LOCALHOST_ONLY_POST_ROUTES`. `tests/native-parity-harness.test.mjs` scans the server for handlers that call `requireLocalhostRoute(req, url.pathname)` and asserts each path is registered.
 
-For the OMP backend, the 501 response for Pi-management routes runs after `shouldChallengeRemoteAuth()`, so unauthenticated remote clients get the PIN challenge rather than learning the backend.
+For the OMP backend, `enforceRoutePolicyPreamble()` runs right after `shouldChallengeRemoteAuth()`, returning 501 for Pi-management routes without letting unauthenticated remote clients probe the backend.
+
+## SSE lifecycle, atomic tab transitions, and canonical route policy
+
+### SSE `/api/events` ordering and cleanup
+
+`GET /api/events` registers `req`/`res` disconnect listeners before awaiting `resolvedPiRuntimeVersions()`, then rechecks disconnection, socket liveness, and tab existence before writing headers or registering the client in `tab.sseClients`. The initial `: connected\n\n` comment and `webui_connected` payload (including `bootIdentity`) are coalesced into one write inside `res.cork()`/`res.uncork()` so the first TCP chunk deterministically carries `webui_connected` before live tab events. Each connected client stores its `.unref()`'d keepalive interval on `client.keepAliveTimer`, and `evictSlowSseClient(client)` in `lib/server/sse-delivery.mjs` clears both `backpressureTimer` and `keepAliveTimer`. All SSE teardown paths (`closeTab`, `discardTab`, `closeSseClientsForRebind`, `closeSseClientsForRemoteAuthChange`, `shutdown`, and request close) route through `evictSlowSseClient(client)`. `sendJson` and `sendError` guard against `res.headersSent || res.writableEnded || res.destroyed` so post-header errors end safely without throwing `ERR_HTTP_HEADERS_SENT`.
+
+### Atomic tab transitions, activity hygiene, and background loops
+
+`beginTabTransition(tab, kind)` enforces a per-tab transition lock and generation shared across `restartTabRpc`, `performTabCwdUpdate`, and `closeTab`: concurrent reload or working-folder transitions fail with 409, and `closeTab`/`discardTab` immediately invalidate any in-flight transition so a late spawn is stopped and never attached to a closed tab. Both `restartTabRpc` and `performTabCwdUpdate` pre-validate state/CWD/launch resolution before tearing down tab state, retain `tab.rpcUnsubscribe` until replacement commits, and in direct mode await confirmed `oldRpc.stop()` termination before spawning a replacement `PiRpcProcess` (refusing replacement with 502 if termination fails so two children never write the same `--session` file concurrently). `writeForkedSessionFromEntries` ensures the parent session directory exists before writing forked `.jsonl` files.
+
+RPC send error handlers (`handlePromptRequest`, generic POST dispatch, and `handleActionFeedback`) clear `tab.activity.isWorking` only on definite pre-send failures (`isDefinitePreSendRpcError`: transport not running, admission fence, or pre-write serialization errors) and preserve working state on unknown-outcome timeouts (`PI_RPC_STDIN_WRITE_TIMEOUT`, `RPC_SUPERVISOR_REQUEST_TIMEOUT`, RPC response timeouts). Background native update admission (250 ms) and update-job recovery (1,000 ms) loops run as non-overlapping `.unref()`'d self-rescheduling timers cancelled during `shutdown()`, and the Pi update-job poller is skipped under `--agent omp`.
+
+### Canonical route policy registry
+
+`lib/server/route-policy.mjs` is the single source of truth for guarded route metadata across files, tabs, updates, and system/network endpoints (`ROUTE_POLICIES`, `LOCALHOST_ONLY_POST_ROUTES`, `matchRoutePolicy`, `enforceRoutePolicyPreamble`). `lib/trust-boundaries.mjs` imports and re-exports `LOCALHOST_ONLY_POST_ROUTES` directly from `lib/server/route-policy.mjs`. `bin/pi-webui.mjs` enforces `enforceRoutePolicyPreamble()` once at `/api/*` dispatch after remote PIN auth while preserving route handler bodies and exact pre-existing status codes and messages.
+
+### Focused validation
+
+- `tests/route-policy.test.mjs`: single-source-of-truth identity checks, table integrity, and real-HTTP local-vs-remote Pi and OMP matrices.
+- `tests/tab-lifecycle-failures-harness.test.mjs`: delayed-exit and SIGTERM-ignoring direct reload/CWD sequencing, failed-stop refusal, failed-reload listener preservation, concurrent transition 409/close races, pre-send vs unknown-outcome timeout activity checks, early SSE disconnect hygiene, and post-header response guards.
+- `tests/sse-backpressure-harness.test.mjs`: deterministic first-frame `webui_connected` delivery and slow-client eviction.
 
 ### Draft routing
 

@@ -1,4 +1,7 @@
 import { ProjectTrustStore } from "@earendil-works/pi-coding-agent";
+import { LOCALHOST_ONLY_POST_ROUTES } from "./server/route-policy.mjs";
+
+export { LOCALHOST_ONLY_POST_ROUTES };
 
 export const TRUST_GUARD_TYPES = new Set([
   "none",
@@ -8,37 +11,6 @@ export const TRUST_GUARD_TYPES = new Set([
   "feature-flag",
   "upstream-rpc",
   "read-only",
-]);
-
-/** HTTP POST routes that mutate server state and require a localhost client. */
-export const LOCALHOST_ONLY_POST_ROUTES = new Map([
-  ["/api/network/open", "Opening to the network is only allowed from localhost"],
-  ["/api/network/close", "Closing network access is only allowed from localhost"],
-  ["/api/remote-auth/settings", "Remote PIN authentication settings are only allowed from localhost"],
-  ["/api/workflow-policy", "Workflow policy setup is only allowed from localhost"],
-  ["/api/subagents/config", "Saving subagent launch-slot configuration is only allowed from localhost"],
-  ["/api/subagents/cancel", "Cancelling subagent runs is only allowed from localhost"],
-  ["/api/subagents/dismiss", "Dismissing retained subagent runs is only allowed from localhost"],
-  ["/api/recovery/plan", "Opening recovery plans is only allowed from localhost"],
-  ["/api/restart", "Restart is only allowed from localhost"],
-  ["/api/update", "Updating Pi from the Web UI is only allowed from localhost"],
-  ["/api/component-update", "Component updates are only allowed from localhost"],
-  ["/api/update/plan", "Creating update plans is only allowed from localhost"],
-  ["/api/update/apply", "Applying updates is only allowed from localhost"],
-  ["/api/update/rollback", "Rolling back updates is only allowed from localhost"],
-  ["/api/shutdown", "Shutdown is only allowed from localhost"],
-  ["/api/optional-feature-install", "Installing optional Web UI features is only allowed from localhost"],
-  ["/api/optional-feature-migration/recheck", "Rechecking optional feature migration is only allowed from localhost"],
-  ["/api/optional-feature-migration/dismiss", "Dismissing optional feature migration is only allowed from localhost"],
-  ["/api/skill-file", "Saving skill files is only allowed from localhost"],
-  ["/api/files", "Deleting files from the Web UI is only allowed from localhost"],
-  ["/api/files/content", "Saving files from the Web UI is only allowed from localhost"],
-  ["/api/files/create", "Creating files from the Web UI is only allowed from localhost"],
-  ["/api/files/move", "Moving files from the Web UI is only allowed from localhost"],
-  ["/api/files/open-default", "Opening files in the default editor is only allowed from localhost"],
-  ["/api/session-delete", "Deleting sessions is only allowed from localhost"],
-  ["/api/auth-logout", "Removing stored provider credentials is only allowed from localhost"],
-  ["/api/themes/custom", "Saving custom themes is only allowed from localhost"],
 ]);
 
 export const REMOTE_SHELL_WARNING =
