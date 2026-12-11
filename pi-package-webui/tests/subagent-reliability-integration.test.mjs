@@ -1,4 +1,5 @@
 import { createActivityAgentsController } from "../public/activity-agents-controller.mjs";
+import { canonicalInstancesFromPublicRun } from "../lib/helper/subagent-observer.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
@@ -6,10 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const [server, app, helper] = await Promise.all([
+const [server, app] = await Promise.all([
   readFile(join(root, "bin", "pi-webui.mjs"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
   readFile(join(root, "public", "app.js"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
-  readFile(join(root, "lib", "webui-helper-core.mjs"), "utf8").then((value) => value.replace(/\r\n/g, "\n")),
 ]);
 
 function sourceBetween(text, start, end) {
@@ -101,14 +101,41 @@ assert.deepEqual(JSON.parse(JSON.stringify(normalized.runs[0])), {
 }, "server should preserve public recovery flags without leaking prompt, path, or raw fleet-entry fields");
 assert.equal(normalizationContext.normalizePayload({ version: 1, fleet: { version: 1, totalActive: 1, omitted: 2 }, runs: [] }).fleet, null, "invalid aggregate counts should be discarded");
 
-const canonicalProjectionSource = sourceBetween(
-  helper,
-  "function canonicalInstancesFromPublicRun(",
-  "\n  /**\n   * Canonical, deduplicated projection",
-);
-assert.match(canonicalProjectionSource, /Number\.isFinite\(run\.endedAt\) \? run\.endedAt : startedAt/, "a terminal run without endedAt should use one stable fallback timestamp");
-assert.doesNotMatch(canonicalProjectionSource, /endedAt[^\n]*Date\.now\(\)/, "terminal projection timestamps must not change on every status poll");
-assert.match(canonicalProjectionSource, /open: true,[\s\S]*refresh: true,[\s\S]*cancel: status === "running" && !workflow && !recovered[\s\S]*outputRef: \{ kind: "helper"/, "recovered fleet rows should expose a read-only helper output view while lifecycle control remains blocked");
+const terminalWithoutEndedAt = {
+  id: "run-terminal-no-end",
+  source: "async",
+  status: "done",
+  startedAt: 12345,
+  agents: [{ id: "run-terminal-no-end:0:worker", name: "worker", status: "done" }],
+};
+const firstTerminalProjection = canonicalInstancesFromPublicRun(terminalWithoutEndedAt, new Set(), "session-1");
+await new Promise((resolve) => setTimeout(resolve, 15));
+const secondTerminalProjection = canonicalInstancesFromPublicRun(terminalWithoutEndedAt, new Set(), "session-1");
+assert.equal(firstTerminalProjection[0].endedAt, 12345, "a terminal run without endedAt should fall back to startedAt");
+assert.equal(firstTerminalProjection[0].updatedAt, 12345, "a terminal run without endedAt should keep updatedAt anchored to startedAt");
+assert.equal(secondTerminalProjection[0].endedAt, firstTerminalProjection[0].endedAt, "terminal projection timestamps must not drift across polls");
+assert.equal(secondTerminalProjection[0].updatedAt, firstTerminalProjection[0].updatedAt, "terminal projection updatedAt must not drift across polls");
+const terminalWithEndedAt = canonicalInstancesFromPublicRun({ ...terminalWithoutEndedAt, endedAt: 20000 }, new Set(), "session-1");
+assert.equal(terminalWithEndedAt[0].endedAt, 20000, "explicit terminal endedAt after startedAt should be preserved");
+
+const recoveredProjection = canonicalInstancesFromPublicRun({
+  id: "fleet:opaque",
+  source: "recovered",
+  status: "running",
+  controllable: false,
+  startedAt: 10,
+  agents: [{ id: "fleet:opaque:agent", name: "Recovery scout", status: "running" }],
+}, new Set(), "session-1");
+assert.deepEqual(recoveredProjection[0].capabilities, { open: true, refresh: true, cancel: false, steer: false }, "recovered fleet rows should expose read-only helper views while lifecycle control remains blocked");
+assert.equal(recoveredProjection[0].outputRef?.kind, "helper", "recovered fleet rows should bind to helper output refs");
+const ordinaryRunningProjection = canonicalInstancesFromPublicRun({
+  id: "run-live",
+  source: "async",
+  status: "running",
+  startedAt: 20,
+  agents: [{ id: "run-live:0:worker", name: "worker", status: "running" }],
+}, new Set(), "session-1");
+assert.equal(ordinaryRunningProjection[0].capabilities.cancel, true, "ordinary running async rows should retain cancel capability");
 assert.match(server, /unavailable: rawAgent\.unavailable === true[\s\S]*unavailableReason: rawAgent\.unavailable === true/, "server normalization should preserve truthful recovered-output unavailability metadata");
 
 const interactionSource = sourceBetween(

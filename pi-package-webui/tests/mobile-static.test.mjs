@@ -43,7 +43,14 @@ const [pkgRaw, html, css, app, server, extension, readme, technical, development
 ]);
 const pkg = JSON.parse(pkgRaw);
 const manifest = JSON.parse(manifestRaw);
-const helper = await readFile(join(root, "lib", "webui-helper-core.mjs"), "utf8");
+const [helperShims, helperPolicy, helperSubagents, helperCoreModule, helperFsPromises, helperOs] = await Promise.all([
+  import("../lib/helper/pi-session-shims.mjs"),
+  import("../lib/helper/resource-sampling-policy.mjs"),
+  import("../lib/helper/subagent-observer.mjs"),
+  import("../lib/webui-helper-core.mjs"),
+  import("node:fs/promises"),
+  import("node:os"),
+]);
 const codexAuth = await readFile(join(root, "lib", "codex-usage-auth.mjs"), "utf8");
 const optionalFeatureCatalog = await readFile(join(root, "lib", "optional-feature-catalog.mjs"), "utf8");
 
@@ -1432,8 +1439,76 @@ const subagentGateExecutionContext = { SETTINGS_THINKING_OPTIONS: ["off", "minim
 vm.runInNewContext(`${subagentGateExecutionSource}\nthis.resolveSubagentGateExecution = subagentGateAttemptExecutionValues;`, subagentGateExecutionContext);
 assert.deepEqual(JSON.parse(JSON.stringify(subagentGateExecutionContext.resolveSubagentGateExecution({ provider: "openrouter", model: "openrouter/moonshotai/kimi-k3:high" }))), ["openrouter/moonshotai/kimi-k3", "high"], "gate rows should split a thinking suffix from a fully qualified model");
 assert.deepEqual(JSON.parse(JSON.stringify(subagentGateExecutionContext.resolveSubagentGateExecution({ provider: "openrouter", model: "moonshotai/kimi-k3:medium" }))), ["openrouter/moonshotai/kimi-k3", "medium"], "gate rows should add a separately reported provider without duplicating it");
-assert.match(helper, /async function enrichAsyncSubagentAgent\(run, agent, statusByDir\)[\s\S]*status\.json[\s\S]*agent\.model = subagentModel\(step\.model\)[\s\S]*agent\.thinking = subagentThinking\(step\.thinking\)/, "WebUI helper should enrich async children from effective lifecycle model and reasoning metadata");
-assert.match(helper, /SUBAGENT_GATE_UPDATE_EVENT[\s\S]*function publicSubagentGates\(\)[\s\S]*failureKind[\s\S]*gates = publicSubagentGates\(\)/, "WebUI helper should publish bounded retry-gate lifecycle data");
+{
+  const enrichRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-helper-subagent-"));
+  const previousSettings = process.env.PI_WEBUI_SETTINGS_FILE;
+  process.env.PI_WEBUI_SETTINGS_FILE = join(enrichRoot, "settings.json");
+  try {
+    await helperFsPromises.writeFile(process.env.PI_WEBUI_SETTINGS_FILE, "{}\n", "utf8");
+    const statusDir = join(enrichRoot, "async-run");
+    await helperFsPromises.mkdir(statusDir, { recursive: true });
+    await helperFsPromises.writeFile(join(statusDir, "status.json"), JSON.stringify({
+      runId: "run-enrich",
+      steps: [{ agent: "reviewer", status: "running", model: "anthropic/claude-opus-4-6", thinking: "high" }],
+    }), "utf8");
+    const busHandlers = new Map();
+    const statuses = [];
+    const observerPi = {
+      events: {
+        on(name, fn) {
+          const set = busHandlers.get(name) || new Set();
+          set.add(fn);
+          busHandlers.set(name, set);
+          return () => set.delete(fn);
+        },
+        emit(name, value) {
+          for (const fn of [...(busHandlers.get(name) || [])]) fn(value);
+        },
+      },
+      appendEntry() {},
+      sendMessage() {},
+    };
+    const observer = helperSubagents.createSubagentObserver(observerPi);
+    const observerCtx = {
+      mode: "rpc",
+      hasUI: true,
+      cwd: enrichRoot,
+      sessionManager: { getBranch: () => [], getSessionId: () => "sess-1" },
+      ui: { setStatus: (key, value) => statuses.push({ key, value }), notify() {} },
+    };
+    await observer.handleSessionReset(observerCtx);
+    observerPi.events.on(helperSubagents.SUBAGENT_RPC_REQUEST_EVENT, (req) => {
+      if (req.method === "status" && req.params?.id === "run-enrich") {
+        observerPi.events.emit(`${helperSubagents.SUBAGENT_RPC_REPLY_PREFIX}${req.requestId}`, {
+          success: true,
+          data: { text: `Dir: ${statusDir}\n` },
+        });
+      }
+    });
+    observerPi.events.emit(helperSubagents.SUBAGENT_GATE_UPDATE_EVENT, {
+      id: "gate-1",
+      status: "running",
+      requiredSuccesses: 1,
+      qualifyingSuccesses: 0,
+      attempts: [{ id: "att-1", runId: "run-enrich", agent: "reviewer", status: "running", failureKind: "timeout" }],
+    });
+    observerPi.events.emit(helperSubagents.SUBAGENT_GATE_UPDATE_EVENT, { id: "", status: "running", attempts: [] });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const latestV1 = statuses.filter((s) => s.key === helperSubagents.WEBUI_SUBAGENTS_STATUS_KEY).at(-1);
+    assert.ok(latestV1, "observer should publish v1 subagent status updates");
+    const parsedV1 = JSON.parse(latestV1.value.slice(helperSubagents.WEBUI_SUBAGENTS_PAYLOAD_PREFIX.length));
+    const enrichedRun = parsedV1.runs.find((run) => run.id === "run-enrich");
+    assert.equal(enrichedRun?.agents?.[0]?.model, "anthropic/claude-opus-4-6", "WebUI helper should enrich async children from status.json model metadata");
+    assert.equal(enrichedRun?.agents?.[0]?.thinking, "high", "WebUI helper should enrich async children from status.json reasoning metadata");
+    assert.equal(parsedV1.gates.length, 1, "blank-id gate updates should be discarded");
+    assert.equal(parsedV1.gates[0].attempts[0].failureKind, "timeout", "WebUI helper should publish bounded retry-gate lifecycle data");
+    observer.handleShutdown();
+  } finally {
+    if (previousSettings === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
+    else process.env.PI_WEBUI_SETTINGS_FILE = previousSettings;
+    await helperFsPromises.rm(enrichRoot, { recursive: true, force: true });
+  }
+}
 assert.match(extension, /registerSubagentGate\(pi\)[\s\S]*session_shutdown[\s\S]*subagentGate\.dispose\(\)/, "the WebUI package extension should own the retry-gate tool lifecycle without another extension package");
 assert.match(server, /function normalizeWebuiSubagentPayload\(value\)[\s\S]*model: normalizeWebuiSubagentText\(rawAgent\.model, 240\)[\s\S]*thinking: normalizeWebuiSubagentText\(rawAgent\.thinking, 40\)/, "server should bound model and reasoning metadata in the cross-tab overview");
 assert.match(server, /WEBUI_SUBAGENT_GATE_LIMIT[\s\S]*rawGate\.attempts[\s\S]*failureKind: normalizeWebuiSubagentText\(rawAttempt\.failureKind, 80\)[\s\S]*totalGates/, "server should bound retry gates and expose their cross-tab total");
@@ -1567,13 +1642,72 @@ assert.match(rpcProtocol, /PI_RPC_JSONL_LINE_MAX_BYTES = 32 \* 1024 \* 1024/, "P
 assert.match(rpcTransports, /import \{ PI_RPC_JSONL_LINE_MAX_BYTES \} from "\.\.\/rpc-supervisor-protocol\.mjs"/, "direct and supervised transports must share the protocol line limit");
 assert.match(rpcTransports, /function ensureStderrMirrorErrorHandler\(stream\)[\s\S]*stream\.on\("error"/, "Pi stderr mirroring should contain asynchronous closed-sink failures");
 assert.match(rpcTransports, /type: "pi_stdout_line_too_large"[\s\S]*discardingOversizedLine/, "oversized unterminated Pi RPC lines should be discarded until their newline");
-assert.match(helper, /SUBAGENT_RPC_REQUEST_EVENT = "subagents:rpc:v1:request"/, "Web UI helper should use pi-subagents' stable status RPC");
-assert.match(helper, /case "subagent-output":[\s\S]*subagentOutputSnapshot\(payload\)/, "Web UI helper should return bounded live state and recent output for the selected child agent");
-assert.match(helper, /function subagentTranscriptOutput\(sessionFile\)[\s\S]*const empty = \{ recentOutput: \[\], transcript: \[\] \}[\s\S]*transcript: subagentTranscriptMessages\(boundedCandidates\)/, "subagent transcript extraction should return bounded structured entries alongside recentOutput");
-assert.match(helper, /line\.trim\(\)\.toLowerCase\(\) === "\(no output\)"/, "subagent transcript extraction should suppress empty tool-result markers");
+assert.equal(helperSubagents.SUBAGENT_RPC_REQUEST_EVENT, "subagents:rpc:v1:request", "Web UI helper should use pi-subagents' stable status RPC");
+assert.equal(helperSubagents.SUBAGENT_ASYNC_STARTED_EVENT, "subagent:async-started", "Web UI helper should track async start lifecycle events");
+assert.equal(helperSubagents.SUBAGENT_ASYNC_COMPLETE_EVENT, "subagent:async-complete", "Web UI helper should track async completion lifecycle events");
+{
+  const transcriptRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-transcript-"));
+  try {
+    const jsonlFile = join(transcriptRoot, "child.jsonl");
+    await helperFsPromises.writeFile(jsonlFile, [
+      JSON.stringify({ type: "message", timestamp: 1, message: { role: "assistant", content: [{ type: "text", text: "first line" }] } }),
+      JSON.stringify({ type: "message", timestamp: 2, message: { role: "toolResult", toolName: "bash", content: [{ type: "text", text: "(no output)\nactual output" }] } }),
+    ].join("\n"), "utf8");
+    const parsedTranscript = helperSubagents.subagentTranscriptOutput(jsonlFile);
+    assert.deepEqual(parsedTranscript.recentOutput, ["first line", "actual output"], "subagent transcript extraction should suppress empty tool-result markers");
+    assert.equal(parsedTranscript.transcript.length, 2, "subagent transcript extraction should return bounded structured entries alongside recentOutput");
+    assert.deepEqual(helperSubagents.subagentTranscriptOutput(join(transcriptRoot, "not-jsonl.txt")), { recentOutput: [], transcript: [] }, "non-jsonl transcript paths should return empty output");
+  } finally {
+    await helperFsPromises.rm(transcriptRoot, { recursive: true, force: true });
+  }
+}
 assert.match(server, /function normalizeWebuiSubagentTranscript\(value\)[\s\S]*remainingParts = WEBUI_SUBAGENT_OUTPUT_LINE_LIMIT[\s\S]*const transcript = normalizeWebuiSubagentTranscript\(rawAgent\.transcript\)/, "server output normalization should preserve the structured transcript under the existing line limit");
-assert.match(helper, /SUBAGENT_ASYNC_STARTED_EVENT = "subagent:async-started"[\s\S]*SUBAGENT_ASYNC_COMPLETE_EVENT = "subagent:async-complete"/, "Web UI helper should track async subagent lifecycle events");
-assert.match(helper, /pi\.on\("tool_execution_start"[\s\S]*event\.toolName !== "subagent"[\s\S]*pi\.on\("tool_execution_end"/, "Web UI helper should track foreground subagent executions");
+{
+  const fgHandlers = new Map();
+  const fgCommands = new Map();
+  const fgNotices = [];
+  const fgStatuses = [];
+  const fgPi = {
+    events: { on: () => () => {}, emit() {} },
+    on(name, fn) { fgHandlers.set(name, [...(fgHandlers.get(name) || []), fn]); },
+    registerCommand(name, cmd) { fgCommands.set(name, cmd); },
+    registerTool() {},
+    getAllTools: () => [],
+    getActiveTools: () => [],
+    setActiveTools() {},
+    appendEntry() {},
+    sendMessage() {},
+    getCommands: () => [],
+  };
+  helperCoreModule.default(fgPi, { host: "omp" });
+  const fgCtx = {
+    mode: "rpc",
+    hasUI: true,
+    cwd: root,
+    sessionManager: { getBranch: () => [] },
+    ui: { setStatus: (key, value) => fgStatuses.push({ key, value }), notify: (msg) => fgNotices.push(msg) },
+  };
+  for (const fn of fgHandlers.get("tool_execution_start") || []) {
+    fn({ toolName: "read", toolCallId: "non-subagent", args: { path: "a" } }, fgCtx);
+    fn({ toolName: "subagent", toolCallId: "fg-call-1", args: { agent: "scout" } }, fgCtx);
+  }
+  await fgCommands.get("webui-helper").handler(JSON.stringify({
+    requestId: "fg-out",
+    action: "subagent-output",
+    payload: { runId: "fg-call-1", agentId: "fg-call-1:0:scout" },
+  }), fgCtx);
+  const fgOutPayload = JSON.parse(fgNotices.at(-1).slice("__PI_WEBUI_HELPER_RESPONSE__:".length));
+  assert.equal(fgOutPayload.ok, true, "Web UI helper should return bounded live state for foreground subagent output");
+  assert.equal(fgOutPayload.data.agent.name, "scout");
+  for (const fn of fgHandlers.get("tool_execution_end") || []) {
+    fn({ toolName: "subagent", toolCallId: "fg-call-1", isError: false }, fgCtx);
+  }
+  const latestFgV1 = fgStatuses.filter((s) => s.key === helperSubagents.WEBUI_SUBAGENTS_STATUS_KEY).at(-1);
+  const parsedFgV1 = JSON.parse(latestFgV1.value.slice(helperSubagents.WEBUI_SUBAGENTS_PAYLOAD_PREFIX.length));
+  assert.equal(parsedFgV1.runs.some((run) => run.id === "non-subagent"), false, "non-subagent tool executions must not be tracked as subagent runs");
+  assert.equal(parsedFgV1.runs.find((run) => run.id === "fg-call-1")?.status, "done", "Web UI helper should track foreground subagent executions through completion");
+  for (const fn of fgHandlers.get("session_shutdown") || []) fn({}, fgCtx);
+}
 assert.match(usageControllerSource, /if \(normalized === "prolite"\) return "Usage";/, "Codex Prolite plan labels should display as Usage in the side panel");
 assert.match(usageControllerSource, /api\(`\/api\/codex-usage\$\{suffix\}`, \{ scoped: false \}\)/, "Codex usage should load through a server endpoint without browser credentials");
 assert.match(app, /restoreSidePanelSectionState\(\);\n[\s\S]{0,200}?bindSidePanelSectionToggles\(\);/, "side panel section state should restore before toggles are bound");
@@ -2214,8 +2348,50 @@ assert.match(app, /async function openNativeToolsSelector\(\) \{ return openNati
 assert.match(app, /async function openNativeSkillsSelector\(\) \{ return openNativeResourceSelector\("skills"\); \}/, "Skills Setup should use the shared scoped resource owner");
 assert.match(app, /read: async \(kind, selection, target\)[\s\S]*nativeResourceSelectionQuery\(selection\)[\s\S]*const body = \{ scope: selection.scope \}[\s\S]*body\[kind === "tools" \? "enabledTools" : "enabledSkills"\] = change.enabled[\s\S]*tabId: target.tabId/, "resource reads and full-set writes must retain scope, kind and original target");
 assert.match(server, /updateWebuiSettings\(\(current\) => \(\{\s+resourceDefaults: \{\s+tools: \{[\s\S]*updateWebuiSettings\(\(current\) => \(\{\s+resourceDefaults: \{\s+skills: \{/, "server should persist global tool and skill defaults in the shared Web UI settings file");
-assert.match(helper, /const directive = branchResourceDirective\(lastBranchConfig\(ctx, TOOLS_CONFIG_TYPE\), "tools"\);[\s\S]*?directive\.pinned\s+\? \{ names: directive\.names \|\| \[\], source: "session" \}\s+: resolveResourceSelection\(resourceDefaults, "tools"/, "session tool entries should take precedence over global defaults");
-assert.match(helper, /const directive = branchResourceDirective\(lastBranchConfig\(ctx, SKILLS_CONFIG_TYPE\), "skills"\);[\s\S]*?if \(directive\.pinned && directive\.legacyDisabledNames !== null\)/, "session skill entries should take precedence over global defaults");
+{
+  const policyRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-policy-"));
+  const previousSettings = process.env.PI_WEBUI_SETTINGS_FILE;
+  process.env.PI_WEBUI_SETTINGS_FILE = join(policyRoot, "settings.json");
+  try {
+    await helperFsPromises.writeFile(process.env.PI_WEBUI_SETTINGS_FILE, JSON.stringify({
+      version: 8,
+      resourceDefaults: {
+        tools: { enabledTools: ["read", "write"] },
+        skills: { enabledSkills: ["skill-a"] },
+      },
+    }), "utf8");
+    let activeTools = ["read", "write", "bash"];
+    let branchEntries = [
+      { type: "custom", customType: helperPolicy.TOOLS_CONFIG_TYPE, data: { enabledTools: ["bash"] } },
+      { type: "custom", customType: helperPolicy.SKILLS_CONFIG_TYPE, data: { disabledSkills: ["skill-a"] } },
+    ];
+    const policyPi = {
+      getAllTools: () => ["read", "write", "bash"].map((name) => ({ name })),
+      getActiveTools: () => [...activeTools],
+      setActiveTools: (names) => { activeTools = [...names]; },
+      appendEntry() {},
+    };
+    const policyCtx = {
+      mode: "rpc",
+      model: { provider: "fixture", id: "default" },
+      sessionManager: { getBranch: () => branchEntries },
+      getSystemPromptOptions: () => ({ skills: [{ name: "skill-a" }, { name: "skill-b" }] }),
+      ui: { notify() {} },
+    };
+    const policy = helperPolicy.createResourceSamplingPolicy(policyPi);
+    await policy.handleSessionStart(policyCtx);
+    assert.deepEqual(activeTools, ["bash"], "session tool entries should take precedence over global defaults");
+    assert.deepEqual(policy.skillState(policyCtx).enabledSkills, ["skill-b"], "session skill entries (including legacy disabledSkills) should take precedence over global defaults");
+    branchEntries = [];
+    await policy.recomputeResourceState(policyCtx);
+    assert.deepEqual(activeTools, ["read", "write"], "unpinned sessions should fall back to global tool defaults");
+    assert.deepEqual(policy.skillState(policyCtx).enabledSkills, ["skill-a"], "unpinned sessions should fall back to global skill defaults");
+  } finally {
+    if (previousSettings === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
+    else process.env.PI_WEBUI_SETTINGS_FILE = previousSettings;
+    await helperFsPromises.rm(policyRoot, { recursive: true, force: true });
+  }
+}
 assert.match(technical, /Session only[\s\S]*Global default/, "technical reference should document resource selector scopes");
 assert.match(app, /const tags = Array\.isArray\(item\.tags\)[\s\S]*?item\.badge, \.\.\.tags/, "native selector filtering should include extra resource tags");
 assert.match(app, /publishMenuContainer\?\.addEventListener\("pointerenter", \(\) => \{[\s\S]*?setPublishMenuOpen\(true\);[\s\S]*?\}\)/, "Publish menu should expand on hover");
@@ -2658,10 +2834,37 @@ assert.deepEqual(pkg.pi?.extensions, ["./index.ts", "./session-summary.ts"], "we
 assert.equal(pkg.pi?.skills, undefined, "webui Pi manifest should not own companion skills");
 assert.equal(pkg.pi?.prompts, undefined, "webui Pi manifest should not own companion prompts");
 assert.equal(pkg.pi?.themes, undefined, "webui Pi manifest should not own companion themes");
-assert.match(helper, /function installRpcUserBashSupport\(\)/, "Web UI RPC helper should patch RPC bash execution for user_bash events");
-assert.match(helper, /runner\?\.hasHandlers\?\.\("user_bash"\)[\s\S]*runner\.emitUserBash/, "Web UI RPC helper should emit user_bash before default bash execution");
-assert.match(helper, /eventResult\?\.operations[\s\S]*original\.call\(this, command, onChunk, nextOptions\)/, "Web UI RPC helper should pass extension-provided bash operations to Pi execution");
-assert.match(helper, /eventResult\?\.result[\s\S]*recordBashResult/, "Web UI RPC helper should preserve extension-provided bash results in session history");
+{
+  const bashCalls = [];
+  class StaticCheckBashSession {
+    constructor(extensionRunner) {
+      this.extensionRunner = extensionRunner;
+      this._cwd = "/tmp";
+      this.recorded = [];
+    }
+    recordBashResult(command, result, options) { this.recorded.push({ command, result, options }); }
+    async executeBash(command, onChunk, options) {
+      bashCalls.push({ command, onChunk, options });
+      return { output: "original", exitCode: 0 };
+    }
+  }
+  assert.equal(helperShims.installRpcUserBashSupport(StaticCheckBashSession), true, "Web UI RPC helper should patch RPC bash execution for user_bash events");
+  const customOps = { run: () => {} };
+  const opsSession = new StaticCheckBashSession({
+    hasHandlers: (event) => event === "user_bash",
+    emitUserBash: async () => ({ operations: customOps }),
+  });
+  await opsSession.executeBash("echo ops", null, { timeout: 1 });
+  assert.equal(bashCalls.at(-1)?.options?.operations, customOps, "Web UI RPC helper should pass extension-provided bash operations to Pi execution");
+  const resultSession = new StaticCheckBashSession({
+    hasHandlers: (event) => event === "user_bash",
+    emitUserBash: async () => ({ result: { output: "ext", exitCode: 0 } }),
+  });
+  const intercepted = await resultSession.executeBash("echo ext", null, { excludeFromContext: true });
+  assert.deepEqual(intercepted, { output: "ext", exitCode: 0 });
+  assert.equal(resultSession.recorded.length, 1, "Web UI RPC helper should preserve extension-provided bash results in session history");
+  assert.equal(bashCalls.length, 1, "intercepted bash results must not execute the original bash fallback");
+}
 assert.ok(pkg.scripts?.check?.includes("node tests/syntax-check.mjs"), "check script should run the production syntax walker");
 assert.ok(pkg.scripts?.check?.includes("node tests/run-all.mjs"), "check script should run the shared test runner");
 
