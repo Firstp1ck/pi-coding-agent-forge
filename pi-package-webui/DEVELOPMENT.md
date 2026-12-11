@@ -324,7 +324,7 @@ node tests/syntax-highlight.test.mjs
 node tests/syntax-highlighting-static.test.mjs
 ```
 
-`tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, asset/cache revision coherence, and documentation coverage. When changing browser assets, advance `styles.css?v=`, `app.js?v=`, and `CACHE_NAME` together; several static tests assert those exact values.
+`tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, and documentation coverage. Asset and cache-manifest coherence (`APP_SHELL` completeness, static imports, `index.html` references, and valid `CACHE_NAME` format) is enforced centrally by `tests/asset-manifest-coherence.test.mjs` rather than literal version pins in individual static tests; full production JS/MJS syntax checking is enforced by `tests/syntax-check.mjs`.
 
 ## Queue assertion performance
 
