@@ -9272,7 +9272,7 @@ async function getDraftCommandData(cwd = "") {
     try {
       const statuses = await optionalFeaturePackageStatuses(effectiveCwd);
       for (const feature of statuses?.features || []) {
-        if (feature?.status === "missing") continue;
+        if (!feature?.ready || feature.disabled) continue;
         for (const cmd of DRAFT_OPTIONAL_FEATURE_COMMANDS[feature.featureId] || []) {
           extensionCommands.push({ ...cmd, source: "extension" });
         }

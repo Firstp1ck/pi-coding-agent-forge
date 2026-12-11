@@ -90,7 +90,7 @@ Fresh installations start with the compact desktop layout when the Web UI can co
 
 Press **Pi** at the top left, or press the **New thread** (pencil) button and choose **No project**, to open an empty conversation. Its thread and folder are created when you send the first message. If you type and switch away, your text appears as a **Draft** in Inbox. Reopen it to continue, or close it to discard the text. Drafts cannot be settled. Existing sessions stay open; resuming one reuses its folder. From the empty screen, **Open workspace** or a recent folder chooses where your first prompt will run without opening a terminal. A saved Draft keeps both its text and selected folder.
 
-The **New thread** button opens a searchable folder list: the current folder, No project, pinned and recent folders, **Browse…** and **Branch worktree…**. Picking a folder opens an empty draft there; nothing starts until your first prompt. On the empty screen, click the **Workspace** value to switch the draft's folder from the same list. Branch worktree still creates its thread right away.
+The **New thread** button opens a searchable folder list: the current folder, No project, pinned and recent folders, **Browse…** and **Branch worktree…**. Picking a folder opens an empty draft there; nothing starts until your first prompt. On the empty screen, click the **Workspace** value to switch the draft's folder from the same list. The footer already shows the draft folder's Git status, model and effort. Branch worktree still creates its thread right away.
 
 In the folder picker, **Pinned folders** appears above **Current location**, and **Create a folder** appears above the folder list. Both sections start expanded and can be collapsed.
 

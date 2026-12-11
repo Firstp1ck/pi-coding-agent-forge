@@ -421,9 +421,10 @@ test('a No project draft ignores the git footer cached by the previous thread', 
   await openPalette(page);
   await paletteOption(page, /No project/).click();
   await expectDraftFolder(page, 'No Project');
-  await expect(page.locator('#statusBar')).toContainText('Ready for your first message');
+  // The draft builds its own footer; the cached payload of the previous thread never shows.
+  await expect(page.locator('#statusBar')).toHaveClass(/statusbar-git-footer/);
+  await expect(page.locator('#statusBar')).toContainText('No Project');
   await expect(page.locator('#statusBar')).not.toContainText('stale-previous-thread');
-  await expect(page.locator('#statusBar')).not.toHaveClass(/statusbar-git-footer/);
 });
 
 test('the first prompt shows at once and is sent before the new thread finishes loading its UI', async ({ page, emptyStartup }) => {

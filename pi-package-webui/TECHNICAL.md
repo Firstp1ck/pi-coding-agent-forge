@@ -8,6 +8,8 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 On an empty conversation, Open workspace selects a folder without starting Pi. The first nonempty prompt creates the session in that folder. Leaving typed text saves a browser Draft with its selected folder, including across reloads. A blank folder selection stays in the current page only until you type or send. Pinned folders and folder creation work before any terminal exists. Existing-session, split and restore actions keep their current behavior.
 
+Before the first message, the footer shows the Git footer chips for the draft: the folder (or **No Project**, which opens the folder picker), its Git branch and changes, the model, and the effort. Clicking **no repo** asks for confirmation, starts the draft's thread in that folder without sending your typed text, and then opens Git repository setup, because setup runs inside a live session. Optional features whose packages are registered with Pi show as **Enabled** on a draft: they load when the first message starts the thread. Tool access for tool-managed features can be changed only after the thread starts.
+
 
 ## Starting threads
 

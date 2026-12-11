@@ -10982,6 +10982,19 @@ function isOptionalFeatureDisabled(featureId) {
   return disabledOptionalFeatures.has(featureId);
 }
 
+/**
+ * True on a browser draft (no session yet) when the feature's package is
+ * registered with Pi and not disabled, so it loads with the first message.
+ * Drafts cannot detect features that only announce themselves through a live
+ * session (tools, status entries, widgets), so registration stands in for it.
+ */
+function optionalFeatureReadyForDraft(featureId) {
+  if (activeTabId || isOptionalFeatureDisabled(featureId)) return false;
+  const status = optionalFeaturePackageStatus(featureId);
+  if (!status || status.resourceConflict || status.updateAvailable || status.disabled) return false;
+  return status.ready === true || ["registered", "local-resource"].includes(status.state);
+}
+
 function isOptionalFeatureEnabled(featureId) {
   return isOptionalFeatureDetected(featureId) && !isOptionalFeatureDisabled(featureId);
 }
@@ -16571,6 +16584,7 @@ const draftConversations = createDraftConversations();
 const draftSubmissions = new Set();
 const draftSelectionsById = new Map();
 const draftGitPanelByCwd = new Map();
+let draftCommandCatalog = { raw: [], available: [] };
 let draftModelDefaults = { provider: "", model: "", thinkingLevel: "off", enabledModels: [] };
 let draftNavigationRevision = 0;
 let reportedDraftStorageError = "";
@@ -16632,11 +16646,16 @@ function isCurrentDraftContext(draftContext) {
 
 function buildDraftGitFooterPayload() {
   const draftCwd = activeDraftCwd();
-  if (activeTabId || !draftCwd || isOptionalFeatureDisabled("gitFooterStatus")) return null;
-  const displayCwd = normalizeDisplayPath(draftCwd);
-  const panelEntry = draftGitPanelByCwd.get(draftCwd);
+  if (activeTabId || isOptionalFeatureDisabled("gitFooterStatus")) return null;
+  const displayCwd = draftCwd ? normalizeDisplayPath(draftCwd) : "No Project";
+  const panelEntry = draftCwd ? draftGitPanelByCwd.get(draftCwd) : null;
   const meta = [
-    { key: "cwd", label: "cwd", value: displayCwd, title: `Workspace: ${displayCwd}` },
+    {
+      key: "cwd",
+      label: "cwd",
+      value: displayCwd,
+      title: draftCwd ? `Workspace: ${displayCwd}` : "No Project: your first message starts the conversation in its own folder",
+    },
   ];
   if (draftCwd && panelEntry) {
     if (panelEntry.ok && panelEntry.data) {
@@ -16749,6 +16768,7 @@ async function refreshDraftCommands(draftContext) {
     if (!isCurrentDraftContext(draftContext)) return;
     const raw = normalizeCommands(response.data?.commands || [], { dedupe: false });
     const available = normalizeCommands(response.data?.commands || []);
+    draftCommandCatalog = { raw, available };
     rawAvailableCommands = raw;
     availableCommands = available;
     updateOptionalFeatureAvailability();
@@ -22055,8 +22075,13 @@ function renderGitFooterPayloadMeta(chip, tab, payload) {
       action = "Click to choose or change the workspace folder for this draft.";
     }
   } else if (chip.key === "git" && cleanFooterPayloadText(chip.value, "").toLowerCase() === "no repo" && visible("webui-git-init")) {
-    options.onClick = () => startGitInitWorkflow();
-    action = "No Git repository detected. Click to initialize a repo, create README.md, add origin, and push main.";
+    if (tab) {
+      options.onClick = () => startGitInitWorkflow(tab.id);
+      action = "No Git repository detected. Click to initialize a repo, create README.md, add origin, and push main.";
+    } else {
+      options.onClick = () => startDraftGitInitWorkflow();
+      action = "No Git repository detected. Click to start this thread and initialize a repo, create README.md, add origin, and push main.";
+    }
   } else if (chip.key === "git" && visible("webui-branch-picker")) {
     options.onClick = () => setFooterBranchPickerOpen(!footerBranchPickerOpen);
     action = "Click to open, create, or switch branches. Worktree actions are the safe default for parallel work.";
@@ -41025,7 +41050,10 @@ function isCommandVisible(command) {
 }
 
 function commandCatalogForTab(tabId = activeTabId) {
-  return tabId ? commandCatalogsByTab.get(tabId) || { raw: [], available: [] } : { raw: [], available: [] };
+  if (tabId) return commandCatalogsByTab.get(tabId) || { raw: [], available: [] };
+  // A browser draft has no session yet; its catalog comes from the server's
+  // draft probe so optional features read as loaded before the first message.
+  return activeTabId ? { raw: [], available: [] } : draftCommandCatalog;
 }
 
 function visibleCommands() {
@@ -41991,6 +42019,7 @@ function optionalFeatureStatus(featureId) {
   if (detected && managedWithTools) return { label: "Enabled", className: "enabled", detail: doneDetail || `Tool access is enabled for the active Pi session${versionSuffix}`, command: installState?.command || "" };
   if (detected && !disabled) return { label: "Enabled", className: "enabled", detail: doneDetail || `Detected and enabled in Web UI${versionSuffix}`, command: installState?.command || "" };
   if (detected && disabled) return { label: "Disabled", className: "disabled", detail: `Detected, but disabled in Web UI${versionSuffix}` };
+  if (optionalFeatureReadyForDraft(featureId)) return { label: "Enabled", className: "enabled", detail: doneDetail || `Registered with Pi; loads when your first message starts the thread${versionSuffix}`, command: installState?.command || "" };
   if (packageStatus?.locallyConfigured) return { label: "Available locally", className: "installed", detail: doneDetail || `Enabled as a top-level Pi resource; reload this thread if the capability is not detected yet${versionSuffix}` };
   if (packageStatus?.installed && packageStatus?.configured) return { label: "Installed", className: "installed", detail: doneDetail || `Registered with Pi but not loaded in the active thread${versionSuffix}`, command: installState?.command || "" };
   if (packageStatus?.installed && !packageStatus?.configured) return {
@@ -42337,9 +42366,28 @@ function renderOptionalFeatureRow(feature) {
         successMessage: `${feature.label} was ${disabled ? "re-enabled" : "disabled again"}.`,
       });
     });
-  } else if (packageStatus?.ready) {
+  } else if (optionalFeatureReadyForDraft(feature.id) && feature.manageWith !== "tools") {
+    action.textContent = "Disable";
+    action.addEventListener("click", () => {
+      setOptionalFeatureDisabled(feature.id, true);
+      offerUndo({
+        message: `${feature.label} was disabled.`,
+        undo: () => setOptionalFeatureDisabled(feature.id, false),
+        successMessage: `${feature.label} was re-enabled.`,
+      });
+    });
+  } else if (optionalFeatureReadyForDraft(feature.id)) {
+    // Tool access is a per-session switch; a draft has no session to change yet.
+    action.textContent = "Disable";
+    action.disabled = true;
+    action.title = "Tool access can be changed after your first message starts the thread.";
+  } else if (packageStatus?.ready && activeTabId) {
     action.textContent = "Reload";
     action.addEventListener("click", () => sendPrompt("prompt", "/reload"));
+  } else if (packageStatus?.ready) {
+    action.textContent = "Reload";
+    action.disabled = true;
+    action.title = "Nothing to reload before your first message starts the thread.";
   } else {
     action.textContent = "Install…";
     action.classList.add("install");
@@ -48710,6 +48758,70 @@ function restoreUnstartedDraftPrompt(draftId, inputMessage, optimisticPromptId) 
     elements.promptInput.value = recovered;
     resizePromptInput();
   }
+}
+
+/**
+ * Starts the visible draft's thread without sending a message, for actions
+ * that need a live session in the draft folder (Git setup). The composer
+ * text, model, and thinking selection move to the new thread. Returns the new
+ * tab id when it is now the active thread, otherwise "" (start failed, a send
+ * is already starting it, or the user navigated away meanwhile).
+ */
+async function startActiveDraftThread() {
+  if (activeTabId) return "";
+  const draftId = draftConversations.activeId;
+  if (!draftId || draftSubmissions.has(draftId) || !draftConversations.get(draftId)) return "";
+  draftConversations.edit(draftId, elements.promptInput.value || "");
+  const cwd = draftConversations.get(draftId).cwd || "";
+  const selection = draftSelectionsById.get(draftId) ? { ...draftSelectionsById.get(draftId) } : null;
+  const sourceContext = activeTabContext();
+  const sourceNavigation = focusedShellState;
+  const sourceDraftNavigation = draftNavigationRevision;
+  draftSubmissions.add(draftId);
+  try {
+    const tab = await createTerminalTab(cwd, { workspaceKind: cwd ? "project" : "no-project", triggerButton: null, activate: false });
+    if (!tab?.id) return "";
+    const selected = !activeTabId && draftConversations.activeId === draftId;
+    if (selected) draftConversations.edit(draftId, elements.promptInput.value || "");
+    composerStore.setDraft(tab.id, draftConversations.get(draftId)?.text || "");
+    draftConversations.remove(draftId);
+    draftSelectionsById.delete(draftId);
+    if (selection?.model?.provider && selection?.model?.id) {
+      await api("/api/model", { method: "POST", body: { provider: selection.model.provider, modelId: selection.model.id }, tabId: tab.id }).catch(() => {});
+    }
+    if (selection?.thinkingLevel) {
+      await api("/api/thinking", { method: "POST", body: { level: selection.thinkingLevel }, tabId: tab.id }).catch(() => {});
+    }
+    const stillHere = selected && isCurrentTabContext(sourceContext) && focusedShellState === sourceNavigation && draftNavigationRevision === sourceDraftNavigation;
+    if (stillHere) {
+      elements.promptInput.value = "";
+      await switchTab(tab.id);
+    } else {
+      if (selected) draftConversations.select(draftConversations.create());
+      renderTabs();
+      addEvent(`Started ${threadDisplayTitle(tab.title) || "the new thread"}. Select it to continue Git setup.`, "info");
+    }
+    persistDesktopDrafts();
+    reportDraftStorageError();
+    return stillHere && activeTabId === tab.id ? tab.id : "";
+  } finally {
+    draftSubmissions.delete(draftId);
+    persistDesktopDrafts();
+  }
+}
+
+/** Git setup from a draft's "no repo" chip: starts the draft's thread, then opens the setup workflow there. */
+async function startDraftGitInitWorkflow() {
+  if (activeTabId) return startGitInitWorkflow(activeTabId);
+  const folder = activeDraftCwd();
+  if (!folder) return;
+  const confirmed = await appConfirmText(`Start a thread in ${normalizeDisplayPath(folder)} to set up a Git repository?\n\nGit setup runs in a live thread so Pi can help write README.md and .gitignore.`, {
+    affected: "A new thread for this draft",
+    confirmLabel: "Start thread",
+  });
+  if (!confirmed) return;
+  const tabId = await startActiveDraftThread();
+  if (tabId) await startGitInitWorkflow(tabId);
 }
 
 async function sendEmptyStartPrompt(inputMessage) {

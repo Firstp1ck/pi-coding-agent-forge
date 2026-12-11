@@ -18,7 +18,8 @@ async function ready(page, fixture) {
   await expect(page.locator("#pathPickerDialog")).not.toBeVisible();
   await expect(page.locator("#promptInput")).toBeEditable();
   await expect(page.locator("#promptInput")).toBeFocused();
-  await expect(page.locator("#statusBar")).toContainText("Ready for your first message");
+  await expect(page.locator("#statusBar")).toHaveClass(/statusbar-git-footer/);
+  await expect(page.locator("#statusBar")).toContainText("No Project");
 }
 
 function trackMutations(page) {
