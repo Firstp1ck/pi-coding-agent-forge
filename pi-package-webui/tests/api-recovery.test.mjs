@@ -634,6 +634,70 @@ test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>
     assert.equal(refreshAllCalls, 1);
     assert.ok(events.some((e) => e.level === "warn" && /reconnected/i.test(e.msg)));
   }
+
+  // Case C: independent background tab poll selects replacement tab-b (leaving EventSource absent)
+  // between reconciliation attempts -> next reconciliation tick must still reset, connect, and refresh tab-b.
+  {
+    let resetUiCalls = 0;
+    let reconnectCalls = 0;
+    let refreshAllCalls = 0;
+    const scheduled = [];
+    const context = vm.createContext({
+      Promise,
+      Set,
+      Map,
+      setTimeout: (cb, ms) => { scheduled.push({ cb, ms }); return scheduled.length; },
+      activeTabId: "tab-a",
+      tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
+      closingTerminalTabIds: new Set(),
+      draftNavigationRevision: 1,
+      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      sessionEvents: { source: { active: true }, close() { this.source = null; } },
+      streamOutputController: { cancel() {} },
+      dispatchTranscriptStreamEvent: () => false,
+      flushTranscriptStreamBarrier() {},
+      eventHasTabActivityPayload: () => false,
+      eventMayAffectSkillUsage: () => false,
+      handleGitWorkflowFallbackLifecycleEvent: () => false,
+      eventTargetsActiveTab: (event) => !event?.tabId || event.tabId === context.activeTabId,
+      handleInactiveTabEvent: () => {},
+      activeTabContext: () => ({ tabId: context.activeTabId, generation: 1 }),
+      isCurrentTabContext: () => true,
+      noteServerBootIdentity() {},
+      clearRunIndicatorActivity() {},
+      addEvent() {},
+      threadDisplayTitle: (title) => title,
+      refreshTabs: async () => {},
+      resetActiveTabUi: () => { resetUiCalls += 1; },
+      renderTabs() {},
+      restoreActiveDraft() {},
+      connectEvents: () => { reconnectCalls += 1; context.sessionEvents.source = { active: true }; },
+      refreshAll: async () => { refreshAllCalls += 1; },
+      refreshDraftContext: async () => {},
+    });
+    vm.runInContext(fnSource, context);
+    context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(scheduled.length, 1, "first attempt should schedule a retry while tab-a is still listed");
+
+    // Simulate an independent background refreshTabs() discovering tab-a is gone and selecting tab-b
+    // WITHOUT connecting tab-b's EventSource.
+    context.tabs = [{ id: "tab-b", title: "Thread B" }];
+    context.activeTabId = "tab-b";
+    assert.equal(context.sessionEvents.source, null);
+
+    // Fire the scheduled reconciliation retry -> must reset, connect, and refresh tab-b!
+    scheduled.shift().cb();
+    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.equal(context.activeTabId, "tab-b");
+    assert.equal(resetUiCalls, 1, "replacement tab UI must reset when background poll selected it");
+    assert.equal(reconnectCalls, 1, "replacement tab EventSource must connect when background poll selected it");
+    assert.equal(refreshAllCalls, 1, "replacement tab must refreshAll when background poll selected it");
+    assert.ok(context.sessionEvents.source, "replacement tab must have an active EventSource");
+  }
 });
 
 test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in promoted tab, warns on /api/thinking error, and avoids duplicate optimistic bubbles", async () => {

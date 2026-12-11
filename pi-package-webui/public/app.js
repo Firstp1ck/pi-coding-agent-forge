@@ -49931,26 +49931,35 @@ function handleEvent(event) {
       addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} was closed`, "info");
       if (closingTabId && closingTerminalTabIds.has(closingTabId)) break;
       const reconcileClosedTab = async (attempt = 0) => {
-        if (activeTabId !== closingTabId || closingTerminalTabIds.has(closingTabId)) return;
-        await refreshTabs();
-        if (activeTabId === closingTabId && tabs.some((tab) => tab.id === closingTabId)) {
-          if (attempt < TAB_CLOSE_RECONCILE_MAX_ATTEMPTS) {
-            setTimeout(() => {
-              if (activeTabId === closingTabId && !closingTerminalTabIds.has(closingTabId)) {
+        if (closingTerminalTabIds.has(closingTabId)) return;
+        // Only bail if the user already switched to a destination with an active
+        // stream or started a fresh draft navigation. If an independent tab poll
+        // automatically selected a replacement tab while its stream is still absent,
+        // continue below to reset, connect, and refresh that replacement.
+        if (activeTabId && activeTabId !== closingTabId && sessionEvents.source) return;
+        if (!activeTabId && draftNavigationRevision !== initialDraftRevision) return;
+        if (activeTabId === closingTabId) {
+          await refreshTabs();
+          if (activeTabId === closingTabId && tabs.some((tab) => tab.id === closingTabId)) {
+            if (attempt < TAB_CLOSE_RECONCILE_MAX_ATTEMPTS) {
+              setTimeout(() => {
+                if (closingTerminalTabIds.has(closingTabId)) return;
+                if (activeTabId && activeTabId !== closingTabId && sessionEvents.source) return;
+                if (!activeTabId && draftNavigationRevision !== initialDraftRevision) return;
                 reconcileClosedTab(attempt + 1).catch((error) => addEvent(error.message || String(error), "error"));
-              }
-            }, TAB_CLOSE_RECONCILE_INTERVAL_MS);
+              }, TAB_CLOSE_RECONCILE_INTERVAL_MS);
+              return;
+            }
+            // Bounded close window expired while the tab stayed registered (for example
+            // a fenced or failed server stop). Reconnect so the surviving tab is never stranded.
+            if (!sessionEvents.source) {
+              const survivingContext = activeTabContext();
+              addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} stayed open after close attempt; reconnected`, "warn");
+              connectEvents(survivingContext);
+              await refreshAll(survivingContext);
+            }
             return;
           }
-          // Bounded close window expired while the tab stayed registered (for example
-          // a fenced or failed server stop). Reconnect so the surviving tab is never stranded.
-          if (!sessionEvents.source) {
-            const survivingContext = activeTabContext();
-            addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} stayed open after close attempt; reconnected`, "warn");
-            connectEvents(survivingContext);
-            await refreshAll(survivingContext);
-          }
-          return;
         }
         // If the user already switched to another tab or draft while refreshTabs()
         // was in flight, avoid resetting their newly chosen destination.
