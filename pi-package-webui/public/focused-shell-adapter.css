@@ -33,20 +33,28 @@ html[data-desktop-shell="focused"] #focusedWorkspace #sendButton {
 html[data-desktop-shell="focused"] #focusedWorkspace #composerActionsButton {
   grid-column: 1;
   justify-self: start;
+  align-items: center;
   justify-content: center;
-  min-width: 64px;
-  gap: 8px;
+  min-width: 72px;
+  gap: 7px;
 }
 html[data-desktop-shell="focused"] #composerActionsButton[data-focused-disclosure]::after {
   content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
+  flex: 0 0 auto;
+  width: 5.5px;
+  height: 5.5px;
+  margin-top: -1px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  border-radius: 0.5px;
+  opacity: 0.78;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 140ms ease, opacity 120ms ease;
 }
 html[data-desktop-shell="focused"] #composerActionsButton[data-focused-disclosure="open"]::after {
-  transform: translateY(2px) rotate(225deg);
+  margin-top: 2px;
+  opacity: 1;
+  transform: translateY(0) rotate(-135deg);
 }
 html[data-desktop-shell="focused"] #focusedWorkspace #sendButton {
   grid-column: 2;

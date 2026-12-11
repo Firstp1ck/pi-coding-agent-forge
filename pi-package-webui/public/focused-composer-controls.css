@@ -133,9 +133,9 @@ html[data-desktop-shell="focused"] #focusedWorkspace :is(.focused-composer-descr
 #focusedWorkspace .footer-tui-spacer { min-width: 0; }
 #focusedWorkspace :is(.footer-metric, .footer-meta, .footer-tui-action, .git-footer-refresh-button) {
   min-height: 30px;
-  border: 1px solid transparent;
+  border: 1px solid var(--focused-rule);
   border-radius: 9px;
-  background: transparent;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
   box-shadow: none;
   transform: none;
   color: var(--text);
@@ -144,11 +144,15 @@ html[data-desktop-shell="focused"] #focusedWorkspace :is(.focused-composer-descr
   padding: 4px 9px;
 }
 #focusedWorkspace :is(.footer-meta-action, .footer-metric-action, .footer-tui-action) {
-  background: color-mix(in srgb, var(--text) 5%, transparent);
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
   border-color: var(--focused-rule);
 }
 #focusedWorkspace :is(.footer-model, .footer-tui-model, .footer-thinking) {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--focused-rule));
+}
+#focusedWorkspace :is(.footer-model, .footer-thinking) .footer-meta-label {
+  color: color-mix(in srgb, var(--text) 72%, var(--muted));
 }
 #focusedWorkspace .footer-metric-icon {
   color: var(--focused-ink);
@@ -194,9 +198,20 @@ html[data-desktop-shell="focused"] #focusedWorkspace :is(.focused-composer-descr
               0 12px 32px color-mix(in srgb, var(--shadow) 55%, transparent);
 }
 #focusedWorkspace #composerActionsButton {
-  border-color: var(--focused-rule);
-  border-radius: 10px;
-  background: var(--focused-hover);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px 0 13px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
 }
 #focusedWorkspace #composerActionsPanel {
   --tray-target: 34px;
