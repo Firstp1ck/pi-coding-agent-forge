@@ -8407,7 +8407,9 @@ function invalidateTabTransitionsForClose(tab) {
   tab.closing = true;
   const generation = (Number(tab.transitionGeneration) || 0) + 1;
   tab.transitionGeneration = generation;
-  tab.transitionInFlight = { kind: "close", generation };
+  const token = { kind: "close", generation };
+  tab.transitionInFlight = token;
+  return token;
 }
 
 function directStopFailureDetail(stopResult) {
@@ -10231,7 +10233,7 @@ async function closeTab(id, { allowLast = false } = {}) {
 
   // Invalidate any in-flight reload or CWD replacement before awaiting so a
   // late spawn is stopped immediately and can never attach to this closed tab.
-  invalidateTabTransitionsForClose(tab);
+  const closeToken = invalidateTabTransitionsForClose(tab);
 
   try {
     let restorableState = null;
@@ -10261,6 +10263,7 @@ async function closeTab(id, { allowLast = false } = {}) {
       // invalidated, while releasing closing state and restoring listeners for
       // recovery or retry when the tab remains registered.
       tab.closing = false;
+      if (tab.transitionInFlight === closeToken) tab.transitionInFlight = null;
       if (!tab.rpcUnsubscribe && tab.rpc) attachRpcToTab(tab, tab.rpc);
       if (tab.cwd) workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
     }

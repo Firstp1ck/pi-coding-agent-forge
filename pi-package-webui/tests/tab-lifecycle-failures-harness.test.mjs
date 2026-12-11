@@ -311,6 +311,7 @@ function pidAlive(pid) {
 
   // 2c. Behavioral verification (W2-R2): rejected tab.rpc.stop() in closeTab releases closing state,
   // restores RPC/watcher subscriptions, retains the advanced transitionGeneration, and allows retry.
+  const beginTransitionFn = extractFn("beginTabTransition");
   const invalidateFn = extractFn("invalidateTabTransitionsForClose");
   const closeTabSrc = extractFn("closeTab");
   let reattachedCount = 0;
@@ -321,12 +322,13 @@ function pidAlive(pid) {
     "deps",
     `
       const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab } = deps;
+      ${beginTransitionFn}
       ${invalidateFn}
       ${closeTabSrc}
-      return { closeTab };
+      return { closeTab, beginTabTransition };
     `,
   );
-  const { closeTab } = buildCloseHarness({
+  const { closeTab, beginTabTransition } = buildCloseHarness({
     tabs: closeTabsMap,
     makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
     options: { noSession: true },
@@ -369,9 +371,18 @@ function pidAlive(pid) {
   await assert.rejects(() => closeTab(fencedCloseTab.id), /supervisor close fenced during update/);
   assert.equal(closeTabsMap.has(fencedCloseTab.id), true, "failed close must keep the tab registered");
   assert.equal(fencedCloseTab.closing, false, "failed close must release tab.closing so retry and recovery work");
+  assert.equal(fencedCloseTab.transitionInFlight, null, "failed close must clear the close transition token");
   assert.equal(fencedCloseTab.transitionGeneration, 4, "failed close must keep transitionGeneration advanced");
   assert.equal(reattachedCount, 1, "failed close must re-attach the surviving RPC event listener");
   assert.equal(workspaceResubscribed, 1, "failed close must re-subscribe workspaceFilesLiveWatcher");
+
+  // Reload and CWD transitions must succeed on the surviving tab after rejected stop().
+  const reloadTx = beginTabTransition(fencedCloseTab, "reload");
+  assert.equal(reloadTx.isCurrent(), true);
+  reloadTx.release();
+  const cwdTx = beginTabTransition(fencedCloseTab, "cwd");
+  assert.equal(cwdTx.isCurrent(), true);
+  cwdTx.release();
 
   closeStopShouldFail = false;
   await closeTab(fencedCloseTab.id);
