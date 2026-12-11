@@ -111,11 +111,11 @@ test("file open sends normalized paths and preserves the text viewer shape", asy
   assert.equal(f.calls[0].path, "/api/files/content?path=docs%2Fread+me.md");
   assert.deepEqual(f.calls[0].options, { tabId: "a" });
   assert.deepEqual(f.selected, ["docs/read me.md"]);
-  f.calls[0].resolve({ path: "docs/read me.md", name: "read me.md", content: "# Hi", size: "4", mtimeMs: "20", extension: ".md", language: "markdown" });
+  f.calls[0].resolve({ path: "docs/read me.md", name: "read me.md", content: "# Hi", size: "4", mtimeMs: "20", revision: "sha256:abc123", extension: ".md", language: "markdown" });
   const result = await pending;
   assert.deepEqual(result, { success: true, viewer: f.c.viewer });
   assert.deepEqual(f.c.viewer, {
-    path: "docs/read me.md", name: "read me.md", content: "# Hi", size: 4, mtimeMs: 20,
+    path: "docs/read me.md", name: "read me.md", content: "# Hi", size: 4, mtimeMs: 20, revision: "sha256:abc123",
     extension: ".md", language: "markdown", kind: "text", mimeType: "", imageUrl: "", mode: "preview",
     dirty: false, readOnly: false, sourceAvailable: true, gitChanges: null,
   });
@@ -511,6 +511,42 @@ test("save uses explicit submitted text when the editor value has not been mirro
   assert.equal((await pending).success, true);
   assert.equal(f.c.viewer.content, "unmirrored editor value");
   assert.equal(f.c.viewer.dirty, false);
+});
+
+test("save round-trips opaque revision via expectedRevision across sequential saves and conflicts", async () => {
+  const f = fixture();
+  const buffer = await f.seed("src/rev.txt", { revision: "sha256:rev1", mtimeMs: 10 });
+  assert.equal(buffer.revision, "sha256:rev1");
+
+  f.c.setContent("first edit");
+  const first = f.c.save("first edit");
+  assert.deepEqual(f.calls[1].options, {
+    method: "POST",
+    body: { path: "src/rev.txt", content: "first edit", mtimeMs: 10, expectedRevision: "sha256:rev1" },
+    tabId: "a",
+  });
+  // Type another edit while the first save is still in flight.
+  f.c.setContent("second edit");
+  f.calls[1].resolve({ path: "src/rev.txt", name: "rev.txt", size: 10, mtimeMs: 25, revision: "sha256:rev2" });
+  assert.equal((await first).success, true);
+  assert.equal(buffer.revision, "sha256:rev2");
+  assert.equal(buffer.mtimeMs, 25);
+  assert.equal(buffer.dirty, true);
+
+  // Next save submits the updated revision and mtimeMs.
+  const conflictSave = f.c.save("second edit");
+  assert.deepEqual(f.calls[2].options.body, {
+    path: "src/rev.txt",
+    content: "second edit",
+    mtimeMs: 25,
+    expectedRevision: "sha256:rev2",
+  });
+  const conflictError = Object.assign(new Error("File changed on disk after it was opened. Reopen it before saving."), { statusCode: 409 });
+  f.calls[2].reject(conflictError);
+  assert.deepEqual(await conflictSave, { success: false, reason: "error", error: conflictError });
+  assert.equal(buffer.revision, "sha256:rev2", "a save conflict must not overwrite the buffer revision");
+  assert.equal(buffer.mtimeMs, 25);
+  assert.equal(buffer.dirty, true);
 });
 
 test("save conflicts preserve edits and metadata without refreshing or clearing controls", async () => {

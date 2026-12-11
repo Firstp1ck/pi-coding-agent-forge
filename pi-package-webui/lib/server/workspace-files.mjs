@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { platform } from "node:os";
 import path from "node:path";
@@ -20,6 +21,11 @@ const FILE_SEARCH_MAX_RESULTS = 200;
 const FILE_SEARCH_MAX_SCANNED = 12_000;
 const FILE_SEARCH_MAX_DEPTH = 8;
 const FILE_SEARCH_EXCLUDED_DIRS = new Set([".git", "node_modules"]);
+const FILE_SAVE_HISTORY_LIMIT = 512;
+
+function fileContentRevision(content) {
+  return `sha256:${createHash("sha256").update(String(content), "utf8").digest("hex")}`;
+}
 
 export function createWorkspaceFilesService({
   defaultCwd,
@@ -35,7 +41,36 @@ export function createWorkspaceFilesService({
   withFileTreeGitStatus,
   withFileTreeGitIgnored,
   fileTreeGitStatusPayload,
+  fsOps = {},
 }) {
+  const openEntry = fsOps.open || open;
+  const renameEntry = fsOps.rename || rename;
+  const fileSaveQueues = new Map();
+  const lastSavedByPath = new Map();
+
+  function serializeFileSave(key, action) {
+    const previous = fileSaveQueues.get(key) || Promise.resolve();
+    const current = previous.catch(() => {}).then(action);
+    fileSaveQueues.set(key, current);
+    return current.finally(() => {
+      if (fileSaveQueues.get(key) === current) fileSaveQueues.delete(key);
+    });
+  }
+
+  async function canonicalSaveTargetKey(targetPath) {
+    const parent = path.dirname(targetPath);
+    const realParent = await realpath(parent).catch(() => parent);
+    return path.join(realParent, path.basename(targetPath));
+  }
+
+  function recordLastSaved(saveKey, entry) {
+    lastSavedByPath.delete(saveKey);
+    lastSavedByPath.set(saveKey, entry);
+    if (lastSavedByPath.size > FILE_SAVE_HISTORY_LIMIT) {
+      const oldestKey = lastSavedByPath.keys().next().value;
+      if (oldestKey !== undefined) lastSavedByPath.delete(oldestKey);
+    }
+  }
   async function workspaceRoot(tab) {
     const root = path.resolve(tab?.cwd || defaultCwd);
     return { root, realRoot: await realpath(root).catch(() => root) };
@@ -364,7 +399,8 @@ export function createWorkspaceFilesService({
       return { ...shared, kind: "image", mimeType: imageMimeType, data: buffer.toString("base64") };
     }
     assertTextFileBuffer(buffer);
-    return { ...shared, kind: "text", content: buffer.toString("utf8"), language: fileViewerLanguage(resolved.targetPath) };
+    const content = buffer.toString("utf8");
+    return { ...shared, kind: "text", content, revision: fileContentRevision(content), language: fileViewerLanguage(resolved.targetPath) };
   }
 
   function aurReviewReportPathSegments(value = "") {
@@ -453,31 +489,86 @@ export function createWorkspaceFilesService({
     if (typeof body.content !== "string") throw makeHttpError(400, "File content must be a string");
     if (body.content.includes("\0")) throw makeHttpError(400, "File content cannot contain null bytes");
     if (Buffer.byteLength(body.content, "utf8") > FILE_VIEWER_MAX_BYTES) throw makeHttpError(413, `File is too large to save in WebUI (limit ${formatBytes(FILE_VIEWER_MAX_BYTES)})`);
-    const resolved = await resolveWorkspacePath(tab, body.path || body.filePath || "");
-    if (!resolved.info?.isFile()) throw makeHttpError(400, "Path is not a regular file");
-    if (resolved.info.size > FILE_VIEWER_MAX_BYTES) throw makeHttpError(413, `File is too large to save in WebUI (limit ${formatBytes(FILE_VIEWER_MAX_BYTES)})`);
-    assertTextFileBuffer(await readFile(resolved.targetPath));
-    const expectedMtimeMs = Number(body.mtimeMs);
-    if (Number.isFinite(expectedMtimeMs) && Math.abs(resolved.info.mtimeMs - expectedMtimeMs) > 5) {
-      throw makeHttpError(409, "File changed on disk after it was opened. Reopen it before saving.");
-    }
-    const tmpFile = `${resolved.targetPath}.${process.pid}.${Date.now()}.tmp`;
-    try {
-      await writeFile(tmpFile, body.content, { encoding: "utf8", mode: resolved.info.mode & 0o777 });
-      await rename(tmpFile, resolved.targetPath);
-    } catch (error) {
-      await rm(tmpFile, { force: true }).catch(() => {});
-      throw error;
-    }
-    const nextStats = await stat(resolved.targetPath);
-    return {
-      path: resolved.relative,
-      name: path.basename(resolved.targetPath),
-      size: nextStats.size,
-      mtimeMs: nextStats.mtimeMs,
-      extension: path.extname(resolved.targetPath).toLowerCase(),
-      language: fileViewerLanguage(resolved.targetPath),
-    };
+    const hasExpectedRevision = body.expectedRevision !== undefined && body.expectedRevision !== null && body.expectedRevision !== "";
+    if (hasExpectedRevision && typeof body.expectedRevision !== "string") throw makeHttpError(400, "expectedRevision must be a string");
+    const expectedRevision = hasExpectedRevision ? body.expectedRevision : "";
+    const requestedPath = body.path || body.filePath || "";
+    const initialResolved = await resolveWorkspacePath(tab, requestedPath);
+    if (!initialResolved.info?.isFile()) throw makeHttpError(400, "Path is not a regular file");
+    const saveKey = await canonicalSaveTargetKey(initialResolved.targetPath);
+    const observedSaveVersion = lastSavedByPath.get(saveKey)?.version ?? 0;
+
+    return serializeFileSave(saveKey, async () => {
+      const resolved = await resolveWorkspacePath(tab, requestedPath);
+      if (!resolved.info?.isFile()) throw makeHttpError(400, "Path is not a regular file");
+      if (resolved.info.size > FILE_VIEWER_MAX_BYTES) throw makeHttpError(413, `File is too large to save in WebUI (limit ${formatBytes(FILE_VIEWER_MAX_BYTES)})`);
+      const currentBuffer = await readFile(resolved.targetPath);
+      assertTextFileBuffer(currentBuffer);
+      const currentRevision = fileContentRevision(currentBuffer.toString("utf8"));
+
+      if (expectedRevision) {
+        if (currentRevision !== expectedRevision) {
+          throw makeHttpError(409, "File changed on disk after it was opened. Reopen it before saving.");
+        }
+      } else {
+        const expectedMtimeMs = Number(body.mtimeMs);
+        if (Number.isFinite(expectedMtimeMs)) {
+          if (Math.abs(resolved.info.mtimeMs - expectedMtimeMs) > 5) {
+            throw makeHttpError(409, "File changed on disk after it was opened. Reopen it before saving.");
+          }
+          const lastSaved = lastSavedByPath.get(saveKey);
+          if (lastSaved && currentRevision === lastSaved.revision && lastSaved.revision !== lastSaved.previousRevision) {
+            // Catch overlapping or sub-5ms stale legacy saves when an in-process save already changed content.
+            if (observedSaveVersion !== lastSaved.version) {
+              throw makeHttpError(409, "File changed on disk after it was opened. Reopen it before saving.");
+            }
+            if (Math.abs(resolved.info.mtimeMs - lastSaved.mtimeMs) <= 0.001 && Math.abs(expectedMtimeMs - lastSaved.mtimeMs) > 0.001) {
+              throw makeHttpError(409, "File changed on disk after it was opened. Reopen it before saving.");
+            }
+          }
+        }
+      }
+
+      const mode = resolved.info.mode & 0o777;
+      const tmpFile = `${resolved.targetPath}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`;
+      let handle = null;
+      try {
+        handle = await openEntry(tmpFile, "wx", mode);
+        await handle.writeFile(body.content, "utf8");
+        if (process.platform !== "win32") {
+          await handle.chmod(mode);
+        }
+        await handle.sync().catch(() => {});
+        await handle.close();
+        handle = null;
+        await renameEntry(tmpFile, resolved.targetPath);
+      } catch (error) {
+        if (handle) await handle.close().catch(() => {});
+        await rm(tmpFile, { force: true }).catch(() => {});
+        throw error;
+      }
+
+      const nextStats = await stat(resolved.targetPath);
+      const nextRevision = fileContentRevision(body.content);
+      const previousVersion = lastSavedByPath.get(saveKey)?.version ?? 0;
+      recordLastSaved(saveKey, {
+        version: previousVersion + 1,
+        revision: nextRevision,
+        previousRevision: currentRevision,
+        mtimeMs: nextStats.mtimeMs,
+        previousMtimeMs: resolved.info.mtimeMs,
+      });
+
+      return {
+        path: resolved.relative,
+        name: path.basename(resolved.targetPath),
+        size: nextStats.size,
+        mtimeMs: nextStats.mtimeMs,
+        revision: nextRevision,
+        extension: path.extname(resolved.targetPath).toLowerCase(),
+        language: fileViewerLanguage(resolved.targetPath),
+      };
+    });
   }
 
   function workspaceRelativePath(root, targetPath) {

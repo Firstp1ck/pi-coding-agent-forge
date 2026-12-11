@@ -266,7 +266,9 @@ export function createProjectFileViewerController({
       const next = {
         path: normalizePath(data.path || normalized), name: data.name || fileDisplayName(normalized),
         content: kind === "text" ? String(data.content || "") : "",
-        size: Number(data.size) || 0, mtimeMs: Number(data.mtimeMs) || 0, extension: data.extension || "",
+        size: Number(data.size) || 0, mtimeMs: Number(data.mtimeMs) || 0,
+        revision: kind === "text" && typeof data.revision === "string" ? data.revision : "",
+        extension: data.extension || "",
         language: kind === "text" ? data.language || "text" : "image", kind,
         mimeType: kind === "image" ? String(data.mimeType || "") : "", imageUrl,
         mode: gitChanges ? "changes" : kind === "image" ? "image" : data.language === "markdown" ? "preview" : "source",
@@ -350,8 +352,10 @@ export function createProjectFileViewerController({
       && viewer === buffer && buffer.path === path && saves.get(buffer) === token && isForeground(target);
     onStatus(`Saving ${path}…`);
     try {
+      const body = { path, content: submitted, mtimeMs: buffer.mtimeMs };
+      if (buffer.revision) body.expectedRevision = buffer.revision;
       const response = await api("/api/files/content", {
-        method: "POST", body: { path, content: submitted, mtimeMs: buffer.mtimeMs }, tabId: target.tabId,
+        method: "POST", body, tabId: target.tabId,
       });
       if (!isCurrent()) return { success: false, reason: "stale" };
       const data = response.data || {};
@@ -359,6 +363,7 @@ export function createProjectFileViewerController({
       Object.assign(buffer, data, {
         path: normalizePath(data.path || path), content: currentContent, dirty: currentContent !== submitted,
         size: currentContent === submitted ? Number(data.size) || 0 : new Blob([currentContent]).size,
+        revision: typeof data.revision === "string" ? data.revision : buffer.revision || "",
       });
       cache();
       onChange("save");

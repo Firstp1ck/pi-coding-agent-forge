@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import test from "node:test";
+import { processGroupExists } from "../lib/process-tree.mjs";
 import { createAppRunnerService } from "../lib/server/app-runners.mjs";
 
 const configName = ".pi-webui-runners.json";
@@ -21,7 +22,7 @@ async function waitFor(probe, description, timeoutMs = 6_000) {
   assert.fail(`Timed out waiting for ${description}`);
 }
 
-async function fixture(t, { available = [process.execPath], commandResult, helper } = {}) {
+async function fixture(t, { available = [process.execPath], commandResult, helper, readJsonFileIfExists: customReadJson, spawnChild } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "webui-runner-service-"));
   const tab = { id: "runner-tab", title: "Runner fixture", cwd: root, appRunner: null };
   const tabs = new Map([[tab.id, tab]]);
@@ -45,6 +46,7 @@ async function fixture(t, { available = [process.execPath], commandResult, helpe
     },
     normalizeSuggestionPath: (value) => String(value || "").replace(/\\/g, "/"),
     readJsonFileIfExists: async (file) => {
+      if (customReadJson) return customReadJson(file);
       try {
         return JSON.parse(await readFile(file, "utf8"));
       } catch (error) {
@@ -65,6 +67,7 @@ async function fixture(t, { available = [process.execPath], commandResult, helpe
       deliveries.push({ target, command, payload });
       return helper ? helper(target, command, payload) : { delivery: "context" };
     },
+    ...(spawnChild ? { spawnChild } : {}),
   });
   await writeFile(path.join(root, configName), JSON.stringify({ version: 2, searchPaths: [], runners: [] }));
   t.after(async () => {
@@ -533,4 +536,139 @@ setInterval(() => {}, 1000);
   assert.equal(f.tab.appRunner.stdinClosed, true);
   assert.equal(f.tab.appRunner.child, null);
   assert.equal(f.probes.filter((probe) => probe.command === "script").length, 1);
+});
+
+test("startAppRunner synchronously reserves the tab so concurrent double-start launches only once", async (t) => {
+  pipeMode(t);
+  let pauseNextDiscovery = false;
+  let markDiscoveryEntered;
+  let releaseDiscovery;
+  let discoveryEntered;
+  let discoveryGate;
+  const resetBarrier = () => {
+    discoveryEntered = new Promise((resolve) => { markDiscoveryEntered = resolve; });
+    discoveryGate = new Promise((resolve) => { releaseDiscovery = resolve; });
+  };
+  resetBarrier();
+
+  let spawnCount = 0;
+  const f = await fixture(t, {
+    readJsonFileIfExists: async () => {
+      if (pauseNextDiscovery) {
+        pauseNextDiscovery = false;
+        markDiscoveryEntered();
+        await discoveryGate;
+      }
+      return undefined;
+    },
+    spawnChild: (...args) => {
+      spawnCount += 1;
+      return spawn(...args);
+    },
+  });
+
+  const runner = await addNodeRunner(f, "console.log('single-start'); setInterval(() => {}, 1000);", { id: "single" });
+  pauseNextDiscovery = true;
+  const firstStart = f.service.startAppRunner(f.tab, runner.id);
+  await discoveryEntered;
+
+  // Concurrent start on the same tab must fail immediately with 409 without spawning.
+  await assert.rejects(f.service.startAppRunner(f.tab, runner.id), (error) => {
+    assert.equal(error.statusCode, 409);
+    assert.match(error.message, /already starting/i);
+    return true;
+  });
+  assert.equal(f.service.clearAppRunnerForTab(f.tab), false);
+  assert.equal(spawnCount, 0);
+
+  releaseDiscovery();
+  const started = await firstStart;
+  assert.equal(started.activeRun.status, "running");
+  assert.equal(spawnCount, 1);
+  await waitFor(() => output(f).includes("single-start"), "single runner startup output");
+});
+
+test("stop, tab close, and CWD change during async discovery cancel startup without leaking runners", async (t) => {
+  pipeMode(t);
+  for (const scenario of ["stop", "close", "cwd-change"]) {
+    let pauseNextDiscovery = false;
+    let markDiscoveryEntered;
+    let releaseDiscovery;
+    const discoveryEntered = new Promise((resolve) => { markDiscoveryEntered = resolve; });
+    const discoveryGate = new Promise((resolve) => { releaseDiscovery = resolve; });
+    let spawnCount = 0;
+
+    const f = await fixture(t, {
+      readJsonFileIfExists: async () => {
+        if (pauseNextDiscovery) {
+          pauseNextDiscovery = false;
+          markDiscoveryEntered();
+          await discoveryGate;
+        }
+        return undefined;
+      },
+      spawnChild: (...args) => {
+        spawnCount += 1;
+        return spawn(...args);
+      },
+    });
+
+    const otherDir = path.join(f.root, "other-cwd");
+    await mkdir(otherDir);
+    const runner = await addNodeRunner(f, "console.log('should-never-run'); setInterval(() => {}, 1000);", { id: `cancel-${scenario}` });
+
+    pauseNextDiscovery = true;
+    const pending = f.service.startAppRunner(f.tab, runner.id);
+    await discoveryEntered;
+
+    if (scenario === "stop") {
+      assert.equal(f.service.stopAppRunnerForTab(f.tab, "user stopped during discovery"), true);
+    } else if (scenario === "close") {
+      f.tabs.delete(f.tab.id);
+    } else {
+      f.tab.cwd = otherDir;
+    }
+
+    releaseDiscovery();
+    await assert.rejects(pending, errorStatus(409), `scenario ${scenario} must reject with 409`);
+    assert.equal(f.tab.appRunner, null, `scenario ${scenario} must not attach a runner`);
+    assert.equal(spawnCount, 0, `scenario ${scenario} must not spawn a candidate child`);
+
+    if (scenario === "stop") {
+      // After cancellation, a fresh start on the same tab must still work.
+      const recovered = await f.service.startAppRunner(f.tab, runner.id);
+      assert.equal(recovered.activeRun.status, "running");
+      assert.equal(spawnCount, 1);
+    }
+  }
+});
+
+test("invalidation after candidate spawn immediately terminates the spawned process tree without attaching it", { skip: process.platform === "win32" ? "POSIX process-group probe" : false }, async (t) => {
+  pipeMode(t);
+  let spawnedPid = 0;
+  let invalidateOnSpawn = false;
+  let serviceRef = null;
+  let tabRef = null;
+
+  const f = await fixture(t, {
+    spawnChild: (...args) => {
+      const child = spawn(...args);
+      spawnedPid = child.pid;
+      if (invalidateOnSpawn) {
+        invalidateOnSpawn = false;
+        // Simulate stop/close winning the race after spawn returns but before commit.
+        serviceRef.stopAppRunnerForTab(tabRef, "tab closed during spawn", { force: true });
+      }
+      return child;
+    },
+  });
+  serviceRef = f.service;
+  tabRef = f.tab;
+
+  const runner = await addNodeRunner(f, "console.log('orphan-candidate'); setInterval(() => {}, 1000);", { id: "orphan" });
+  invalidateOnSpawn = true;
+  await assert.rejects(f.service.startAppRunner(f.tab, runner.id), errorStatus(409));
+  assert.ok(spawnedPid > 1, "candidate child should have been spawned before invalidation");
+  assert.equal(f.tab.appRunner, null, "invalidated candidate must never attach to tab.appRunner");
+  assert.equal(processGroupExists(spawnedPid), false, "spawned candidate process group must be terminated");
 });
