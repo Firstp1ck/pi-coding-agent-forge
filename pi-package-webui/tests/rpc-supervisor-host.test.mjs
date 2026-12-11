@@ -68,12 +68,19 @@ const rawPiScript = String.raw`
 `;
 
 let testSocketSerial = 0;
+const testFallbackSockets = [];
 
-function testSocketPath(label) {
+async function testSocketPath(label) {
   testSocketSerial += 1;
-  return process.platform === "win32"
-    ? `\\\\.\\pipe\\pi-webui-rpc-host-${process.pid}-${testSocketSerial}-${label}`
-    : path.join(work, `${label}.sock`);
+  if (process.platform === "win32") {
+    return `\\\\.\\pipe\\pi-webui-rpc-host-${process.pid}-${testSocketSerial}-${label}`;
+  }
+  const directPath = path.join(work, `${label}.sock`);
+  if (Buffer.byteLength(directPath) <= 103) return directPath;
+  const fallback = await supervisorPaths({ agentDir: path.join(work, `aux-${testSocketSerial}-${label}`), port: port + testSocketSerial });
+  await mkdir(path.dirname(fallback.socketPath), { recursive: true, mode: 0o700 });
+  testFallbackSockets.push(fallback.socketPath);
+  return fallback.socketPath;
 }
 
 async function listen(server, socketPath) {
@@ -450,7 +457,7 @@ try {
   await removeSupervisorState(resetPaths, { removeSocket: true, instanceId: "reset-instance" });
 
   // Untagged pre-attach errors and silent peers must fail a client deterministically.
-  const attachErrorPath = testSocketPath("attach-error");
+  const attachErrorPath = await testSocketPath("attach-error");
   const attachErrorServer = createServer((socket) => socket.once("data", () => socket.write(`${JSON.stringify({ type: "result", ok: false, code: "RPC_SUPERVISOR_AUTH", error: "denied" })}\n`)));
   await listen(attachErrorServer, attachErrorPath);
   const attachErrorClient = new RpcSupervisorClient({
@@ -463,7 +470,7 @@ try {
   await delay(20);
   await closeServer(attachErrorServer);
 
-  const attachTimeoutPath = testSocketPath("attach-timeout");
+  const attachTimeoutPath = await testSocketPath("attach-timeout");
   const attachTimeoutServer = createServer(() => {});
   await listen(attachTimeoutServer, attachTimeoutPath);
   const attachTimeoutClient = new RpcSupervisorClient({
@@ -489,6 +496,9 @@ try {
   replayClient?.close();
   replacement?.close();
   client?.close();
+  for (const sock of testFallbackSockets) {
+    await rm(sock, { force: true }).catch(() => {});
+  }
   for (let attempt = 0; attempt < 25; attempt++) {
     try { await rm(work, { recursive: true, force: true }); break; }
     catch (error) {
