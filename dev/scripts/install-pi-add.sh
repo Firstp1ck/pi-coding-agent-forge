@@ -7,7 +7,7 @@
 # - Lets you choose which packages to register/install/update (interactive by default), or processes all actionable packages with --non-interactive/--all.
 # - Compares npm latest versions with Pi-installed versions and hides unchanged, registered ones unless --force is used.
 # - Repairs packages that exist in node_modules but are not registered in Pi's user settings.
-# - Runs `pi install npm:<package>` for each selected package (or only prints commands with --dry-run).
+# - Registers/installs selected packages using Pi's package manager (batched when real Pi is active, with per-package `pi install` fallback on failure or custom wrappers; prints `pi install npm:<package>` commands with --dry-run).
 #
 # How to use:
 # - Run `./dev/scripts/install-pi-add.sh` for interactive selection.
@@ -22,10 +22,17 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="${PI_NPM_PACKAGES_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd -P)}"
+HELPER_SCRIPT="$SCRIPT_DIR/install-pi-add-helper.mjs"
 DRY_RUN=0
 INSTALL_ALL=0
 FORCE_INSTALL=0
-NPM_STATUS_CONCURRENCY="${PI_NPM_STATUS_CONCURRENCY:-8}"
+if [[ -n "${PI_NPM_STATUS_CONCURRENCY:-}" ]]; then
+  NPM_STATUS_CONCURRENCY="$PI_NPM_STATUS_CONCURRENCY"
+  NPM_STATUS_CONCURRENCY_EXPLICIT=1
+else
+  NPM_STATUS_CONCURRENCY=24
+  NPM_STATUS_CONCURRENCY_EXPLICIT=0
+fi
 
 usage() {
   cat <<'EOF'
@@ -42,7 +49,8 @@ Options:
   -h, --help         Show this help
 
 Environment:
-  PI_NPM_STATUS_CONCURRENCY  Concurrent npm status queries (default: 8)
+  PI_NPM_STATUS_CONCURRENCY  Concurrent npm status queries (default: 24)
+  PI_INSTALL_SEQUENTIAL      Set to 1 to force sequential `pi install` calls instead of batched installs
 
 Examples:
   ./dev/scripts/install-pi-add.sh
@@ -98,161 +106,26 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-format_duration() {
-  local seconds="${1:-0}"
-  if (( seconds < 0 )); then
-    seconds=0
-  fi
+STATUS_CACHE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/install-pi-add.XXXXXX")"
+trap 'rm -rf "$STATUS_CACHE_DIR"' EXIT
 
-  local hours=$((seconds / 3600))
-  local minutes=$(((seconds % 3600) / 60))
-  local secs=$((seconds % 60))
+SHOW_PROGRESS=0
+if [[ -t 1 ]]; then
+  SHOW_PROGRESS=1
+fi
 
-  if (( hours > 0 )); then
-    printf "%dh%02dm%02ds" "$hours" "$minutes" "$secs"
-  elif (( minutes > 0 )); then
-    printf "%dm%02ds" "$minutes" "$secs"
-  else
-    printf "%ds" "$secs"
-  fi
-}
+STATUS_RECORDS="$STATUS_CACHE_DIR/status.records"
+node "$HELPER_SCRIPT" status \
+  "$ROOT_DIR" \
+  "$NPM_STATUS_CONCURRENCY" \
+  "$NPM_STATUS_CONCURRENCY_EXPLICIT" \
+  "$SHOW_PROGRESS" \
+  "$STATUS_RECORDS"
 
-render_check_progress() {
-  local current="$1"
-  local total="$2"
-  local start_seconds="$3"
-  local bar_width=28
-
-  if (( total <= 0 )); then
-    return
-  fi
-
-  local elapsed=$((SECONDS - start_seconds))
-  local remaining=0
-  if (( current > 0 )); then
-    remaining=$((elapsed * (total - current) / current))
-  fi
-
-  local percent=$((current * 100 / total))
-  local filled_width=$((current * bar_width / total))
-  local empty_width=$((bar_width - filled_width))
-  local filled_bar=""
-  local empty_bar=""
-  filled_bar="$(printf '%*s' "$filled_width" '' | tr ' ' '#')"
-  empty_bar="$(printf '%*s' "$empty_width" '' | tr ' ' '-')"
-
-  printf "\rChecking package statuses: [%s%s] %3d%% (%d/%d) elapsed %s, left %s" \
-    "$filled_bar" "$empty_bar" "$percent" "$current" "$total" \
-    "$(format_duration "$elapsed")" "$(format_duration "$remaining")"
-}
-
-npm_latest_version_for() {
-  local package_name="$1"
-  local output=""
-  local latest=""
-
-  output="$(npm view "${package_name}@latest" version 2>/dev/null || true)"
-  while IFS= read -r line; do
-    line="${line//$'\r'/}"
-    if [[ -n "$line" ]]; then
-      latest="$line"
-    fi
-  done <<< "$output"
-
-  printf '%s' "$latest"
-}
-
-PACKAGE_JSON_FILES=()
-for package_json in \
-  "$ROOT_DIR"/pi-extension-*/package.json \
-  "$ROOT_DIR"/pi-skill-*/package.json \
-  "$ROOT_DIR"/pi-package-*/package.json
-do
-  if [[ -f "$package_json" ]]; then
-    PACKAGE_JSON_FILES+=("$package_json")
-  fi
-done
-
-if [[ ${#PACKAGE_JSON_FILES[@]} -eq 0 ]]; then
+if [[ ! -s "$STATUS_RECORDS" ]]; then
   echo "No local pi-extension/pi-skill/pi-package package.json files found under $ROOT_DIR"
   exit 0
 fi
-
-LEGACY_NPM_GLOBAL_ROOT="$(npm root -g 2>/dev/null || true)"
-LEGACY_NPM_GLOBAL_ROOT="${LEGACY_NPM_GLOBAL_ROOT//$'\r'/}"
-
-pi_user_package_state_for() {
-  local package_name="$1"
-
-  node - "$package_name" "$LEGACY_NPM_GLOBAL_ROOT" <<'NODE'
-const fs = require("node:fs");
-const { homedir } = require("node:os");
-const { join } = require("node:path");
-
-const packageName = process.argv[2];
-const legacyNpmRoot = process.argv[3] || "";
-
-let agentDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
-if (agentDir === "~") {
-  agentDir = homedir();
-} else if (agentDir.startsWith("~/") || (process.platform === "win32" && agentDir.startsWith("~\\"))) {
-  agentDir = join(homedir(), agentDir.slice(2));
-}
-
-function npmPackageName(source) {
-  if (typeof source !== "string" || !source.startsWith("npm:")) return null;
-  const spec = source.slice("npm:".length);
-  if (spec.startsWith("@")) {
-    const slashIndex = spec.indexOf("/");
-    if (slashIndex < 0) return null;
-    const versionIndex = spec.indexOf("@", slashIndex + 1);
-    return versionIndex < 0 ? spec : spec.slice(0, versionIndex);
-  }
-  const versionIndex = spec.indexOf("@");
-  return versionIndex < 0 ? spec : spec.slice(0, versionIndex);
-}
-
-const managedPackageJson = join(agentDir, "npm", "node_modules", ...packageName.split("/"), "package.json");
-const legacyPackageJson = legacyNpmRoot
-  ? join(legacyNpmRoot, ...packageName.split("/"), "package.json")
-  : "";
-const installedPackageJson = fs.existsSync(managedPackageJson)
-  ? managedPackageJson
-  : legacyPackageJson && fs.existsSync(legacyPackageJson)
-    ? legacyPackageJson
-    : "";
-
-let installedVersion = "";
-if (installedPackageJson) {
-  try {
-    installedVersion = String(JSON.parse(fs.readFileSync(installedPackageJson, "utf8")).version || "");
-  } catch {
-    installedVersion = "";
-  }
-}
-
-const settingsFile = join(agentDir, "settings.json");
-let configured = false;
-if (fs.existsSync(settingsFile)) {
-  let settings;
-  try {
-    settings = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
-  } catch (error) {
-    console.error(`ERROR: could not parse Pi user settings at ${settingsFile}: ${error.message}`);
-    process.exit(1);
-  }
-  const packages = Array.isArray(settings.packages) ? settings.packages : [];
-  configured = packages.some((entry) => {
-    const source = typeof entry === "string" ? entry : entry && typeof entry === "object" ? entry.source : null;
-    return npmPackageName(source) === packageName;
-  });
-}
-
-process.stdout.write(`${configured ? "1" : "0"}\t${installedVersion}`);
-NODE
-}
-
-echo "Discovered ${#PACKAGE_JSON_FILES[@]} local Pi package(s) (extensions/skills/packages)."
 
 PACKAGE_NAMES=()
 PACKAGE_REPO_VERSIONS=()
@@ -268,110 +141,31 @@ UP_TO_DATE_CANDIDATES=()
 FORCE_REINSTALL_CANDIDATES=()
 NPM_QUERY_FAILED_CANDIDATES=()
 SELECTABLE_PACKAGE_INDEXES=()
-CHECK_PROGRESS_ENABLED=0
-CHECK_PROGRESS_TOTAL=${#PACKAGE_JSON_FILES[@]}
-CHECK_PROGRESS_START_SECONDS=$SECONDS
-CHECK_PROGRESS_COUNT=0
-if [[ -t 1 ]]; then
-  CHECK_PROGRESS_ENABLED=1
-  render_check_progress 0 "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-else
-  echo "Checking package statuses ($CHECK_PROGRESS_TOTAL packages, up to $NPM_STATUS_CONCURRENCY concurrent npm queries)..."
-fi
 
-# npm lookups dominate this check. Resolve them concurrently and cache both the
-# npm result and local Pi state so the classification loop below does no network
-# work and does not repeatedly launch the state-inspection process.
-STATUS_CACHE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/install-pi-add.XXXXXX")"
-trap 'rm -rf "$STATUS_CACHE_DIR"' EXIT
-STATUS_CHECK_PIDS=()
-for status_cache_index in "${!PACKAGE_JSON_FILES[@]}"; do
-  package_json="${PACKAGE_JSON_FILES[$status_cache_index]}"
-  (
-    cached_package_name="$(node -p "require(process.argv[1]).name" "$package_json" 2>/dev/null || true)"
-    if [[ -n "$cached_package_name" && "$cached_package_name" != "undefined" ]]; then
-      npm_latest_version_for "$cached_package_name" > "$STATUS_CACHE_DIR/$status_cache_index.latest"
-      pi_user_package_state_for "$cached_package_name" > "$STATUS_CACHE_DIR/$status_cache_index.state"
-    else
-      : > "$STATUS_CACHE_DIR/$status_cache_index.latest"
-      : > "$STATUS_CACHE_DIR/$status_cache_index.state"
-    fi
-  ) &
-  STATUS_CHECK_PIDS+=("$!")
-
-  if (( ${#STATUS_CHECK_PIDS[@]} >= NPM_STATUS_CONCURRENCY )); then
-    for status_check_pid in "${STATUS_CHECK_PIDS[@]}"; do
-      wait "$status_check_pid"
-      CHECK_PROGRESS_COUNT=$((CHECK_PROGRESS_COUNT + 1))
-      if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-        render_check_progress "$CHECK_PROGRESS_COUNT" "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-      fi
-    done
-    STATUS_CHECK_PIDS=()
-  fi
-done
-for status_check_pid in "${STATUS_CHECK_PIDS[@]}"; do
-  wait "$status_check_pid"
-  CHECK_PROGRESS_COUNT=$((CHECK_PROGRESS_COUNT + 1))
-  if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-    render_check_progress "$CHECK_PROGRESS_COUNT" "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-  fi
-done
-if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-  echo
-fi
-CHECK_PROGRESS_ENABLED=0
-status_cache_index=0
-
-for package_json in "${PACKAGE_JSON_FILES[@]}"; do
-  current_status_cache_index="$status_cache_index"
-  status_cache_index=$((status_cache_index + 1))
-  package_name="$(node -p "require(process.argv[1]).name" "$package_json" 2>/dev/null || true)"
-  package_version="$(node -p "require(process.argv[1]).version" "$package_json" 2>/dev/null || true)"
-  package_dir_name="$(basename "$(dirname "$package_json")")"
-  package_kind="package"
-  if [[ "$package_dir_name" == pi-extension-* ]]; then
-    package_kind="extension"
-  elif [[ "$package_dir_name" == pi-skill-* ]]; then
-    package_kind="skill"
-  elif [[ "$package_dir_name" == pi-package-* ]]; then
-    package_kind="package"
-  fi
-
-  if [[ -z "$package_name" || "$package_name" == "undefined" ]]; then
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      echo
-    fi
+# Unit Separator (0x1f) is non-whitespace, so Bash IFS never collapses adjacent empty fields.
+FIELD_SEP=$'\x1f'
+while IFS="$FIELD_SEP" read -r \
+  package_json \
+  package_kind \
+  package_name \
+  package_version \
+  npm_latest_version \
+  package_configured \
+  installed_version \
+  skip_reason \
+  _sentinel
+do
+  if [[ "$skip_reason" == "missing_name" ]]; then
     echo "WARN: skipping '$package_json' because package name could not be read." >&2
-    CHECK_PROGRESS_COUNT=$((CHECK_PROGRESS_COUNT + 1))
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      render_check_progress "$CHECK_PROGRESS_COUNT" "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-    fi
     continue
   fi
-  if [[ -z "$package_version" || "$package_version" == "undefined" ]]; then
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      echo
-    fi
+  if [[ "$skip_reason" == "missing_version" ]]; then
     echo "WARN: skipping '$package_json' because package version could not be read." >&2
-    CHECK_PROGRESS_COUNT=$((CHECK_PROGRESS_COUNT + 1))
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      render_check_progress "$CHECK_PROGRESS_COUNT" "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-    fi
     continue
   fi
-
-  npm_latest_version="$(<"$STATUS_CACHE_DIR/$current_status_cache_index.latest")"
   if [[ -z "$npm_latest_version" ]]; then
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      echo
-    fi
     echo "WARN: skipping '$package_name' because npm latest version could not be resolved." >&2
     NPM_QUERY_FAILED_CANDIDATES+=("$package_name")
-    CHECK_PROGRESS_COUNT=$((CHECK_PROGRESS_COUNT + 1))
-    if [[ $CHECK_PROGRESS_ENABLED -eq 1 ]]; then
-      render_check_progress "$CHECK_PROGRESS_COUNT" "$CHECK_PROGRESS_TOTAL" "$CHECK_PROGRESS_START_SECONDS"
-    fi
     continue
   fi
 
@@ -380,11 +174,8 @@ for package_json in "${PACKAGE_JSON_FILES[@]}"; do
   PACKAGE_REPO_VERSIONS+=("$package_version")
   PACKAGE_NPM_LATEST_VERSIONS+=("$npm_latest_version")
   PACKAGE_KINDS+=("$package_kind")
-
-  package_state="$(<"$STATUS_CACHE_DIR/$current_status_cache_index.state")"
-  IFS=$'\t' read -r package_configured installed_version <<< "$package_state"
-  package_configured="${package_configured:-0}"
-  installed_version="${installed_version:-}"
+  PACKAGE_INSTALLED_VERSIONS+=("$installed_version")
+  PACKAGE_CONFIGURED+=("${package_configured:-0}")
 
   target_version="$npm_latest_version"
   version_note=""
@@ -392,8 +183,6 @@ for package_json in "${PACKAGE_JSON_FILES[@]}"; do
     version_note=" (repo package.json $package_version)"
   fi
 
-  PACKAGE_INSTALLED_VERSIONS+=("$installed_version")
-  PACKAGE_CONFIGURED+=("$package_configured")
   if [[ "$package_configured" != "1" ]]; then
     installed_note=""
     if [[ -n "$installed_version" ]]; then
@@ -420,8 +209,7 @@ for package_json in "${PACKAGE_JSON_FILES[@]}"; do
     UPDATE_CANDIDATES+=("${package_name} (${installed_version} -> ${target_version})")
     SELECTABLE_PACKAGE_INDEXES+=("$package_index")
   fi
-
-done
+done < "$STATUS_RECORDS"
 
 if [[ ${#PACKAGE_NAMES[@]} -eq 0 ]]; then
   echo "No packages with resolvable npm latest versions discovered."
@@ -448,11 +236,9 @@ if [[ ${#SELECTABLE_PACKAGE_INDEXES[@]} -eq 0 ]]; then
   exit 0
 fi
 
-SELECTED_PACKAGES=()
+SELECTED_PACKAGE_INDEXES=()
 if [[ $INSTALL_ALL -eq 1 ]]; then
-  for package_index in "${SELECTABLE_PACKAGE_INDEXES[@]}"; do
-    SELECTED_PACKAGES+=("${PACKAGE_NAMES[$package_index]}")
-  done
+  SELECTED_PACKAGE_INDEXES=("${SELECTABLE_PACKAGE_INDEXES[@]}")
 else
   if [[ ! -t 0 ]]; then
     echo "ERROR: interactive mode requires a TTY. Use --non-interactive or --all for non-interactive usage." >&2
@@ -480,9 +266,7 @@ else
 
   lower_trimmed_selection="$(printf '%s' "$trimmed_selection" | tr '[:upper:]' '[:lower:]')"
   if [[ "$lower_trimmed_selection" == "all" ]]; then
-    for package_index in "${SELECTABLE_PACKAGE_INDEXES[@]}"; do
-      SELECTED_PACKAGES+=("${PACKAGE_NAMES[$package_index]}")
-    done
+    SELECTED_PACKAGE_INDEXES=("${SELECTABLE_PACKAGE_INDEXES[@]}")
   else
     # A pasted selection can contain a carriage return on Windows. Remove it
     # before splitting, and avoid regex matching for this simple digit check.
@@ -499,16 +283,16 @@ else
         echo "ERROR: selection '$token' is out of range." >&2
         exit 1
       fi
-      package_index="${SELECTABLE_PACKAGE_INDEXES[$((token - 1))]}"
-      SELECTED_PACKAGES+=("${PACKAGE_NAMES[$package_index]}")
+      SELECTED_PACKAGE_INDEXES+=("${SELECTABLE_PACKAGE_INDEXES[$((token - 1))]}")
     done
   fi
 
-  if [[ ${#SELECTED_PACKAGES[@]} -eq 0 ]]; then
+  if [[ ${#SELECTED_PACKAGE_INDEXES[@]} -eq 0 ]]; then
     echo "No packages selected. Exiting."
     exit 0
   fi
 fi
+
 NEWLY_INSTALLED=()
 UPDATED_PACKAGES=()
 REINSTALLED_PACKAGES=()
@@ -518,21 +302,13 @@ PREVIEWED_PACKAGES=()
 FAILED_PACKAGES=()
 FAILED_EXIT_CODES=()
 FAILED_INSTALL_LOGS=()
-install_attempt_index=0
 
-for package_name in "${SELECTED_PACKAGES[@]}"; do
-  package_index=-1
-  for idx in "${!PACKAGE_NAMES[@]}"; do
-    if [[ "${PACKAGE_NAMES[$idx]}" == "$package_name" ]]; then
-      package_index="$idx"
-      break
-    fi
-  done
-  if [[ "$package_index" -lt 0 ]]; then
-    echo "WARN: skipping '$package_name' because its metadata could not be found." >&2
-    continue
-  fi
+INSTALL_PLAN_RECORDS="$STATUS_CACHE_DIR/install-plan.records"
+: > "$INSTALL_PLAN_RECORDS"
+INSTALL_PLAN_COUNT=0
 
+for package_index in "${SELECTED_PACKAGE_INDEXES[@]}"; do
+  package_name="${PACKAGE_NAMES[$package_index]}"
   repo_version="${PACKAGE_REPO_VERSIONS[$package_index]}"
   target_version="${PACKAGE_NPM_LATEST_VERSIONS[$package_index]}"
   installed_version="${PACKAGE_INSTALLED_VERSIONS[$package_index]}"
@@ -582,24 +358,35 @@ for package_name in "${SELECTED_PACKAGES[@]}"; do
     continue
   fi
 
-  install_log="$STATUS_CACHE_DIR/install-$install_attempt_index.log"
-  install_attempt_index=$((install_attempt_index + 1))
-  if pi install "$install_target" >"$install_log" 2>&1; then
-    printf "[PASS] %-61s %s\n" "$package_name" "$action_description"
-    case "$result_category" in
-      registered) REGISTERED_PACKAGES+=("$result_entry") ;;
-      reinstalled) REINSTALLED_PACKAGES+=("$result_entry") ;;
-      updated) UPDATED_PACKAGES+=("$result_entry") ;;
-      new) NEWLY_INSTALLED+=("$result_entry") ;;
-    esac
-  else
-    install_exit_code=$?
-    printf "[FAILED] %-59s exit code %d\n" "$package_name" "$install_exit_code"
-    FAILED_PACKAGES+=("$package_name")
-    FAILED_EXIT_CODES+=("$install_exit_code")
-    FAILED_INSTALL_LOGS+=("$install_log")
-  fi
+  printf '%s\x1f%s\x1f%s\x1f%s\n' \
+    "$package_name" \
+    "$result_category" \
+    "$result_entry" \
+    "$action_description" >> "$INSTALL_PLAN_RECORDS"
+  INSTALL_PLAN_COUNT=$((INSTALL_PLAN_COUNT + 1))
 done
+
+if [[ $DRY_RUN -eq 0 && $INSTALL_PLAN_COUNT -gt 0 ]]; then
+  SUMMARY_RECORDS="$STATUS_CACHE_DIR/install-summary.records"
+  node "$HELPER_SCRIPT" install \
+    "$INSTALL_PLAN_RECORDS" \
+    "$STATUS_CACHE_DIR" \
+    "$SUMMARY_RECORDS"
+
+  while IFS="$FIELD_SEP" read -r summary_kind summary_field1 summary_field2 summary_field3 _sentinel; do
+    case "$summary_kind" in
+      registered) REGISTERED_PACKAGES+=("$summary_field1") ;;
+      new) NEWLY_INSTALLED+=("$summary_field1") ;;
+      updated) UPDATED_PACKAGES+=("$summary_field1") ;;
+      reinstalled) REINSTALLED_PACKAGES+=("$summary_field1") ;;
+      failed)
+        FAILED_PACKAGES+=("$summary_field1")
+        FAILED_EXIT_CODES+=("$summary_field2")
+        FAILED_INSTALL_LOGS+=("$summary_field3")
+        ;;
+    esac
+  done < "$SUMMARY_RECORDS"
+fi
 
 echo
 echo "Summary:"
