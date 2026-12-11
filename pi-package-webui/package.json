@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-webui",
-  "version": "0.11.6",
+  "version": "0.11.7",
   "description": "Local browser UI for Pi or OMP with streaming sessions, model controls, and /webui-start.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-package-webui#readme",

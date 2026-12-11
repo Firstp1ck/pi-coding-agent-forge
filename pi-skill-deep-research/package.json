@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-deep-research",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Investigate scientific claims using collected studies, explicit evidence tiers, and policy-driven classification with lightweight output checks. Use for scientific fact-checking and evidence synthesis; ordinary API or code behavior belongs in primary-source engineering research, not paper-count verdicts.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-deep-research#readme",
