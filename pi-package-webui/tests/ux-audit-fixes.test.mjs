@@ -97,3 +97,54 @@ test("nativeSettingsPayload handles Pi SDK SettingsManager without getEnableInst
   assert.equal(payload191.capabilities.enableInstallTelemetry, true);
   assert.equal(payload191.settings.enableInstallTelemetry, false);
 });
+
+test("formatWebuiVersion rejects unknown placeholders and componentUpdateStatusText never renders vunknown", async () => {
+  const app = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const formatSrc = extractFunction(app, "formatWebuiVersion");
+  const statusSrc = extractFunction(app, "componentUpdateStatusText");
+  const sandbox = {
+    componentUpdateLabel: (target) => (target === "pi" ? "Pi" : "Web UI"),
+    nativeUpdateJob: () => null,
+    latestUpdateStatus: {
+      pi: {
+        checked: true,
+        currentVersion: "1.8.0",
+        activeRuntimeVersion: "1.8.0",
+        pathInstallationVersion: "unknown",
+        latestVersion: "1.9.1",
+        updateAvailable: true,
+        pathGuidance: "",
+      },
+    },
+    nativeJobPollError: "",
+    piVersion: "1.8.0",
+    webuiVersion: "0.11.6",
+  };
+  const { formatWebuiVersion, componentUpdateStatusText } = vm.runInNewContext(
+    `${formatSrc}\n${statusSrc}\n({ formatWebuiVersion, componentUpdateStatusText })`,
+    sandbox,
+  );
+
+  assert.equal(formatWebuiVersion("unknown"), "");
+  assert.equal(formatWebuiVersion("UNKNOWN"), "");
+  assert.equal(formatWebuiVersion(""), "");
+  assert.equal(formatWebuiVersion("1.9.1"), "v1.9.1");
+  assert.equal(formatWebuiVersion("v1.9.1"), "v1.9.1");
+
+  const withUnknownPath = componentUpdateStatusText("pi");
+  assert.equal(withUnknownPath.text, "Pi v1.8.0 → v1.9.1 is available.");
+  assert.ok(!withUnknownPath.text.includes("vunknown"));
+
+  sandbox.latestUpdateStatus.pi = {
+    checked: true,
+    currentVersion: "1.9.1",
+    activeRuntimeVersion: "1.8.0",
+    pathInstallationVersion: "1.9.1",
+    latestVersion: "1.9.1",
+    updateAvailable: false,
+    pathGuidance: "Active dev checkout bundles Pi v1.8.0; PATH Pi is v1.9.1.",
+  };
+  const alignedPath = componentUpdateStatusText("pi");
+  assert.match(alignedPath.text, /Pi is up to date\./);
+  assert.match(alignedPath.text, /Active dev checkout bundles Pi v1\.8\.0; PATH Pi is v1\.9\.1\./);
+});

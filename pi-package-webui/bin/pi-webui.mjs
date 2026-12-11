@@ -11,7 +11,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { brotliCompress, brotliCompressSync, constants as zlibConstants, gzip, gzipSync } from "node:zlib";
-import { SessionManager, SettingsManager, DefaultPackageManager } from "@earendil-works/pi-coding-agent";
+import * as piCodingAgentSdk from "@earendil-works/pi-coding-agent";
+const { SessionManager, SettingsManager, DefaultPackageManager } = piCodingAgentSdk;
 import {
   ThemeContractError,
   WEBUI_THEME_EXPORT_FIELDS,
@@ -5393,31 +5394,50 @@ function resolveSelectedPiCommand(piArgs) {
   };
 }
 
-let canonicalPiRuntimePromise = null;
-let canonicalPiRuntimeProbeVersion = null;
+let canonicalPiRuntimeUnprobedPromise = null;
+let canonicalPiRuntimeProbedPromise = null;
 
 async function canonicalPiRuntimeIdentity({ force = false, probeVersion = true } = {}) {
-  if (force || canonicalPiRuntimeProbeVersion !== probeVersion) canonicalPiRuntimePromise = null;
-  if (!canonicalPiRuntimePromise) {
-    canonicalPiRuntimeProbeVersion = probeVersion;
-    canonicalPiRuntimePromise = (async () => resolveCanonicalPiRuntime({
-      explicitCommand: options.piBinExplicit ? options.piBin : "",
-      bundledCli: await resolvedPiCliScript(),
-      pathCommand: options.piBin || "pi",
-      runCommand,
-      timeoutMs: 10_000,
-      probeVersion,
-    }))().catch((error) => {
-      canonicalPiRuntimePromise = null;
-      throw error;
-    });
+  if (force) {
+    canonicalPiRuntimeUnprobedPromise = null;
+    canonicalPiRuntimeProbedPromise = null;
   }
-  return canonicalPiRuntimePromise;
+  const existing = probeVersion ? canonicalPiRuntimeProbedPromise : canonicalPiRuntimeUnprobedPromise;
+  if (existing) return existing;
+  const promise = (async () => resolveCanonicalPiRuntime({
+    explicitCommand: options.piBinExplicit ? options.piBin : "",
+    bundledCli: await resolvedPiCliScript(),
+    pathCommand: options.piBin || "pi",
+    runCommand,
+    timeoutMs: 10_000,
+    probeVersion,
+  }))().catch((error) => {
+    if (probeVersion && canonicalPiRuntimeProbedPromise === promise) canonicalPiRuntimeProbedPromise = null;
+    if (!probeVersion && canonicalPiRuntimeUnprobedPromise === promise) canonicalPiRuntimeUnprobedPromise = null;
+    throw error;
+  });
+  if (probeVersion) canonicalPiRuntimeProbedPromise = promise;
+  else canonicalPiRuntimeUnprobedPromise = promise;
+  return promise;
+}
+
+async function resolvedPiRuntimeVersions({ force = false } = {}) {
+  if (options.agent !== "pi") return { activeVersion: "", activeSource: "", pathVersion: "" };
+  const bundledFallback = parsePackageVersion(piPackageJson.version) ? String(piPackageJson.version).trim() : "";
+  const resolution = await canonicalPiRuntimeIdentity({ force, probeVersion: true }).catch(() => null);
+  const activeVersion = parsePackageVersion(resolution?.active?.version)
+    ? String(resolution.active.version).trim()
+    : bundledFallback;
+  const activeSource = resolution?.active?.source || (bundledFallback ? "bundled" : "");
+  const pathVersion = parsePackageVersion(resolution?.path?.version)
+    ? String(resolution.path.version).trim()
+    : "";
+  return { activeVersion, activeSource, pathVersion };
 }
 
 function invalidateCanonicalPiRuntime() {
-  canonicalPiRuntimePromise = null;
-  canonicalPiRuntimeProbeVersion = null;
+  canonicalPiRuntimeUnprobedPromise = null;
+  canonicalPiRuntimeProbedPromise = null;
 }
 
 async function resolvePiCommand(piArgs) {
@@ -8088,12 +8108,17 @@ function basePackageUpdateStatus(packageName, currentVersion) {
   };
 }
 
-async function checkLatestPiReleaseStatus() {
-  const currentVersion = String(piPackageJson.version || "");
+async function checkLatestPiReleaseStatus({ force = false } = {}) {
+  const { activeVersion, activeSource, pathVersion } = await resolvedPiRuntimeVersions({ force });
+  const currentVersion = pathVersion || activeVersion || String(piPackageJson.version || "");
   const status = basePackageUpdateStatus(PI_CODING_AGENT_PACKAGE, currentVersion);
-  status.activeRuntimeVersion = "unknown";
-  status.pathInstallationVersion = "unknown";
-  status.pathGuidance = "";
+  status.activeRuntimeVersion = activeVersion || "unknown";
+  status.pathInstallationVersion = pathVersion || "unknown";
+  status.pathGuidance = activeVersion && pathVersion && activeVersion !== pathVersion
+    ? (webuiDevServer && activeSource === "bundled"
+      ? `Active dev checkout bundles Pi v${activeVersion}; PATH Pi is v${pathVersion}. Run npm update in pi-package-webui to align the dev checkout.`
+      : `Active Pi runtime is v${activeVersion} (${activeSource || "active"}); PATH Pi is v${pathVersion}.`)
+    : "";
   const skippedReason = updateChecksSkippedReason();
   if (skippedReason) {
     status.skipped = true;
@@ -8168,7 +8193,7 @@ async function getUpdateStatus({ force = false } = {}) {
   const now = Date.now();
   if (!force && updateStatusCache && now - updateStatusCacheAt < UPDATE_STATUS_CACHE_MS) return updateStatusCache;
   const [piStatus, webuiStatus] = await Promise.all([
-    checkLatestPiReleaseStatus(),
+    checkLatestPiReleaseStatus({ force }),
     checkLatestNpmPackageStatus(WEBUI_PACKAGE, packageJson.version),
   ]);
   const updateAvailable = !!(piStatus.updateAvailable || webuiStatus.updateAvailable);
@@ -9115,12 +9140,172 @@ async function annotateSkillCommandState(tab, commands) {
     });
 }
 
+const DRAFT_OPTIONAL_FEATURE_COMMANDS = Object.freeze({
+  bangCommandAutocomplete: [{ name: "bang-status", description: "Show ! command autocomplete status" }, { name: "bang-refresh", description: "Refresh ! command autocomplete catalog" }],
+  fishUserBash: [{ name: "user-bash-shell", description: "Inspect or toggle Fish user bash shell" }],
+  btwCommand: [{ name: "btw", description: "Ask a side question without interrupting the main session" }],
+  gitWorkflow: [{ name: "git-guided-workflow", description: "Open the guided Git commit and release workflow" }],
+  releaseNpm: [{ name: "release-npm", description: "Run the guided npm release workflow" }],
+  releaseAur: [{ name: "release-aur", description: "Run the guided AUR release workflow" }],
+  aurReview: [{ name: "aur-review", description: "Review an AUR package safely" }],
+  workflows: [{ name: "workflows", description: "Run or manage Pi workflows" }],
+  tuiSkillsCommand: [{ name: "skills", description: "Browse and toggle skills" }],
+  todoProgressWidget: [{ name: "todo", description: "Show or manage session TODO progress" }],
+  tuiToolsCommand: [{ name: "tools", description: "Inspect and toggle available tools" }],
+  remoteWebui: [{ name: "remote-webui", description: "Manage Remote Web UI access" }],
+  naturalConversation: [{ name: "talk", description: "Toggle Natural Conversation mode" }, { name: "voice", description: "Configure Natural Conversation voice mode" }, { name: "conversation", description: "Manage Natural Conversation mode" }],
+  gitFooterStatus: [{ name: "git-footer-refresh", description: "Refresh Git footer status" }],
+  statsCommand: [{ name: "stats", description: "Show session and usage statistics" }],
+  codexFastMode: [{ name: "fast-mode", description: "Toggle Codex Fast mode" }],
+});
+
+let lastKnownRpcExtensionCommands = [];
+const draftModelsCache = { key: "", expiresAt: 0, data: null };
+const draftCommandsCache = new Map();
+const DRAFT_CATALOG_CACHE_TTL_MS = 10_000;
+
+async function draftModelCacheSignature(cwd) {
+  const files = [
+    path.join(agentDir, "auth.json"),
+    path.join(agentDir, "models.json"),
+    path.join(agentDir, "settings.json"),
+    cwd ? path.join(cwd, ".pi", "settings.json") : "",
+  ].filter(Boolean);
+  const stamps = await Promise.all(files.map(async (file) => {
+    try {
+      const info = await stat(file);
+      return `${file}:${Math.trunc(info.mtimeMs)}:${info.size}`;
+    } catch {
+      return `${file}:missing`;
+    }
+  }));
+  return stamps.join("|");
+}
+
+async function getDraftModelData(cwd = "") {
+  const effectiveCwd = cwd || options.cwd;
+  const now = Date.now();
+  const signature = await draftModelCacheSignature(effectiveCwd);
+  if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
+    return draftModelsCache.data;
+  }
+  const settingsManager = SettingsManager.create(effectiveCwd, agentDir);
+  let models = [];
+  if (options.agent === "pi" && typeof piCodingAgentSdk.ModelRuntime?.create === "function") {
+    let runtime = null;
+    try {
+      runtime = await piCodingAgentSdk.ModelRuntime.create({
+        authPath: path.join(agentDir, "auth.json"),
+        modelsPath: path.join(agentDir, "models.json"),
+      });
+      const available = typeof runtime.getAvailable === "function"
+        ? await runtime.getAvailable()
+        : (typeof runtime.getAvailableSnapshot === "function" ? runtime.getAvailableSnapshot() : []);
+      if (Array.isArray(available)) models = available;
+    } catch {
+      models = [];
+    } finally {
+      try { runtime?.dispose?.(); } catch {}
+    }
+  }
+  const data = {
+    models,
+    defaultProvider: typeof settingsManager.getDefaultProvider === "function" ? (settingsManager.getDefaultProvider() || "") : "",
+    defaultModel: typeof settingsManager.getDefaultModel === "function" ? (settingsManager.getDefaultModel() || "") : "",
+    defaultThinkingLevel: typeof settingsManager.getDefaultThinkingLevel === "function" ? (settingsManager.getDefaultThinkingLevel() || "off") : "off",
+    enabledModels: typeof settingsManager.getEnabledModels === "function" && Array.isArray(settingsManager.getEnabledModels())
+      ? settingsManager.getEnabledModels()
+      : [],
+    draft: true,
+  };
+  draftModelsCache.key = signature;
+  draftModelsCache.expiresAt = now + DRAFT_CATALOG_CACHE_TTL_MS;
+  draftModelsCache.data = data;
+  return data;
+}
+
+async function getDraftCommandData(cwd = "") {
+  const effectiveCwd = cwd || options.cwd;
+  const cacheKey = `${options.agent}:${effectiveCwd}`;
+  const now = Date.now();
+  const cached = draftCommandsCache.get(cacheKey);
+  if (cached && now < cached.expiresAt) return cached.data;
+
+  const discovered = [];
+  if (options.agent === "pi" && typeof piCodingAgentSdk.DefaultResourceLoader === "function") {
+    try {
+      const settingsManager = SettingsManager.create(effectiveCwd, agentDir);
+      const loader = new piCodingAgentSdk.DefaultResourceLoader({
+        cwd: effectiveCwd,
+        agentDir,
+        settingsManager,
+        noExtensions: true,
+      });
+      await loader.reload();
+      const skills = loader.getSkills?.()?.skills || [];
+      for (const skill of skills) {
+        if (!skill?.name) continue;
+        discovered.push({
+          name: `skill:${skill.name}`,
+          description: String(skill.description || ""),
+          source: "skill",
+          path: skill.filePath || "",
+        });
+      }
+      const prompts = loader.getPrompts?.()?.prompts || [];
+      for (const prompt of prompts) {
+        if (!prompt?.name) continue;
+        discovered.push({
+          name: String(prompt.name),
+          description: String(prompt.description || ""),
+          source: "prompt",
+          path: prompt.filePath || "",
+        });
+      }
+    } catch {
+      // Keep native commands and extension commands available even if resource loading fails.
+    }
+  }
+
+  const extensionCommands = [...lastKnownRpcExtensionCommands];
+  if (extensionCommands.length === 0 && options.agent === "pi") {
+    try {
+      const statuses = await optionalFeaturePackageStatuses(effectiveCwd);
+      for (const feature of statuses?.features || []) {
+        if (feature?.status === "missing") continue;
+        for (const cmd of DRAFT_OPTIONAL_FEATURE_COMMANDS[feature.featureId] || []) {
+          extensionCommands.push({ ...cmd, source: "extension" });
+        }
+      }
+    } catch {
+      // Optional feature probe is best-effort for draft slash suggestions.
+    }
+  }
+
+  const merged = [];
+  const seen = new Set();
+  for (const entry of [...NATIVE_SLASH_COMMANDS, ...extensionCommands, ...discovered]) {
+    const name = String(entry?.name || "").trim();
+    if (!name || name === WEBUI_HELPER_COMMAND) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(entry);
+  }
+
+  const data = { commands: merged, rpcRunning: false, draft: true, agent: options.agent };
+  draftCommandsCache.set(cacheKey, { expiresAt: now + DRAFT_CATALOG_CACHE_TTL_MS, data });
+  return data;
+}
+
 async function getCommandData(tab, { annotateSkills = true } = {}) {
   try {
     const response = await tab.rpc.send({ type: "get_commands" });
     if (response.success === false) throw makeHttpError(400, response.error || "failed to load commands");
     const rawCommands = (response.data?.commands || []).filter((command) => command?.name !== WEBUI_HELPER_COMMAND);
     const rpcCommands = annotateSkills ? await annotateSkillCommandState(tab, rawCommands) : rawCommands;
+    const extCommands = rpcCommands.filter((command) => command?.source === "extension" || (command?.source !== "skill" && command?.source !== "prompt" && command?.source !== "native"));
+    if (extCommands.length > 0) lastKnownRpcExtensionCommands = extCommands;
     rememberNaturalConversationCommands(tab, rpcCommands);
     const nativeCommands = options.agent === "omp" ? NATIVE_SLASH_COMMANDS.filter((entry) => !rpcCommands.some((command) => command.name === entry.name)) : NATIVE_SLASH_COMMANDS;
     return { commands: [...nativeCommands, ...rpcCommands], rpcRunning: true, agent: options.agent };
@@ -9997,6 +10182,25 @@ function optionalRequestedTab(req, url, body = {}) {
   return getRequestedTab(req, url, body);
 }
 
+async function requestedTabOrDraftTarget(req, url, body = {}) {
+  const id = requestedTabId(req, url, body);
+  if (id) {
+    const tab = getRequestedTab(req, url, body);
+    return { tab, cwd: tab.cwd, isDraft: false };
+  }
+  const explicitDraft = url.searchParams.get("draft") === "1" || body?.draft === true;
+  if (explicitDraft) {
+    const rawCwd = String(url.searchParams.get("cwd") ?? body?.cwd ?? "").trim();
+    if (!rawCwd) return { tab: null, cwd: "", isDraft: true };
+    const resolvedCwd = path.resolve(rawCwd);
+    const info = await stat(resolvedCwd).catch(() => null);
+    if (!info?.isDirectory()) throw makeHttpError(400, "Draft workspace folder does not exist");
+    return { tab: null, cwd: resolvedCwd, isDraft: true };
+  }
+  const tab = getRequestedTab(req, url, body);
+  return { tab, cwd: tab.cwd, isDraft: false };
+}
+
 function directoryPickerActiveCwd(req, url, body = {}) {
   const id = requestedTabId(req, url, body);
   if (id) return getRequestedTab(req, url, body).cwd;
@@ -10673,7 +10877,7 @@ async function webuiStatus({ detailed = false, eventLimit = 40, includeAuthPin =
     webuiVersion: packageJson.version,
     agent: options.agent,
     agentExecutable: options.piBin,
-    piVersion: options.agent === "pi" ? String(piPackageJson.version || "") : undefined,
+    piVersion: options.agent === "pi" ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || "")) : undefined,
     webuiDev: webuiDevServer,
     webuiMode: webuiDevServer ? "dev" : "production",
     webuiPid: process.pid,
@@ -11147,7 +11351,7 @@ const server = createServer(async (req, res) => {
         version: packageJson.version,
         agent: options.agent,
         agentExecutable: options.piBin,
-        piVersion: options.agent === "pi" ? String(piPackageJson.version || "") : undefined,
+        piVersion: options.agent === "pi" ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || "")) : undefined,
         webuiDev: webuiDevServer,
         webuiMode: webuiDevServer ? "dev" : "production",
         outputMode: {
@@ -11427,10 +11631,14 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/workspace" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
       sendJson(res, 200, {
         ok: true,
-        data: await getWorkspaceInfo(tab.cwd, tab.rpc.startedAt),
+        data: target.tab
+          ? await getWorkspaceInfo(target.tab.cwd, target.tab.rpc.startedAt)
+          : (target.cwd
+            ? await getWorkspaceInfo(target.cwd, serverStartedAt)
+            : { cwd: "", displayCwd: "No Project", uptimeMs: 0, noProject: true }),
       });
       return;
     }
@@ -11539,8 +11747,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/path-suggestions" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: await getPathSuggestionData(tab, url.searchParams.get("query")) });
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) {
+        sendJson(res, 200, { ok: true, data: { cwd: "", displayCwd: "No Project", query: String(url.searchParams.get("query") || ""), suggestions: [] } });
+        return;
+      }
+      sendJson(res, 200, { ok: true, data: await getPathSuggestionData(target.tab || { cwd: target.cwd }, url.searchParams.get("query")) });
       return;
     }
 
@@ -11565,8 +11777,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/files" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: await getFileTreeData(tab, url.searchParams.get("path") || "") });
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) {
+        sendJson(res, 200, { ok: true, data: { path: "", displayCwd: "No Project", entries: [], noProject: true } });
+        return;
+      }
+      sendJson(res, 200, { ok: true, data: await getFileTreeData(target.tab || { cwd: target.cwd }, url.searchParams.get("path") || "") });
       return;
     }
 
@@ -11598,8 +11814,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/files/search" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: await getFileSearchData(tab, url.searchParams.get("q") || url.searchParams.get("query") || "") });
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) {
+        sendJson(res, 200, { ok: true, data: { query: String(url.searchParams.get("q") || url.searchParams.get("query") || ""), matches: [], truncated: false } });
+        return;
+      }
+      sendJson(res, 200, { ok: true, data: await getFileSearchData(target.tab || { cwd: target.cwd }, url.searchParams.get("q") || url.searchParams.get("query") || "") });
       return;
     }
 
@@ -11616,8 +11836,9 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/files/content" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: await getFileContentData(tab, url.searchParams.get("path") || "") });
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) throw makeHttpError(400, "Choose a workspace folder to view files");
+      sendJson(res, 200, { ok: true, data: await getFileContentData(target.tab || { cwd: target.cwd }, url.searchParams.get("path") || "") });
       return;
     }
 
@@ -11966,22 +12187,39 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/settings" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: nativeSettingsPayload(settingsManagerForTab(tab)) });
+      const target = await requestedTabOrDraftTarget(req, url);
+      sendJson(res, 200, { ok: true, data: nativeSettingsPayload(settingsManagerForTab(target.tab || { cwd: target.cwd || options.cwd })) });
       return;
     }
 
     if (url.pathname === "/api/settings" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "settings changes are blocked");
-      sendJson(res, 200, { ok: true, data: await setNativeSettingsData(tab, body) });
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "settings changes are blocked");
+      sendJson(res, 200, { ok: true, data: await setNativeSettingsData(target.tab || { cwd: target.cwd || options.cwd }, body) });
+      return;
+    }
+
+    if (url.pathname === "/api/models" && req.method === "GET") {
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (target.tab) {
+        const response = await safeRpcResponse(target.tab, { type: "get_available_models" });
+        sendJson(res, response.success === false ? 400 : 200, response);
+      } else {
+        sendJson(res, 200, { type: "response", command: "get_available_models", success: true, data: await getDraftModelData(target.cwd) });
+      }
       return;
     }
 
     if (url.pathname === "/api/commands" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { type: "response", command: "get_commands", success: true, data: await getCommandData(tab) });
+      const target = await requestedTabOrDraftTarget(req, url);
+      const tab = target.tab;
+      sendJson(res, 200, {
+        type: "response",
+        command: "get_commands",
+        success: true,
+        data: tab ? await getCommandData(tab) : await getDraftCommandData(target.cwd),
+      });
       return;
     }
 
@@ -12028,9 +12266,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-changes" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git changes." }); return; }
       try {
-        sendJson(res, 200, { ok: true, data: await readGitChanges(tab.cwd) });
+        sendJson(res, 200, { ok: true, data: await readGitChanges(target.cwd) });
       } catch (error) {
         sendJson(res, 200, { ok: false, error: sanitizeError(error) });
       }
@@ -12038,10 +12277,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-file-diff" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git diffs." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
       try {
         const data = await readGitFileDiff(tab.cwd, url.searchParams.get("path") || "", url.searchParams.get("category") || "");
-        trackGitRepositoryForTab(tab, data.root);
+        if (target.tab) trackGitRepositoryForTab(tab, data.root);
         sendJson(res, 200, { ok: true, data });
       } catch (error) {
         sendJson(res, 200, { ok: false, error: sanitizeError(error) });
@@ -12050,9 +12291,11 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-root" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git status." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
       try {
-        const root = trackGitRepositoryForTab(tab, await getGitRoot(tab.cwd));
+        const root = target.tab ? trackGitRepositoryForTab(tab, await getGitRoot(tab.cwd)) : await getGitRoot(tab.cwd);
         sendJson(res, 200, { ok: true, data: { cwd: tab.cwd, root } });
       } catch (error) {
         sendJson(res, 200, { ok: false, error: sanitizeError(error) });
@@ -12061,10 +12304,12 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-panel" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git status." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
       try {
         const data = await readGitPanel(tab.cwd);
-        trackGitRepositoryForTab(tab, data.root);
+        if (target.tab) trackGitRepositoryForTab(tab, data.root);
         sendJson(res, 200, { ok: true, data });
       } catch (error) {
         sendJson(res, 200, { ok: false, error: sanitizeError(error) });
@@ -12073,9 +12318,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-commit" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect commits." }); return; }
       try {
-        sendJson(res, 200, { ok: true, data: await readGitCommit(tab.cwd, url.searchParams.get("hash") || "") });
+        sendJson(res, 200, { ok: true, data: await readGitCommit(target.cwd, url.searchParams.get("hash") || "") });
       } catch (error) {
         const statusCode = Number(error?.statusCode || error?.status || 200) || 200;
         sendJson(res, statusCode, { ok: false, error: sanitizeError(error) });
@@ -12084,9 +12330,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-changes/untracked-file" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect untracked files." }); return; }
       try {
-        sendJson(res, 200, { ok: true, data: await readGitUntrackedFile(tab.cwd, url.searchParams.get("path") || "") });
+        sendJson(res, 200, { ok: true, data: await readGitUntrackedFile(target.cwd, url.searchParams.get("path") || "") });
       } catch (error) {
         sendJson(res, 200, { ok: false, error: sanitizeError(error) });
       }
@@ -12095,8 +12342,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/git-changes/pull" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "git pull is blocked");
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder before pulling." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git pull is blocked");
       try {
         sendJson(res, 200, await pullGitChanges(tab.cwd, { remote: body?.remote }));
       } catch (error) {
@@ -12106,9 +12355,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-worktrees" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git worktrees." }); return; }
       try {
-        sendJson(res, 200, { ok: true, data: await listGitWorktrees(tab.cwd) });
+        sendJson(res, 200, { ok: true, data: await listGitWorktrees(target.cwd) });
       } catch (error) {
         sendGitWorktreeFailure(res, error);
       }
@@ -12117,8 +12367,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/git-worktrees" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "git worktree changes are blocked");
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (!target.cwd) { sendJson(res, 400, { ok: false, error: "Choose a workspace folder before creating a worktree." }); return; }
+      const tab = target.tab || { id: "", cwd: target.cwd };
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git worktree changes are blocked");
       try {
         sendJson(res, 200, { ok: true, data: await createGitWorktreeTab(tab, body) });
       } catch (error) {
@@ -12129,8 +12381,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/git-worktrees/open" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "git worktree changes are blocked");
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (!target.cwd) { sendJson(res, 400, { ok: false, error: "Choose a workspace folder before opening a worktree." }); return; }
+      const tab = target.tab || { id: "", cwd: target.cwd };
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git worktree changes are blocked");
       try {
         sendJson(res, 200, { ok: true, data: await openExistingGitWorktreeTab(tab, body) });
       } catch (error) {
@@ -12142,8 +12396,10 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/git-worktrees" && req.method === "DELETE") {
       requireLocalhost(req, "Removing Git worktrees is only allowed from localhost");
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "git worktree removal is blocked");
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (!target.cwd) { sendJson(res, 400, { ok: false, error: "Choose a workspace folder before removing a worktree." }); return; }
+      const tab = target.tab || { id: "", cwd: target.cwd };
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git worktree removal is blocked");
       try {
         sendJson(res, 200, { ok: true, data: await removeGitWorktreeForTab(tab, body) });
       } catch (error) {
@@ -12153,7 +12409,9 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/git-branches" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
+      const target = await requestedTabOrDraftTarget(req, url);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to inspect Git branches." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
       try {
         sendJson(res, 200, { ok: true, data: await readGitBranches(tab.cwd) });
       } catch (error) {
@@ -12164,8 +12422,10 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/git-branch" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const tab = getRequestedTab(req, url, body);
-      ensureNaturalConversationRouteAllowed(tab, "git branch changes are blocked");
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder before switching branches." }); return; }
+      const tab = target.tab || { cwd: target.cwd };
+      if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git branch changes are blocked");
       try {
         const remoteRef = requestedRemoteRef(body);
         sendJson(res, 200, await switchGitBranch(tab.cwd, body.branch, { create: body.create === true, remoteRef }));
@@ -12191,9 +12451,10 @@ const server = createServer(async (req, res) => {
         "/api/git-worktrees/prune": (cwd) => pruneGitWorktreesData(cwd),
       };
       if (req.method === "GET" && GIT_READ_ROUTES[url.pathname]) {
-        const tab = getRequestedTab(req, url);
+        const target = await requestedTabOrDraftTarget(req, url);
+        if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to use Git tools." }); return; }
         try {
-          sendJson(res, 200, { ok: true, data: await GIT_READ_ROUTES[url.pathname](tab.cwd) });
+          sendJson(res, 200, { ok: true, data: await GIT_READ_ROUTES[url.pathname](target.cwd) });
         } catch (error) {
           gitActionError(error);
         }
@@ -12228,10 +12489,13 @@ const server = createServer(async (req, res) => {
       };
       if (req.method === "POST" && GIT_MUTATION_ROUTES[url.pathname]) {
         const body = await readJsonBody(req);
-        const tab = getRequestedTab(req, url, body);
-        ensureNaturalConversationRouteAllowed(tab, "git actions are blocked");
+        const target = url.pathname === "/api/git-operation/resolve-with-agent"
+          ? { tab: getRequestedTab(req, url, body), cwd: getRequestedTab(req, url, body).cwd, isDraft: false }
+          : await requestedTabOrDraftTarget(req, url, body);
+        if (!target.cwd) { sendJson(res, 200, { ok: false, error: "Choose a workspace folder to run Git actions." }); return; }
+        if (target.tab) ensureNaturalConversationRouteAllowed(target.tab, "git actions are blocked");
         try {
-          const payload = await GIT_MUTATION_ROUTES[url.pathname](tab.cwd, body, tab);
+          const payload = await GIT_MUTATION_ROUTES[url.pathname](target.cwd, body, target.tab);
           sendJson(res, 200, payload && typeof payload === "object" && "ok" in payload ? payload : { ok: true, data: payload });
         } catch (error) {
           gitActionError(error);

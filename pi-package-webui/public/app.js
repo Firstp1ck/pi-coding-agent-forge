@@ -7935,7 +7935,6 @@ function applyNativeSettingsForBrowser(settings = {}, { syncThinkingVisibility =
 }
 
 async function refreshNativeSettings(tabContext = activeTabContext()) {
-  if (!tabContext.tabId) return;
   // Supplemental refreshes run concurrently, before health metadata may arrive.
   await refreshWebuiVersion();
   if (agentBackend === "omp") return;
@@ -9335,9 +9334,15 @@ async function retryServerConnection() {
 }
 
 function scopedApiPath(path, tabId = activeTabId) {
-  if (!tabId || !path.startsWith("/api/") || path === "/api/tabs" || path.startsWith("/api/tabs?") || path.startsWith("/api/tabs/")) return path;
+  if (!path.startsWith("/api/") || path === "/api/tabs" || path.startsWith("/api/tabs?") || path.startsWith("/api/tabs/")) return path;
   const url = new URL(path, window.location.origin);
-  url.searchParams.set("tab", tabId);
+  if (tabId) {
+    url.searchParams.set("tab", tabId);
+  } else {
+    url.searchParams.set("draft", "1");
+    const draftCwd = activeDraftCwd();
+    if (draftCwd && !url.searchParams.has("cwd")) url.searchParams.set("cwd", draftCwd);
+  }
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -9395,7 +9400,7 @@ async function apiUncached(url, { method = "GET", body, signal } = {}) {
 
 function formatWebuiVersion(version) {
   const text = String(version || "").trim();
-  if (!text) return "";
+  if (!text || text.toLowerCase() === "unknown") return "";
   return text.startsWith("v") ? text : `v${text}`;
 }
 
@@ -9787,11 +9792,21 @@ function componentUpdateStatusText(target) {
       default: return { text: `${job.phase || "status pending"}. Waiting for command completion.`, level: "warn" };
     }
   }
-  const current = formatWebuiVersion((target === "pi" ? pkg.pathInstallationVersion : pkg.currentVersion) || (target === "pi" ? piVersion : webuiVersion) || "");
+  const rawCurrent = target === "pi"
+    ? [pkg.pathInstallationVersion, pkg.currentVersion, pkg.activeRuntimeVersion, piVersion].find((value) => formatWebuiVersion(value))
+    : (pkg.currentVersion || webuiVersion);
+  const current = formatWebuiVersion(rawCurrent || "");
   const latest = formatWebuiVersion(pkg.latestVersion || "");
   const availability = pkg.updateAvailable ? `${label} ${current || "current"} → ${latest || "new version"} is available.` : "";
-  const guidance = target === "webui" && latestUpdateStatus?.webuiDev ? "The source checkout stays unchanged. Installed npm copies can be updated." : "";
-  if (target === "webui" && guidance) return { text: [availability, guidance].filter(Boolean).join(" "), level: "info" };
+  const guidance = target === "webui" && latestUpdateStatus?.webuiDev
+    ? "The source checkout stays unchanged. Installed npm copies can be updated."
+    : target === "pi" && pkg.pathGuidance
+      ? String(pkg.pathGuidance)
+      : "";
+  if (guidance) {
+    const base = availability || (pkg.checked && latest ? `${label} is up to date.` : "");
+    return { text: [base, guidance].filter(Boolean).join(" "), level: "info" };
+  }
   if (availability) return { text: availability, level: "info" };
   if (pkg.checked && latest) return { text: `${label} is up to date.`, level: "info" };
   if (pkg.skippedReason) return { text: `Update check skipped: ${pkg.skippedReason}.`, level: "info" };
@@ -12901,7 +12916,10 @@ function setActiveTabId(tabId, { remember = false } = {}) {
 }
 
 function projectTargetFromContext(context = activeTabContext()) {
-  return { ...context, lifetime: sessionContext.captureLifetime(context.tabId), cwd: tabs.find(tab => tab.id === context.tabId)?.cwd || "" };
+  const cwd = context.tabId
+    ? (tabs.find(tab => tab.id === context.tabId)?.cwd || "")
+    : activeDraftCwd();
+  return { ...context, lifetime: sessionContext.captureLifetime(context.tabId), cwd };
 }
 
 function isAliveProjectTarget(target) {
@@ -13395,7 +13413,7 @@ async function loadFileTreeDirectory(path = FILE_TREE_ROOT_PATH, { force = false
   const normalized = normalizeFileTreePath(path);
   if (!force && fileTreeState.entriesByPath.has(normalized)) return fileTreeState.entriesByPath.get(normalized);
   const tabContext = activeTabContext();
-  if (!tabContext.tabId || fileTreeState.loading.has(normalized)) return [];
+  if ((!tabContext.tabId && !activeDraftCwd()) || fileTreeState.loading.has(normalized)) return [];
   const serial = ++fileTreeState.requestSerial;
   const hadCachedEntries = fileTreeState.entriesByPath.has(normalized);
   fileTreeState.loading.add(normalized);
@@ -13487,7 +13505,7 @@ async function runFileTreeSearch({ background = false } = {}) {
     return [];
   }
   const tabContext = activeTabContext();
-  if (!tabContext.tabId) return [];
+  if (!tabContext.tabId && !activeDraftCwd()) return [];
   fileTreeState.searchQuery = query;
   if (!background) {
     fileTreeState.searchLoading = true;
@@ -13545,7 +13563,7 @@ function scheduleFileTreeSearch(delay = 180) {
 }
 
 async function refreshFileTreeRoot(tabContext = activeTabContext()) {
-  if (!tabContext.tabId || !elements.fileTreeRoot) return;
+  if ((!tabContext.tabId && !activeDraftCwd()) || !elements.fileTreeRoot) return;
   if (!isCurrentTabContext(tabContext)) return;
   if (fileTreeSearchQueryText()) await runFileTreeSearch();
   else await loadFileTreeDirectory(FILE_TREE_ROOT_PATH, { force: true });
@@ -16547,8 +16565,230 @@ function updateDocumentTitle() {
 
 const draftConversations = createDraftConversations();
 const draftSubmissions = new Set();
+const draftSelectionsById = new Map();
+const draftGitPanelByCwd = new Map();
+let draftModelDefaults = { provider: "", model: "", thinkingLevel: "off", enabledModels: [] };
 let draftNavigationRevision = 0;
 let reportedDraftStorageError = "";
+
+function activeDraftSelection() {
+  const draftId = draftConversations.activeId;
+  return draftId ? (draftSelectionsById.get(draftId) || null) : null;
+}
+
+function setActiveDraftSelection(patch = {}) {
+  const draftId = draftConversations.activeId;
+  if (!draftId) return null;
+  const next = { ...(draftSelectionsById.get(draftId) || {}), ...patch };
+  draftSelectionsById.set(draftId, next);
+  return next;
+}
+
+function resolveDraftPreviewModel(models = availableModels) {
+  const selected = activeDraftSelection()?.model;
+  if (selected?.provider && selected?.id) {
+    return models.find((m) => m?.provider === selected.provider && m?.id === selected.id) || selected;
+  }
+  if (draftModelDefaults.provider && draftModelDefaults.model) {
+    return models.find((m) => m?.provider === draftModelDefaults.provider && m?.id === draftModelDefaults.model)
+      || { provider: draftModelDefaults.provider, id: draftModelDefaults.model, name: draftModelDefaults.model };
+  }
+  return models[0] || null;
+}
+
+function resolveDraftPreviewThinking() {
+  return activeDraftSelection()?.thinkingLevel || draftModelDefaults.thinkingLevel || "off";
+}
+
+function syncDraftPreviewState() {
+  if (activeTabId) return;
+  const model = resolveDraftPreviewModel();
+  const thinkingLevel = resolveDraftPreviewThinking();
+  currentState = {
+    ...(currentState || {}),
+    model: model || undefined,
+    thinkingLevel,
+    isStreaming: false,
+    isCompacting: false,
+    draft: true,
+  };
+  syncModelSelectToState();
+  syncThinkingSelectSupport();
+  renderStatus();
+  renderFooter();
+}
+
+function isCurrentDraftContext(draftContext) {
+  return !activeTabId
+    && draftContext
+    && draftContext.generation === activeTabGeneration
+    && draftConversations.activeId === draftContext.draftId
+    && activeDraftCwd() === draftContext.cwd;
+}
+
+function buildDraftGitFooterPayload() {
+  const draftCwd = activeDraftCwd();
+  if (activeTabId || !draftCwd || isOptionalFeatureDisabled("gitFooterStatus")) return null;
+  const displayCwd = normalizeDisplayPath(draftCwd);
+  const panelEntry = draftGitPanelByCwd.get(draftCwd);
+  const meta = [
+    { key: "cwd", label: "cwd", value: displayCwd, title: `Workspace: ${displayCwd}` },
+  ];
+  if (draftCwd && panelEntry) {
+    if (panelEntry.ok && panelEntry.data) {
+      const data = panelEntry.data;
+      const rawBranch = typeof data.branch === "string" ? data.branch : (data.branch?.head || "");
+      const branchHead = cleanStatusText(rawBranch);
+      const branchLabel = branchHead && branchHead !== "(detached)" ? branchHead : (data.branch?.oid ? String(data.branch.oid).slice(0, 7) : "HEAD");
+      meta.push({ key: "git", label: "git", value: branchLabel, title: `git branch: ${branchLabel}` });
+      const ahead = Number(data.branch?.ahead || data.summary?.ahead || 0);
+      const behind = Number(data.branch?.behind || data.summary?.behind || 0);
+      if (ahead > 0 || behind > 0) {
+        const parts = [];
+        if (ahead > 0) parts.push(`↑${ahead}`);
+        if (behind > 0) parts.push(`↓${behind}`);
+        meta.push({ key: "sync", label: "sync", value: parts.join(" "), title: `Upstream sync: ${parts.join(" ")}` });
+      }
+      const staged = Number(data.summary?.staged || 0);
+      const unstaged = Number(data.summary?.unstaged || 0);
+      const untracked = Number(data.summary?.untracked || 0);
+      const conflicted = Number(data.summary?.conflicted || 0);
+      const changeParts = [];
+      if (staged > 0) changeParts.push(`+${staged}`);
+      if (unstaged > 0) changeParts.push(`~${unstaged}`);
+      if (untracked > 0) changeParts.push(`?${untracked}`);
+      if (conflicted > 0) changeParts.push(`!${conflicted}`);
+      if (changeParts.length) {
+        meta.push({
+          key: "changes",
+          label: "changes",
+          value: changeParts.join(" "),
+          title: `Working tree changes: ${changeParts.join(" ")}`,
+        });
+      }
+    } else if (!panelEntry.ok) {
+      meta.push({ key: "git", label: "git", value: "no repo", title: "No Git repository detected in this folder" });
+    }
+  }
+  const model = currentState?.model || resolveDraftPreviewModel();
+  const modelText = model?.name || model?.id || "Select model";
+  meta.push({
+    key: "model",
+    label: "model",
+    value: modelText,
+    title: model?.provider && model?.id ? `${model.provider}/${model.id}` : "Choose model for this new thread",
+  });
+  const thinking = currentState?.thinkingLevel || resolveDraftPreviewThinking();
+  meta.push({
+    key: "thinking",
+    label: "thinking",
+    value: thinking,
+    title: `Thinking effort: ${thinking}`,
+  });
+  return {
+    type: GIT_FOOTER_WEBUI_PAYLOAD_TYPE,
+    version: GIT_FOOTER_WEBUI_PAYLOAD_VERSION,
+    cwd: draftCwd || "",
+    main: [],
+    meta,
+    visibility: null,
+  };
+}
+
+async function refreshDraftGitFooter(draftContext) {
+  if (!draftContext?.cwd) return;
+  try {
+    const response = await api("/api/git-panel", { tabId: null });
+    if (!isCurrentDraftContext(draftContext)) return;
+    draftGitPanelByCwd.set(draftContext.cwd, response);
+    renderFooter();
+  } catch (error) {
+    if (!isCurrentDraftContext(draftContext)) return;
+    draftGitPanelByCwd.set(draftContext.cwd, { ok: false, error: error.message || String(error) });
+    renderFooter();
+  }
+}
+
+async function refreshDraftModels(draftContext) {
+  try {
+    const response = await api("/api/models", { tabId: null });
+    if (!isCurrentDraftContext(draftContext)) return;
+    const data = response.data || {};
+    const models = Array.isArray(data.models) ? data.models : [];
+    draftModelDefaults = {
+      provider: String(data.defaultProvider || ""),
+      model: String(data.defaultModel || ""),
+      thinkingLevel: String(data.defaultThinkingLevel || "off"),
+      enabledModels: Array.isArray(data.enabledModels) ? data.enabledModels : [],
+    };
+    availableModels = models;
+    if (draftModelDefaults.enabledModels.length && models.length) {
+      const enabledSet = new Set(draftModelDefaults.enabledModels.map((entry) => String(entry || "").trim()));
+      const scoped = models.filter((model) => enabledSet.has(`${model.provider}/${model.id}`) || enabledSet.has(model.id));
+      footerScopedModels = scoped;
+      footerScopedModels = orderedFooterScopedModels();
+      footerScopedModelPatterns = draftModelDefaults.enabledModels;
+      footerScopedModelSource = scoped.length ? "settings" : "none";
+    }
+    populateModelSelect(models, elements.modelSearchInput?.value || "");
+    syncDraftPreviewState();
+    renderFeedbackTray();
+    if (elements.commandPaletteDialog?.open) renderCommandPalette({ preserveScroll: true });
+  } catch (error) {
+    if (isCurrentDraftContext(draftContext)) addEvent(`Could not load models: ${error.message || String(error)}`, "warn");
+  }
+}
+
+async function refreshDraftCommands(draftContext) {
+  try {
+    const response = await api("/api/commands", { tabId: null });
+    if (!isCurrentDraftContext(draftContext)) return;
+    const raw = normalizeCommands(response.data?.commands || [], { dedupe: false });
+    const available = normalizeCommands(response.data?.commands || []);
+    rawAvailableCommands = raw;
+    availableCommands = available;
+    updateOptionalFeatureAvailability();
+    renderSessionSummaryControls();
+    renderCommands();
+    if (elements.commandPaletteDialog?.open) renderCommandPalette({ preserveScroll: true });
+  } catch (error) {
+    if (isCurrentDraftContext(draftContext)) {
+      if (elements.commandsBox) elements.commandsBox.textContent = "Commands will load when the conversation starts.";
+      addEvent(`Could not load commands: ${error.message || String(error)}`, "warn");
+    }
+  }
+}
+
+async function refreshDraftContext({ force = false } = {}) {
+  if (activeTabId) return;
+  const draftId = draftConversations.activeId;
+  const cwd = activeDraftCwd();
+  const draftContext = { draftId, cwd, generation: activeTabGeneration };
+  const tabContext = activeTabContext();
+  if (force && cwd) draftGitPanelByCwd.delete(cwd);
+  syncDraftPreviewState();
+  const tasks = [
+    refreshDraftModels(draftContext),
+    refreshDraftCommands(draftContext),
+    refreshNativeSettings(tabContext),
+  ];
+  if (cwd) {
+    tasks.push(
+      refreshWorkspace(tabContext),
+      refreshDraftGitFooter(draftContext),
+      refreshFileTreeRoot(tabContext),
+    );
+  } else {
+    latestWorkspace = null;
+    if (elements.fileTreeRoot) {
+      resetFileTreeState();
+      setFileTreeStatus("Choose a folder to browse project files.");
+      renderFileTree();
+    }
+    renderFooter();
+  }
+  await Promise.allSettled(tasks);
+}
 
 function reportDraftStorageError() {
   const message = draftConversations.error;
@@ -18588,6 +18828,7 @@ async function openClientDraft(id = null) {
   navigateFocusedShell("conversation", null);
   reportDraftStorageError();
   focusPromptInput({ defer: true });
+  refreshDraftContext().catch(() => {});
 }
 
 async function openNoProjectConversation() {
@@ -18658,6 +18899,7 @@ function setClientDraftWorkspace(draftId, cwd) {
       elements.chat.querySelector(".empty-start-state")?.remove();
       renderEmptyStartState();
       renderFooter();
+      refreshDraftContext().catch(() => {});
     }
     return true;
   } catch (error) {
@@ -19128,6 +19370,8 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       if (activeTabId) {
         await refreshAll(tabContext);
         if (isCurrentTabContext(tabContext)) markTabOutputSeen();
+      } else {
+        refreshDraftContext().catch(() => {});
       }
     } else {
       renderTabs();
@@ -19174,6 +19418,7 @@ async function initializeTabs() {
     refreshSavedWorkspaces().catch((error) => {
       addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
     });
+    refreshDraftContext().catch(() => {});
     focusPromptInput({ defer: true });
     await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
     return;
@@ -20041,6 +20286,10 @@ function footerThinkingDisplay(state = currentState) {
 }
 
 function footerModelLine(model = currentState?.model, thinkingLevel = currentState?.thinkingLevel) {
+  if (!model) {
+    if (!activeTabId) return thinkingLevel && thinkingLevel !== "off" ? `effort ${thinkingLevel}` : "";
+    return shortModelLabel(model);
+  }
   const label = shortModelLabel(model);
   if (!model?.reasoning) return label;
   const thinking = thinkingLevel === "off" ? "thinking off" : thinkingLevel || "?";
@@ -21298,9 +21547,7 @@ function clearGitFooterWebuiPayloadCache() {
 
 function parseGitFooterWebuiPayload() {
   if (isOptionalFeatureDisabled("gitFooterStatus")) return null;
-  // A draft has no Pi session yet. The cached payload belongs to the last
-  // thread, and its cwd guard cannot reject it because a draft has no cwd here.
-  if (!activeTabId) return null;
+  if (!activeTabId) return buildDraftGitFooterPayload();
 
   const livePayload = parseGitFooterWebuiPayloadRaw(statusEntries.get(GIT_FOOTER_WEBUI_STATUS_KEY));
   if (livePayload) return livePayload;
@@ -21795,9 +22042,14 @@ function renderGitFooterPayloadMeta(chip, tab, payload) {
   const options = { targetKey: `git-footer:meta:${chip.key}` };
   const visible = (key) => gitFooterPayloadVisible(payload, key);
   let action = "";
-  if (chip.key === "cwd" && tab && visible("webui-cwd-picker")) {
-    options.onClick = changeActiveTabCwd;
-    action = `Click to change the working directory for ${threadDisplayTitle(tab.title)}.`;
+  if (chip.key === "cwd" && visible("webui-cwd-picker")) {
+    if (tab) {
+      options.onClick = changeActiveTabCwd;
+      action = `Click to change the working directory for ${threadDisplayTitle(tab.title)}.`;
+    } else {
+      options.onClick = () => chooseClientDraftWorkspace();
+      action = "Click to choose or change the workspace folder for this draft.";
+    }
   } else if (chip.key === "git" && cleanFooterPayloadText(chip.value, "").toLowerCase() === "no repo" && visible("webui-git-init")) {
     options.onClick = () => startGitInitWorkflow();
     action = "No Git repository detected. Click to initialize a repo, create README.md, add origin, and push main.";
@@ -21938,7 +22190,11 @@ function invalidateGitFooterRenderCache() {
 
 function triggerGitFooterRefreshFromButton() {
   const tabContext = activeTabContext();
-  if (!tabContext.tabId || gitFooterPayloadRefreshInFlightByTab.has(tabContext.tabId)) return;
+  if (!tabContext.tabId) {
+    refreshDraftContext({ force: true }).catch(() => {});
+    return;
+  }
+  if (gitFooterPayloadRefreshInFlightByTab.has(tabContext.tabId)) return;
   if (!resolveAvailableCommandName("git-footer-refresh", { rpcOnly: true })) {
     addEvent(optionalFeatureUnavailableMessage("gitFooterStatus"), "warn");
     return;
@@ -21949,18 +22205,20 @@ function triggerGitFooterRefreshFromButton() {
 function renderGitFooterRefreshButton() {
   const tabContext = activeTabContext();
   const inFlight = tabContext.tabId ? gitFooterPayloadRefreshInFlightByTab.has(tabContext.tabId) : false;
-  const commandAvailable = !!resolveAvailableCommandName("git-footer-refresh", { rpcOnly: true });
+  const commandAvailable = !tabContext.tabId || !!resolveAvailableCommandName("git-footer-refresh", { rpcOnly: true });
   const button = make("button", "git-footer-refresh-button");
   button.type = "button";
   button.title = inFlight
     ? "Refreshing git footer status…"
-    : commandAvailable
-      ? "Refresh git footer status (/git-footer-refresh)"
-      : optionalFeatureUnavailableMessage("gitFooterStatus");
+    : !tabContext.tabId
+      ? "Refresh draft workspace, Git status, models, and commands"
+      : commandAvailable
+        ? "Refresh git footer status (/git-footer-refresh)"
+        : optionalFeatureUnavailableMessage("gitFooterStatus");
   button.setAttribute("aria-label", inFlight ? "Refreshing git footer status" : "Refresh git footer status");
   if (!commandAvailable) button.setAttribute("aria-disabled", "true");
   if (inFlight) button.setAttribute("aria-busy", "true");
-  button.disabled = inFlight || !tabContext.tabId;
+  button.disabled = inFlight;
   button.append(make("span", "git-footer-refresh-icon", "↻"));
   button.addEventListener("click", (event) => {
     event.preventDefault();
@@ -23318,8 +23576,9 @@ function captureGitToolsTarget(tabId = gitChangesState.tabId || activeTabId) {
 }
 
 function isCurrentGitToolsTarget(target) {
-  return target?.dialogEpoch === gitToolsDialogEpoch && target.generation === activeTabGeneration
-    && sessionContext.isLifetimeCurrent(target.lifetime)
+  if (!target || target.dialogEpoch !== gitToolsDialogEpoch || target.generation !== activeTabGeneration) return false;
+  if (!target.tabId) return !activeTabId && activeDraftCwd() === target.cwd;
+  return sessionContext.isLifetimeCurrent(target.lifetime)
     && tabs.some(tab => tab.id === target.tabId && (tab.cwd || "") === target.cwd);
 }
 
@@ -23744,7 +24003,7 @@ function renderMinimalFooter() {
   const tab = activeTab();
   const draftCwd = tab ? "" : activeDraftCwd();
   const workspaceLabel = latestWorkspace?.displayCwd || (tab?.cwd ? normalizeDisplayPath(tab.cwd) : draftCwd ? normalizeDisplayPath(draftCwd) : "No Project");
-  const modelLine = tab ? footerModelLine() : "";
+  const modelLine = footerModelLine();
   const footerMessage = tab ? gitFooterFallbackMessage() : "Ready for your first message";
 
   elements.statusBar.replaceChildren();
@@ -24694,7 +24953,11 @@ async function applyFooterGitBranch(branch, { create = false, tabContext = activ
     footerBranchPickerRequestSerial += 1;
     footerBranchPickerState = { ...footerBranchPickerState, loading: false, switching: "", switchingKey: "", current: switchedBranch };
     if (create) updateFooterBranchCreateDraft({ name: "" });
-    applyOptimisticGitFooterBranch(switchedBranch, tabContext);
+    if (tabContext.tabId) {
+      applyOptimisticGitFooterBranch(switchedBranch, tabContext);
+    } else {
+      refreshDraftGitFooter({ draftId: draftConversations.activeId, cwd: activeDraftCwd(), generation: activeTabGeneration }).catch(() => {});
+    }
     addEvent(trackedRemoteRef ? `Created local branch ${switchedBranch} tracking ${trackedRemoteRef} and switched this checkout.` : response.data?.created ? `Created and switched to git branch ${switchedBranch}.` : response.data?.switched === false ? `Already on git branch ${switchedBranch}.` : `Switched git branch to ${switchedBranch}.`, "info");
     requestGitFooterWebuiPayload(tabContext, { force: true });
   } catch (error) {
@@ -25340,6 +25603,14 @@ async function applyFooterModel(model) {
   footerModelApplyInFlight = true;
   footerModelPickerOpen = false;
   document.body.classList.toggle("footer-model-picker-open", isFooterPickerOpen());
+  if (!tabContext.tabId) {
+    setActiveDraftSelection({ model });
+    setControlsPendingModel("");
+    syncDraftPreviewState();
+    addEvent(`Model set to ${model.name || model.id} for this new thread.`, "info");
+    footerModelApplyInFlight = false;
+    return;
+  }
   renderFooter();
   try {
     const response = await api("/api/model", { method: "POST", body: { provider: model.provider, modelId: model.id }, tabId: tabContext.tabId });
@@ -25555,6 +25826,14 @@ async function applyFooterThinking(level) {
   const nextLevel = String(level || "").trim();
   if (!nextLevel) return;
   const tabContext = activeTabContext();
+  if (!tabContext.tabId) {
+    footerThinkingPickerOpen = false;
+    setActiveDraftSelection({ thinkingLevel: nextLevel });
+    setControlsPendingThinking("");
+    syncDraftPreviewState();
+    addEvent(`Thinking effort set to ${nextLevel} for this new thread.`, "info");
+    return;
+  }
   try {
     footerThinkingPickerOpen = false;
     const response = await api("/api/thinking", { method: "POST", body: { level: nextLevel }, tabId: tabContext.tabId });
@@ -25837,6 +26116,10 @@ function renderFastPicks() {
     elements.pathPickerFastPicks.append(item);
   }
   updateAddFastPickButton();
+  if (!draftWorkspacePicker && elements.chat?.querySelector(".empty-start-state")) {
+    elements.chat.querySelector(".empty-start-state")?.remove();
+    renderEmptyStartState();
+  }
 }
 
 async function addCurrentFastPick() {
@@ -43820,10 +44103,16 @@ async function openNativeSettingsDialog() {
       const requests = [];
       const thinkingLevelChanged = controls.thinking.select.value !== (state.thinkingLevel || "off");
       const outputModeChanged = controls.outputMode.select.value !== initialOutputModeDefault;
-      if (thinkingLevelChanged) requests.push(nativeCommandApi("/api/thinking", { method: "POST", body: { level: controls.thinking.select.value } }));
-      if (controls.steering.select.value !== (state.steeringMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/steering-mode", { method: "POST", body: { mode: controls.steering.select.value } }));
-      if (controls.followUp.select.value !== (state.followUpMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/follow-up-mode", { method: "POST", body: { mode: controls.followUp.select.value } }));
-      if (controls.autoCompact.input.checked !== (state.autoCompactionEnabled !== false)) requests.push(nativeCommandApi("/api/auto-compaction", { method: "POST", body: { enabled: controls.autoCompact.input.checked } }));
+      const hasLiveTab = Boolean(nativeCommandTabId || activeTabId);
+      if (hasLiveTab) {
+        if (thinkingLevelChanged) requests.push(nativeCommandApi("/api/thinking", { method: "POST", body: { level: controls.thinking.select.value } }));
+        if (controls.steering.select.value !== (state.steeringMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/steering-mode", { method: "POST", body: { mode: controls.steering.select.value } }));
+        if (controls.followUp.select.value !== (state.followUpMode || "one-at-a-time")) requests.push(nativeCommandApi("/api/follow-up-mode", { method: "POST", body: { mode: controls.followUp.select.value } }));
+        if (controls.autoCompact.input.checked !== (state.autoCompactionEnabled !== false)) requests.push(nativeCommandApi("/api/auto-compaction", { method: "POST", body: { enabled: controls.autoCompact.input.checked } }));
+      } else if (thinkingLevelChanged) {
+        setActiveDraftSelection({ thinkingLevel: controls.thinking.select.value });
+        syncDraftPreviewState();
+      }
       setBusyPromptBehavior(controls.busyBehavior.select.value);
       setInterfaceDensity(controls.density.select.value);
       if (controls.thinkingOutput.input.checked !== thinkingOutputVisible) setThinkingOutputVisible(controls.thinkingOutput.input.checked);
@@ -46242,7 +46531,7 @@ async function refreshStats(tabContext = activeTabContext()) {
 }
 
 async function refreshWorkspace(tabContext = activeTabContext()) {
-  if (!tabContext.tabId) return;
+  if (!tabContext.tabId && !activeDraftCwd()) return;
   let nextWorkspace = null;
   try {
     const response = await api("/api/workspace", { tabId: tabContext.tabId });
@@ -46262,7 +46551,7 @@ async function refreshWorkspace(tabContext = activeTabContext()) {
   }
   if (!isCurrentTabContext(tabContext)) return;
   latestWorkspace = nextWorkspace;
-  if (latestWorkspace) tabWorkspaceCache.set(tabContext.tabId, latestWorkspace);
+  if (tabContext.tabId && latestWorkspace) tabWorkspaceCache.set(tabContext.tabId, latestWorkspace);
   else tabWorkspaceCache.delete(tabContext.tabId);
   rememberServerStartCwd(nextWorkspace?.cwd);
   renderFooter();
@@ -48415,6 +48704,7 @@ async function sendEmptyStartPrompt(inputMessage) {
   const sourceContext = activeTabContext();
   const sourceNavigation = focusedShellState;
   const sourceDraftNavigation = draftNavigationRevision;
+  const sourceDraftSelection = draftSelectionsById.get(sourceDraftId) ? { ...draftSelectionsById.get(sourceDraftId) } : null;
   draftSubmissions.add(sourceDraftId);
   saveClientDraft();
   // Slash commands need the new session's command catalog before dispatch;
@@ -48442,6 +48732,7 @@ async function sendEmptyStartPrompt(inputMessage) {
     // Retire only the submitted client identity. Other blank conversations and
     // edits remain independent even when two creation responses cross.
     draftConversations.remove(sourceDraftId);
+    draftSelectionsById.delete(sourceDraftId);
     if (selected) {
       elements.promptInput.value = "";
       if (!isCurrentTabContext(sourceContext) || focusedShellState !== sourceNavigation || draftNavigationRevision !== sourceDraftNavigation) {
@@ -48477,6 +48768,12 @@ async function sendEmptyStartPrompt(inputMessage) {
       retainSubmittedText();
       addEvent(`Select ${threadDisplayTitle(tab.title) || "the new conversation"} to finish ${inputMessage.trim()}. Its command is saved in that conversation's draft.`, "info");
       return;
+    }
+    if (sourceDraftSelection?.model?.provider && sourceDraftSelection?.model?.id) {
+      await api("/api/model", { method: "POST", body: { provider: sourceDraftSelection.model.provider, modelId: sourceDraftSelection.model.id }, tabId: tab.id }).catch(() => {});
+    }
+    if (sourceDraftSelection?.thinkingLevel) {
+      await api("/api/thinking", { method: "POST", body: { level: sourceDraftSelection.thinkingLevel }, tabId: tab.id }).catch(() => {});
     }
     try {
       await sendPrompt("prompt", inputMessage, { targetTabId: tab.id, throwOnError: true, preserveWhitespace: true });
@@ -50691,6 +50988,15 @@ elements.setModelButton.addEventListener("click", async () => {
   const tabContext = activeTabContext();
   try {
     const selected = JSON.parse(elements.modelSelect.value);
+    if (!tabContext.tabId) {
+      const model = availableModels.find((item) => item?.provider === selected.provider && item?.id === (selected.modelId || selected.id))
+        || { provider: selected.provider, id: selected.modelId || selected.id, name: selected.modelId || selected.id };
+      setActiveDraftSelection({ model });
+      setControlsPendingModel("");
+      syncDraftPreviewState();
+      addEvent(`Model set to ${model.name || model.id} for this new thread.`, "info");
+      return;
+    }
     const response = await api("/api/model", { method: "POST", body: selected, tabId: tabContext.tabId });
     if (isCurrentTabContext(tabContext)) {
       setControlsPendingModel("");
@@ -50704,6 +51010,14 @@ elements.setModelButton.addEventListener("click", async () => {
 elements.setThinkingButton.addEventListener("click", async () => {
   const tabContext = activeTabContext();
   try {
+    if (!tabContext.tabId) {
+      const nextLevel = String(elements.thinkingSelect.value || "off").trim() || "off";
+      setActiveDraftSelection({ thinkingLevel: nextLevel });
+      setControlsPendingThinking("");
+      syncDraftPreviewState();
+      addEvent(`Thinking level set to ${nextLevel} for this new thread.`, "info");
+      return;
+    }
     const response = await api("/api/thinking", { method: "POST", body: { level: elements.thinkingSelect.value }, tabId: tabContext.tabId });
     if (isCurrentTabContext(tabContext)) {
       setControlsPendingThinking("");
