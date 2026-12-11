@@ -62,7 +62,6 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
   const groups = [
     ['appearance', 'section[aria-labelledby="interfaceControlsTitle"]'],
     ['appearance', '.thinking-visibility-control-field'],
-    ['resources', '.sampling-parameters'],
     ['resources', '.codex-fast-mode-control'],
     ['features', '#sidePanelSectionOptionalFeatures', true],
     ['connection', '#networkControlField'],
@@ -72,6 +71,7 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     ['help', '[data-control-deck-shared-footer]'],
     ['help', '.sponsor-link'],
   ].map(([category, selector, expand]) => ({ category, node: document.querySelector(selector), expand, hidden: null })).filter(record => record.node);
+  const samplingPanel = document.querySelector('.sampling-parameters');
   const voicePanel = document.getElementById('conversationVoiceMenuPanel');
   for (const [category, text] of [
     ['resources', 'Sampling parameters apply to the current Pi session. Codex speed overrides apply to the current session branch. Summary Setup saves global preferences and asks before generating for the selected session.'],
@@ -121,6 +121,7 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
       }
       mounted = true;
     } else if (!next.enabled && mounted) {
+      if (samplingPanel) viewHost.restore(samplingPanel);
       if (voicePanel) viewHost.restore(voicePanel);
       for (const record of groups) {
         viewHost.restore(record.node);
@@ -131,6 +132,18 @@ export function createSettingsWorkspace({ document, viewHost, onNavigate, onInvo
     element.hidden = !next.enabled;
     if (!next.enabled) return;
     for (const record of groups) if (record.expand) record.node.hidden = false;
+    if (samplingPanel) {
+      if (next.category === 'resources' && next.destination === 'settings') {
+        const resourcesPage = pages.get('resources');
+        viewHost.move(samplingPanel, resourcesPage);
+        const codexControl = resourcesPage.querySelector('.codex-fast-mode-control');
+        if (codexControl && samplingPanel.nextElementSibling !== codexControl) {
+          resourcesPage.insertBefore(samplingPanel, codexControl);
+        }
+      } else {
+        viewHost.restore(samplingPanel);
+      }
+    }
     if (voicePanel) {
       if (next.category === 'voice' && next.destination === 'settings') viewHost.move(voicePanel, pages.get('voice'));
       else viewHost.restore(voicePanel);

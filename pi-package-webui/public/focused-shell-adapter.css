@@ -127,6 +127,7 @@ html[data-desktop-shell="focused"] #focusedWorkspace .composer-options-submenu-p
 /* With room beside the menu, app.js places an open submenu as a fixed flyout instead. */
 html[data-desktop-shell="focused"] #focusedWorkspace .composer-options-submenu-panel.options-submenu-flyout {
   position: fixed;
+  inset: auto;
   z-index: 130;
   box-sizing: border-box;
   padding: 6px;

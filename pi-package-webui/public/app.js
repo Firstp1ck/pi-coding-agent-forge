@@ -2471,6 +2471,8 @@ function renderFocusedShell() {
     features: OPTIONAL_FEATURES.map(feature => ({ ...feature, description: `${feature.description} ${optionalFeatureStatus(feature.id).detail || ""}` })),
   });
   const resourcesVisible = focusedShell.active && focusedShellState.destination === "settings" && settingsCategory(focusedShellState.inspector) === "resources";
+  const activitySamplingVisible = focusedShell.active && focusedShellState.destination === "activity" && focusedShellState.inspector === "sampling";
+  if (activitySamplingVisible) ensureSamplingParametersLoaded();
   if (resourcesVisible && (!settingsResourcesTarget || !isCurrentSettingsTarget(settingsResourcesTarget))) {
     const target = shellActionTarget();
     settingsResourcesTarget = target;
@@ -2825,6 +2827,28 @@ function mobileBack() {
   return false;
 }
 
+function mobileCloseSurface() {
+  if (!isMobileShellV2Active() || mobileShellState.surface === "none") return false;
+  const next = reduceMobileShellState(mobileShellState, { type: "surface", surface: "none" });
+  if (!commitMobileNavigation(next)) return false;
+  renderMobilePhoneExperience({ focus: false });
+  restoreMobileSurfaceFocus();
+  return true;
+}
+
+function mobileGuidedGitButton(options = {}) {
+  const source = elements.gitWorkflowButton;
+  const disabled = !source || source.disabled;
+  const reason = source?.title || source?.getAttribute?.("aria-label") || "";
+  const button = mobileButton("Guided Git workflow", "", () => {
+    if (!elements.gitWorkflowButton || elements.gitWorkflowButton.disabled) return;
+    elements.gitWorkflowButton.click();
+  }, options);
+  button.disabled = disabled;
+  if (disabled && reason) button.title = reason;
+  return button;
+}
+
 function mobileRenderSessions() {
   mobileWidgetAreaUnmount();
   mobileCanonicalUnmount();
@@ -2961,12 +2985,14 @@ function mobileRenderProject() {
   }
   mobileCanonicalUnmount();
   const actions = make("div", "mobile-project-workflow-actions");
+  const guidedGit = mobileGuidedGitButton();
   actions.append(
     mobileButton("Workflow Mode", "primary", () => elements.workflowModeButton?.click()),
     mobileButton("App runners", "", () => elements.appRunnerMenuButton?.click()),
-    mobileButton("Guided Git workflow", "", () => elements.gitWorkflowButton?.click()),
+    guidedGit,
   );
   mobileWidgetAreaMountContent(host, actions);
+  if (guidedGit.disabled && guidedGit.title) host.append(make("p", "mobile-route-status muted", guidedGit.title));
   if (!elements.widgetArea.childElementCount) host.append(make("p", "mobile-route-status muted", "No workflow or app-runner output is active. Start a workflow, app runner, or guided Git workflow from the existing actions above."));
 }
 
@@ -3124,7 +3150,7 @@ function renderMobileDiagnosticsPage(root, title, back) {
     }, { continuityKey: "continuity:copy" }),
     mobileButton("Clear diagnostics", "", () => {
       mobileDiagnosticEvents.length = 0;
-      renderMobileMore();
+      mobileRenderMore();
     }, { continuityKey: "continuity:clear" }),
   );
   card.append(actions);
@@ -3162,7 +3188,7 @@ function mobileRenderActionSheet() {
       mobileButton("New session", "primary", () => elements.newSessionButton?.click(), { continuityKey: "session:new" }),
       mobileButton("Compact context", "", () => elements.compactButton?.click(), { continuityKey: "session:compact" }),
       mobileButton("Command palette", "", () => openCommandPalette(), { continuityKey: "session:command-palette" }),
-      mobileButton("Guided Git workflow", "", () => elements.gitWorkflowButton?.click(), { continuityKey: "session:guided-git" }),
+      mobileGuidedGitButton({ continuityKey: "session:guided-git" }),
     );
     return;
   }
@@ -3437,7 +3463,7 @@ function installMobilePhoneExperience() {
   mobileShellElement("mobileSessionButton")?.addEventListener("click", () => mobileNavigate("sessions"));
   mobileShellElement("mobileSearchButton")?.addEventListener("click", () => openCommandPalette());
   mobileShellElement("mobileMoreButton")?.addEventListener("click", () => mobileOpenSurface("more"));
-  mobileShellElement("mobileSurfaceCloseButton")?.addEventListener("click", mobileBack);
+  mobileShellElement("mobileSurfaceCloseButton")?.addEventListener("click", mobileCloseSurface);
   mobileShellElement("mobileSurfaceBackButton")?.addEventListener("click", mobileBack);
   mobileShellElement("mobileSessionsSearchInput")?.addEventListener("input", mobileRenderSessions);
   mobileShellElement("mobileSessionsCloseAllButton")?.addEventListener("click", () => elements.closeAllTabsButton?.click());
@@ -8186,20 +8212,18 @@ function clearFooterPickerPosition() {
 }
 
 function updateFooterModelPickerPosition() {
-  if (isMobileShellV2Active()) {
-    clearFooterPickerPosition();
-    return;
-  }
   if (!isFooterPickerOpen()) {
     clearFooterPickerPosition();
     return;
   }
-  if (isMobileView()) {
+  if (isMobileView() || isMobileShellV2Active()) {
     document.documentElement.style.removeProperty("--footer-model-picker-left");
     document.documentElement.style.removeProperty("--footer-model-picker-right");
     const viewportHeight = window.innerHeight || window.visualViewport?.height || document.documentElement.clientHeight;
     const statusTop = elements.statusBar.getBoundingClientRect().top;
-    const bottom = Math.max(8, Math.round(viewportHeight - statusTop + 6));
+    const composerTop = elements.composer?.getBoundingClientRect?.().top;
+    const anchorTop = Number.isFinite(composerTop) && composerTop > 0 ? Math.min(statusTop, composerTop) : statusTop;
+    const bottom = Math.max(8, Math.round(viewportHeight - anchorTop + 6));
     document.documentElement.style.setProperty("--footer-model-picker-bottom", `${bottom}px`);
     return;
   }
@@ -19445,9 +19469,20 @@ function armNoticeToastTimer(entry) {
   entry.timer = setTimeout(() => removeNoticeToast(entry), noticeToastTimeout(entry.level));
 }
 
+function formatNoticeToastMessage(message) {
+  const raw = String(message || "").trim();
+  if (!raw) return "";
+  // Strip raw JS stack frames from the floating toast; full details remain in Events.
+  let summary = raw.split(/\r?\n/)[0].trim();
+  const inlineStack = summary.search(/\s+at\s+(?:[A-Za-z0-9_$.<>]+\s+\()?(?:file:\/\/|node:|\/|[A-Za-z]:\\)/);
+  if (inlineStack > 0) summary = summary.slice(0, inlineStack).trim();
+  if (summary.length > 220) summary = `${summary.slice(0, 219).trimEnd()}…`;
+  return summary || raw.slice(0, 220);
+}
+
 function showNoticeToast(message, level = "warn") {
   const stack = elements.noticeToastStack;
-  const text = String(message || "").trim();
+  const text = formatNoticeToastMessage(message);
   if (!stack || !text) return null;
   const existing = noticeToasts.find((entry) => entry.level === level && entry.text === text);
   if (existing) {
@@ -24983,6 +25018,9 @@ function renderFooterWorktreeList(state = footerBranchPickerState) {
 function openBranchWorktreePicker() {
   setMobileTabsExpanded(false);
   setComposerActionsOpen(false);
+  if (isMobileShellV2Active() && (mobileShellState.route !== "chat" || mobileShellState.surface !== "none")) {
+    mobileNavigate("chat", { focus: false });
+  }
   setFooterBranchPickerOpen(true);
 }
 
@@ -26282,10 +26320,22 @@ async function refreshCodexFastMode(tabContext = activeTabContext(), { readOnly 
     // Browser disable is global while extension state is session/branch local. Keep querying even
     // when hidden and disarm a restored branch before it can silently remain on.
     if (!readOnly && !featureEnabled && data.available && !codexFastModeConfirmedOff(data)) {
-      if (data.busy) throw new Error("this thread is busy; Fast mode will be disarmed when it becomes idle");
-      response = await api("/api/codex-fast-mode", { method: "PUT", body: { enabled: false }, tabId: tabContext.tabId });
-      data = response.data || {};
-      if (!codexFastModeConfirmedOff(data)) throw new Error("the extension did not confirm Fast mode off");
+      if (data.busy) {
+        if (isCurrentTabContext(tabContext)) applyCodexFastModeData({ ...data, busy: true });
+        return codexFastModeState;
+      }
+      try {
+        response = await api("/api/codex-fast-mode", { method: "PUT", body: { enabled: false }, tabId: tabContext.tabId });
+        data = response.data || {};
+        if (!codexFastModeConfirmedOff(data)) throw new Error("the extension did not confirm Fast mode off");
+      } catch (disarmError) {
+        // Automatic disarm races with an already-running turn; defer silently until idle refresh.
+        if (disarmError?.status === 409 || /busy/i.test(String(disarmError?.message || ""))) {
+          if (isCurrentTabContext(tabContext)) applyCodexFastModeData({ ...data, busy: true });
+          return codexFastModeState;
+        }
+        throw disarmError;
+      }
     }
     if (!isCurrentTabContext(tabContext)) return codexFastModeState;
     applyCodexFastModeData(data);
@@ -40470,7 +40520,7 @@ function placeFocusedOptionsSubmenuFlyout(group, panel) {
   panel.classList.add(OPTIONS_SUBMENU_FLYOUT_CLASS);
   const maxHeight = Math.max(0, viewportHeight - 2 * OPTIONS_SUBMENU_FLYOUT_MARGIN_PX);
   const widthPx = `${width}px`;
-  Object.assign(panel.style, { top: "0px", left: "0px", width: widthPx, minWidth: widthPx, maxWidth: widthPx, maxHeight: `${maxHeight}px` });
+  Object.assign(panel.style, { inset: "auto", right: "auto", bottom: "auto", top: "0px", left: "0px", width: widthPx, minWidth: widthPx, maxWidth: widthPx, maxHeight: `${maxHeight}px` });
   // A transformed or filtered ancestor becomes the containing block for
   // position: fixed, so measure where (0, 0) actually lands and offset from it.
   const origin = panel.getBoundingClientRect();
@@ -40479,13 +40529,31 @@ function placeFocusedOptionsSubmenuFlyout(group, panel) {
   const top = Math.max(OPTIONS_SUBMENU_FLYOUT_MARGIN_PX, Math.min(anchor.top, viewportHeight - OPTIONS_SUBMENU_FLYOUT_MARGIN_PX - height));
   const left = fitsRight ? anchor.right + OPTIONS_SUBMENU_FLYOUT_GAP_PX : anchor.left - OPTIONS_SUBMENU_FLYOUT_GAP_PX - width;
   Object.assign(panel.style, { top: `${top - origin.top}px`, left: `${left - origin.left}px` });
+  const placed = panel.getBoundingClientRect();
+  if (placed.width > 0) {
+    const clampedLeft = Math.max(OPTIONS_SUBMENU_FLYOUT_MARGIN_PX, Math.min(left, viewportWidth - OPTIONS_SUBMENU_FLYOUT_MARGIN_PX - placed.width));
+    const clampedTop = Math.max(OPTIONS_SUBMENU_FLYOUT_MARGIN_PX, Math.min(top, viewportHeight - OPTIONS_SUBMENU_FLYOUT_MARGIN_PX - placed.height));
+    if (Math.abs(placed.left - clampedLeft) > 1 || Math.abs(placed.top - clampedTop) > 1) {
+      const currentLeft = Number.parseFloat(panel.style.left) || 0;
+      const currentTop = Number.parseFloat(panel.style.top) || 0;
+      Object.assign(panel.style, {
+        top: `${currentTop + (clampedTop - placed.top)}px`,
+        left: `${currentLeft + (clampedLeft - placed.left)}px`,
+      });
+    }
+    const verified = panel.getBoundingClientRect();
+    if (verified.left < 0 || verified.right > viewportWidth + 1) {
+      clearOptionsSubmenuFlyout(panel);
+      return "";
+    }
+  }
   return fitsRight ? "right" : "left";
 }
 
 function clearOptionsSubmenuFlyout(panel) {
   if (!panel?.classList.contains(OPTIONS_SUBMENU_FLYOUT_CLASS)) return;
   panel.classList.remove(OPTIONS_SUBMENU_FLYOUT_CLASS);
-  for (const property of ["top", "left", "width", "minWidth", "maxWidth", "maxHeight"]) panel.style[property] = "";
+  for (const property of ["inset", "top", "left", "right", "bottom", "width", "minWidth", "maxWidth", "maxHeight"]) panel.style[property] = "";
 }
 
 function updateOptionsSubmenuPlacement(group) {
@@ -43548,7 +43616,7 @@ function collectNativeSettingsPayload(controls) {
     imageWidthCells: Number(controls.imageWidth.select.value),
     collapseChangelog: controls.collapseChangelog.input.checked,
     quietStartup: controls.quietStartup.input.checked,
-    enableInstallTelemetry: controls.installTelemetry.input.checked,
+    ...(controls.installTelemetry.input.disabled ? {} : { enableInstallTelemetry: controls.installTelemetry.input.checked }),
     doubleEscapeAction: controls.doubleEscape.select.value,
     treeFilterMode: controls.treeFilter.select.value,
     showHardwareCursor: controls.hardwareCursor.input.checked,
@@ -43630,12 +43698,22 @@ async function openNativeSettingsDialog() {
     anthropicWarning: nativeSettingToggle("Anthropic Agent SDK usage", settings.warnings?.anthropicExtraUsage !== false, "Native TUI setting for the suppressed Anthropic Agent SDK billing-path warning.", { label: "safety", tone: "safety" }),
     collapseChangelog: nativeSettingToggle("Collapse changelog", settings.collapseChangelog === true, "Show condensed changelog after updates.", { label: "startup", tone: "startup" }),
     quietStartup: nativeSettingToggle("Quiet startup", settings.quietStartup === true, "Disable verbose printing at startup.", { label: "startup", tone: "startup" }),
-    installTelemetry: nativeSettingToggle("Install telemetry", settings.enableInstallTelemetry !== false, "Send anonymous version/update ping after changelog-detected updates.", { label: "startup", tone: "startup" }),
+    installTelemetry: nativeSettingToggle(
+      "Install telemetry",
+      settings.enableInstallTelemetry !== false,
+      settingsData.capabilities?.enableInstallTelemetry === false
+        ? "Not supported by the installed Pi version."
+        : "Send anonymous version/update ping after changelog-detected updates.",
+      { label: "startup", tone: "startup" },
+    ),
     hardwareCursor: nativeSettingToggle("Show hardware cursor", settings.showHardwareCursor === true, "Native TUI cursor display for IME support.", { label: "TUI", tone: "tui" }),
     editorPadding: nativeSettingSelect("Editor padding", settings.editorPaddingX ?? 0, SETTINGS_EDITOR_PADDING_OPTIONS, "Native TUI horizontal input padding.", { label: "TUI", tone: "tui" }),
     clearOnShrink: nativeSettingToggle("Clear on shrink", settings.clearOnShrink === true, "Native TUI row clearing when content shrinks; may flicker.", { label: "TUI", tone: "tui" }),
     terminalProgress: nativeSettingToggle("Terminal progress", settings.showTerminalProgress === true, "Native TUI OSC 9;4 terminal progress indicators.", { label: "TUI", tone: "tui" }),
   };
+  if (settingsData.capabilities?.enableInstallTelemetry === false) {
+    controls.installTelemetry.input.disabled = true;
+  }
   const outputModeStatus = make("span", "native-settings-hint");
   controls.outputMode.field.append(outputModeStatus);
   const renderOutputModeMetadata = () => {

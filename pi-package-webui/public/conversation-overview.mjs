@@ -57,14 +57,17 @@ export function createConversationOverview({ document, onClose, onAction }) {
 
   function handleKeydown(event) {
     if (event.key !== 'Escape' || event.defaultPrevented || !interactive()) return;
-    if (!element.contains(document.activeElement)) return;
+    const active = document.activeElement;
+    const hostId = element.parentElement?.id;
+    const onTrigger = !!hostId && active?.getAttribute?.('aria-controls') === hostId;
+    if (!element.contains(active) && !onTrigger) return;
     event.preventDefault();
     event.stopPropagation();
     requestClose();
   }
 
   element.addEventListener('click', handleClick);
-  element.addEventListener('keydown', handleKeydown);
+  document.addEventListener('keydown', handleKeydown);
 
   function createItem() {
     const row = node('div', 'conversation-overview-item');
@@ -184,7 +187,7 @@ export function createConversationOverview({ document, onClose, onAction }) {
     hide();
     target = undefined;
     element.removeEventListener('click', handleClick);
-    element.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('keydown', handleKeydown);
     sections.clear();
     element.remove();
   }

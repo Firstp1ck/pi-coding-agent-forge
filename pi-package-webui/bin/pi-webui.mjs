@@ -8930,7 +8930,13 @@ function settingsManagerForTab(tab) {
   return SettingsManager.create(tab?.cwd || options.cwd, agentDir);
 }
 
+function readOptionalSettingsAccessor(settingsManager, methodName, fallback = undefined) {
+  return typeof settingsManager?.[methodName] === "function" ? settingsManager[methodName]() : fallback;
+}
+
 function nativeSettingsPayload(settingsManager = settingsManagerForTab()) {
+  const supportsInstallTelemetry = typeof settingsManager?.getEnableInstallTelemetry === "function"
+    && typeof settingsManager?.setEnableInstallTelemetry === "function";
   const settings = {
     transport: settingsManager.getTransport(),
     httpIdleTimeoutMs: settingsManager.getHttpIdleTimeoutMs(),
@@ -8942,7 +8948,7 @@ function nativeSettingsPayload(settingsManager = settingsManagerForTab()) {
     imageWidthCells: settingsManager.getImageWidthCells(),
     collapseChangelog: settingsManager.getCollapseChangelog(),
     quietStartup: settingsManager.getQuietStartup(),
-    enableInstallTelemetry: settingsManager.getEnableInstallTelemetry(),
+    ...(supportsInstallTelemetry ? { enableInstallTelemetry: readOptionalSettingsAccessor(settingsManager, "getEnableInstallTelemetry", true) } : {}),
     doubleEscapeAction: settingsManager.getDoubleEscapeAction(),
     treeFilterMode: settingsManager.getTreeFilterMode(),
     showHardwareCursor: settingsManager.getShowHardwareCursor(),
@@ -8954,6 +8960,9 @@ function nativeSettingsPayload(settingsManager = settingsManagerForTab()) {
   };
   return {
     settings,
+    capabilities: {
+      enableInstallTelemetry: supportsInstallTelemetry,
+    },
     options: {
       thinkingLevels: THINKING_LEVELS,
       transports: SETTINGS_TRANSPORT_CHOICES,
@@ -9050,7 +9059,9 @@ async function setNativeSettingsData(tab, body) {
   applyNumberChoiceSetting(submitted, "imageWidthCells", SETTINGS_IMAGE_WIDTH_CELLS, settingsManager, settingsManager.getImageWidthCells, settingsManager.setImageWidthCells, changed, reloadRecommended);
   applyBooleanSetting(submitted, "collapseChangelog", settingsManager, settingsManager.getCollapseChangelog, settingsManager.setCollapseChangelog, changed, reloadRecommended);
   applyBooleanSetting(submitted, "quietStartup", settingsManager, settingsManager.getQuietStartup, settingsManager.setQuietStartup, changed, reloadRecommended);
-  applyBooleanSetting(submitted, "enableInstallTelemetry", settingsManager, settingsManager.getEnableInstallTelemetry, settingsManager.setEnableInstallTelemetry, changed, reloadRecommended);
+  if (typeof settingsManager.getEnableInstallTelemetry === "function" && typeof settingsManager.setEnableInstallTelemetry === "function") {
+    applyBooleanSetting(submitted, "enableInstallTelemetry", settingsManager, settingsManager.getEnableInstallTelemetry, settingsManager.setEnableInstallTelemetry, changed, reloadRecommended);
+  }
   applyStringChoiceSetting(submitted, "doubleEscapeAction", SETTINGS_DOUBLE_ESCAPE_ACTIONS, settingsManager, settingsManager.getDoubleEscapeAction, settingsManager.setDoubleEscapeAction, changed, reloadRecommended);
   applyStringChoiceSetting(submitted, "treeFilterMode", SETTINGS_TREE_FILTER_MODES, settingsManager, settingsManager.getTreeFilterMode, settingsManager.setTreeFilterMode, changed, reloadRecommended);
   applyBooleanSetting(submitted, "showHardwareCursor", settingsManager, settingsManager.getShowHardwareCursor, settingsManager.setShowHardwareCursor, changed, reloadRecommended);
