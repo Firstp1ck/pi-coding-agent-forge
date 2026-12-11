@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { registerHooks } from "node:module";
 import {
   DEFAULT_PORT,
   REMOTE_CONTROLS_PAYLOAD_TYPE,
+  REMOTE_CONTROLS_STATUS_KEY,
   buildRemoteControlsPayload,
   buildRemoteWidgetLines,
   formatStatus,
@@ -14,6 +17,20 @@ import {
   selectLanUrl,
   tokenizeArgs,
 } from "../lib/remote-core.mjs";
+
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === "@firstpick/pi-utils/text") {
+      return {
+        shortCircuit: true,
+        url: "data:text/javascript," + encodeURIComponent("export const truncate = (v, n) => String(v ?? '').slice(0, n);"),
+      };
+    }
+    return next(specifier, context);
+  },
+});
+
+const { createRemoteWebuiExtension } = await import("../index.ts");
 
 test("tokenizeArgs handles quoted values", () => {
   assert.deepEqual(tokenizeArgs('status --name "mobile phone" --port 31500'), ["status", "--name", "mobile phone", "--port", "31500"]);
@@ -158,15 +175,122 @@ test("generateQrLines reports QR failures without duplicating the URL", async ()
 });
 
 test("extension asks whether to activate Remote PIN auth while opening /remote", async () => {
-  const source = await readFile(new URL("../index.ts", import.meta.url), "utf8");
-  assert.match(source, /ctx\.ui\.confirm\("Activate Remote PIN auth\?", AUTH_WARNING\)/);
-  assert.match(source, /controller\.setRemoteAuth\(options\.port, true\)/);
-  assert.match(source, /prepareNetwork: async \(network: unknown\) => maybeActivateRemoteAuth/);
+  let networkOpen = false;
+  let authEnabled = false;
+  let authCalls = 0;
+  const server = createServer((req, res) => {
+    const send = (status, body) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    if (req.url === "/api/health" && req.method === "GET") return send(200, { ok: true, agent: "pi", webuiVersion: "0.11.6" });
+    if (req.url === "/api/network" && req.method === "GET") {
+      return send(200, {
+        ok: true,
+        data: {
+          open: networkOpen,
+          opening: false,
+          closing: false,
+          host: networkOpen ? "0.0.0.0" : "127.0.0.1",
+          port: server.address().port,
+          localUrl: `http://127.0.0.1:${server.address().port}/`,
+          networkUrls: networkOpen ? [`http://192.168.1.44:${server.address().port}/`] : [],
+          auth: { enabled: authEnabled, ...(authEnabled ? { pin: "4242" } : {}) },
+        },
+      });
+    }
+    if (req.url === "/api/remote-auth/settings" && req.method === "POST") {
+      authCalls += 1;
+      authEnabled = true;
+      return send(200, { ok: true, data: { auth: { enabled: true, pin: "4242" } } });
+    }
+    if (req.url === "/api/network/open" && req.method === "POST") {
+      networkOpen = true;
+      return send(202, { ok: true, data: { opening: true } });
+    }
+    return send(404, { ok: false, error: "not found" });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+
+  const commands = new Map();
+  const confirms = [];
+  const notifications = [];
+  const widgets = new Map();
+  createRemoteWebuiExtension({
+    on() {},
+    registerCommand(name, command) {
+      commands.set(name, command);
+    },
+  });
+
+  try {
+    await commands.get("remote").handler(`--port ${port}`, {
+      cwd: process.cwd(),
+      hasUI: true,
+      mode: "rpc",
+      ui: {
+        async confirm(title, message) {
+          confirms.push({ title, message });
+          return true;
+        },
+        setStatus() {},
+        setWidget(key, lines) {
+          widgets.set(key, lines);
+        },
+        notify(message, level) {
+          notifications.push({ message, level });
+        },
+      },
+    });
+
+    assert.equal(confirms.length, 2, "should confirm both LAN open and Remote PIN auth activation");
+    assert.equal(confirms[0].title, "Open Pi Web UI to LAN?");
+    assert.equal(confirms[1].title, "Activate Remote PIN auth?");
+    assert.equal(authCalls, 1, "confirming PIN auth prompt must call /api/network/auth");
+    assert.ok(notifications.some((n) => n.level === "info" && n.message.includes(`http://192.168.1.44:${port}/`)));
+    assert.ok(widgets.size > 0, "successful /remote open should render a QR widget");
+  } finally {
+    server.close();
+    await once(server, "close");
+  }
 });
 
-test("extension publishes package-owned Remote WebUI browser controls in RPC mode", async () => {
-  const source = await readFile(new URL("../index.ts", import.meta.url), "utf8");
-  assert.match(source, /ctx\.mode !== "rpc"/);
-  assert.match(source, /ctx\.ui\.setStatus\(REMOTE_CONTROLS_STATUS_KEY, JSON\.stringify\(buildRemoteControlsPayload/);
-  assert.match(source, /pi\.on\("session_start"[\s\S]*publishRemoteControls/);
+test("extension publishes package-owned Remote WebUI browser controls only in RPC mode", () => {
+  const events = new Map();
+  createRemoteWebuiExtension({
+    on(name, handler) {
+      events.set(name, handler);
+    },
+    registerCommand() {},
+  });
+
+  const rpcStatuses = new Map();
+  const rpcCtx = {
+    mode: "rpc",
+    ui: {
+      setStatus(key, value) {
+        rpcStatuses.set(key, value);
+      },
+    },
+  };
+  events.get("session_start")({}, rpcCtx);
+  assert.deepEqual(
+    JSON.parse(rpcStatuses.get(REMOTE_CONTROLS_STATUS_KEY)),
+    buildRemoteControlsPayload({ port: DEFAULT_PORT }),
+  );
+  events.get("session_shutdown")({}, rpcCtx);
+  assert.equal(rpcStatuses.get(REMOTE_CONTROLS_STATUS_KEY), undefined);
+
+  const tuiStatuses = new Map();
+  events.get("session_start")({}, {
+    mode: "tui",
+    ui: {
+      setStatus(key, value) {
+        tuiStatuses.set(key, value);
+      },
+    },
+  });
+  assert.equal(tuiStatuses.size, 0, "non-RPC modes must not publish RPC browser control status");
 });
