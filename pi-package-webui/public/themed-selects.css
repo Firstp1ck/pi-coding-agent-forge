@@ -18,7 +18,7 @@ select {
   accent-color: var(--accent);
 }
 
-select:hover {
+select:enabled:hover {
   border-color: var(--accent);
   box-shadow: none;
 }
@@ -28,6 +28,20 @@ select:focus-visible {
   outline-offset: 2px;
   border-color: var(--accent);
   box-shadow: none;
+}
+
+:where(.settings-workspace) select:enabled {
+  border-color: color-mix(in srgb, var(--text) 50%, transparent);
+  background-color: var(--panel-3);
+}
+
+.theme-light :where(.settings-workspace) select:enabled {
+  border-color: color-mix(in srgb, var(--text) 70%, transparent);
+}
+
+:where(.settings-workspace) select:enabled:is(:hover, :focus-visible, :open) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 select:disabled {
@@ -63,7 +77,7 @@ select optgroup:disabled {
     -webkit-appearance: base-select;
     position: relative;
     display: inline-block;
-    padding-inline-end: 2rem;
+    padding-inline: .75rem 2.25rem;
     white-space: normal;
     overflow-wrap: anywhere;
   }
@@ -77,7 +91,7 @@ select optgroup:disabled {
     padding: 0.25rem;
     overflow: auto;
     overscroll-behavior: contain;
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--text) 35%, transparent);
     border-radius: 0.5rem;
     color: var(--text);
     /* Composite translucent theme panels over the theme background, rather
@@ -90,18 +104,25 @@ select optgroup:disabled {
 
   select:where(:not([multiple]):not([size]), :not([multiple])[size="0"], :not([multiple])[size="1"])::picker-icon {
     position: absolute;
-    inset-inline-end: 0.65rem;
+    content: "";
+    inset-inline-end: .875rem;
     top: 50%;
-    transform: translateY(-50%);
+    width: .42rem;
+    height: .42rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-70%) rotate(45deg);
     color: var(--accent);
   }
+
+  select:open::picker-icon { transform: translateY(-30%) rotate(225deg); }
 
   select:where(:not([multiple]):not([size]), :not([multiple])[size="0"], :not([multiple])[size="1"]) option {
     min-inline-size: 0;
     min-block-size: 2rem;
     gap: 0.5rem;
-    padding: 0.4rem 0.6rem;
-    border-radius: 0.25rem;
+    padding: .5rem .625rem;
+    border-radius: .375rem;
     background: transparent;
     font-weight: 400;
     white-space: normal;
@@ -117,7 +138,8 @@ select optgroup:disabled {
 
   select:where(:not([multiple]):not([size]), :not([multiple])[size="0"], :not([multiple])[size="1"]) option:checked {
     color: var(--text);
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
 
   select:where(:not([multiple]):not([size]), :not([multiple])[size="0"], :not([multiple])[size="1"]) option:where(:hover, :focus-visible):not(:disabled) {

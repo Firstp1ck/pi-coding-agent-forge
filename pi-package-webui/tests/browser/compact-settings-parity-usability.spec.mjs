@@ -327,17 +327,17 @@ test('draft thread in Compact supports Runtime settings, Accounts, explicit Voic
 
   // 5. Same-folder draft switch while Runtime settings Apply is in flight rejects/reports failure without touching a newer dialog
   let holdPost = false;
-  let rejectHeldPost;
-  const heldPostPromise = new Promise((_, reject) => { rejectHeldPost = reject; });
+  let postStarted;
+  let releaseHeldPost;
+  const postStartedPromise = new Promise(resolve => { postStarted = resolve; });
+  const heldPostPromise = new Promise(resolve => { releaseHeldPost = resolve; });
   await page.route(/\/api\/settings(?:\?|$)/, async route => {
     if (route.request().method() === 'POST' && holdPost) {
       holdPost = false;
-      try {
-        await heldPostPromise;
-      } catch {
-        await route.fulfill({ status: 500, json: { ok: false, error: 'Simulated settings write failure' } });
-        return;
-      }
+      postStarted();
+      await heldPostPromise;
+      await route.fulfill({ status: 500, json: { ok: false, error: 'Simulated settings write failure' } });
+      return;
     }
     await route.continue();
   });
@@ -346,13 +346,14 @@ test('draft thread in Compact supports Runtime settings, Accounts, explicit Voic
   await dialog.locator('.native-settings-field', { hasText: 'Double-escape action' }).locator('select').selectOption('tree');
   holdPost = true;
   await dialog.locator('#nativeCommandActions').getByRole('button', { name: 'Apply', exact: true }).click();
+  await postStartedPromise;
   // Supersede with Theme dialog while POST /api/settings is in flight
   await dialog.evaluate(node => node.close());
   await page.keyboard.press('Control+k');
   await page.getByRole('searchbox', { name: 'Search all tools' }).fill('/theme');
   await page.locator('#shellToolsLauncher button.tools-launcher-action', { hasText: '/theme' }).click();
   await expect(dialog.locator('#nativeCommandTitle')).toHaveText('/theme');
-  rejectHeldPost(new Error('fail'));
+  releaseHeldPost();
   await page.waitForTimeout(250);
   // Newer Theme dialog must stay intact with no error banner, while Events records the partial-Apply error
   await expect(dialog.locator('#nativeCommandTitle')).toHaveText('/theme');
@@ -362,17 +363,17 @@ test('draft thread in Compact supports Runtime settings, Accounts, explicit Voic
 
   // 6. Retired PUT /api/webui-output-mode failure also preserves the operation error in Events without touching a newer dialog
   let holdOutputModePut = false;
-  let rejectHeldOutputModePut;
-  const heldOutputModePromise = new Promise((_, reject) => { rejectHeldOutputModePut = reject; });
+  let outputModePutStarted;
+  let releaseHeldOutputModePut;
+  const outputModePutStartedPromise = new Promise(resolve => { outputModePutStarted = resolve; });
+  const heldOutputModePromise = new Promise(resolve => { releaseHeldOutputModePut = resolve; });
   await page.route(/\/api\/webui-output-mode(?:\?|$)/, async route => {
     if (route.request().method() === 'PUT' && holdOutputModePut) {
       holdOutputModePut = false;
-      try {
-        await heldOutputModePromise;
-      } catch {
-        await route.fulfill({ status: 500, json: { ok: false, error: 'Simulated output-mode PUT failure' } });
-        return;
-      }
+      outputModePutStarted();
+      await heldOutputModePromise;
+      await route.fulfill({ status: 500, json: { ok: false, error: 'Simulated output-mode PUT failure' } });
+      return;
     }
     await route.continue();
   });
@@ -381,13 +382,14 @@ test('draft thread in Compact supports Runtime settings, Accounts, explicit Voic
   await dialog.locator('.native-settings-field', { hasText: 'Output processing' }).locator('select').selectOption('compact-v1');
   holdOutputModePut = true;
   await dialog.locator('#nativeCommandActions').getByRole('button', { name: 'Apply', exact: true }).click();
+  await outputModePutStartedPromise;
   // Supersede with Theme dialog while PUT /api/webui-output-mode is in flight
   await dialog.evaluate(node => node.close());
   await page.keyboard.press('Control+k');
   await page.getByRole('searchbox', { name: 'Search all tools' }).fill('/theme');
   await page.locator('#shellToolsLauncher button.tools-launcher-action', { hasText: '/theme' }).click();
   await expect(dialog.locator('#nativeCommandTitle')).toHaveText('/theme');
-  rejectHeldOutputModePut(new Error('output-mode fail'));
+  releaseHeldOutputModePut();
   await page.waitForTimeout(250);
   await expect(dialog.locator('#nativeCommandTitle')).toHaveText('/theme');
   await expect(dialog.locator('#nativeCommandError')).toBeHidden();
