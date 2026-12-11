@@ -26,6 +26,9 @@
       "./extensions"
     ]
   },
+  "scripts": {
+    "test": "python3 -B -m unittest discover -s skills/repo-explorer/tests -p 'test_*.py'"
+  },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
     "@earendil-works/pi-coding-agent": "*",

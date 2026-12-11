@@ -22,6 +22,9 @@
       "./skills"
     ]
   },
+  "scripts": {
+    "test": "python3 -B skills/deep-research/tests/test_determinism.py"
+  },
   "files": [
     "skills",
     "README.md",

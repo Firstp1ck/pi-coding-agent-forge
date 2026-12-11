@@ -28,6 +28,7 @@
     ]
   },
   "scripts": {
+    "test": "npm run test:native && npm run test:prompt && npm run test:mock && npm run test:setup",
     "test:mock": "bun tests/mocktest.ts",
     "test:prompt": "bun tests/prompttest.ts",
     "test:setup": "bun tests/setuptest.ts",

@@ -21,6 +21,9 @@
       "./index.ts"
     ]
   },
+  "scripts": {
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs"
+  },
   "dependencies": {
     "@firstpick/pi-utils": "^0.2.4"
   },
