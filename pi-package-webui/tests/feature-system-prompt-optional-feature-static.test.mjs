@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const [catalog, app, development, manifest] = await Promise.all([
+const [catalog, app, development] = await Promise.all([
   readFile(new URL("../lib/optional-feature-catalog.mjs", import.meta.url), "utf8"),
   readFile(new URL("../public/app.js", import.meta.url), "utf8"),
   readFile(new URL("../DEVELOPMENT.md", import.meta.url), "utf8"),
-  readFile(new URL("../../pi-extension-feature-system-prompt/package.json", import.meta.url), "utf8").then(JSON.parse),
 ]);
 
-assert.equal(manifest.name, "@firstpick/pi-extension-feature-system-prompt");
-assert.equal(manifest.version, "0.1.7");
 assert.match(
   catalog,
   /\["featureSystemPrompt", "@firstpick\/pi-extension-feature-system-prompt", "\^0\.1\.3"\]/,

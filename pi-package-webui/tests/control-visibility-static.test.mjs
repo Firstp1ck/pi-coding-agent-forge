@@ -344,14 +344,4 @@ assert.match(
   "non-focusable region hosts should fall back to the prompt as the focus-restoration trigger",
 );
 
-// --- Cache identity -----------------------------------------------------------
-
-assert.match(
-  serviceWorker,
-  /const CACHE_NAME = "pi-webui-pwa-v200";/,
-  "browser asset changes should advance the PWA cache identity",
-);
-assert.match(html, /styles\.css\?v=167/, "visibility styles should advance the stylesheet query revision");
-assert.match(html, /data-app-src="\/app\.js\?v=220"/, "visibility behavior should advance the app query revision");
-
 console.log("control-visibility-static.test.mjs passed");

@@ -129,6 +129,6 @@ assert.equal((handleEventSource.match(/beginToolBoundaryRun\(event\)/g) || []).l
   assert.equal(harness.toolBoundaryRunEpochByTab.get("tab-b"), 2, "inactive agent starts must advance their tab-local run epoch");
 }
 
-assert.match(packageJson.scripts.check, /node --check public\/stream-output-controller\.mjs/, "canonical npm check must syntax-check the startup stream controller");
+assert.match(packageJson.scripts.check, /node tests\/syntax-check\.mjs/, "canonical npm check must run the production syntax walker");
 
 console.log("stream-lifecycle-core.test.mjs passed");
