@@ -11391,6 +11391,9 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/tabs" && req.method === "GET") {
+      // Do not serve empty or partial tab catalogs during startup restoration,
+      // or reconnecting browsers will retire live tabs' drafts and prompt history.
+      if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
       sendJson(res, 200, { ok: true, data: { tabs: await listTabsWithReconciledActivity() } });
       return;
     }

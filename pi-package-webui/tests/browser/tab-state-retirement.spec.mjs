@@ -262,3 +262,130 @@ test("reopened thread with reused tab ID receives zero stale queue, history, dra
   await page.keyboard.press("ArrowUp");
   await expect(page.locator("#promptInput")).toHaveValue("Live Tab B prompt");
 });
+
+test("startup 503 and partial tab responses preserve drafts and prompt history until restoration completes, while confirmed close still retires them", async ({ page, emptyStartup }) => {
+  const { tab: tabA } = await createThreadIn(emptyStartup, "startup-preserve-a");
+  const { tab: tabB } = await createThreadIn(emptyStartup, "startup-preserve-b");
+  const recordedTranscripts = new Map([
+    [tabA.id, []],
+    [tabB.id, []],
+  ]);
+
+  await page.route("**/api/prompt?*", async (route) => {
+    const url = new URL(route.request().url());
+    const tabId = url.searchParams.get("tab");
+    if (route.request().method() === "POST" && recordedTranscripts.has(tabId)) {
+      const body = route.request().postDataJSON();
+      if (body?.message) {
+        recordedTranscripts.get(tabId).push({
+          role: "user",
+          content: [{ type: "text", text: body.message }],
+          timestamp: Date.now(),
+        });
+      }
+    }
+    return route.continue();
+  });
+
+  await page.route("**/api/messages?*", async (route) => {
+    const url = new URL(route.request().url());
+    const tabId = url.searchParams.get("tab");
+    const messages = recordedTranscripts.get(tabId);
+    if (messages?.length) {
+      await route.fulfill({ status: 200, json: { ok: true, data: { messages } } });
+      return;
+    }
+    return route.continue();
+  });
+
+  let tabsMode = "startup-boot-503";
+  let boot503Count = 0;
+  let reconnect503Count = 0;
+  let partialCount = 0;
+
+  await page.route("**/api/tabs*", async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    if (tabsMode === "startup-boot-503" && boot503Count < 2) {
+      boot503Count += 1;
+      await route.fulfill({
+        status: 503,
+        json: { ok: false, error: "Startup and tab restoration have not completed." },
+      });
+      return;
+    }
+    if (tabsMode === "reconnect-503") {
+      reconnect503Count += 1;
+      await route.fulfill({
+        status: 503,
+        json: { ok: false, error: "Startup and tab restoration have not completed." },
+      });
+      return;
+    }
+    if (tabsMode === "partial-incomplete") {
+      partialCount += 1;
+      const response = await route.fetch();
+      const payload = await response.json();
+      const onlyTabB = (payload.data?.tabs || []).filter((item) => item.id === tabB.id);
+      await route.fulfill({
+        response,
+        json: { ok: true, data: { tabs: onlyTabB, startupReady: false } },
+      });
+      return;
+    }
+    return route.continue();
+  });
+
+  await page.addInitScript(() => localStorage.setItem("pi-webui-shell-preferences-v1", JSON.stringify({ v: 1, desktopLayout: "classic" })));
+
+  // 1. Fresh boot during startup 503 retries automatically and loads both tabs cleanly.
+  await page.goto(`${emptyStartup.baseURL}/?tab=${encodeURIComponent(tabA.id)}`);
+  await expect(page.locator(`#tabBar [data-tab-id="${tabA.id}"] .terminal-tab-button`)).toHaveAttribute("aria-selected", "true", { timeout: 10_000 });
+  expect(boot503Count).toBe(2);
+  tabsMode = "normal";
+
+  // 2. Populate Tab A prompt history, last-user-prompt, and unsent composer draft.
+  await page.locator("#promptInput").fill("Surviving Tab A prompt");
+  await page.locator("#sendButton").click();
+  await expect.poll(async () => page.evaluate((id) => ({
+    history: JSON.parse(localStorage.getItem("pi-webui-prompt-history") || "{}")[id] || [],
+    last: JSON.parse(localStorage.getItem("pi-webui-last-user-prompts") || "{}")[id]?.text || "",
+  }), tabA.id), { timeout: 8_000 }).toEqual({
+    history: ["Surviving Tab A prompt"],
+    last: "Surviving Tab A prompt",
+  });
+  await page.locator("#promptInput").fill("Unsent Tab A draft during restart");
+
+  // 3. Simulate server restart window: GET /api/tabs returns 503, then an incomplete partial snapshot omitting Tab A.
+  tabsMode = "reconnect-503";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => reconnect503Count, { timeout: 8_000 }).toBeGreaterThan(0);
+
+  tabsMode = "partial-incomplete";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => partialCount, { timeout: 8_000 }).toBeGreaterThan(0);
+
+  // 4. Restoration finishes: full [tabA, tabB] list returns with HTTP 200.
+  tabsMode = "normal";
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(`#tabBar [data-tab-id="${tabA.id}"] .terminal-tab-button`)).toHaveAttribute("aria-selected", "true");
+
+  // Unsent draft, persisted prompt history, and persisted last-user prompt MUST survive intact.
+  await expect(page.locator("#promptInput")).toHaveValue("Unsent Tab A draft during restart");
+  const persistedAfterStartup = await page.evaluate((id) => ({
+    history: JSON.parse(localStorage.getItem("pi-webui-prompt-history") || "{}")[id] || null,
+    lastPrompt: JSON.parse(localStorage.getItem("pi-webui-last-user-prompts") || "{}")[id]?.text || null,
+  }), tabA.id);
+  expect(persistedAfterStartup.history).toContain("Surviving Tab A prompt");
+  expect(persistedAfterStartup.lastPrompt).toBe("Surviving Tab A prompt");
+
+  // 5. Confirmed close after startup still retires Tab A's persisted state cleanly.
+  await emptyStartup.api("/api/tabs/close", { ids: [tabA.id], allowEmpty: false });
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(`#tabBar [data-tab-id="${tabA.id}"]`)).toHaveCount(0, { timeout: 8_000 });
+  const persistedAfterClose = await page.evaluate((id) => ({
+    history: JSON.parse(localStorage.getItem("pi-webui-prompt-history") || "{}")[id] ?? null,
+    lastPrompt: JSON.parse(localStorage.getItem("pi-webui-last-user-prompts") || "{}")[id] ?? null,
+  }), tabA.id);
+  expect(persistedAfterClose.history).toBeNull();
+  expect(persistedAfterClose.lastPrompt).toBeNull();
+});

@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 import { createGitFooterController } from "../public/git-footer-controller.mjs";
+import { createRestoreFile } from "../lib/update/supervisor.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -190,7 +195,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   );
   assert.match(
     appSource,
-    /function syncTabMetadata\(nextTabs = \[\]\) \{[\s\S]*?tabScopedState\.retireMissing\(liveIds\);/,
+    /function syncTabMetadata\(nextTabs = \[\](?:,\s*\{[^}]*\}\s*=\s*\{\})?\) \{[\s\S]*?tabScopedState\.retireMissing\(liveIds\);/,
     "syncTabMetadata should retire missing tabs via tabScopedState.retireMissing(liveIds)",
   );
 
@@ -375,6 +380,185 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     /\blastUserPromptByTab\s*=\s*new Map\(/,
     "lastUserPromptByTab must mutate in place rather than replacing the registered Map reference",
   );
+}
+
+// 3. Startup restoration safety (W3BC-01): real HTTP server must return 503 from GET /api/tabs
+// until initial tab restoration finishes, so reconnecting browsers never see empty/partial
+// startup catalogs and wipe recoverable drafts or prompt history.
+{
+  const serverScript = path.join(root, "bin", "pi-webui.mjs");
+  const serverSource = await readFile(serverScript, "utf8");
+  assert.match(
+    serverSource,
+    /if \(url\.pathname === "\/api\/tabs" && req\.method === "GET"\) \{[\s\S]*?if \(!startupProbeReady\) throw makeHttpError\(503,/,
+    "GET /api/tabs must refuse requests with HTTP 503 until startupProbeReady is set",
+  );
+
+  // Real disposable server check: hold initial tab restoration behind a release file,
+  // verify GET /api/tabs returns 503 while listening before tabs finish restoring,
+  // then release and verify GET /api/tabs returns 200 with all restored tabs.
+  const tempRoot = await mkdtemp(path.join(tmpdir(), "pi-webui-tabs-503-"));
+  const homeDir = path.join(tempRoot, "home");
+  const agentDir = path.join(tempRoot, "agent");
+  const workDir = path.join(tempRoot, "work");
+  const releaseFile = path.join(tempRoot, "release-startup");
+  const startedMarker = path.join(tempRoot, "pi-started");
+  const fakePi = path.join(tempRoot, "fake-pi.mjs");
+  await Promise.all([
+    mkdir(homeDir, { recursive: true }),
+    mkdir(agentDir, { recursive: true }),
+    mkdir(workDir, { recursive: true }),
+  ]);
+
+  const restore = await createRestoreFile(agentDir, [
+    { id: "tab-restore-1", title: "Restored 1", cwd: workDir },
+    { id: "tab-restore-2", title: "Restored 2", cwd: workDir },
+  ]);
+
+  await writeFile(
+    fakePi,
+    `#!/usr/bin/env node
+import { existsSync, writeFileSync } from "node:fs";
+import readline from "node:readline";
+
+const releasePath = process.env.FAKE_PI_RELEASE_FILE;
+const startedPath = process.env.FAKE_PI_STARTED_FILE;
+if (startedPath) {
+  try { writeFileSync(startedPath, String(process.pid), "utf8"); } catch {}
+}
+
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let cmd;
+  try { cmd = JSON.parse(line); } catch { return; }
+  const respond = () => {
+    if (cmd.type === "get_state") {
+      process.stdout.write(JSON.stringify({
+        type: "response",
+        id: cmd.id,
+        command: "get_state",
+        success: true,
+        data: { isStreaming: false, isCompacting: false, pendingMessageCount: 0, model: null, thinkingLevel: "medium" },
+      }) + "\\n");
+    } else {
+      process.stdout.write(JSON.stringify({ type: "response", id: cmd.id, command: cmd.type, success: true, data: {} }) + "\\n");
+    }
+  };
+  if (cmd.type === "get_state" && releasePath && !existsSync(releasePath)) {
+    const timer = setInterval(() => {
+      if (existsSync(releasePath)) {
+        clearInterval(timer);
+        respond();
+      }
+    }, 20);
+  } else {
+    respond();
+  }
+});
+`,
+    "utf8",
+  );
+  await chmod(fakePi, 0o755);
+
+  const server = createServer();
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+
+  const child = spawn(
+    process.execPath,
+    [
+      serverScript,
+      "--host", "127.0.0.1",
+      "--port", String(port),
+      "--cwd", workDir,
+      "--pi", fakePi,
+      "--no-session",
+    ],
+    {
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        XDG_CONFIG_HOME: path.join(tempRoot, "xdg-config"),
+        XDG_DATA_HOME: path.join(tempRoot, "xdg-data"),
+        XDG_STATE_HOME: path.join(tempRoot, "xdg-state"),
+        XDG_RUNTIME_DIR: path.join(tempRoot, "xdg-runtime"),
+        PI_CODING_AGENT_DIR: agentDir,
+        PI_WEBUI_RPC_SUPERVISOR: "0",
+        PI_WEBUI_RESTORE_FILE: restore.file,
+        FAKE_PI_RELEASE_FILE: releaseFile,
+        FAKE_PI_STARTED_FILE: startedMarker,
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (chunk) => { stdout += chunk.toString("utf8"); });
+  child.stderr.on("data", (chunk) => { stderr += chunk.toString("utf8"); });
+
+  try {
+    // Wait until HTTP listener is bound (before initial tabs finish restoring).
+    const listenDeadline = Date.now() + 15_000;
+    while (Date.now() < listenDeadline) {
+      if (child.exitCode !== null) throw new Error(`Server exited early (${child.exitCode}): ${stderr}`);
+      if (stdout.includes(`http://127.0.0.1:${port}/`)) break;
+      await delay(25);
+    }
+    assert.ok(stdout.includes(`http://127.0.0.1:${port}/`), `Server did not bind within timeout: ${stderr}`);
+
+    // While restoration is still blocked, GET /api/tabs MUST return 503 (never 200 with empty/partial list).
+    const beforeRestore = await fetch(`http://127.0.0.1:${port}/api/tabs`, { signal: AbortSignal.timeout(5_000) });
+    assert.equal(beforeRestore.status, 503, "GET /api/tabs must return 503 while startup/tab restoration is incomplete");
+    const beforeBody = await beforeRestore.json();
+    assert.equal(beforeBody.ok, false);
+    assert.match(String(beforeBody.error || ""), /Startup and tab restoration have not completed/i);
+
+    // Wait until at least one tab has started restoring (partial state) and confirm GET /api/tabs STILL returns 503.
+    const startedDeadline = Date.now() + 10_000;
+    while (Date.now() < startedDeadline) {
+      try {
+        await readFile(startedMarker, "utf8");
+        break;
+      } catch {
+        await delay(25);
+      }
+    }
+    const duringPartialRestore = await fetch(`http://127.0.0.1:${port}/api/tabs`, { signal: AbortSignal.timeout(5_000) });
+    assert.equal(duringPartialRestore.status, 503, "GET /api/tabs must still return 503 while tabs are only partially restored");
+
+    // Release startup and verify GET /api/tabs transitions to 200 with BOTH restored tabs.
+    await writeFile(releaseFile, "go", "utf8");
+    let readyTabs = null;
+    const readyDeadline = Date.now() + 15_000;
+    while (Date.now() < readyDeadline) {
+      if (child.exitCode !== null) throw new Error(`Server exited during restore (${child.exitCode}): ${stderr}`);
+      const res = await fetch(`http://127.0.0.1:${port}/api/tabs`, { signal: AbortSignal.timeout(5_000) });
+      if (res.status === 200) {
+        const payload = await res.json();
+        readyTabs = payload?.data?.tabs || [];
+        break;
+      }
+      assert.equal(res.status, 503, `Unexpected intermediate status ${res.status}`);
+      await delay(40);
+    }
+    assert.ok(Array.isArray(readyTabs), `GET /api/tabs did not become ready within timeout: ${stderr}`);
+    assert.deepEqual(
+      readyTabs.map((tab) => tab.id).sort(),
+      ["tab-restore-1", "tab-restore-2"],
+      "GET /api/tabs must serve the complete restored tab list once startup finishes",
+    );
+  } finally {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      const exitDeadline = Date.now() + 5_000;
+      while (child.exitCode === null && Date.now() < exitDeadline) await delay(25);
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 }
 
 console.log("tab-scoped-state tests passed");

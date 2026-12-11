@@ -16423,7 +16423,7 @@ function setTabActivity(tabId, activity = {}) {
   return normalized;
 }
 
-function syncTabMetadata(nextTabs = []) {
+function syncTabMetadata(nextTabs = [], { retireMissing = true } = {}) {
   const liveIds = new Set();
   for (const tab of nextTabs) {
     if (!tab?.id) continue;
@@ -16433,8 +16433,12 @@ function syncTabMetadata(nextTabs = []) {
     if (Object.prototype.hasOwnProperty.call(tab, "conversationMode")) updateConversationModeForTab(tab.id, tab.conversationMode, { render: false });
     if (tab.sessionSummary) updateSessionSummaryForTab(tab.id, tab.sessionSummary);
   }
-  tabScopedState.retireMissing(liveIds);
-  reconcileSessionShelves(nextTabs, { pruneMissing: true });
+  if (retireMissing) {
+    tabScopedState.retireMissing(liveIds);
+    reconcileSessionShelves(nextTabs, { pruneMissing: true });
+  } else {
+    reconcileSessionShelves(nextTabs, { pruneMissing: false });
+  }
 }
 
 function applyAuthoritativeTabSnapshot(nextTabs) {
@@ -18682,6 +18686,8 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   const response = await api("/api/tabs", { scoped: false, signal });
   if (signal?.aborted || serial !== tabsRefreshSerial) return tabs;
   const nextTabs = response.data?.tabs || [];
+  const snapshotComplete = response.data?.startupReady !== false && response.data?.complete !== false;
+  if (!snapshotComplete) return tabs;
   const tabsChanged = previousTabsSignature !== tabsSnapshotSignature(nextTabs);
   const tabsRenderChanged = previousTabsRenderSignature !== tabsRenderSnapshotSignature(nextTabs);
   if (tabsChanged) {
@@ -19474,9 +19480,24 @@ async function closeAllTerminalTabs() {
   await closeTerminalTabs(tabs.map((tab) => tab.id), { label: "all threads", allowEmpty: true });
 }
 
+const STARTUP_TABS_RETRY_ATTEMPTS = 40;
+const STARTUP_TABS_RETRY_DELAY_MS = 250;
+
+async function refreshTabsDuringStartup({ selectStored = false } = {}) {
+  for (let attempt = 0; attempt < STARTUP_TABS_RETRY_ATTEMPTS; attempt += 1) {
+    try {
+      return await refreshTabs({ selectStored });
+    } catch (error) {
+      if (error?.statusCode !== 503 || attempt + 1 >= STARTUP_TABS_RETRY_ATTEMPTS) throw error;
+      await delay(STARTUP_TABS_RETRY_DELAY_MS);
+    }
+  }
+  return refreshTabs({ selectStored });
+}
+
 async function initializeTabs() {
   const previousProject = projectTargetFromContext();
-  const loadedTabs = await refreshTabs({ selectStored: true });
+  const loadedTabs = await refreshTabsDuringStartup({ selectStored: true });
   // Durable groups can arrive before the initial tab catalog. Rehydrate them
   // after tabs load so valid memberships are not filtered against an empty set.
   restoreTerminalCustomGroups();
