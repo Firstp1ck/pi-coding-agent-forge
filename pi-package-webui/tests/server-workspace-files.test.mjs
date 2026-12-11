@@ -406,6 +406,71 @@ test("save preserves legacy mtime compatibility while catching overlapping same-
   const { root, tab, service } = await fixture(t);
   const target = path.join(root, "legacy.txt");
   await writeFile(target, "v0\n");
+  await utimes(target, 1_700_000_000, 1_700_000_000);
+
+  let pauseFirst = true;
+  let pinMtimeOnFirstRename = true;
+  let releaseFirst;
+  const firstEntered = new Promise((resolve) => { releaseFirst = { markEntered: resolve }; });
+  const firstGate = new Promise((resolve) => { releaseFirst.allow = resolve; });
+  const before = await stat(target);
+  const files = service({
+    fsOps: {
+      open: async (filePath, flags, mode) => {
+        if (pauseFirst) {
+          pauseFirst = false;
+          releaseFirst.markEntered();
+          await firstGate;
+        }
+        return open(filePath, flags, mode);
+      },
+      rename: async (src, dst) => {
+        await rename(src, dst);
+        if (pinMtimeOnFirstRename) {
+          pinMtimeOnFirstRename = false;
+          // Force the committed file's mtime to stay identical to `before` so
+          // only the in-process legacy revision guard (not the 5ms mtime check)
+          // can detect the overlapping stale save.
+          await utimes(dst, before.atime, before.mtime);
+        }
+      },
+    },
+  });
+
+  const first = files.saveFileContentData(tab, { path: "legacy.txt", content: "v1\n", mtimeMs: before.mtimeMs });
+  await firstEntered;
+  const second = files.saveFileContentData(tab, { path: "legacy.txt", content: "v2\n", mtimeMs: before.mtimeMs });
+  await delay(10);
+  releaseFirst.allow();
+
+  const [firstOutcome, secondOutcome] = await Promise.allSettled([first, second]);
+  assert.equal(firstOutcome.status, "fulfilled");
+  assert.ok(
+    Math.abs(firstOutcome.value.mtimeMs - before.mtimeMs) <= 5,
+    `expected pinned mtime within 5ms tolerance, got delta=${Math.abs(firstOutcome.value.mtimeMs - before.mtimeMs)}`,
+  );
+  assert.equal(secondOutcome.status, "rejected");
+  assert.equal(secondOutcome.reason.statusCode, 409);
+  assert.equal(await readFile(target, "utf8"), "v1\n");
+
+  // A sequential legacy caller that advances its mtimeMs succeeds normally.
+  const sequential = await files.saveFileContentData(tab, {
+    path: "legacy.txt",
+    content: "v3\n",
+    mtimeMs: firstOutcome.value.mtimeMs,
+  });
+  assert.equal(sequential.revision, sha256Revision("v3\n"));
+  assert.equal(await readFile(target, "utf8"), "v3\n");
+});
+
+test("queued save rejects workspace CWD drift instead of writing into another workspace", async (t) => {
+  const { root: rootA, service } = await fixture(t);
+  const rootB = await mkdtemp(path.join(tmpdir(), "pi-webui-ws-drift-b-"));
+  t.after(() => rm(rootB, { recursive: true, force: true }));
+  const fileA = path.join(rootA, "notes.txt");
+  const fileB = path.join(rootB, "notes.txt");
+  await writeFile(fileA, "shared initial\n");
+  await writeFile(fileB, "shared initial\n");
 
   let pauseFirst = true;
   let releaseFirst;
@@ -424,27 +489,30 @@ test("save preserves legacy mtime compatibility while catching overlapping same-
     },
   });
 
-  const before = await stat(target);
-  const first = files.saveFileContentData(tab, { path: "legacy.txt", content: "v1\n", mtimeMs: before.mtimeMs });
+  const sharedTab = { id: "tab-drift", cwd: rootA };
+  const opened = await files.getFileContentData(sharedTab, "notes.txt");
+  const first = files.saveFileContentData(sharedTab, {
+    path: "notes.txt",
+    content: "from-A-first\n",
+    expectedRevision: opened.revision,
+  });
   await firstEntered;
-  const second = files.saveFileContentData(tab, { path: "legacy.txt", content: "v2\n", mtimeMs: before.mtimeMs });
-  await delay(10);
+
+  const queued = files.saveFileContentData(sharedTab, {
+    path: "notes.txt",
+    content: "must-not-hit-B\n",
+    expectedRevision: opened.revision,
+  });
+  // Mutate the tab's CWD to workspace B before releasing the queued save.
+  sharedTab.cwd = rootB;
   releaseFirst.allow();
 
-  const [firstOutcome, secondOutcome] = await Promise.allSettled([first, second]);
+  const [firstOutcome, queuedOutcome] = await Promise.allSettled([first, queued]);
   assert.equal(firstOutcome.status, "fulfilled");
-  assert.equal(secondOutcome.status, "rejected");
-  assert.equal(secondOutcome.reason.statusCode, 409);
-  assert.equal(await readFile(target, "utf8"), "v1\n");
-
-  // A sequential legacy caller that advances its mtimeMs succeeds normally.
-  const sequential = await files.saveFileContentData(tab, {
-    path: "legacy.txt",
-    content: "v3\n",
-    mtimeMs: firstOutcome.value.mtimeMs,
-  });
-  assert.equal(sequential.revision, sha256Revision("v3\n"));
-  assert.equal(await readFile(target, "utf8"), "v3\n");
+  assert.equal(queuedOutcome.status, "rejected");
+  assert.equal(queuedOutcome.reason.statusCode, 409);
+  assert.equal(await readFile(fileA, "utf8"), "from-A-first\n");
+  assert.equal(await readFile(fileB, "utf8"), "shared initial\n", "workspace B must remain untouched");
 });
 
 test("save uses unique exclusive wx temp files and preserves original content when rename fails", async (t) => {

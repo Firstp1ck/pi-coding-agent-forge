@@ -493,14 +493,23 @@ export function createWorkspaceFilesService({
     if (hasExpectedRevision && typeof body.expectedRevision !== "string") throw makeHttpError(400, "expectedRevision must be a string");
     const expectedRevision = hasExpectedRevision ? body.expectedRevision : "";
     const requestedPath = body.path || body.filePath || "";
+    const capturedCwd = tab ? tab.cwd : undefined;
     const initialResolved = await resolveWorkspacePath(tab, requestedPath);
     if (!initialResolved.info?.isFile()) throw makeHttpError(400, "Path is not a regular file");
+    const capturedRoot = initialResolved.root;
     const saveKey = await canonicalSaveTargetKey(initialResolved.targetPath);
     const observedSaveVersion = lastSavedByPath.get(saveKey)?.version ?? 0;
 
     return serializeFileSave(saveKey, async () => {
-      const resolved = await resolveWorkspacePath(tab, requestedPath);
+      if (tab && tab.cwd !== capturedCwd) {
+        throw makeHttpError(409, "Workspace folder changed while saving. Reopen the file before saving.");
+      }
+      const resolved = await resolveWorkspacePath({ cwd: capturedRoot }, requestedPath);
       if (!resolved.info?.isFile()) throw makeHttpError(400, "Path is not a regular file");
+      const currentSaveKey = await canonicalSaveTargetKey(resolved.targetPath);
+      if (currentSaveKey !== saveKey) {
+        throw makeHttpError(409, "File target changed while saving. Reopen it before saving.");
+      }
       if (resolved.info.size > FILE_VIEWER_MAX_BYTES) throw makeHttpError(413, `File is too large to save in WebUI (limit ${formatBytes(FILE_VIEWER_MAX_BYTES)})`);
       const currentBuffer = await readFile(resolved.targetPath);
       assertTextFileBuffer(currentBuffer);

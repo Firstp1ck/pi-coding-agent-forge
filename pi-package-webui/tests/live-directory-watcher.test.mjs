@@ -173,3 +173,41 @@ test("a throwing subscriber listener does not block sibling subscribers on the s
   handleB.close();
   assert.equal(created[0].closed, true);
 });
+
+test("underlying watcher close without error evicts the pool entry and lets consumers resubscribe", () => {
+  const { fakeWatch, created } = makeFakeWatch();
+  const root = path.resolve("/tmp/pi-webui-native-close");
+  const gitErrors = [];
+  const fileErrors = [];
+
+  const gitWatcher = createGitLiveWatcher({
+    watch: fakeWatch,
+    onChange: () => {},
+    onError: (entry) => gitErrors.push(entry),
+  });
+  const filesWatcher = createWorkspaceFilesLiveWatcher({
+    watch: fakeWatch,
+    onChange: () => {},
+    onError: (entry) => fileErrors.push(entry),
+  });
+
+  assert.equal(gitWatcher.subscribe("tab-1", root), true);
+  assert.equal(filesWatcher.subscribe("tab-1", root), true);
+  assert.equal(created.length, 1);
+
+  // Underlying native watcher closes without emitting an error.
+  created[0].emit("close");
+  assert.equal(gitWatcher.watchedRootCount(), 0);
+  assert.equal(filesWatcher.watchedRootCount(), 0);
+  assert.equal(gitErrors.length, 0);
+  assert.equal(fileErrors.length, 0);
+
+  // Resubscribing must open a fresh underlying watcher rather than reusing the dead one.
+  assert.equal(gitWatcher.subscribe("tab-1", root), true);
+  assert.equal(filesWatcher.subscribe("tab-1", root), true);
+  assert.equal(created.length, 2);
+
+  gitWatcher.closeAll();
+  filesWatcher.closeAll();
+  assert.equal(created[1].closed, true);
+});

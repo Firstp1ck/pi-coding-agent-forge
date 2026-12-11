@@ -91,6 +91,9 @@ export function createWorkspaceFilesLiveWatcher({
     try {
       record.watcher = watch(root, { recursive: true, persistent: false }, () => scheduleChange(root));
       record.watcher.on?.("error", (error) => failRoot(root, error));
+      record.watcher.on?.("close", () => {
+        if (roots.get(root) === record) closeRoot(root, { clearTabs: true });
+      });
       return record;
     } catch (error) {
       roots.delete(root);

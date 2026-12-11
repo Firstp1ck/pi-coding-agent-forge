@@ -87,6 +87,21 @@ export function createSharedDirectoryWatcherPool(watchImpl = watchDirectory) {
             }
           }
         });
+        entry.watcher?.on?.("close", () => {
+          if (entries.get(key) !== entry) return;
+          entries.delete(key);
+          const active = [...entry.subscribers];
+          entry.subscribers.clear();
+          for (const subscriber of active) {
+            if (subscriber.closed) continue;
+            subscriber.closed = true;
+            try {
+              subscriber.handle.emit("close");
+            } catch {
+              // Keep close fan-out isolated per subscriber.
+            }
+          }
+        });
       } catch (error) {
         entries.delete(key);
         throw error;
