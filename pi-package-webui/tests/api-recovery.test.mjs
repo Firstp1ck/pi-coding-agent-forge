@@ -12,6 +12,7 @@ import {
   readJsonBodyWithDeadline,
   resolveApiTimeoutMs,
 } from "../public/api-recovery.mjs";
+import { createSessionContext } from "../public/session-context.mjs";
 
 const appSource = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
@@ -512,6 +513,129 @@ test("app.js handleEvent syncs bootIdentity and handles webui_tab_closing, webui
   assert.equal(refreshAllCalls, 1);
 });
 
+test("app.js handleEvent webui_tab_closing reconciles delayed server deletion (>250ms) and reconnects on failed close timeout", async () => {
+  const fnSource = extractTopLevelFunction(appSource, "handleEvent");
+
+  // Case A: server deletion completes on poll #4 (after 750ms > old 250ms limit).
+  {
+    let pollCount = 0;
+    let resetUiCalls = 0;
+    let reconnectCalls = 0;
+    let refreshAllCalls = 0;
+    const scheduled = [];
+    const context = vm.createContext({
+      Promise,
+      Set,
+      Map,
+      setTimeout: (cb, ms) => { scheduled.push({ cb, ms }); return scheduled.length; },
+      activeTabId: "tab-a",
+      tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
+      closingTerminalTabIds: new Set(),
+      draftNavigationRevision: 1,
+      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      sessionEvents: { source: { active: true }, close() { this.source = null; } },
+      streamOutputController: { cancel() {} },
+      dispatchTranscriptStreamEvent: () => false,
+      flushTranscriptStreamBarrier() {},
+      eventHasTabActivityPayload: () => false,
+      eventMayAffectSkillUsage: () => false,
+      handleGitWorkflowFallbackLifecycleEvent: () => false,
+      eventTargetsActiveTab: (event) => !event?.tabId || event.tabId === context.activeTabId,
+      handleInactiveTabEvent: () => {},
+      activeTabContext: () => ({ tabId: context.activeTabId, generation: 1 }),
+      isCurrentTabContext: () => true,
+      noteServerBootIdentity() {},
+      clearRunIndicatorActivity() {},
+      addEvent() {},
+      threadDisplayTitle: (title) => title,
+      refreshTabs: async () => {
+        pollCount += 1;
+        if (pollCount >= 4) {
+          context.tabs = [{ id: "tab-b", title: "Thread B" }];
+          context.activeTabId = "tab-b";
+        }
+      },
+      resetActiveTabUi: () => { resetUiCalls += 1; },
+      renderTabs() {},
+      restoreActiveDraft() {},
+      connectEvents: () => { reconnectCalls += 1; context.sessionEvents.source = { active: true }; },
+      refreshAll: async () => { refreshAllCalls += 1; },
+      refreshDraftContext: async () => {},
+    });
+    vm.runInContext(fnSource, context);
+    context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    for (let i = 0; i < 6; i += 1) {
+      await Promise.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
+      if (scheduled.length > 0) {
+        const next = scheduled.shift();
+        assert.equal(next.ms, 250);
+        next.cb();
+      }
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(pollCount, 4, "must keep reconciling past the old 250ms 2-attempt cap");
+    assert.equal(context.activeTabId, "tab-b");
+    assert.equal(resetUiCalls, 1, "replacement tab UI must reset once server deletion completes");
+    assert.equal(reconnectCalls, 1, "replacement tab EventSource must reconnect once deletion completes");
+    assert.equal(refreshAllCalls, 1, "replacement tab must refreshAll once deletion completes");
+  }
+
+  // Case B: server close fails/stays fenced past the bounded window -> surviving tab reconnects.
+  {
+    let pollCount = 0;
+    let reconnectCalls = 0;
+    let refreshAllCalls = 0;
+    const events = [];
+    const scheduled = [];
+    const context = vm.createContext({
+      Promise,
+      Set,
+      Map,
+      setTimeout: (cb, ms) => { scheduled.push({ cb, ms }); return scheduled.length; },
+      activeTabId: "tab-a",
+      tabs: [{ id: "tab-a", title: "Thread A" }, { id: "tab-b", title: "Thread B" }],
+      closingTerminalTabIds: new Set(),
+      draftNavigationRevision: 1,
+      draftConversations: { activeId: null, create: () => "d-1", select() {} },
+      sessionEvents: { source: { active: true }, close() { this.source = null; } },
+      streamOutputController: { cancel() {} },
+      dispatchTranscriptStreamEvent: () => false,
+      flushTranscriptStreamBarrier() {},
+      eventHasTabActivityPayload: () => false,
+      eventMayAffectSkillUsage: () => false,
+      handleGitWorkflowFallbackLifecycleEvent: () => false,
+      eventTargetsActiveTab: (event) => !event?.tabId || event.tabId === context.activeTabId,
+      handleInactiveTabEvent: () => {},
+      activeTabContext: () => ({ tabId: context.activeTabId, generation: 1 }),
+      isCurrentTabContext: () => true,
+      noteServerBootIdentity() {},
+      clearRunIndicatorActivity() {},
+      addEvent: (msg, level) => events.push({ msg, level }),
+      threadDisplayTitle: (title) => title,
+      refreshTabs: async () => { pollCount += 1; },
+      resetActiveTabUi() {},
+      renderTabs() {},
+      restoreActiveDraft() {},
+      connectEvents: () => { reconnectCalls += 1; context.sessionEvents.source = { active: true }; },
+      refreshAll: async () => { refreshAllCalls += 1; },
+      refreshDraftContext: async () => {},
+    });
+    vm.runInContext(fnSource, context);
+    context.handleEvent({ type: "webui_tab_closing", tabId: "tab-a", tabTitle: "Thread A" });
+    for (let i = 0; i < 25; i += 1) {
+      await Promise.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
+      if (scheduled.length > 0) scheduled.shift().cb();
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(pollCount, 21, "should stop polling at bounded max attempts");
+    assert.equal(reconnectCalls, 1, "surviving tab must reconnect when server close never removes it");
+    assert.equal(refreshAllCalls, 1);
+    assert.ok(events.some((e) => e.level === "warn" && /reconnected/i.test(e.msg)));
+  }
+});
+
 test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in promoted tab, warns on /api/thinking error, and avoids duplicate optimistic bubbles", async () => {
   const fnSource = extractTopLevelFunction(appSource, "sendEmptyStartPrompt");
 
@@ -525,10 +649,12 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
     let nextOptimisticId = 0;
     let activeOptimisticCounts = [];
 
+    const sessionContext = createSessionContext();
     const context = vm.createContext({
       Promise,
       Set,
       Map,
+      sessionContext,
       activeTabId: null,
       focusedShellState: "conversation",
       draftNavigationRevision: 1,
@@ -555,8 +681,8 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
         getDraft: (tabId) => composerDrafts.get(tabId) || "",
       },
       elements: { promptInput: { value: "My important prompt" } },
-      activeTabContext: (tabId = context.activeTabId) => ({ tabId, generation: 1 }),
-      isCurrentTabContext: (ctx) => ctx.tabId === context.activeTabId,
+      activeTabContext: (tabId = context.activeTabId) => sessionContext.capture(tabId),
+      isCurrentTabContext: (ctx) => sessionContext.isCurrent(ctx),
       saveClientDraft() {},
       resizePromptInput() {},
       setRunIndicatorActivity() {},
@@ -586,6 +712,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       createTerminalTab: async () => ({ id: "tab-promoted", title: "Thread 1" }),
       switchTab: async (tabId) => {
         context.activeTabId = tabId;
+        sessionContext.activate(tabId);
         transient.length = 0;
       },
       api: async (path, options) => {
@@ -647,4 +774,109 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
   const happy = await runScenario();
   assert.equal(happy.sentPrompts.length, 1);
   assert.equal(happy.maxConcurrentOptimistic, 1, "must never render duplicate optimistic user bubbles");
+
+  // 4. W3A-02 regression: switch A -> B -> A while /api/model is in flight, type a newer edit,
+  // then /api/model fails -> both submitted prompt and newer edit must be merged into live composer
+  // and survive a subsequent saveActiveDraft() + error card must remain visible.
+  {
+    const sessionContext = createSessionContext();
+    const drafts = new Map([["draft-1", { id: "draft-1", text: "", revision: 0, cwd: "/tmp/project" }]]);
+    const composerDrafts = new Map();
+    const transient = [];
+    const events = [];
+    let releaseModel;
+    const modelEntered = new Promise((r) => { releaseModel = { entered: r }; });
+    const modelGate = new Promise((r) => { releaseModel.reject = r; });
+
+    const context = vm.createContext({
+      Promise,
+      Set,
+      Map,
+      sessionContext,
+      activeTabId: null,
+      focusedShellState: "conversation",
+      draftNavigationRevision: 1,
+      draftSubmissions: new Set(),
+      draftSelectionsById: new Map([
+        ["draft-1", { model: { provider: "openai", id: "gpt-test" }, thinkingLevel: "high" }],
+      ]),
+      draftConversations: {
+        activeId: "draft-1",
+        create: () => "draft-new",
+        get: (id) => drafts.get(id),
+        edit: (id, text) => { const item = drafts.get(id); if (item) { item.text = text; item.revision += 1; } },
+        remove: (id) => drafts.delete(id),
+        select: () => {},
+      },
+      composerStore: {
+        setDraft: (tabId, text) => composerDrafts.set(tabId, text),
+        getDraft: (tabId) => composerDrafts.get(tabId) || "",
+      },
+      elements: { promptInput: { value: "Original submitted prompt" } },
+      activeTabContext: (tabId = context.activeTabId) => sessionContext.capture(tabId),
+      isCurrentTabContext: (ctx) => sessionContext.isCurrent(ctx),
+      saveClientDraft() {},
+      resizePromptInput() {},
+      setRunIndicatorActivity() {},
+      clearRunIndicatorActivity() {},
+      persistDesktopDrafts() {},
+      reportDraftStorageError() {},
+      renderTabs() {},
+      restoreActiveDraft() {
+        context.elements.promptInput.value = composerDrafts.get(context.activeTabId) || "";
+      },
+      restoreUnstartedDraftPrompt() {},
+      NATIVE_SELECTOR_COMMANDS: new Set(),
+      slashCommandName: () => "",
+      threadDisplayTitle: (title) => title,
+      appendOptimisticUserPrompt: () => "opt-1",
+      discardOptimisticUserPrompt() {},
+      addEvent: (msg, level) => events.push({ msg, level }),
+      addTransientMessage: (msg) => transient.push(msg),
+      createTerminalTab: async () => ({ id: "tab-promoted", title: "Thread 1" }),
+      switchTab: async (tabId) => {
+        context.activeTabId = tabId;
+        sessionContext.activate(tabId);
+      },
+      api: async (path) => {
+        if (path === "/api/model") {
+          releaseModel.entered();
+          await modelGate;
+          throw new Error("Model unavailable");
+        }
+        return { ok: true };
+      },
+      sendPrompt: async () => { assert.fail("must not dispatch prompt after model failure"); },
+    });
+    vm.runInContext(fnSource, context);
+
+    const pending = context.sendEmptyStartPrompt("Original submitted prompt");
+    await modelEntered;
+    // User switches A -> B -> A (bumping activation generation!) and types a newer edit.
+    context.activeTabId = "tab-other";
+    sessionContext.activate("tab-other");
+    context.activeTabId = "tab-promoted";
+    sessionContext.activate("tab-promoted");
+    context.elements.promptInput.value = "Newer follow-up note";
+    // Reject /api/model now.
+    releaseModel.reject();
+    await pending;
+
+    assert.equal(
+      context.elements.promptInput.value,
+      "Original submitted prompt\n\nNewer follow-up note",
+      "live composer must contain both the recovered prompt and the newer edit after A -> B -> A",
+    );
+    // Simulate a subsequent saveActiveDraft() on navigation away — must preserve both texts!
+    composerDrafts.set(context.activeTabId, context.elements.promptInput.value);
+    assert.equal(
+      composerDrafts.get("tab-promoted"),
+      "Original submitted prompt\n\nNewer follow-up note",
+      "subsequent saveActiveDraft() must retain both texts instead of clobbering the recovered prompt",
+    );
+    assert.ok(
+      transient.some((m) => m.role === "error" && m.title === "Model switch failed"),
+      "model switch failure card must remain visible after returning to the promoted tab",
+    );
+  }
 });

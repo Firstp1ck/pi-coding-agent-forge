@@ -48914,12 +48914,16 @@ async function sendEmptyStartPrompt(inputMessage) {
     persistDesktopDrafts();
     reportDraftStorageError();
     const tabContext = activeTabContext(tab.id);
+    const tabLifetime = sessionContext.captureLifetime(tab.id);
+    const isPromotedTabVisible = () => activeTabId === tab.id && sessionContext.isLifetimeCurrent(tabLifetime);
     const retainSubmittedText = () => {
-      const newer = isCurrentTabContext(tabContext) ? elements.promptInput.value : composerStore.getDraft(tab.id);
+      if (!sessionContext.isLifetimeCurrent(tabLifetime)) return;
+      const visible = isPromotedTabVisible();
+      const newer = visible ? elements.promptInput.value : composerStore.getDraft(tab.id);
       const recovered = newer && newer !== inputMessage && !newer.startsWith(`${inputMessage}\n\n`)
         ? `${inputMessage}\n\n${newer}` : newer || inputMessage;
       composerStore.setDraft(tab.id, recovered);
-      if (isCurrentTabContext(tabContext)) restoreActiveDraft();
+      if (visible) restoreActiveDraft();
       persistDesktopDrafts();
     };
     const opensSelector = NATIVE_SELECTOR_COMMANDS.has(slashCommandName(inputMessage))
@@ -48945,13 +48949,13 @@ async function sendEmptyStartPrompt(inputMessage) {
           discardOptimisticUserPrompt(promotedPromptId);
           promotedPromptId = "";
         }
-        if (isCurrentTabContext(tabContext)) clearRunIndicatorActivity();
+        if (isPromotedTabVisible()) clearRunIndicatorActivity();
         retainSubmittedText();
         const detail = error?.message || String(error);
         const modelLabel = `${sourceDraftSelection.model.provider}/${sourceDraftSelection.model.id}`;
         const message = `Could not apply selected model (${modelLabel}): ${detail}. Your prompt was kept in the new thread's composer.`;
         addEvent(message, "error");
-        if (isCurrentTabContext(tabContext)) {
+        if (isPromotedTabVisible()) {
           addTransientMessage({ role: "error", title: "Model switch failed", content: message, level: "error" });
         }
         await switching?.catch?.(() => {});
@@ -48965,7 +48969,7 @@ async function sendEmptyStartPrompt(inputMessage) {
         const detail = error?.message || String(error);
         const warning = `Could not apply selected thinking level (${sourceDraftSelection.thinkingLevel}): ${detail}. Continuing with the thread's default thinking level.`;
         addEvent(warning, "warn");
-        if (isCurrentTabContext(tabContext)) {
+        if (isPromotedTabVisible()) {
           addTransientMessage({ role: "warn", title: "Thinking level warning", content: warning, level: "warn" });
         }
       }
@@ -49915,6 +49919,8 @@ function handleEvent(event) {
     case "webui_tab_closing": {
       const closingTabId = event.tabId || activeTabId;
       const initialDraftRevision = draftNavigationRevision;
+      const TAB_CLOSE_RECONCILE_INTERVAL_MS = 250;
+      const TAB_CLOSE_RECONCILE_MAX_ATTEMPTS = 20;
       // Close the EventSource immediately so the browser does not enter a 404
       // reconnect loop against the deleted tab.
       if (!event.tabId || event.tabId === activeTabId) {
@@ -49925,15 +49931,24 @@ function handleEvent(event) {
       addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} was closed`, "info");
       if (closingTabId && closingTerminalTabIds.has(closingTabId)) break;
       const reconcileClosedTab = async (attempt = 0) => {
-        if (activeTabId !== closingTabId) return;
+        if (activeTabId !== closingTabId || closingTerminalTabIds.has(closingTabId)) return;
         await refreshTabs();
-        if (activeTabId === closingTabId) {
-          if (attempt < 1 && tabs.some((tab) => tab.id === closingTabId)) {
+        if (activeTabId === closingTabId && tabs.some((tab) => tab.id === closingTabId)) {
+          if (attempt < TAB_CLOSE_RECONCILE_MAX_ATTEMPTS) {
             setTimeout(() => {
               if (activeTabId === closingTabId && !closingTerminalTabIds.has(closingTabId)) {
                 reconcileClosedTab(attempt + 1).catch((error) => addEvent(error.message || String(error), "error"));
               }
-            }, 250);
+            }, TAB_CLOSE_RECONCILE_INTERVAL_MS);
+            return;
+          }
+          // Bounded close window expired while the tab stayed registered (for example
+          // a fenced or failed server stop). Reconnect so the surviving tab is never stranded.
+          if (!sessionEvents.source) {
+            const survivingContext = activeTabContext();
+            addEvent(`${threadDisplayTitle(event.tabTitle) || "thread"} stayed open after close attempt; reconnected`, "warn");
+            connectEvents(survivingContext);
+            await refreshAll(survivingContext);
           }
           return;
         }
