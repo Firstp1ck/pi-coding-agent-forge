@@ -10,10 +10,12 @@
   pointer-events: auto;
   overflow: visible;
   color: var(--text);
-  background: var(--panel-3);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px var(--shadow, rgba(0, 0, 0, 0.18));
+  --overview-rule: color-mix(in srgb, var(--text) 14%, transparent);
+  --overview-ink: color-mix(in srgb, var(--accent) 40%, var(--text));
+  background: color-mix(in srgb, var(--panel-3) 88%, var(--bg));
+  border: 1px solid var(--overview-rule);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow) 65%, transparent);
   backdrop-filter: blur(14px);
   font-family: inherit;
   font-size: var(--text-xs, 0.75rem);
@@ -27,8 +29,10 @@
   align-items: flex-start;
   flex: 0 0 auto;
   gap: 8px;
-  padding: 10px 10px 8px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 14px 14px 0 0;
+  border-bottom: 1px solid var(--overview-rule);
 }
 
 .conversation-overview-heading { flex: 1; min-width: 0; }
@@ -46,35 +50,36 @@
   margin: 0;
   padding: 2px 6px;
   border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--overview-ink);
   box-shadow: none;
   font: inherit;
   line-height: 1;
+  font-weight: 600;
   cursor: pointer;
   transform: none;
 }
 
 .conversation-overview .conversation-overview-close { font-size: 1.125rem; }
-.conversation-overview button:hover:not(:disabled) { background: var(--panel-2); color: var(--text); border-color: var(--border); }
+.conversation-overview button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); border-color: var(--overview-rule); }
 .conversation-overview button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .conversation-overview button:disabled { cursor: default; opacity: 0.55; }
 .conversation-overview-content { min-height: 0; overflow: visible; }
 .conversation-overview-wide .conversation-overview-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .conversation-overview-wide .conversation-overview-section { border-top: 0; }
-.conversation-overview-wide .conversation-overview-section:nth-child(even) { border-left: 1px solid var(--border); }
+.conversation-overview-wide .conversation-overview-section:nth-child(even) { border-left: 1px solid var(--overview-rule); }
 /* Only screen constraints may scroll the whole card; its rows have no height cap. */
 html[data-desktop-shell="focused"] #focusedWorkspace .focused-overview-host { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
 html[data-desktop-shell="focused"] #focusedWorkspace .focused-overview-host::-webkit-scrollbar { display: none; }
 .conversation-overview-section { padding: 10px 12px; }
-.conversation-overview-section + .conversation-overview-section { border-top: 1px solid var(--border); }
-.conversation-overview-section-title { margin: 0 0 6px; color: var(--muted); font-size: inherit; font-weight: 600; }
+.conversation-overview-section + .conversation-overview-section { border-top: 1px solid var(--overview-rule); }
+.conversation-overview-section-title { margin: 0 0 6px; color: var(--overview-ink); font-size: 1.08em; font-weight: 650; }
 .conversation-overview-items { display: grid; gap: 8px; }
-.conversation-overview-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 6px; }
+.conversation-overview-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; }
 .conversation-overview-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
 .conversation-overview-label { flex: 1 1 auto; color: var(--muted); }
-.conversation-overview-value { min-width: 0; color: var(--text); }
+.conversation-overview-value { min-width: 0; color: var(--text); font-weight: 550; font-variant-numeric: tabular-nums; }
 .conversation-overview-detail,
 .conversation-overview-reason { grid-column: 1 / -1; display: block; color: var(--muted); margin-top: 2px; }
 .conversation-overview-progress { grid-column: 1 / -1; height: 4px; margin-top: 6px; overflow: hidden; border-radius: 2px; background: var(--panel-2); }
@@ -82,3 +87,161 @@ html[data-desktop-shell="focused"] #focusedWorkspace .focused-overview-host::-we
 
 .conversation-overview [hidden],
 .conversation-overview[hidden] { display: none; }
+
+/* Home has a dedicated page in Compact. Let the title and actions use its full width. */
+#focusedWorkspace #workspaceDashboard {
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(16px, 2vw, 26px);
+  gap: 22px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 18px;
+  background: var(--ctp-mantle);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--shadow) 45%, transparent);
+}
+#focusedWorkspace #workspaceDashboard::before,
+#focusedWorkspace .workspace-dashboard-metric::after { content: none; }
+#focusedWorkspace .workspace-dashboard-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+#focusedWorkspace .workspace-dashboard-title { gap: 10px; }
+#focusedWorkspace .workspace-dashboard-summary-row { flex-wrap: wrap; }
+#focusedWorkspace .workspace-dashboard-kicker {
+  color: var(--focused-ink);
+  letter-spacing: 0.08em;
+  font-weight: 650;
+}
+#focusedWorkspace .workspace-dashboard-chip {
+  background: var(--focused-hover);
+  border-color: transparent;
+  color: var(--muted);
+  font-weight: 550;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#focusedWorkspace .workspace-dashboard-chip.attention {
+  color: color-mix(in srgb, var(--warning) 35%, var(--text));
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+#focusedWorkspace .workspace-dashboard-identity {
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+}
+#focusedWorkspace .workspace-dashboard-title h2 {
+  max-width: 100%;
+  color: var(--text);
+  font-size: 1.5rem;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+#focusedWorkspace .workspace-dashboard-cwd {
+  flex: auto;
+  max-width: 100%;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#focusedWorkspace .workspace-dashboard-actions,
+#focusedWorkspace .workspace-dashboard-tab-list {
+  justify-content: flex-start;
+  max-width: 100%;
+  gap: 8px;
+}
+#focusedWorkspace #workspaceDashboard button {
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border-color: var(--focused-rule);
+  box-shadow: none;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-weight: 550;
+  font-size: 0.8125rem;
+  transform: none;
+}
+#focusedWorkspace #workspaceDashboard :is(.workspace-dashboard-action.primary, .workspace-dashboard-tab.active) {
+  background: var(--focused-selection);
+  color: var(--focused-ink);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+  font-weight: 650;
+}
+#focusedWorkspace #workspaceDashboard .workspace-dashboard-tab.active {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#focusedWorkspace #workspaceDashboard button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 19%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+}
+#focusedWorkspace #workspaceDashboard button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#focusedWorkspace .workspace-dashboard-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 12px;
+}
+#focusedWorkspace .workspace-dashboard-metric {
+  gap: 10px;
+  padding: 14px;
+  background: var(--ctp-base);
+  border-color: var(--focused-rule);
+  box-shadow: 0 2px 4px color-mix(in srgb, var(--shadow) 25%, transparent);
+  opacity: 1;
+}
+#focusedWorkspace .workspace-dashboard-metric-icon {
+  background: var(--focused-selection);
+  border-color: transparent;
+  color: var(--focused-ink);
+}
+#focusedWorkspace .workspace-dashboard-metric.tone-ok .workspace-dashboard-metric-icon {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: color-mix(in srgb, var(--ok) 45%, var(--text));
+}
+#focusedWorkspace .workspace-dashboard-metric.tone-warning .workspace-dashboard-metric-icon {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+  color: color-mix(in srgb, var(--warning) 35%, var(--text));
+}
+#focusedWorkspace .workspace-dashboard-metric.tone-danger .workspace-dashboard-metric-icon {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: color-mix(in srgb, var(--danger) 45%, var(--text));
+}
+#focusedWorkspace :is(.workspace-dashboard-metric-label, .workspace-dashboard-metric-detail, .workspace-dashboard-tabs-hint) {
+  color: var(--muted);
+}
+#focusedWorkspace .workspace-dashboard-metric-label {
+  font-weight: 550;
+  letter-spacing: normal;
+  text-transform: none;
+}
+#focusedWorkspace .workspace-dashboard-metric strong {
+  font-size: 1rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  margin-block: 5px;
+}
+#focusedWorkspace .workspace-dashboard-metric :is(strong, .workspace-dashboard-metric-detail) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#focusedWorkspace .workspace-dashboard-tabs {
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--focused-rule);
+}
+#focusedWorkspace .workspace-dashboard-tabs-title {
+  color: var(--text);
+  font-weight: 650;
+  font-size: var(--text-sm);
+}
+#focusedWorkspace .workspace-dashboard-tab .workspace-dashboard-tab-dot,
+#focusedWorkspace .workspace-dashboard-chip-dot { color: var(--focused-ink); }
+
+@media (pointer: coarse) {
+  .conversation-overview :is(.conversation-overview-action, .conversation-overview-close),
+  #focusedWorkspace #workspaceDashboard button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
