@@ -1,5 +1,9 @@
 #focusedWorkspace {
   --focused-inspector-width: 320px;
+  --focused-rule: color-mix(in srgb, var(--text) 14%, transparent);
+  --focused-hover: color-mix(in srgb, var(--text) 8%, transparent);
+  --focused-selection: color-mix(in srgb, var(--accent) 13%, transparent);
+  --focused-ink: color-mix(in srgb, var(--accent) 40%, var(--text));
   display: grid;
   grid-template-columns: 46px var(--focused-navigation-width, 202px) minmax(0, 1fr);
   grid-template-rows: 47px minmax(0, 1fr);
@@ -38,15 +42,16 @@
 #focusedWorkspace .focused-rail {
   grid-column: 1;
   grid-row: 1 / -1;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
-  padding: 7px 4px;
+  gap: 6px;
+  padding: 6px 4px;
   min-height: 0;
   overflow-y: auto;
-  border-right: 1px solid var(--border);
-  background: var(--panel-3);
+  border-right: 1px solid var(--focused-rule);
+  background: var(--bg);
 }
 
 #focusedWorkspace .focused-button {
@@ -61,8 +66,9 @@
   margin: 0;
   padding: 5px 7px;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 8px;
   box-shadow: none;
+  transform: none;
   background: transparent;
   color: var(--muted);
   font: inherit;
@@ -82,11 +88,15 @@
   stroke-linejoin: round;
 }
 
-#focusedWorkspace .focused-button:hover,
+#focusedWorkspace .focused-button:hover {
+  background: var(--focused-hover);
+  color: var(--text);
+}
+
 #focusedWorkspace .focused-button[aria-current="page"] {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: var(--focused-selection);
+  color: var(--focused-ink);
+  box-shadow: inset 3px 0 var(--accent);
 }
 
 #focusedWorkspace :focus-visible {
@@ -117,27 +127,28 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  border-right: 1px solid var(--border);
+  border-right: 1px solid var(--focused-rule);
   background: var(--panel-3);
 }
 
 #focusedWorkspace .focused-header {
   grid-column: 3;
   grid-row: 1;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
   min-height: 0;
   padding: 0 12px;
-  border-bottom: 1px solid var(--border);
-  background: linear-gradient(100deg, var(--panel-3), var(--panel));
+  border-bottom: 1px solid var(--focused-rule);
+  background: color-mix(in srgb, var(--bg) 45%, var(--ctp-base));
 }
 
 #focusedWorkspace .focused-heading { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; }
-#focusedWorkspace .focused-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-#focusedWorkspace .focused-location { flex-shrink: 0; color: var(--muted); font-size: var(--text-xs, 0.75rem); }
-#focusedWorkspace .focused-context { flex-shrink: 1; min-width: 30px; max-width: 24%; border-color: var(--border); }
+#focusedWorkspace .focused-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; font-size: 0.9375rem; }
+#focusedWorkspace .focused-location { flex-shrink: 0; padding-inline-start: 10px; border-inline-start: 1px solid var(--focused-rule); color: var(--muted); font-size: var(--text-xs, 0.75rem); }
+#focusedWorkspace .focused-context { flex-shrink: 1; min-width: 30px; max-width: 24%; border-color: var(--focused-rule); background: var(--panel); }
 #focusedWorkspace .focused-context span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #focusedWorkspace .focused-run-controls {
   display: flex;
@@ -172,7 +183,7 @@
 #focusedWorkspace .focused-inspector-destinations { display: flex; flex: 1; gap: 4px; min-width: 0; }
 #focusedWorkspace .focused-inspector-destinations .focused-button { flex: 1; min-width: 0; }
 #focusedWorkspace .focused-inspector-destinations [aria-selected="true"],
-#focusedWorkspace .focused-header .focused-button[aria-expanded="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+#focusedWorkspace .focused-header .focused-button[aria-expanded="true"] { color: var(--focused-ink); background: var(--focused-selection); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 #focusedWorkspace .focused-inspector-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 #focusedWorkspace .focused-inspector-header { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; min-height: 42px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 #focusedWorkspace .focused-inspector-header strong { min-width: 0; padding: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm, 0.875rem); }
@@ -193,7 +204,7 @@
   grid-row: 2;
   max-height: 180px;
   border-right: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--focused-rule);
 }
 #focusedWorkspace[data-navigation="top"] > .focused-body { grid-row: 3; }
 #focusedWorkspace[data-navigation="top"][data-nav-collapsed="true"] { grid-template-rows: 47px minmax(0, 1fr); }
@@ -203,7 +214,7 @@
 #focusedWorkspace .focused-conversation > .workspace-column { height: 100%; gap: 8px; }
 #focusedWorkspace .chat-panel { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 #focusedWorkspace .chat-panel::before { background: none; }
-#focusedWorkspace .terminal-tabs-shell { padding: 5px 8px; gap: 6px; box-shadow: none; }
+#focusedWorkspace .terminal-tabs-shell { padding: 6px 8px; gap: 6px; border: 0; background: var(--ctp-mantle); box-shadow: none; }
 /* The two adjacent actions need separate 24px targets inside their border. */
 #focusedWorkspace #tabBar .terminal-tab-actions { flex-basis: 53px; min-width: 53px; }
 #focusedWorkspace #tabBar .terminal-tab-actions > button { min-width: 26px; }
