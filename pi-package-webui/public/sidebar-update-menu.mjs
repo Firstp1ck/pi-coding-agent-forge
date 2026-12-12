@@ -7,6 +7,8 @@ const CHOICES = [
 ];
 const PROGRESS_STATES = ['launching', 'running', 'success', 'unchanged', 'partial', 'failed', 'unknown'];
 const RUNNING_STATES = ['launching', 'running'];
+const DISMISSED_JOBS_STORAGE_KEY = 'pi-webui-sidebar-update-dismissed-jobs-v1';
+const DISMISSED_JOBS_LIMIT = 20;
 let nextId = 0;
 
 /** Present update scopes. The caller owns discovery and execution. */
@@ -17,6 +19,11 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   const originalAttributes = new Map(['aria-haspopup', 'aria-expanded', 'aria-controls', 'aria-describedby', 'aria-disabled', 'aria-busy', 'title', 'disabled']
     .map((name) => [name, button.getAttribute(name)]));
   const hadTriggerClass = button.classList.contains('sidebar-update-trigger');
+  const triggerBadge = document.createElement('span');
+  triggerBadge.className = 'sidebar-update-trigger-badge';
+  triggerBadge.setAttribute('aria-hidden', 'true');
+  triggerBadge.hidden = true;
+  button.append(triggerBadge);
   const lifetime = new window.AbortController();
   const listen = (target, type, handler, options = {}) => target.addEventListener(type, handler, { ...options, signal: lifetime.signal });
   const node = (tag, className, text) => {
@@ -34,8 +41,13 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   popup.hidden = true;
   const usesPopover = typeof popup.showPopover === 'function';
   if (usesPopover) popup.setAttribute('popover', 'manual');
+  const header = node('div', 'sidebar-update-menu-header');
   const title = node('h2', 'sidebar-update-menu-title', 'Updates');
   title.id = `${id}Title`;
+  const upgradableCount = node('span', 'sidebar-update-menu-count');
+  upgradableCount.id = `${id}UpgradableCount`;
+  upgradableCount.hidden = true;
+  header.append(title, upgradableCount);
   const availability = node('p', 'sidebar-update-menu-availability');
   availability.id = `${id}Availability`;
   const status = node('p', 'sidebar-update-menu-status');
@@ -46,6 +58,8 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   const menu = node('div', 'sidebar-update-menu-choices');
   menu.setAttribute('role', 'menu');
   menu.setAttribute('aria-labelledby', title.id);
+  const choiceBadges = new Map();
+  const choiceDescriptions = new Map();
   const choices = CHOICES.map(([mode, label, description]) => {
     const item = node('button', 'sidebar-update-menu-choice');
     item.type = 'button';
@@ -53,17 +67,24 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     item.tabIndex = -1;
     item.setAttribute('role', 'menuitem');
     item.setAttribute('aria-label', label);
+    const head = node('span', 'sidebar-update-menu-choice-head');
+    const badge = node('span', 'sidebar-update-menu-badge');
+    badge.id = `${id}${mode}Badge`;
+    badge.hidden = true;
+    head.append(node('span', 'sidebar-update-menu-label', label), badge);
     const detail = node('span', 'sidebar-update-menu-description', description);
     detail.id = `${id}${mode}Description`;
     item.setAttribute('aria-describedby', detail.id);
-    item.append(node('span', 'sidebar-update-menu-label', label), detail);
+    item.append(head, detail);
     menu.append(item);
+    choiceBadges.set(mode, badge);
+    choiceDescriptions.set(mode, detail);
     return item;
   });
   const returnToProgress = node('button', 'sidebar-update-menu-return', 'Back to progress');
   returnToProgress.type = 'button';
   returnToProgress.hidden = true;
-  popup.append(title, availability, status, menu, returnToProgress);
+  popup.append(header, availability, status, menu, returnToProgress);
   const card = node('section', 'sidebar-update-progress');
   card.hidden = true;
   card.setAttribute('aria-labelledby', `${id}ProgressTitle`);
@@ -119,13 +140,47 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   button.setAttribute('aria-controls', id);
   button.setAttribute('aria-expanded', 'false');
 
+  function readDismissedJobIds() {
+    try {
+      const raw = window.localStorage?.getItem(DISMISSED_JOBS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeDismissedJobIds(ids) {
+    try {
+      window.localStorage?.setItem(DISMISSED_JOBS_STORAGE_KEY, JSON.stringify(ids.slice(-DISMISSED_JOBS_LIMIT)));
+    } catch {
+      // Ignore storage failures in private or restricted browsing contexts.
+    }
+  }
+
+  const dismissedJobIds = new Set(readDismissedJobIds());
+
+  function isDismissed(jobId) {
+    return Boolean(jobId && dismissedJobIds.has(jobId));
+  }
+
+  function rememberDismissedJob(jobId) {
+    if (!jobId) return;
+    dismissedJobIds.delete(jobId);
+    dismissedJobIds.add(jobId);
+    while (dismissedJobIds.size > DISMISSED_JOBS_LIMIT) {
+      dismissedJobIds.delete(dismissedJobIds.values().next().value);
+    }
+    writeDismissedJobIds([...dismissedJobIds]);
+  }
+
   let opened = false;
   let showingDetails = false;
   let disposed = false;
   let blocked = false;
   let frame = null;
   let progress = null;
-  let dismissedJobId = null;
   let lastJobId = null;
   let timer = null;
   let lastEstimate = 0;
@@ -166,7 +221,7 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   }
 
   function refreshCardVisibility() {
-    const visible = progress && progress.jobId !== dismissedJobId && !opened;
+    const visible = progress && (isRunning() || !isDismissed(progress.jobId)) && !opened;
     card.hidden = !visible;
     positionCard();
   }
@@ -198,16 +253,20 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     const next = snapshot && PROGRESS_STATES.includes(snapshot.state) ? snapshot : null;
     if (next && next.jobId !== lastJobId) {
       lastJobId = next.jobId;
-      dismissedJobId = null;
       lastEstimate = 0;
       card.scrollTop = 0;
       output.scrollTop = 0;
       showingDetails = false;
     }
     const wasRunning = isRunning();
-    // Freeze elapsed time at the first terminal snapshot, including repeated polls.
+    const parsedFinishedAt = next?.finishedAt ? Date.parse(next.finishedAt) : Number.NaN;
+    // Prefer the server's finishedAt timestamp so reloads preserve the actual
+    // command duration; otherwise freeze elapsed time at the first terminal poll.
     const stoppedAt = next && !RUNNING_STATES.includes(next.state)
-      ? (progress?.jobId === next.jobId && !wasRunning ? progress.stoppedAt : Date.now()) : null;
+      ? (Number.isFinite(parsedFinishedAt)
+        ? parsedFinishedAt
+        : (progress?.jobId === next.jobId && !wasRunning ? progress.stoppedAt : Date.now()))
+      : null;
     progress = next ? { ...next, stoppedAt } : null;
     if (timer !== null) window.clearInterval(timer);
     timer = null;
@@ -362,16 +421,62 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     choices[index].scrollIntoView({ block: 'nearest' });
   }
 
+  function normalizeUpgradable(entries) {
+    if (!Array.isArray(entries)) return [];
+    const normalized = [];
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      const target = String(entry.target || '').trim();
+      const label = String(entry.label || '').trim() || (target === 'pi' ? 'Pi' : target === 'webui' ? 'WebUI' : target);
+      if (!target && !label) continue;
+      const currentVersion = String(entry.currentVersion || '').trim();
+      const latestVersion = String(entry.latestVersion || '').trim();
+      const versionText = currentVersion && latestVersion
+        ? `${currentVersion} → ${latestVersion}`
+        : (latestVersion || 'Update available');
+      const summary = currentVersion && latestVersion
+        ? `${label} ${currentVersion} → ${latestVersion}`
+        : latestVersion ? `${label} ${latestVersion}` : label;
+      normalized.push({ target, label, currentVersion, latestVersion, versionText, summary });
+    }
+    return normalized;
+  }
+
   /**
    * progress is optional: {jobId, state, label, totalSteps, completedSteps,
-   * currentTargetId, startedAt, stepStartedAt, stdout, stderr, steps}. Timestamps are ISO
+   * currentTargetId, startedAt, stepStartedAt, finishedAt, stdout, stderr, steps}. Timestamps are ISO
    * strings; state is launching/running/success/unchanged/partial/failed/unknown.
+   * upgradable is optional: [{target, label, currentVersion, latestVersion}].
    * The parent owns result wording in statusText. Omission removes the job card.
    */
-  function update({ busy = false, disabledReason = '', statusText = '', statusTone = '', progress: snapshot } = {}) {
+  function update({ busy = false, disabledReason = '', statusText = '', statusTone = '', progress: snapshot, upgradable = [] } = {}) {
     if (disposed) return;
     updateProgress(snapshot, statusText);
     const running = Boolean(isRunning());
+    const upgradableItems = normalizeUpgradable(upgradable);
+    const upgradableByTarget = new Map(upgradableItems.map((item) => [item.target, item]));
+    const count = upgradableItems.length;
+    setText(triggerBadge, count > 0 ? String(count) : '');
+    triggerBadge.hidden = count === 0;
+    button.classList.toggle('sidebar-update-trigger-has-updates', count > 0);
+    setText(upgradableCount, count > 0 ? `${count} available` : '');
+    upgradableCount.hidden = count === 0;
+    for (const item of choices) {
+      const mode = item.dataset.mode;
+      const badge = choiceBadges.get(mode);
+      const detail = choiceDescriptions.get(mode);
+      let badgeText = '';
+      if (mode === 'all') {
+        badgeText = count === 1 ? '1 update' : count > 1 ? `${count} updates` : '';
+      } else {
+        badgeText = upgradableByTarget.get(mode)?.versionText || '';
+      }
+      setText(badge, badgeText);
+      badge.hidden = !badgeText;
+      if (badgeText) item.dataset.upgradable = 'true';
+      else delete item.dataset.upgradable;
+      item.setAttribute('aria-describedby', badgeText ? `${badge.id} ${detail.id}` : detail.id);
+    }
     blocked = Boolean(busy || running || disabledReason);
     availability.textContent = disabledReason || (busy || running ? 'An update is in progress.' : '');
     availability.hidden = !availability.textContent;
@@ -379,13 +484,18 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     status.hidden = !statusText;
     status.dataset.tone = ['error', 'danger', 'warning', 'success'].includes(statusTone) ? statusTone : '';
     const descriptions = [originalAttributes.get('aria-describedby'),
+      upgradableCount.hidden ? '' : upgradableCount.id,
       availability.hidden ? '' : availability.id, status.hidden ? '' : status.id].filter(Boolean);
     if (descriptions.length) button.setAttribute('aria-describedby', descriptions.join(' '));
     else button.removeAttribute('aria-describedby');
     button.disabled = false;
     button.setAttribute('aria-disabled', 'false');
     button.setAttribute('aria-busy', String(Boolean(busy || running)));
-    button.title = blocked ? `Updates unavailable: ${availability.textContent} Open for status.` : 'Updates';
+    button.title = blocked
+      ? `Updates unavailable: ${availability.textContent} Open for status.`
+      : count > 0
+        ? `Updates (${count} available): ${upgradableItems.map((item) => item.summary).join(', ')}`
+        : 'Updates';
     for (const item of choices) item.setAttribute('aria-disabled', String(blocked));
     position();
   }
@@ -398,13 +508,12 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
   listen(back, 'click', showProgress);
   listen(returnToProgress, 'click', () => {
     if (!isRunning()) return;
-    dismissedJobId = null;
     close({ restoreFocus: false });
     showProgress();
   });
   listen(dismiss, 'click', () => {
     if (!progress || isRunning()) return;
-    dismissedJobId = progress.jobId;
+    rememberDismissedJob(progress.jobId);
     refreshCardVisibility();
     button.focus({ preventScroll: true });
   });
@@ -499,7 +608,8 @@ export function createSidebarUpdateMenu({ button, onSelect }) {
     observer.disconnect();
     popup.remove();
     card.remove();
-    button.classList.remove('sidebar-update-trigger-running');
+    triggerBadge.remove();
+    button.classList.remove('sidebar-update-trigger-running', 'sidebar-update-trigger-has-updates');
     if (!hadTriggerClass) button.classList.remove('sidebar-update-trigger');
     for (const [name, value] of originalAttributes) {
       if (value === null) button.removeAttribute(name);

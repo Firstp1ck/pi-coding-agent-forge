@@ -212,8 +212,10 @@ setInterval(() => {}, 1000);`);
   await progressFlow(globalOnly);
   await classificationFlow(globalOnly, dedupAgent);
   await streamedOutputFlow(processScript);
+  await onCompleteFlow(dedupAgent);
   await httpFlow();
   await httpFlow(true);
+  await httpVersionRefreshFlow();
 } finally {
   await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
@@ -620,6 +622,104 @@ appendFileSync(${JSON.stringify(log)}, JSON.stringify(['npm', args]) + '\\n'); c
       ["pi", ["update", "--all"]], ["npm", ["update", "-g", WEBUI]],
     ]);
     assert.equal((await api("/api/update/apply", { transactionId: plan.transactionId, planDigest: plan.digest })).status, 409);
+  } finally {
+    if (child.exitCode === null) {
+      child.kill("SIGTERM");
+      await Promise.race([new Promise((resolve) => child.once("exit", resolve)), delay(6_000)]);
+      if (child.exitCode === null) { child.kill("SIGKILL"); await new Promise((resolve) => child.once("exit", resolve)); }
+    }
+  }
+}
+
+async function onCompleteFlow(agentDir) {
+  const completed = [];
+  const service = createPackageUpdates({
+    agentDir,
+    env: environment,
+    runCommand: async () => ({ exitCode: 0, stdout: "updated" }),
+    onComplete: (job) => {
+      completed.push(job);
+      throw new Error("observer errors must not break running cleanup");
+    },
+  });
+  const plan = await service.plan("pi");
+  service.apply(plan.transactionId, plan.digest);
+  const job = await finished(service, plan.transactionId);
+  assert.equal(job.phase, "success");
+  assert.equal(service.running, false);
+  assert.equal(completed.length, 1);
+  assert.equal(completed[0].transactionId, plan.transactionId);
+  assert.equal(completed[0].phase, "success");
+}
+
+async function httpVersionRefreshFlow() {
+  const fixture = path.join(root, "http-version-refresh");
+  const agentDir = path.join(fixture, "agent");
+  const prefix = path.join(fixture, "prefix");
+  const modules = path.join(prefix, ...(process.platform === "win32" ? [] : ["lib"]), "node_modules");
+  const piRoot = path.join(modules, "@earendil-works", "pi-coding-agent");
+  const bin = process.platform === "win32" ? prefix : path.join(prefix, "bin");
+  const cli = path.join(piRoot, "dist", "cli.js");
+  const versionFile = path.join(fixture, "pi-version.txt");
+  await mkdir(path.dirname(cli), { recursive: true });
+  await mkdir(bin, { recursive: true });
+  await mkdir(agentDir, { recursive: true });
+  await writeFile(versionFile, "9.8.7");
+  await writeFile(path.join(piRoot, "package.json"), JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "9.8.7", bin: { pi: "dist/cli.js" } }));
+  await writeFile(cli, `#!${process.execPath}\nimport { readFileSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args.includes('--version')) { console.log(readFileSync(${JSON.stringify(versionFile)}, 'utf8').trim()); process.exit(0); }
+if (args[0] === 'update') { writeFileSync(${JSON.stringify(versionFile)}, '9.9.0'); console.log('Updated Pi to v9.9.0'); process.exit(0); }
+await import(${JSON.stringify(pathToFileURL(path.join(packageRoot, "tests", "fixtures", "fake-pi.mjs")).href)});
+`, { mode: 0o755 });
+  if (process.platform === "win32") await writeFile(path.join(bin, "pi.cmd"), `@echo off\r\nnode "%dp0%\\node_modules\\@earendil-works\\pi-coding-agent\\dist\\cli.js" %*\r\n`);
+  else await symlink(cli, path.join(bin, "pi"));
+  const listener = createServer();
+  await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, [path.join(packageRoot, "bin", "pi-webui.mjs"), "--cwd", fixture,
+    "--host", "127.0.0.1", "--port", String(port), "--pi", cli], {
+    env: { ...environment, PATH: `${bin}${path.delimiter}${environment.PATH || ""}`, PI_CODING_AGENT_DIR: agentDir,
+      PI_WEBUI_SETTINGS_FILE: path.join(fixture, "settings.json"),
+      PI_WEBUI_UPDATE_TEST_HOME: fixture, PI_WEBUI_SESSION_SUMMARY_DIR: path.join(fixture, "summary") }, stdio: ["ignore", "pipe", "pipe"],
+  });
+  let serverOutput = "";
+  child.stdout.on("data", (chunk) => { serverOutput += chunk; });
+  child.stderr.on("data", (chunk) => { serverOutput += chunk; });
+  const api = async (route, body) => {
+    const response = await fetch(base + route, { ...(body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), signal: AbortSignal.timeout(5_000) });
+    return { status: response.status, body: await response.json() };
+  };
+  try {
+    let healthy = false;
+    for (let attempt = 0; attempt < 120; attempt++) {
+      if (child.exitCode !== null) throw new Error(serverOutput);
+      try {
+        const health = await api("/api/health");
+        if (health.status === 200) { healthy = true; break; }
+      } catch {}
+      await delay(100);
+    }
+    assert.ok(healthy, serverOutput);
+    const before = (await api("/api/update-status")).body.data;
+    assert.equal(before.pi.currentVersion, "9.8.7");
+    assert.equal(before.pi.activeRuntimeVersion, "9.8.7");
+    const plan = (await api("/api/update/plan", { targets: ["pi"] })).body.data.plan;
+    assert.equal((await api("/api/update/apply", { transactionId: plan.transactionId, planDigest: plan.digest })).status, 202);
+    let completed;
+    for (let attempt = 0; attempt < 100; attempt++) {
+      completed = (await api(`/api/update/transactions/${plan.transactionId}`)).body.data;
+      if (completed.phase !== "running") break;
+      await delay(20);
+    }
+    assert.equal(completed.phase, "success", JSON.stringify(completed));
+    // Non-forced /api/update-status and /api/health must observe the newly installed Pi version immediately.
+    const after = (await api("/api/update-status")).body.data;
+    assert.equal(after.pi.currentVersion, "9.9.0", "completed update must invalidate updateStatusCache and canonical Pi runtime cache");
+    assert.equal(after.pi.activeRuntimeVersion, "9.9.0");
+    assert.equal((await api("/api/health")).body.piVersion, "9.9.0");
   } finally {
     if (child.exitCode === null) {
       child.kill("SIGTERM");

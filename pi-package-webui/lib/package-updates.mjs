@@ -148,7 +148,7 @@ function target(id, installedRoot, command, args) {
 
 /** Installation-aware previews and in-memory jobs for one Web UI server. */
 export function createPackageUpdates({ agentDir, cwd = process.cwd(), env = process.env,
-  runCommand = runPackageCommand, timeoutMs = COMMAND_TIMEOUT_MS } = {}) {
+  runCommand = runPackageCommand, timeoutMs = COMMAND_TIMEOUT_MS, onComplete } = {}) {
   if (!path.isAbsolute(agentDir || "")) throw new TypeError("An absolute Pi agent directory is required.");
   const jobs = new Map();
   const latest = { all: null, webui: null, pi: null };
@@ -236,6 +236,7 @@ export function createPackageUpdates({ agentDir, cwd = process.cwd(), env = proc
       `Commands completed.${job.restartRequired ? " Restart Web UI manually to load updates." : ""} Command exit codes do not verify installed versions or health.`;
     job.error = job.receipts.filter((receipt) => receipt.status === "failed")
       .map((receipt) => `${receipt.id}: ${receipt.error || `command exited ${receipt.exitCode ?? receipt.signal ?? "without a status"}`}`).join("\n");
+    try { onComplete?.(snapshot(job)); } catch {}
     running = false;
   }
 

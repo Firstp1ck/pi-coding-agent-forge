@@ -7858,8 +7858,15 @@ async function spawnRestartServer(restorableTabs, supervisorCursor, updateRestar
 
 let updateStatusCache = null;
 let updateStatusCacheAt = 0;
+let updateStatusCacheGeneration = 0;
+function invalidateUpdateStatusCache() {
+  updateStatusCacheGeneration += 1;
+  updateStatusCache = null;
+  updateStatusCacheAt = 0;
+  invalidateCanonicalPiRuntime();
+}
 const componentUpdateState = new ComponentUpdateState();
-const packageUpdates = createPackageUpdates({ agentDir, cwd: options.cwd });
+const packageUpdates = createPackageUpdates({ agentDir, cwd: options.cwd, onComplete: invalidateUpdateStatusCache });
 
 async function canonicalUpdateIdentities({ forcePi = false } = {}) {
   const pi = await canonicalPiRuntimeIdentity({ force: forcePi });
@@ -8308,12 +8315,13 @@ async function updateStatusForRequest(status, req) {
 async function getUpdateStatus({ force = false } = {}) {
   const now = Date.now();
   if (!force && updateStatusCache && now - updateStatusCacheAt < UPDATE_STATUS_CACHE_MS) return updateStatusCache;
+  const generation = updateStatusCacheGeneration;
   const [piStatus, webuiStatus] = await Promise.all([
     checkLatestPiReleaseStatus({ force }),
     checkLatestNpmPackageStatus(WEBUI_PACKAGE, packageJson.version),
   ]);
   const updateAvailable = !!(piStatus.updateAvailable || webuiStatus.updateAvailable);
-  updateStatusCache = {
+  const status = {
     checkedAt: new Date(now).toISOString(),
     updateAvailable,
     restartRequired: false,
@@ -8327,8 +8335,11 @@ async function getUpdateStatus({ force = false } = {}) {
       note: "Updates use PATH Pi and detected npm-global or Pi-managed Web UI installations. Restart Web UI manually after updating."
     },
   };
-  updateStatusCacheAt = now;
-  return updateStatusCache;
+  if (generation === updateStatusCacheGeneration) {
+    updateStatusCache = status;
+    updateStatusCacheAt = now;
+  }
+  return status;
 }
 
 function exactUpdatePathInside(root, candidate) {

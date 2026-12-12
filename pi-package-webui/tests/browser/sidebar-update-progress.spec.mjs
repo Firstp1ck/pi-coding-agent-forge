@@ -470,3 +470,39 @@ test('completion removes the focused running return action without losing menu f
   await page.keyboard.press('Escape');
   await expect(page.locator('.sidebar-update-progress')).toBeHidden();
 });
+
+test('terminal dismissal persists across reload and finishedAt preserves elapsed duration', async ({ page }) => {
+  await mount(page);
+  // Clock is at 12:00:30Z; simulate a job that ran from 11:58:51Z to 11:59:06Z (15s, finished 84s ago).
+  await page.evaluate(() => window.publish({
+    jobId: 'job-reload-1',
+    state: 'success',
+    completedSteps: 3,
+    startedAt: '2026-11-15T11:58:51.000Z',
+    stepStartedAt: '2026-11-15T11:58:51.000Z',
+    finishedAt: '2026-11-15T11:59:06.000Z',
+  }, 'Update commands completed. Restart Web UI to load the updated code.'));
+  await expect(card(page)).toBeVisible();
+  await expect(timing(page)).toHaveText('Elapsed 15s');
+  await page.getByRole('button', { name: 'Dismiss update result' }).click();
+  await expect(page.locator('.sidebar-update-progress')).toBeHidden();
+  // Simulate a page reload by disposing and creating a fresh controller on the same origin.
+  await page.evaluate(async () => {
+    window.controller.dispose();
+    const { createSidebarUpdateMenu } = await import('/sidebar-update-menu.mjs');
+    window.controller = createSidebarUpdateMenu({ button: document.querySelector('#updates'), onSelect: (mode) => window.selections.push(mode) });
+    window.controller.update({ progress: window.snapshot, statusText: 'Update commands completed. Restart Web UI to load the updated code.' });
+  });
+  await expect(page.locator('.sidebar-update-progress')).toBeHidden();
+  // A different completed or running job is still shown.
+  await page.evaluate(() => window.publish({
+    jobId: 'job-reload-2',
+    state: 'success',
+    completedSteps: 3,
+    startedAt: '2026-11-15T12:00:10.000Z',
+    stepStartedAt: '2026-11-15T12:00:10.000Z',
+    finishedAt: '2026-11-15T12:00:22.000Z',
+  }, 'Update commands completed. Restart Web UI to load the updated code.'));
+  await expect(card(page)).toBeVisible();
+  await expect(timing(page)).toHaveText('Elapsed 12s');
+});

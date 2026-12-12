@@ -10157,7 +10157,9 @@ async function refreshUpdateStatus({ force = false, notify = true } = {}) {
   }
   if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
   if (latestUpdateStatus?.pi?.activeRuntimeVersion && latestUpdateStatus.pi.activeRuntimeVersion !== "unknown") setPiVersion(latestUpdateStatus.pi.activeRuntimeVersion);
-  if (notify) renderUpdateNotification(latestUpdateStatus);
+  if (notify || (elements.updateNotification && !elements.updateNotification.hidden)) {
+    renderUpdateNotification(latestUpdateStatus);
+  }
   renderComponentUpdateIndicators();
   renderComponentUpdateDialogs();
   syncComponentUpdatePolling();
@@ -10317,6 +10319,29 @@ function renderComponentUpdatePanel(target, statusElement, buttonElement) {
   buttonElement.textContent = buttonState.label;
 }
 
+function sidebarUpgradableItems(status = latestUpdateStatus) {
+  const items = [];
+  if (status?.webui?.updateAvailable) {
+    items.push({
+      target: "webui",
+      label: "WebUI",
+      currentVersion: formatWebuiVersion(status.webui.currentVersion || webuiVersion || ""),
+      latestVersion: formatWebuiVersion(status.webui.latestVersion || ""),
+    });
+  }
+  if (status?.pi?.updateAvailable) {
+    const rawCurrent = [status.pi.pathInstallationVersion, status.pi.currentVersion, status.pi.activeRuntimeVersion, piVersion]
+      .find((value) => formatWebuiVersion(value));
+    items.push({
+      target: "pi",
+      label: "Pi",
+      currentVersion: formatWebuiVersion(rawCurrent || ""),
+      latestVersion: formatWebuiVersion(status.pi.latestVersion || ""),
+    });
+  }
+  return items;
+}
+
 function renderSidebarUpdateMenu() {
   if (!sidebarUpdateMenu) return;
   const mostRecent = [...COMPONENT_UPDATE_TARGETS].filter((key) => nativeUpdateJob(key))
@@ -10346,6 +10371,7 @@ function renderSidebarUpdateMenu() {
     disabledReason,
     statusText: sidebarUpdateError || resultText,
     statusTone: sidebarUpdateError ? "error" : status.level,
+    upgradable: sidebarUpgradableItems(latestUpdateStatus),
     progress: job ? {
       ...job.progress,
       jobId: job.transactionId,
@@ -10359,6 +10385,7 @@ function renderSidebarUpdateMenu() {
       completedSteps: job.progress?.completedSteps ?? job.receipts?.length ?? 0,
       startedAt: job.progress?.startedAt || job.startedAt,
       stepStartedAt: job.progress?.stepStartedAt || job.startedAt,
+      finishedAt: job.finishedAt || job.progress?.finishedAt || null,
     } : null,
   });
 }
@@ -50220,8 +50247,14 @@ elements.remoteQrDialog?.addEventListener("close", () => {
 });
 elements.serverActionSelect.addEventListener("change", updateServerActionButton);
 elements.runServerActionButton.addEventListener("click", () => runSelectedServerAction().catch((error) => addEvent(error.message || String(error), "error")));
-elements.updateNotificationUpdateButton?.addEventListener("click", () => startComponentUpdate("pi").catch((error) => addEvent(error.message || String(error), "error")));
-elements.updateNotificationUpdateAllButton?.addEventListener("click", () => startComponentUpdate("webui").catch((error) => addEvent(error.message || String(error), "error")));
+elements.updateNotificationUpdateButton?.addEventListener("click", () => {
+  hideUpdateNotification();
+  startComponentUpdate("pi").catch((error) => addEvent(error.message || String(error), "error"));
+});
+elements.updateNotificationUpdateAllButton?.addEventListener("click", () => {
+  hideUpdateNotification();
+  startComponentUpdate("webui").catch((error) => addEvent(error.message || String(error), "error"));
+});
 elements.updateNotificationDismissButton?.addEventListener("click", () => hideUpdateNotification({ remember: true }));
 updateServerActionButton();
 elements.agentDoneNotificationsToggle.addEventListener("change", () => {

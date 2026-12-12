@@ -400,3 +400,47 @@ for (const layout of ['classic', 'focused']) {
     await page.evaluate(() => window.updateMenu.dispose());
   });
 }
+
+test('upgradable items show a count badge on the trigger and version badges in the menu', async ({ page }, info) => {
+  await mount(page);
+  const badge = page.locator('#updates .sidebar-update-trigger-badge');
+  await expect(badge).toBeHidden();
+  await page.evaluate(() => window.updateMenu.update({
+    upgradable: [
+      { target: 'pi', label: 'Pi', currentVersion: 'v1.9.1', latestVersion: 'v1.10.0' },
+    ],
+  }));
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText('1');
+  await expect(page.locator('#updates')).toHaveAttribute('title', 'Updates (1 available): Pi v1.9.1 → v1.10.0');
+  await page.locator('#updates').click();
+  await expectWithinViewport(page);
+  await expect(popup(page).locator('.sidebar-update-menu-count')).toHaveText('1 available');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="all"] .sidebar-update-menu-badge')).toHaveText('1 update');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="webui"] .sidebar-update-menu-badge')).toBeHidden();
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="pi"] .sidebar-update-menu-badge')).toHaveText('v1.9.1 → v1.10.0');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="pi"]')).toHaveAttribute('data-upgradable', 'true');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="webui"]')).not.toHaveAttribute('data-upgradable');
+  await capture(page, info, 'updates-upgradable-single');
+  await page.evaluate(() => window.updateMenu.update({
+    upgradable: [
+      { target: 'webui', label: 'WebUI', currentVersion: 'v0.11.7', latestVersion: 'v0.12.0' },
+      { target: 'pi', label: 'Pi', currentVersion: 'v1.9.1', latestVersion: 'v1.10.0' },
+    ],
+  }));
+  await expect(badge).toHaveText('2');
+  await expect(popup(page).locator('.sidebar-update-menu-count')).toHaveText('2 available');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="all"] .sidebar-update-menu-badge')).toHaveText('2 updates');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="webui"] .sidebar-update-menu-badge')).toHaveText('v0.11.7 → v0.12.0');
+  await expect(popup(page).locator('.sidebar-update-menu-choice[data-mode="pi"] .sidebar-update-menu-badge')).toHaveText('v1.9.1 → v1.10.0');
+  await expectWithinViewport(page);
+  await capture(page, info, 'updates-upgradable-both');
+  await page.evaluate(() => window.updateMenu.update({ upgradable: [] }));
+  await expect(badge).toBeHidden();
+  await expect(popup(page).locator('.sidebar-update-menu-count')).toBeHidden();
+  for (const mode of ['all', 'webui', 'pi']) {
+    await expect(popup(page).locator(`.sidebar-update-menu-choice[data-mode="${mode}"] .sidebar-update-menu-badge`)).toBeHidden();
+  }
+  await page.evaluate(() => window.updateMenu.dispose());
+  await expect(page.locator('#updates .sidebar-update-trigger-badge')).toHaveCount(0);
+});
