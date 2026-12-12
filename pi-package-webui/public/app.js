@@ -6136,13 +6136,17 @@ function nearestAvailableComposerActionSlot(record, preferredSlot, layout, colum
 function restoreComposerActionSlotLayout() {
   if (isMobileView()) return;
   const stored = readStoredComposerActionLayout();
+  if (!stored) {
+    if (composerActionSlotLayout.size || composerActionLayoutColumns > 0) {
+      composerActionSlotLayout = new Map();
+      composerActionLayoutColumns = 0;
+      applyComposerActionSlotLayout();
+    }
+    return;
+  }
   const columns = composerActionGridColumnCount();
   composerActionSlotLayout = new Map();
   composerActionLayoutColumns = columns;
-  if (!stored) {
-    applyComposerActionSlotLayout();
-    return;
-  }
   const records = new Map(composerActionRecords().map((record) => [record.id, record]));
   const storedEntries = [...stored.positions]
     .sort((a, b) => a[1] - b[1])
@@ -6981,8 +6985,9 @@ async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
     return;
   }
   const tabContext = setActiveTabId(targetTabId, { remember: true });
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
@@ -7494,6 +7499,7 @@ function setThinkingOutputVisible(visible, { announce = false } = {}) {
 
 function applyToolOutputExpansionToDom(expanded = toolOutputGloballyExpanded) {
   for (const details of elements.chat.querySelectorAll(".tool-output-details, .tool-raw-details, .message.toolResult .message-collapse, .message.toolExecution details, .message.bashExecution .message-collapse")) {
+    if (expanded) hydrateLazyDetails(details);
     details.open = !!expanded;
   }
 }
@@ -17517,7 +17523,7 @@ function cachedStateForTabSwitch(tabId = activeTabId) {
   };
 }
 
-function resetActiveTabUi({ preserveFileTree = false } = {}) {
+function resetActiveTabUi({ preserveFileTree = false, deferTranscriptRestore = false } = {}) {
   clearRefreshTimers();
   sessionEvents.close();
   currentState = cachedStateForTabSwitch(activeTabId);
@@ -17569,12 +17575,16 @@ function resetActiveTabUi({ preserveFileTree = false } = {}) {
   renderAppRunnerControls();
   renderWidgets();
   renderGitWorkflow();
-  // renderMessages() is transcript-only, so tab-level chrome is rendered here
-  // explicitly whether or not a cached transcript was restored.
-  if (!restoreCachedTranscriptDomForActiveTab() && !restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
   renderFooter();
   renderFeedbackTray();
   restoreComposerActionSlotLayout();
+  // renderMessages() is transcript-only, so tab-level chrome is rendered here
+  // explicitly whether or not a cached transcript was restored.
+  if (!deferTranscriptRestore) restoreActiveTabTranscript();
+}
+
+function restoreActiveTabTranscript() {
+  if (!restoreCachedTranscriptDomForActiveTab() && !restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
 }
 
 function tabGroupStatusRank(state) {
@@ -19365,8 +19375,9 @@ async function switchTab(tabId) {
   if (activeTabId && latestWorkspace) tabWorkspaceCache.set(activeTabId, latestWorkspace);
   const tabContext = setActiveTabId(tabId, { remember: true });
   if (voiceConversation && voiceConversationTabId !== tabId) stopVoiceConversationLoop();
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
@@ -19515,8 +19526,9 @@ async function openClientDraft(id = null) {
   draftNavigationRevision += 1;
   draftConversations.select(id || draftConversations.create());
   setActiveTabId(null);
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   navigateFocusedShell("conversation", null);
   reportDraftStorageError();
@@ -24847,8 +24859,9 @@ async function changeActiveTabCwd() {
 
   if (response.data?.changed !== false) closeFileViewer();
   const nextContext = setActiveTabId(response.data?.tab?.id || activeTabId);
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   connectEvents(nextContext);
   await refreshAll(nextContext);
@@ -35121,11 +35134,79 @@ function appendMarkdownMermaidBlock(parent, code) {
   queueMicrotask(() => renderMermaidDiagram(diagram, status, source));
 }
 
+const TRANSCRIPT_EAGER_TAIL_COUNT = 12;
+let deferOffTailHeavyDom = false;
+let deferredTranscriptObserver = null;
+
+function ensureDeferredTranscriptObserver() {
+  if (deferredTranscriptObserver || typeof IntersectionObserver !== "function" || !elements.chat) return deferredTranscriptObserver;
+  deferredTranscriptObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const node = entry.target;
+      deferredTranscriptObserver.unobserve(node);
+      const hydrate = node._deferredHydrate;
+      if (typeof hydrate !== "function" || !node.isConnected) continue;
+      node._deferredHydrate = null;
+      delete node.dataset.deferredHydrate;
+      hydrate();
+    }
+  }, { root: elements.chat, rootMargin: "600px 0px" });
+  return deferredTranscriptObserver;
+}
+
+function observeDeferredTranscriptNode(node, hydrate) {
+  const observer = ensureDeferredTranscriptObserver();
+  if (!observer) {
+    hydrate();
+    return;
+  }
+  node._deferredHydrate = hydrate;
+  node.dataset.deferredHydrate = "1";
+  observer.observe(node);
+}
+
+function reobserveDeferredTranscriptNodes(root = elements.chat) {
+  const observer = ensureDeferredTranscriptObserver();
+  if (!observer || !root) return;
+  for (const node of root.querySelectorAll("[data-deferred-hydrate]")) {
+    if (typeof node._deferredHydrate === "function") observer.observe(node);
+  }
+}
+
+function hydrateLazyDetails(details) {
+  const hydrate = details?._hydrateLazyBody;
+  if (typeof hydrate !== "function") return;
+  details._hydrateLazyBody = null;
+  hydrate();
+}
+
+function attachLazyDetailsBody(details, hydrate) {
+  if (details.open || !deferOffTailHeavyDom) {
+    hydrate();
+    return;
+  }
+  details._hydrateLazyBody = hydrate;
+  details.addEventListener("toggle", () => {
+    if (details.open) hydrateLazyDetails(details);
+  });
+}
+
 // Fenced code is rendered from the pure tokenizer as text nodes and span
 // textContent only. Source never reaches innerHTML, concatenated token text
 // reproduces the source exactly, and unknown/oversized blocks fall back to one
 // plain token so copy, selection, and transcript search stay unchanged.
-function appendMarkdownCodeTokens(codeNode, source, language) {
+function appendMarkdownCodeTokens(codeNode, source, language, { immediate = false } = {}) {
+  if (deferOffTailHeavyDom && !immediate && normalizedMarkdownLanguage(language)) {
+    codeNode.append(document.createTextNode(source));
+    observeDeferredTranscriptNode(codeNode, () => {
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && (codeNode.contains(sel.anchorNode) || codeNode.contains(sel.focusNode))) return;
+      codeNode.replaceChildren();
+      appendMarkdownCodeTokens(codeNode, source, language, { immediate: true });
+    });
+    return;
+  }
   const profileStart = streamIsolationDebugLedger ? performance.now() : 0;
   const tokens = tokenizeCode(source, normalizedMarkdownLanguage(language));
   if (streamIsolationDebugLedger) {
@@ -36764,7 +36845,21 @@ function findStickyUserPromptTarget(targets = null) {
   };
 }
 
+let stickyUserPromptFrame = null;
+
+function scheduleStickyUserPromptUpdate() {
+  if (stickyUserPromptFrame !== null) return;
+  stickyUserPromptFrame = requestAnimationFrame(() => {
+    stickyUserPromptFrame = null;
+    updateStickyUserPromptButton();
+  });
+}
+
 function updateStickyUserPromptButton() {
+  if (stickyUserPromptFrame !== null) {
+    cancelAnimationFrame(stickyUserPromptFrame);
+    stickyUserPromptFrame = null;
+  }
   if (deferUiRenderDuringPointerActivation("sticky-user-prompt", updateStickyUserPromptButton)) return;
   const button = elements.stickyUserPromptButton;
   if (!button) return;
@@ -36815,13 +36910,20 @@ function toolResultCallId(message) {
   return id === undefined || id === null ? "" : String(id);
 }
 
+const toolResultMapCache = new WeakMap();
+
 function buildToolResultMap(messages = latestMessages) {
+  if (Array.isArray(messages)) {
+    const cached = toolResultMapCache.get(messages);
+    if (cached) return cached;
+  }
   const results = new Map();
   for (const message of messages || []) {
     if (message?.role !== "toolResult") continue;
     const id = toolResultCallId(message);
     if (id && !results.has(id)) results.set(id, message);
   }
+  if (Array.isArray(messages)) toolResultMapCache.set(messages, results);
   return results;
 }
 
@@ -36841,10 +36943,7 @@ function buildAssistantToolCallIdSet(messages = latestMessages) {
 function toolResultForCallId(toolCallId, messages = latestMessages) {
   const id = String(toolCallId || "");
   if (!id) return null;
-  for (const message of messages || []) {
-    if (message?.role === "toolResult" && toolResultCallId(message) === id) return message;
-  }
-  return null;
+  return buildToolResultMap(messages).get(id) || null;
 }
 
 function cleanupLiveToolRunsForMessages(messages = latestMessages) {
@@ -36959,8 +37058,10 @@ function appendToolOutput(parent, text, { label = "output", previewLines = 10, p
     const details = make("details", "tool-output-details");
     details.open = open || toolOutputGloballyExpanded;
     details.append(make("summary", "tool-output-summary", `${label} (${lines.length} lines; expand)`));
-    const output = appendText(details, clean, "code-block tool-output-code");
-    bindToolDetailsScrollMode(output);
+    attachLazyDetailsBody(details, () => {
+      const output = appendText(details, clean, "code-block tool-output-code");
+      bindToolDetailsScrollMode(output);
+    });
     parent.append(details);
 
     const preview = make("div", "tool-output-preview");
@@ -36994,11 +37095,10 @@ function appendToolWarnings(parent, details = {}) {
   parent.append(box);
 }
 
-function appendToolDiff(parent, diff) {
-  const value = String(diff || "").replace(/\s+$/g, "");
-  if (!value) return false;
-  const block = make("div", "tool-diff");
-  for (const line of value.split(/\r?\n/)) {
+function renderToolDiffLines(block, lines) {
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const cls = /^@@/.test(line)
       ? "diff-hunk"
       : /^\+/.test(line) && !/^\+\+\+/.test(line)
@@ -37008,7 +37108,26 @@ function appendToolDiff(parent, diff) {
           : /^(?:\+\+\+|---)/.test(line)
             ? "diff-file"
             : "diff-context";
-    block.append(make("div", cls, line || " "));
+    fragment.append(make("div", cls, line || " "));
+  }
+  block.append(fragment);
+}
+
+function appendToolDiff(parent, diff) {
+  const value = String(diff || "").replace(/\s+$/g, "");
+  if (!value) return false;
+  const block = make("div", "tool-diff");
+  const lines = value.split(/\r?\n/);
+  if (deferOffTailHeavyDom && lines.length > 24) {
+    block.append(make("div", "diff-context", value));
+    observeDeferredTranscriptNode(block, () => {
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && (block.contains(sel.anchorNode) || block.contains(sel.focusNode))) return;
+      block.replaceChildren();
+      renderToolDiffLines(block, lines);
+    });
+  } else {
+    renderToolDiffLines(block, lines);
   }
   parent.append(block);
   return true;
@@ -37061,12 +37180,14 @@ function toolRawDetailsReplacer(key, value) {
 }
 
 function appendToolRawDetails(parent, tool) {
-  const raw = JSON.stringify({ arguments: tool.args ?? {}, result: tool.result ?? null, details: tool.details ?? {} }, toolRawDetailsReplacer, 2);
   const details = make("details", "tool-raw-details");
   details.open = toolOutputGloballyExpanded;
   details.append(make("summary", "tool-raw-summary", "raw tool data"));
-  const output = appendText(details, raw, "code-block tool-raw-code");
-  bindToolDetailsScrollMode(output);
+  attachLazyDetailsBody(details, () => {
+    const raw = JSON.stringify({ arguments: tool.args ?? {}, result: tool.result ?? null, details: tool.details ?? {} }, toolRawDetailsReplacer, 2);
+    const output = appendText(details, raw, "code-block tool-raw-code");
+    bindToolDetailsScrollMode(output);
+  });
   parent.append(details);
 }
 
@@ -37414,6 +37535,7 @@ function restoreToolDetailsInteractionState(root, state) {
   for (const details of root.querySelectorAll("details")) {
     const snapshot = state.get(toolDetailsStateKey(details, counts));
     if (!snapshot) continue;
+    if (snapshot.open) hydrateLazyDetails(details);
     details.open = snapshot.open;
     const summary = details.querySelector(":scope > summary");
     if (snapshot.summaryFocused && document.activeElement !== summary && !isMeaningfulConnectedFocus(document.activeElement)) {
@@ -37572,6 +37694,9 @@ function updateLiveToolCard(bubble, message) {
   const timestamp = header?.querySelector(".muted");
   if (timestamp) timestamp.textContent = formatDate(message.timestamp);
   const nextRenderSignature = toolExecutionRenderSignature(message);
+  if (bubble._toolRenderSignature === undefined && bubble._toolMessage) {
+    bubble._toolRenderSignature = toolExecutionRenderSignature(bubble._toolMessage);
+  }
   if (bubble._toolRenderSignature === nextRenderSignature && body.childElementCount > 0) return true;
   const messageKey = bubble.dataset.transcriptMessageKey || bubble.dataset.itemKey || `live:tool:${message.toolCallId || "output"}`;
   transcriptRenderer.ownMessage(bubble, { key: messageKey, role: "toolExecution" });
@@ -37785,13 +37910,14 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
     if (message.isError) bubble.classList.add("error");
   } else if (message.role === "toolExecution") {
     renderToolExecution(body, message);
-    bubble._toolRenderSignature = toolExecutionRenderSignature(message);
+    bubble._toolMessage = message;
+    if (streaming || message.live === true) bubble._toolRenderSignature = toolExecutionRenderSignature(message);
   } else if (message.role === "workflowStatusStack") {
     renderToolExecution(body, message);
     if (message.isError) bubble.classList.add("error");
   } else if (message.role === "thinking") {
     const thinkingText = visibleThinkingText(message.thinking || textFromContent(message.content));
-    if (thinkingOutputVisible && thinkingText) appendThinkingMarkdown(body, thinkingText);
+    if (thinkingOutputVisible && thinkingText && !collapsibleThinking) appendThinkingMarkdown(body, thinkingText);
   } else if (message.role === "toolCall") {
     renderToolCallMessageBody(body, message);
   } else if (message.role === "assistantEvent") {
@@ -37817,6 +37943,10 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
       details.addEventListener("toggle", () => setCompactThinkingDisclosureExpanded(thinkingKey, details.open, false));
       const previewText = thinkingDisclosurePreviewText(message);
       if (previewText) header.append(make("span", "thinking-disclosure-preview", previewText));
+      const thinkingText = visibleThinkingText(message.thinking || textFromContent(message.content));
+      if (thinkingOutputVisible && thinkingText) {
+        attachLazyDetailsBody(details, () => appendThinkingMarkdown(body, thinkingText));
+      }
     } else if (shouldOpenMessageCollapseByDefault(message)) details.open = true;
     details.append(header, body);
     bubble.append(details);
@@ -38818,10 +38948,13 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       const batchAppendCount = nextEntries.length - prefixLength;
       const useBatch = batchAppendCount > 1;
       const previousBatch = chatBubbleBatchFragment;
+      const previousDeferHeavy = deferOffTailHeavyDom;
+      const eagerTailStart = batchAppendCount > TRANSCRIPT_EAGER_TAIL_COUNT ? nextEntries.length - TRANSCRIPT_EAGER_TAIL_COUNT : 0;
       if (useBatch) chatBubbleBatchFragment = document.createDocumentFragment();
       try {
         for (let index = prefixLength; index < nextEntries.length; index += 1) {
           const entry = nextEntries[index];
+          deferOffTailHeavyDom = index < eagerTailStart && !entry.item.transient;
           const adoptedBubble = pendingTranscriptAdoptions.get(entry.key);
           if (adoptedBubble?.isConnected && adoptedBubble.parentElement === elements.chat) {
             adoptedBubble.classList.remove("streaming");
@@ -38845,6 +38978,7 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
           });
         }
       } finally {
+        deferOffTailHeavyDom = previousDeferHeavy;
         const flushed = useBatch ? chatBubbleBatchFragment : null;
         chatBubbleBatchFragment = previousBatch;
         if (flushed && flushed.childNodes.length) {
@@ -38861,13 +38995,15 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       restoreInteractedToolInteractionState(toolInteractionSnapshots);
       runIndicatorRemovalDeferred = false;
       renderRunIndicator({ scroll: false });
-      if (shouldFollow) scrollChatToBottom({ force: true });
-      else {
+      if (shouldFollow) {
+        scrollChatToBottom({ force: true });
+        if (chatFollowFrame === null) scheduleStickyUserPromptUpdate();
+      } else {
         lastChatProgrammaticScrollAt = performance.now();
         setChatScrollTopInstant(Math.min(previousScrollTop, elements.chat.scrollHeight));
         updateJumpToLatestButton();
+        scheduleStickyUserPromptUpdate();
       }
-      updateStickyUserPromptButton();
     },
   });
   if (commit.deferred) return;
@@ -45497,6 +45633,7 @@ function restoreCachedTranscriptDomForActiveTab() {
   const tailAnchor = findLiveTranscriptTailAnchor();
   if (tailAnchor) elements.chat.insertBefore(cached.fragment, tailAnchor);
   else elements.chat.append(cached.fragment);
+  reobserveDeferredTranscriptNodes(elements.chat);
   if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
   // Defer layout-reading scroll/sticky updates to the animation frame so
   // renderTabs() and restoreActiveDraft() complete before a single layout pass.
@@ -45528,7 +45665,6 @@ function restoreCachedMessagesForActiveTab() {
   latestMessages = cached.messages;
   latestMessagesSessionKey = cached.sessionKey || resolveMessagesSessionKey(activeTabId);
   renderMessages(latestMessages);
-  if (autoFollowChat) setChatScrollTopInstant(elements.chat.scrollHeight);
   return true;
 }
 
