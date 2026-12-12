@@ -23,6 +23,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Live agent work** | Follow streaming Markdown with syntax highlighting for code blocks, grouped consecutive thinking, tool output, queues, todo progress, managed agent runs, and direct agent-to-agent conversations without leaving the browser. |
 | **Managed startup** | Launch integrations can prepare a startup receipt, confirm matching backend readiness, and cancel provisional sessions after a failed start. Existing sessions stay retained. |
 | **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
+| **Settings in chat** | Ask the agent to check or change your saved layout, output mode and defaults for new sessions. |
 | **Models and controls** | Change models and thinking effort, compare subscription usage with time elapsed, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
 | **Replies and feedback** | Fork a thread from an answer, quote it in your draft, or collect reactions to replies and tool results. |
@@ -63,6 +64,8 @@ Open the printed address, usually <http://127.0.0.1:31415/>. The browser normall
 When you see **Choose your desktop layout**, select **Use Classic** or **Use Compact** under the matching screenshot. The chooser appears even if you’ve used the Web UI before. Once you choose, this browser remembers your answer.
 
 A fresh start shows **No Project** with no active session. Send your first message to start a conversation in its own folder, or choose a project. To start in a specific folder immediately, use `/webui-start --cwd /path/to/project`.
+
+Try asking “Move the Control Deck to the left and use medium thinking for new sessions. Keep my current model.” These preferences apply across projects. Web UI asks for confirmation before changing the default model. See [Settings in chat](TECHNICAL.md#settings-in-chat) for what the agent can read and change.
 
 Check the server at any time with:
 

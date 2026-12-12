@@ -1,3 +1,4 @@
+import { registerSettingsTools } from "./helper/settings-tools.mjs";
 import { mutatePiRuntimeFollowUpQueue } from "./queue-mutation.mjs";
 import {
   activeCommandSession,
@@ -159,6 +160,8 @@ export default function webuiRpcHelper(pi, runtime = {}) {
         throw new Error(`Unknown ${HELPER_COMMAND} action: ${action}`);
     }
   }
+
+  registerSettingsTools(pi);
 
   pi.registerTool({
     name: "approve_subagent_model_deviation",

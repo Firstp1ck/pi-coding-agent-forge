@@ -121,6 +121,7 @@ const environment = {
   PI_WEBUI_SETTINGS_FILE: settingsFile,
   PI_WEBUI_RPC_SUPERVISOR: "1",
   FAKE_PI_CONTINUITY_MODE: "1",
+  FAKE_PI_SETTINGS_TOOLS: "1",
   FAKE_PI_CONTINUITY_SESSION_FILE: sessionFile,
   FAKE_PI_LOG_FILE: logFile,
 };
@@ -211,7 +212,8 @@ try {
   const state = await readSupervisorState(paths);
   assert.ok(state, "supervisor state must remain available after HTTP SIGKILL");
 
-  manualServer = spawnServer({ cwd, env: environment, output });
+  const nextSettings = path.join(work, "reattached-settings.json");
+  manualServer = spawnServer({ cwd, env: { ...environment, PI_WEBUI_SETTINGS_FILE: path.relative(process.cwd(), nextSettings) }, output });
   const manualHealth = await waitFor("manual same-port replacement health", health, { timeoutMs: 15_000 });
   assert.notEqual(manualHealth.webuiPid, abruptWebuiPid, "manual relaunch must use a new HTTP server process");
   assert.equal(manualHealth.piPid, observedPiPid, "manual same-port relaunch must attach to the original Pi process");
@@ -250,6 +252,22 @@ try {
   assert.equal(commandEntries.length, 2, "each accepted continuity prompt must reach fake Pi exactly once despite server loss");
   assert.equal(new Set(commandEntries.map((entry) => entry.type)).size, 1, "continuity prompt command records must remain identifiable");
   assert.equal(commandEntries[0].type, "prompt");
+
+  const previousSettings = await readFile(settingsFile, "utf8");
+  const created = await request("/api/tabs", { method: "POST", body: { cwd } });
+  assert.equal(created.status, 201);
+  const newTab = created.body.data.tab.id;
+  for (const folder of [cwd, changedCwd]) {
+    if (folder === changedCwd) {
+      const move = await request(`/api/tabs/${newTab}`, { method: "PATCH", body: { cwd: folder } });
+      assert.equal(move.status, 200);
+    }
+    await request("/api/webui-defaults", { method: "PUT", body: { thinkingLevel: "high" } });
+    const saved = await request("/api/prompt", { method: "POST", body: { tab: newTab, message: "fixture save Web UI preferences" } });
+    assert.equal(saved.status, 200);
+    assert.equal(await readFile(settingsFile, "utf8"), previousSettings, "a retained supervisor must not direct new writes to its original file");
+    assert.equal(JSON.parse(await readFile(nextSettings, "utf8")).sessionDefaults.thinkingLevel, "low");
+  }
 
   const blocker = await request("/api/prompt", { method: "POST", body: { tab: observedTabId, message: "fixture large editor blocker" } });
   assert.equal(blocker.status, 200);

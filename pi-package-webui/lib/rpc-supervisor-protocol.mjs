@@ -1,7 +1,8 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
-export const RPC_SUPERVISOR_PROTOCOL = Object.freeze({ major: 1, minor: 3 });
+export const RPC_SUPERVISOR_PROTOCOL = Object.freeze({ major: 1, minor: 4 });
 // Pi permits one bounded JSONL record this large. IPC envelopes need a small
 // additional allowance so a single valid Pi record can always be forwarded.
 export const PI_RPC_JSONL_LINE_MAX_BYTES = 32 * 1024 * 1024;
@@ -168,12 +169,16 @@ function validateMetadata(value, label = "metadata") {
 
 function validateChild(value, label = "child") {
   object(value, label);
-  onlyKeys(value, new Set(["command", "args", "cwd"]), label);
+  onlyKeys(value, new Set(["command", "args", "cwd", "settingsFile"]), label);
   const command = string(value.command, `${label}.command`, { max: 4096 });
   if (!Array.isArray(value.args) || value.args.length > RPC_SUPERVISOR_CHILD_ARG_LIMIT) fail(`${label}.args must be an array with at most ${RPC_SUPERVISOR_CHILD_ARG_LIMIT} entries`);
   const args = value.args.map((arg, index) => string(arg, `${label}.args[${index}]`, { min: 0, max: 64 * 1024 }));
   const cwd = string(value.cwd, `${label}.cwd`, { max: 16 * 1024 });
-  return { command, args, cwd };
+  const settingsFile = optionalString(value.settingsFile, `${label}.settingsFile`, { max: 16 * 1024 });
+  if (settingsFile !== undefined && (!path.isAbsolute(settingsFile) || settingsFile.includes("\0"))) {
+    fail(`${label}.settingsFile must be an absolute path`);
+  }
+  return { command, args, cwd, ...(settingsFile ? { settingsFile } : {}) };
 }
 
 function validateStartup(value) {

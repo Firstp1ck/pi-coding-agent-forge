@@ -196,6 +196,18 @@ OMP's TUI entry renderer differs from Pi's. Session summary state and commands r
 
 If startup fails, confirm `omp --version`, Node.js availability, your chosen executable and OMP model configuration. A backend error is reported directly; Web UI never retries with Pi. On Linux, deeply nested custom agent directories can exceed the Unix socket pathname limit in supervised mode. Use a shorter private agent directory or direct mode with `PI_WEBUI_RPC_SUPERVISOR=0`.
 
+## Settings in chat
+
+In a Web UI session with Pi or OMP, ask “What are my saved defaults?” or “Use compact output and show thinking again.” The agent can use `webui_get_settings` to read saved preferences and `webui_set_settings` to change them across projects. If either tool is missing, check the session's enabled tools. If Web UI reports an older supervisor after an update, finish active work, shut down Web UI fully and start it again.
+
+If you switch `PI_WEBUI_SETTINGS_FILE` while keeping sessions running, reload those sessions before asking the agent to change settings. Each running agent keeps the settings file it started with.
+
+- The default model and thinking level apply to new sessions. Open sessions keep their model and effort. Ask to inherit the host default to clear an override. Changing or clearing the default model requires confirmation because future prompts may go to a different provider.
+- Thinking visibility, output processing and saved layout preferences affect how the Web UI displays your work. You can ask to move the Control Deck, resize a panel or change terminal tab placement. Launch options can override saved defaults. Ask for a specific layout value. Clearing a layout preference can let the browser restore its cached value.
+- A conflicting layout edit cancels the whole request. Ask the agent to read the current layout before trying again.
+
+Both tools are limited to these preferences. They cannot change access controls, credentials, system prompts, tool permissions, native host settings or browser-only choices such as the Classic or Compact shell. The saved preferences they return become part of the conversation.
+
 ## Settings and storage
 
 User settings are stored in `~/.pi/webui/settings.json` by default. An older `~/.config/pi-webui/settings.json` is imported once when the new file does not yet exist.

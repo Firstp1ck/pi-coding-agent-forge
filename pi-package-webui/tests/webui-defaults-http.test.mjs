@@ -78,6 +78,7 @@ try {
       GIT_CONFIG_GLOBAL: "/dev/null",
       PI_CODING_AGENT_DIR: agent,
       PI_WEBUI_SETTINGS_FILE: settingsFile,
+      FAKE_PI_SETTINGS_TOOLS: "1",
       PI_WEBUI_UPDATE_TEST_HOME: join(root, "update-coordination"),
       PI_WEBUI_RPC_SUPERVISOR: "0",
       FAKE_PI_SESSION_OWNERSHIP: "1",
@@ -147,6 +148,9 @@ try {
   });
 
   // 4. Save WebUI defaults: open tabs MUST remain unchanged
+  const maximum = await requestJson("/api/webui-defaults", { method: "PUT", body: { thinkingLevel: "max" } });
+  assert.equal(maximum.status, 200);
+  assert.equal(maximum.json.data.persisted.thinkingLevel, "max");
   const saved = await requestJson("/api/webui-defaults", {
     method: "PUT",
     body: {
@@ -203,6 +207,19 @@ try {
   const stateD = (await requestJson(`/api/state?tab=${encodeURIComponent(tabD.id)}`)).json.data;
   assert.deepEqual(stateD.model, defaultModel);
   assert.equal(stateD.thinkingLevel, "off");
+
+  const prompt = await requestJson(`/api/prompt?tab=${encodeURIComponent(tabD.id)}`, {
+    method: "POST", body: { message: "fixture save Web UI preferences" },
+  });
+  assert.equal(prompt.status, 200, JSON.stringify(prompt.json));
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && (await requestJson("/api/webui-defaults")).json.data.persisted.thinkingLevel !== "low") await delay(50);
+  assert.equal((await requestJson("/api/webui-output-mode")).json.data.persistedDefault, "compact-v1");
+  assert.equal((await requestJson("/api/interface-preferences")).json.data.layout.sidePanel.placement, "left");
+  assert.equal((await requestJson("/api/models?draft=1")).json.data.defaultThinkingLevel, "low");
+  const tabE = (await requestJson("/api/tabs", { method: "POST", body: {} })).json.data.tab;
+  assert.equal((await requestJson(`/api/state?tab=${encodeURIComponent(tabE.id)}`)).json.data.thinkingLevel, "low");
+  assert.equal((await requestJson(`/api/state?tab=${encodeURIComponent(tabD.id)}`)).json.data.thinkingLevel, "off");
 
   console.log("webui-defaults-http.test.mjs passed");
 } finally {

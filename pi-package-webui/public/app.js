@@ -49066,6 +49066,14 @@ function handleEvent(event) {
     applyOptionalFeatureMigrationSnapshot(event.snapshot);
     return;
   }
+  if (event?.type === "webui_settings_saved") {
+    if (event.layoutRevision !== durableLayoutRevision) reconcileDurableUiLayout();
+    if (!sidebarOutputModeBusy && event.outputMode?.persistedDefault !== sidebarOutputModeMetadata?.persistedDefault) {
+      sidebarOutputModeMetadata = normalizeWebuiOutputModeMetadata(event.outputMode);
+      renderSidebarOutputModeControl();
+    }
+    return;
+  }
   if (event?.type === "webui_defaults_changed") {
     if (event.defaults) applyWebuiDefaultsPayload(event.defaults);
     return;

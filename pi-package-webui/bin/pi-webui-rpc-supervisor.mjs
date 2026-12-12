@@ -647,6 +647,7 @@ class SupervisorHost {
     const cwd = await realpath(child.cwd).catch(() => child.cwd);
     this.startups.assertResource(startup);
     const env = sanitizedSupervisorEnvironment(process.env);
+    if (child.settingsFile) env.PI_WEBUI_SETTINGS_FILE = child.settingsFile;
     // A reused host may predate this preparer. Its launch environment cannot
     // select the profile of a startup-owned child in this scope.
     const profileAgentDir = startup ? this.agentDir : retainedProfile;

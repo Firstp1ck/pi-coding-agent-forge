@@ -126,8 +126,7 @@ import {
   writeGitWorkflowPreferences,
 } from "../lib/git-workflow-preferences.mjs";
 import {
-  WEBUI_SIDE_PANEL_WIDTH_MAX_PX,
-  WEBUI_SIDE_PANEL_WIDTH_MIN_PX,
+  WEBUI_SESSION_DEFAULT_THINKING_LEVELS as THINKING_LEVELS,
   initializeWebuiShellRollout,
   legacyWebuiSettingsFile,
   normalizeSessionDefaults,
@@ -143,11 +142,10 @@ import {
   resolveResourceSelection,
   setExactModelProfile,
 } from "../lib/resource-selection.mjs";
+import { interfacePreferencesUpdater, requiredOutputMode, sessionDefaultsPatch } from "../lib/server/settings-patches.mjs";
 import {
   UI_LAYOUT_REQUEST_MAX_BYTES,
-  mergeUiLayout,
   uiLayoutRevision,
-  validateUiLayoutPatch,
 } from "../lib/ui-layout-settings.mjs";
 import {
   SUBAGENT_LAUNCH_SLOT_LIMITS,
@@ -166,8 +164,6 @@ import {
   encodeBrowserSseEvent,
   negotiateOutputMode,
   normalizeOutputMode,
-  OUTPUT_MODE_COMPACT_V1,
-  OUTPUT_MODE_NORMAL,
   OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
@@ -294,7 +290,6 @@ const ATTACHMENT_UPLOAD_MAX_TOTAL_BYTES = 64 * 1024 * 1024;
 const INLINE_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const INLINE_IMAGE_TOTAL_MAX_BYTES = 16 * 1024 * 1024;
 const RPC_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
-const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const SETTINGS_TRANSPORT_CHOICES = ["sse", "websocket", "websocket-cached", "auto"];
 const SETTINGS_HTTP_IDLE_TIMEOUT_CHOICES = [
   { label: "30 sec", timeoutMs: 30_000 },
@@ -488,14 +483,6 @@ function takeValue(argv, index, flag) {
     throw new Error(`${flag} requires a value`);
   }
   return value;
-}
-
-function requiredOutputMode(value, source) {
-  const mode = String(value || "").trim();
-  if (![OUTPUT_MODE_NORMAL, OUTPUT_MODE_COMPACT_V1].includes(mode)) {
-    throw new Error(`${source} must be one of: ${OUTPUT_MODE_NORMAL}, ${OUTPUT_MODE_COMPACT_V1}`);
-  }
-  return mode;
 }
 
 function parseArgs(argv) {
@@ -5125,8 +5112,14 @@ function recoveryLoopbackUrl(bindHost = options.host) {
   return "";
 }
 
+function supervisedChild({ command, args }, cwd) {
+  // The detached supervisor can outlive the server that selected the settings file.
+  return { command, args, cwd, settingsFile: webuiSettingsFile() };
+}
+
 function piRpcEnvironment() {
-  const env = { ...process.env };
+  // Tab processes start in the project directory, which may differ from the server's.
+  const env = { ...process.env, PI_WEBUI_SETTINGS_FILE: webuiSettingsFile() };
   const recoveryUrl = recoveryLoopbackUrl();
   if (recoveryUrl) {
     env.PI_WEBUI_RECOVERY_URL = recoveryUrl;
@@ -6961,6 +6954,9 @@ function attachRpcToTab(tab, rpc) {
       invalidateTabMessagesCache(tab);
     }
     if (resolveWebuiHelperResponse(tab, event) || resolveWebuiHelperRpcResponse(tab, event) || rememberWebuiSubagentsStatusEvent(tab, event) || consumeSessionSummaryRpcEvent(tab, event)) return;
+    if (event?.type === "tool_execution_end" && event.toolName === "webui_set_settings" && !event.isError) {
+      void refreshAgentSettings().catch(() => console.warn("Could not refresh saved Web UI settings after an agent change."));
+    }
     const gitWorkflowFinalError = event?.type === "agent_settled" && tab.pendingTurnFailure === true;
     updateTabActivityFromEvent(tab, event);
     let scopedEvent = scopedGuidedGitLaunchEvent(tab, eventForTabClients(tab, event));
@@ -7097,7 +7093,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       const snapshot = await rpcSupervisor.createTab({
         tabId: id,
         metadata: supervisedTabMetadata(tab, { prompt: launch.prompt }),
-        child: { command: piCommand.command, args: piCommand.args, cwd: tabCwd },
+        child: supervisedChild(piCommand, tabCwd),
       });
       rpc.applySnapshot(snapshot);
     } else {
@@ -8663,7 +8659,7 @@ async function performTabCwdUpdate(tab, cwd) {
       let snapshot;
       try {
         snapshot = await oldRpc.replace({
-          child: { command: piCommand.command, args: piCommand.args, cwd: nextCwd },
+          child: supervisedChild(piCommand, nextCwd),
           metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
           displayCommand: piCommand.displayCommand,
         });
@@ -8789,7 +8785,7 @@ async function restartTabRpc(tab, reason = "reload", restart = null) {
 
     let rpc;
     if (oldRpc instanceof SupervisorPiRpcProcess) {
-      const child = { command: piCommand.command, args: piCommand.args, cwd: tab.cwd };
+      const child = supervisedChild(piCommand, tab.cwd);
       const metadata = supervisedTabMetadata(tab, { prompt: launch.prompt });
       // Retain tab.rpcUnsubscribe until replacement succeeds so a failed marker
       // or rejected replace never permanently detaches live event delivery.
@@ -11144,6 +11140,19 @@ async function saveOutputModeDefault(value) {
   return outputModeMetadata();
 }
 
+async function refreshAgentSettings() {
+  // Serialize with browser writes and never trust the contents of a tool result.
+  const settings = await updateWebuiSettings(() => undefined);
+  if (settings.outputModeDefault !== persistedOutputModeDefault) {
+    persistedOutputModeDefault = settings.outputModeDefault;
+    refreshAutoOutputModes();
+  }
+  if (JSON.stringify(settings.sessionDefaults) !== JSON.stringify(persistedSessionDefaults)) {
+    applySavedSessionDefaults(settings);
+  }
+  broadcastServerEvent({ type: "webui_settings_saved", layoutRevision: uiLayoutRevision(settings.uiLayout), outputMode: outputModeMetadata() });
+}
+
 function cliSessionDefaultOverrides(piArgs = options.piArgs) {
   const args = Array.isArray(piArgs) ? piArgs : [];
   let model = false;
@@ -11195,44 +11204,17 @@ function webuiDefaultsPayload(cwd = options.cwd, settingsManager = null) {
 }
 
 async function saveWebuiDefaults(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) {
-    throw makeHttpError(400, "Web UI defaults body must be a JSON object");
-  }
-  const patch = {};
-  if (Object.hasOwn(body, "model")) {
-    if (body.model === null || body.model === "") {
-      patch.model = null;
-    } else if (body.model && typeof body.model === "object" && !Array.isArray(body.model)) {
-      const provider = String(body.model.provider || "").trim();
-      const modelId = String(body.model.modelId || body.model.id || "").trim();
-      if (!provider || !modelId) throw makeHttpError(400, "model must include non-empty provider and modelId, or null to inherit Pi's default");
-      patch.model = { provider, modelId };
-    } else {
-      throw makeHttpError(400, "model must be an object with provider and modelId, or null");
-    }
-  }
-  if (Object.hasOwn(body, "thinkingLevel")) {
-    if (body.thinkingLevel === null || body.thinkingLevel === "") {
-      patch.thinkingLevel = null;
-    } else {
-      const level = String(body.thinkingLevel).trim();
-      if (!THINKING_LEVELS.includes(level)) throw makeHttpError(400, `thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}, or null`);
-      patch.thinkingLevel = level;
-    }
-  }
-  if (Object.hasOwn(body, "thinkingOutputVisible")) {
-    if (body.thinkingOutputVisible === null) {
-      patch.thinkingOutputVisible = null;
-    } else if (typeof body.thinkingOutputVisible === "boolean") {
-      patch.thinkingOutputVisible = body.thinkingOutputVisible;
-    } else {
-      throw makeHttpError(400, "thinkingOutputVisible must be a boolean or null");
-    }
-  }
-  if (!Object.keys(patch).length) {
-    throw makeHttpError(400, "Provide at least one default field: model, thinkingLevel, or thinkingOutputVisible");
+  let patch;
+  try {
+    patch = sessionDefaultsPatch(body);
+  } catch (error) {
+    throw makeHttpError(400, error.message);
   }
   const settings = await writeWebuiSettings({ sessionDefaults: patch });
+  return applySavedSessionDefaults(settings);
+}
+
+function applySavedSessionDefaults(settings) {
   persistedSessionDefaults = normalizeSessionDefaults(settings.sessionDefaults);
   draftModelsCache.key = "";
   draftModelsCache.expiresAt = 0;
@@ -11309,48 +11291,13 @@ function requireInterfacePreferencesJsonRequest(req) {
   if (contentType !== "application/json") throw makeHttpError(415, "Interface preference saves require Content-Type: application/json.");
 }
 
-function validateInterfacePreferencesBody(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Interface preference save body must be an object.");
-  const allowed = new Set(["sidePanelWidth", "layout", "expectedLayoutRevision"]);
-  const unknown = Object.keys(body).filter((key) => !allowed.has(key));
-  if (unknown.length) throw makeHttpError(400, `Interface preference save contains unsupported field${unknown.length === 1 ? "" : "s"}: ${unknown.join(", ")}.`);
-  const hasWidth = Object.hasOwn(body, "sidePanelWidth");
-  const hasLayout = Object.hasOwn(body, "layout");
-  if (!hasWidth && !hasLayout) throw makeHttpError(400, "Interface preference save must include sidePanelWidth or layout.");
-  if (hasWidth) {
-    if (typeof body.sidePanelWidth !== "number" || !Number.isFinite(body.sidePanelWidth) || body.sidePanelWidth < WEBUI_SIDE_PANEL_WIDTH_MIN_PX || body.sidePanelWidth > WEBUI_SIDE_PANEL_WIDTH_MAX_PX) {
-      throw makeHttpError(400, `sidePanelWidth must be between ${WEBUI_SIDE_PANEL_WIDTH_MIN_PX} and ${WEBUI_SIDE_PANEL_WIDTH_MAX_PX} pixels`);
-    }
-  }
-  if (hasLayout) {
-    if (!Object.hasOwn(body, "expectedLayoutRevision") || typeof body.expectedLayoutRevision !== "string" || !/^[a-f0-9]{64}$/u.test(body.expectedLayoutRevision)) {
-      throw makeHttpError(400, "layout saves require the latest layoutRevision as expectedLayoutRevision.");
-    }
-    validateUiLayoutPatch(body.layout);
-  } else if (Object.hasOwn(body, "expectedLayoutRevision")) {
-    throw makeHttpError(400, "expectedLayoutRevision is only valid with a layout save.");
-  }
-  return { hasWidth, hasLayout };
-}
-
 async function interfacePreferencesData() {
   return interfacePreferencesResponse(await readWebuiSettings());
 }
 
 async function saveInterfacePreferences(body = {}) {
-  const { hasWidth, hasLayout } = validateInterfacePreferencesBody(body);
-  const settings = await updateWebuiSettings((current) => {
-    if (hasLayout && body.expectedLayoutRevision !== uiLayoutRevision(current.uiLayout)) {
-      const error = new Error("stale interface layout revision");
-      error.code = "UI_LAYOUT_STALE_REVISION";
-      throw error;
-    }
-    const patch = {};
-    if (hasWidth) patch.interfacePreferences = { sidePanelWidth: Math.round(body.sidePanelWidth) };
-    if (hasLayout) patch.uiLayout = mergeUiLayout(current.uiLayout, body.layout);
-    return patch;
-  });
-  return interfacePreferencesResponse(settings);
+  const updater = interfacePreferencesUpdater(body);
+  return interfacePreferencesResponse(await updateWebuiSettings(updater));
 }
 
 const remoteAuth = {
