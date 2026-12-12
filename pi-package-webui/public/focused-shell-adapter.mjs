@@ -92,15 +92,11 @@ export function createFocusedShellAdapter({ document, viewHost, nodes, sections,
     const available = transcript ? transcript.bottom - host.getBoundingClientRect().top - 8 : workspace.slots.conversation.clientHeight - 24;
     host.style.height = `${Math.max(0, available)}px`;
     const card = overview.element;
-    // Keep the editor choices under the pointer during background refreshes.
-    const width = Math.min(560, Math.max(0, workspace.slots.conversation.clientWidth - 24));
-    if (width >= 480 && card.querySelector('.overview-editor-toggle[aria-expanded="true"]')) return;
-    card.style.setProperty('--overview-width', '288px');
-    card.classList.remove('conversation-overview-wide');
-    if (card.scrollHeight > available && width >= 480) {
-      card.style.setProperty('--overview-width', `${width}px`);
-      card.classList.add('conversation-overview-wide');
-    }
+    const width = Math.min(640, Math.max(0, workspace.slots.conversation.clientWidth - 24));
+    const wide = available < 640 && width >= 560;
+    card.style.setProperty('--overview-width', wide ? `${width}px` : '340px');
+    card.classList.toggle('conversation-overview-wide', wide);
+    card.classList.toggle('overview-short', available < 800);
   }
   const overviewResize = new document.defaultView.ResizeObserver(sizeOverview);
   for (const node of [workspace.slots.conversation, nodes.composer, nodes.chat]) if (node) overviewResize.observe(node);

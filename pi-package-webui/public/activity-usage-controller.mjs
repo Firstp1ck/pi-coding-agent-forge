@@ -587,3 +587,38 @@ export function createActivityUsageController({
     syncFooter, setVisible, getSnapshot, dispose,
   };
 }
+
+/** Only show buckets for the provider selected in this conversation or draft. */
+export function overviewProviderLimits(provider, snapshot, payload) {
+  const kind = provider === "openai-codex" ? "codex" : provider === "anthropic" ? "claude" : null;
+  const state = snapshot[kind];
+  const data = state?.data;
+  const footer = payload?.providerUsage;
+  const buckets = kind === "codex" ? codexUsageBuckets(data)
+    : (data?.windows || []).map((window, index) => ({ key: index, label: window.label, window }));
+  let source = kind === "codex" ? (data?.source === "codex-cli" ? "Codex CLI" : "Pi Codex")
+    : data?.source === "git-footer-status-provider-headers" ? "Anthropic" : "Claude Code";
+  let fetched = data?.fetchedAt;
+  if (provider && footer?.provider === provider && !buckets.length) {
+    source = "Provider headers";
+    fetched = footer.capturedAt;
+    for (const key of ["primary", "secondary"]) {
+      const window = claudeUsageWindowFromProvider(footer[key], fetched);
+      if (window) buckets.push({ key, label: window.label, window });
+    }
+  }
+  const items = buckets.filter(({ window }) => Number.isFinite(window.usedPercent)).map(({ key, label, window }) => ({
+    id: `usage-${key}`, label: ({ "5h window": "5 hours", "weekly window": "Weekly" })[label] || label,
+    value: `${window.usedPercent.toFixed(0)}% used`, progress: window.usedPercent,
+    detail: (kind === "codex" ? formatCodexReset(window) : formatClaudeUsageReset(window)).replace(/^r/, "R"),
+  }));
+  if (items.length) {
+    const age = Date.now() - new Date(fetched).getTime();
+    items.push({ id: "source", label: source, value: state?.loading ? "Refreshing…" : state?.error ? "Refresh failed"
+      : Number.isFinite(age) ? `Updated ${formatDurationParts(age)} ago` : "Latest report" });
+  } else {
+    items.push({ id: "usage-unknown", label: "Usage", value: state?.loading ? "Loading…" : state?.error ? "Unavailable"
+      : !provider ? "Select a model" : kind ? "No limits reported" : "Unsupported provider" });
+  }
+  return { id: "limits", label: "Provider limits", items, refresh: kind, loading: state?.loading };
+}

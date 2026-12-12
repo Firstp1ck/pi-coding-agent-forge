@@ -26,20 +26,19 @@ test('editor selection follows the workspace and preserves the three work rows',
   await expect(work.locator('.conversation-overview-label')).toHaveText(['Runner', 'Agents', 'Queue']);
   const toggle = overview.getByRole('button', { name: 'Choose a workspace application' });
   await expect(overview.getByRole('button', { name: 'Open in Zed' })).toBeVisible();
-  const initialWidth = (await overview.boundingBox()).width;
+  const card = await overview.boundingBox();
+  const workPosition = await work.boundingBox();
   await toggle.click();
   const choices = overview.locator('.overview-editor-option');
   await expect(choices).toHaveText(['Zed', 'VS Code', 'Files']);
-  await page.setViewportSize({ width: 1440, height: 810 });
-  await expect.poll(() => page.locator('#focusedWorkspaceOverview').evaluate(node => node.clientHeight))
-    .toBeLessThan((await overview.boundingBox()).height);
-  expect((await overview.boundingBox()).width).toBe(initialWidth);
+  expect(await overview.boundingBox()).toEqual(card);
+  expect(await work.boundingBox()).toEqual(workPosition);
   await page.setViewportSize({ width: 1440, height: 1050 });
-  await expect.poll(() => page.locator('#focusedWorkspaceOverview').evaluate(node => node.clientHeight))
-    .toBeGreaterThan((await overview.boundingBox()).height);
+  await expect.poll(async () => Math.round((await choices.first().boundingBox()).y - (await toggle.boundingBox()).y))
+    .toBeGreaterThan(30);
   await overview.screenshot({ path: info.outputPath('overview-editors.png') });
   const frame = await page.addStyleTag({ content: `
-    .overview-launcher, .conversation-overview-section:nth-child(2) .conversation-overview-items {
+    .overview-launcher, .overview-editor-choices {
       outline: 2px solid #20baa6;
       outline-offset: 3px;
       border-radius: 6px;
@@ -99,7 +98,7 @@ test('hover uses one styled hint for native, nested, dynamic and already styled 
   await native.evaluate(node => node.title = 'Updated while hovering');
   await expect(tooltip).toHaveText('Updated while hovering');
   await expect(native).not.toHaveAttribute('title', /.+/);
-  await page.mouse.move(12, 12);
+  await page.locator('.conversation-overview-title').hover();
   await expect(tooltip).toBeHidden();
   await page.keyboard.press('Tab');
   await button.focus();

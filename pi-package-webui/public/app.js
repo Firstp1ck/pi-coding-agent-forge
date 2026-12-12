@@ -29,7 +29,7 @@ import { createActivityQueueController, normalizeQueuedMessages, queueMessageCou
 import { createActivityAgentsController } from "./activity-agents-controller.mjs";
 import { createActivityTodoView } from "./activity-todo-view.mjs";
 import { createActivityIntercomController } from "./activity-intercom-controller.mjs";
-import { createActivityUsageController } from "./activity-usage-controller.mjs";
+import { createActivityUsageController, overviewProviderLimits } from "./activity-usage-controller.mjs";
 import { createProjectArtifactController } from "./project-artifact-controller.mjs";
 import { createProjectFileViewerController, gitFileDiffCategory, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
 import { createProjectGitToolsController, GIT_TOOLS_SECTIONS } from "./project-git-tools-controller.mjs";
@@ -1395,6 +1395,7 @@ let piVersion = "";
 let agentBackend = "pi";
 let webuiDevServer = false;
 const activityUsage = createActivityUsageController({
+  onChange: () => { if (isOverviewRequested()) scheduleFocusedShellRender(); },
   document,
   nodes: elements,
   api,
@@ -2476,8 +2477,63 @@ function overviewEditorState(target) {
   return { choices: overviewEditors, preferred, busy: overviewEditorPending, error };
 }
 
+let overviewGit = null;
+let overviewPickerTrigger = null;
+
+function invalidateOverviewGit() {
+  if (!isOverviewRequested() || !isFocusedShellRequested()) return;
+  overviewGit = null;
+  if (!activeTabId && activeDraftCwd()) {
+    void refreshDraftGitFooter({ draftId: draftConversations.activeId, cwd: activeDraftCwd(), generation: activeTabGeneration });
+  } else scheduleFocusedShellRender();
+}
+
+function overviewGitPanel(target, branch, changes) {
+  if (!target.cwd) return null;
+  if (!target.tabId) return draftGitPanelByCwd.get(target.cwd);
+  const key = JSON.stringify([target.tabId, target.generation, target.cwd, branch, changes]);
+  if (overviewGit?.key !== key) {
+    const request = { key };
+    overviewGit = request;
+    api("/api/git-panel", { tabId: target.tabId, cwd: target.cwd }).then(response => {
+      request.result = response;
+    }, error => {
+      request.result = { error: error.message };
+    }).finally(() => {
+      if (overviewGit === request) scheduleFocusedShellRender();
+    });
+  }
+  return overviewGit.result;
+}
+
+function overviewWorkspaceItems(target, branch, changes) {
+  const folder = target.cwd.split(/[\\/]/).filter(Boolean).at(-1) || target.cwd;
+  const items = [{ id: "folder", label: "Folder", value: folder || "Choose folder", actionId: "workspace:folder", tooltip: target.cwd || "Choose folder" }];
+  if (!target.cwd) return items;
+  const panel = overviewGitPanel(target, branch, changes);
+  if (/not (?:inside )?a git repository/i.test(panel?.error || "")) {
+    items.push({ id: "init", label: "Initialize and publish repository", actionId: "workspace:init", primary: true });
+    return items;
+  }
+  const files = panel?.data?.changes;
+  const count = files?.length;
+  const stats = files?.reduce((totals, file) => ({
+    added: totals.added + (file.additions || 0), removed: totals.removed + (file.deletions || 0),
+  }), { added: 0, removed: 0 });
+  const head = panel?.data?.branch?.head || branch;
+  items.push(
+    { id: "branch", label: "Branch", value: head || "Choose branch", actionId: "workspace:branch", tooltip: head ? `${head} · Switch branches or open a worktree` : "Switch branches or open a worktree" },
+    { id: "changes", label: "Changes", value: count == null ? changes || "View changes" : `${count} file${count === 1 ? "" : "s"}`, stats, actionId: "workspace:changes" },
+    { id: "commit", label: "Commit and Push", actionId: "workspace:commit", primary: true, tooltip: "Review and commit files in Guided Git. Pushing is optional." },
+  );
+  return items;
+}
+
 function focusedOverviewSnapshot() {
-  if (!isOverviewRequested() || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) return { open: false };
+  if (!isOverviewRequested() || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) {
+    overviewGit = null;
+    return { open: false };
+  }
   const tab = activeTab();
   const target = shellActionTarget();
   const payload = parseGitFooterWebuiPayload();
@@ -2497,8 +2553,9 @@ function focusedOverviewSnapshot() {
     ? "Latest refresh failed; any displayed counts are from the previous snapshot. Open Agents to retry."
     : agentCapability === false && agentCount === 0 ? "Agent reporting is unavailable for this session." : "";
   const context = contextUsageSnapshot();
-  const usage = payload?.providerUsage;
-  const usageAction = usage?.provider === "anthropic" ? "view:claude-usage" : "view:codex-usage";
+  const model = currentState?.model;
+  const provider = model?.provider;
+  const contextWindow = (tab && context?.contextWindow) || model?.contextWindow || context?.contextWindow;
   const actions = new Map(focusedToolsActions().map(action => [action.id, action]));
   const item = (id, label, value, actionId, extra = {}) => {
     const action = actions.get(actionId);
@@ -2509,40 +2566,50 @@ function focusedOverviewSnapshot() {
       reason: availability?.reason || (!action ? "This action is unavailable." : ""),
     } : {}) };
   };
-  const usageItems = [item("context", "Context", contextUsageDisplay(context), "view:session", {
-    detail: contextUsageDetail(context), ...(context?.percent != null ? { progress: context.percent } : {}),
-  })];
-  for (const key of ["primary", "secondary"]) {
-    const window = usage?.[key];
-    if (window) usageItems.push(item(`usage-${key}`, window.label, `${window.usedPercent.toFixed(0)}% used`, usageAction, {
-      progress: window.usedPercent, detail: `${usage.provider} · captured ${new Date(usage.capturedAt).toLocaleTimeString()}`,
-    }));
-  }
-  if (!usage?.primary && !usage?.secondary) usageItems.push(item("usage-unknown", "Provider limits", "Not loaded", null));
   return {
-    open: true, target, title: threadDisplayTitle(tab?.title) || (tab ? "Session" : "Ready to start"), context: target.cwd,
+    open: true, collapsible: true, target, title: threadDisplayTitle(tab?.title) || (tab ? "Session" : "Ready to start"),
+    context: tab ? target.cwd : "", contextAction: tab ? "view:files" : null,
     sections: [
-      { id: "workspace", label: "Workspace", items: [
-        item("folder", "Folder", target.cwd.split(/[\\/]/).filter(Boolean).at(-1) || target.cwd || "No project", "view:files"),
-        item("branch", "Branch", cleanStatusText(branch?.value) || workspace?.branch || "Not available", "view:git"),
-        item("changes", "Changes", cleanStatusText(changes?.value) || (tab ? "Open Changes to inspect" : "Not available"), "view:git"),
+      { id: "workspace", label: "Workspace", items: overviewWorkspaceItems(target, cleanStatusText(branch?.value) || workspace?.branch, cleanStatusText(changes?.value)) },
+      { id: "model", label: "Model", items: [
+        { id: "provider", label: "Provider", value: ({ "openai-codex": "OpenAI Codex", anthropic: "Anthropic" })[provider] || provider || "Select a model" },
+        { id: "model", label: "Model", value: model?.id || "Choose model", actionId: "workspace:model" },
+        { id: "effort", label: "Reasoning", value: footerThinkingDisplay().replace(/^./, char => char.toUpperCase()), actionId: "workspace:effort" },
+        { id: "context", label: "Context window", value: contextWindow ? `${formatFooterTokenCount(contextWindow)} tokens` : "Unknown" },
+        ...(tab && context?.percent != null ? [item("used", "Context used", contextUsageDisplay(context), "view:session", { progress: context.percent })] : []),
+        { id: "compaction", label: "Auto-compaction", value: footerAutoCompactionEnabled() ? "On" : "Off" },
       ] },
+      overviewProviderLimits(provider, activityUsage.getSnapshot(), payload),
       { id: "work", label: "Work", items: [
         item("runner", "Runner", runner ? cleanStatusText(runner.label || runner.displayCommand || runner.command || "App runner") : "No active runner", "view:runners", { detail: runner?.status || "" }),
         item("agents", "Agents", tab ? agentValue : "No active agents", "view:subagents", { detail: tab ? agentDetail : "" }),
         item("queue", "Queue", `${Number(currentState?.pendingMessageCount || 0) || 0} pending`, "view:queue"),
       ] },
-      { id: "usage", label: "Usage", items: usageItems },
     ],
   };
 }
 
-function invokeOverviewAction(actionId, target) {
+function invokeOverviewAction(actionId, target, trigger) {
   const editor = actionId.startsWith("editor:");
-  const scope = editor && !target.tabId ? "draft-ok" : "project";
+  const scope = editor || actionId.startsWith("workspace:") ? "draft-ok" : "project";
   const availability = checkActionTarget({ scope, target }, shellActionTarget());
   if (!availability.ok) { addEvent(availability.reason, "warn"); return; }
   if (editor) return openOverviewEditor(actionId.slice(7), target);
+  if (trigger?.dataset.picker) overviewPickerTrigger = trigger;
+  switch (actionId) {
+    case "workspace:folder":
+      if (target.tabId) return changeActiveTabCwd();
+      if (draftWorkspacePicker?.trigger === trigger) return closeDraftWorkspacePicker({ restoreFocus: true });
+      return openDraftWorkspacePicker(trigger);
+    case "workspace:branch": return openBranchWorktreePicker();
+    case "workspace:changes": return openGitChangesDialog(target.tabId);
+    case "workspace:commit": return launchGuidedGitWorkflow(target.tabId);
+    case "workspace:init": return startDraftGitInitWorkflow();
+    case "workspace:model": return setFooterModelPickerOpen(true);
+    case "workspace:effort": return setFooterThinkingPickerOpen(true);
+    case "workspace:codex": return activityUsage.refreshCodex({ forceAuthRefresh: true });
+    case "workspace:claude": return activityUsage.refreshClaude({ forceCli: true });
+  }
   const action = focusedToolsActions().find(candidate => candidate.id === actionId);
   if (action) return invokeFocusedTool({ ...action, target });
 }
@@ -4597,6 +4664,8 @@ const gitFooterController = createGitFooterController({
   getMobileShellState: () => mobileShellState,
   mobileNavigate,
   getFooterModelPickerOpen: () => footerModelPickerOpen,
+  isOverviewPicker: () => !!overviewPickerTrigger,
+  onBranchChanged: invalidateOverviewGit,
   setFooterModelPickerOpen,
   setFooterModelPickerOpenRaw: (open) => { footerModelPickerOpen = !!open; },
   getFooterThinkingPickerOpen: () => footerThinkingPickerOpen,
@@ -8506,6 +8575,7 @@ function footerActivePickerTarget() {
 }
 
 function clearFooterPickerPosition() {
+  overviewPickerTrigger = null;
   document.documentElement.style.removeProperty("--footer-model-picker-bottom");
   document.documentElement.style.removeProperty("--footer-model-picker-left");
   document.documentElement.style.removeProperty("--footer-model-picker-right");
@@ -8529,7 +8599,18 @@ function updateFooterModelPickerPosition() {
   }
   document.documentElement.style.removeProperty("--footer-model-picker-bottom");
   const picker = elements.statusBar.querySelector(".footer-model-picker");
-  const target = footerActivePickerTarget();
+  const target = overviewPickerTrigger || footerActivePickerTarget();
+  if (picker && overviewPickerTrigger?.isConnected) {
+    const anchor = overviewPickerTrigger.getBoundingClientRect();
+    const card = overviewPickerTrigger.closest(".conversation-overview").getBoundingClientRect();
+    const status = elements.statusBar.getBoundingClientRect();
+    const left = card.left - picker.offsetWidth - 8;
+    const top = left > 8 ? anchor.top : anchor.bottom + 4;
+    picker.style.left = `${Math.max(8, left > 8 ? left : card.right - picker.offsetWidth) - status.left}px`;
+    picker.style.top = `${Math.max(8, Math.min(top, window.innerHeight - picker.offsetHeight - 8)) - status.top}px`;
+    picker.style.bottom = "auto";
+    return;
+  }
   if (!picker || !target) {
     document.documentElement.style.removeProperty("--footer-model-picker-left");
     document.documentElement.style.removeProperty("--footer-model-picker-right");
@@ -31531,6 +31612,7 @@ function setGitWorkflow(patch, { tabId = activeTabId } = {}) {
   workflow.actionsDone = createGitWorkflowActionsDone(workflow.actionsDone);
   if (patch.step && !("process" in patch)) workflow.process = gitWorkflowProcessForStep(workflow.step, workflow.process);
   if (tabId === activeTabId) {
+    if (["done", "push", "mainBranch"].includes(patch.step)) invalidateOverviewGit();
     gitWorkflow = workflow;
     renderGitWorkflow();
   }
@@ -32442,6 +32524,9 @@ function renderGitWorkflow() {
     addGitWorkflowAction("Creating PR…", () => {}, "primary", true);
   } else if (gitWorkflow.step === "done") {
     addGitWorkflowAction("Close", () => setGitWorkflow({ active: false }), "primary", false);
+    if (!gitWorkflow.prMode && !gitWorkflow.pr && gitWorkflow.prBranch && gitWorkflow.actionsDone.push) {
+      addGitWorkflowAction("Create PR", () => runGitPrPrompt(), "", false);
+    }
     addGitWorkflowAction("Start another", () => launchGuidedGitWorkflow(gitWorkflowActionTabId()), "", false);
   } else if (["cancelled", "error"].includes(gitWorkflow.step)) {
     addGitWorkflowAction("Close", () => setGitWorkflow({ active: false }), "primary", false);
@@ -33782,6 +33867,10 @@ async function publishGitWorkflowRepository(tabId, failure) {
   return true;
 }
 
+function gitWorkflowPrBranchAfterPush(result) {
+  return result?.branch && !result.protectedBranch && !["main", "master"].includes(result.branch) ? result.branch : "";
+}
+
 async function pushGitWorkflow(tabId = gitWorkflowActionTabId()) {
   const tabContext = activeTabContext(tabId);
   const workflow = gitWorkflowForTab(tabId, { create: false });
@@ -33792,7 +33881,8 @@ async function pushGitWorkflow(tabId = gitWorkflowActionTabId()) {
   try {
     const result = await gitWorkflowRequest("/api/git-workflow/push", { runId, tabId });
     if (!result) return;
-    setGitWorkflow({ step: "done", busy: false, ...gitWorkflowActionDonePatch(workflow, "push"), output: formatGitCommandResult(result) || "git push finished." }, { tabId });
+    const prBranch = gitWorkflowPrBranchAfterPush(result);
+    setGitWorkflow({ step: "done", busy: false, prBranch, ...gitWorkflowActionDonePatch(workflow, "push"), output: formatGitCommandResult(result) || "git push finished." }, { tabId });
     if (isCurrentTabContext(tabContext)) scheduleRefreshFooter();
   } catch (error) {
     if (!isCurrentGitWorkflowRun(runId, tabId)) return;
@@ -50595,10 +50685,12 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (isFooterPickerOpen()) {
+    const overviewTrigger = overviewPickerTrigger;
     const restoreThinkingFocus = footerThinkingPickerOpen;
     setFooterModelPickerOpen(false, { restoreFocus: footerModelPickerOpen });
     setFooterThinkingPickerOpen(false, { restoreFocus: restoreThinkingFocus });
     setFooterBranchPickerOpen(false);
+    if (overviewTrigger) queueMicrotask(() => overviewTrigger.focus({ preventScroll: true }));
     return;
   }
   if (!elements.commandSuggest.hidden) {
@@ -50653,7 +50745,9 @@ elements.gitChangesDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeGitChangesDialog();
 });
+window.addEventListener("focus", invalidateOverviewGit);
 elements.gitChangesDialog?.addEventListener("close", () => {
+  invalidateOverviewGit();
   if (elements.gitChangesDialog.open) return;
   gitToolsDialogEpoch += 1;
   projectGitTools.reset(null);
