@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readSupervisorState, supervisorPaths, supervisorPidIsAlive } from "../../lib/rpc-supervisor-state.mjs";
 
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 const serverScript = path.join(packageRoot, "bin", "pi-webui.mjs");
@@ -28,8 +29,10 @@ async function stopProcessGroup(child) {
   const exited = child.exitCode !== null || child.signalCode !== null
     ? Promise.resolve()
     : new Promise((resolve) => child.once("exit", resolve));
-  try { process.kill(-child.pid, "SIGTERM"); } catch {}
-  await Promise.race([exited, delay(2_500, undefined, { ref: false })]);
+  // SIGTERM deliberately preserves sessions for a server restart. SIGINT
+  // asks the server to shut down its detached supervisor and all Pi tabs.
+  child.kill("SIGINT");
+  await Promise.race([exited, delay(5_000, undefined, { ref: false })]);
   try { process.kill(-child.pid, "SIGKILL"); } catch {}
   await Promise.race([exited, delay(500, undefined, { ref: false })]);
 }
@@ -38,8 +41,14 @@ export async function startSessionServer({ piBin = realPiCli, supervised = false
   const root = await mkdtemp(path.join(tmpdir(), "webui-cold-open-"));
   let child;
   let coordDir;
+  let paths;
   async function close() {
+    const supervisor = paths && await readSupervisorState(paths);
     await stopProcessGroup(child);
+    if (supervisor) {
+      for (let i = 0; i < 50 && supervisorPidIsAlive(supervisor.pid); i++) await delay(100);
+      assert.ok(!supervisorPidIsAlive(supervisor.pid), "Disposable Pi supervisor did not exit");
+    }
     await rm(root, { recursive: true, force: true });
     if (coordDir) await rm(coordDir, { recursive: true, force: true });
   }
@@ -68,6 +77,7 @@ await import(${JSON.stringify(pathToFileURL(piBin).href)});
       piBin = wrapper;
     }
     const port = await freePort();
+    if (supervised) paths = await supervisorPaths({ agentDir: agent, port });
     const baseURL = `http://127.0.0.1:${port}`;
     const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PI_") && !k.startsWith("FAKE_PI_")));
     child = spawn(process.execPath, [
