@@ -37,7 +37,7 @@ Directory creation and state initialization run in one Python invocation. The pa
 
 ## Collect and run
 
-Save the verified claim and evidence arrays described in `SKILL.md` as `claims.json` and `evidence.json` inside `DR_RUN_DIR`. Redact sensitive data and check source support before execution. A file containing example claims is not evidence that the research occurred.
+Save the verified claim and evidence arrays described in the [scientific workflow](SCIENTIFIC.md) as `claims.json` and `evidence.json` inside `DR_RUN_DIR`. Redact sensitive data and check source support before execution. A file containing example claims is not evidence that the research occurred.
 
 Resolve `B` to this skill's actual installed directory. `{baseDir}` is the host's skill-directory placeholder; replace it with the discovered absolute directory if the host does not expand it. Every writable path below is task-owned; policy, schema, and runner files are read from the skill.
 

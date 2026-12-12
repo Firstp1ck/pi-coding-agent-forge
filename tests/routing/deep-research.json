@@ -3,14 +3,27 @@
   "should_trigger": [
     "Do rigorous multi-source research on whether caffeine improves focus",
     "Fact-check these claims with peer-reviewed evidence and decision traces",
-    "Run /deep-research on the safety of a new battery chemistry"
+    "Run /deep-research on the safety of a new battery chemistry",
+    "What do developers and users criticize most about GitHub's website, APIs and gh?",
+    "Why do people stop using their e-readers after a year?",
+    "Which problems do users report with GitHub CLI, and which still affect the latest version?",
+    "Compare what shift workers say about caffeine with the findings of clinical trials"
   ],
   "should_not_trigger": [
     "Choose between React charting libraries for this app",
     "Find exact source lines in an open-source library",
-    "Troubleshoot Hyprland screen sharing"
+    "Troubleshoot Hyprland screen sharing",
+    "What fields does gh pr list return according to the documentation?",
+    "Show me how to call the GitHub REST API from Python"
   ],
   "ambiguous": [
+    {
+      "prompt": "What are GitHub's APIs mostly criticized for by developers, and how has GitHub responded?",
+      "candidate_skills": ["deep-research", "research-orchestration"],
+      "decision": "Use deep-research for social research. Rank independent user discussions and show GitHub's response separately.",
+      "reason": "The user wants developer experiences. The API name and request for official context alone do not call for technical verification.",
+      "review_status": "reviewed-by-agent"
+    },
     {
       "prompt": "Compare database options and cite benchmarks from several sources",
       "candidate_skills": ["deep-research", "research-orchestration"],
@@ -19,5 +32,5 @@
       "review_status": "reviewed-by-agent"
     }
   ],
-  "notes": "Use for rigorous evidence gathering and fact-checking, not ordinary product/library selection."
+  "notes": "Infer the method without requiring a mode keyword. Criticism and firsthand experiences call for community research. When asked to verify a report, check technical behavior or scientific evidence separately. Only scientific claims use the classifier."
 }

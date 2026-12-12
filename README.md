@@ -107,7 +107,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Code Quality](pi-skill-code-quality/README.md)** — Review code for maintainability, plan or carry out a safe refactor or migration, or measure how a refactor changes complexity.
 - **[Code Security](pi-skill-code-security/README.md)** — Look for security flaws, leaked secrets, risky dependencies, and unsafe coding patterns.
 - **[Competitor Analysis](pi-skill-competitor-analysis/README.md)** — Compare products, tools, or approaches using clear criteria and practical trade-offs.
-- **[Deep Research](pi-skill-deep-research/README.md)** — Research complex or high-stakes questions with multiple sources and explicit verification.
+- **[Deep Research](pi-skill-deep-research/README.md)** — Find recurring user experiences across social sites and forums, check scientific claims against studies, or compare both.
 - **[Deployment Automation](pi-skill-deployment-automation/README.md)** — Plan and review safer container deployments, updates, health checks, and rollbacks.
 - **[Discover Software](pi-skill-discover-software/README.md)** — Find lesser-known open-source local apps across forges, Show HN, Reddit, and catalogues, with verbatim install/build steps and an interactive visual gallery.
 - **[Desktop Visual Design](pi-skill-desktop-visual-design/README.md)** — Style desktop apps and Quickshell components with coherent palettes, states, spacing, typography, borders, and motion.
