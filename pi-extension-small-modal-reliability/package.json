@@ -67,7 +67,7 @@
     "!**/.pytest_cache"
   ],
   "devDependencies": {
-    "@earendil-works/pi-ai": "0.85.1",
+    "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@types/node": "22.19.19",
     "jiti": "2.7.0",

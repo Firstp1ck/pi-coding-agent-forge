@@ -11,7 +11,7 @@ function cleanup(path) {
   rmSync(path, { recursive: true, force: true });
 }
 
-test("Pi 0.85.1 registers reliability_evidence as a custom tool with the bounded action schema", async () => {
+test("Pi registers reliability_evidence as a custom tool with the bounded action schema", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "pi-reliability-evidence-registration-"));
   const agentDir = mkdtempSync(join(tmpdir(), "pi-reliability-evidence-agent-"));
   let session;
