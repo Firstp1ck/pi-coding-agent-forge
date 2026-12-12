@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { referenceListSessionHistory } from "./fixtures/reference-session-history.mjs";
 import { canonicalSessionPath } from "../lib/session-actions.mjs";
-import { createSessionHistory, listSessionHistory } from "../lib/server/session-history.mjs";
+import { createSessionHistory, listSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
 import { scanSessionHistory } from "../lib/server/session-history-scanner.mjs";
+import { SessionManager, buildSessionContext, migrateSessionEntries, parseSessionEntries } from "@earendil-works/pi-coding-agent";
 
 async function fixture(t) {
   const root = await mkdtemp(path.join(tmpdir(), "webui-history-"));
@@ -391,4 +392,72 @@ test("warm cache reuses unchanged files and invalidates on edits, same-size racy
   const seventh = await runScan();
   assert.deepEqual(seventh.map(entry => entry.id), ["fixed"]);
   assert.equal(cache.has(canonicalSessionPath(fileA)), false);
+});
+
+test("readSavedSessionSnapshot matches SessionManager without mutating disk or returning truncated data", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-snapshot-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sdk = { parseSessionEntries, migrateSessionEntries, buildSessionContext };
+
+  async function project(filePath, entry, adapter = sdk) {
+    const file = await open(filePath, "r");
+    try { return await readSavedSessionSnapshot(file, entry, adapter); }
+    finally { await file.close(); }
+  }
+
+  const v3File = path.join(root, "v3.jsonl");
+  const ts = "2026-03-01T10:00:00.000Z";
+  const v3Entries = [
+    { type: "session", version: 3, id: "snap-v3", timestamp: ts, cwd: root },
+    { type: "model_change", id: "m1", parentId: null, timestamp: ts, provider: "openai", modelId: "gpt-5" },
+    { type: "thinking_level_change", id: "t1", parentId: "m1", timestamp: ts, thinkingLevel: "high" },
+    { type: "message", id: "u1", parentId: "t1", timestamp: ts, message: { role: "user", content: "Old question", timestamp: 1 } },
+    { type: "compaction", id: "c1", parentId: "u1", timestamp: ts, summary: "Earlier summary", firstKeptEntryId: "u2", tokensBefore: 500 },
+    { type: "message", id: "u2", parentId: "c1", timestamp: ts, message: { role: "user", content: "Current task", timestamp: 2 } },
+    {
+      type: "message", id: "a2", parentId: "u2", timestamp: ts,
+      message: {
+        role: "assistant",
+        content: [{ type: "thinking", thinking: "Plan" }, { type: "text", text: "Result" }],
+        provider: "openai", model: "gpt-5", timestamp: 3,
+      },
+    },
+    { type: "session_info", id: "si1", parentId: "a2", timestamp: ts, name: "Renamed Snapshot" },
+  ];
+  await writeFile(v3File, `${v3Entries.map((e) => JSON.stringify(e)).join("\n")}\n`);
+
+  const entry = { path: v3File, id: "snap-v3", cwd: root };
+  const snapshot = await project(v3File, entry, sdk);
+  const manager = SessionManager.open(v3File, root);
+  const expected = manager.buildSessionContext();
+  assert.ok(snapshot);
+  assert.deepEqual(snapshot, expected.messages);
+
+  // Legacy v1 session migrates in-memory only and never rewrites the file on disk
+  const v1File = path.join(root, "v1.jsonl");
+  const v1Raw = [
+    { type: "session", version: 1, id: "snap-v1", timestamp: ts, cwd: root },
+    { type: "message", timestamp: ts, message: { role: "user", content: "Legacy prompt", timestamp: 10 } },
+    { type: "message", timestamp: ts, message: { role: "hookMessage", content: "Hook note", timestamp: 11 } },
+  ].map((e) => JSON.stringify(e)).join("\n") + "\n";
+  await writeFile(v1File, v1Raw);
+  const v1Snap = await project(v1File, { path: v1File, id: "snap-v1", cwd: root }, sdk);
+  assert.ok(v1Snap);
+  assert.equal(v1Snap.length, 2);
+  assert.equal(v1Snap[0].content, "Legacy prompt");
+  assert.equal(v1Snap[1].role, "custom");
+  assert.equal(await readFile(v1File, "utf8"), v1Raw, "disk snapshot read must stay strictly read-only");
+
+  assert.equal(await project(v3File, { path: v3File, id: "wrong-id", cwd: root }, sdk), null);
+  assert.equal(await project(v3File, { path: v3File, id: "snap-v3", cwd: "/other" }, sdk), null);
+  assert.equal(await project(v3File, entry, {}), null);
+  await writeFile(v3File, [v3Entries[0], { ...v3Entries[1], parentId: "m1" }].map(JSON.stringify).join("\n"));
+  assert.equal(await project(v3File, entry), null);
+  const file = await open(v3File, "r+");
+  try {
+    await file.truncate(8 * 1024 * 1024 + 1);
+    assert.equal(await readSavedSessionSnapshot(file, entry, sdk), null);
+  } finally {
+    await file.close();
+  }
 });

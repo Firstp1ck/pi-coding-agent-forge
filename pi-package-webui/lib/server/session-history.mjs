@@ -11,6 +11,34 @@ export async function listSessionHistory({ root, customDir }) {
   return scanSessionHistory({ root, customDir });
 }
 
+// Bound both the extra read and the synchronous SDK projection on the server.
+const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+
+export async function readSavedSessionSnapshot(file, entry, sdk) {
+  if (!sdk.parseSessionEntries || !sdk.migrateSessionEntries || !sdk.buildSessionContext) return null;
+  const before = await file.stat();
+  if (!before.isFile() || before.size > MAX_SNAPSHOT_BYTES) return null;
+  const bytes = Buffer.alloc(before.size);
+  const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+  const after = await file.stat();
+  if (bytesRead !== before.size || before.size !== after.size ||
+      before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) return null;
+
+  const parsed = sdk.parseSessionEntries(bytes.toString("utf8"));
+  const header = parsed[0];
+  if (header?.type !== "session" || header.id !== entry.id || header.cwd !== entry.cwd) return null;
+  sdk.migrateSessionEntries(parsed);
+  const entries = parsed.slice(1);
+  const byId = new Map();
+  // Pi walks parent links without a cycle guard. Only project append-only trees.
+  for (const item of entries) {
+    if (!item?.id || item.type === "session" || byId.has(item.id) ||
+        (item.parentId && !byId.has(item.parentId))) return null;
+    byId.set(item.id, item);
+  }
+  return sdk.buildSessionContext(entries, entries.at(-1)?.id, byId).messages;
+}
+
 export function createSessionHistory({ root, customDir, findOpen, resume }) {
   const opening = new Map();
   const scanCache = new Map();
@@ -28,13 +56,14 @@ export function createSessionHistory({ root, customDir, findOpen, resume }) {
     return pending;
   }
 
-  async function openSavedSession(entry) {
+  async function openSavedSession(entry, prepareSnapshot) {
     if (!isSessionPathAllowed(entry.path, [root])) throw historyError(403, "Session is outside the Pi session directory.");
     const info = await stat(entry.path).catch(() => null);
     if (!info?.isFile()) throw historyError(404, "Saved session no longer exists.");
     // SessionManager.open can migrate a file or create a new session. Validate
     // the selected identity read-only before asking Pi to resume it.
     const file = await open(entry.path, "r");
+    let deferPrime = false;
     try {
       const buffer = Buffer.alloc(64 * 1024);
       const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
@@ -44,13 +73,14 @@ export function createSessionHistory({ root, customDir, findOpen, resume }) {
       if (header?.type !== "session" || header.id !== entry.id || header.cwd !== entry.cwd || !path.isAbsolute(entry.cwd)) {
         throw historyError(409, "Saved session changed. Refresh the sidebar and try again.");
       }
+      if (await sessionFolderMissing(entry.cwd)) {
+        throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.");
+      }
+      if (prepareSnapshot) deferPrime = await prepareSnapshot(file, entry);
     } finally {
       await file.close();
     }
-    if (await sessionFolderMissing(entry.cwd)) {
-      throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.");
-    }
-    return findOpen(entry.path) || resume(entry);
+    return findOpen(entry.path) || resume(entry, { deferPrime });
   }
 
   return {
@@ -65,10 +95,10 @@ export function createSessionHistory({ root, customDir, findOpen, resume }) {
       loading = next;
       return next;
     },
-    async open({ sessionPath, sessionId }) {
+    async open({ sessionPath, sessionId }, prepareSnapshot) {
       const entry = catalog.get(sessionPath);
       if (!entry || entry.id !== sessionId) throw historyError(409, "Refresh the sidebar before opening this session.");
-      return openOnce(sessionPath, () => openSavedSession(entry));
+      return openOnce(sessionPath, () => openSavedSession(entry, prepareSnapshot));
     },
   };
 }

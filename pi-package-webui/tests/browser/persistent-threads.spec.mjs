@@ -169,3 +169,90 @@ test('saved history reaches beyond the Resume picker limit without spawning Pi',
   await expect(page.locator('[data-saved-session]').last()).toContainText('Ownership resume target');
   expect((await ownership.api('/api/tabs')).tabs).toHaveLength(2);
 });
+
+test('navigating to another tab while a saved session is opening preserves selection and draft', async ({ page, ownership }) => {
+  await page.goto(ownership.baseURL);
+  await expect(page.locator('#chat')).toContainText('fake answer');
+  await settled(page).click();
+  const saved = shelf(page, 'settled').getByRole('button', { name: /^Resume Ownership resume target/ });
+  await expect(saved).toBeVisible();
+
+  const otherTab = ownership.tabs[1];
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route('**/api/tabs/history', async route => {
+    if (route.request().method() === 'POST') {
+      await promise;
+      await route.continue();
+      return;
+    }
+    await route.continue();
+  }, { times: 1 });
+
+  try {
+    await saved.click();
+    await expect(saved).toBeDisabled();
+    // User navigates to another live tab and types a draft before POST finishes.
+    await page.locator(`#tabBar [data-tab-id="${otherTab.id}"] [role="tab"]`).click();
+    await expect(page.locator(`#tabBar [data-tab-id="${otherTab.id}"] [aria-selected="true"]`)).toBeVisible();
+    await page.locator('#promptInput').fill('Draft in other tab');
+  } finally {
+    resolve();
+  }
+
+  // The saved session opens in Settled without hijacking the active tab or its draft.
+  await expect(shelf(page, 'settled').locator('[data-tab-id]')).toHaveCount(1);
+  await expect(page.locator(`#tabBar [data-tab-id="${otherTab.id}"] [aria-selected="true"]`)).toBeVisible();
+  await expect(page.locator('#promptInput')).toHaveValue('Draft in other tab');
+});
+
+test('opening a saved session that changed on disk reports an error and refreshes the sidebar', async ({ page, ownership }) => {
+  await page.goto(ownership.baseURL);
+  await settled(page).click();
+  const saved = shelf(page, 'settled').getByRole('button', { name: /^Resume Ownership resume target/ });
+  await expect(saved).toBeVisible();
+
+  // Overwrite session header ID on disk after the sidebar list loaded.
+  const timestamp = '2026-01-01T00:00:00.000Z';
+  await writeFile(ownership.sessionPath, [
+    { type: 'session', version: 3, id: 'ownership-resume-changed', timestamp, cwd: ownership.tabs[0].cwd },
+    { type: 'message', id: 'seed-user', parentId: null, timestamp, message: { role: 'user', content: 'Updated resume target', timestamp: Date.parse(timestamp) } },
+  ].map(entry => JSON.stringify(entry)).join('\n') + '\n');
+
+  await saved.click();
+  await expect(shelf(page, 'settled').getByRole('button', { name: /^Resume Updated resume target/ })).toBeVisible();
+  expect((await ownership.api('/api/tabs')).tabs).toHaveLength(2);
+});
+
+test('a saved transcript appears before live messages and is replaced even at the same count', async ({ page, ownership }) => {
+  await ownership.api('/api/tabs/close', { ids: ownership.tabs.map(t => t.id), allowEmpty: true });
+  const timestamp = '2026-01-01T00:00:00.000Z';
+  await writeFile(ownership.sessionPath, [
+    { type: 'session', version: 3, id: 'ownership-resume', timestamp, cwd: ownership.tabs[0].cwd },
+    { type: 'message', id: 'a', parentId: null, timestamp, message: { role: 'user', content: 'Saved first message', timestamp: 1000 } },
+    { type: 'message', id: 'b', parentId: 'a', timestamp, message: { role: 'assistant', content: [{ type: 'text', text: 'Saved reply' }], timestamp: 2000 } },
+    { type: 'message', id: 'c', parentId: 'b', timestamp, message: { role: 'user', content: 'fake follow-up', timestamp: 3000 } },
+  ].map(entry => JSON.stringify(entry)).join('\n') + '\n');
+  await page.goto(ownership.baseURL);
+  await settled(page).click();
+  const gate = Promise.withResolvers();
+  const requests = [];
+  await page.route('**/api/messages**', async route => {
+    requests.push(new URL(route.request().url()));
+    await gate.promise;
+    await route.continue();
+  });
+  const chat = page.locator('#chat');
+  try {
+    await shelf(page, 'settled').getByRole('button', { name: /^Resume Saved first message/ }).click();
+    await expect(chat).toContainText('Saved reply');
+    await page.locator('#promptInput').fill('Draft while connecting');
+    await expect(chat).toHaveAttribute('aria-busy', 'true');
+  } finally {
+    gate.resolve();
+  }
+  await expect(chat).toContainText('fake answer');
+  await expect(chat).not.toContainText('Saved first message');
+  expect(requests[0].searchParams.has('since')).toBe(false);
+  await expect(page.locator('#promptInput')).toHaveValue('Draft while connecting');
+  await expect(shelf(page, 'settled').getByRole('tab', { selected: true })).toBeVisible();
+});

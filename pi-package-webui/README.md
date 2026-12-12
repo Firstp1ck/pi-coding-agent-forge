@@ -97,7 +97,7 @@ The **New thread** button opens a searchable folder list: the current folder, No
 
 In the folder picker, **Pinned folders** appears above **Current location**, and **Create a folder** appears above the folder list. Both sections start expanded and can be collapsed.
 
-In the compact left sidebar, expand **Settled** and click a Pi thread’s title to open it without moving it. Saved threads reopen in their original folders, even after a restart. Choose **Unsettle** to move a thread back to **Inbox**. Active work appears in **Working**, and threads waiting for your input appear in **Inbox** with an **Input needed** label.
+In the compact left sidebar, expand **Settled** and click a Pi thread’s title to open it without moving it. Saved threads reopen in their original folders, even after a restart. You can start reading a saved conversation and drafting a reply while Pi starts. Choose **Unsettle** to move a thread back to **Inbox**. Active work appears in **Working**, and threads waiting for your input appear in **Inbox** with an **Input needed** label.
 
 Choose **Settle** (✓) to move an idle or finished thread out of Inbox without closing it. Choose **Restore** (↥) to bring it back. New work or a request for input brings it back automatically.
 

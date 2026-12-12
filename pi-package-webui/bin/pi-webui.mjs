@@ -93,7 +93,7 @@ import { createRestoreFile, listenWithRetry, probeStartupRestore, readRestoreFil
 import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optional-feature-catalog.mjs";
 import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-editors.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
-import { createSessionHistory } from "../lib/server/session-history.mjs";
+import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
@@ -4777,7 +4777,8 @@ const sessionHistory = options.agent === "pi" && !options.noSession ? createSess
   root: sessionStorageDir,
   customDir: configuredSessionDir(),
   findOpen: file => [...tabs.values()].find(tab => canonicalSessionPath(tabRestorableSessionFile(tab)) === file),
-  resume: entry => createTab({
+  resume: (entry, { deferPrime }) => createTab({
+    deferPrime,
     title: uniqueTabTitle(entry.title, null), titleSource: "auto",
     conversationStarted: true, cwd: entry.cwd, sessionFile: entry.path,
   }),
@@ -6848,6 +6849,7 @@ async function primeTabRpc(tab, { strict = false } = {}) {
     if (response.success !== false) {
       rememberTabState(tab, response.data);
       reconcileTabActivityFromState(tab, response.data);
+      return response;
     }
   } catch (error) {
     if (strict || !/Timed out waiting for RPC response/i.test(sanitizeError(error))) throw error;
@@ -6940,7 +6942,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
@@ -6995,7 +6997,14 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       await rpc.start();
     }
     tab.prompt = launch.prompt;
-    await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    if (deferPrime && sessionFile && identity.workspaceKind !== "no-project") {
+      if (!tab.rpc.isRunning()) throw new Error("Pi RPC process exited during startup");
+      tab.startupPrime = primeTabRpc(tab).catch(error => {
+        console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
+      }).finally(() => { tab.startupPrime = null; });
+    } else {
+      await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    }
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
     if (identity.workspaceKind === "no-project") {
@@ -8772,16 +8781,18 @@ function fallbackRpcResponse(tab, command, error) {
   }
 }
 
+function transcriptResponse(tab, payload) {
+  const response = rewriteArtifactsForTab(tab, payload);
+  if (Array.isArray(response?.data?.messages)) {
+    response.data.messages = filterSessionSummaryTranscriptMessages(filterIntercomTranscriptMessages(response.data.messages));
+  }
+  return response;
+}
+
 async function safeRpcResponse(tab, command, timeoutMs = REQUEST_TIMEOUT_MS) {
   try {
-    const response = rewriteArtifactsForTab(tab, responseWithPendingThinking(tab, await tab.rpc.send(command, timeoutMs)));
-    if (command?.type === "get_messages" && Array.isArray(response?.data?.messages)) {
-      response.data = {
-        ...response.data,
-        messages: filterSessionSummaryTranscriptMessages(filterIntercomTranscriptMessages(response.data.messages)),
-      };
-    }
-    return response;
+    const response = responseWithPendingThinking(tab, await tab.rpc.send(command, timeoutMs));
+    return command?.type === "get_messages" ? transcriptResponse(tab, response) : rewriteArtifactsForTab(tab, response);
   } catch (error) {
     const message = sanitizeError(error);
     if (/Pi RPC process is not running/i.test(message)) return responseWithPendingThinking(tab, fallbackRpcResponse(tab, command, error));
@@ -11639,8 +11650,17 @@ const server = createServer(async (req, res) => {
         const sessions = await sessionHistory.list();
         sendJson(res, 200, { ok: true, data: { sessions, historyBoot: bootIdentity } }, { "cache-control": "private, no-store" });
       } else {
-        const tab = await sessionHistory.open(await readJsonBody(req));
-        sendJson(res, 200, { ok: true, data: { tab: tabMeta(tab) } });
+        const body = await readJsonBody(req);
+        let messages;
+        const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
+          messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
+          return Boolean(messages?.length);
+        } : undefined);
+        const data = { tab: tabMeta(tab) };
+        if (messages?.length && tab.startupPrime) {
+          data.initialSnapshot = transcriptResponse(tab, { data: { messages } }).data;
+        }
+        sendJson(res, 200, { ok: true, data }, { "cache-control": "private, no-store" });
       }
       return;
     }
@@ -13139,6 +13159,13 @@ const server = createServer(async (req, res) => {
     const getCommand = req.method === "GET" ? commandFromGet(url.pathname) : undefined;
     if (getCommand) {
       const tab = getRequestedTab(req, url);
+      if (url.pathname === "/api/state" && tab.startupPrime) {
+        const initialState = await tab.startupPrime;
+        if (initialState && tab.rpc.isRunning()) {
+          sendJson(res, 200, responseWithPendingThinking(tab, initialState));
+          return;
+        }
+      }
       const response = await safeRpcResponse(tab, getCommand);
       if (url.pathname === "/api/messages") applyMessagesSinceParam(response, url);
       sendJson(res, response.success === false ? 400 : 200, response);

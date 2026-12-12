@@ -1489,6 +1489,8 @@ let nativeJobPollError = "";
 let backendOfflineNoticeShown = false;
 let latestMessages = [];
 let latestMessagesSessionKey = "";
+// A cached preview must still fetch the whole live transcript on a later switch.
+const provisionalTranscripts = new WeakSet();
 const tabMessagesCache = new Map();
 registerTabScoped(tabMessagesCache);
 let promptHistoryByTab = registerTabScoped(new Map(), { onDelete: () => persistPromptHistoryCache() });
@@ -18825,7 +18827,7 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
   scheduleTabsRender();
   try {
     const response = await api("/api/tabs/history", {
-      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id },
+      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: !unsettle },
     });
     if (boot !== historyBoot) return;
     const tab = response.data.tab;
@@ -18837,7 +18839,14 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
     applyTabMetadata(tab);
     if (isCurrentTabContext(context) && revision === draftNavigationRevision) {
       if (unsettle) sessionShelfHeader(destination)?.focus();
-      else await switchTab(tab.id);
+      else if (response.data.initialSnapshot?.messages?.length) {
+        const { messages } = response.data.initialSnapshot;
+        provisionalTranscripts.add(messages);
+        cacheMessagesForTab(tab.id, messages, `${tab.id}|${session.id}`);
+        void switchTab(tab.id).catch(error => {
+          addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
+        });
+      } else await switchTab(tab.id);
     }
   } catch (error) {
     addEvent(`Could not open saved session: ${error.message || error}`, "error");
@@ -45476,7 +45485,7 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
   if (!tabContext.tabId) return;
   const previousMessages = latestMessages;
   const sessionKey = resolveMessagesSessionKey(tabContext.tabId);
-  const loadDelta = !authoritative && previousMessages.length > 1 && sessionKey === latestMessagesSessionKey;
+  const loadDelta = !authoritative && !provisionalTranscripts.has(previousMessages) && previousMessages.length > 1 && sessionKey === latestMessagesSessionKey;
   const loadingRequest = beginMainOutputLoading(tabContext, loadDelta ? "Checking for new messages…" : "Loading conversation history…");
   try {
     let nextMessages = null;
