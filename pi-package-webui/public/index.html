@@ -12,7 +12,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=171" />
+    <link rel="stylesheet" href="/styles.css?v=172" />
     <link rel="stylesheet" href="/shell-workspace.css?v=9" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
@@ -1672,22 +1672,20 @@
     <dialog id="gitChangesDialog" class="extension-dialog git-changes-dialog" aria-labelledby="gitChangesTitle">
       <form method="dialog">
         <div class="git-changes-header">
-          <div>
-            <span class="git-changes-kicker">Git diff</span>
-            <h2 id="gitChangesTitle">Uncommitted Changes</h2>
-            <p id="gitChangesSubtitle" class="muted">Current thread git diff</p>
-          </div>
+          <h2 id="gitChangesTitle">Git Changes</h2>
+          <p id="gitChangesSubtitle" class="muted">Current thread git diff</p>
+          <p id="gitChangesStatus" class="git-changes-status muted" role="status" aria-live="polite"></p>
           <div class="git-changes-actions">
             <button id="gitChangesRefreshButton" type="button">Refresh</button>
             <button id="gitChangesFetchButton" type="button">Fetch</button>
-            <button id="gitChangesPullButton" class="primary" type="button" disabled>Pull</button>
+            <button id="gitChangesPullButton" type="button" disabled>Pull</button>
           </div>
+          <button id="gitChangesCloseButton" type="button" aria-label="Close" title="Close">×</button>
         </div>
-        <p id="gitChangesStatus" class="git-changes-status muted" role="status" aria-live="polite"></p>
-        <div id="gitChangesBody" class="git-changes-body"></div>
-        <menu>
-          <button id="gitChangesCloseButton" type="button">Close</button>
-        </menu>
+        <div class="git-changes-workspace">
+          <nav id="gitChangesNav" aria-label="Changed files" hidden></nav>
+          <div id="gitChangesBody" class="git-changes-body"></div>
+        </div>
       </form>
     </dialog>
 

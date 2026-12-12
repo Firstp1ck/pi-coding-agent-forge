@@ -24,7 +24,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Models and controls** | Change models and thinking effort, check Codex CLI subscription usage, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
 | **Quotes and feedback** | Cite a passage in your prompt or collect reactions to replies and tool results. Choose when Pi receives them. |
-| **Git workflows** | Inspect changes, switch branches, review diffs, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
+| **Git workflows** | Review diffs by file, switch branches, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
 | **Project utilities** | Inspect Project and Activity from one right panel, open a floating session overview, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
 | **Companion features** | Add stats, remote access, voice, `/btw`, richer Git status, themes, release tools, and other supported Pi packages. |
 | **Desktop and mobile** | Use a full desktop workspace with resizable left and right side panels, or a compact phone layout with touch-friendly navigation and controls. |
@@ -281,7 +281,7 @@ Switch branches, create a branch, or create a parallel branch worktree for isola
 
 **Optional feature needed:** None — the Git status and diff viewer are included in Pi Web UI core.
 
-Inspect staged, unstaged, untracked, and incoming changes before asking Pi to commit or publish them.
+Open **Changes** in the footer and pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
 
 ### Optional companions and usage
 

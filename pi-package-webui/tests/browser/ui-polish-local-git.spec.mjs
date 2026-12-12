@@ -169,6 +169,7 @@ test('save tracked changes through Stash', async ({ page, ownership, repo }) => 
 for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
   test(`Git tools access at ${viewport.width}px`, async ({ page, ownership, repo }, info) => {
     await page.setViewportSize(viewport);
+    await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
     await page.goto(`${ownership.baseURL}/?tab=${encodeURIComponent(ownership.tabs[0].id)}`);
     await page.locator('#sidePanelExpandButton').click();
     await page.locator('#sidePanelSectionToggleGit').click();
@@ -181,3 +182,79 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await page.screenshot({ path: info.outputPath(`git-${viewport.width}.png`) });
   });
 }
+
+test('Git Changes keeps the diff visible and distinguishes staged and unstaged copies', async ({ page, ownership, repo }) => {
+  const tracked = join(repo.cwd, 'tracked.txt');
+  await writeFile(tracked, 'indexed\n'.repeat(80));
+  repo.git('add', 'tracked.txt');
+  await writeFile(tracked, 'working tree\n');
+  for (let i = 0; i < 18; i++) {
+    await writeFile(join(repo.cwd, `file-${i}-with-a-long-name-for-narrow-layouts.md`), 'notes\n');
+  }
+  await openChanges(page, ownership, repo);
+  const body = page.locator('#gitChangesBody');
+  const nav = page.getByRole('navigation', { name: 'Changed files' });
+  const staged = body.locator('.git-diff-section-staged summary');
+  const unstaged = body.locator('.git-diff-section-unstaged summary');
+  const jump = nav.getByRole('button', { name: 'Unstaged: tracked.txt', exact: true });
+  await expect(body.locator('.git-diff-grid').first()).toBeInViewport();
+  await expect(nav.locator('.git-changes-file-list-label')).toHaveText('19 files');
+  await expect(nav.locator('.git-changes-file-jump')).toHaveCount(20);
+  const changed = body.locator('.git-diff-section-unstaged .git-diff-row.changed').first();
+  expect((await changed.locator('code.new').boundingBox()).x).toBeGreaterThan((await changed.locator('code.old').boundingBox()).x);
+  await body.evaluate(node => { node.scrollTop = 650; });
+  await expect(staged).toBeInViewport({ ratio: 0.95 });
+  await staged.click();
+  await expect(body.locator('.git-diff-section-staged .git-diff-grid')).toBeHidden();
+  await page.locator('#gitChangesRefreshButton').click();
+  await expect(page.locator('#gitChangesRefreshButton')).toBeEnabled();
+  await expect(body.locator('.git-diff-section-staged .git-diff-grid')).toBeHidden();
+  await expect(body.locator('.git-diff-section-unstaged .git-diff-grid')).toBeVisible();
+  await jump.press('Enter');
+  await expect(unstaged).toBeFocused();
+  await expect(unstaged).toBeInViewport();
+  await expect(jump).toHaveAttribute('aria-current', 'location');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const toggle = nav.getByRole('button', { name: '19 files', exact: true });
+  await toggle.click();
+  await nav.getByRole('button', { name: 'Staged: tracked.txt', exact: true }).click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(staged).toBeFocused();
+  await expect(body.locator('.git-diff-section-staged .git-diff-line.new').nth(1)).toBeInViewport();
+  await toggle.click();
+  await jump.click();
+  await expect(unstaged).toBeInViewport();
+  const oldLine = await changed.locator('code.old').boundingBox();
+  const newLine = await changed.locator('code.new').boundingBox();
+  expect(newLine.y).toBeGreaterThan(oldLine.y);
+  expect(newLine.x).toBe(oldLine.x);
+  await toggle.click();
+  for (const width of [320, 900, 1024]) {
+    await page.setViewportSize({ width, height: 650 });
+    for (const region of [body, nav.locator('.git-changes-file-list')]) {
+      expect(await region.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#gitChangesDialog')).toBeHidden();
+});
+
+test('Git Changes recovers from a failed refresh without losing the previous diff', async ({ page, ownership, repo }) => {
+  await writeFile(join(repo.cwd, 'tracked.txt'), 'first edit\n');
+  await openChanges(page, ownership, repo);
+  const refresh = page.locator('#gitChangesRefreshButton');
+  const status = page.locator('#gitChangesStatus');
+  await page.route('**/api/git-changes?*', route => route.fulfill({
+    json: { ok: false, error: 'Unable to read repository' },
+  }), { times: 1 });
+  await refresh.click();
+  await expect(status).toContainText('Unable to read repository');
+  await expect(page.locator('#gitChangesBody')).toContainText('first edit');
+  await writeFile(join(repo.cwd, 'tracked.txt'), 'second edit\n');
+  await refresh.click();
+  await expect(page.locator('#gitChangesBody')).toContainText('second edit');
+  await expect(status).not.toContainText('Unable to read repository');
+  await page.locator('#gitChangesCloseButton').click();
+  await expect(page.locator('#gitChangesDialog')).toBeHidden();
+});

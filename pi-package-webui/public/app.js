@@ -283,6 +283,7 @@ const elements = {
   gitChangesSubtitle: $("#gitChangesSubtitle"),
   gitChangesStatus: $("#gitChangesStatus"),
   gitChangesBody: $("#gitChangesBody"),
+  gitChangesNav: $("#gitChangesNav"),
   gitChangesRefreshButton: $("#gitChangesRefreshButton"),
   gitChangesFetchButton: $("#gitChangesFetchButton"),
   gitChangesPullButton: $("#gitChangesPullButton"),
@@ -21474,19 +21475,25 @@ function gitChangesChip(label, value, className = "") {
 function renderGitChangesOverview(data) {
   const summary = data?.summary || {};
   const untrackedCount = Array.isArray(data?.untracked) ? data.untracked.length : Number(summary.untracked || 0);
-  const ahead = Number(summary.ahead || 0) || 0;
-  const behind = Number(summary.behind || 0) || 0;
   const overview = make("div", "git-changes-overview");
-  overview.append(
-    gitChangesChip("repo", data?.root || "—", "wide"),
-    gitChangesChip("branch", data?.branch || "detached"),
-    gitChangesChip("ahead", ahead > 0 ? `↑${ahead}` : 0, ahead > 0 ? "warning" : "muted"),
-    gitChangesChip("remote", behind > 0 ? `↓${behind}` : 0, behind > 0 ? "danger" : "muted"),
-    gitChangesChip("staged", summary.staged || 0, "success"),
-    gitChangesChip("modified", summary.unstaged || 0, "warning"),
-    gitChangesChip("untracked", untrackedCount, "muted"),
-    gitChangesChip("conflicts", summary.conflicted || 0, (summary.conflicted || 0) > 0 ? "danger" : "muted"),
-  );
+  const counts = [
+    ["Staged", summary.staged, "success"],
+    ["Unstaged", summary.unstaged, "warning"],
+    ["Untracked", untrackedCount],
+    ["Conflicts", summary.conflicted, "danger"],
+    ["Ahead", summary.ahead, "warning"],
+    ["Behind", summary.behind, "danger"],
+  ];
+  for (const [label, count, tone] of counts) {
+    if (count > 0) overview.append(gitChangesChip(label, count, tone));
+  }
+  const fetchStateLines = gitChangesFetchStateLines();
+  if (fetchStateLines.length) {
+    const fetchNote = make("details", "git-tools-note git-fetch-state-note");
+    fetchNote.append(make("summary", undefined, "Fetch details"));
+    for (const line of fetchStateLines) fetchNote.append(make("div", undefined, line));
+    overview.append(fetchNote);
+  }
   return overview;
 }
 
@@ -21659,18 +21666,16 @@ const gitChangesCollapsedFiles = new Set();
 
 function renderGitDiffFile(file, actions = []) {
   const details = make("details", `git-diff-file ${file.className || ""}`.trim());
-  const fileKey = file.path || "diff";
-  details.open = !gitChangesCollapsedFiles.has(fileKey);
-  details.addEventListener("toggle", () => {
-    if (details.open) gitChangesCollapsedFiles.delete(fileKey);
-    else gitChangesCollapsedFiles.add(fileKey);
-  });
+  details.open = true;
   details.dataset.gitDiffFile = file.path || "diff";
   const summary = make("summary", "git-diff-file-summary");
-  summary.append(
-    make("span", "git-diff-file-name", file.path || "diff"),
-    make("span", "git-diff-file-stats", file.statsText || `+${file.additions || 0} −${file.deletions || 0}`),
+  const stats = make("span", "git-diff-file-stats", file.statsText || "");
+  if (!file.statsText) stats.append(
+    make("span", "git-additions", `+${file.additions || 0}`),
+    " ",
+    make("span", "git-deletions", `−${file.deletions || 0}`),
   );
+  summary.append(make("span", "git-diff-file-name", file.path || "diff"), stats);
   const actionButtons = gitFileActionButtons(actions);
   if (actionButtons) summary.append(actionButtons);
   details.append(summary);
@@ -21685,6 +21690,7 @@ function renderGitDiffFile(file, actions = []) {
 function renderGitDiffSection(section, files) {
   const key = String(section?.key || "diff").replace(/[^a-z0-9_-]/gi, "-");
   const wrapper = make("section", `git-diff-section git-diff-section-${key}`);
+  wrapper.dataset.section = section?.key === "commit" ? gitChangesState.commit?.hash : key;
   const header = make("div", "git-diff-section-heading");
   header.append(
     make("div", "git-diff-section-title", section?.label || "Git diff"),
@@ -21821,6 +21827,7 @@ async function loadMissingGitUntrackedContent(entry, tabId = gitChangesState.tab
 function renderGitUntrackedSection(untracked) {
   const entries = gitUntrackedEntries(untracked);
   const wrapper = make("section", "git-diff-section git-diff-section-untracked");
+  wrapper.dataset.section = "untracked";
   const header = make("div", "git-diff-section-heading");
   header.append(
     make("div", "git-diff-section-title", "Untracked"),
@@ -21833,66 +21840,84 @@ function renderGitUntrackedSection(untracked) {
   return wrapper;
 }
 
-function renderGitChangesFileList(parsedSections, untracked) {
-  const items = [];
-  for (const entry of parsedSections || []) {
-    for (const file of entry.files || []) {
-      items.push({ path: file.path || "diff", stats: file.statsText || `+${file.additions || 0} −${file.deletions || 0}`, section: entry.section?.label || "Diff" });
+function renderGitChangesFileList(body, nav) {
+  const entries = [];
+  const list = make("div", "git-changes-file-list");
+  list.id = "gitChangesFiles";
+  for (const section of body.querySelectorAll(".git-diff-section")) {
+    const label = section.querySelector(".git-diff-section-title").textContent;
+    const files = section.querySelectorAll(".git-diff-file");
+    const heading = make("h3", "git-changes-group", label);
+    heading.append(make("span", undefined, String(files.length)));
+    list.append(heading);
+    for (const file of files) {
+      const path = file.dataset.gitDiffFile;
+      const key = JSON.stringify([gitChangesState.tabId, section.dataset.section, path]);
+      file.open = !gitChangesCollapsedFiles.has(key);
+      file.addEventListener("toggle", () => {
+        if (!file.isConnected) return;
+        if (file.open) gitChangesCollapsedFiles.delete(key);
+        else gitChangesCollapsedFiles.add(key);
+      });
+      const button = make("button", "git-changes-file-jump");
+      button.type = "button";
+      button.title = label + ": " + path;
+      button.setAttribute("aria-label", button.title);
+      const split = path.lastIndexOf("/") + 1;
+      const name = make("span", "git-changes-file-path");
+      name.append(make("span", "git-changes-file-jump-name", path.slice(split)));
+      if (split) name.append(make("span", "git-changes-file-directory", path.slice(0, split - 1)));
+      button.append(name, file.querySelector(".git-diff-file-stats").cloneNode(true));
+      list.append(button);
+      entries.push({ file, button, path });
     }
   }
-  for (const entry of untracked || []) {
-    items.push({ path: entry.path, stats: entry.binary ? "binary" : "new", section: "Untracked" });
-  }
-  if (!items.length) return null;
-  const list = make("nav", "git-changes-file-list");
-  list.setAttribute("aria-label", "Changed files");
-  list.append(make("span", "git-changes-file-list-label", `${items.length} file${items.length === 1 ? "" : "s"}`));
-  for (const item of items) {
-    const button = make("button", "git-changes-file-jump");
-    button.type = "button";
-    button.dataset.gitChangesJumpFile = item.path;
-    button.title = `${item.section}: ${item.path}`;
-    button.append(make("span", "git-changes-file-jump-name", item.path), make("span", "git-changes-file-jump-meta", `${item.section} · ${item.stats}`));
-    list.append(button);
-  }
-  return list;
+
+  // A partially staged path has two distinct destinations but is only one file.
+  const count = new Set(entries.map(entry => entry.path)).size;
+  const caption = count === 1 ? "1 file" : count + " files";
+  const toggle = make("button", "git-changes-files-toggle", caption);
+  toggle.type = "button";
+  toggle.setAttribute("aria-controls", list.id);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  });
+  nav.append(make("div", "git-changes-file-list-label", caption), toggle, list);
+  nav.hidden = false;
+
+  linkGitChangesNavigation(body, list, toggle, entries);
 }
 
-function renderGitCurrentFileHeader() {
-  const header = make("button", "git-current-file-header");
-  header.type = "button";
-  header.title = "Collapse or expand the current file diff";
-  header.append(make("span", "git-current-file-label", "Current file"), make("span", "git-current-file-name", "—"), make("span", "git-current-file-toggle", "Toggle"));
-  return header;
-}
-
-function updateGitChangesCurrentFileHeader() {
-  const body = elements.gitChangesBody;
-  const header = body?.querySelector(".git-current-file-header");
-  const name = header?.querySelector(".git-current-file-name");
-  if (!body || !header || !name) return;
-  const files = Array.from(body.querySelectorAll(".git-diff-file[data-git-diff-file]"));
-  if (!files.length) {
-    name.textContent = "—";
-    return;
-  }
-  const bodyRect = body.getBoundingClientRect();
-  const headerRect = header.getBoundingClientRect();
-  const markerY = Math.min(bodyRect.bottom - 1, Math.max(bodyRect.top, headerRect.bottom + 8));
-  let current = files[0];
-  for (const file of files) {
-    const rect = file.getBoundingClientRect();
-    if (rect.top <= markerY && rect.bottom > markerY) {
-      current = file;
-      break;
+function linkGitChangesNavigation(body, list, toggle, entries) {
+  let current;
+  function markCurrent(entry) {
+    if (entry === current) return;
+    current?.button.removeAttribute("aria-current");
+    current = entry;
+    current.button.setAttribute("aria-current", "location");
+    if (list.clientHeight && !list.contains(document.activeElement)) {
+      current.button.scrollIntoView({ block: "nearest" });
     }
-    if (rect.top <= markerY) current = file;
-    else break;
   }
-  const currentPath = current?.dataset.gitDiffFile || "—";
-  name.textContent = currentPath;
-  header.dataset.gitCurrentFile = currentPath;
-  header.setAttribute("aria-expanded", String(current?.open !== false));
+  for (const entry of entries) {
+    entry.button.addEventListener("click", () => {
+      toggle.setAttribute("aria-expanded", "false");
+      entry.file.open = true;
+      entry.file.querySelector("summary").focus({ preventScroll: true });
+      entry.file.scrollIntoView({ block: "start" });
+      markCurrent(entry);
+    });
+  }
+  function followScroll() {
+    const top = body.getBoundingClientRect().top + 2;
+    // The last few summaries may never reach the top of a tall viewport.
+    if (current && body.scrollTop + body.clientHeight >= body.scrollHeight - 1 &&
+        current.file.getBoundingClientRect().bottom > top) return;
+    markCurrent(entries.find(entry => entry.file.getBoundingClientRect().bottom > top) || entries.at(-1));
+  }
+  body.onscroll = followScroll;
+  requestAnimationFrame(() => { if (list.isConnected) followScroll(); });
 }
 
 function gitChangesGeneratedLabel(data) {
@@ -22053,10 +22078,15 @@ function renderGitChangesDialog() {
   if (elements.gitChangesTitle) elements.gitChangesTitle.textContent = commitView ? "Git Commit" : "Git Changes";
   if (elements.gitChangesSubtitle) {
     const commitData = data?.commit || commit;
-    const base = commitView
-      ? [commitData?.shortHash || String(commitData?.hash || "").slice(0, 12), commitData?.subject, data?.root].filter(Boolean).join(" · ") || "Commit diff"
-      : data?.root ? `${data.branch || "detached"} · ${data.root}` : "Current thread git diff";
-    elements.gitChangesSubtitle.textContent = !commitView && data?.remote?.upstream ? `${base} · upstream ${data.remote.upstream}` : base;
+    if (commitView) {
+      elements.gitChangesSubtitle.textContent = [commitData?.shortHash || String(commitData?.hash || "").slice(0, 12), commitData?.subject, data?.root].filter(Boolean).join(" · ") || "Commit diff";
+    } else if (data?.root) {
+      const branch = make("strong", "git-changes-branch", data.branch || "detached");
+      elements.gitChangesSubtitle.replaceChildren(branch, " · " + data.root);
+      if (data.remote?.upstream) elements.gitChangesSubtitle.append(" · upstream " + data.remote.upstream);
+    } else {
+      elements.gitChangesSubtitle.textContent = "Current thread git diff";
+    }
   }
   if (elements.gitChangesRefreshButton) {
     elements.gitChangesRefreshButton.disabled = loading || busyAction;
@@ -22086,6 +22116,10 @@ function renderGitChangesDialog() {
   }
 
   const body = elements.gitChangesBody;
+  const nav = elements.gitChangesNav;
+  nav.replaceChildren();
+  nav.hidden = true;
+  body.onscroll = null;
   body.replaceChildren();
   if (loading && !data) {
     body.append(make("div", "git-changes-empty", "Loading git diff…"));
@@ -22106,13 +22140,8 @@ function renderGitChangesDialog() {
     if (panel) body.append(panel);
   }
   if (!commitView) {
-    body.append(renderGitChangesOverview(data));
-    const fetchStateLines = gitChangesFetchStateLines();
-    if (fetchStateLines.length) {
-      const fetchNote = make("div", "git-tools-note git-fetch-state-note");
-      for (const line of fetchStateLines) fetchNote.append(make("div", undefined, line));
-      body.append(fetchNote);
-    }
+    const overview = renderGitChangesOverview(data);
+    if (overview.childElementCount) body.append(overview);
     if (diverged && !hasOperation) body.append(renderGitDivergedBar(data));
   }
   const parsedSections = (Array.isArray(data.sections) ? data.sections : [])
@@ -22120,11 +22149,6 @@ function renderGitChangesDialog() {
     .filter((entry) => entry.files.length > 0);
   const untracked = gitUntrackedEntries(data.untracked);
   const hasVisibleFiles = parsedSections.length > 0 || untracked.length > 0;
-  if (hasVisibleFiles) {
-    const fileList = renderGitChangesFileList(parsedSections, untracked);
-    if (fileList) body.append(fileList);
-    body.append(renderGitCurrentFileHeader());
-  }
   for (const entry of parsedSections) body.append(renderGitDiffSection(entry.section, entry.files));
   if (untracked.length) body.append(renderGitUntrackedSection(untracked));
   if (!hasVisibleFiles && !hasOperation) {
@@ -22132,7 +22156,7 @@ function renderGitChangesDialog() {
     body.append(make("div", "git-changes-empty success", emptyMessage));
   }
   if (!commitView) body.append(renderGitToolsSection());
-  if (hasVisibleFiles) requestAnimationFrame(updateGitChangesCurrentFileHeader);
+  if (hasVisibleFiles) renderGitChangesFileList(body, nav);
 }
 
 async function loadGitChangesDialog(tabContext = activeTabContext()) {
@@ -22394,7 +22418,7 @@ async function runGitFileAction(action, path) {
     const candidates = [...(elements.gitChangesBody?.querySelectorAll(`.git-file-action[data-git-file-action-path="${CSS.escape(path)}"]`) || [])];
     const target = candidates.find((node) => node.textContent === focusedActionLabel) || candidates[0]
       || elements.gitChangesBody?.querySelector(".git-file-action") || elements.gitChangesDialog?.querySelector("button");
-    target?.focus?.({ preventScroll: true });
+    target?.focus?.();
   };
   gitChangesState = { ...gitChangesState, busyPath: path };
   renderGitChangesDialog();
@@ -50618,26 +50642,6 @@ elements.gitChangesRefreshButton?.addEventListener("click", refreshGitChangesDia
 elements.gitChangesFetchButton?.addEventListener("click", () => fetchGitChangesDialog().catch((error) => addEvent(error.message || String(error), "error")));
 elements.gitChangesPullButton?.addEventListener("click", () => pullGitChangesDialog().catch((error) => addEvent(error.message || String(error), "error")));
 elements.gitChangesCloseButton?.addEventListener("click", closeGitChangesDialog);
-elements.gitChangesBody?.addEventListener("scroll", updateGitChangesCurrentFileHeader, { passive: true });
-elements.gitChangesBody?.addEventListener("click", (event) => {
-  const currentHeader = event.target.closest(".git-current-file-header[data-git-current-file]");
-  if (currentHeader) {
-    const path = currentHeader.dataset.gitCurrentFile || "";
-    const file = elements.gitChangesBody?.querySelector(`.git-diff-file[data-git-diff-file=\"${CSS.escape(path)}\"]`);
-    if (!file) return;
-    file.open = !file.open;
-    updateGitChangesCurrentFileHeader();
-    return;
-  }
-  const button = event.target.closest("[data-git-changes-jump-file]");
-  if (!button) return;
-  const path = button.dataset.gitChangesJumpFile || "";
-  const file = elements.gitChangesBody?.querySelector(`.git-diff-file[data-git-diff-file=\"${CSS.escape(path)}\"]`);
-  if (!file) return;
-  file.open = true;
-  file.scrollIntoView({ block: "start", behavior: "smooth" });
-  requestAnimationFrame(updateGitChangesCurrentFileHeader);
-});
 elements.gitChangesDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeGitChangesDialog();
