@@ -18,7 +18,7 @@ export function normalizeSessionFilePath(value) {
  * directory (such as ~/.pi pointing into a dotfiles repo) still canonicalizes
  * instead of silently comparing against the unresolved path.
  */
-function canonicalSessionPath(value) {
+export function canonicalSessionPath(value) {
   const resolved = normalizeSessionFilePath(value);
   if (!resolved) return "";
   try {

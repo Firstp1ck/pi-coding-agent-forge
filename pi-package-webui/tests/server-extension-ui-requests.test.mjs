@@ -62,7 +62,9 @@ function request(id, patch = {}) {
 }
 
 test("the module and inert factory expose exactly the fixed API", () => {
-  assert.deepEqual(Object.keys(adapter), ["createExtensionUiRequestService"]);
+  assert.deepEqual(Object.keys(adapter), [
+    "createExtensionUiRequestService", "isPendingExtensionUiRequest", "pendingExtensionUiRequests", "timestampPendingRequest",
+  ]);
   const unexpected = () => assert.fail("factory must not invoke dependencies");
   const service = adapter.createExtensionUiRequestService({
     truncateStatusText: unexpected,

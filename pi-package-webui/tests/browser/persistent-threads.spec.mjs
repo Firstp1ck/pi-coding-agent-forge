@@ -1,0 +1,132 @@
+import { writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { expect } from '@playwright/test';
+import { test } from './session-fixture.mjs';
+
+test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+});
+
+const shelf = (page, section) => page.locator(`[data-session-shelf-body="${section}"]`);
+const settled = page => page.locator('[data-session-shelf-toggle="settled"]');
+
+test('saved threads are available with zero live tabs and resume exactly once', async ({ page, ownership }, info) => {
+  await ownership.api('/api/tabs/close', { ids: ownership.tabs.map(t => t.id), allowEmpty: true });
+  await page.goto(ownership.baseURL);
+  await expect(settled(page)).toContainText('1');
+  await settled(page).click();
+  const saved = shelf(page, 'settled').getByRole('button', { name: /Ownership resume target/ });
+  await expect(saved).toBeVisible();
+  expect((await ownership.api('/api/tabs')).tabs).toEqual([]);
+  await page.locator('.session-shelves').screenshot({ path: info.outputPath('saved-threads.png') });
+  await saved.click();
+  await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(1);
+  await expect(page.locator('#tabBar [data-tab-id] [aria-selected="true"]')).toBeVisible();
+  const { tabs } = await ownership.api('/api/tabs');
+  expect(tabs.map(t => t.sessionFile)).toEqual([ownership.sessionPath]);
+  await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(1);
+  await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
+});
+
+test('a pending or failed scan cannot look like an empty history', async ({ page, ownership }, info) => {
+  const { promise, resolve } = Promise.withResolvers();
+  await page.route('**/api/tabs/history', async route => {
+    await promise;
+    await route.fulfill({ status: 503, json: { error: 'History unavailable' } });
+  }, { times: 1 });
+  try {
+    await page.goto(ownership.baseURL);
+    await expect(settled(page)).toContainText('…');
+    await expect(settled(page)).toHaveAccessibleName(/Loading saved sessions/);
+    await settled(page).screenshot({ path: info.outputPath('loading.png') });
+  } finally {
+    resolve();
+  }
+  await expect(settled(page)).toContainText('!');
+  await settled(page).click();
+  await shelf(page, 'settled').getByRole('button', { name: 'Retry loading saved sessions' }).click();
+  await expect(settled(page)).toContainText('1');
+  await expect(shelf(page, 'settled').locator('[data-saved-session]')).toHaveCount(1);
+});
+
+test('first catalog settles saved idle sessions while work and pending input stay visible', async ({ page, ownership }, info) => {
+  const [working, blocked] = ownership.tabs;
+  const idle = (await ownership.api('/api/switch-session?tab=' + working.id, { sessionPath: ownership.sessionPath })).tab;
+  await ownership.api('/api/prompt?tab=' + working.id, { message: 'fixture continuity held stream', requestId: 'history-held-12345678' });
+  await ownership.api('/api/prompt?tab=' + blocked.id, { message: 'fixture mobile blocker', requestId: 'history-blocker-12345678' });
+  await page.goto(ownership.baseURL);
+  await expect(shelf(page, 'working').locator(`[data-tab-id="${working.id}"]`)).toBeVisible();
+  await expect(shelf(page, 'inbox').locator(`[data-tab-id="${blocked.id}"]`)).toContainText('Input needed');
+  await expect(settled(page)).toContainText('1');
+  await settled(page).click();
+  const row = `[data-tab-id="${idle.id}"]`;
+  await expect(shelf(page, 'settled').locator(row)).toBeVisible();
+  await page.locator('.session-shelves').screenshot({ path: info.outputPath('live-threads.png') });
+  await shelf(page, 'settled').locator(row).locator('[data-settlement-action="restore"]').click();
+  await page.reload();
+  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
+  await expect(settled(page)).toContainText('0');
+});
+
+test('Undo, Resume and the sidebar share one Pi process for a saved file', async ({ ownership }) => {
+  const sessionPath = ownership.sessionPath;
+  const resume = () => ownership.api('/api/switch-session?tab=' + ownership.tabs[0].id, { sessionPath });
+  const original = (await resume()).tab;
+  await ownership.api('/api/tabs/close', { ids: [original.id] });
+  const { sessions } = await ownership.api('/api/tabs/history');
+  const [sidebar, picker, undo] = await Promise.all([
+    ownership.api('/api/tabs/history', { sessionPath, sessionId: sessions[0].id }),
+    resume(),
+    ownership.api('/api/tabs/reopen', { id: original.id }),
+  ]);
+  expect(picker.tab.id).toBe(sidebar.tab.id);
+  expect(undo.tab.id).toBe(sidebar.tab.id);
+  expect((await ownership.api('/api/tabs')).tabs.filter(t => t.sessionFile === sessionPath)).toHaveLength(1);
+});
+
+test('saved history reaches beyond the Resume picker limit without spawning Pi', async ({ page, ownership }) => {
+  const large = process.env.PI_WEBUI_HISTORY_BENCH === '1';
+  const count = 250;
+  const dir = dirname(ownership.sessionPath);
+  const payload = 'x'.repeat(large ? 512 * 1024 : 128);
+  for (let i = 0; i < count; i++) {
+    const timestamp = new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString();
+    const entries = [
+      { type: 'session', version: 3, id: 'item-' + i, timestamp, cwd: ownership.tabs[0].cwd },
+      { type: 'message', id: 'u', parentId: null, timestamp, message: { role: 'user', content: 'Project ' + i } },
+      { type: 'message', id: 't', parentId: 'u', timestamp, message: { role: 'toolResult', content: [{ type: 'text', text: payload }] } },
+      { type: 'session_info', name: 'Review ' + i, id: 's', parentId: 't', timestamp },
+    ];
+    await writeFile(join(dir, i + '.jsonl'), entries.map(item => JSON.stringify(item)).join('\n') + '\n');
+  }
+  await page.addInitScript(() => {
+    localStorage.setItem('pi-webui-session-shelves-v1', JSON.stringify({
+      v: 1, settled: [], expanded: { inbox: true, working: true, settled: true },
+    }));
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector('[data-saved-session]')) return;
+      observer.disconnect();
+      requestAnimationFrame(() => { window.historyReadyMs = performance.now(); });
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  for (let i = 0; i < (large ? 5 : 1); i++) {
+    await page.goto(ownership.baseURL);
+    await page.waitForFunction(() => window.historyReadyMs > 0);
+    await expect(settled(page)).toContainText('251');
+    await expect(page.locator('[data-saved-session]')).toHaveCount(50);
+    await expect(page.locator('[data-saved-session]').first()).toContainText('Review 249');
+    if (large) console.log('history', i, await page.evaluate(() => ({
+      pageMs: window.historyReadyMs,
+      requestMs: performance.getEntriesByType('resource').find(entry => entry.name.endsWith('/api/tabs/history')).duration,
+    })));
+  }
+  for (let i = 0; i < 5; i++) await page.locator('[data-history-more]').click();
+  await expect(page.locator('[data-saved-session]')).toHaveCount(count + 1);
+  await expect(page.locator('[data-saved-session]').last()).toContainText('Ownership resume target');
+  expect((await ownership.api('/api/tabs')).tabs).toHaveLength(2);
+});

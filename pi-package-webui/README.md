@@ -17,7 +17,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 
 | Area | Highlights |
 | --- | --- |
-| **Sessions and workspaces** | Start a No Project conversation in its own folder, run several isolated Pi sessions, resume prior work in a new terminal without replacing the current one, switch projects, save unfinished No Project conversations as browser drafts, preserve per-tab drafts, add another tab directly from the tab strip, and create branch worktrees. Organize the compact sidebar into Inbox, Working, and Settled. |
+| **Sessions and workspaces** | Start a No Project conversation in its own folder, run several isolated Pi sessions, resume prior work in a new terminal without replacing the current one, switch projects, save unfinished No Project conversations as browser drafts, preserve per-tab drafts, add another tab directly from the tab strip, and create branch worktrees. Pick up saved Pi threads from the compact sidebar after a restart. |
 | **Live agent work** | Follow streaming Markdown with syntax highlighting for code blocks, grouped consecutive thinking, tool output, queues, todo progress, managed agent runs, and direct agent-to-agent conversations without leaving the browser. |
 | **Managed startup** | Launch integrations can prepare a startup receipt, confirm matching backend readiness, and cancel provisional sessions after a failed start. Existing sessions stay retained. |
 | **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
@@ -95,7 +95,9 @@ The **New thread** button opens a searchable folder list: the current folder, No
 
 In the folder picker, **Pinned folders** appears above **Current location**, and **Create a folder** appears above the folder list. Both sections start expanded and can be collapsed.
 
-The compact left sidebar keeps idle, finished, and input-waiting sessions in **Inbox**, with active work in **Working**. Choose **Settle** (✓) on a finished session to move it into **Settled**, collapsed by default. Expand it and choose **Restore** (↥) to bring a session back. New work or a request for input brings it back automatically. Settling does not close the session.
+After a restart, expand **Settled** in the compact left sidebar and select a saved Pi thread to resume it in its original folder. You can do this even when no threads are open. **Working** shows active sessions. A thread that needs your input appears in **Inbox** with an **Input needed** label.
+
+Choose **Settle** (✓) to move an idle or finished thread out of Inbox without closing it. Choose **Restore** (↥) to bring it back. New work or a request for input brings it back automatically.
 
 In the compact layout, **Ctrl/Cmd+K** opens the same **All tools** search. Session and Project menus offer a short list of actions; **More actions** opens the full catalog. The **Attention** button separates decisions waiting for you, running sessions, and finished work. Select a decision to open its session's response dialog.
 

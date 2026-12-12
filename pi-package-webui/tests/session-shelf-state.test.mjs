@@ -346,3 +346,19 @@ test("invalid controls and incomplete catalogs never mutate persisted choices", 
   assert.deepEqual(owner.snapshot(), before);
   assert.equal(writeCount(storage), 1);
 });
+
+test("the first server snapshot settles only idle history once and retains later choices", () => {
+  const storage = fakeStorage();
+  const owner = createSessionShelfState({ storage });
+  const records = [session("idle"), session("busy", { state: "working" }), session("waiting", { state: "input" })];
+  const first = owner.reconcile(records, { initialBoot: "first" });
+  assert.deepEqual(first.settled, [records[0]]);
+  assert.deepEqual(first.working, [records[1]]);
+  assert.deepEqual(first.inbox, [records[2]]);
+  assert.equal(writeCount(storage), 1);
+  owner.restore("idle");
+  const reloaded = createSessionShelfState({ storage });
+  assert.deepEqual(reloaded.reconcile(records, { initialBoot: "first" }).settled, []);
+  assert.deepEqual(reloaded.reconcile(records, { initialBoot: "next" }).settled, [records[0]]);
+  assert.deepEqual(reloaded.reconcile([session("idle", { completionSerial: 1 })]).settled, []);
+});

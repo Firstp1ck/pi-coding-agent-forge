@@ -1813,6 +1813,14 @@ const sessionShelfState = createSessionShelfState({ storage: (() => {
   try { return window.localStorage; } catch { return null; }
 })() });
 let sessionShelves = null;
+let historyBoot = null;
+let savedSessions = [];
+let historyRequest = 0;
+let previousLiveFiles = new Set();
+let historyStatus = "initial";
+const HISTORY_PAGE_SIZE = 50;
+let historyLimit = HISTORY_PAGE_SIZE;
+let openingSession = null;
 let renderedSessionShelves = false;
 let settledSessionIds = new Set();
 let focusedShell = null;
@@ -18087,7 +18095,8 @@ function terminalTabWorkspaceName(tab) {
 }
 
 function terminalTabMeta(tab, indicator) {
-  const parts = [tab.running ? `${indicator.meta} · ${terminalTabWorkspaceName(tab)}` : "stopped"];
+  const status = indicator.state === "blocked" && usesSessionShelves() ? "Input needed" : indicator.meta;
+  const parts = [tab.running ? `${status} · ${terminalTabWorkspaceName(tab)}` : "stopped"];
   if (tabAppRunnerRunningRun(tab)) parts.push("app runner");
   if (tabConversationModeActive(tab)) parts.push("voice");
   if (tabWorkflowModeActive(tab)) parts.push("workflow mode");
@@ -18568,6 +18577,101 @@ function renderClientDraft(draft) {
   return row;
 }
 
+async function refreshSavedSessions() {
+  if (!historyBoot) return;
+  if (!usesSessionShelves()) {
+    historyStatus = "initial";
+    historyRequest++;
+    return;
+  }
+  const serial = ++historyRequest;
+  historyStatus = "loading";
+  try {
+    const { data } = await api("/api/tabs/history", { scoped: false, timeoutMs: 60_000 });
+    if (serial !== historyRequest) return;
+    if (data?.historyBoot !== historyBoot || !Array.isArray(data.sessions)) {
+      throw new Error("The server changed while loading saved sessions.");
+    }
+    savedSessions = data.sessions;
+    historyStatus = "ready";
+  } catch (error) {
+    if (serial !== historyRequest) return;
+    historyStatus = "failed";
+    addEvent(`Could not load saved sessions: ${error.message || error}`, "error");
+  }
+  scheduleTabsRender();
+}
+
+async function resumeSavedSession(session) {
+  if (openingSession) return;
+  const context = activeTabContext();
+  const revision = draftNavigationRevision;
+  const boot = historyBoot;
+  openingSession = session.path;
+  scheduleTabsRender();
+  try {
+    const response = await api("/api/tabs/history", {
+      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id },
+    });
+    if (boot !== historyBoot) return;
+    const tab = response.data.tab;
+    applyTabMetadata(tab);
+    if (isCurrentTabContext(context) && revision === draftNavigationRevision) await switchTab(tab.id);
+  } catch (error) {
+    addEvent(`Could not open saved session: ${error.message || error}`, "error");
+    void refreshSavedSessions();
+  } finally {
+    openingSession = null;
+    scheduleTabsRender();
+  }
+}
+
+function renderSavedSessions(slot, expanded) {
+  if (!historyBoot) return 0;
+  const live = new Set(tabs.map(tab => tab.historyPath || tab.sessionFile).filter(Boolean));
+  if (historyStatus === "initial" || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions();
+  previousLiveFiles = live;
+  const available = savedSessions.filter(session => !live.has(session.path));
+  if (!expanded) return available.length;
+  if (historyStatus === "failed") {
+    const retry = make("button", "terminal-tab-button", "Retry loading saved sessions");
+    retry.type = "button";
+    retry.addEventListener("click", refreshSavedSessions);
+    slot.append(retry);
+  } else if (historyStatus === "loading") {
+    slot.append(make("span", "terminal-tab-meta", "Loading saved sessions…"));
+  }
+  for (const session of available.slice(0, historyLimit)) {
+    const row = make("div", "terminal-tab activity-idle");
+    const button = make("button", "terminal-tab-button");
+    button.type = "button";
+    button.dataset.savedSession = session.path;
+    const title = threadDisplayTitle(session.title);
+    button.disabled = openingSession === session.path;
+    const modified = session.modified ? new Date(session.modified) : null;
+    const meta = button.disabled ? "Opening…" : [tabGroupTitle(session.cwd, "Saved"), modified?.toLocaleDateString()].filter(Boolean).join(" · ");
+    appendTerminalTabContent(button, { title, meta });
+    applyStyledTooltip(button, `${title}\n${session.cwd}\n${modified?.toLocaleString() || ""}`,
+      { ariaLabel: `Resume ${title} in ${session.cwd}`, targetKey: `saved:${session.path}` });
+    button.addEventListener("click", () => void resumeSavedSession(session));
+    row.append(button);
+    slot.append(row);
+  }
+  if (available.length > historyLimit) {
+    const more = make("button", "terminal-tab-button", "Show more saved sessions");
+    more.type = "button";
+    more.dataset.historyMore = "true";
+    more.addEventListener("click", () => {
+      const next = historyLimit;
+      historyLimit += HISTORY_PAGE_SIZE;
+      renderTabs();
+      slot.querySelectorAll("[data-saved-session]")[next]?.focus();
+    });
+    slot.append(more);
+  }
+  return available.length;
+}
+
 function renderSessionShelves(groups, subagentGroups, projection) {
   if (!sessionShelves) sessionShelves = createSessionShelves({ document, onToggle(section, expanded) {
     const result = sessionShelfState.setExpanded(section, expanded);
@@ -18608,12 +18712,15 @@ function renderSessionShelves(groups, subagentGroups, projection) {
       } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
     }
   }
-  sessionShelves.update({ counts, expanded: projection.expanded });
+  counts.settled += renderSavedSessions(sessionShelves.slots.settled, projection.expanded.settled);
+  sessionShelves.update({ counts, expanded: projection.expanded, historyStatus: historyBoot ? historyStatus : null });
   elements.tabBar.append(elements.newTabMenu, sessionShelves.element);
   return groupKeys;
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
+  if (node?.dataset?.historyMore) return "saved:more";
   if (node?.dataset?.sessionShelfToggle) return `session-shelf:${node.dataset.sessionShelfToggle}`;
   const draftId = node?.closest?.("[data-draft-id]")?.dataset?.draftId;
   if (draftId) return `client-${draftId}:${node.classList.contains("terminal-tab-close") ? "close" : "switch"}`;
@@ -18834,6 +18941,19 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     syncBlockedTabNotificationsFromTabs(tabs, previousTabs);
     syncAgentDoneNotificationsFromTabs(tabs, previousTabs);
   }
+  const historyChanged = historyBoot !== (response.data?.historyBoot || null);
+  if (historyChanged) {
+    historyBoot = response.data?.historyBoot || null;
+    historyRequest++;
+    historyStatus = "initial";
+    savedSessions = [];
+    historyLimit = HISTORY_PAGE_SIZE;
+    if (historyBoot) {
+      // A blank, newly created terminal has no saved conversation yet.
+      const previousSessions = tabs.filter(tab => tab.hasSavedSession);
+      reconcileSessionShelves(previousSessions, { initialBoot: historyBoot });
+    }
+  }
   const requested = selectStored ? requestedTabIdFromUrl() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
   if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
@@ -18846,7 +18966,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     setWorkspaceDashboardCollapsed(false, { persist: false });
   }
   renderSessionSkillTags(activeTabId);
-  if (tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
+  if (historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   prefetchInactiveTabCommandCatalogs();
   return tabs;
@@ -43302,6 +43422,7 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-rename", { method: "POST", body: { sessionPath: selectedItem.session.path, name: nextName } });
+        void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Renamed session metadata.", level: "info" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
       } catch (error) {
@@ -43321,6 +43442,7 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-delete", { method: "POST", body: { sessionPath: selectedItem.session.path, confirmed: true } });
+        void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Session deleted.", level: "warn" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
       } catch (error) {

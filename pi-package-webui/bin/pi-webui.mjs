@@ -56,6 +56,7 @@ import { attachWebuiStartup, consumeWebuiStartupEnvironment, discoverStartAttach
 import { deriveSupervisorRecoveryToken } from "../lib/rpc-supervisor-protocol.mjs";
 import { readSupervisorState, supervisorPaths } from "../lib/rpc-supervisor-state.mjs";
 import {
+  canonicalSessionPath,
   collectOpenSessionFiles,
   deleteSessionFile,
   isSessionPathAllowed,
@@ -90,6 +91,7 @@ import { updateStatePaths } from "../lib/update/journal.mjs";
 import { createRestoreFile, listenWithRetry, probeStartupRestore, readRestoreFileOnce, sweepRestoreFiles } from "../lib/update/supervisor.mjs";
 import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optional-feature-catalog.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
+import { createSessionHistory } from "../lib/server/session-history.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
@@ -4769,6 +4771,15 @@ try {
 }
 
 const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
+const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
+  root: sessionStorageDir,
+  customDir: configuredSessionDir(),
+  findOpen: file => [...tabs.values()].find(tab => canonicalSessionPath(tabRestorableSessionFile(tab)) === file),
+  resume: entry => createTab({
+    title: uniqueTabTitle(entry.title, null), titleSource: "auto",
+    conversationStarted: true, cwd: entry.cwd, sessionFile: entry.path,
+  }),
+}) : null;
 
 await initializeWebuiShellRollout({
   additionalEvidencePaths: [
@@ -6752,7 +6763,15 @@ async function reconcileWorkingTabActivity(tab) {
 
 async function listTabsWithReconciledActivity() {
   await Promise.all([...tabs.values()].map(reconcileWorkingTabActivity));
-  return listTabs();
+  const snapshot = listTabs();
+  // Pi assigns the next filename before the first turn. A reserved path
+  // alone does not establish that there is a saved conversation.
+  if (sessionHistory) await Promise.all(snapshot.map(async tab => {
+    if (!tab.sessionFile) return;
+    const info = await stat(tab.sessionFile).catch(() => null);
+    tab.hasSavedSession = Boolean(info?.isFile());
+  }));
+  return snapshot;
 }
 
 function updateTabActivityFromEvent(tab, event) {
@@ -7050,6 +7069,17 @@ async function hydrateManagedTabs(snapshot) {
   }
 
   for (const event of snapshot.replay || []) dispatchRpcSupervisorEvent(event);
+  // The handoff cursor may follow a still-open dialog, or a gap may
+  // replay a dialog whose one-way answer never appeared in the event ring.
+  for (const managed of managedTabs) {
+    if (!Array.isArray(managed.pendingInput)) continue;
+    const tab = tabs.get(managed.id);
+    if (!managed.pendingInputIncomplete) clearPendingExtensionUiRequests(tab);
+    else markRpcSupervisorDiscontinuity("input snapshot exceeded the supervisor handoff budget");
+    for (const request of managed.pendingInput) {
+      if (isPendingExtensionUiRequest(request)) tab.pendingExtensionUiRequests.set(String(request.id), request);
+    }
+  }
   return hydrated;
 }
 
@@ -7058,12 +7088,18 @@ function firstTab() {
 }
 
 function tabMeta(tab) {
+  const sessionFile = tabRestorableSessionFile(tab);
+  if (tab.historyFile !== sessionFile) {
+    tab.historyFile = sessionFile;
+    tab.historyPath = sessionHistory && sessionFile ? canonicalSessionPath(sessionFile) : undefined;
+  }
   return {
     id: tab.id,
     index: tab.index,
     title: tab.title,
     titleSource: tab.titleSource || "default",
     conversationStarted: !!tab.conversationStarted,
+    ...(tab.historyPath && tab.historyPath !== sessionFile && { historyPath: tab.historyPath }),
     cwd: tab.cwd,
     workspaceKind: tab.workspaceKind,
     noProjectId: tab.noProjectId,
@@ -9868,6 +9904,10 @@ async function runCloneCommand(tab) {
   });
 }
 
+function openSessionOnce(sessionFile, launch) {
+  return sessionHistory ? sessionHistory.openOnce(sessionFile, launch) : launch();
+}
+
 async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requirePersistentSessions();
   const targetPath = resolveTabPath(sourceTab, sessionPath);
@@ -9876,23 +9916,25 @@ async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requireAllowedSessionPath(targetPath);
   const targetStats = await stat(targetPath).catch(() => null);
   if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
-  let manager;
-  if (options.agent === "omp") {
-    const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
-    if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
-    manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
-  } else manager = SessionManager.open(targetPath, configuredSessionDir());
-  const sessionName = manager.getSessionName();
-  const resumedTab = await createTab({
-    title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
-    titleSource: sessionName ? "explicit" : undefined,
-    conversationStarted: true,
-    cwd: manager.getCwd(),
-    sessionFile: manager.getSessionFile(),
+  const resumedTab = await openSessionOnce(targetPath, async () => {
+    let manager;
+    if (options.agent === "omp") {
+      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
+      if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
+      manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
+    } else manager = SessionManager.open(targetPath, configuredSessionDir());
+    const sessionName = manager.getSessionName();
+    return createTab({
+      title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
+      titleSource: sessionName ? "explicit" : undefined,
+      conversationStarted: true,
+      cwd: manager.getCwd(),
+      sessionFile: manager.getSessionFile(),
+    });
   });
   return rpcSuccess("switch_session", {
-    message: "Resumed selected session in a new thread.",
-    result: { cancelled: false, sessionFile: manager.getSessionFile() },
+    message: "Opened the selected session.",
+    result: { cancelled: false, sessionFile: targetPath },
     tab: tabMeta(resumedTab),
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
@@ -11551,7 +11593,23 @@ const server = createServer(async (req, res) => {
       // Do not serve empty or partial tab catalogs during startup restoration,
       // or reconnecting browsers will retire live tabs' drafts and prompt history.
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
-      sendJson(res, 200, { ok: true, data: { tabs: await listTabsWithReconciledActivity() } });
+      sendJson(res, 200, { ok: true, data: {
+        tabs: await listTabsWithReconciledActivity(),
+        historyBoot: sessionHistory ? bootIdentity : null,
+      } });
+      return;
+    }
+
+    if (url.pathname === "/api/tabs/history" && (req.method === "GET" || req.method === "POST")) {
+      if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
+      if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
+      if (req.method === "GET") {
+        const sessions = await sessionHistory.list();
+        sendJson(res, 200, { ok: true, data: { sessions, historyBoot: bootIdentity } }, { "cache-control": "private, no-store" });
+      } else {
+        const tab = await sessionHistory.open(await readJsonBody(req));
+        sendJson(res, 200, { ok: true, data: { tab: tabMeta(tab) } });
+      }
       return;
     }
 
@@ -11744,7 +11802,7 @@ const server = createServer(async (req, res) => {
       const index = closedRestorableTabs.findIndex((item) => item.id === wanted);
       if (!wanted || index === -1) throw makeHttpError(404, "That closed thread can no longer be reopened");
       const descriptor = closedRestorableTabs[index];
-      const tab = await createTab({
+      const tab = await openSessionOnce(descriptor.sessionFile, () => createTab({
         title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
         titleSource: descriptor.titleSource,
         conversationStarted: descriptor.conversationStarted,
@@ -11752,8 +11810,9 @@ const server = createServer(async (req, res) => {
         workspaceKind: descriptor.workspaceKind,
         noProjectId: descriptor.noProjectId,
         sessionFile: descriptor.sessionFile,
-      });
-      closedRestorableTabs.splice(index, 1);
+      }));
+      const position = closedRestorableTabs.indexOf(descriptor);
+      if (position !== -1) closedRestorableTabs.splice(position, 1);
       sendJson(res, 201, { ok: true, data: { tab: tabMeta(tab), tabs: listTabs() } });
       return;
     }

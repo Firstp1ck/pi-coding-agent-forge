@@ -138,6 +138,18 @@ Project and Activity are inspector destination tabs. `shell-workspace.mjs` keeps
 
 `session-shelves.mjs` owns stable headers and body slots. The app owns the rows and renders shelf-qualified group fragments while preserving canonical custom group IDs. Settle/Restore callbacks revalidate session lifetime and identity; group close uses only the fragment's tab IDs. The canonical tablist owns selection controls, separate from action buttons. Classic, top navigation, and mobile use the original list.
 
+The first complete `GET /api/tabs` response for a new `historyBoot` seeds idle, persisted or retained tabs once per browser. The focused left sidebar separately requests `GET /api/tabs/history`. These metadata rows are implicitly settled, excluded by live session path and never added to tab polling, draft ownership or the browser settlement limit. `POST /api/tabs/history` checks the selected path and ID against the server catalog and the current file header, then reuses an existing tab or shares an in-flight open. Both operations work with zero live tabs.
+
+The history scanner handles the flat directory selected with `--session-dir` and the default per-project layout. It confines canonical paths to the configured root and deduplicates aliases before reading. Up to 12 readers reuse 256 KiB buffers. They skip unambiguous Pi tool results and parse other records one line at a time. A large record that crosses buffers may need a second read and memory for that line.
+
+Each history instance caches up to 16,384 metadata entries. A scan checks the device, inode, size, modification time and change time before reusing an entry. Files changed in the last 25 ms bypass the cache to catch same-size rewrites on coarse clocks. The scanner drops deleted paths.
+
+The supervisor keeps unresolved blocking requests in memory separately from the replay ring. Authenticated attach sends these requests in one private frame before the tab snapshot, with room for a maximum-size Pi record. Overflow flags a replay gap and preserves any available replay evidence. The attached snapshot replaces replayed pending state before live events drain. A flushed one-way answer, expiry or child exit clears the request. Older supervisors fall back to event replay.
+
+Run `node --test tests/session-history.test.mjs tests/durable-rpc-supervisor-harness.test.mjs` and the Chromium `persistent-threads.spec.mjs` fixture for recovery, identity, confinement, cache invalidation and empty startup.
+
+Run `node tests/benchmark-session-history.mjs` to compare cold and warm scans with Pi’s session list. To measure the history request and the first frame with a saved row, run `PI_WEBUI_HISTORY_BENCH=1 node_modules/.bin/playwright test 'browser/persistent-threads.spec.mjs' -g 'beyond' --workers=1 --repeat-each=3`. Each repetition starts a fresh server and loads 251 sessions five times with 125 MiB of synthetic tool output.
+
 Run `node --test tests/session-shelf-state.test.mjs` and the Chromium `session-shelves.spec.mjs` and `session-shelves-integration.spec.mjs` scenarios for storage, activity wake, keyboard focus, draft continuity, grouped membership and layout fallback. All actual-app fixtures use fake Pi and isolated settings.
 
 ## Settings ownership

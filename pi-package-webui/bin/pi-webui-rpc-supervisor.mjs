@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { isPendingExtensionUiRequest, pendingExtensionUiRequests, timestampPendingRequest } from "../lib/server/extension-ui-requests.mjs";
 import { StartupOwnership } from "../lib/rpc-startup-ownership.mjs";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -37,6 +38,9 @@ import {
   writeSupervisorState,
 } from "../lib/rpc-supervisor-state.mjs";
 
+// Reserve room for tab IDs and timestamps around one maximum Pi record.
+// Dialog bodies travel in their own frame and never enter the disk snapshot.
+const PENDING_INPUT_MAX_BYTES = RPC_SUPERVISOR_MAX_FRAME_BYTES - 64 * 1024;
 const ATTACH_TIMEOUT_MS = 2_500;
 const EMPTY_IDLE_GRACE_MS = 1_500;
 const CHILD_STOP_GRACE_MS = 3_000;
@@ -271,13 +275,19 @@ class SupervisorHost {
     client.controllerId = request.controllerId;
     this.controller = { client, controllerId: request.controllerId, attachedAt: Date.now() };
     const replay = this.replayFor(request.cursor);
+    const managed = this.attachableTabs();
+    const pending = managed.map(tab => [tab.id, pendingExtensionUiRequests(tab)]).filter(([, requests]) => requests.length);
+    if (pending.length) this.send(client, { type: "pending_input", pending });
     this.send(client, {
       type: "attached",
       version: RPC_SUPERVISOR_PROTOCOL,
       startupOwnership: 1,
       scopeId: this.paths.scopeId,
       epoch: this.epoch,
-      tabs: this.attachableTabs().map(tabSnapshot),
+      tabs: managed.map(tab => ({
+        ...tabSnapshot(tab),
+        pendingInputIncomplete: tab.pendingInputIncomplete === true,
+      })),
       earliestSeq: this.events.length ? this.events[0].seq : this.sequence.toString(),
       latestSeq: this.sequence.toString(),
       gap: replay.gap,
@@ -662,16 +672,20 @@ class SupervisorHost {
   }
 
   commitChild(tab, { processChild, cwd, startedAt, profileAgentDir }) {
+    tab.pendingExtensionUiRequests = new Map();
+    tab.pendingInputIncomplete = false;
     tab.child = processChild;
     tab.profileAgentDir = profileAgentDir;
     tab.startedAt = startedAt;
     processChild.on("error", (error) => {
       if (tab.child !== processChild) return;
+      tab.pendingExtensionUiRequests.clear();
       this.emit(tab.id, { type: "pi_process_error", error: publicError(error) });
       this.rejectPending(tab, error);
     });
     processChild.on("exit", (code, signal) => {
       if (tab.child !== processChild) return;
+      tab.pendingExtensionUiRequests.clear();
       this.emit(tab.id, { type: "pi_process_exit", code, signal });
       this.rejectPending(tab, new Error(`Pi RPC process exited${code === null ? "" : ` with code ${code}`}${signal ? ` (${signal})` : ""}`));
       if (!this.closing) this.persist("child exit").catch(() => {});
@@ -754,6 +768,16 @@ class SupervisorHost {
     if (payload?.type === "response" && payload.command === "get_state" && payload.success !== false) {
       tab.working = payload.data?.isStreaming === true || payload.data?.isCompacting === true;
     }
+    if (isPendingExtensionUiRequest(payload)) {
+      const request = timestampPendingRequest(payload);
+      const retained = [...this.tabs.values()].flatMap(pendingExtensionUiRequests);
+      if (Buffer.byteLength(JSON.stringify([...retained, request])) <= PENDING_INPUT_MAX_BYTES) {
+        tab.pendingExtensionUiRequests.set(String(payload.id), request);
+      } else {
+        tab.pendingInputIncomplete = true;
+        console.warn("Pending input exceeds the supervisor handoff budget for tab", tab.id);
+      }
+    }
     this.emit(tab.id, payload);
   }
 
@@ -795,7 +819,10 @@ class SupervisorHost {
         settled = true;
         if (timer) clearTimeout(timer);
         if (error) reject(error);
-        else resolve({ written: true });
+        else {
+          if (command.type === "extension_ui_response") tab.pendingExtensionUiRequests.delete(String(command.id));
+          resolve({ written: true });
+        }
       };
       timer = setTimeout(() => finish(Object.assign(
         new Error(`Timed out flushing a one-way Pi RPC write after ${CHILD_STDIN_WRITE_TIMEOUT_MS}ms`),

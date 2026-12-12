@@ -161,11 +161,20 @@ export class RpcSupervisorClient {
   }
 
   #receive(frame) {
+    if (!this.attached && frame.type === "pending_input" && Array.isArray(frame.pending)) {
+      this.pendingInput = new Map(frame.pending);
+      return;
+    }
     if (frame.type === "attached") {
       try { assertProtocolCompatible(frame.version); } catch (error) { this.#fail(error); return; }
       if (this.attachTimer) clearTimeout(this.attachTimer);
       this.attachTimer = null;
       this.attached = true;
+      for (const tab of frame.tabs || []) {
+        // Older supervisors only know the event ring.
+        if (typeof tab.pendingInputIncomplete === "boolean") tab.pendingInput = this.pendingInput?.get(tab.id) || [];
+      }
+      this.pendingInput = null;
       this.snapshot = frame;
       this.attachDeferred.resolve(frame);
       return;

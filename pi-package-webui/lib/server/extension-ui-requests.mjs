@@ -1,5 +1,31 @@
 const EXTENSION_UI_BLOCKING_METHODS = new Set(["select", "confirm", "input", "editor"]);
 
+export function isPendingExtensionUiRequest(event) {
+  return event?.type === "extension_ui_request" && EXTENSION_UI_BLOCKING_METHODS.has(event.method) && event.id;
+}
+
+function pruneExpiredPendingExtensionUiRequests(tab, nowMs = Date.now()) {
+  const pending = tab?.pendingExtensionUiRequests;
+  if (!pending) return;
+  for (const [id, request] of pending) {
+    const expiresAtMs = Date.parse(request.expiresAt || "");
+    if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) pending.delete(id);
+  }
+}
+
+export function pendingExtensionUiRequests(tab) {
+  pruneExpiredPendingExtensionUiRequests(tab);
+  return [...(tab?.pendingExtensionUiRequests?.values() || [])];
+}
+
+export function timestampPendingRequest(event) {
+  const now = Date.now();
+  const timeoutMs = Number(event.timeout);
+  const deadline = now + timeoutMs + 1000;
+  const expiresAt = timeoutMs > 0 && Number.isFinite(new Date(deadline).getTime()) ? new Date(deadline).toISOString() : undefined;
+  return { ...event, receivedAt: new Date(now).toISOString(), expiresAt };
+}
+
 /** Create the approval service; the caller owns tab state and lifecycle wiring. */
 export function createExtensionUiRequestService({
   truncateStatusText,
@@ -11,24 +37,6 @@ export function createExtensionUiRequestService({
   function pendingExtensionUiMap(tab) {
     if (!tab.pendingExtensionUiRequests) tab.pendingExtensionUiRequests = new Map();
     return tab.pendingExtensionUiRequests;
-  }
-
-  function isPendingExtensionUiRequest(event) {
-    return event?.type === "extension_ui_request" && EXTENSION_UI_BLOCKING_METHODS.has(event.method) && event.id;
-  }
-
-  function pruneExpiredPendingExtensionUiRequests(tab, nowMs = Date.now()) {
-    const pending = tab?.pendingExtensionUiRequests;
-    if (!pending) return;
-    for (const [id, request] of pending) {
-      const expiresAtMs = Date.parse(request.expiresAt || "");
-      if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) pending.delete(id);
-    }
-  }
-
-  function pendingExtensionUiRequests(tab) {
-    pruneExpiredPendingExtensionUiRequests(tab);
-    return [...(tab?.pendingExtensionUiRequests?.values() || [])];
   }
 
   function pendingExtensionUiRequestSummaries(tab) {
@@ -44,11 +52,9 @@ export function createExtensionUiRequestService({
 
   function trackPendingExtensionUiRequest(tab, event) {
     if (!isPendingExtensionUiRequest(event)) return;
-    const receivedAt = new Date().toISOString();
-    const timeoutMs = Number(event.timeout);
-    const expiresAt = Number.isFinite(timeoutMs) && timeoutMs > 0 ? new Date(Date.parse(receivedAt) + timeoutMs + 1000).toISOString() : undefined;
-    pendingExtensionUiMap(tab).set(String(event.id), { ...event, receivedAt, expiresAt });
-    if (!tab.activity?.isWorking) markTabWorking(tab, receivedAt);
+    const request = timestampPendingRequest(event);
+    pendingExtensionUiMap(tab).set(String(event.id), request);
+    if (!tab.activity?.isWorking) markTabWorking(tab, request.receivedAt);
   }
 
   function resolvePendingExtensionUiRequest(tab, id) {

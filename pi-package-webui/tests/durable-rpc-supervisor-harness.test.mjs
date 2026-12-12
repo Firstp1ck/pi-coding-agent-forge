@@ -41,7 +41,7 @@ async function waitFor(label, predicate, { timeoutMs = 12_000, intervalMs = 80 }
   throw new Error(`${label} did not happen in time${lastError ? `: ${lastError.message}` : ""}`);
 }
 
-async function initialSseEvents(tabId, expectedCount = 3) {
+async function initialSseEvents(tabId, doneReading = events => events.length >= 3) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(new Error("timed out reading continuity SSE state")), 5_000);
   try {
@@ -51,7 +51,7 @@ async function initialSseEvents(tabId, expectedCount = 3) {
     const decoder = new TextDecoder();
     const events = [];
     let buffer = "";
-    while (events.length < expectedCount) {
+    while (!doneReading(events)) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
@@ -251,9 +251,22 @@ try {
   assert.equal(new Set(commandEntries.map((entry) => entry.type)).size, 1, "continuity prompt command records must remain identifiable");
   assert.equal(commandEntries[0].type, "prompt");
 
+  const blocker = await request("/api/prompt", { method: "POST", body: { tab: observedTabId, message: "fixture large editor blocker" } });
+  assert.equal(blocker.status, 200);
+  await waitFor("input before handoff", async () => (await tabs())[0].pendingExtensionUiRequestCount === 1);
+  assert.equal((await request("/api/restart", { method: "POST" })).status, 200);
+  const blockedHealth = await waitFor("blocked replacement", async () => {
+    const current = await health();
+    return current && current.webuiPid !== manualHealth.webuiPid ? current : null;
+  });
+  assert.equal((await tabs())[0].pendingExtensionUiRequestCount, 1, "pending input must survive the handoff cursor");
+  const replay = await initialSseEvents(observedTabId, events => events.some(event => event.id === "fixture_blocker_12345678"));
+  assert.equal(replay.find(event => event.replayed && event.id === "fixture_blocker_12345678")?.prefill.length, 17 * 1024 * 1024);
+  assert.equal(JSON.stringify(await readSupervisorState(paths)).includes("fixture_blocker_12345678"), false);
+
   const stopped = await request("/api/shutdown", { method: "POST" });
   assert.equal(stopped.status, 200, "explicit shutdown must be accepted");
-  await waitFor("explicit HTTP shutdown", () => !pidIsAlive(manualHealth.webuiPid));
+  await waitFor("explicit HTTP shutdown", () => !pidIsAlive(blockedHealth.webuiPid));
   await waitFor("explicit Pi cleanup", () => !pidIsAlive(observedPiPid), { timeoutMs: 8_000 });
   await waitFor("supervisor state cleanup", async () => {
     const remainingState = await readSupervisorState(paths);
@@ -268,7 +281,7 @@ try {
   console.log(`durable-rpc-supervisor-harness.test.mjs passed (Pi PID ${observedPiPid}; tab ${observedTabId})`);
 } finally {
   const liveServer = manualServer?.exitCode === null ? manualServer : initialServer?.exitCode === null ? initialServer : null;
-  if (liveServer) {
+  if (liveServer || (await health().catch(() => null))?.piPid === observedPiPid && observedPiPid) {
     try { await request("/api/shutdown", { method: "POST", timeoutMs: 1_000 }); } catch {
       try { liveServer.kill("SIGKILL"); } catch {}
     }

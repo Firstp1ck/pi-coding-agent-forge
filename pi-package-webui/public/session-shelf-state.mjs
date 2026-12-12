@@ -57,6 +57,7 @@ function readState(storage) {
     }
     return {
       settled,
+      initialBoot: validString(value.initialBoot, MAX_ID_LENGTH) ? value.initialBoot : undefined,
       expanded: Object.fromEntries(SECTIONS.map((section) => [section, value.expanded[section]])),
       blockedReason: null,
     };
@@ -67,11 +68,12 @@ function readState(storage) {
 
 /** Browser-local organization only. Caller owns record identity and activity precedence. */
 export function createSessionShelfState({ storage } = {}) {
-  const { settled, expanded, blockedReason } = readState(storage);
+  const state = readState(storage);
+  const { settled, expanded, blockedReason } = state;
   let persistence = { ok: blockedReason === null, reason: blockedReason };
 
   function serializableState() {
-    return { v: 1, settled: [...settled.values()].map((mark) => ({ ...mark })), expanded: { ...expanded } };
+    return { v: 1, ...(state.initialBoot && { initialBoot: state.initialBoot }), settled: [...settled.values()].map((mark) => ({ ...mark })), expanded: { ...expanded } };
   }
 
   function persist() {
@@ -87,7 +89,7 @@ export function createSessionShelfState({ storage } = {}) {
   }
 
   return {
-    reconcile(records, { pruneMissing = false } = {}) {
+    reconcile(records, { pruneMissing = false, initialBoot } = {}) {
       const input = Array.isArray(records) ? records : [];
       const normalized = Array.from(input, normalizeRecord);
       const present = new Set();
@@ -110,6 +112,16 @@ export function createSessionShelfState({ storage } = {}) {
             changed = true;
           }
         }
+      }
+      // Seed only live sessions. Disk-only rows are implicitly settled and
+      // never consume the limited browser storage for manual choices.
+      if (validString(initialBoot, MAX_ID_LENGTH) && initialBoot !== state.initialBoot) {
+        state.initialBoot = initialBoot;
+        for (const record of normalized) {
+          if (record?.state !== "idle" || settled.size >= MAX_SETTLED) continue;
+          settled.set(record.id, normalizeMark(record));
+        }
+        changed = true;
       }
       if (changed) persist();
       const result = { inbox: [], working: [], settled: [], expanded: { ...expanded } };
