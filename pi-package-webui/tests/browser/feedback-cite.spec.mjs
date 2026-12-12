@@ -29,6 +29,24 @@ async function react(page, name = "Explain this") {
   await page.locator("#feedbackMenu").getByRole("button", { name, exact: true }).click();
 }
 
+test("Feedback matches Copy and keeps its keyboard focus on dismissal", async ({ page, ownership }) => {
+  await open(page, ownership);
+  const bubble = page.locator("#chat .message.assistant").first();
+  await bubble.hover();
+  const trigger = bubble.getByRole("button", { name: /Feedback/ });
+  const copy = bubble.locator(".message-copy-button");
+  const appearance = button => button.evaluate(el => {
+    const { color, background, boxShadow, borderRadius } = getComputedStyle(el);
+    return { color, background, boxShadow, borderRadius };
+  });
+  expect(await appearance(trigger)).toEqual(await appearance(copy));
+  await trigger.press("Enter");
+  await expect(page.locator("#feedbackMenu")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+});
+
 test("feedback can be toggled, cleared or hidden without sending", async ({ page, ownership }) => {
   const requests = [];
   page.on("request", request => {

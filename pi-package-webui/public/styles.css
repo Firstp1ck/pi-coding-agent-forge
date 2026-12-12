@@ -9087,10 +9087,10 @@ button.git-workflow-step:hover:not(:disabled) {
 }
 .message.has-copy-action:not(.toolResult):not(.bashExecution):not(.compactionSummary) > .message-header,
 .message.has-copy-action:not(.toolResult):not(.bashExecution):not(.compactionSummary) > .message-body {
-  padding-right: 3.1rem;
+  padding-right: var(--message-action-space, 3.1rem);
 }
 .message.has-copy-action > .message-collapse > summary.message-header {
-  padding-right: 3.4rem;
+  padding-right: var(--message-action-space, 3.4rem);
 }
 .message-copy-button {
   position: absolute;
@@ -9357,8 +9357,19 @@ button.git-workflow-step:hover:not(:disabled) {
 .message.has-copy-action > .action-feedback-controls {
   right: 3.2rem;
 }
+@media (min-width: 721px) and (hover: hover) {
+  .message.has-copy-action > .action-feedback-controls {
+    top: 0.48rem;
+    bottom: auto;
+    right: 2.95rem;
+  }
+  .message.has-copy-action:has(> .action-feedback-controls:not(.webui-user-hidden)) {
+    --message-action-space: 5.65rem;
+  }
+}
 .message:hover > .action-feedback-controls,
 .message:focus-within > .action-feedback-controls,
+.action-feedback-controls:has([aria-expanded="true"]),
 .action-feedback-controls:hover,
 .action-feedback-controls:focus-within {
   opacity: 1;
@@ -9376,12 +9387,14 @@ button.git-workflow-step:hover:not(:disabled) {
   }
 }
 .feedback-trigger {
-  min-height: 2rem;
-  padding: 0.32rem 0.58rem;
-  font-size: 0.8rem;
-  background: var(--ctp-mantle);
+  display: inline-grid;
+  place-items: center;
+  min-width: 2.15rem;
+  min-height: 2.05rem;
+  padding: 0;
+  line-height: 1;
 }
-.feedback-trigger.active, .feedback-trigger[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+.feedback-trigger.active svg { display: none; }
 .transcript-popover {
   position: fixed;
   z-index: 140;
@@ -16225,7 +16238,7 @@ button.git-workflow-step { min-height: 1.9rem; }
     padding: 0.35rem;
   }
   .feedback-tray .feedback-actions button { padding-inline: 0.35rem; }
-  .feedback-trigger { min-height: 44px; }
+  .feedback-trigger { min-width: 44px; min-height: 44px; }
   .action-feedback-controls {
     bottom: 0.38rem;
     right: 0.34rem;
@@ -20312,6 +20325,8 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   .message { margin-bottom: 0.5rem; padding: 0.56rem 0.58rem; border-radius: 0.74rem; }
   /* Always-visible mobile reactions need room below the text. */
   .message.has-action-feedback { padding-bottom: calc(var(--mobile-control-size) + 0.38rem + 0.15rem); }
+  .message > .action-feedback-controls { bottom: 0; }
+  .message.has-copy-action > .action-feedback-controls { right: 0; }
   .message-body { font-size: 0.84rem; }
   .message-header { gap: 0.4rem; margin-bottom: 0.3rem; font-size: var(--mobile-label-text); }
   .message-copy-button { top: 0.28rem; right: 0.32rem; width: 1.8rem; min-width: 1.8rem; min-height: 1.8rem; }
@@ -20500,6 +20515,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   html[data-mobile-shell="v2"] #chat .message.has-edit-retry-action > .message-header { padding-right: 84px; }
   html[data-mobile-shell="v2"] #chat .message.has-edit-retry-action > .message-body { padding-right: 0; }
   html[data-mobile-shell="v2"] .message.has-action-feedback { padding-bottom: calc(44px + 0.65rem); }
+  html[data-mobile-shell="v2"] .message.has-action-feedback.has-copy-action { min-height: calc(2 * 44px + 2px); }
   html[data-mobile-shell="v2"] .action-feedback-button { min-height: 44px; }
   html[data-mobile-shell="v2"] .statusbar { padding-inline: 0.75rem; }
   html[data-mobile-shell="v2"] .footer-line-tui { gap: 0.12rem 0.5rem; }
@@ -20664,6 +20680,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
     min-height: var(--mobile-control-size);
   }
   html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .message-edit-retry-button { right: calc(var(--mobile-control-size) + 0.5rem); }
+  html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .message.has-copy-action > .action-feedback-controls { right: calc(var(--mobile-control-size) + 0.5rem); }
   html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .message.has-copy-action { min-height: calc(var(--mobile-control-size) + 1.65rem); }
   html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .message.has-copy-action > .message-header,
   html:not([data-mobile-shell="v2"]):not([data-tablet-shell="v2"]) .message.has-copy-action > .message-body { padding-right: calc(var(--mobile-control-size) + 0.75rem); }
@@ -20866,7 +20883,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   border-top: 1px solid var(--transcript-edge);
   pointer-events: none;
 }
-#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button) {
+#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger) {
   color: var(--muted);
   border-color: transparent;
   background: transparent;
@@ -20876,7 +20893,8 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   font-weight: 600;
   text-transform: none;
 }
-#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button):is(:hover, :focus-visible, .copied) {
+#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger):is(:hover, :focus-visible, .copied),
+#chat .feedback-trigger:is(.active, [aria-expanded="true"]) {
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
   border-color: var(--border);

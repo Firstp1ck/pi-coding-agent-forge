@@ -124,7 +124,7 @@ The completed response replaces the live draft, including thinking the provider 
 
 To ask about a specific passage, select text in one assistant reply and choose **Cite**. Add an optional comment such as “Why 60 seconds?” and choose **Save**. The quote appears in your draft. Use the pencil to edit the comment or select the quote to revisit the passage.
 
-For a reaction to a whole reply or tool result, open **Feedback** and choose **Good job**, **Avoid this**, or **Explain this**. Review the drafts in the tray. **Steer** guides the current run. **Follow-up** waits until Pi finishes. When Pi is idle, **Send & create LEARNING** asks Pi to record the feedback for future work. Use **Clear** to discard unsent feedback.
+To react to a whole reply or tool result, select the **Feedback** speech bubble and choose **Good job**, **Avoid this**, or **Explain this**. Review the drafts in the tray. **Steer** guides the current run. **Follow-up** waits until Pi finishes. When Pi is idle, **Send & create LEARNING** asks Pi to record the feedback for future work. Use **Clear** to discard unsent feedback.
 
 When session history is loading, a small status overlay floats directly above the Git footer without resizing the transcript. It names the current step, such as **Checking for new messages…**, **Loading conversation history…**, or **Preparing your conversation…**. Existing transcript content and controls remain available; no popup interrupts your work.
 

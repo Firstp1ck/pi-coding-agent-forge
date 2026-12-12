@@ -400,7 +400,7 @@ Quotes and comments follow the existing browser draft and prompt history setting
 
 ## Message feedback
 
-**Feedback** appears on completed assistant replies and tool results. Select a reaction again to remove it or choose another reaction to replace it. **Avoid this** accepts an optional note. The tray holds up to 20 drafts per thread in browser memory. Switching threads preserves drafts. Reloading the page discards them.
+Hover over a completed assistant reply or tool result, or tab to the **Feedback** speech bubble. On touchscreens the button stays visible. Your selected reaction replaces the speech bubble. Select it again in the menu to remove it or choose another reaction to replace it. **Avoid this** accepts an optional note. The tray holds up to 20 drafts per thread in browser memory. Switching threads preserves drafts. Reloading the page discards them.
 
 - During a run, **Steer** lets Pi act at the next opportunity, usually after a tool call. **Follow-up** queues one message for after the run finishes. Both send the tray independently of the prompt you are editing.
 - When idle, **Send & create LEARNING** asks Pi to create or update a learning note. Pi never submits drafts automatically when a run finishes.
