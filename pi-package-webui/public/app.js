@@ -21041,9 +21041,78 @@ function clearFooterTooltipHoverTimer(target) {
   footerTooltipHoverDeadline = 0;
 }
 
+// Keep title metadata available to the controls that read it at rest. While
+// hovered, suppress the whole ancestor chain because HTML titles inherit.
+const hoveredTitles = new Map();
+const tooltipSelector = '[data-tooltip], [title], button[aria-label], [role="button"][aria-label]';
+
+function tooltipText(target) {
+  return target?.getAttribute("data-tooltip") || hoveredTitles.get(target)
+    || target?.getAttribute("title") || target?.getAttribute("aria-label") || "";
+}
+
+function suppressTitle(node) {
+  const title = node.getAttribute("title");
+  if (!title) return;
+  hoveredTitles.set(node, title);
+  node.removeAttribute("title");
+}
+
+const hoveredTitleUpdates = new MutationObserver(records => {
+  for (const { target } of records) {
+    suppressTitle(target);
+    if (footerTooltipTarget === target) footerTooltipNode.textContent = tooltipText(target);
+  }
+});
+
+function releaseHoveredTitles() {
+  hoveredTitleUpdates.disconnect();
+  for (const [node, text] of hoveredTitles) {
+    if (!node.hasAttribute("title")) node.setAttribute("title", text);
+  }
+  hoveredTitles.clear();
+}
+
+function tooltipOwner(node) {
+  if (!node?.closest || node.closest('.sampling-parameter-control.unsupported')) return null;
+  const owner = node.closest(tooltipSelector);
+  if (!owner || !tooltipText(owner)) return null;
+  if (owner.hasAttribute("data-tooltip")) owner.dataset.tooltipFloating = "true";
+  return owner;
+}
+
+document.addEventListener("pointerover", event => {
+  if (event.pointerType === "touch") return;
+  releaseHoveredTitles();
+  const owner = tooltipOwner(event.target);
+  for (let node = event.target; node instanceof Element; node = node.parentElement) {
+    suppressTitle(node);
+    hoveredTitleUpdates.observe(node, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
+  }
+  if (!owner || owner._styledTooltipBound || owner === footerTooltipTarget || owner === footerTooltipPendingTarget) return;
+  scheduleFooterTooltip(owner);
+}, true);
+
+document.addEventListener("pointerout", event => {
+  if (event.pointerType === "touch") return;
+  releaseHoveredTitles();
+  const owner = footerTooltipPendingTarget || footerTooltipTarget;
+  if (owner && !owner.contains(event.relatedTarget)) hideFooterTooltip(owner);
+}, true);
+
+document.addEventListener("focusin", event => {
+  if (!event.target.matches?.(":focus-visible")) return;
+  const owner = tooltipOwner(event.target);
+  if (owner && !owner._styledTooltipBound) showFooterTooltip(owner);
+}, true);
+
+document.addEventListener("focusout", event => {
+  if (footerTooltipTarget?.contains(event.target)) hideFooterTooltip(footerTooltipTarget);
+}, true);
+
 function showFooterTooltip(target) {
   clearFooterTooltipHoverTimer();
-  const text = target?.getAttribute("data-tooltip");
+  const text = tooltipText(target);
   if (!text) return;
   footerTooltipTarget = target;
   const tooltip = ensureFooterTooltipNode();
@@ -21058,7 +21127,7 @@ function showFooterTooltip(target) {
 }
 
 function scheduleFooterTooltip(target, delay = TOOLTIP_HOVER_DELAY_MS) {
-  const text = target?.getAttribute("data-tooltip");
+  const text = tooltipText(target);
   if (!text) return;
   clearFooterTooltipHoverTimer();
   const boundedDelay = Math.max(0, Math.min(TOOLTIP_HOVER_DELAY_MS, Number(delay) || 0));

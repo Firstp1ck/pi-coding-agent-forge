@@ -26,6 +26,8 @@ The footer **Model** chip opens the saved scoped picker directly, retaining simp
 
 When you connect through localhost, **Open in** opens the selected folder on the server machine, even in a draft. The arrow lists installed commands that the server can find on its search path (`PATH`). Supported choices include Zed (`zed` or `zeditor`), VS Code, VSCodium, Cursor, Sublime Text, Kate, Windsurf and the system file manager (**Files**). With one choice, the button opens it directly. The browser remembers your last successful choice. If an app is missing, check the server’s search path and reopen Overview. Remote connections hide the launcher.
 
+Hover over a control or focus it with the keyboard to see its hint. Press Escape to dismiss the hint.
+
 Dropdowns use the app’s theme. Browsers supporting customizable native selects also theme the expanded list; other browsers retain their native picker.
 
 The compact composer has one submission button. **More** opens a single-row floating tray beside its trigger without shifting the prompt, transcript or Send button. In a narrow window, scroll the row to reach its remaining actions. Common options opens beside its own trigger. During a run it says **Steer run** or **Queue message**, matching the **During this run** choice and Enter. Steering supplies guidance during the run; it does not promise immediate interruption. Abort is a separate control. Classic and the independent phone/tablet modes retain their existing controls.

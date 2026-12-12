@@ -79,3 +79,30 @@ test('failed launch reports the error and refreshes the available choices', asyn
   await expect(overview.getByRole('button', { name: 'Open in Files' })).toBeEnabled();
   await expect(overview.locator('.overview-editor-toggle')).toBeHidden();
 });
+
+test('hover uses one styled hint for native, nested, dynamic and already styled controls', async ({ page }) => {
+  const tooltip = page.locator('#footerFloatingTooltip');
+  const button = page.locator('.overview-editor-toggle');
+  await button.evaluate(node => {
+    node.title = 'Duplicate browser tooltip';
+    node.parentElement.title = 'Inherited browser tooltip';
+  });
+  await button.hover();
+  await expect(tooltip).toHaveText('Choose an editor or file manager');
+  await expect(tooltip).toBeVisible();
+  expect(await button.evaluate(node => !!node.closest('[title]'))).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(tooltip).toBeHidden();
+  const native = page.getByRole('button', { name: 'Overview', exact: true });
+  await native.hover();
+  await expect(tooltip).toHaveText('Overview');
+  await native.evaluate(node => node.title = 'Updated while hovering');
+  await expect(tooltip).toHaveText('Updated while hovering');
+  await expect(native).not.toHaveAttribute('title', /.+/);
+  await page.mouse.move(12, 12);
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press('Tab');
+  await button.focus();
+  await expect(tooltip).toHaveText('Choose an editor or file manager');
+  await expect(tooltip).toBeVisible();
+});
