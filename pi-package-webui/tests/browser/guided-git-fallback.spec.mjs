@@ -180,7 +180,16 @@ test("pre-response fallback lifecycle survives correlation and remains browser-o
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Run git add ." }).click();
   await expect(panel.getByRole("button", { name: "Generate commit message" })).toBeVisible();
-  await panel.getByRole("button", { name: "Generate commit message" }).click();
+  const message = panel.locator("#gitWorkflowManualCommitMessage");
+  const hint = panel.locator("#gitWorkflowGenerationHint");
+  await expect(hint).toContainText("fake/primary at low effort");
+  await expect(panel.getByRole("button", { name: "Commit input" })).toBeDisabled();
+  await message.fill("Use my own message");
+  await expect(hint).toBeHidden();
+  await expect(panel.getByRole("button", { name: "Commit input" })).toBeEnabled();
+  await message.fill("   ");
+  await expect(hint).toBeVisible();
+  await message.press("Enter");
 
   const outputText = page.locator("#gitWorkflowOutput");
   await expect(outputText).toContainText("Generation continued with the fallback fake/fallback");

@@ -4638,7 +4638,7 @@ function resetGuidedGitReviewPatch({ retainDeclinedStagedContentHash = true } = 
 }
 
 function gitWorkflowManualCommitInputMessage(workflow) {
-  return String(workflow?.manualCommitMessage || "").trim() || String(workflow?.manualCommitMessageDefault || "").trim();
+  return String(workflow?.manualCommitMessage || "").trim();
 }
 
 function createGitWorkflowState() {
@@ -31637,18 +31637,26 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
   input.id = "gitWorkflowManualCommitMessage";
   input.type = "text";
   input.value = workflow?.manualCommitMessage || "";
-  input.placeholder = defaultCommitMessage || "Type a commit message to use instead of short/long";
+  input.placeholder = "Leave blank to generate a message";
+  const profile = gitWorkflowPreferences?.generation || workflow.preferences?.generation;
+  const hint = make("span", "muted", profile?.provider && profile.modelId
+    ? `Press Enter to generate a message with ${gitWorkflowGenerationProfileText(profile)}. Review it before committing.`
+    : "Choose a Git-writing model in Guided Git Setup to generate a message.");
+  hint.id = "gitWorkflowGenerationHint";
   input.autocomplete = "off";
   input.spellcheck = true;
 
+  const suggestion = defaultCommitMessage ? make("button", "", "Use file summary") : null;
   const commitButton = make("button", "git-workflow-message-input-commit", "Commit input");
   commitButton.type = "button";
   const updateCommitState = () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
-    const message = String(input.value || "").trim() || String(currentWorkflow?.manualCommitMessageDefault || "").trim();
-    commitButton.disabled = !currentWorkflow || !!currentWorkflow.busy || !message;
-    if (message && !String(input.value || "").trim()) commitButton.title = `Use default commit message: ${message}`;
-    else commitButton.removeAttribute("title");
+    const typed = !!input.value.trim();
+    hint.hidden = typed;
+    if (typed) input.removeAttribute("aria-describedby");
+    else input.setAttribute("aria-describedby", hint.id);
+    if (suggestion) suggestion.hidden = typed;
+    commitButton.disabled = !currentWorkflow || !!currentWorkflow.busy || !typed;
   };
   input.addEventListener("input", () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
@@ -31656,9 +31664,11 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
     updateCommitState();
   });
   input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing) return;
     event.preventDefault();
-    if (!commitButton.disabled) commitGitWorkflow("input", tabId);
+    if (event.repeat || workflow.busy) return;
+    if (input.value.trim()) commitButton.click();
+    else if (profile?.provider && profile.modelId) runGitMessagePrompt(tabId);
   });
   commitButton.addEventListener("click", () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
@@ -31668,8 +31678,18 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
   updateCommitState();
   loadGitWorkflowDefaultCommitMessage({ runId: workflow?.runId, tabId });
 
-  field.append(input);
+  field.append(input, hint);
   row.append(field);
+  if (suggestion) {
+    suggestion.type = "button";
+    suggestion.title = defaultCommitMessage;
+    suggestion.addEventListener("click", () => {
+      input.value = defaultCommitMessage;
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    });
+    row.append(suggestion);
+  }
   if (appendCommitButton) row.append(commitButton);
   elements.gitWorkflowActions.append(row);
   return commitButton;
@@ -32456,6 +32476,22 @@ function guidedGitLaunchAdmitted(tabId) {
 }
 
 async function launchGuidedGitWorkflow(tabId = activeTabId) {
+  if (!tabId && !activeTabId) {
+    if (draftSubmissions.has(draftConversations.activeId)) {
+      addEvent("This thread is already starting. Wait for it to open before starting Guided Git.", "warn");
+      return;
+    }
+    try {
+      tabId = await startActiveDraftThread();
+    } catch (error) {
+      addEvent(`Guided Git could not start the thread: ${error?.message || String(error)}`, "error");
+      return;
+    }
+    if (!tabId) {
+      addEvent("Guided Git did not start. Select the intended thread and try again.", "warn");
+      return;
+    }
+  }
   if (!tabId || !guidedGitLaunchAdmitted(tabId)) return;
   const launchMode = guidedGitLaunchModeForTabCatalog(commandCatalogForTab(tabId), { disabled: isOptionalFeatureDisabled("gitWorkflow") });
   if (launchMode !== "extension") {
@@ -33357,7 +33393,7 @@ async function commitGitWorkflow(variant, tabId = gitWorkflowActionTabId()) {
     workflow.verificationConfirmed = true;
   }
   if (variant === "input" && !inputMessage) {
-    failGitWorkflow(new Error("Type a commit message, or stage exactly one created/updated/deleted file to use the default."), failureStep, { tabId });
+    failGitWorkflow(new Error("Type a commit message or generate one to review."), failureStep, { tabId });
     return;
   }
   const preview = variant === "input" ? formatInputCommitMessagePreview(inputMessage) : formatCommitMessagePreview(workflow.message);
@@ -42779,6 +42815,7 @@ async function openNativeGitWorkflowSetupDialog({ onSaved, tabId = activeTabId, 
         return;
       }
       gitWorkflowPreferences = response.data?.preferences || null;
+      if (gitWorkflow.active) renderGitWorkflow();
       addTransientMessage({
         role: "native",
         title: "/git-workflow-setup",

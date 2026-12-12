@@ -178,3 +178,31 @@ test("Guided Git button dispatch preserves the existing composer draft and attac
   await expect(page.locator(".attachment-pill-name")).toHaveText("keep.txt");
   assert.equal(promptMessages.filter((message) => /^\/git-guided-workflow(?::\d+)?$/u.test(String(message || ""))).length, 1);
 });
+
+test("Guided Git starts a draft in its folder without sending the first message", async ({ page }) => {
+  const prompts = [];
+  const creations = [];
+  page.on("request", request => {
+    if (request.method() !== "POST") return;
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/prompt") prompts.push(request.postDataJSON().message);
+    if (path === "/api/tabs") creations.push(request.postDataJSON().cwd);
+  });
+  await page.route("**/api/commands?*", route => {
+    if (new URL(route.request().url()).searchParams.get("draft") !== "1") return route.continue();
+    return route.fulfill({ json: { ok: true, data: { draft: true, commands: [
+      { name: "git-guided-workflow", source: "extension" },
+    ] } } });
+  });
+  await page.goto(baseURL);
+  await page.locator("#newTabButton").click();
+  await page.locator('#newThreadList [role="option"]').first().click();
+  await expect(page.locator("#emptyStartTitle")).toBeVisible();
+  const prompt = page.locator("#promptInput");
+  await prompt.fill("Keep this draft unsent");
+  await page.locator("#gitWorkflowButton").click();
+  await expect(page.locator("#gitWorkflowPanel")).toBeVisible();
+  await expect(prompt).toHaveValue("Keep this draft unsent");
+  assert.deepEqual(creations, [tempRoot]);
+  assert.deepEqual(prompts, ["/git-guided-workflow"]);
+});

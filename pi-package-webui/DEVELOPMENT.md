@@ -1121,6 +1121,8 @@ Optional companions:
 
 ## Guided Git workflow
 
+On a draft, `launchGuidedGitWorkflow` awaits `startActiveDraftThread` before checking the live command catalog. The browser tests in `tests/browser/guided-git-extension-command.spec.mjs` check that only the launcher is sent. The empty message field calls `runGitMessagePrompt` on Enter, preserving staged review and generation checks. `tests/browser/guided-git-fallback.spec.mjs` verifies the displayed profile and both dispatched attempts.
+
 The preferred WebUI entry points resolve `/git-guided-workflow` from the originating tab's RPC command catalog and send that exact extension command through the normal prompt route with an explicit message. Explicit dispatch leaves the browser composer draft and attachments untouched. Admission checks the captured tab state and queue first: streaming, compaction, pending messages, and unavailable state are refused rather than routed through generic follow-up behavior. A bounded browser-local per-tab permit is granted before dispatch, so only the client that sent the command may consume the next live activation; other browser clients attached to the same Pi tab ignore the broadcast. The extension then emits the activation contract described below; WebUI starts its existing local renderer/server workflow for the trusted envelope tab. The Git workflow button ultimately runs local Git commands in that Pi tab's working directory and covers both empty/new projects and existing repositories.
 
 The browser does not use a prompt-only launch or generation fallback. The full flow requires tab-local extension provenance for `/git-staged-msg`, `/git-branch-name`, and `/pr`; each action rechecks its exact command before dispatch. Server-side generation preflight independently reads the RPC command catalog, selects only `source: "extension"`, and dispatches the resolved duplicate-suffixed name when needed. A same-named prompt command is rejected rather than expanded.
@@ -1145,7 +1147,7 @@ For an existing repository, the workflow can:
 2. Fast-forward pull fetched incoming commits when the repository is safely behind.
 3. Review/select files, preserve a non-empty staged set, or explicitly opt into `git add .`.
 4. Generate `/git-staged-msg` with the configured model, supported reasoning effort, language, and scope policy without changing the tab's active model or effort. Each request is correlated to its originating tab and a before-generation snapshot of both message files; the browser advances only when both non-empty files are fresh and stable for that exact generation.
-5. Use the preferred generated short/long message, a generated single-file default such as `updated file.txt`, or a manual **Commit input** message.
+5. Use the preferred generated short/long message, an explicit **Use file summary** suggestion such as `updated file.txt`, or a manual **Commit input** message.
 6. Show an optional pre-commit verification reminder, then require explicit confirmation before push and PR delivery actions.
 
 A push with no configured remote returns the validated Git root directory name to the browser. Publication asks only for `public` or `private` visibility and a final confirmation. The server ignores client-supplied repository names, derives the name again from the Git root, and runs `gh repo create <directory-name> --public|--private --source=. --remote=origin --push` from that root. The child process inherits the Web UI server's Git and GitHub CLI environment and configuration. Existing remotes still block this recovery path.
