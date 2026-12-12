@@ -7,6 +7,7 @@ import {
   resolveApiTimeoutMs,
 } from "./api-recovery.mjs";
 import { installAssistantCitations, positionBeside } from "./assistant-citations.mjs";
+import { isCompletedAssistantReply } from "./assistant-replies.mjs";
 import { createTabScopedRegistry } from "./tab-scoped-state.mjs";
 import {
   GIT_FOOTER_WEBUI_STATUS_KEY,
@@ -9409,7 +9410,7 @@ function attachMessageCopyButton(bubble, message, body) {
   if (!bubble || !body) return null;
   bubble._copyMessage = message;
   bubble._copyBody = body;
-  const existing = bubble.querySelector(":scope > .message-copy-button");
+  const existing = bubble.querySelector(":scope > .message-copy-button, :scope > .reply-actions > .message-copy-button");
   if (existing) return existing;
   const button = make("button", "message-copy-button");
   button.type = "button";
@@ -9423,6 +9424,47 @@ function attachMessageCopyButton(bubble, message, body) {
   bubble.classList.add("has-copy-action");
   bubble.append(button);
   return button;
+}
+
+async function forkAfterReply(button, timestamp) {
+  const context = captureTabContext();
+  const sessionId = currentState?.sessionId;
+  if (!context.tabId || !sessionId) return showNoticeToast("Wait for the session to load before forking.");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    const result = await api("/api/fork", {
+      method: "POST", tabId: context.tabId, body: { afterAssistant: { sessionId, timestamp } },
+    });
+    if (!isCurrentTabContext(context)) {
+      await refreshTabs();
+      return;
+    }
+    const tab = await switchToResponseTab(result);
+    if (tab?.id === activeTabId) focusPromptInput({ defer: true });
+  } catch (error) {
+    showNoticeToast(`Fork failed: ${error.message || error}`, "error");
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+function attachReplyActions(bubble, original, output) {
+  if (!bubble || !isCompletedAssistantReply(original) || !bubble.dataset.messageIndex || bubble.classList.contains("has-reply-actions")) return;
+  const copy = attachMessageCopyButton(bubble, output, bubble.querySelector(":scope > .message-body"));
+  const actions = $("#replyActionsTemplate").content.firstElementChild.cloneNode(true);
+  const fork = actions.querySelector(".fork-reply-button");
+  const reply = actions.querySelector(".reply-button");
+  if (activeTab()?.canForkReply && Number.isSafeInteger(original.timestamp)) {
+    applyStyledTooltip(fork, "Fork from here");
+    fork.addEventListener("click", () => forkAfterReply(fork, original.timestamp));
+  } else fork.remove();
+  applyStyledTooltip(reply, "Reply to this message");
+  reply.addEventListener("click", () => citations.reply(bubble));
+  actions.append(copy);
+  bubble.classList.add("has-reply-actions");
+  bubble.append(actions);
 }
 
 function userMessageEditText(message) {
@@ -37777,7 +37819,10 @@ function appendTranscriptMessage(message, { streaming = false, messageIndex = -1
       itemKey,
       segmentId: String(segmentIndex),
     });
-    if (transcriptMessage.role === "assistant") finalOutput = created;
+    if (transcriptMessage.role === "assistant") {
+      finalOutput = created;
+      attachReplyActions(created.bubble, message, transcriptMessage);
+    }
   });
   return finalOutput;
 }
@@ -38347,6 +38392,7 @@ function messageStaticSignature(message) {
   const sig = [
     message.role || "",
     String(message.timestamp || ""),
+    message.stopReason || "",
     message.level || "",
     String(message.title || ""),
     contentSignature(message.content),
@@ -38649,6 +38695,8 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
             adoptedBubble.dataset.itemKey = entry.key;
             if (entry.item.messageIndex >= 0) adoptedBubble.dataset.messageIndex = String(entry.item.messageIndex);
             finalizeAdoptedAssistantBubble(adoptedBubble, entry.item.message, entry.key);
+            const output = assistantDisplayMessages(entry.item.message).find(part => part.role === "assistant");
+            if (output) attachReplyActions(adoptedBubble, entry.item.message, output);
             ownTranscriptBubble(adoptedBubble, adoptedBubble.querySelector(":scope > .message-body"), entry.item.message, { itemKey: entry.key });
             if (!entry.item.transient && entry.item.messageIndex >= 0) renderActionFeedbackControls(adoptedBubble, entry.item.message, entry.item.messageIndex);
             appendChatMessageBubble(adoptedBubble);
@@ -51135,6 +51183,7 @@ if (elements.attachButton && elements.attachmentInput) {
 }
 const citations = installAssistantCitations({
   chat: elements.chat, input: elements.promptInput, getTab: () => activeTabId,
+  replyText: source => messageCopyText(source._copyMessage, source._copyBody) || "[Image in assistant reply]",
   offsetOf: chatTextSelectionOffset, pointAt: chatTextSelectionPoint,
   send: () => sendPrompt("prompt"), shouldSend: shouldSendPromptFromEnter, paste: handleAttachmentPaste,
 });

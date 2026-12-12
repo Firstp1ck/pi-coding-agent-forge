@@ -39,6 +39,7 @@ import { resolveScopedModelsFromPatterns } from "../lib/scoped-models.mjs";
 import { projectIntercomConversations } from "../lib/intercom-conversations.mjs";
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
+import { isCompletedAssistantReply } from "../public/assistant-replies.mjs";
 import {
   readSessionSummaryPreferences,
   supportedSessionSummaryThinkingLevels,
@@ -7101,6 +7102,7 @@ function tabMeta(tab) {
     titleSource: tab.titleSource || "default",
     conversationStarted: !!tab.conversationStarted,
     ...(tab.historyPath && tab.historyPath !== sessionFile && { historyPath: tab.historyPath }),
+    canForkReply: options.agent === "pi" && !options.noSession,
     cwd: tab.cwd,
     workspaceKind: tab.workspaceKind,
     noProjectId: tab.noProjectId,
@@ -9759,33 +9761,62 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
   return sessionFile;
 }
 
-async function createForkedSessionFile(tab, entryId) {
+function findAssistantForkEntry(entries, leafId, timestamp) {
+  // Pi's transcript omits entry IDs and may have been compacted. Only a
+  // unique reply on the active path is a safe match for a message timestamp.
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  let match;
+  for (let id = leafId; id;) {
+    const entry = byId.get(id);
+    if (!entry) throw makeHttpError(409, "Could not verify the active session branch. Reload the thread before forking.");
+    byId.delete(id);
+    if (entry.type === "message" && entry.message?.timestamp === timestamp && isCompletedAssistantReply(entry.message)) {
+      if (match) throw makeHttpError(409, "More than one reply matches this fork point.");
+      match = entry;
+    }
+    id = entry.parentId;
+  }
+  if (!match) throw makeHttpError(409, "This reply is no longer on the active branch. Reload the thread before forking.");
+  return match;
+}
+
+async function createForkedSessionFile(tab, { entryId, afterAssistant }) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP cross-thread forking is unavailable in this Web UI version. Use OMP native branching instead.");
   requirePersistentSessions();
-  const targetEntryId = String(entryId || "").trim();
-  if (!targetEntryId) throw makeHttpError(400, "entryId is required");
+  const userEntryId = String(entryId || "").trim();
+  if (afterAssistant !== undefined) {
+    if (entryId !== undefined || !Number.isSafeInteger(afterAssistant?.timestamp) ||
+        typeof afterAssistant.sessionId !== "string" || !afterAssistant.sessionId) {
+      throw makeHttpError(400, "Expected a session and a completed reply to fork from.");
+    }
+  } else if (!userEntryId) throw makeHttpError(400, "entryId is required");
 
-  const state = await currentSessionState(tab).catch(() => tab.lastState || {});
+  const state = afterAssistant ? await currentSessionState(tab) : await currentSessionState(tab).catch(() => tab.lastState || {});
+  if (afterAssistant && state.sessionId !== afterAssistant.sessionId) {
+    throw makeHttpError(409, "The session changed. Reload the thread before forking.");
+  }
   if (state.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before forking the session.");
   const parentSession = state.sessionFile || tabRestorableSessionFile(tab);
 
   const entriesResponse = await safeRpcResponse(tab, { type: "get_entries" }, REQUEST_TIMEOUT_MS);
   if (entriesResponse.success === false) throw makeHttpError(400, entriesResponse.error || "failed to load session entries");
   const entries = Array.isArray(entriesResponse.data?.entries) ? entriesResponse.data.entries : [];
-  const selectedEntry = entries.find((entry) => entry?.id === targetEntryId);
-  if (!selectedEntry) throw makeHttpError(400, `Fork target entry not found in the active session: ${targetEntryId}`);
-  if (selectedEntry.type !== "message" || selectedEntry.message?.role !== "user") {
+  const selectedEntry = afterAssistant
+    ? findAssistantForkEntry(entries, entriesResponse.data?.leafId, afterAssistant.timestamp)
+    : entries.find((entry) => entry?.id === userEntryId);
+  if (!selectedEntry) throw makeHttpError(400, `Fork target entry not found in the active session: ${userEntryId}`);
+  if (!afterAssistant && (selectedEntry.type !== "message" || selectedEntry.message?.role !== "user")) {
     throw makeHttpError(400, "Fork point must be a user message");
   }
 
-  const text = extractSessionTextContent(selectedEntry.message.content).trim();
+  const text = afterAssistant ? "" : extractSessionTextContent(selectedEntry.message.content).trim();
   const sessionFile = await writeForkedSessionFromEntries({
     entries,
-    targetLeafId: selectedEntry.parentId || null,
+    targetLeafId: afterAssistant ? selectedEntry.id : selectedEntry.parentId || null,
     cwd: tab.cwd,
     parentSession,
   });
-  return { sessionFile, text, parentSession, targetEntryId };
+  return { sessionFile, text, parentSession, targetEntryId: selectedEntry.id };
 }
 
 function sessionTreeEntryLabel(entry) {
@@ -9865,8 +9896,8 @@ async function requireIdleForSessionAction(tab, actionLabel) {
   if (state.isStreaming || state.isCompacting) throw makeHttpError(409, `Wait for the current agent run or compaction to finish before ${actionLabel}.`);
 }
 
-async function runForkCommand(tab, entryId) {
-  const fork = await createForkedSessionFile(tab, entryId);
+async function runForkCommand(tab, target) {
+  const fork = await createForkedSessionFile(tab, target);
   const title = uniqueTabTitle(generatedTabTitleFromPrompt(fork.text) || `${tab.title || "Session"} fork`, null);
   const forkTab = await createTab({
     title,
@@ -12491,7 +12522,7 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session fork actions are blocked");
-      const response = await runForkCommand(tab, body.entryId);
+      const response = await runForkCommand(tab, body);
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }

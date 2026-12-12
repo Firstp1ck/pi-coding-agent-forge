@@ -12,7 +12,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=173" />
+    <link rel="stylesheet" href="/styles.css?v=174" />
     <link rel="stylesheet" href="/shell-workspace.css?v=9" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
@@ -1971,6 +1971,19 @@
       </form>
     </dialog>
 
+    <template id="replyActionsTemplate">
+      <div class="reply-actions">
+        <button type="button" class="fork-reply-button" aria-label="Fork from here">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/>
+            <path d="M6 7.5v9M18 7.5v1A3.5 3.5 0 0 1 14.5 12h-5A3.5 3.5 0 0 0 6 15.5"/>
+          </svg>
+        </button>
+        <button type="button" class="reply-button" aria-label="Reply to this message">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 6 7 6v-4c5 0 9 1 11 6 0-7-4-10-11-10Z"/></svg>
+        </button>
+      </div>
+    </template>
     <template id="feedbackTemplate">
       <div class="action-feedback-controls" data-visibility-key="workspace.feedback">
         <button type="button" class="feedback-trigger" aria-label="Feedback" title="Feedback" aria-expanded="false" aria-controls="feedbackMenu">
@@ -1986,7 +1999,7 @@
       <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
       <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
     </div>
-    <script id="webuiBootLoader" data-app-src="/app.js?v=225">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=227">
       (() => {
         "use strict";
 

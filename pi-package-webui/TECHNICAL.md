@@ -390,7 +390,15 @@ Before navigation, Web UI confirms that the current session branch will change, 
 
 An unpersisted, removed, or stale boundary produces visible feedback and leaves the session unchanged. The same is true when no persistent session is available or the server rejects navigation while Pi is busy. Retry after the tool boundary has persisted or the active run has settled; use the full `/tree` selector when you need another branch or optional abandoned-branch summarization.
 
+## Fork from a completed answer
+
+Choose **Fork from here** beside **Copy** to open a new thread with the conversation through that answer. The composer starts empty. Your original thread keeps its later messages and unsent draft. To edit an earlier prompt instead, use `/fork` to start just before that prompt.
+
+Forking requires Pi with session storage enabled. It is unavailable with OMP or `--no-session`. Wait for compaction to finish. If the session or branch changed, reload the thread and select the answer again.
+
 ## Cite an assistant reply
+
+**Reply to this message** adds a quote after your current draft and focuses the composer. You can keep typing before sending. For answers longer than 8,000 characters, the quote includes the beginning followed by an ellipsis. Use **Cite** to choose a different passage.
 
 Select up to 8,000 characters within one completed assistant reply. Choose **Cite** or press Tab to focus it and Enter to insert the quote. The optional comment opens beside the selection. Enter saves it, Shift+Enter adds a line, and Ctrl+Enter or Cmd+Enter saves and sends the prompt. Escape cancels the comment edit and keeps the quote. Comments also have an 8,000-character limit.
 

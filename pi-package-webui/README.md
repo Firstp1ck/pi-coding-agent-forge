@@ -23,7 +23,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
 | **Models and controls** | Change models and thinking effort, check Codex CLI subscription usage, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
-| **Quotes and feedback** | Cite a passage in your prompt or collect reactions to replies and tool results. Choose when Pi receives them. |
+| **Replies and feedback** | Fork a thread from an answer, quote it in your draft, or collect reactions to replies and tool results. |
 | **Git workflows** | Review diffs by file, switch branches, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
 | **Project utilities** | Inspect Project and Activity from one right panel, manage a workspace from Overview before the first message, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
 | **Companion features** | Add stats, remote access, voice, `/btw`, richer Git status, themes, release tools, and other supported Pi packages. |
@@ -121,6 +121,8 @@ Choose **Classic** in Settings to return. Your open sessions, drafts, and saved 
 6. In Classic on desktop, drag the workspace-facing edge of any visible Control Deck—or the terminal/tabs rail in **Sidebar**—to choose a comfortable width. In **Both**, resize the left and right Control Decks independently; widths return on your next visit.
 
 The completed response replaces the live draft, including thinking the provider corrects or removes. On older Pi releases, tool arguments may appear only after the tool is identified, so Intercom content stays out of the main transcript.
+
+Beside **Copy** on a completed answer, choose **Fork from here** to try a different approach in a new Pi thread. The new thread includes that answer and skips later turns. To stay in the same thread, choose **Reply to this message**, type your question after the quote, and send it when ready.
 
 To ask about a specific passage, select text in one assistant reply and choose **Cite**. Add an optional comment such as “Why 60 seconds?” and choose **Save**. The quote appears in your draft. Use the pencil to edit the comment or select the quote to revisit the passage.
 

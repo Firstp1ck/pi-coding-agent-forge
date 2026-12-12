@@ -47,6 +47,94 @@ test("Feedback matches Copy and keeps its keyboard focus on dismissal", async ({
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
 });
 
+test("Reply adds the finished answer to the current draft and sends only on request", async ({ page, ownership }) => {
+  await open(page, ownership);
+  const sent = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname === "/api/prompt") sent.push(req);
+  });
+  const answer = page.locator("#chat .message.assistant").first();
+  await page.locator("#promptInput").fill("Existing question");
+  await answer.getByRole("button", { name: "Reply to this message" }).click();
+  const editor = page.locator("#citationEditor");
+  await expect(editor).toBeFocused();
+  await expect(editor).toContainText("Existing question");
+  await expect(editor.locator(".citation-link")).toHaveText("❞ fake answer");
+  await page.keyboard.type("Why?");
+  await editor.locator(".citation-link").click();
+  await expect(answer).toHaveClass(/citation-source/);
+  expect(sent).toHaveLength(0);
+  await page.locator("#sendButton").click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(new URL(sent[0].url()).searchParams.get("tab")).toBe(ownership.tabs[0].id);
+  expect(sent[0].postDataJSON().message).toContain("Existing question [assistant-quote-1] Why?");
+  expect(sent[0].postDataJSON().message).toContain('"text":"fake answer"');
+});
+
+test("Fork from here includes the answer, leaves out later turns and preserves the source draft", async ({ page, ownership }) => {
+  await open(page, ownership);
+  await page.locator("#promptInput").fill("Keep this draft");
+  const response = page.waitForResponse(res => new URL(res.url()).pathname === "/api/fork");
+  await page.getByRole("button", { name: "Fork from here" }).click();
+  const { data } = await (await response).json();
+  expect(data.sourceTab.id).toBe(ownership.tabs[0].id);
+  expect(data.tab.id).not.toBe(data.sourceTab.id);
+  const entries = (await readFile(data.sessionFile, "utf8")).trim().split("\n").map(line => JSON.parse(line));
+  expect(entries.slice(1).map(entry => entry.id)).toEqual(["u0000001", "a0000001"]);
+  await expect(page.locator("#promptInput")).toHaveValue("");
+  await page.locator('#tabBar [data-tab-id="' + data.sourceTab.id + '"] .terminal-tab-button').click();
+  await expect(page.locator("#promptInput")).toHaveValue("Keep this draft");
+  await expect(page.locator("#chat")).toContainText("fake follow-up");
+});
+
+test("only settled answers have reply actions, including a newly finished stream", async ({ page, ownership }) => {
+  await open(page, ownership);
+  await page.locator("#promptInput").fill("fixture continuity delayed stream");
+  await page.locator("#sendButton").click();
+  const live = page.locator("#chat .message.assistant.streaming").last();
+  await expect(live).toContainText("continuity");
+  await expect(live.locator(".reply-actions")).toHaveCount(0);
+  const settled = page.locator("#chat .message.assistant:not(.streaming)").filter({ hasText: "continuity stream complete" });
+  await expect(settled.getByRole("button", { name: "Fork from here" })).toBeVisible();
+  await settled.getByRole("button", { name: "Reply to this message" }).click();
+  await expect(page.locator("#citationEditor .citation-link")).toHaveText("❞ continuity stream complete");
+  await expect(page.locator("#chat .message.user .reply-actions")).toHaveCount(0);
+});
+
+test("only the final answer is quoted, without private thinking or later output", async ({ page, ownership }) => {
+  await page.route("**/api/messages?*", async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    const assistant = { role: "assistant", content: "unfinished" };
+    json.data.messages = [
+      { ...assistant, stopReason: "stop", timestamp: 2000, content: [
+        { type: "thinking", thinking: "private thinking" },
+        { type: "text", text: "fake answer **in Markdown**" },
+      ] },
+      { ...assistant, stopReason: "toolUse", timestamp: 3000 },
+      { ...assistant, stopReason: "aborted", timestamp: 4000 },
+      { ...assistant, stopReason: "error", timestamp: 5000 },
+    ];
+    await route.fulfill({ response, json });
+  });
+  await open(page, ownership);
+  await expect(page.locator("#chat .reply-actions")).toHaveCount(1);
+  await page.getByRole("button", { name: "Reply to this message" }).click();
+  const draft = await page.locator("#promptInput").inputValue();
+  expect(draft).toContain("fake answer **in Markdown**");
+  expect(draft).not.toMatch(/private thinking|unfinished/);
+});
+
+test("an old session or a user timestamp cannot be used as an assistant fork point", async ({ ownership, request }) => {
+  const tab = ownership.tabs[0].id;
+  const { sessionId } = await ownership.api("/api/state?tab=" + tab);
+  for (const afterAssistant of [{ sessionId: "stale", timestamp: 2000 }, { sessionId, timestamp: 3000 }]) {
+    const result = await request.post(ownership.baseURL + "/api/fork?tab=" + tab, { data: { afterAssistant } });
+    expect(result.status()).toBe(409);
+  }
+  expect((await ownership.api("/api/tabs")).tabs).toHaveLength(2);
+});
+
 test("feedback can be toggled, cleared or hidden without sending", async ({ page, ownership }) => {
   const requests = [];
   page.on("request", request => {

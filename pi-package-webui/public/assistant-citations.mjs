@@ -50,7 +50,7 @@ export function parseCitations(text) {
     const at = text.indexOf(token, offset);
     if (at < 0 || at >= start) return null;
     const { text: excerpt, comment, message, start: position, end: limit } = quote;
-    parts.push(text.slice(offset, at), { text: excerpt, comment, message, start: position, end: limit });
+    parts.push(text.slice(offset, at), { text: excerpt, comment, message, start: position, end: limit, ...(quote.reply === true && { reply: true }) });
     offset = at + token.length;
   }
   parts.push(text.slice(offset, start) + text.slice(end + END.length));
@@ -66,7 +66,7 @@ function button(label, text, className) {
   return el;
 }
 
-export function installAssistantCitations({ chat, input, getTab, offsetOf, pointAt, send, shouldSend, paste }) {
+export function installAssistantCitations({ chat, input, getTab, offsetOf, pointAt, send, shouldSend, paste, replyText }) {
   const editor = document.querySelector("#citationEditor");
   const cite = button("Cite selection in composer", "❞  Cite", "cite-selection transcript-popover");
   const popup = document.querySelector("#citationComment");
@@ -133,11 +133,35 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
     positionBeside(cite, rect);
   }
 
+  function replyExcerpt(source) {
+    const text = replyText(source).trim();
+    return text.length > MAX_QUOTE ? text.slice(0, MAX_QUOTE - 1) + "…" : text;
+  }
+
+  function reply(source) {
+    if (!getTab() || !chat.contains(source) || input.disabled || input.readOnly) return;
+    const text = replyExcerpt(source);
+    if (!text) return;
+    const quote = { text, comment: "", message: Number(source.dataset.messageIndex), start: 0, end: text.length, reply: true };
+    const parts = parseCitations(input.value) || [input.value];
+    if (/\S$/.test(parts.at(-1))) parts.push(" ");
+    input.value = formatCitations([...parts, quote, " "]);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    focus();
+    window.getSelection().collapse(editor, editor.childNodes.length);
+  }
+
   function resolve(quote) {
     const selector = '.message.assistant[data-message-index="' + quote.message + '"]';
     for (const source of chat.querySelectorAll(selector)) {
       const body = source.querySelector(".message-body");
       if (!body) continue;
+      if (quote.reply) {
+        if (replyExcerpt(source) !== quote.text) continue;
+        const range = document.createRange();
+        range.selectNodeContents(body);
+        return { source, range, start: 0, text: quote.text };
+      }
       const text = body.textContent;
       const { start, end } = quote;
       // The visible selection includes line breaks between Markdown blocks.
@@ -404,5 +428,5 @@ export function installAssistantCitations({ chat, input, getTab, offsetOf, point
     event.preventDefault();
   });
 
-  return { sync, focus, dismiss, renderSent };
+  return { sync, focus, dismiss, renderSent, reply };
 }

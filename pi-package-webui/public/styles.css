@@ -20883,7 +20883,53 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   border-top: 1px solid var(--transcript-edge);
   pointer-events: none;
 }
-#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger) {
+#chat .message.has-reply-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem 0.15rem;
+  padding-bottom: 0.38rem;
+}
+#chat .message.has-reply-actions > .message-body {
+  grid-column: 1 / -1;
+  padding-right: 0;
+  min-width: 0;
+}
+#chat .message.has-reply-actions > .action-feedback-controls {
+  position: static;
+  grid-area: 2 / 1;
+  place-self: center end;
+}
+.reply-actions {
+  grid-area: 2 / 2;
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-right: -0.25rem;
+}
+#chat .reply-actions button {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  width: 2.15rem;
+  min-width: 2.15rem;
+  min-height: 2.15rem;
+}
+.reply-actions svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.reply-actions button[aria-busy] { cursor: progress; opacity: 0.5; }
+@media (pointer: coarse), (max-width: 900px) {
+  #chat .reply-actions button { min-width: 44px; min-height: 44px; }
+}
+#chat :is(.reply-actions button, .message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger) {
   color: var(--muted);
   border-color: transparent;
   background: transparent;
@@ -20893,7 +20939,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   font-weight: 600;
   text-transform: none;
 }
-#chat :is(.message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger):is(:hover, :focus-visible, .copied),
+#chat :is(.reply-actions button, .message-copy-button, .message-edit-retry-button, .markdown-code-copy-button, .feedback-trigger):is(:hover, :focus-visible, .copied),
 #chat .feedback-trigger:is(.active, [aria-expanded="true"]) {
   color: var(--text);
   background: color-mix(in srgb, var(--accent) 14%, var(--bg));
