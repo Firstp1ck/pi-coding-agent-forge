@@ -9,6 +9,15 @@ import { PI_RPC_JSONL_LINE_MAX_BYTES } from "../rpc-supervisor-protocol.mjs";
 // evaluates that class body without this module scope.
 const DIRECT_STOP_GRACE_MS = 3_000;
 const DIRECT_STOP_KILL_TIMEOUT_MS = 3_000;
+const SILENT_READONLY_RPC_COMMANDS = new Set([
+  "get_messages",
+  "get_session_stats",
+  "get_available_models",
+  "get_commands",
+  "get_available_commands",
+  "get_fork_messages",
+  "get_last_assistant_text",
+]);
 
 function notRunningError() {
   return new Error("Pi RPC process is not running");
@@ -361,13 +370,18 @@ export function createRpcTransportTypes({
         return;
       }
 
+      let resolvedPending = false;
       if (event?.type === "response" && event.id && this.pending.has(event.id)) {
         const pending = this.pending.get(event.id);
         this.pending.delete(event.id);
         clearTimeout(pending.timeout);
         pending.resolve(adaptEvent(event));
+        resolvedPending = true;
       }
 
+      if (resolvedPending && event?.type === "response" && event.success !== false && SILENT_READONLY_RPC_COMMANDS.has(event.command)) {
+        return;
+      }
       this.emit(event);
     }
 

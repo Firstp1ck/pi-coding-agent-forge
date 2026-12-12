@@ -1491,6 +1491,7 @@ let latestMessages = [];
 let latestMessagesSessionKey = "";
 // A cached preview must still fetch the whole live transcript on a later switch.
 const provisionalTranscripts = new WeakSet();
+const provisionalTranscriptDigests = new WeakMap();
 const tabMessagesCache = new Map();
 registerTabScoped(tabMessagesCache);
 let promptHistoryByTab = registerTabScoped(new Map(), { onDelete: () => persistPromptHistoryCache() });
@@ -6987,8 +6988,8 @@ async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
   const tabContext = setActiveTabId(targetTabId, { remember: true });
   resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
-  restoreActiveTabTranscript();
   restoreActiveDraft();
+  restoreActiveTabTranscript();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
   await refreshAll(tabContext);
@@ -18969,8 +18970,9 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
     if (isCurrentTabContext(context) && revision === draftNavigationRevision) {
       if (unsettle) sessionShelfHeader(destination)?.focus();
       else if (response.data.initialSnapshot?.messages?.length) {
-        const { messages } = response.data.initialSnapshot;
+        const { messages, digest } = response.data.initialSnapshot;
         provisionalTranscripts.add(messages);
+        if (digest) provisionalTranscriptDigests.set(messages, digest);
         cacheMessagesForTab(tab.id, messages, `${tab.id}|${session.id}`);
         void switchTab(tab.id).catch(error => {
           addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
@@ -19377,8 +19379,8 @@ async function switchTab(tabId) {
   if (voiceConversation && voiceConversationTabId !== tabId) stopVoiceConversationLoop();
   resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
-  restoreActiveTabTranscript();
   restoreActiveDraft();
+  restoreActiveTabTranscript();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
   await refreshAll(tabContext);
@@ -19528,8 +19530,8 @@ async function openClientDraft(id = null) {
   setActiveTabId(null);
   resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
-  restoreActiveTabTranscript();
   restoreActiveDraft();
+  restoreActiveTabTranscript();
   navigateFocusedShell("conversation", null);
   reportDraftStorageError();
   focusPromptInput({ defer: true });
@@ -24859,9 +24861,8 @@ async function changeActiveTabCwd() {
 
   if (response.data?.changed !== false) closeFileViewer();
   const nextContext = setActiveTabId(response.data?.tab?.id || activeTabId);
-  resetActiveTabUi({ deferTranscriptRestore: true });
+  resetActiveTabUi();
   renderTabs();
-  restoreActiveTabTranscript();
   restoreActiveDraft();
   connectEvents(nextContext);
   await refreshAll(nextContext);
@@ -35134,36 +35135,43 @@ function appendMarkdownMermaidBlock(parent, code) {
   queueMicrotask(() => renderMermaidDiagram(diagram, status, source));
 }
 
-const TRANSCRIPT_EAGER_TAIL_COUNT = 12;
+const TRANSCRIPT_EAGER_TAIL_COUNT = 20;
+const TRANSCRIPT_SHELL_THRESHOLD = 40;
 let deferOffTailHeavyDom = false;
 let deferredTranscriptObserver = null;
+let deferredTranscriptObserveFrame = null;
+
+function hydrateDeferredTranscriptNode(node, { preserveScroll = false } = {}) {
+  const hydrate = node?._deferredHydrate;
+  if (typeof hydrate !== "function" || !node.isConnected) return false;
+  node._deferredHydrate = null;
+  delete node.dataset.deferredHydrate;
+  deferredTranscriptObserver?.unobserve(node);
+  hydrate({ preserveScroll });
+  return true;
+}
 
 function ensureDeferredTranscriptObserver() {
   if (deferredTranscriptObserver || typeof IntersectionObserver !== "function" || !elements.chat) return deferredTranscriptObserver;
   deferredTranscriptObserver = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
-      const node = entry.target;
-      deferredTranscriptObserver.unobserve(node);
-      const hydrate = node._deferredHydrate;
-      if (typeof hydrate !== "function" || !node.isConnected) continue;
-      node._deferredHydrate = null;
-      delete node.dataset.deferredHydrate;
-      hydrate();
+      hydrateDeferredTranscriptNode(entry.target, { preserveScroll: true });
     }
-  }, { root: elements.chat, rootMargin: "600px 0px" });
+  }, { root: elements.chat, rootMargin: "1200px 0px" });
   return deferredTranscriptObserver;
 }
 
-function observeDeferredTranscriptNode(node, hydrate) {
-  const observer = ensureDeferredTranscriptObserver();
-  if (!observer) {
-    hydrate();
+function observeDeferredTranscriptNode(node, hydrate, { immediateObserve = false } = {}) {
+  if (typeof IntersectionObserver !== "function" || !elements.chat) {
+    hydrate({ preserveScroll: false });
     return;
   }
   node._deferredHydrate = hydrate;
   node.dataset.deferredHydrate = "1";
-  observer.observe(node);
+  if (immediateObserve) {
+    ensureDeferredTranscriptObserver()?.observe(node);
+  }
 }
 
 function reobserveDeferredTranscriptNodes(root = elements.chat) {
@@ -35172,6 +35180,96 @@ function reobserveDeferredTranscriptNodes(root = elements.chat) {
   for (const node of root.querySelectorAll("[data-deferred-hydrate]")) {
     if (typeof node._deferredHydrate === "function") observer.observe(node);
   }
+}
+
+function scheduleDeferredTranscriptObserve() {
+  if (deferredTranscriptObserveFrame !== null) return;
+  deferredTranscriptObserveFrame = requestAnimationFrame(() => {
+    deferredTranscriptObserveFrame = null;
+    reobserveDeferredTranscriptNodes(elements.chat);
+  });
+}
+
+function deferredShellSummaryText(message) {
+  if (!message) return "";
+  if (typeof message.content === "string") return message.content;
+  if (Array.isArray(message.content)) {
+    const parts = [];
+    for (const part of message.content) {
+      if (typeof part === "string") parts.push(part);
+      else if (part?.type === "text" && typeof part.text === "string") parts.push(part.text);
+      else if (part?.type === "toolCall") parts.push(`tool: ${part.name || part.toolName || "tool"}`);
+    }
+    return parts.join("\n");
+  }
+  if (message.role === "bashExecution") return `$ ${message.command || ""}`;
+  if (message.role === "compactionSummary") return message.summary || "Context was compacted.";
+  if (message.role === "thinking") return thinkingDisclosurePreviewText(message) || "thinking";
+  return String(message.title || "");
+}
+
+function appendDeferredTranscriptShell(entry) {
+  const message = entry.item.message;
+  if (!message) return;
+  if (message.role === "thinking" && !thinkingOutputVisible) return;
+  const role = String(message.role || "message");
+  const safeRole = role.replace(/[^a-z0-9_-]/gi, "");
+  const shell = make("article", `message ${safeRole} transcript-deferred-shell`);
+  applyChatEventMetadata(shell, message);
+  if (entry.item.messageIndex >= 0) {
+    shell.dataset.messageIndex = String(entry.item.messageIndex);
+    if (role === "user") shell.dataset.userPrompt = "true";
+  }
+  shell.dataset.itemKey = entry.key;
+  const summary = deferredShellSummaryText(message);
+  if (summary) shell.append(document.createTextNode(summary));
+  const hydrateShell = ({ preserveScroll = false } = {}) => {
+    const sel = window.getSelection?.();
+    if (sel && !sel.isCollapsed && (shell.contains(sel.anchorNode) || shell.contains(sel.focusNode))) {
+      shell._deferredHydrate = hydrateShell;
+      shell.dataset.deferredHydrate = "1";
+      return;
+    }
+    let adjustScrollAbove = false;
+    let prevScrollHeight = 0;
+    if (preserveScroll && !autoFollowChat && elements.chat) {
+      const chatTop = elements.chat.getBoundingClientRect().top;
+      if (shell.getBoundingClientRect().bottom < chatTop) {
+        adjustScrollAbove = true;
+        prevScrollHeight = elements.chat.scrollHeight;
+      }
+    }
+    const frag = document.createDocumentFragment();
+    const prevBatch = chatBubbleBatchFragment;
+    const prevDefer = deferOffTailHeavyDom;
+    chatBubbleBatchFragment = frag;
+    deferOffTailHeavyDom = false;
+    try {
+      appendTranscriptMessage(message, {
+        messageIndex: entry.item.messageIndex,
+        transient: false,
+        animateEntry: false,
+        reusableToolCards: null,
+        itemKey: entry.key,
+      });
+    } finally {
+      chatBubbleBatchFragment = prevBatch;
+      deferOffTailHeavyDom = prevDefer;
+    }
+    if (frag.childNodes.length) shell.replaceWith(frag);
+    else shell.remove();
+    if (adjustScrollAbove) {
+      const delta = elements.chat.scrollHeight - prevScrollHeight;
+      if (delta !== 0) {
+        lastChatProgrammaticScrollAt = performance.now();
+        setChatScrollTopInstant(elements.chat.scrollTop + delta);
+      }
+    } else if (autoFollowChat) {
+      scheduleChatFollowScroll({ settle: false });
+    }
+  };
+  observeDeferredTranscriptNode(shell, hydrateShell);
+  appendChatMessageBubble(shell);
 }
 
 function hydrateLazyDetails(details) {
@@ -37801,6 +37899,18 @@ function jumpToStickyUserPrompt() {
   let target = Number.isInteger(index) ? elements.chat.querySelector(`.message[data-user-prompt="true"][data-message-index="${index}"]`) : null;
   if (!target && button?.dataset.compacted === "true") target = elements.chat.querySelector('.message.compactionSummary[data-message-index]');
   if (!target) return;
+  if (target.dataset?.deferredHydrate) {
+    const itemKey = target.dataset.itemKey || "";
+    const prev = target.previousElementSibling;
+    const next = target.nextElementSibling;
+    hydrateDeferredTranscriptNode(target);
+    if (prev?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(prev);
+    if (next?.dataset?.deferredHydrate) hydrateDeferredTranscriptNode(next);
+    target = (itemKey ? elements.chat.querySelector(`.message[data-item-key="${CSS.escape(itemKey)}"]`) : null)
+      || (Number.isInteger(index) ? elements.chat.querySelector(`.message[data-user-prompt="true"][data-message-index="${index}"]`) : null)
+      || target;
+    if (!target?.isConnected) return;
+  }
   autoFollowChat = false;
   lastChatProgrammaticScrollAt = performance.now();
   setChatScrollTopInstant(Math.max(0, chatScrollTopForNode(target) - stickyUserPromptViewportGap()));
@@ -38950,11 +39060,14 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       const previousBatch = chatBubbleBatchFragment;
       const previousDeferHeavy = deferOffTailHeavyDom;
       const eagerTailStart = batchAppendCount > TRANSCRIPT_EAGER_TAIL_COUNT ? nextEntries.length - TRANSCRIPT_EAGER_TAIL_COUNT : 0;
+      const allowDeferredShells = batchAppendCount > TRANSCRIPT_SHELL_THRESHOLD && !Number.isFinite(reloadView?.chatTop);
+      let usedDeferredNodes = false;
       if (useBatch) chatBubbleBatchFragment = document.createDocumentFragment();
       try {
         for (let index = prefixLength; index < nextEntries.length; index += 1) {
           const entry = nextEntries[index];
-          deferOffTailHeavyDom = index < eagerTailStart && !entry.item.transient;
+          const offTail = index < eagerTailStart && !entry.item.transient;
+          deferOffTailHeavyDom = offTail;
           const adoptedBubble = pendingTranscriptAdoptions.get(entry.key);
           if (adoptedBubble?.isConnected && adoptedBubble.parentElement === elements.chat) {
             adoptedBubble.classList.remove("streaming");
@@ -38969,6 +39082,12 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
             pendingTranscriptAdoptions.delete(entry.key);
             continue;
           }
+          if (allowDeferredShells && offTail && !entry.item.message?.live) {
+            appendDeferredTranscriptShell(entry);
+            usedDeferredNodes = true;
+            continue;
+          }
+          if (offTail) usedDeferredNodes = true;
           appendTranscriptMessage(entry.item.message, {
             messageIndex: entry.item.messageIndex,
             transient: entry.item.transient,
@@ -38997,10 +39116,14 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       renderRunIndicator({ scroll: false });
       if (shouldFollow) {
         scrollChatToBottom({ force: true });
-        if (chatFollowFrame === null) scheduleStickyUserPromptUpdate();
+        if (chatFollowFrame === null) {
+          if (usedDeferredNodes) scheduleDeferredTranscriptObserve();
+          scheduleStickyUserPromptUpdate();
+        }
       } else {
         lastChatProgrammaticScrollAt = performance.now();
         setChatScrollTopInstant(Math.min(previousScrollTop, elements.chat.scrollHeight));
+        if (usedDeferredNodes) scheduleDeferredTranscriptObserve();
         updateJumpToLatestButton();
         scheduleStickyUserPromptUpdate();
       }
@@ -39252,12 +39375,14 @@ function setChatScrollTopInstant(top) {
 function applyChatFollowScroll() {
   chatFollowFrame = null;
   if (!autoFollowChat) {
+    reobserveDeferredTranscriptNodes(elements.chat);
     updateJumpToLatestButton();
     updateStickyUserPromptButton();
     return;
   }
   lastChatProgrammaticScrollAt = performance.now();
   setChatScrollTopInstant(elements.chat.scrollHeight);
+  reobserveDeferredTranscriptNodes(elements.chat);
   updateJumpToLatestButton();
   updateStickyUserPromptButton();
 }
@@ -44015,11 +44140,18 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       if (!selectedItem || selectedItem.disabled) return;
       setNativeCommandError("");
       try {
-        const result = await nativeCommandApi("/api/switch-session", { method: "POST", body: { sessionPath: selectedItem.session.path } });
+        const result = await nativeCommandApi("/api/switch-session", { method: "POST", body: { sessionPath: selectedItem.session.path, includeSnapshot: true } });
         const resumedTab = syncResponseTabs(result);
         closeNativeCommandDialog();
-        if (resumedTab?.id) await switchTab(resumedTab.id);
-        else await refreshAll();
+        if (resumedTab?.id) {
+          if (result.data?.initialSnapshot?.messages?.length) {
+            const { messages, digest } = result.data.initialSnapshot;
+            provisionalTranscripts.add(messages);
+            if (digest) provisionalTranscriptDigests.set(messages, digest);
+            cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedItem.session.id || ""}`);
+          }
+          await switchTab(resumedTab.id);
+        } else await refreshAll();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Resumed selected session in a new thread.", level: "info" });
       } catch (error) {
         setNativeCommandError(error.message || String(error));
@@ -45633,7 +45765,6 @@ function restoreCachedTranscriptDomForActiveTab() {
   const tailAnchor = findLiveTranscriptTailAnchor();
   if (tailAnchor) elements.chat.insertBefore(cached.fragment, tailAnchor);
   else elements.chat.append(cached.fragment);
-  reobserveDeferredTranscriptNodes(elements.chat);
   if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
   // Defer layout-reading scroll/sticky updates to the animation frame so
   // renderTabs() and restoreActiveDraft() complete before a single layout pass.
@@ -45644,6 +45775,7 @@ function restoreCachedTranscriptDomForActiveTab() {
     requestAnimationFrame(() => {
       lastChatProgrammaticScrollAt = performance.now();
       setChatScrollTopInstant(Math.min(restoredScrollTop, elements.chat.scrollHeight));
+      reobserveDeferredTranscriptNodes(elements.chat);
       updateJumpToLatestButton();
       updateStickyUserPromptButton();
     });
@@ -45748,6 +45880,7 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
   const loadingRequest = beginMainOutputLoading(tabContext, loadDelta ? "Checking for new messages…" : "Loading conversation history…");
   try {
     let nextMessages = null;
+    let unchangedSnapshot = false;
     if (loadDelta) {
       // Delta fetch with a one-message overlap: the last known message is
       // re-requested so retroactive changes are detected via mergeMessagesDelta.
@@ -45757,25 +45890,39 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
     }
     if (!nextMessages) {
       updateMainOutputLoading(loadingRequest, "Loading conversation history…");
-      const response = await api("/api/messages", { tabId: tabContext.tabId });
+      const previewDigest = !authoritative && provisionalTranscripts.has(previousMessages)
+        ? provisionalTranscriptDigests.get(previousMessages)
+        : "";
+      const response = previewDigest
+        ? await api(`/api/messages?snapshotDigest=${encodeURIComponent(previewDigest)}`, { tabId: tabContext.tabId })
+        : await api("/api/messages", { tabId: tabContext.tabId });
       if (!isCurrentTabContext(tabContext)) return;
-      nextMessages = response.data?.messages || [];
+      if (previewDigest && response.data?.unchanged === true && Number(response.data?.totalCount) === previousMessages.length) {
+        provisionalTranscripts.delete(previousMessages);
+        provisionalTranscriptDigests.delete(previousMessages);
+        nextMessages = previousMessages;
+        unchangedSnapshot = true;
+      } else {
+        nextMessages = response.data?.messages || [];
+      }
     }
     updateMainOutputLoading(loadingRequest, "Preparing your conversation…");
     latestMessages = nextMessages;
     latestMessagesSessionKey = sessionKey;
     cacheMessagesForTab(tabContext.tabId, latestMessages, latestMessagesSessionKey);
-    const selectionSnapshot = captureChatTextSelection();
-    const preserveCompactStream = compactLiveStreamRenderActive();
-    const preserveNormalStream = !preserveCompactStream && liveStreamRenderActive();
-    if (!preserveCompactStream && !preserveNormalStream) {
-      const adoptedOutput = adoptLiveAssistantBubble(latestMessages);
-      resetStreamBubble({ preserveCompact: adoptedOutput === "compact" });
+    if (!unchangedSnapshot) {
+      const selectionSnapshot = captureChatTextSelection();
+      const preserveCompactStream = compactLiveStreamRenderActive();
+      const preserveNormalStream = !preserveCompactStream && liveStreamRenderActive();
+      if (!preserveCompactStream && !preserveNormalStream) {
+        const adoptedOutput = adoptLiveAssistantBubble(latestMessages);
+        resetStreamBubble({ preserveCompact: adoptedOutput === "compact" });
+      }
+      renderMessages(latestMessages);
+      if (preserveCompactStream) restoreCompactLiveOutputAfterChatRebuild();
+      else if (preserveNormalStream) restoreStreamRenderAfterChatRebuild();
+      restoreChatTextSelection(selectionSnapshot);
     }
-    renderMessages(latestMessages);
-    if (preserveCompactStream) restoreCompactLiveOutputAfterChatRebuild();
-    else if (preserveNormalStream) restoreStreamRenderAfterChatRebuild();
-    restoreChatTextSelection(selectionSnapshot);
     if (Number.isFinite(reloadView?.chatTop)) {
       if (reloadView.tabId === tabContext.tabId && elements.chat.clientHeight && !isChatUserScrollIntentActive()) {
         autoFollowChat = false;
@@ -48847,7 +48994,9 @@ function handleEvent(event) {
     }
     case "webui_supervisor_reconnected":
       addEvent("reconnected to the running Pi session");
-      if (performance.now() > foregroundReconnectSnapshotFreshUntil) scheduleSupervisorContinuityRefresh(event);
+      if (performance.now() > foregroundReconnectSnapshotFreshUntil && !(event.initial === true && event.supervisorReplayGap !== true && performance.now() < recentFullRefreshFreshUntil)) {
+        scheduleSupervisorContinuityRefresh(event);
+      }
       break;
     case "webui_supervisor_replay_gap":
       if (performance.now() > foregroundReconnectSnapshotFreshUntil) scheduleSupervisorContinuityRefresh(event, { gap: true });
@@ -49281,7 +49430,7 @@ function handleEvent(event) {
 
 function handleSessionStreamOpen(event, tabContext) {
   if (!eventStreamPausedForBackground) refreshOptionalFeaturePackageStatuses().catch(() => {});
-  activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext), 0);
+  if (performance.now() >= recentFullRefreshFreshUntil) activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext), 0);
 }
 
 function handleSessionStreamMessage(message, tabContext) {

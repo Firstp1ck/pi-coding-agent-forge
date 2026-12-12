@@ -1,7 +1,9 @@
-import { open, stat } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { canonicalSessionPath, isSessionPathAllowed } from "../session-actions.mjs";
 import { scanSessionHistory, sessionFolderMissing } from "./session-history-scanner.mjs";
+
+const HISTORY_CACHE_VERSION = 1;
 
 function historyError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -11,39 +13,157 @@ export async function listSessionHistory({ root, customDir }) {
   return scanSessionHistory({ root, customDir });
 }
 
-// Bound both the extra read and the synchronous SDK projection on the server.
-const MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024;
+// Bound both the extra disk read and the synchronous SDK projection on the server.
+// Large compacted sessions (10–44 MiB on disk) routinely project to < 1 MiB of active messages.
+export const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
+const SNAPSHOT_CHUNK_BYTES = 256 * 1024;
 
-export async function readSavedSessionSnapshot(file, entry, sdk) {
-  if (!sdk.parseSessionEntries || !sdk.migrateSessionEntries || !sdk.buildSessionContext) return null;
+async function readParsedSessionEntries(file, size, sdk) {
+  if (size <= SNAPSHOT_CHUNK_BYTES) {
+    const bytes = Buffer.allocUnsafe(size);
+    let filled = 0;
+    while (filled < size) {
+      const { bytesRead } = await file.read(bytes, filled, size - filled, filled);
+      if (!bytesRead) return null;
+      filled += bytesRead;
+    }
+    return sdk.parseSessionEntries(bytes.toString("utf8"));
+  }
+  const parsed = [];
+  const buffer = Buffer.allocUnsafe(SNAPSHOT_CHUNK_BYTES);
+  let offset = 0;
+  let carry = null;
+  while (offset < size) {
+    const { bytesRead } = await file.read(buffer, 0, Math.min(buffer.length, size - offset), offset);
+    if (!bytesRead) return null;
+    const chunk = buffer.subarray(0, bytesRead);
+    let start = 0;
+    while (start < bytesRead) {
+      const nl = chunk.indexOf(10, start);
+      const end = nl < 0 ? bytesRead : nl;
+      const part = chunk.subarray(start, end);
+      if (nl < 0 && offset + end < size) {
+        carry = carry ? Buffer.concat([carry, part]) : Buffer.from(part);
+      } else {
+        const lineBuf = carry ? Buffer.concat([carry, part]) : part;
+        carry = null;
+        if (lineBuf.length) {
+          const line = lineBuf.toString("utf8").trim();
+          if (line) {
+            try { parsed.push(JSON.parse(line)); }
+            catch { /* Match SessionManager: skip malformed or partial JSONL lines. */ }
+          }
+        }
+      }
+      start = end + 1;
+    }
+    offset += bytesRead;
+  }
+  return parsed;
+}
+
+export async function readSavedSessionSnapshot(file, entry, sdk, { maxBytes = MAX_SNAPSHOT_BYTES, meta = null } = {}) {
+  if (!sdk?.parseSessionEntries || !sdk?.migrateSessionEntries || !sdk?.buildSessionContext) return null;
   const before = await file.stat();
-  if (!before.isFile() || before.size > MAX_SNAPSHOT_BYTES) return null;
-  const bytes = Buffer.alloc(before.size);
-  const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+  if (!before.isFile() || before.size > maxBytes) return null;
+  const parsed = await readParsedSessionEntries(file, before.size, sdk);
   const after = await file.stat();
-  if (bytesRead !== before.size || before.size !== after.size ||
+  if (!parsed || before.size !== after.size ||
       before.mtimeMs !== after.mtimeMs || before.ctimeMs !== after.ctimeMs) return null;
 
-  const parsed = sdk.parseSessionEntries(bytes.toString("utf8"));
   const header = parsed[0];
   if (header?.type !== "session" || header.id !== entry.id || header.cwd !== entry.cwd) return null;
   sdk.migrateSessionEntries(parsed);
   const entries = parsed.slice(1);
   const byId = new Map();
+  let sessionName;
   // Pi walks parent links without a cycle guard. Only project append-only trees.
   for (const item of entries) {
     if (!item?.id || item.type === "session" || byId.has(item.id) ||
         (item.parentId && !byId.has(item.parentId))) return null;
+    if (item.type === "session_info") {
+      const trimmed = typeof item.name === "string" ? item.name.trim() : "";
+      sessionName = trimmed || undefined;
+    }
     byId.set(item.id, item);
   }
+  if (meta && typeof meta === "object") meta.sessionName = sessionName;
   return sdk.buildSessionContext(entries, entries.at(-1)?.id, byId).messages;
 }
 
-export function createSessionHistory({ root, customDir, findOpen, resume }) {
+function isValidCachedScanMeta(meta) {
+  if (meta === null) return true;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
+  if (typeof meta.missingFolderCwd === "string") return true;
+  return typeof meta.id === "string"
+    && typeof meta.cwd === "string"
+    && typeof meta.title === "string"
+    && typeof meta.modified === "string"
+    && typeof meta.hasMessages === "boolean";
+}
+
+async function loadDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
+  if (!cacheFile) return;
+  try {
+    const raw = JSON.parse(await readFile(cacheFile, "utf8"));
+    if (raw?.version !== HISTORY_CACHE_VERSION || raw.root !== expectedRoot || raw.flat !== flat || !Array.isArray(raw.entries)) return;
+    for (const row of raw.entries) {
+      if (!Array.isArray(row) || row.length !== 3) continue;
+      const [file, statTuple, meta] = row;
+      if (typeof file !== "string" || !Array.isArray(statTuple) || statTuple.length !== 5) continue;
+      if (!isValidCachedScanMeta(meta)) continue;
+      const stats = {
+        dev: BigInt(statTuple[0]),
+        ino: BigInt(statTuple[1]),
+        size: BigInt(statTuple[2]),
+        mtimeNs: BigInt(statTuple[3]),
+        ctimeNs: BigInt(statTuple[4]),
+      };
+      scanCache.set(file, { stats, meta });
+    }
+  } catch {
+    scanCache.clear();
+  }
+}
+
+async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
+  if (!cacheFile) return;
+  const entries = [];
+  for (const [file, { stats, meta }] of scanCache) {
+    entries.push([
+      file,
+      [String(stats.dev), String(stats.ino), String(stats.size), String(stats.mtimeNs), String(stats.ctimeNs)],
+      meta,
+    ]);
+  }
+  const payload = JSON.stringify({ version: HISTORY_CACHE_VERSION, root: expectedRoot, flat, entries });
+  const dir = path.dirname(cacheFile);
+  const tmpFile = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(tmpFile, payload, { encoding: "utf8", mode: 0o600 });
+    await rename(tmpFile, cacheFile);
+  } catch {
+    await rm(tmpFile, { force: true }).catch(() => {});
+  }
+}
+
+export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume }) {
   const opening = new Map();
   const scanCache = new Map();
+  const flat = Boolean(customDir);
   let catalog = new Map();
   let loading;
+  let diskCacheLoaded = false;
+  let diskSaveChain = Promise.resolve();
+
+  function scheduleDiskCacheSave() {
+    if (!cacheFile) return;
+    const snapshot = new Map(scanCache);
+    diskSaveChain = diskSaveChain
+      .catch(() => {})
+      .then(() => saveDiskScanCache(cacheFile, root, flat, snapshot));
+  }
 
   async function openOnce(sessionPath, launch) {
     if (!sessionPath) return launch();
@@ -85,11 +205,29 @@ export function createSessionHistory({ root, customDir, findOpen, resume }) {
 
   return {
     openOnce,
+    peek(sessionPath) {
+      return catalog.get(sessionPath) || null;
+    },
+    flushCache() {
+      return diskSaveChain;
+    },
     list() {
       // A mutation can finish while a scan is still reading the old file.
       // A later request must observe a scan that started after that mutation.
-      const next = (loading || Promise.resolve()).catch(() => {}).then(() => scanSessionHistory({ root, customDir, cache: scanCache })).then(entries => {
+      const next = (loading || Promise.resolve()).catch(() => {}).then(async () => {
+        if (cacheFile && !diskCacheLoaded) {
+          diskCacheLoaded = true;
+          await loadDiskScanCache(cacheFile, root, flat, scanCache);
+        }
+        let mutated = false;
+        const entries = await scanSessionHistory({
+          root,
+          customDir,
+          cache: scanCache,
+          onCacheMutation: () => { mutated = true; },
+        });
         catalog = new Map(entries.map(entry => [entry.path, entry]));
+        if (mutated && cacheFile) scheduleDiskCacheSave();
         return entries;
       }).finally(() => { if (loading === next) loading = null; });
       loading = next;

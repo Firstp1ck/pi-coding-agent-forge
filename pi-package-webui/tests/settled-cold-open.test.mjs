@@ -173,3 +173,106 @@ test("a slow Pi accepts a follow-up sent immediately after opening a saved sessi
   assert.equal(promptRes.status, 200);
   assert.equal(promptRes.json.success, true);
 });
+
+test("snapshotDigest skips redundant message transfers without corrupting cache, and SSE omits read-only query payloads", async (t) => {
+  const srv = await startSessionServer({ supervised: true });
+  t.after(srv.close);
+  const sess = path.join(srv.sessions, "digest-1.jsonl");
+  await writeFile(sess, makeSampleSession({ id: "digest-1", cwd: srv.project, turns: 6 }));
+  await delay(40);
+
+  await srv.jsonFetch("/api/tabs/history");
+  const opened = await srv.jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: sess, sessionId: "digest-1", includeSnapshot: true },
+  });
+  assert.equal(opened.status, 200);
+  const { tab, initialSnapshot } = opened.json.data;
+  assert.match(initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+  assert.equal(initialSnapshot.messages.length, 12);
+
+  // Connect SSE before querying messages/commands to confirm read-only query responses stay off the event stream.
+  const sseAbort = new AbortController();
+  const sseEvents = [];
+  const sseStream = fetch(`${srv.baseURL}/api/events?tab=${encodeURIComponent(tab.id)}`, {
+    signal: sseAbort.signal,
+    headers: { accept: "text/event-stream" },
+  }).then(async (res) => {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        for (const chunk of buf.split("\n\n")) {
+          const line = chunk.split("\n").find((l) => l.startsWith("data:"));
+          if (line) {
+            try { sseEvents.push(JSON.parse(line.slice(5).trim())); } catch {}
+          }
+        }
+        buf = buf.slice(buf.lastIndexOf("\n\n") + 2);
+      }
+    } catch {}
+  });
+  t.after(() => sseAbort.abort());
+
+  // Wait for initial SSE connection handshake.
+  await delay(100);
+
+  // Matching snapshotDigest returns unchanged:true without sending the full transcript.
+  const digestMatch = await srv.jsonFetch(`/api/messages?tab=${encodeURIComponent(tab.id)}&snapshotDigest=${initialSnapshot.digest}`);
+  assert.equal(digestMatch.status, 200);
+  assert.equal(digestMatch.json.data.unchanged, true);
+  assert.equal(digestMatch.json.data.totalCount, 12);
+  assert.equal(digestMatch.json.data.digest, initialSnapshot.digest);
+  assert.equal(digestMatch.json.data.messages, undefined);
+
+  // Immediately following full and delta fetches must still receive the real messages (cache not mutated by unchanged response).
+  const fullAfterMatch = await srv.jsonFetch(`/api/messages?tab=${encodeURIComponent(tab.id)}&since=0`);
+  assert.equal(fullAfterMatch.status, 200);
+  assert.equal(fullAfterMatch.json.data.messages.length, 12);
+  assert.deepEqual(fullAfterMatch.json.data.messages, initialSnapshot.messages);
+
+  const tailAfterMatch = await srv.jsonFetch(`/api/messages?tab=${encodeURIComponent(tab.id)}&since=10`);
+  assert.equal(tailAfterMatch.status, 200);
+  assert.equal(tailAfterMatch.json.data.messages.length, 2);
+  assert.equal(tailAfterMatch.json.data.totalCount, 12);
+
+  // Mismatched snapshotDigest returns the full transcript.
+  const wrongDigest = "0".repeat(64);
+  const digestMiss = await srv.jsonFetch(`/api/messages?tab=${encodeURIComponent(tab.id)}&snapshotDigest=${wrongDigest}`);
+  assert.equal(digestMiss.status, 200);
+  assert.equal(digestMiss.json.data.unchanged, undefined);
+  assert.equal(digestMiss.json.data.messages.length, 12);
+
+  // Also query /api/commands and confirm neither get_messages nor get_commands responses echoed on SSE.
+  const cmdRes = await srv.jsonFetch(`/api/commands?tab=${encodeURIComponent(tab.id)}`);
+  assert.equal(cmdRes.status, 200);
+  await delay(100);
+  sseAbort.abort();
+  await sseStream;
+  const echoedReadonly = sseEvents.filter((evt) =>
+    evt?.type === "response" && (evt.command === "get_messages" || evt.command === "get_commands")
+  );
+  assert.equal(echoedReadonly.length, 0, `read-only query responses must not be echoed on SSE, got: ${JSON.stringify(echoedReadonly.map((e) => e.command))}`);
+});
+
+test("POST /api/switch-session with includeSnapshot returns initialSnapshot and digest", async (t) => {
+  const srv = await startSessionServer({ supervised: true });
+  t.after(srv.close);
+  const sess = path.join(srv.sessions, "resume-snap.jsonl");
+  await writeFile(sess, makeSampleSession({ id: "resume-snap", cwd: srv.project, turns: 3 }));
+  const tabsRes = await srv.jsonFetch("/api/tabs");
+  const baseTabId = tabsRes.json.data.tabs[0].id;
+
+  const switched = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(baseTabId)}`, {
+    method: "POST",
+    body: { sessionPath: sess, includeSnapshot: true },
+  });
+  assert.equal(switched.status, 200);
+  assert.equal(switched.json.success, true);
+  assert.equal(switched.json.data.initialSnapshot?.messages?.length, 6);
+  assert.match(switched.json.data.initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+});

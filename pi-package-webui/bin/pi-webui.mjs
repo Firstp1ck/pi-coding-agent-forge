@@ -36,7 +36,7 @@ import { createCodexUsageReader } from "../lib/codex-usage-source.mjs";
 import { AgentRunIndex, canonicalAgentRunId, normalizeAgentInstance } from "../lib/agent-run-protocol.mjs";
 import { AgentRunRegistry } from "../lib/agent-run-registry.mjs";
 import { resolveScopedModelsFromPatterns } from "../lib/scoped-models.mjs";
-import { projectIntercomConversations } from "../lib/intercom-conversations.mjs";
+import { INTERCOM_CONVERSATION_LIMITS, projectIntercomConversations } from "../lib/intercom-conversations.mjs";
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
 import { isCompletedAssistantReply } from "../public/assistant-replies.mjs";
@@ -1272,10 +1272,32 @@ function rewriteArtifactInResult(tab, result) {
 function rewriteArtifactsForTab(tab, payload) {
   if (!payload || typeof payload !== "object") return payload;
   let next = payload;
-  if (payload.result) next = { ...next, result: rewriteArtifactInResult(tab, payload.result) };
-  if (payload.partialResult) next = { ...next, partialResult: rewriteArtifactInResult(tab, payload.partialResult) };
-  if (payload.message?.role === "toolResult") next = { ...next, message: rewriteArtifactInResult(tab, payload.message) };
-  if (Array.isArray(payload.data?.messages)) next = { ...next, data: { ...payload.data, messages: payload.data.messages.map((message) => message?.role === "toolResult" ? rewriteArtifactInResult(tab, message) : message) } };
+  if (payload.result) {
+    const rewritten = rewriteArtifactInResult(tab, payload.result);
+    if (rewritten !== payload.result) next = { ...next, result: rewritten };
+  }
+  if (payload.partialResult) {
+    const rewritten = rewriteArtifactInResult(tab, payload.partialResult);
+    if (rewritten !== payload.partialResult) next = { ...next, partialResult: rewritten };
+  }
+  if (payload.message?.role === "toolResult") {
+    const rewritten = rewriteArtifactInResult(tab, payload.message);
+    if (rewritten !== payload.message) next = { ...next, message: rewritten };
+  }
+  if (Array.isArray(payload.data?.messages)) {
+    const list = payload.data.messages;
+    let rewrittenList = null;
+    for (let i = 0; i < list.length; i += 1) {
+      const message = list[i];
+      if (message?.role !== "toolResult") continue;
+      const rewritten = rewriteArtifactInResult(tab, message);
+      if (rewritten !== message) {
+        if (!rewrittenList) rewrittenList = list.slice();
+        rewrittenList[i] = rewritten;
+      }
+    }
+    if (rewrittenList) next = { ...next, data: { ...payload.data, messages: rewrittenList } };
+  }
   return next;
 }
 
@@ -4776,6 +4798,7 @@ const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.ag
 const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
   root: sessionStorageDir,
   customDir: configuredSessionDir(),
+  cacheFile: path.join(agentDir, "webui", "session-history-cache.v1.json"),
   findOpen: file => [...tabs.values()].find(tab => canonicalSessionPath(tabRestorableSessionFile(tab)) === file),
   resume: (entry, { deferPrime }) => createTab({
     deferPrime,
@@ -5190,12 +5213,19 @@ function readSupervisorCursorFromEnv() {
   return undefined;
 }
 
+const PACKAGE_REALPATH_CACHE = new Map();
+
 async function packageNameForResourcePath(resourcePath) {
-  let canonicalResourcePath = resourcePath;
-  try {
-    canonicalResourcePath = await realpath(resourcePath);
-  } catch {
-    // Keep lexical lookup for missing or virtual resources.
+  let canonicalResourcePath = PACKAGE_REALPATH_CACHE.get(resourcePath);
+  if (canonicalResourcePath === undefined) {
+    canonicalResourcePath = resourcePath;
+    try {
+      canonicalResourcePath = await realpath(resourcePath);
+    } catch {
+      // Keep lexical lookup for missing or virtual resources.
+    }
+    if (PACKAGE_REALPATH_CACHE.size > 4096) PACKAGE_REALPATH_CACHE.clear();
+    PACKAGE_REALPATH_CACHE.set(resourcePath, canonicalResourcePath);
   }
 
   let current = path.dirname(canonicalResourcePath);
@@ -5317,12 +5347,15 @@ async function resolvedNormalPiResourcesForTab(cwd) {
 
 async function normalPiResourcePathsForTab(resolved, resourceType) {
   if (piArgsDisableResourceDiscovery(resourceType)) return [];
-  const resourcePaths = [];
+  const enabledResources = (resolved[resourceType] || []).filter((resource) => resource.enabled);
+  if (!enabledResources.length) return [];
   const auditExcludedPackages = optionalFeatureAuditCoordinator?.excludedPackageNames?.() || new Set();
   const coreOnly = optionalFeatureAuditCoordinator?.current?.().phase === "checking" || optionalFeatureAuditCoordinator?.current?.().phase === "degraded";
-  for (const resource of resolved[resourceType] || []) {
-    if (!resource.enabled) continue;
-    const packageName = await packageNameForResourcePath(resource.path);
+  const packageNames = await Promise.all(enabledResources.map((resource) => packageNameForResourcePath(resource.path)));
+  const resourcePaths = [];
+  for (let i = 0; i < enabledResources.length; i += 1) {
+    const resource = enabledResources[i];
+    const packageName = packageNames[i];
     if (packageName && WEBUI_RESOURCE_EXCLUDED_PACKAGES.has(packageName)) continue;
     if (packageName && auditExcludedPackages.has(packageName)) {
       if (coreOnly || resource.metadata?.origin !== "package") continue;
@@ -5502,6 +5535,7 @@ let rpcSupervisorSequenceState = null;
 let workspaceLoadInProgress = false;
 
 function markRpcSupervisorDiscontinuity(reason) {
+  for (const tab of tabs.values()) invalidateTabMessagesCache(tab);
   if (!rpcSupervisorSnapshot) return;
   const message = String(reason || "unknown discontinuity");
   rpcSupervisorSnapshot.gap = true;
@@ -5799,6 +5833,8 @@ function createTabActivity(now = new Date().toISOString()) {
 
 function resetTabActivity(tab) {
   tab.activity = createTabActivity();
+  invalidateTabMessagesCache(tab);
+  tab.inFlightGetCommands = null;
 }
 
 function tabActivitySnapshot(tab) {
@@ -6856,11 +6892,74 @@ async function primeTabRpc(tab, { strict = false } = {}) {
   }
 }
 
+const TAB_MESSAGES_CACHE_MAX_TABS = 8;
+const TAB_MESSAGES_CACHE_RACY_WINDOW_NS = 25_000_000n;
+const tabMessagesCacheLru = new Map();
+const SERVER_READONLY_RESPONSE_COMMANDS = new Set([
+  "get_state",
+  "get_messages",
+  "get_commands",
+  "get_available_commands",
+  "get_available_models",
+  "get_session_stats",
+  "get_fork_messages",
+  "get_last_assistant_text",
+]);
+
+function invalidateTabMessagesCache(tab) {
+  if (!tab) return;
+  tab.messagesCacheVersion = (tab.messagesCacheVersion || 0) + 1;
+  tab.messagesCache = null;
+  tabMessagesCacheLru.delete(tab.id);
+}
+
+function statsMatchBigInt(a, b) {
+  return !!a && !!b && a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
+    a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
+}
+
+function storeTabMessagesCache(tab, entry) {
+  if (!tab || !entry) return;
+  tab.messagesCache = entry;
+  tabMessagesCacheLru.delete(tab.id);
+  tabMessagesCacheLru.set(tab.id, tab);
+  while (tabMessagesCacheLru.size > TAB_MESSAGES_CACHE_MAX_TABS) {
+    const oldest = tabMessagesCacheLru.values().next().value;
+    if (!oldest) break;
+    tabMessagesCacheLru.delete(oldest.id);
+    oldest.messagesCache = null;
+  }
+}
+
+function sendCoalescedGetCommands(tab, timeoutMs = REQUEST_TIMEOUT_MS) {
+  if (tab.inFlightGetCommands) return tab.inFlightGetCommands;
+  const pending = tab.rpc.send({ type: "get_commands" }, timeoutMs).finally(() => {
+    if (tab.inFlightGetCommands === pending) tab.inFlightGetCommands = null;
+  });
+  tab.inFlightGetCommands = pending;
+  return pending;
+}
+
 function attachRpcToTab(tab, rpc) {
   tab.rpcUnsubscribe?.();
   tab.rpc = rpc;
-  tab.rpcUnsubscribe = rpc.onEvent((rawEvent) => {
+  tab.inFlightGetCommands = null;
+  invalidateTabMessagesCache(tab);
+  const rawUnsubscribe = rpc.onEvent((rawEvent) => {
     const event = tab.thinkingStreamRecovery.ingest(rawEvent);
+    if (event?.type === "response" && event.success !== false && SERVER_READONLY_RESPONSE_COMMANDS.has(event.command)) {
+      if (event.command === "get_state" && tab.messagesCache) {
+        const d = event.data;
+        if (d?.isStreaming || d?.isCompacting ||
+            (d?.sessionId && tab.messagesCache.sessionId && d.sessionId !== tab.messagesCache.sessionId) ||
+            (d?.sessionFile && tab.messagesCache.sessionFile && d.sessionFile !== tab.messagesCache.sessionFile) ||
+            (Number.isInteger(d?.messageCount) && tab.messagesCache.rawCount !== undefined && d.messageCount !== tab.messagesCache.rawCount)) {
+          invalidateTabMessagesCache(tab);
+        }
+      }
+    } else {
+      invalidateTabMessagesCache(tab);
+    }
     if (resolveWebuiHelperResponse(tab, event) || resolveWebuiHelperRpcResponse(tab, event) || rememberWebuiSubagentsStatusEvent(tab, event) || consumeSessionSummaryRpcEvent(tab, event)) return;
     const gitWorkflowFinalError = event?.type === "agent_settled" && tab.pendingTurnFailure === true;
     updateTabActivityFromEvent(tab, event);
@@ -6887,6 +6986,11 @@ function attachRpcToTab(tab, rpc) {
     if (event?.type === "compaction_end") void flushCompactionQueue(tab, event);
     consumeGitWorkflowGenerationEvent(tab, event, { finalError: gitWorkflowFinalError });
   });
+  tab.rpcUnsubscribe = () => {
+    rawUnsubscribe?.();
+    invalidateTabMessagesCache(tab);
+    tab.inFlightGetCommands = null;
+  };
 }
 
 function createTabRecord({ id, index, title, titleSource, conversationStarted, cwd, workspaceKind, noProjectId, createdAt = new Date().toISOString(), sessionFile, gitWorkspace, prompt, rpc }) {
@@ -6931,6 +7035,9 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     transitionGeneration: 0,
     transitionInFlight: null,
     closing: false,
+    messagesCache: null,
+    messagesCacheVersion: 0,
+    inFlightGetCommands: null,
     rpc,
     rpcUnsubscribe: undefined,
     sseClients: new Set(),
@@ -8792,6 +8899,39 @@ function fallbackRpcResponse(tab, command, error) {
   }
 }
 
+const MAX_SNAPSHOT_RESPONSE_BYTES = 24 * 1024 * 1024;
+
+function messagesTranscriptDigest(messages) {
+  const json = JSON.stringify(messages);
+  return {
+    bytes: Buffer.byteLength(json),
+    digest: createHash("sha256").update(json).digest("hex"),
+  };
+}
+
+function buildInitialSnapshotPayload(tab, messages) {
+  if (!messages?.length) return null;
+  const projected = transcriptResponse(tab, { data: { messages } }).data;
+  if (!projected?.messages?.length) return null;
+  const { bytes, digest } = messagesTranscriptDigest(projected.messages);
+  if (bytes > MAX_SNAPSHOT_RESPONSE_BYTES) return null;
+  return { messages: projected.messages, digest };
+}
+
+function applyMessagesSnapshotDigestParam(response, url, tab) {
+  const requestedDigest = String(url.searchParams.get("snapshotDigest") || "").trim();
+  if (!requestedDigest || !/^[0-9a-f]{64}$/i.test(requestedDigest)) return false;
+  if (response?.success === false || !Array.isArray(response?.data?.messages)) return false;
+  let digest = tab?.messagesCache?.response?.data?.messages === response.data.messages ? tab.messagesCache.digest : "";
+  if (!digest) {
+    digest = messagesTranscriptDigest(response.data.messages).digest;
+    if (tab?.messagesCache?.response?.data?.messages === response.data.messages) tab.messagesCache.digest = digest;
+  }
+  if (digest !== requestedDigest.toLowerCase()) return false;
+  response.data = { unchanged: true, totalCount: response.data.messages.length, digest };
+  return true;
+}
+
 function transcriptResponse(tab, payload) {
   const response = rewriteArtifactsForTab(tab, payload);
   if (Array.isArray(response?.data?.messages)) {
@@ -8802,13 +8942,79 @@ function transcriptResponse(tab, payload) {
 
 async function safeRpcResponse(tab, command, timeoutMs = REQUEST_TIMEOUT_MS) {
   try {
-    const response = responseWithPendingThinking(tab, await tab.rpc.send(command, timeoutMs));
+    const raw = command?.type === "get_commands"
+      ? await sendCoalescedGetCommands(tab, timeoutMs)
+      : await tab.rpc.send(command, timeoutMs);
+    const response = responseWithPendingThinking(tab, raw);
     return command?.type === "get_messages" ? transcriptResponse(tab, response) : rewriteArtifactsForTab(tab, response);
   } catch (error) {
     const message = sanitizeError(error);
     if (/Pi RPC process is not running/i.test(message)) return responseWithPendingThinking(tab, fallbackRpcResponse(tab, command, error));
     throw error;
   }
+}
+
+async function getMessagesResponse(tab, { allowCache = false } = {}) {
+  const isIdle = !tab.activity?.isWorking && !tab.lastState?.isStreaming && !tab.lastState?.isCompacting;
+  const cached = tab.messagesCache;
+  if (allowCache && cached && isIdle && tab.rpc.isRunning() && cached.version === tab.messagesCacheVersion) {
+    if (cached.sessionFile) {
+      const currentStats = await stat(cached.sessionFile, { bigint: true }).catch(() => null);
+      const stableBefore = BigInt(Date.now()) * 1_000_000n - TAB_MESSAGES_CACHE_RACY_WINDOW_NS;
+      if (currentStats?.isFile() && statsMatchBigInt(cached.stats, currentStats) && currentStats.mtimeNs < stableBefore && currentStats.ctimeNs < stableBefore) {
+        tabMessagesCacheLru.delete(tab.id);
+        tabMessagesCacheLru.set(tab.id, tab);
+        return { ...cached.response, data: { ...cached.response.data } };
+      }
+      invalidateTabMessagesCache(tab);
+    } else if (!cached.hadFile) {
+      return { ...cached.response, data: { ...cached.response.data } };
+    }
+  }
+  const versionBefore = tab.messagesCacheVersion;
+  const sessionFileBefore = tabRestorableSessionFile(tab);
+  const statsBefore = sessionFileBefore ? await stat(sessionFileBefore, { bigint: true }).catch(() => null) : null;
+  const response = await safeRpcResponse(tab, { type: "get_messages" });
+  if (
+    response?.success !== false
+    && Array.isArray(response?.data?.messages)
+    && tab.rpc.isRunning()
+    && tab.messagesCacheVersion === versionBefore
+    && !tab.activity?.isWorking
+    && !tab.lastState?.isStreaming
+    && !tab.lastState?.isCompacting
+  ) {
+    const sessionFileAfter = tabRestorableSessionFile(tab);
+    if (sessionFileBefore && sessionFileAfter === sessionFileBefore && statsBefore?.isFile()) {
+      const statsAfter = await stat(sessionFileAfter, { bigint: true }).catch(() => null);
+      const stableBefore = BigInt(Date.now()) * 1_000_000n - TAB_MESSAGES_CACHE_RACY_WINDOW_NS;
+      if (statsAfter?.isFile() && statsMatchBigInt(statsBefore, statsAfter) && statsAfter.mtimeNs < stableBefore && statsAfter.ctimeNs < stableBefore) {
+        storeTabMessagesCache(tab, {
+          version: versionBefore,
+          sessionFile: sessionFileAfter,
+          sessionId: tab.lastState?.sessionId || "",
+          hadFile: true,
+          stats: statsAfter,
+          rawCount: Number.isInteger(tab.lastState?.messageCount) ? tab.lastState.messageCount : undefined,
+          response,
+        });
+      }
+    } else if (!sessionFileAfter) {
+      storeTabMessagesCache(tab, {
+        version: versionBefore,
+        sessionFile: "",
+        sessionId: tab.lastState?.sessionId || "",
+        hadFile: false,
+        stats: null,
+        rawCount: Number.isInteger(tab.lastState?.messageCount) ? tab.lastState.messageCount : undefined,
+        response,
+      });
+    }
+  }
+  if (tab.messagesCache?.response === response) {
+    return { ...response, data: { ...response.data } };
+  }
+  return response;
 }
 
 function requireResourceScope(value) {
@@ -9548,7 +9754,7 @@ async function getDraftCommandData(cwd = "") {
 
 async function getCommandData(tab, { annotateSkills = true } = {}) {
   try {
-    const response = await tab.rpc.send({ type: "get_commands" });
+    const response = await sendCoalescedGetCommands(tab);
     if (response.success === false) throw makeHttpError(400, response.error || "failed to load commands");
     const rawCommands = (response.data?.commands || []).filter((command) => command?.name !== WEBUI_HELPER_COMMAND);
     const rpcCommands = annotateSkills ? await annotateSkillCommandState(tab, rawCommands) : rawCommands;
@@ -9653,6 +9859,120 @@ function requestedIntercomConversationId(url) {
   return value;
 }
 
+const INTERCOM_CACHE_MAX_ENTRIES = 256;
+const INTERCOM_CACHE_RACY_WINDOW_NS = 25_000_000n;
+const intercomSessionCache = new Map();
+const INTERCOM_PREFIX_MARKER = Buffer.from("intercom_");
+const SUBAGENT_SUPERVISOR_MARKER = Buffer.from("subagent_supervisor");
+// Escaped ASCII letters/underscore in "intercom_" or "subagent_supervisor" fall in 0x5f-0x76;
+// checking these prefixes avoids false triggers on common ANSI \u001b escapes in tool output.
+const INTERCOM_ESCAPE_PREFIXES = [Buffer.from("\\u005"), Buffer.from("\\u006"), Buffer.from("\\u007")];
+
+function isIntercomRelevantEntry(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (entry.type === "custom_message") {
+    return entry.customType === "intercom_message" || entry.customType === "subagent_supervisor_request";
+  }
+  if (entry.type === "custom") {
+    return entry.customType === "intercom_sent" || entry.customType === "intercom_received";
+  }
+  if (entry.type === "message") {
+    const role = entry.message?.role;
+    if (role === "toolResult") return entry.message.toolName === "subagent_supervisor";
+    if (role === "assistant" && Array.isArray(entry.message.content)) {
+      return entry.message.content.some((part) => part?.type === "toolCall" && part.toolName === "subagent_supervisor");
+    }
+  }
+  return false;
+}
+
+function pruneIntercomEntries(entries) {
+  if (!Array.isArray(entries) || entries.length > INTERCOM_CONVERSATION_LIMITS.sourceEntries) return entries;
+  return entries.filter(isIntercomRelevantEntry);
+}
+
+function extractActiveSessionBranch(parsed) {
+  const header = parsed[0];
+  if (header?.type !== "session") return null;
+  if (typeof piCodingAgentSdk.migrateSessionEntries === "function") piCodingAgentSdk.migrateSessionEntries(parsed);
+  const entries = parsed.slice(1);
+  const byId = new Map();
+  for (const item of entries) {
+    if (!item?.id || item.type === "session" || byId.has(item.id) || (item.parentId && !byId.has(item.parentId))) return null;
+    byId.set(item.id, item);
+  }
+  const branch = [];
+  let cursor = entries.at(-1);
+  while (cursor) {
+    branch.push(cursor);
+    cursor = cursor.parentId ? byId.get(cursor.parentId) : null;
+  }
+  branch.reverse();
+  return { sessionId: header.id || "", entries: branch };
+}
+
+async function readPiSessionEntriesForIntercom(sessionFile, tabCwd) {
+  const stats = await stat(sessionFile, { bigint: true }).catch(() => null);
+  if (!stats?.isFile()) return null;
+  const stableBefore = BigInt(Date.now()) * 1_000_000n - INTERCOM_CACHE_RACY_WINDOW_NS;
+  const cached = intercomSessionCache.get(sessionFile);
+  if (cached && statsMatchBigInt(cached.stats, stats)) {
+    intercomSessionCache.delete(sessionFile);
+    intercomSessionCache.set(sessionFile, cached);
+    return cached.value;
+  }
+  const raw = await readFile(sessionFile);
+  const statsAfter = await stat(sessionFile, { bigint: true }).catch(() => null);
+  let value;
+  const hasRelevantMarker = raw.includes(INTERCOM_PREFIX_MARKER)
+    || raw.includes(SUBAGENT_SUPERVISOR_MARKER)
+    || INTERCOM_ESCAPE_PREFIXES.some((prefix) => raw.includes(prefix));
+  if (!hasRelevantMarker) {
+    const nl = raw.indexOf(10);
+    const firstLine = (nl < 0 ? raw : raw.subarray(0, nl)).toString("utf8").trim();
+    let header;
+    try { header = firstLine ? JSON.parse(firstLine) : null; }
+    catch { header = null; }
+    if (header?.type !== "session") throw makeHttpError(400, "Persisted session could not be read");
+    value = { sessionId: normalizedRestoreString(header.id, 240) || "", entries: [] };
+  } else {
+    let projected = null;
+    if (typeof piCodingAgentSdk.parseSessionEntries === "function") {
+      try {
+        projected = extractActiveSessionBranch(piCodingAgentSdk.parseSessionEntries(raw.toString("utf8")));
+      } catch {
+        projected = null;
+      }
+    }
+    if (projected) {
+      value = {
+        sessionId: normalizedRestoreString(projected.sessionId, 240) || "",
+        entries: pruneIntercomEntries(projected.entries),
+      };
+    } else {
+      let manager;
+      try {
+        manager = SessionManager.open(sessionFile, configuredSessionDir(), tabCwd);
+      } catch {
+        throw makeHttpError(400, "Persisted session could not be read");
+      }
+      value = {
+        sessionId: normalizedRestoreString(manager.getSessionId(), 240) || "",
+        entries: pruneIntercomEntries(manager.getBranch()),
+      };
+    }
+  }
+  const cacheable = value.entries.length <= INTERCOM_CONVERSATION_LIMITS.sourceEntries;
+  if (cacheable && statsAfter?.isFile() && statsMatchBigInt(stats, statsAfter) && statsAfter.mtimeNs < stableBefore && statsAfter.ctimeNs < stableBefore) {
+    intercomSessionCache.delete(sessionFile);
+    intercomSessionCache.set(sessionFile, { stats: statsAfter, value });
+    while (intercomSessionCache.size > INTERCOM_CACHE_MAX_ENTRIES) {
+      intercomSessionCache.delete(intercomSessionCache.keys().next().value);
+    }
+  }
+  return value;
+}
+
 async function getIntercomConversationsData(tab, conversationId = "") {
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const sessionFile = sessionFileFromState(state) || tabRestorableSessionFile(tab);
@@ -9668,28 +9988,27 @@ async function getIntercomConversationsData(tab, conversationId = "") {
   }
 
   requireAllowedSessionPath(sessionFile);
-  const sessionInfo = await stat(sessionFile).catch(() => null);
-  if (!sessionInfo?.isFile()) {
-    // Fresh/empty session: its file is only created on first persist, so there
-    // cannot be any persisted conversations yet. Return an empty projection
-    // instead of erroring out every intercom poll for the tab.
-    const empty = projectIntercomConversations([], projectionOptions);
-    if (conversationId) throw makeHttpError(404, "Intercom conversation not found");
-    return empty;
-  }
-
   let entries;
   if (options.agent === "omp") {
+    const sessionInfo = await stat(sessionFile).catch(() => null);
+    if (!sessionInfo?.isFile()) {
+      const empty = projectIntercomConversations([], projectionOptions);
+      if (conversationId) throw makeHttpError(404, "Intercom conversation not found");
+      return empty;
+    }
     entries = (await sendWebuiHelperCommand(tab, "session-entries")).entries;
   } else {
-    let manager;
-    try {
-      manager = SessionManager.open(sessionFile, configuredSessionDir(), tab.cwd);
-    } catch {
-      throw makeHttpError(400, "Persisted session could not be read");
+    const loaded = await readPiSessionEntriesForIntercom(sessionFile, tab.cwd);
+    if (!loaded) {
+      // Fresh/empty session: its file is only created on first persist, so there
+      // cannot be any persisted conversations yet. Return an empty projection
+      // instead of erroring out every intercom poll for the tab.
+      const empty = projectIntercomConversations([], projectionOptions);
+      if (conversationId) throw makeHttpError(404, "Intercom conversation not found");
+      return empty;
     }
-    entries = manager.getBranch();
-    projectionOptions.localSessionId = normalizedRestoreString(manager.getSessionId(), 240) || projectionOptions.localSessionId;
+    entries = loaded.entries;
+    projectionOptions.localSessionId = loaded.sessionId || projectionOptions.localSessionId;
   }
   const data = projectIntercomConversations(entries, projectionOptions);
   if (conversationId && !data.conversation) throw makeHttpError(404, "Intercom conversation not found");
@@ -9947,6 +10266,7 @@ async function runForkCommand(tab, target) {
 async function runCloneCommand(tab) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
   await requireIdleForSessionAction(tab, "cloning the session");
+  invalidateTabMessagesCache(tab);
   const response = await tab.rpc.send({ type: "clone" });
   if (response.success === false) return response;
   const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
@@ -9962,7 +10282,7 @@ function openSessionOnce(sessionFile, launch) {
   return sessionHistory ? sessionHistory.openOnce(sessionFile, launch) : launch();
 }
 
-async function resumeSessionInNewTab(sourceTab, sessionPath) {
+async function resumeSessionInNewTab(sourceTab, sessionPath, { includeSnapshot = false } = {}) {
   requirePersistentSessions();
   const targetPath = resolveTabPath(sourceTab, sessionPath);
   if (!targetPath) throw makeHttpError(400, "sessionPath is required");
@@ -9970,28 +10290,63 @@ async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requireAllowedSessionPath(targetPath);
   const targetStats = await stat(targetPath).catch(() => null);
   if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
+  let snapshotMessages = null;
   const resumedTab = await openSessionOnce(targetPath, async () => {
-    let manager;
+    let sessionName;
+    let sessionCwd;
+    let resolvedSessionFile = targetPath;
     if (options.agent === "omp") {
       const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
       if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
-      manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
-    } else manager = SessionManager.open(targetPath, configuredSessionDir());
-    const sessionName = manager.getSessionName();
+      sessionName = info.name;
+      sessionCwd = info.cwd;
+      resolvedSessionFile = info.path;
+    } else {
+      const file = await open(targetPath, "r");
+      let header = null;
+      const snapshotMeta = {};
+      try {
+        const prefix = Buffer.allocUnsafe(Math.min(64 * 1024, targetStats.size));
+        const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
+        try { header = JSON.parse(prefix.toString("utf8", 0, bytesRead).split("\n", 1)[0]); }
+        catch { header = null; }
+        if (header?.type === "session" && typeof header.id === "string" && header.id && typeof header.cwd === "string" && path.isAbsolute(header.cwd)) {
+          sessionCwd = header.cwd;
+          if (includeSnapshot) {
+            snapshotMessages = await readSavedSessionSnapshot(file, { path: targetPath, id: header.id, cwd: header.cwd }, piCodingAgentSdk, { meta: snapshotMeta }).catch(() => null);
+          }
+        }
+      } finally {
+        await file.close();
+      }
+      if (!sessionCwd) {
+        const manager = SessionManager.open(targetPath, configuredSessionDir());
+        sessionName = manager.getSessionName();
+        sessionCwd = manager.getCwd();
+        resolvedSessionFile = manager.getSessionFile();
+      } else {
+        sessionName = snapshotMeta.sessionName;
+      }
+    }
     return createTab({
+      deferPrime: Boolean(snapshotMessages?.length),
       title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
       titleSource: sessionName ? "explicit" : undefined,
       conversationStarted: true,
-      cwd: manager.getCwd(),
-      sessionFile: manager.getSessionFile(),
+      cwd: sessionCwd,
+      sessionFile: resolvedSessionFile,
     });
   });
+  const initialSnapshot = includeSnapshot && snapshotMessages?.length && resumedTab.startupPrime
+    ? buildInitialSnapshotPayload(resumedTab, snapshotMessages)
+    : null;
   return rpcSuccess("switch_session", {
     message: "Opened the selected session.",
     result: { cancelled: false, sessionFile: targetPath },
     tab: tabMeta(resumedTab),
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
+    ...(initialSnapshot ? { initialSnapshot } : {}),
   });
 }
 
@@ -10058,6 +10413,7 @@ async function navigateSessionTree(tab, body) {
     replaceInstructions: body.replaceInstructions === true,
     label: typeof body.label === "string" ? body.label : undefined,
   };
+  invalidateTabMessagesCache(tab);
   const response = await tab.rpc.send({ type: "prompt", message: `/webui-tree-navigate ${JSON.stringify(payload)}` });
   if (response.success === false) return response;
   const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
@@ -10391,6 +10747,7 @@ async function discardTab(tab) {
     await tab.rpc.stop();
   } finally {
     tab.rpc.dispose?.();
+    invalidateTabMessagesCache(tab);
     tabs.delete(tab.id);
   }
 }
@@ -11308,7 +11665,9 @@ if (remoteAuthStartupEnabled()) enableRemoteAuth(remoteAuthStartupReason());
 
 async function safeRpcData(tab, command, timeoutMs = STATUS_RPC_TIMEOUT_MS) {
   try {
-    const response = await tab.rpc.send(command, timeoutMs);
+    const response = command?.type === "get_commands"
+      ? await sendCoalescedGetCommands(tab, timeoutMs)
+      : await tab.rpc.send(command, timeoutMs);
     if (response?.success === false) return { ok: false, error: response.error || `${command.type} failed` };
     if (command?.type === "get_state") rememberTabState(tab, response?.data);
     return { ok: true, data: command?.type === "get_state" ? stateWithPendingThinking(tab, response?.data) : response?.data ?? null };
@@ -11669,7 +12028,8 @@ const server = createServer(async (req, res) => {
         } : undefined);
         const data = { tab: tabMeta(tab) };
         if (messages?.length && tab.startupPrime) {
-          data.initialSnapshot = transcriptResponse(tab, { data: { messages } }).data;
+          const initialSnapshot = buildInitialSnapshotPayload(tab, messages);
+          if (initialSnapshot) data.initialSnapshot = initialSnapshot;
         }
         sendJson(res, 200, { ok: true, data }, { "cache-control": "private, no-store" });
       }
@@ -11993,6 +12353,7 @@ const server = createServer(async (req, res) => {
         if (!client.evicted && rpcSupervisor) {
           sendSseToClient(client, {
             type: "webui_supervisor_reconnected",
+            initial: true,
             tabId: tab.id,
             tabTitle: tab.title,
             ...rpcSupervisorBrowserState(),
@@ -12571,7 +12932,7 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session switching is blocked");
-      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path);
+      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path, { includeSnapshot: body?.includeSnapshot === true });
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }
@@ -13177,8 +13538,12 @@ const server = createServer(async (req, res) => {
           return;
         }
       }
-      const response = await safeRpcResponse(tab, getCommand);
-      if (url.pathname === "/api/messages") applyMessagesSinceParam(response, url);
+      const response = url.pathname === "/api/messages"
+        ? await getMessagesResponse(tab, { allowCache: url.searchParams.has("since") || Boolean(tab.messagesCache?.hadFile) })
+        : await safeRpcResponse(tab, getCommand);
+      if (url.pathname === "/api/messages") {
+        if (!applyMessagesSnapshotDigestParam(response, url, tab)) applyMessagesSinceParam(response, url);
+      }
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }
@@ -13212,6 +13577,7 @@ const server = createServer(async (req, res) => {
       if (command) {
         const tab = getRequestedTab(req, url, body);
         enforceNaturalConversationCommandAllowed(tab, command);
+        invalidateTabMessagesCache(tab);
         if (command.type === "new_session" && tab.workspaceKind === "no-project") {
           const created = await createNoProjectResetTab(tab);
           sendJson(res, 200, responseWithTab(rpcSuccess("new_session", created), tab));

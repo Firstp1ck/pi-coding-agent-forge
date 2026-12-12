@@ -256,3 +256,92 @@ test('a saved transcript appears before live messages and is replaced even at th
   await expect(page.locator('#promptInput')).toHaveValue('Draft while connecting');
   await expect(shelf(page, 'settled').getByRole('tab', { selected: true })).toBeVisible();
 });
+
+test('long saved session defers off-tail shells and hydrates them on scroll and details toggle', async ({ page, ownership }) => {
+  await ownership.api('/api/tabs/close', { ids: ownership.tabs.map(t => t.id), allowEmpty: true });
+  const baseMs = Date.UTC(2026, 2, 1, 10, 0, 0);
+  const entries = [
+    { type: 'session', version: 3, id: 'ownership-resume', timestamp: new Date(baseMs).toISOString(), cwd: ownership.tabs[0].cwd },
+  ];
+  let parentId = null;
+  for (let i = 1; i <= 30; i += 1) {
+    const uId = `u-${i}`;
+    const aId = `a-${i}`;
+    const tId = `t-${i}`;
+    const ts = new Date(baseMs + i * 60_000).toISOString();
+    entries.push({
+      type: 'message', id: uId, parentId, timestamp: ts,
+      message: { role: 'user', content: `Long thread prompt ${i}`, timestamp: baseMs + i * 60_000 },
+    });
+    entries.push({
+      type: 'message', id: aId, parentId: uId, timestamp: ts,
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: `Reasoning for turn ${i}` },
+          { type: 'toolCall', id: `call-${i}`, name: 'read', arguments: { path: `src/file-${i}.mjs` } },
+          { type: 'text', text: `Long thread reply ${i}` },
+        ],
+        provider: 'openai', model: 'gpt-5', timestamp: baseMs + i * 60_000 + 2_000,
+      },
+    });
+    entries.push({
+      type: 'message', id: tId, parentId: aId, timestamp: ts,
+      message: {
+        role: 'toolResult', toolCallId: `call-${i}`, toolName: 'read',
+        content: [{ type: 'text', text: `Tool output payload for turn ${i}\nline 2\nline 3` }],
+        timestamp: baseMs + i * 60_000 + 3_000,
+      },
+    });
+    parentId = tId;
+  }
+  entries.push({ type: 'session_info', id: 'si-long', parentId, timestamp: new Date(baseMs + 31 * 60_000).toISOString(), name: 'Long deferred session' });
+  await writeFile(ownership.sessionPath, entries.map(entry => JSON.stringify(entry)).join('\n') + '\n');
+
+  let snapshotDigestFromPost = '';
+  let digestMatched = false;
+  await page.route('**/api/tabs/history', async route => {
+    const res = await route.fetch();
+    if (route.request().method() === 'POST') {
+      const json = await res.json();
+      snapshotDigestFromPost = json?.data?.initialSnapshot?.digest || '';
+      await route.fulfill({ response: res, json });
+      return;
+    }
+    await route.fulfill({ response: res });
+  });
+  await page.route('**/api/messages**', async route => {
+    const url = new URL(route.request().url());
+    const requestedDigest = url.searchParams.get('snapshotDigest');
+    if (requestedDigest && snapshotDigestFromPost && requestedDigest === snapshotDigestFromPost) {
+      digestMatched = true;
+      await route.fulfill({
+        status: 200,
+        json: { success: true, data: { unchanged: true, totalCount: 90, digest: snapshotDigestFromPost } },
+      });
+      return;
+    }
+    await route.continue();
+  });
+
+  await page.goto(ownership.baseURL);
+  await settled(page).click();
+  await shelf(page, 'settled').getByRole('button', { name: /^Resume Long deferred session/ }).click();
+
+  const chat = page.locator('#chat');
+  await expect(chat).toContainText('Long thread reply 30');
+  await expect.poll(() => digestMatched).toBe(true);
+
+  // Early off-tail messages start as lightweight deferred shells while the tail is hydrated.
+  const initialShellCount = await chat.locator('.transcript-deferred-shell').count();
+  expect(initialShellCount).toBeGreaterThan(20);
+
+  // Scrolling to the top hydrates early shells into full messages with interactive tool details.
+  await chat.evaluate(node => { node.scrollTop = 0; });
+  await expect(chat.locator('.message.assistant:not(.transcript-deferred-shell)').filter({ hasText: 'Long thread reply 1' })).toBeVisible();
+  const firstTurnAssistant = chat.locator('.message.assistant:not(.transcript-deferred-shell)').filter({ hasText: 'Long thread reply 1' }).first();
+  const toolDetails = firstTurnAssistant.locator('.tool-output-details').first();
+  await expect(toolDetails).toBeVisible();
+  await toolDetails.locator('summary').click();
+  await expect(toolDetails).toContainText('Tool output payload for turn 1');
+});

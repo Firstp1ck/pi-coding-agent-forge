@@ -1,8 +1,8 @@
 import { open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
-const SCAN_CONCURRENCY = 12;
-const IO_BUFFER_SIZE = 256 * 1024;
+const SCAN_CONCURRENCY = 16;
+const IO_BUFFER_SIZE = 512 * 1024;
 const MAX_CACHE_ENTRIES = 16_384;
 const RACY_STAT_WINDOW_NS = 25_000_000n;
 
@@ -70,18 +70,21 @@ function applyLine(state, bytes) {
   if (role === "user" && !state.firstMessage) state.firstMessage = text;
 }
 
-// Only skip Pi's compact tool records. A later duplicate key could change the
-// role or entry type. Any ambiguous suffix goes through JSON.parse as usual.
-const toolPrefix = /^\{"type":"message",(?:"(?:id|parentId|timestamp)":(?:"[\w.:+-]+"|null),)*"message":\{"role":"toolResult",/;
+// Only skip compact Pi records that cannot affect title, activity, or validity.
+// A later duplicate key or unicode escape could override type or role; any
+// ambiguous suffix falls back to JSON.parse.
+const skippablePrefix = /^\{"type":(?:"(?:custom|custom_message|compaction|branch_summary|model_change|thinking_level_change|label|context_edit)",|"message",(?:"(?:id|parentId|timestamp)":(?:"[\w.:+-]+"|null),)*"message":\{"role":"(?:toolResult|system|bashExecution)",)/;
 const overrideKey = /"role"|"message"|"session_info"|\\u00[4567]/;
-const overlap = 16; // Longer than the longest token in overrideKey.
+const OVERLAP_BYTES = 16; // Longer than the longest token in overrideKey.
+const FAST_SKIP_MIN_BYTES = 256;
 
-async function readMetadata(handle, { file, stats }, buffer) {
+async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
   const state = { activity: 0 };
   let offset = 0;
   let lineStart = 0;
-  let tool = false;
+  let skipping = false;
   let tail = "";
+  let headerChecked = false;
   // Stop at the size observed during discovery even if Pi is still appending.
   const size = Number(stats.size);
   while (offset < size) {
@@ -94,22 +97,36 @@ async function readMetadata(handle, { file, stats }, buffer) {
       const end = newline < 0 ? bytesRead : newline;
       const part = chunk.subarray(start, end);
       const continued = offset + start > lineStart;
-      if (!continued && state.header && part.length > 4096) {
-        const prefix = toolPrefix.exec(part.toString("latin1", 0, 512));
-        tool = Boolean(prefix);
+      if (!continued && state.header && part.length >= FAST_SKIP_MIN_BYTES) {
+        const prefix = skippablePrefix.exec(part.toString("latin1", 0, Math.min(part.length, 512)));
+        skipping = Boolean(prefix);
         tail = "";
-        if (tool) start += prefix[0].length;
+        if (skipping) start += prefix[0].length;
       }
-      if (tool) {
+      if (skipping) {
         const segment = chunk.subarray(start, end);
-        const edge = tail + segment.toString("latin1", 0, overlap);
-        tool = !overrideKey.test(edge) &&
-          ((!segment.includes(0x22) && !segment.includes(0x5c)) || !overrideKey.test(segment.toString("latin1")));
-        tail = (tail + segment.subarray(-overlap).toString("latin1")).slice(-overlap);
+        const edge = tail + segment.toString("latin1", 0, OVERLAP_BYTES);
+        if (overrideKey.test(edge)) {
+          skipping = false;
+        } else {
+          // A closing JSON suffix (`"}]}}`) puts quotes in the final bytes even
+          // when the payload itself (plain text / base64) has none.
+          const tailWindow = 64;
+          const bodyEnd = segment.length > tailWindow ? segment.length - tailWindow : 0;
+          const body = bodyEnd ? segment.subarray(0, bodyEnd) : null;
+          const bodyClean = !body || (!body.includes(0x22) && !body.includes(0x5c));
+          if (bodyClean) {
+            const suffix = segment.subarray(Math.max(0, bodyEnd - OVERLAP_BYTES));
+            if ((suffix.includes(0x22) || suffix.includes(0x5c)) && overrideKey.test(suffix.toString("latin1"))) skipping = false;
+          } else if (overrideKey.test(segment.toString("latin1"))) {
+            skipping = false;
+          }
+        }
+        tail = (tail + segment.subarray(-OVERLAP_BYTES).toString("latin1")).slice(-OVERLAP_BYTES);
       }
       if (newline >= 0 || offset + end === size) {
-        if (!tool && !continued && part.length) applyLine(state, part);
-        if (!tool && continued) {
+        if (!skipping && !continued && part.length) applyLine(state, part);
+        if (!skipping && continued) {
           const line = Buffer.allocUnsafe(offset + end - lineStart);
           let filled = 0;
           while (filled < line.length) {
@@ -119,7 +136,14 @@ async function readMetadata(handle, { file, stats }, buffer) {
           }
           applyLine(state, line);
         }
-        tool = false;
+        if (state.header && !headerChecked) {
+          headerChecked = true;
+          if (isFolderMissing && await isFolderMissing(state.header.cwd)) {
+            return { missingFolderCwd: state.header.cwd };
+          }
+        }
+        skipping = false;
+        tail = "";
         lineStart = offset + end + 1;
       }
       start = end + 1;
@@ -153,20 +177,43 @@ export async function sessionFolderMissing(cwd) {
   }
 }
 
-export async function scanSessionHistory({ root, customDir, cache, onFileScan }) {
+export async function scanSessionHistory({ root, customDir, cache, onFileScan, onCacheMutation }) {
   const directory = await realpath(root).catch(() => null);
   if (!directory) {
-    cache?.clear();
+    if (cache?.size) {
+      cache.clear();
+      onCacheMutation?.();
+    }
     return [];
   }
   const stableBefore = BigInt(Date.now()) * 1_000_000n - RACY_STAT_WINDOW_NS;
   const files = await discover(directory, Boolean(customDir));
+  const folderMissingPromises = new Map();
+  const isFolderMissing = (cwd) => {
+    let pending = folderMissingPromises.get(cwd);
+    if (!pending) {
+      pending = sessionFolderMissing(cwd);
+      folderMissingPromises.set(cwd, pending);
+    }
+    return pending;
+  };
+  let cacheMutated = false;
   const buffers = [];
   const entries = await mapConcurrent(files, SCAN_CONCURRENCY, async candidate => {
     const { file, stats } = candidate;
     const cached = cache?.get(file);
-    if (cached && matches(cached.stats, stats)) return cached.meta;
-    cache?.delete(file);
+    if (cached && matches(cached.stats, stats)) {
+      if (cached.meta?.missingFolderCwd) {
+        if (await isFolderMissing(cached.meta.missingFolderCwd)) return null;
+        // Folder returned; fall through and read the full file now.
+      } else {
+        return cached.meta;
+      }
+    }
+    if (cached) {
+      cache.delete(file);
+      cacheMutated = true;
+    }
     onFileScan?.(file);
     const buffer = buffers.pop() || Buffer.allocUnsafe(IO_BUFFER_SIZE);
     let handle;
@@ -174,12 +221,13 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan })
       handle = await open(file, "r");
       const current = await handle.stat({ bigint: true });
       if (current.dev !== stats.dev || current.ino !== stats.ino) return null;
-      const meta = await readMetadata(handle, { file, stats: current }, buffer);
+      const meta = await readMetadata(handle, { file, stats: current }, buffer, isFolderMissing);
       // A same-size rewrite can share the original timestamp on a coarse clock.
       if (cache && matches(stats, current) && stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
         cache.set(file, { stats, meta });
+        cacheMutated = true;
       }
-      return meta;
+      return meta?.missingFolderCwd ? null : meta;
     } catch {
       return null;
     } finally {
@@ -190,15 +238,24 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan })
 
   if (cache) {
     const paths = new Set(files.map(({ file }) => file));
-    for (const key of cache.keys()) if (!paths.has(key)) cache.delete(key);
-    while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
+    for (const key of cache.keys()) {
+      if (!paths.has(key)) {
+        cache.delete(key);
+        cacheMutated = true;
+      }
+    }
+    while (cache.size > MAX_CACHE_ENTRIES) {
+      cache.delete(cache.keys().next().value);
+      cacheMutated = true;
+    }
   }
+  if (cacheMutated) onCacheMutation?.();
   // Scratch folders can disappear or return independently of cached JSONL files.
   const sessions = entries.filter(Boolean);
   const folders = [...new Set(sessions.map(entry => entry.cwd))];
   const missing = new Set();
   await mapConcurrent(folders, SCAN_CONCURRENCY, async cwd => {
-    if (await sessionFolderMissing(cwd)) missing.add(cwd);
+    if (await isFolderMissing(cwd)) missing.add(cwd);
   });
   return sessions.filter(entry => !missing.has(entry.cwd))
     .sort((a, b) => b.sortTime - a.sortTime)

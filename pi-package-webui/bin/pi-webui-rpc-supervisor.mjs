@@ -52,6 +52,7 @@ const STARTUP_NATIVE_READINESS_TIMEOUT_MS = 5_000;
 const DEFAULT_OUTBOUND_QUEUE_MAX_BYTES = 2 * RPC_SUPERVISOR_MAX_FRAME_BYTES;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const READ_ONLY_RPC_COMMANDS = new Set(["get_state", "get_messages", "get_session_stats", "get_available_models", "get_commands", "get_available_commands"]);
+const SILENT_READONLY_RPC_COMMANDS = new Set(["get_messages", "get_session_stats", "get_available_models", "get_commands", "get_available_commands", "get_fork_messages", "get_last_assistant_text"]);
 
 function requestIdForErrorFrame(frame) {
   return typeof frame?.requestId === "string" && REQUEST_ID_PATTERN.test(frame.requestId) ? frame.requestId : undefined;
@@ -753,11 +754,13 @@ class SupervisorHost {
     let payload;
     try { payload = JSON.parse(line); }
     catch (error) { this.emit(tab.id, { type: "pi_stdout_parse_error", line: line.slice(0, 4096), error: publicError(error) }); return; }
+    let resolvedPending = false;
     if (payload?.type === "response" && typeof payload.id === "string" && tab.pending.has(payload.id)) {
       const pending = tab.pending.get(payload.id);
       tab.pending.delete(payload.id);
       clearTimeout(pending.timer);
       pending.resolve(payload);
+      resolvedPending = true;
     }
     if (payload?.type === "agent_start" || payload?.type === "compaction_start") tab.working = true;
     if (payload?.type === "agent_settled" || payload?.type === "compaction_end") tab.working = false;
@@ -777,6 +780,12 @@ class SupervisorHost {
         tab.pendingInputIncomplete = true;
         console.warn("Pending input exceeds the supervisor handoff budget for tab", tab.id);
       }
+    }
+    // Large read-only query responses already resolved their RPC caller; echoing
+    // them through the event stream would evict real events from the ring buffer
+    // and broadcast megabytes of duplicate JSON to browser SSE clients.
+    if (resolvedPending && payload?.type === "response" && payload.success !== false && SILENT_READONLY_RPC_COMMANDS.has(payload.command)) {
+      return;
     }
     this.emit(tab.id, payload);
   }

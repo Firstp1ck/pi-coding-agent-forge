@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { referenceListSessionHistory } from "./fixtures/reference-session-history.mjs";
 import { canonicalSessionPath } from "../lib/session-actions.mjs";
-import { createSessionHistory, listSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
+import { MAX_SNAPSHOT_BYTES, createSessionHistory, listSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
 import { scanSessionHistory } from "../lib/server/session-history-scanner.mjs";
 import { SessionManager, buildSessionContext, migrateSessionEntries, parseSessionEntries } from "@earendil-works/pi-coding-agent";
 
@@ -455,9 +455,105 @@ test("readSavedSessionSnapshot matches SessionManager without mutating disk or r
   assert.equal(await project(v3File, entry), null);
   const file = await open(v3File, "r+");
   try {
-    await file.truncate(8 * 1024 * 1024 + 1);
+    await file.truncate(MAX_SNAPSHOT_BYTES + 1);
     assert.equal(await readSavedSessionSnapshot(file, entry, sdk), null);
   } finally {
     await file.close();
   }
+});
+
+test("readSavedSessionSnapshot streams valid compacted sessions larger than 8 MiB and extracts sessionName", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-snap-large-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const sdk = { parseSessionEntries, migrateSessionEntries, buildSessionContext };
+  const largeFile = path.join(root, "large-compacted.jsonl");
+  const ts = "2026-03-01T12:00:00.000Z";
+  const bigChunk = "A".repeat(256 * 1024);
+  const lines = [{ type: "session", version: 3, id: "snap-large", timestamp: ts, cwd: root }];
+  let parentId = null;
+  // ~9.2 MiB of pre-compaction tool results followed by a compaction summary and final turn.
+  for (let i = 0; i < 36; i += 1) {
+    const id = `old-${i}`;
+    lines.push({
+      type: "message", id, parentId, timestamp: ts,
+      message: { role: "toolResult", toolCallId: `tc-${i}`, toolName: "read", content: [{ type: "text", text: bigChunk }], timestamp: i + 1 },
+    });
+    parentId = id;
+  }
+  lines.push({ type: "compaction", id: "cmp-1", parentId, timestamp: ts, summary: "Earlier work compacted.", firstKeptEntryId: "kept-u", tokensBefore: 90000 });
+  lines.push({ type: "message", id: "kept-u", parentId: "cmp-1", timestamp: ts, message: { role: "user", content: "Continue after compaction", timestamp: 100 } });
+  lines.push({
+    type: "message", id: "kept-a", parentId: "kept-u", timestamp: ts,
+    message: { role: "assistant", content: [{ type: "text", text: "Resumed cleanly." }], provider: "openai", model: "gpt-5", timestamp: 101 },
+  });
+  lines.push({ type: "session_info", id: "si-large", parentId: "kept-a", timestamp: ts, name: "Large Compacted Thread" });
+  await writeFile(largeFile, `${lines.map((item) => JSON.stringify(item)).join("\n")}\n`);
+
+  const file = await open(largeFile, "r");
+  const meta = {};
+  let snapshot;
+  try {
+    const info = await file.stat();
+    assert.ok(info.size > 8 * 1024 * 1024, `expected > 8 MiB fixture, got ${info.size}`);
+    snapshot = await readSavedSessionSnapshot(file, { path: largeFile, id: "snap-large", cwd: root }, sdk, { meta });
+  } finally {
+    await file.close();
+  }
+  const expected = SessionManager.open(largeFile, root).buildSessionContext().messages;
+  assert.deepEqual(snapshot, expected);
+  assert.equal(meta.sessionName, "Large Compacted Thread");
+});
+
+test("createSessionHistory persists scan cache to disk and invalidates on changes or corruption", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-disk-cache-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheFile = path.join(root, "cache", "session-history-cache.v1.json");
+  const sessDir = path.join(root, "sessions");
+  await mkdir(sessDir, { recursive: true });
+  const ts = "2026-02-15T10:00:00.000Z";
+  const fileA = path.join(sessDir, "a.jsonl");
+  const fileB = path.join(sessDir, "b.jsonl");
+  await writeFile(fileA, [
+    { type: "session", version: 3, id: "disk-a", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Alpha prompt" } },
+    { type: "session_info", id: "s1", parentId: "u1", timestamp: ts, name: "Alpha" },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileB, [
+    { type: "session", version: 3, id: "disk-b", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Beta prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  // Wait beyond the 25ms racy-stat window so files are cacheable on disk.
+  await delay(40);
+
+  const first = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const firstList = await first.list();
+  await first.flushCache();
+  assert.deepEqual(firstList.map((entry) => entry.title).sort(), ["Alpha", "Beta prompt"]);
+  const rawCache = JSON.parse(await readFile(cacheFile, "utf8"));
+  assert.equal(rawCache.version, 1);
+  assert.equal(rawCache.entries.length, 2);
+
+  // Fresh history instance loads the persisted cache and matches exactly.
+  const second = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const secondList = await second.list();
+  assert.deepEqual(secondList, firstList);
+
+  // Updating fileA and deleting fileB invalidates the persisted cache cleanly.
+  await writeFile(fileA, [
+    { type: "session", version: 3, id: "disk-a", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Alpha prompt" } },
+    { type: "session_info", id: "s1", parentId: "u1", timestamp: ts, name: "Alpha Renamed" },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await rm(fileB);
+  await delay(40);
+  const third = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const thirdList = await third.list();
+  await third.flushCache();
+  assert.deepEqual(thirdList.map((entry) => entry.title), ["Alpha Renamed"]);
+
+  // Corrupt cache file falls back cleanly to a fresh scan.
+  await writeFile(cacheFile, "{not valid json");
+  const fourth = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const fourthList = await fourth.list();
+  assert.deepEqual(fourthList.map((entry) => entry.title), ["Alpha Renamed"]);
 });
