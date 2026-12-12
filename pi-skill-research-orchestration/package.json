@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-research-orchestration",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Investigate engineering questions, choose or evaluate libraries/frameworks/tools/databases/APIs with criteria scoring, or answer bounded document/fact lookups with cited passages and a supported/partial/conflicting/insufficient outcome. Scientific claim classification uses deep-research.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-research-orchestration#readme",
