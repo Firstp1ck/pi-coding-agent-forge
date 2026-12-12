@@ -1821,6 +1821,8 @@ const browserStorage = (() => {
 let shellPreferenceRecord = readShellPreferences(browserStorage);
 let shellRolloutCohort = null;
 let shellPreferenceState = { ...shellPreferenceRecord, value: effectiveShellPreferences(shellPreferenceRecord) };
+const layoutChoiceDialog = $("#layoutChoiceDialog");
+let layoutChoiceDismissed = false;
 const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
 let historyBoot = null;
@@ -2748,6 +2750,19 @@ function renderFocusedShell() {
   }
 }
 
+function syncLayoutChoice() {
+  // Only the fresh desktop default is provisional. Split panes follow their parent.
+  const eligible = !embeddedSplitMode && !layoutChoiceDismissed
+    && shellPreferenceRecord.status === "absent" && isFocusedShellRequested();
+  if (eligible && !layoutChoiceDialog.open) layoutChoiceDialog.showModal();
+  if (!eligible && layoutChoiceDialog.open) layoutChoiceDialog.close();
+}
+
+function dismissLayoutChoice() {
+  layoutChoiceDismissed = true;
+  layoutChoiceDialog.close();
+}
+
 function applyShellRolloutCohort(cohort) {
   shellRolloutCohort = cohort === "fresh" || cohort === "established" ? cohort : null;
   const value = effectiveShellPreferences(shellPreferenceRecord, shellRolloutCohort);
@@ -2756,6 +2771,7 @@ function applyShellRolloutCohort(cohort) {
   $("#desktopShellSelect").value = value.desktopLayout;
   $("#focusedNavigationSelect").value = value.navigation || "left";
   renderFocusedShell();
+  syncLayoutChoice();
 }
 
 function saveFocusedShellPreferences(patch) {
@@ -3002,6 +3018,20 @@ function initializeFocusedShell() {
   $("#desktopShellSelect").value = shellPreferenceState.value.desktopLayout;
   $("#focusedNavigationSelect").value = shellPreferenceState.value.navigation || "left";
   $("#desktopShellSelect").addEventListener("change", event => saveFocusedShellPreferences({ desktopLayout: event.target.value }));
+  layoutChoiceDialog.addEventListener("cancel", dismissLayoutChoice);
+  $("#dismissLayoutChoice").addEventListener("click", dismissLayoutChoice);
+  for (const button of layoutChoiceDialog.querySelectorAll("button[value]")) {
+    button.addEventListener("click", () => {
+      if (saveFocusedShellPreferences({ desktopLayout: button.value })) {
+        layoutChoiceDialog.close();
+      } else {
+        const error = $("#layoutChoiceError");
+        error.textContent = "Couldn’t save your layout. Allow browser storage and try again, or close to use Compact for now.";
+        error.hidden = false;
+        error.scrollIntoView({ block: "nearest" });
+      }
+    });
+  }
   $("#focusedNavigationSelect").addEventListener("change", event => saveFocusedShellPreferences({ navigation: event.target.value }));
   if (forceClassicShell) $("#desktopShellStatus").textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
   for (const button of elements.terminalTabsShell.querySelectorAll('.terminal-sidebar-actions button')) {
@@ -3788,6 +3818,7 @@ function applyMobileShellViewport() {
   if (next.viewportMode === mobileShellState.viewportMode && next.posture === mobileShellState.posture) return;
   const wasActive = isMobileShellV2Active();
   applyMobileShellEvent({ type: "viewport", viewport });
+  syncLayoutChoice();
   if (wasActive !== isMobileShellV2Active() && isMobileShellV2Active()) {
     mobileFooterExpanded = false;
     elements.statusBar.removeAttribute("aria-label");
@@ -50858,7 +50889,7 @@ function isTextEntryTarget(target) {
 }
 
 function shouldHandleNativeAppShortcut(event) {
-  if (event.defaultPrevented) return false;
+  if (event.defaultPrevented || layoutChoiceDialog.open) return false;
   if (elements.dialog?.open || elements.pathPickerDialog?.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog?.open || elements.appRunnerInfoDialog?.open) return false;
   return event.target === elements.promptInput || !isTextEntryTarget(event.target);
 }
@@ -51192,6 +51223,7 @@ window.addEventListener("storage", (event) => {
       status.textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
     }
     renderFocusedShell();
+    syncLayoutChoice();
   }
 });
 // Durable layout reconciliation runs on its own foreground/online lifecycle

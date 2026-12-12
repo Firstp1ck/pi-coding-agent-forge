@@ -1,4 +1,4 @@
-const CACHE_NAME = "pi-webui-pwa-v210";
+const CACHE_NAME = "pi-webui-pwa-v211";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -85,6 +85,8 @@ const APP_SHELL = [
   "/apple-touch-icon.png",
   "/icon-192.png",
   "/icon-512.png",
+  "/layout-classic.webp",
+  "/layout-compact.webp",
   "/catppuccin-mocha-background.png",
   "/matrix-background.webp",
   "/manifest.webmanifest",
