@@ -38,6 +38,7 @@ const fileViews=new Map([[activeTabId,{dirty:true,text:'unsaved file'}]]);
 const queued=[], connected=[], refreshed=[], errors=[], network=[];
 const queueMicrotask=fn=>queued.push(fn);
 const noop=()=>{};
+const citations={dismiss:noop}, closeFeedbackMenu=noop, renderFeedbackTray=noop, actionFeedbackByTab=new Map(), feedbackSending=new Set();
 let samplingParametersRequestSerial=0, samplingParametersLoading=false, samplingParametersState=null, samplingParametersStateTabId=null;
 const setSamplingParametersDraft=noop, renderSamplingParameters=noop, renderAppRunnerInfoDialog=noop;
 const restoredShelves=[], sessionShelfState={restore:id=>restoredShelves.push(id)}, scheduleTabsRender=noop;
@@ -63,12 +64,16 @@ test('authoritative replacement discards session projections and schedules only 
   const run=fixture();
   await run(`(async()=>{
     const before=activeTabContext();
+    actionFeedbackByTab.set(activeTabId,new Map());
+    feedbackSending.add(activeTabId);
     observeSessionState(before,currentState);
     assert.equal(connected.length,0);
     const replaced=observeSessionState(before,{sessionId:'session-b'});
     assert.equal(isCurrentTabContext(before),false);
     assert.equal(isCurrentTabContext(replaced),true);
     assert.equal(latestMessages.length,0);
+    assert.equal(actionFeedbackByTab.has(activeTabId),false);
+    assert.equal(feedbackSending.has(activeTabId),false);
     assert.deepEqual(restoredShelves,[activeTabId]);
     assert.equal(tabMessagesCache.has(activeTabId),false);
     assert.equal(latestStats,null);

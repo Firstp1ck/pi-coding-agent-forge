@@ -8717,11 +8717,27 @@ button.git-workflow-step:hover:not(:disabled) {
   background: linear-gradient(145deg, rgba(203, 166, 247, 0.14), rgba(var(--ctp-mantle-rgb), 0.9));
   box-shadow: 0 0.85rem 1.8rem rgba(var(--ctp-crust-rgb), 0.32), 0 0 1rem rgba(203, 166, 247, 0.16);
 }
-.feedback-tray span {
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.03em;
+#feedbackTraySummary {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: min(9rem, 22dvh);
+  overflow: auto;
 }
+.feedback-item, .feedback-actions { display: flex; align-items: center; gap: 0.42rem; }
+.feedback-actions { flex: none; flex-wrap: wrap; max-width: 100%; }
+.feedback-description { flex: 1; min-width: 0; font-size: 0.84rem; }
+.feedback-description > span {
+  display: block;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.feedback-tray .feedback-remove { min-width: 44px; color: var(--ctp-red); font-size: 1.2rem; }
+.feedback-actions button { flex: auto; white-space: nowrap; }
+.feedback-actions button[hidden], .transcript-popover[hidden],
+#citationEditor[hidden], #promptInput[hidden] { display: none !important; }
+.feedback-tray[aria-busy="true"] { opacity: 0.72; }
 .feedback-tray button {
   min-height: 44px;
   padding: 0.42rem 0.72rem;
@@ -9272,7 +9288,7 @@ button.git-workflow-step:hover:not(:disabled) {
   transform: translateY(0) scale(1);
 }
 @media (hover: hover) {
-  .message:not(:hover):not(:focus-within) > .action-feedback-controls:not(:hover):not(:focus-within) .action-feedback-button {
+  .message:not(:hover):not(:focus-within) > .action-feedback-controls:not(:hover):not(:focus-within) {
     pointer-events: none;
   }
 }
@@ -9282,7 +9298,30 @@ button.git-workflow-step:hover:not(:disabled) {
     transform: none;
   }
 }
+.feedback-trigger {
+  min-height: 2rem;
+  padding: 0.32rem 0.58rem;
+  font-size: 0.8rem;
+  background: var(--ctp-mantle);
+}
+.feedback-trigger.active, .feedback-trigger[aria-expanded="true"] { color: var(--accent); border-color: currentColor; }
+.transcript-popover {
+  position: fixed;
+  z-index: 140;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  border-radius: 0.85rem;
+  padding: 0.5rem;
+  background: color-mix(in srgb, var(--ctp-base) 93%, var(--accent));
+  color: var(--text);
+  box-shadow: 0 0.75rem 2rem rgba(0,0,0,0.34);
+}
+#feedbackMenu { display: grid; gap: 0.26rem; width: 12rem; }
 .action-feedback-button {
+  min-height: 44px;
+  text-align: left;
   min-width: 44px;
   padding: 0.24rem 0.5rem;
   border-radius: 0.72rem;
@@ -9307,6 +9346,67 @@ button.git-workflow-step:hover:not(:disabled) {
   color: #11111b;
   background: linear-gradient(120deg, var(--ctp-yellow), var(--ctp-mauve));
 }
+.cite-selection { min-height: 36px; padding: 0.32rem 0.68rem; color: var(--ctp-blue); }
+#citationComment { width: 22rem; }
+#citationComment textarea {
+  min-height: 4.2rem;
+  max-height: 32dvh;
+  padding: 0.5rem;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  resize: none;
+}
+#citationComment > div { display: flex; justify-content: flex-end; gap: 0.45rem; }
+#citationComment button { min-height: 2rem; padding: 0.32rem 0.68rem; }
+#citationEditor {
+  min-width: 0;
+  min-height: calc(1.5em + 1.8rem);
+  max-height: calc(6lh + 1.8rem);
+  padding: 0.85rem 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+.citation-chip {
+  display: inline-flex;
+  max-width: min(23em, 100%);
+  vertical-align: middle;
+  align-items: center;
+  color: var(--ctp-blue);
+  border-radius: 0.36rem;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.citation-chip button {
+  min-height: 1.7em;
+  min-width: 0;
+  font: inherit;
+  border: 0;
+  box-shadow: none;
+  padding: 0.08em 0.3em;
+  color: inherit;
+  background: transparent;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.citation-chip .citation-edit { flex: none; }
+.citation-chip button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.citation-preview {
+  width: max-content;
+  max-width: min(39rem, calc(100vw - 16px));
+  max-height: min(18rem, 45dvh);
+  padding: 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.citation-preview mark { color: var(--text); background: color-mix(in srgb, var(--accent) 33%, transparent); }
+::highlight(pi-quote) { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+.citation-source { outline: 1px solid var(--accent); outline-offset: -1px; }
 .markdown-body {
   display: block;
   color: rgba(var(--ctp-text-rgb), 0.94);
@@ -16049,8 +16149,11 @@ button.git-workflow-step { min-height: 1.9rem; }
     align-items: stretch;
     flex-direction: column;
     margin: 0 0.58rem 0.52rem;
+    gap: 0.25rem;
+    padding: 0.35rem;
   }
-  .feedback-tray button { width: 100%; }
+  .feedback-tray .feedback-actions button { padding-inline: 0.35rem; }
+  .feedback-trigger { min-height: 44px; }
   .action-feedback-controls {
     bottom: 0.38rem;
     right: 0.34rem;
@@ -20358,6 +20461,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
     color: light-dark(var(--text), var(--ctp-blue));
     background: transparent;
   }
+  html[data-mobile-shell="v2"] #composer .composer-input-row #citationEditor,
   html[data-mobile-shell="v2"] #composer .composer-input-row #promptInput {
     grid-column: 1 / 3;
     padding-inline: 0.75rem;
@@ -20418,6 +20522,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   html[data-mobile-shell="v2"] .composer { padding-block: 0.25rem calc(58px + env(safe-area-inset-bottom)); }
   html[data-mobile-shell="v2"] .composer-input-row { display: flex; align-items: center; }
   html[data-mobile-shell="v2"] #composer .composer-input-row .composer-context-tags { max-width: 26%; }
+  html[data-mobile-shell="v2"] #composer .composer-input-row #citationEditor,
   html[data-mobile-shell="v2"] #composer .composer-input-row #promptInput { flex: 1; min-width: 0; }
   html[data-mobile-shell="v2"] .composer-row { margin-top: 0.25rem; }
   html[data-mobile-shell="v2"] .composer-row > button { flex: 1 1 0; }

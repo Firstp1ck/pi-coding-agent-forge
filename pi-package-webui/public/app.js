@@ -6,6 +6,7 @@ import {
   readJsonBodyWithDeadline,
   resolveApiTimeoutMs,
 } from "./api-recovery.mjs";
+import { installAssistantCitations, positionBeside } from "./assistant-citations.mjs";
 import { createTabScopedRegistry } from "./tab-scoped-state.mjs";
 import {
   GIT_FOOTER_WEBUI_STATUS_KEY,
@@ -155,6 +156,10 @@ const elements = {
   chatSearchPrevButton: $("#chatSearchPrevButton"),
   chatSearchNextButton: $("#chatSearchNextButton"),
   chatSearchCloseButton: $("#chatSearchCloseButton"),
+  feedbackMenu: $("#feedbackMenu"),
+  clearFeedbackButton: $("#clearFeedbackButton"),
+  steerFeedbackButton: $("#steerFeedbackButton"),
+  followFeedbackButton: $("#followFeedbackButton"),
   feedbackTray: $("#feedbackTray"),
   feedbackTraySummary: $("#feedbackTraySummary"),
   sendFeedbackButton: $("#sendFeedbackButton"),
@@ -1493,7 +1498,9 @@ let actionEntrySeenKeysByTab = registerTabScoped(new Map());
 let actionEntryAnimationPrimedTabs = registerTabScoped(new Set());
 let lastUserPromptByTab = registerTabScoped(new Map(), { onDelete: () => persistLastUserPromptCache() });
 let actionFeedbackByTab = registerTabScoped(new Map());
-let actionFeedbackSendBusy = false;
+const feedbackSending = registerTabScoped(new Set());
+let feedbackTrigger = null;
+let feedbackHidden = false;
 let blockedTabNotificationKeys = new Set();
 registerTabScoped((tabId) => clearBlockedTabNotificationKeys(tabId));
 let blockedTabNotificationPermissionRequested = false;
@@ -8279,6 +8286,7 @@ function ensurePromptInputResizeObserver(input) {
 }
 
 function resizePromptInput() {
+  if (citations.sync()) return;
   const input = elements.promptInput;
   ensurePromptInputResizeObserver(input);
   const value = input.value;
@@ -13163,6 +13171,8 @@ function setActiveTabId(tabId, { remember = false } = {}) {
   if (nextTabId && draftConversations.activeId) draftConversations.select(null);
   const tabChanged = nextTabId !== activeTabId;
   if (tabChanged) {
+    closeFeedbackMenu();
+    citations.dismiss();
     closeFeatureDecisionDialog({ restoreFocus: false });
     closeSessionSummaryOverlay({ restoreFocus: false });
   }
@@ -13217,6 +13227,11 @@ function isCurrentTabContext(context) {
 }
 
 function reconcileReplacedSession(context) {
+  closeFeedbackMenu();
+  citations.dismiss();
+  actionFeedbackByTab.delete(context.tabId);
+  feedbackSending.delete(context.tabId);
+  renderFeedbackTray();
   activeTabGeneration = context.generation;
   sessionShelfState.restore(context.tabId);
   scheduleTabsRender();
@@ -14653,6 +14668,7 @@ const CONTROL_VISIBILITY_CATALOG = [
   { id: "workspace.command-palette", group: "workspace", label: "Command palette", selector: "#commandPaletteButton" },
   { id: "workspace.overview", group: "workspace", label: "Show workspace overview", selector: "#workspaceDashboardToggleButton" },
   { id: "workspace.close-all-tabs", group: "workspace", label: "Close all threads", selector: "#closeAllTabsButton" },
+  { id: "workspace.feedback", group: "workspace", label: "Message feedback", selector: ".action-feedback-controls" },
   { id: "control-deck.sponsor", group: "control-deck", label: "Sponsor", selector: ".sponsor-link" },
   { id: "control-deck.open-issue", group: "control-deck", label: "Open Issue", selector: "#openIssueButton" },
   { id: "composer.new", group: "composer", label: "New", selector: '[data-composer-action-id="new"]' },
@@ -14706,6 +14722,8 @@ function applyControlVisibility(hiddenIdsOverride) {
   // An explicit override lets this tab keep showing its own pending mutation
   // while another same-origin tab's cache value is still unacknowledged.
   const hiddenSet = new Set(hiddenIdsOverride === undefined ? userControlHiddenIds() : hiddenIdsOverride || []);
+  feedbackHidden = hiddenSet.has("workspace.feedback");
+  if (feedbackHidden) closeFeedbackMenu();
   let composerChanged = false;
   for (const entry of CONTROL_VISIBILITY_CATALOG) {
     const shouldHide = hiddenSet.has(entry.id);
@@ -14944,7 +14962,7 @@ function handleControlVisibilityContextMenu(event) {
     showControlVisibilityDirectMenu(entry, focusTrigger, { clientX: event.clientX, clientY: event.clientY });
     return;
   }
-  if (target.closest?.("button, input, textarea, select, [contenteditable='true'], a")) return;
+  if (target.isContentEditable || target.closest?.("button, input, textarea, select, a")) return;
   const region = target.closest?.("[data-visibility-region]");
   if (!region) return;
   event.preventDefault();
@@ -14964,7 +14982,7 @@ function handleControlVisibilityKeydown(event) {
   // every optional control is hidden. Pointer right-click on Send stays native.
   const sendAnchor = entry ? null : target.closest?.("#sendButton");
   const anchor = direct || sendAnchor || target.closest?.("[data-visibility-region]");
-  if (!anchor) return;
+  if (!anchor || target.isContentEditable) return;
   if (!entry && !sendAnchor && target.closest?.("button, input, textarea, select, [contenteditable='true'], a")) return;
   const rect = anchor.getBoundingClientRect();
   const position = { clientX: rect.left + Math.min(rect.width, 24), clientY: rect.bottom };
@@ -17036,7 +17054,7 @@ function focusPromptInput({ defer = false } = {}) {
   const focus = () => {
     if (activeSubagentTerminalId || !elements.promptInput || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
     try {
-      elements.promptInput.focus({ preventScroll: true });
+      citations.focus();
     } catch {
       elements.promptInput.focus();
     }
@@ -34975,18 +34993,12 @@ function queuedActionFeedback(tabId = activeTabId) {
 
 function actionFeedbackSteerMessage(item) {
   const comment = item.comment ? `\nUser comment: ${item.comment}` : "";
-  const snippet = item.snippet ? `\nAction excerpt:\n${item.snippet}` : "";
-  const target = item.kind || "action";
-  if (item.reaction === "up") return `Direct feedback: 👍 Good job! Keep this kind of ${target}.\nTarget (${target}): ${item.title}${snippet}`;
-  if (item.reaction === "down") return `Direct feedback: 👎 Avoid or reconsider this ${target} and similar future patterns.\nTarget (${target}): ${item.title}${comment}${snippet}`;
-  return `Direct feedback: ? Please explain this ${target} in detail in your final output.\nTarget (${target}): ${item.title}${snippet}`;
-}
-
-async function sendLiveActionFeedback(item) {
-  const tabContext = activeTabContext(item.tabId);
-  if (!isRunActive()) return;
-  await api("/api/steer", { method: "POST", body: { message: actionFeedbackSteerMessage(item) }, tabId: item.tabId });
-  if (isCurrentTabContext(tabContext)) addEvent(`sent ${ACTION_FEEDBACK_REACTIONS[item.reaction]?.icon || "feedback"} action feedback as live steering`);
+  const target = item.kind === "final output" ? "Assistant reply" : item.title;
+  const excerpt = item.snippet ? "\n" + item.snippet : "";
+  const request = item.reaction === "up" ? "Good job! Keep using this approach."
+    : item.reaction === "down" ? "Avoid this approach in future work."
+    : "Please explain this in detail in your final response.";
+  return `Direct feedback: ${request}${comment}\n${target} (quoted for reference):${excerpt}`;
 }
 
 async function setActionFeedback(message, messageIndex, reaction) {
@@ -34995,10 +35007,21 @@ async function setActionFeedback(message, messageIndex, reaction) {
   const key = actionFeedbackKey(message, messageIndex);
   const map = feedbackMapForTab(tabId);
   const existing = map.get(key);
-  let comment = existing?.comment || "";
+  if (feedbackSending.has(tabId)) return;
+  if (existing?.reaction === reaction) {
+    map.delete(key);
+    refreshFeedback();
+    return;
+  }
+  if (!existing && map.size >= 20) {
+    addTransientMessage({ role: "notice", content: "Send or remove some feedback before adding more (20 drafts per batch)." });
+    return;
+  }
+  let comment = "";
   if (reaction === "down") {
-    const nextComment = await appPromptText({ title: "What should Pi avoid?", summary: "Optional note sent with the thumbs-down feedback.", defaultValue: comment, confirmLabel: "Send feedback" });
-    if (nextComment === null) return;
+    const context = activeTabContext();
+    const nextComment = await appPromptText({ title: "What should Pi avoid?", summary: "Optional note for this feedback draft.", defaultValue: "", confirmLabel: "Add to tray" });
+    if (nextComment === null || !isCurrentTabContext(context) || feedbackSending.has(tabId)) return;
     comment = nextComment.trim();
   }
   const summary = actionFeedbackSummary(message);
@@ -35014,10 +35037,7 @@ async function setActionFeedback(message, messageIndex, reaction) {
     createdAt: new Date().toISOString(),
   };
   map.set(key, item);
-  renderAllMessages({ preserveScroll: true });
-  renderFeedbackTray();
-  if (isRunActive()) sendLiveActionFeedback(item).catch((error) => addEvent(error.message, "error"));
-  else addEvent("feedback queued; send it after the agent has finished to create a LEARNING");
+  refreshFeedback();
 }
 
 function serializeActionFeedback(item) {
@@ -35079,79 +35099,153 @@ async function postQueuedFeedback(tabId, items, tabContext = activeTabContext(ta
   }
 }
 
-function renderActionFeedbackControls(bubble, message, messageIndex) {
-  if (!isActionFeedbackMessage(message) || messageIndex < 0) return;
-  const key = actionFeedbackKey(message, messageIndex);
-  const selected = actionFeedbackByTab.get(activeTabId)?.get(key)?.reaction;
-  const controls = make("div", "action-feedback-controls");
-  controls.setAttribute("role", "group");
-  controls.setAttribute("aria-label", message?.role === "assistant" ? "Final output feedback" : "Action feedback");
+function closeFeedbackMenu(restoreFocus = false) {
+  const trigger = feedbackTrigger;
+  feedbackTrigger = null;
+  elements.feedbackMenu.hidden = true;
+  elements.feedbackMenu.replaceChildren();
+  trigger?.setAttribute("aria-expanded", "false");
+  if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+}
+
+function openFeedbackMenu(trigger, message, messageIndex) {
+  const wasOpen = feedbackTrigger === trigger;
+  closeFeedbackMenu();
+  if (wasOpen || feedbackSending.has(activeTabId)) return;
+  const context = activeTabContext();
+  const menu = elements.feedbackMenu;
+  const selected = actionFeedbackByTab.get(activeTabId)?.get(actionFeedbackKey(message, messageIndex));
   for (const [reaction, meta] of Object.entries(ACTION_FEEDBACK_REACTIONS)) {
-    const button = make("button", `action-feedback-button feedback-${reaction}${selected === reaction ? " active" : ""}`, meta.icon);
+    const button = make("button", "action-feedback-button feedback-" + reaction, meta.icon + "  " + meta.label);
     button.type = "button";
     button.title = meta.title;
-    button.setAttribute("aria-label", meta.title);
-    button.setAttribute("aria-pressed", selected === reaction ? "true" : "false");
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      setActionFeedback(message, messageIndex, reaction).catch((error) => addEvent(error.message || String(error), "error"));
+    button.setAttribute("aria-label", meta.label);
+    button.setAttribute("aria-pressed", String(selected?.reaction === reaction));
+    button.classList.toggle("active", selected?.reaction === reaction);
+    button.addEventListener("click", () => {
+      closeFeedbackMenu(true);
+      if (!isCurrentTabContext(context)) return;
+      setActionFeedback(message, messageIndex, reaction).catch(error => addEvent(error.message, "error"));
     });
-    controls.append(button);
+    menu.append(button);
   }
+  feedbackTrigger = trigger;
+  trigger.setAttribute("aria-expanded", "true");
+  menu.hidden = false;
+  positionBeside(menu, trigger.getBoundingClientRect());
+  menu.firstElementChild.focus({ preventScroll: true });
+}
+
+function renderActionFeedbackControls(bubble, message, messageIndex) {
+  if (!isActionFeedbackMessage(message) || messageIndex < 0) return;
+  const selected = actionFeedbackByTab.get(activeTabId)?.get(actionFeedbackKey(message, messageIndex));
+  const controls = $("#feedbackTemplate").content.firstElementChild.cloneNode(true);
+  controls.classList.toggle("webui-user-hidden", feedbackHidden);
+  const button = controls.firstElementChild;
+  if (selected) {
+    button.prepend(ACTION_FEEDBACK_REACTIONS[selected.reaction].icon + " ");
+    button.classList.add("active");
+  }
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    openFeedbackMenu(button, message, messageIndex);
+  });
   bubble.classList.add("has-action-feedback");
   bubble.append(controls);
 }
 
-function renderFeedbackTray() {
-  if (deferUiRenderDuringPointerActivation("feedback-tray", renderFeedbackTray)) return;
-  const items = queuedActionFeedback();
-  const hasItems = items.length > 0;
-  elements.feedbackTray.hidden = !hasItems;
-  if (!hasItems) return;
-  const questions = items.filter((item) => item.reaction === "question").length;
-  const downs = items.filter((item) => item.reaction === "down").length;
-  const ups = items.filter((item) => item.reaction === "up").length;
-  const parts = [ups ? `${ups} 👍` : "", downs ? `${downs} 👎` : "", questions ? `${questions} ?` : ""].filter(Boolean).join(" · ");
-  elements.feedbackTraySummary.textContent = `${items.length} action reaction${items.length === 1 ? "" : "s"} queued${parts ? ` (${parts})` : ""}.`;
-  const runActive = isRunActive();
-  elements.sendFeedbackButton.disabled = actionFeedbackSendBusy || runActive;
-  elements.sendFeedbackButton.textContent = actionFeedbackSendBusy ? "Sending…" : runActive ? "Send after finish" : "Send & create LEARNING";
+function refreshFeedback() {
+  const follow = autoFollowChat && isChatNearBottom();
+  renderAllMessages({ preserveScroll: true });
+  renderFeedbackTray();
+  if (follow) scrollChatToBottom();
 }
 
-async function submitQueuedActionFeedback() {
+function renderFeedbackTray() {
+  if (deferUiRenderDuringPointerActivation("feedback-tray", renderFeedbackTray)) return;
   const tabId = activeTabId;
-  const tabContext = activeTabContext(tabId);
   const items = queuedActionFeedback(tabId);
-  if (!tabId || items.length === 0 || actionFeedbackSendBusy) return;
-  if (isRunActive()) {
-    addEvent("wait for the agent to finish before sending queued action feedback", "warn");
+  const tray = elements.feedbackTray;
+  tray.hidden = !items.length;
+  const busy = feedbackSending.has(tabId);
+  const active = isRunActive();
+  const list = elements.feedbackTraySummary;
+  if ((list.feedbackItems?.length ?? 0) !== items.length || items.some((item, index) => list.feedbackItems[index] !== item)) {
+    list.feedbackItems = items;
+    elements.clearFeedbackButton.textContent = items.length > 1 ? "Clear all" : "Clear";
+    list.replaceChildren(...items.map(item => {
+      const meta = ACTION_FEEDBACK_REACTIONS[item.reaction];
+      const row = make("div", "feedback-item");
+      const excerpt = item.kind === "final output" ? speakableTextFromMarkdown(item.snippet) || item.title : item.snippet || item.title;
+      const description = make("span", "feedback-description");
+      description.append(make("strong", "", meta.icon + " " + meta.label), make("span", "", item.comment || excerpt));
+      description.title = [item.comment, excerpt].filter(Boolean).join("\n");
+      const remove = make("button", "feedback-remove", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove " + meta.label + " from message " + (item.messageIndex + 1));
+      remove.addEventListener("click", () => {
+        const map = actionFeedbackByTab.get(tabId);
+        if (tabId !== activeTabId || feedbackSending.has(tabId) || map?.get(item.key) !== item) return;
+        map.delete(item.key);
+        refreshFeedback();
+      });
+      row.append(description, remove);
+      return row;
+    }));
+  }
+  if (!items.length) return;
+  elements.sendFeedbackButton.hidden = active;
+  elements.steerFeedbackButton.hidden = !active;
+  elements.followFeedbackButton.hidden = !active;
+  tray.setAttribute("aria-busy", String(busy));
+  for (const button of tray.querySelectorAll("button")) button.disabled = busy;
+}
+
+async function submitQueuedActionFeedback(mode) {
+  const tabId = activeTabId;
+  const tabContext = activeTabContext();
+  const map = actionFeedbackByTab.get(tabId);
+  const items = queuedActionFeedback(tabId);
+  if (!tabId || !items.length || feedbackSending.has(tabId)) return;
+  const learning = mode === "learning";
+  // A run can finish between pointer-down and activation. Never reinterpret the click.
+  if (learning === isRunActive()) {
     renderFeedbackTray();
     return;
   }
-
-  actionFeedbackSendBusy = true;
-  markTabWorkingLocally(tabId);
-  setRunIndicatorActivity("Sending action feedback to Pi…");
+  const lifetime = sessionContext.captureLifetime(tabId);
+  feedbackSending.add(tabId);
+  closeFeedbackMenu();
+  if (learning) {
+    markTabWorkingLocally(tabId);
+    setRunIndicatorActivity("Sending action feedback to Pi…");
+  }
   renderFeedbackTray();
   try {
-    await postQueuedFeedback(tabId, items, tabContext);
-    actionFeedbackByTab.get(tabId)?.clear();
+    if (learning) {
+      await postQueuedFeedback(tabId, items, tabContext);
+    } else {
+      const message = items.map(actionFeedbackSteerMessage).join("\n\n");
+      await api(mode === "steer" ? "/api/steer" : "/api/follow-up", { method: "POST", body: { message }, tabId });
+    }
+    for (const item of items) if (map.get(item.key) === item) map.delete(item.key);
     if (!isCurrentTabContext(tabContext)) return;
     renderAllMessages({ preserveScroll: true });
-    addEvent("feedback sent; Pi will create a LEARNING");
+    const status = learning ? "Feedback sent for a LEARNING" : mode === "steer" ? "Feedback sent as steering" : "Feedback queued as a follow-up";
+    addEvent(status);
+    if (!learning && isRunActive()) setRunIndicatorActivity(status);
     scheduleRefreshState(120, tabContext);
     scheduleRefreshMessages(120, tabContext);
     scheduleRefreshFooter(300, tabContext);
   } catch (error) {
-    markTabIdleLocally(tabId);
+    if (learning && sessionContext.isLifetimeCurrent(lifetime)) markTabIdleLocally(tabId);
     if (isCurrentTabContext(tabContext)) {
-      clearRunIndicatorActivity();
+      if (learning) clearRunIndicatorActivity();
       addEvent(error.message, "error");
       addTransientMessage({ role: "error", title: "feedback", content: error.message, level: "error" });
     }
   } finally {
-    actionFeedbackSendBusy = false;
+    if (sessionContext.isLifetimeCurrent(lifetime)) feedbackSending.delete(tabId);
     renderFeedbackTray();
   }
 }
@@ -37080,6 +37174,7 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
     renderContent(body, message.content, { markdown: message.role === "assistant" || message.role === "custom" });
   }
 
+  if (role === "user") citations.renderSent(body);
   if (isCollapsibleOutput) {
     const details = make("details", `message-collapse${compactThinkingAggregate ? " compact-thinking-disclosure" : ""}`);
     bindToolDetailsScrollMode(body);
@@ -47069,6 +47164,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   const rawMessage = usesPromptInput ? elements.promptInput.value : explicitMessage;
   const inputMessage = String(rawMessage || "");
   const originalMessage = inputMessage.trim();
+  if (/^[!/]/.test(originalMessage) && originalMessage.includes("\n<assistant_citations>\n")) {
+    addTransientMessage({ role: "notice", content: "Citations belong in a prompt. Remove the leading ! or / before sending." });
+    return;
+  }
   if (!targetTabId) {
     if (usesPromptInput && kind === "prompt" && originalMessage) await sendEmptyStartPrompt(inputMessage);
     return;
@@ -48547,7 +48646,29 @@ elements.featureDecisionDialog?.addEventListener("close", () => {
   featureDecisionDialogTabId = null;
   if (elements.featureDecisionDialogOutput) elements.featureDecisionDialogOutput.textContent = "";
 });
-elements.sendFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback());
+elements.sendFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("learning"));
+elements.steerFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("steer"));
+elements.followFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("follow-up"));
+elements.clearFeedbackButton.addEventListener("click", () => {
+  if (feedbackSending.has(activeTabId)) return;
+  actionFeedbackByTab.get(activeTabId)?.clear();
+  refreshFeedback();
+});
+document.addEventListener("pointerdown", event => {
+  if (feedbackTrigger && !elements.feedbackMenu.contains(event.target) && !feedbackTrigger.contains(event.target)) closeFeedbackMenu();
+}, true);
+elements.feedbackMenu.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeFeedbackMenu(true);
+  }
+});
+elements.feedbackMenu.addEventListener("focusout", event => {
+  if (feedbackTrigger && event.relatedTarget !== feedbackTrigger && !elements.feedbackMenu.contains(event.relatedTarget)) closeFeedbackMenu();
+});
+elements.chat.addEventListener("scroll", () => { if (feedbackTrigger) closeFeedbackMenu(); });
+window.addEventListener("resize", () => { if (feedbackTrigger) closeFeedbackMenu(); });
 elements.composer.addEventListener("submit", (event) => {
   event.preventDefault();
   sendPrompt("prompt");
@@ -50574,6 +50695,11 @@ if (elements.attachButton && elements.attachmentInput) {
     delete elements.attachmentInput.dataset.mobileAttachmentSource;
   });
 }
+const citations = installAssistantCitations({
+  chat: elements.chat, input: elements.promptInput, getTab: () => activeTabId,
+  offsetOf: chatTextSelectionOffset, pointAt: chatTextSelectionPoint,
+  send: () => sendPrompt("prompt"), shouldSend: shouldSendPromptFromEnter, paste: handleAttachmentPaste,
+});
 elements.promptInput.addEventListener("paste", handleAttachmentPaste);
 elements.composer.addEventListener("dragover", handleComposerDragOver);
 elements.composer.addEventListener("dragleave", handleComposerDragLeave);

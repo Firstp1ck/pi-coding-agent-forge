@@ -43,7 +43,8 @@ async function stopServer(child) {
 }
 
 export const test = base.extend({
-  ownership: async ({ request }, use, testInfo) => {
+  running: [false, { option: true }],
+  ownership: async ({ request, running }, use, testInfo) => {
     const root = await mkdtemp(join(tmpdir(), "pi-webui-session-ownership-"));
     let child;
     let output = "";
@@ -78,6 +79,7 @@ export const test = base.extend({
           PI_CODING_AGENT_DIR: agent, PI_WEBUI_SETTINGS_FILE: join(root, "settings.json"),
           PI_WEBUI_UPDATE_TEST_HOME: join(root, "update-coordination"), PI_WEBUI_RPC_SUPERVISOR: "0",
           FAKE_PI_SESSION_OWNERSHIP: "1", FAKE_PI_CONTINUITY_MODE: "1",
+          ...(running ? { FAKE_PI_GUIDED_GIT_STATE: "streaming", FAKE_PI_LOG_FILE: join(root, "commands.jsonl") } : {}),
         },
       });
       child.on("error", (error) => { spawnError = error; });
@@ -105,7 +107,7 @@ export const test = base.extend({
       expect(initial).toHaveLength(1);
       const second = (await api("/api/tabs", {})).tab;
       expect(second.id).not.toBe(initial[0].id);
-      await use({ baseURL, api, tabs: [initial[0], second], sessionPath });
+      await use({ baseURL, api, tabs: [initial[0], second], sessionPath, commandLog: join(root, "commands.jsonl") });
     } finally {
       try {
         await stopServer(child);

@@ -1,0 +1,161 @@
+import { expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { test } from "./session-fixture.mjs";
+
+test.use({
+  launchOptions: { executablePath: process.env.PI_WEBUI_TEST_CHROMIUM },
+  viewport: { width: 1280, height: 800 },
+  serviceWorkers: "block", reducedMotion: "reduce", video: "off",
+});
+
+async function open(page, ownership) {
+  await page.route("**/api/update-status*", route => route.fulfill({ json: { ok: true, data: { components: {} } } }));
+  await page.goto(ownership.baseURL + "/?tab=" + ownership.tabs[0].id);
+  await expect(page.locator("#chat .assistant").first()).toContainText("fake answer");
+}
+
+async function cite(page) {
+  await page.locator("#chat .assistant .markdown-body").first().evaluate(el => {
+    const text = el.querySelector("p").firstChild;
+    window.getSelection().setBaseAndExtent(text, 5, text, 11);
+  });
+  await page.getByRole("button", { name: "Cite selection in composer" }).click();
+}
+
+async function react(page, name = "Explain this") {
+  const bubble = page.locator("#chat .message.assistant").first();
+  await bubble.hover();
+  await bubble.locator(".feedback-trigger").click();
+  await page.locator("#feedbackMenu").getByRole("button", { name, exact: true }).click();
+}
+
+test("feedback can be toggled, cleared or hidden without sending", async ({ page, ownership }) => {
+  const requests = [];
+  page.on("request", request => {
+    if (/^\/api\/(steer|follow-up|action-feedback|prompt)$/.test(new URL(request.url()).pathname)) requests.push(request);
+  });
+  await open(page, ownership);
+  const tray = page.locator("#feedbackTray");
+  await react(page);
+  await expect(tray).toContainText("fake answer");
+  await expect(tray.getByRole("button", { name: "Send & create LEARNING" })).toBeVisible();
+  await react(page);
+  await expect(tray).toBeHidden();
+  await react(page, "Good job");
+  await tray.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(tray).toBeHidden();
+  expect(requests).toHaveLength(0);
+  const trigger = page.locator("#chat .feedback-trigger").first();
+  await page.locator("#chat .message.assistant").first().hover();
+  await trigger.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Hide Message feedback" }).click();
+  await expect(trigger).toBeHidden();
+  await page.reload();
+  await expect(page.locator("#chat")).toContainText("fake answer");
+  await expect(trigger).toBeHidden();
+});
+
+test.describe("live feedback", () => {
+  test.use({ running: true });
+  test("drafts reach only the selected RPC queue, survive errors and leave the composer intact", async ({ page, ownership }) => {
+    const commands = async () => (await readFile(ownership.commandLog, "utf8")).trim().split("\n")
+      .map(line => JSON.parse(line)).filter(c => ["prompt", "steer", "follow_up"].includes(c.type)
+        && !c.message?.startsWith("/webui-helper "));
+    await open(page, ownership);
+    await page.locator("#promptInput").fill("Unrelated draft");
+    await react(page);
+    const tray = page.locator("#feedbackTray");
+    await expect(tray.getByRole("button", { name: "Follow-up" })).toBeVisible();
+    await expect(page.locator("#sendFeedbackButton")).toBeHidden();
+    expect(await commands()).toEqual([]);
+    await page.route("**/api/follow-up?*", route => route.fulfill({
+      status: 503, json: { ok: false, error: "Cannot queue feedback" },
+    }), { times: 1 });
+    await page.locator("#followFeedbackButton").click();
+    await expect(page.locator("#chat")).toContainText("Cannot queue feedback");
+    await expect(tray).toContainText("fake answer");
+    await page.locator("#followFeedbackButton").click();
+    await expect(tray).toBeHidden();
+    expect((await commands()).map(c => c.type)).toEqual(["follow_up"]);
+    await react(page, "Good job");
+    await page.locator("#steerFeedbackButton").click();
+    await expect(tray).toBeHidden();
+    expect(await commands()).toMatchObject([
+      { type: "follow_up", message: expect.stringContaining("fake answer") },
+      { type: "steer", message: expect.stringContaining("Good job") },
+    ]);
+    await expect(page.locator("#promptInput")).toHaveValue("Unrelated draft");
+  });
+});
+
+test("Cite preserves draft text, optional comment, source, and thread ownership", async ({ page, ownership }) => {
+  await open(page, ownership);
+  const input = page.locator("#promptInput");
+  await input.fill("Explain ");
+  await cite(page);
+  const comment = page.getByRole("textbox", { name: "Comment on selected text" });
+  const save = page.locator("#citationComment").getByRole("button", { name: "Save" });
+  await expect(save).toBeDisabled();
+  await comment.fill("Why?");
+  await save.click();
+  const editor = page.locator("#citationEditor");
+  await expect(editor).toContainText("Explain");
+  await expect(editor).toContainText("Why?");
+  await editor.getByRole("button", { name: "Edit citation comment" }).click();
+  await comment.fill("Which answer?");
+  await comment.press("Enter");
+  await page.keyboard.type(" in detail");
+  await expect(editor).toContainText("in detail");
+  const tab = id => page.locator('#tabBar [data-tab-id="' + id + '"] .terminal-tab-button');
+  await tab(ownership.tabs[1].id).click();
+  await expect(editor).toBeHidden();
+  await expect(input).toHaveValue("");
+  await tab(ownership.tabs[0].id).click();
+  await expect(editor).toContainText("Which answer?");
+  await page.reload();
+  await expect(editor).toContainText("Which answer?");
+  await editor.locator(".citation-link").hover();
+  await expect(page.locator(".citation-preview")).toContainText("fake answer");
+  await expect(page.locator(".citation-preview mark")).toHaveText("answer");
+  await editor.getByRole("button", { name: /View cited assistant text/ }).click();
+  await expect(page.locator("#chat .assistant.citation-source")).toBeVisible();
+  const request = page.waitForRequest(req => new URL(req.url()).pathname === "/api/prompt");
+  await page.locator("#sendButton").click();
+  const sent = await request;
+  expect(new URL(sent.url()).searchParams.get("tab")).toBe(ownership.tabs[0].id);
+  const { message } = sent.postDataJSON();
+  expect(message).toContain("Explain [assistant-quote-1]");
+  expect(message).toContain("in detail");
+  expect(message).toContain('"text":"answer"');
+  expect(message).toContain('"comment":"Which answer?"');
+  expect(message).not.toContain("fake answer");
+  await expect(editor).toBeHidden();
+});
+
+test("a quote spanning paragraphs keeps its source and can be removed without a comment", async ({ page, ownership }) => {
+  await open(page, ownership);
+  await page.locator("#chat .assistant .markdown-body").first().evaluate(el => {
+    const first = el.querySelector("p").firstChild;
+    const second = document.createElement("p");
+    second.textContent = "Second paragraph";
+    el.append(second);
+    window.getSelection().setBaseAndExtent(first, 5, second.firstChild, 6);
+  });
+  await page.getByRole("button", { name: "Cite selection in composer" }).click();
+  await page.locator("#citationComment textarea").press("Escape");
+  const link = page.locator("#citationEditor .citation-link");
+  await link.hover();
+  await expect(page.locator(".citation-preview mark")).toHaveText("answer Second");
+  await expect(page.locator(".citation-preview")).toContainText("fake answer Second paragraph");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#citationEditor")).toBeHidden();
+  await expect(page.locator("#promptInput")).toHaveValue("");
+
+  await cite(page);
+  await page.locator("#citationComment textarea").press("Escape");
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Delete");
+  await expect(page.locator("#citationEditor")).toBeHidden();
+  await expect(page.locator("#promptInput")).toHaveValue("");
+});

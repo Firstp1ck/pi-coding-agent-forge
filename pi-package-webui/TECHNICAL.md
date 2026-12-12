@@ -375,11 +375,29 @@ Before navigation, Web UI confirms that the current session branch will change, 
 
 An unpersisted, removed, or stale boundary produces visible feedback and leaves the session unchanged. The same is true when no persistent session is available or the server rejects navigation while Pi is busy. Retry after the tool boundary has persisted or the active run has settled; use the full `/tree` selector when you need another branch or optional abandoned-branch summarization.
 
+## Cite an assistant reply
+
+Select up to 8,000 characters within one completed assistant reply. Choose **Cite** or press Tab to focus it and Enter to insert the quote. The optional comment opens beside the selection. Enter saves it, Shift+Enter adds a line, and Ctrl+Enter or Cmd+Enter saves and sends the prompt. Escape cancels the comment edit and keeps the quote. Comments also have an 8,000-character limit.
+
+The quote chip shows your comment or a preview of the passage. Hover or focus it to read the surrounding text. Select the chip in a draft or sent message to return to the source. If the passage has changed or is unavailable, the saved quote remains readable. Use the pencil to edit a draft comment. Delete the chip like a character to remove the quote.
+
+Quotes and comments follow the existing browser draft and prompt history settings. Both count toward prompt size. The surrounding preview stays in the browser. Check the selected text for sensitive material before sending.
+
+## Message feedback
+
+**Feedback** appears on completed assistant replies and tool results. Select a reaction again to remove it or choose another reaction to replace it. **Avoid this** accepts an optional note. The tray holds up to 20 drafts per thread in browser memory. Switching threads preserves drafts. Reloading the page discards them.
+
+- During a run, **Steer** lets Pi act at the next opportunity, usually after a tool call. **Follow-up** queues one message for after the run finishes. Both send the tray independently of the prompt you are editing.
+- When idle, **Send & create LEARNING** asks Pi to create or update a learning note. Pi never submits drafts automatically when a run finishes.
+- Use **×** to remove one draft or **Clear all** to discard the batch. Successful delivery removes the submitted items. If delivery fails, check the queue before retrying, especially after a connection loss.
+
+Right-click **Feedback** and choose **Hide Message feedback** to hide the controls across threads. Restore them in **Control visibility** under **Workspace toolbar**. Existing drafts remain accessible in the tray.
+
 ## Global control visibility
 
 Right-click a supported workspace, Control Deck, composer, workflow, attachment, or input-frame tag control. Its direct menu offers **Hide**, **Open setup**, **Show all**, and **Reset defaults**. Right-click empty space in a marked toolbar, Control Deck header/footer, or composer region for the complete grouped menu, which also offers **Open setup**. The menus support the Context Menu key and `Shift+F10`, arrow keys, `Home`, `End`, `Escape`, and normal outside-click dismissal.
 
-**Open setup** displays all 24 optional controls in five groups. Each native checkbox represents your visibility preference: clear it to hide that control or tag type, or select it to allow the control to appear. Changes apply and save immediately; there is no Save or Cancel step. **Escape** and **Close** dismiss the dialog and normally return focus to the invoking control. If that control was hidden while setup was open, focus returns to the prompt instead. On narrow screens the catalog scrolls inside the dialog while the quick actions and Close remain available.
+**Open setup** groups the optional controls available in your layout. Clear a checkbox to hide a control or select it to allow the control to appear. Changes save immediately. **Escape** and **Close** dismiss the dialog and normally return focus to the invoking control. If that control was hidden while setup was open, focus returns to the prompt instead. On narrow screens the catalog scrolls inside the dialog while the quick actions and Close remain available.
 
 **Show all** records an explicit state in which every supported item may appear. **Reset defaults** removes the explicit choice and follows package defaults; all supported items are visible by default. Both actions update an open setup dialog immediately and can restore controls even when every optional button in a region is hidden. **Send** is not configurable and never appears in setup. Right-clicking Send keeps the native browser menu, but focusing **Send** and pressing `Shift+F10` or the Context Menu key opens the complete grouped visibility list, so keyboard users always have a recovery path even after every optional control is hidden.
 

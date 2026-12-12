@@ -7,6 +7,7 @@ import { createSessionComposerStore } from '../public/session-composer-store.mjs
 import { createExtensionRequestStore } from '../public/session-extension-requests.mjs';
 const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
 const names=['activeTabContext','isCurrentTabContext','reconcileReplacedSession','observeSessionState','invalidateActiveSession','sendDialogResponse','createDialogResponder','sendPrompt','clearPromptInputForRouting','clearAttachments','attachmentsForTab','removeAttachment','retireSessionDialogs','restorePromptInputAfterRoutingError'];
+names.push('submitQueuedActionFeedback','queuedActionFeedback','actionFeedbackSteerMessage','postQueuedFeedback','serializeActionFeedback');
 const functions=names.map(name=>{const start=source.search(new RegExp(`^(?:async )?function ${name}\\(`,'m'));assert.ok(start>=0,name);return source.slice(start,source.indexOf('\n}',start)+2)}).join('\n');
 function fixture() {
 const context=vm.createContext({ sessionShelfState: { restore() {} }, scheduleTabsRender() {},assert,createSessionContext,createSessionComposerStore,createExtensionRequestStore,console,Blob});
@@ -21,6 +22,9 @@ const network=[],revoked=[],queued=[],errors=[],promptRoutingTabs=new Set(),guid
 const elements={dialog:{open:true,close(){this.open=false;}},promptInput:{value:'old prompt'}};
 const URL={revokeObjectURL:value=>revoked.push(value)};
 const noop=()=>{};
+const citations={dismiss:noop}, closeFeedbackMenu=noop, renderFeedbackTray=noop, actionFeedbackByTab=new Map(), feedbackSending=new Set();
+const isRunActive=()=>currentState.isStreaming,renderAllMessages=noop,scheduleRefreshMessages=noop,scheduleRefreshFooter=noop;
+const addTransientMessage=item=>transientMessages.push(item);
 let samplingParametersRequestSerial=0, samplingParametersLoading=false, samplingParametersState=null, samplingParametersStateTabId=null;
 const setSamplingParametersDraft=noop, renderSamplingParameters=noop, renderAppRunnerInfoDialog=noop;
 const activityQueue={activate(){}}, latestQueuedMessagesByTab=new Map();
@@ -41,6 +45,61 @@ ${functions}
 `,context);
 return code => vm.runInContext(code,context);
 }
+
+test('a run transition cannot change the delivery mode of a feedback click',async()=>{
+ await fixture()(`(async()=>{
+  const batch=new Map([['second',{key:'second',messageIndex:5,reaction:'up',title:'second'}],
+    ['first',{key:'first',messageIndex:1,reaction:'question',title:'first'}]]);
+  actionFeedbackByTab.set(activeTabId,batch);
+  await submitQueuedActionFeedback('steer');
+  await submitQueuedActionFeedback('follow-up');
+  currentState.isStreaming=true;
+  await submitQueuedActionFeedback('learning');
+  assert.equal(network.length,0);
+  const pending=submitQueuedActionFeedback('follow-up');
+  await submitQueuedActionFeedback('steer');
+  assert.equal(network.length,1);
+  assert.equal(network[0].path,'/api/follow-up');
+  assert.equal(network[0].options.tabId,activeTabId);
+  assert.match(network[0].options.body.message,/first[\\s\\S]*second/);
+  assert.equal(batch.size,2);
+  network[0].resolve({});
+  await pending;
+  assert.equal(batch.size,0);
+  assert.equal(elements.promptInput.value,'old prompt');
+ })()`);
+});
+
+test('a late feedback response cannot remove a replacement session draft or release its send lock',async()=>{
+ await fixture()(`(async()=>{
+  currentState.isStreaming=true;
+  const item={key:'same',messageIndex:1,reaction:'up',title:'old'};
+  actionFeedbackByTab.set(activeTabId,new Map([[item.key,item]]));
+  const pending=submitQueuedActionFeedback('steer');
+  assert.equal(network[0].path,'/api/steer');
+  invalidateActiveSession(activeTabContext());
+  const replacement={...item,title:'replacement'};
+  actionFeedbackByTab.set(activeTabId,new Map([[item.key,replacement]]));
+  feedbackSending.add(activeTabId);
+  network[0].resolve({});
+  await pending;
+  assert.equal(actionFeedbackByTab.get(activeTabId).get(item.key),replacement);
+  assert.ok(feedbackSending.has(activeTabId));
+ })()`);
+});
+
+test('quoted reference text cannot become shell input or a slash command',async()=>{
+ await fixture()(`(async()=>{
+  for(const prefix of ['!','!!','/']){
+    const prompt=prefix+'command [assistant-quote-1]\\n\\n<assistant_citations>\\ntext';
+    elements.promptInput.value=prompt;
+    await sendPrompt();
+    assert.equal(elements.promptInput.value,prompt);
+    assert.match(transientMessages.at(-1).content,/Citations/);
+    assert.equal(network.length,0);
+  }
+ })()`);
+});
 
 test('retired dialog completion cannot block or remove a replacement approval with the same ID', async()=>{
  await fixture()(`(async()=>{

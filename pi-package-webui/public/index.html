@@ -12,7 +12,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=170" />
+    <link rel="stylesheet" href="/styles.css?v=171" />
     <link rel="stylesheet" href="/shell-workspace.css?v=8" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
@@ -313,8 +313,13 @@
         </div>
         <div id="runIndicatorHost" class="run-indicator-host"></div>
         <div id="feedbackTray" class="feedback-tray" aria-live="polite" hidden>
-          <span id="feedbackTraySummary">No action feedback queued.</span>
-          <button id="sendFeedbackButton" type="button">Send &amp; create LEARNING</button>
+          <div id="feedbackTraySummary" aria-label="Feedback drafts"></div>
+          <div class="feedback-actions">
+            <button id="clearFeedbackButton" type="button">Clear</button>
+            <button id="steerFeedbackButton" type="button" title="Guide Pi during the current run" hidden>Steer</button>
+            <button id="followFeedbackButton" type="button" title="Queue feedback for after Pi finishes this run" hidden>Follow-up</button>
+            <button id="sendFeedbackButton" type="button">Send &amp; create LEARNING</button>
+          </div>
         </div>
         <div class="footer-status-host">
           <div id="mainOutputLoading" class="main-output-loading" role="status" aria-live="polite" aria-atomic="true" aria-controls="chat" hidden>
@@ -393,6 +398,7 @@
                 <span class="composer-busy-mode-menu-description">Guide the active run immediately.</span>
               </button>
             </div>
+            <div id="citationEditor" contenteditable="plaintext-only" role="textbox" aria-label="Prompt with citations" aria-multiline="true" hidden></div>
             <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus></textarea>
             <button id="followUpQueueTrigger" class="follow-up-queue-trigger" type="button" aria-controls="followUpQueueOverlay" aria-expanded="false" hidden>
               <span>Queue</span><span id="followUpQueueTriggerCount" class="follow-up-queue-trigger-count">0</span>
@@ -1967,7 +1973,17 @@
       </form>
     </dialog>
 
-    <script id="webuiBootLoader" data-app-src="/app.js?v=221">
+    <template id="feedbackTemplate">
+      <div class="action-feedback-controls" data-visibility-key="workspace.feedback">
+        <button type="button" class="feedback-trigger" aria-expanded="false" aria-controls="feedbackMenu">Feedback ▾</button>
+      </div>
+    </template>
+    <div id="feedbackMenu" class="transcript-popover" role="group" aria-label="Add or remove feedback" hidden></div>
+    <div id="citationComment" class="transcript-popover" role="group" aria-label="Citation comment" hidden>
+      <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
+      <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
+    </div>
+    <script id="webuiBootLoader" data-app-src="/app.js?v=222">
       (() => {
         "use strict";
 
