@@ -4,18 +4,24 @@ export const NAVIGATION_WIDTH_DEFAULT = 202;
 
 /** Resize presentation immediately; persist only explicit completed changes. */
 export function createNavigationResize({ element, handle, onCommit }) {
+  const view = element.ownerDocument.defaultView;
   let preferred = NAVIGATION_WIDTH_DEFAULT;
   let drag = null;
   let enabled = false;
   let disposed = false;
   let observedWidth = null;
+  let observedWindowWidth = null;
   let lastWidth = null;
   let lastMax = null;
   const removers = [];
   const containerWidth = () => {
-    if (observedWidth !== null) return observedWidth;
+    const winWidth = view?.innerWidth ?? null;
+    if (observedWidth !== null && observedWindowWidth === winWidth) return observedWidth;
     const measured = element.getBoundingClientRect().width;
-    if (measured > 0) observedWidth = measured;
+    if (measured > 0) {
+      observedWidth = measured;
+      observedWindowWidth = winWidth;
+    }
     return measured;
   };
   const limitFor = (available) => Math.max(NAVIGATION_WIDTH_MIN,
@@ -109,10 +115,13 @@ export function createNavigationResize({ element, handle, onCommit }) {
       : width(max) + (event.key === 'ArrowLeft' ? -step : step);
     save(clamp(next, max));
   });
-  const observer = new element.ownerDocument.defaultView.ResizeObserver((entries) => {
+  const observer = new view.ResizeObserver((entries) => {
     const entry = entries?.[entries.length - 1];
     const nextWidth = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect?.width;
-    if (Number.isFinite(nextWidth) && nextWidth > 0) observedWidth = nextWidth;
+    if (Number.isFinite(nextWidth) && nextWidth > 0) {
+      observedWidth = nextWidth;
+      observedWindowWidth = view?.innerWidth ?? null;
+    }
     render();
   });
   observer.observe(element);

@@ -289,7 +289,7 @@ test('long saved session defers off-tail shells and hydrates them on scroll and 
       type: 'message', id: tId, parentId: aId, timestamp: ts,
       message: {
         role: 'toolResult', toolCallId: `call-${i}`, toolName: 'read',
-        content: [{ type: 'text', text: `Tool output payload for turn ${i}\nline 2\nline 3` }],
+        content: [{ type: 'text', text: Array.from({ length: 12 }, (_, k) => `Tool output payload for turn ${i} line ${k + 1}`).join('\n') }],
         timestamp: baseMs + i * 60_000 + 3_000,
       },
     });
@@ -332,16 +332,25 @@ test('long saved session defers off-tail shells and hydrates them on scroll and 
   await expect(chat).toContainText('Long thread reply 30');
   await expect.poll(() => digestMatched).toBe(true);
 
-  // Early off-tail messages start as lightweight deferred shells while the tail is hydrated.
+  // Early off-tail assistant/tool messages start as lightweight deferred shells while the tail is hydrated.
   const initialShellCount = await chat.locator('.transcript-deferred-shell').count();
-  expect(initialShellCount).toBeGreaterThan(20);
+  expect(initialShellCount).toBeGreaterThanOrEqual(15);
 
-  // Scrolling to the top hydrates early shells into full messages with interactive tool details.
-  await chat.evaluate(node => { node.scrollTop = 0; });
-  await expect(chat.locator('.message.assistant:not(.transcript-deferred-shell)').filter({ hasText: 'Long thread reply 1' })).toBeVisible();
-  const firstTurnAssistant = chat.locator('.message.assistant:not(.transcript-deferred-shell)').filter({ hasText: 'Long thread reply 1' }).first();
-  const toolDetails = firstTurnAssistant.locator('.tool-output-details').first();
+  // Scrolling up pauses bottom-follow and hydrates early shells into full messages with interactive tool details.
+  const bottomTop = await chat.evaluate(node => node.scrollTop);
+  await chat.hover();
+  await page.mouse.wheel(0, -500);
+  await expect(page.locator('#jumpToLatestButton')).toBeVisible();
+  await expect.poll(() => chat.evaluate(node => node.scrollTop)).toBeLessThan(bottomTop);
+  await chat.evaluate(node => { node.scrollTo({ top: 0, behavior: 'instant' }); });
+  await expect(chat.locator('.message.assistant:not(.transcript-deferred-shell) p').filter({ hasText: /^Long thread reply 1$/ }).first()).toBeVisible();
+  const firstTurnTool = chat.locator('.message:not(.transcript-deferred-shell)').filter({ hasText: 'src/file-1.mjs' }).first();
+  await expect(firstTurnTool).toBeVisible();
+  const toolDetails = firstTurnTool.locator('.tool-output-details').first();
   await expect(toolDetails).toBeVisible();
   await toolDetails.locator('summary').click();
-  await expect(toolDetails).toContainText('Tool output payload for turn 1');
+  await expect(toolDetails).toContainText('Tool output payload for turn 1 line 12');
+  const rawDetails = firstTurnTool.locator('.tool-raw-details').first();
+  await rawDetails.locator('summary').click();
+  await expect(rawDetails).toContainText('src/file-1.mjs');
 });

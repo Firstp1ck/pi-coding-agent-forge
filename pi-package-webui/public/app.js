@@ -35154,9 +35154,55 @@ function hydrateDeferredTranscriptNode(node, { preserveScroll = false } = {}) {
 function ensureDeferredTranscriptObserver() {
   if (deferredTranscriptObserver || typeof IntersectionObserver !== "function" || !elements.chat) return deferredTranscriptObserver;
   deferredTranscriptObserver = new IntersectionObserver((entries) => {
+    const toHydrate = [];
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      hydrateDeferredTranscriptNode(entry.target, { preserveScroll: true });
+      if (entry.isIntersecting && typeof entry.target?._deferredHydrate === "function" && entry.target.isConnected) {
+        toHydrate.push(entry.target);
+      }
+    }
+    if (!toHydrate.length) return;
+    const chat = elements.chat;
+    const hydrateSet = new Set(toHydrate);
+    const wasAtTop = chat.scrollTop <= 2;
+    const wasFollowing = autoFollowChat;
+    const wasNearBottom = wasFollowing && isChatNearBottom();
+    let anchorNode = null;
+    let prevAnchorTop = 0;
+    if (!wasAtTop && !wasNearBottom) {
+      const chatTop = chat.getBoundingClientRect().top;
+      for (const child of chat.children) {
+        if (child === elements.stickyUserPromptButton || hydrateSet.has(child) || child.dataset?.deferredHydrate) continue;
+        const rect = child.getBoundingClientRect();
+        if (rect.bottom >= chatTop) {
+          anchorNode = child;
+          prevAnchorTop = rect.top;
+          break;
+        }
+      }
+    }
+    const prevOverflowAnchor = chat.style.overflowAnchor;
+    chat.style.overflowAnchor = "none";
+    try {
+      for (const node of toHydrate) {
+        hydrateDeferredTranscriptNode(node, { preserveScroll: false });
+      }
+      if (wasAtTop) {
+        if (chat.scrollTop !== 0) {
+          lastChatProgrammaticScrollAt = performance.now();
+          setChatScrollTopInstant(0);
+        }
+      } else if (anchorNode?.isConnected) {
+        const delta = anchorNode.getBoundingClientRect().top - prevAnchorTop;
+        if (Math.abs(delta) >= 1) {
+          lastChatProgrammaticScrollAt = performance.now();
+          setChatScrollTopInstant(Math.max(0, chat.scrollTop + delta));
+        }
+      } else if (wasNearBottom && autoFollowChat) {
+        scheduleChatFollowScroll({ settle: false });
+      }
+    } finally {
+      if (prevOverflowAnchor) chat.style.overflowAnchor = prevOverflowAnchor;
+      else chat.style.removeProperty("overflow-anchor");
     }
   }, { root: elements.chat, rootMargin: "1200px 0px" });
   return deferredTranscriptObserver;
@@ -35206,6 +35252,14 @@ function deferredShellSummaryText(message) {
   if (message.role === "compactionSummary") return message.summary || "Context was compacted.";
   if (message.role === "thinking") return thinkingDisclosurePreviewText(message) || "thinking";
   return String(message.title || "");
+}
+
+function shouldDeferTranscriptShell(message) {
+  if (!message || message.live) return false;
+  if (message.role === "user") {
+    return Array.isArray(message.content) || (typeof message.content === "string" && message.content.length > 400);
+  }
+  return true;
 }
 
 function appendDeferredTranscriptShell(entry) {
@@ -35264,7 +35318,7 @@ function appendDeferredTranscriptShell(entry) {
         lastChatProgrammaticScrollAt = performance.now();
         setChatScrollTopInstant(elements.chat.scrollTop + delta);
       }
-    } else if (autoFollowChat) {
+    } else if (preserveScroll && autoFollowChat && isChatNearBottom()) {
       scheduleChatFollowScroll({ settle: false });
     }
   };
@@ -36677,6 +36731,7 @@ function standaloneLiveTranscriptBubbles() {
 }
 
 function resetChatOutput() {
+  deferredTranscriptObserver?.disconnect();
   liveToolCards.clear();
   renderedTranscriptState = { epoch: "", entries: [] };
   const liveBubbles = standaloneLiveTranscriptBubbles();
@@ -39082,7 +39137,7 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
             pendingTranscriptAdoptions.delete(entry.key);
             continue;
           }
-          if (allowDeferredShells && offTail && !entry.item.message?.live) {
+          if (allowDeferredShells && offTail && shouldDeferTranscriptShell(entry.item.message)) {
             appendDeferredTranscriptShell(entry);
             usedDeferredNodes = true;
             continue;
@@ -45716,6 +45771,7 @@ function cacheTranscriptDomForTab(tabId = activeTabId) {
   }
   const scrollTop = elements.chat.scrollTop;
   const autoFollow = autoFollowChat;
+  deferredTranscriptObserver?.disconnect();
   // Use a single native Range.extractContents() when committed bubbles form a
   // contiguous DOM run, avoiding hundreds of individual JS->DOM removals.
   let contiguous = nodesToMove.length > 1;
