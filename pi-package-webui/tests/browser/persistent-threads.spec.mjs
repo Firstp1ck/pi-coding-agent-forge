@@ -12,24 +12,63 @@ test.beforeEach(async ({ page }) => {
 const shelf = (page, section) => page.locator(`[data-session-shelf-body="${section}"]`);
 const settled = page => page.locator('[data-session-shelf-toggle="settled"]');
 
-test('saved threads are available with zero live tabs and resume exactly once', async ({ page, ownership }, info) => {
+test('opening a saved thread with zero live tabs keeps it settled across reloads', async ({ page, ownership }, info) => {
   await ownership.api('/api/tabs/close', { ids: ownership.tabs.map(t => t.id), allowEmpty: true });
   await page.goto(ownership.baseURL);
   await expect(settled(page)).toContainText('1');
   await settled(page).click();
-  const saved = shelf(page, 'settled').getByRole('button', { name: /Ownership resume target/ });
+  const saved = shelf(page, 'settled').getByRole('button', { name: /^Resume Ownership resume target/ });
   await expect(saved).toBeVisible();
   expect((await ownership.api('/api/tabs')).tabs).toEqual([]);
   await page.locator('.session-shelves').screenshot({ path: info.outputPath('saved-threads.png') });
   await saved.click();
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(1);
-  await expect(page.locator('#tabBar [data-tab-id] [aria-selected="true"]')).toBeVisible();
+  const selected = shelf(page, 'settled').locator('[data-tab-id] [aria-selected="true"]');
+  await expect(selected).toBeVisible();
+  await expect(shelf(page, 'inbox').locator('[data-tab-id]')).toHaveCount(0);
   const { tabs } = await ownership.api('/api/tabs');
   expect(tabs.map(t => t.sessionFile)).toEqual([ownership.sessionPath]);
   await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
   await page.reload();
+  await expect(selected).toBeVisible();
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(1);
   await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
+});
+
+test('Unsettle moves a saved session to Inbox without replacing the selected session or its draft', async ({ page, ownership }, info) => {
+  await page.goto(ownership.baseURL);
+  await expect(page.locator('#chat')).toContainText('fake answer');
+  await page.locator('#promptInput').fill('Keep this conversation selected');
+  const current = page.locator('#tabBar [data-tab-id]:has([aria-selected="true"])');
+  const activeId = await current.getAttribute('data-tab-id');
+  await settled(page).click();
+  const saved = shelf(page, 'settled').getByRole('button', { name: /^Unsettle Ownership resume target/ });
+  await expect(saved).toBeVisible();
+  await page.locator('[data-session-shelf-toggle="inbox"]').click();
+  await saved.click();
+  await expect(shelf(page, 'inbox')).toBeVisible();
+  await expect(shelf(page, 'inbox').locator('[data-tab-id]')).toHaveCount(3);
+  await expect(settled(page)).toContainText('0');
+  await expect(current).toHaveAttribute('data-tab-id', activeId);
+  await expect(page.locator('#promptInput')).toHaveValue('Keep this conversation selected');
+  const opened = (await ownership.api('/api/tabs')).tabs.filter(tab => tab.sessionFile === ownership.sessionPath);
+  expect(opened).toHaveLength(1);
+  const row = `[data-tab-id="${opened[0].id}"]`;
+  await shelf(page, 'inbox').locator(row).locator('[data-settlement-action="settle"]').click();
+  const live = shelf(page, 'settled').locator(row);
+  await live.getByRole('tab').click();
+  await expect(live.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  const control = live.getByRole('button', { name: /^Unsettle / });
+  await expect(control).toBeVisible();
+  const sidebar = page.locator('.session-shelves');
+  await sidebar.screenshot({ path: info.outputPath('unsettle.png') });
+  const frame = await page.addStyleTag({ content: '[data-settlement-action="restore"] { outline: 2px solid #20baa6; outline-offset: 0; }' });
+  await sidebar.screenshot({ path: info.outputPath('unsettle-marked.png') });
+  await frame.evaluate(node => node.remove());
+  await control.press('Enter');
+  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
+  await page.reload();
+  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
 });
 
 test('a pending or failed scan cannot look like an empty history', async ({ page, ownership }, info) => {

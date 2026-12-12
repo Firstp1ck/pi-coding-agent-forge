@@ -18657,7 +18657,7 @@ function reportSessionShelfResult(result) {
   const messages = {
     working: "Finish the current work before settling this session.",
     input: "Respond to the pending input before settling this session.",
-    limit: "The Settled section is full. Restore a session before settling another.",
+    limit: "The Settled section is full. Unsettle a session before settling another.",
     unavailable: "Sidebar changes apply for this page, but browser storage could not save them.",
     "invalid-storage": "Saved sidebar preferences could not be read. Changes apply for this page only.",
     "future-storage": "Saved sidebar preferences belong to a newer version. Changes apply for this page only.",
@@ -18665,36 +18665,56 @@ function reportSessionShelfResult(result) {
   addEvent(messages[result.reason] || "The session changed. Choose the sidebar action again.", "error");
 }
 
+function unsettleSession(record) {
+  const section = record.state === "working" ? "working" : "inbox";
+  reportSessionShelfResult(sessionShelfState.restore(record.id));
+  reportSessionShelfResult(sessionShelfState.setExpanded(section, true));
+  return section;
+}
+
+function createUnsettleButton(title, targetKey) {
+  const button = make("button", "terminal-tab-settlement-button", "Unsettle");
+  button.type = "button";
+  button.draggable = false;
+  button.dataset.settlementAction = "restore";
+  applyStyledTooltip(button, "Move to Inbox or Working based on current activity.", {
+    ariaLabel: `Unsettle ${title || "session"}`, targetKey,
+  });
+  return button;
+}
+
 function createTerminalTabSettlementButton(tab) {
   const settled = settledSessionIds.has(tab.id);
   const record = sessionShelfRecord(tab);
   const lifetime = sessionContext.captureLifetime(tab.id);
-  const button = make("button", "terminal-tab-settlement-button", settled ? "↥" : "✓");
-  button.type = "button";
-  button.draggable = false;
-  button.dataset.settlementAction = settled ? "restore" : "settle";
-  const unavailable = !settled && ["input", "working"].includes(record.state);
-  button.disabled = unavailable;
-  const label = `${settled ? "Restore" : "Settle"} ${threadDisplayTitle(tab.title) || "session"}`;
-  applyStyledTooltip(button, unavailable
-    ? `Finish the current work or respond to pending input before settling ${threadDisplayTitle(tab.title) || "this session"}.`
-    : `${label}. ${settled ? "Return to Inbox." : "Move to Settled without closing or stopping it."}`,
-    { ariaLabel: label, targetKey: `terminal-tab:${tab.id}:settlement` });
+  const title = threadDisplayTitle(tab.title) || "session";
+  const targetKey = `terminal-tab:${tab.id}:settlement`;
+  const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button", "✓");
+  if (!settled) {
+    button.type = "button";
+    button.draggable = false;
+    button.dataset.settlementAction = "settle";
+    button.disabled = ["input", "working"].includes(record.state);
+    applyStyledTooltip(button, button.disabled
+      ? `Finish the current work or respond to pending input before settling ${title}.`
+      : `Settle ${title}. Move to Settled without closing or stopping it.`,
+      { ariaLabel: `Settle ${title}`, targetKey });
+  }
   button.addEventListener("click", event => {
     event.stopPropagation();
     const current = tabs.find(item => item.id === tab.id);
     const latest = current ? sessionShelfRecord(current) : null;
     if (!latest || !sessionContext.isLifetimeCurrent(lifetime) || latest.identity !== record.identity
       || (!settled && latest.completionSerial !== record.completionSerial)) {
-      addEvent("This session changed. Choose Settle or Restore again.", "error");
+      addEvent("This session changed. Choose Settle or Unsettle again.", "error");
       return;
     }
-    // Reconcile first: an old Restore control must never settle a newly woken session.
+    // Reconcile first: an old Unsettle control must never settle a newly woken session.
     reconcileSessionShelves();
-    const result = settled ? sessionShelfState.restore(tab.id) : sessionShelfState.settle(sessionShelfRecord(current));
-    reportSessionShelfResult(result);
+    const destination = settled ? unsettleSession(latest) : "settled";
+    if (!settled) reportSessionShelfResult(sessionShelfState.settle(latest));
     renderTabs();
-    sessionShelfHeader(settled ? "inbox" : "settled")?.focus();
+    sessionShelfHeader(destination)?.focus();
   });
   return button;
 }
@@ -18754,7 +18774,7 @@ async function refreshSavedSessions() {
   scheduleTabsRender();
 }
 
-async function resumeSavedSession(session) {
+async function resumeSavedSession(session, { unsettle = false } = {}) {
   if (openingSession) return;
   const context = activeTabContext();
   const revision = draftNavigationRevision;
@@ -18767,8 +18787,16 @@ async function resumeSavedSession(session) {
     });
     if (boot !== historyBoot) return;
     const tab = response.data.tab;
+    // A saved row is implicitly settled. Carry that choice across the first
+    // live render, unless new activity already needs attention.
+    const record = sessionShelfRecord(tab);
+    const destination = unsettle ? unsettleSession(record) : null;
+    if (!unsettle && record.state === "idle") reportSessionShelfResult(sessionShelfState.settle(record));
     applyTabMetadata(tab);
-    if (isCurrentTabContext(context) && revision === draftNavigationRevision) await switchTab(tab.id);
+    if (isCurrentTabContext(context) && revision === draftNavigationRevision) {
+      if (unsettle) sessionShelfHeader(destination)?.focus();
+      else await switchTab(tab.id);
+    }
   } catch (error) {
     addEvent(`Could not open saved session: ${error.message || error}`, "error");
     void refreshSavedSessions();
@@ -18806,7 +18834,13 @@ function renderSavedSessions(slot, expanded) {
     applyStyledTooltip(button, `${title}\n${session.cwd}\n${modified?.toLocaleString() || ""}`,
       { ariaLabel: `Resume ${title} in ${session.cwd}`, targetKey: `saved:${session.path}` });
     button.addEventListener("click", () => void resumeSavedSession(session));
-    row.append(button);
+    const actions = make("div", "terminal-tab-actions");
+    const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
+    unsettle.dataset.savedUnsettle = session.path;
+    unsettle.disabled = button.disabled;
+    unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
+    actions.append(unsettle);
+    row.append(button, actions);
     slot.append(row);
   }
   if (available.length > historyLimit) {
@@ -18871,6 +18905,7 @@ function renderSessionShelves(groups, subagentGroups, projection) {
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.savedUnsettle) return `saved-unsettle:${node.dataset.savedUnsettle}`;
   if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
   if (node?.dataset?.historyMore) return "saved:more";
   if (node?.dataset?.sessionShelfToggle) return `session-shelf:${node.dataset.sessionShelfToggle}`;

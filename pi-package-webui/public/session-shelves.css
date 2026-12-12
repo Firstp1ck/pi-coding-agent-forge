@@ -111,17 +111,30 @@
   max-width: 100%;
 }
 
-/* Reserve each action independently, including the optional Settle/Restore control. */
+/* Reserve each action independently, including the optional Settle/Unsettle control. */
 #focusedWorkspace .session-shelves .terminal-tab-actions,
 #focusedWorkspace #tabBar .session-shelves .terminal-tab-actions {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 26px;
+  grid-auto-columns: minmax(26px, max-content);
   flex: 0 0 auto;
   min-width: max-content;
 }
 
 #focusedWorkspace .session-shelves .terminal-tab-actions > button { flex: 0 0 26px; min-width: 26px; }
+
+#focusedWorkspace #tabBar .session-shelves [data-settlement-action="restore"] {
+  width: auto;
+  padding-inline: 7px;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+}
+#focusedWorkspace #tabBar .session-shelves .terminal-tab-actions:has([data-saved-unsettle]) {
+  grid-column: 1 / -1;
+  margin-inline-end: 4px;
+}
 
 @media (forced-colors: active) {
   .session-shelves .session-shelf-header:focus-visible { outline-color: Highlight; }

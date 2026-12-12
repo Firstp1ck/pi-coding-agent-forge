@@ -6,7 +6,7 @@ import { createSessionContext } from '../public/session-context.mjs';
 import { createSessionShelfState } from '../public/session-shelf-state.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const functions = ['threadDisplayTitle', 'sessionShelfRecord', 'reconcileSessionShelves', 'reportSessionShelfResult', 'createTerminalTabSettlementButton'].map(name => {
+const functions = ['threadDisplayTitle', 'sessionShelfRecord', 'reconcileSessionShelves', 'reportSessionShelfResult', 'unsettleSession', 'createUnsettleButton', 'createTerminalTabSettlementButton'].map(name => {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
   return source.slice(start, source.indexOf('\n}', start) + 2);
@@ -66,12 +66,15 @@ for (const [scenario, mutation] of [
   `);
 });
 
-test('captured Restore cannot settle a session woken by new work', () => {
+test('captured Unsettle cannot settle a session woken by new work', () => {
   fixture()(`
     sessionShelfState.settle(sessionShelfRecord(tabs[0]));reconcileSessionShelves();
     const button=createTerminalTabSettlementButton(tabs[0]);
+    sessionShelfState.setExpanded('working',false);
     tabs[0].state='working';
     click(button);
+    assert.equal(focused.at(-1),'working');
+    assert.equal(sessionShelfState.snapshot().expanded.working,true);
     assert.equal(reconcileSessionShelves().working.length,1);
     assert.equal(sessionShelfState.snapshot().settled.length,0);
     assert.equal(errors.length,0);
