@@ -1423,7 +1423,7 @@ const activityAgents = createActivityAgentsController({
     if (subagentOverviewViewsChanged) renderTabs();
     subagentOverviewViewsChanged = false;
   },
-  onChange() { renderSubagents(); syncSubagentCancelSubmitting(); if (shellPreferenceState.value.overviewOpen) scheduleFocusedShellRender(); },
+  onChange() { renderSubagents(); syncSubagentCancelSubmitting(); if (isOverviewRequested()) scheduleFocusedShellRender(); },
   onEvent: addEvent,
   onCancelStatus: setSubagentCancelStatus,
   onCancelClosed(selection) {
@@ -1803,6 +1803,9 @@ const colorSchemeMedia = window.matchMedia?.("(prefers-color-scheme: dark)") || 
 const initialUrlParams = new URLSearchParams(window.location.search);
 const embeddedSplitMode = initialUrlParams.get("embed") === "split";
 const forceClassicShell = initialUrlParams.get("shell") === "classic";
+// A split is a desktop pane even when its own viewport is phone-sized.
+// The host's mounted shell also respects Classic recovery and rollout defaults.
+const compactSplit = embeddedSplitMode && !forceClassicShell && !!window.frameElement?.closest("#focusedWorkspace");
 let shellPreferenceRecord = (() => {
   try { return readShellPreferences(window.localStorage); }
   catch { return readShellPreferences(null); }
@@ -1869,6 +1872,7 @@ let mobileShellState = createMobileShellState({
 });
 
 function isMobileShellV2Active() {
+  if (compactSplit) return false;
   const mode = resolveShellMode({
     recovery: forceClassicShell,
     viewportMode: mobileShellState.viewportMode,
@@ -1885,9 +1889,9 @@ function isTabletShellV2Active() {
 
 function syncMobileShellRoot() {
   const root = document.documentElement;
-  if (forceClassicShell || mobileShellState.featureMode === "legacy") root.removeAttribute("data-mobile-shell");
+  if (compactSplit || forceClassicShell || mobileShellState.featureMode === "legacy") root.removeAttribute("data-mobile-shell");
   else root.dataset.mobileShell = "v2";
-  if (forceClassicShell || mobileShellState.tabletFeatureMode === "legacy") root.removeAttribute("data-tablet-shell");
+  if (compactSplit || forceClassicShell || mobileShellState.tabletFeatureMode === "legacy") root.removeAttribute("data-tablet-shell");
   else root.dataset.tabletShell = "v2";
   root.dataset.mobileShellRoute = mobileShellState.route;
 }
@@ -2231,7 +2235,8 @@ function mobileSwitchToTab(tabId, { route = "chat", focus = false } = {}) {
 }
 
 function isFocusedShellRequested() {
-  return !embeddedSplitMode && resolveShellMode({
+  if (embeddedSplitMode) return compactSplit;
+  return resolveShellMode({
     recovery: forceClassicShell,
     viewportMode: mobileShellState.viewportMode,
     desktopLayout: shellPreferenceState.value.desktopLayout,
@@ -2417,6 +2422,12 @@ async function openFocusedAttentionItem(item) {
   } catch (error) { addEvent(error.message || String(error), "error"); }
 }
 
+let splitOverviewOpen = false;
+
+function isOverviewRequested() {
+  return compactSplit ? splitOverviewOpen : !!shellPreferenceState.value.overviewOpen;
+}
+
 let overviewEditors = null;
 let overviewEditorPending = false;
 let overviewEditorNotice = null;
@@ -2465,7 +2476,7 @@ function overviewEditorState(target) {
 }
 
 function focusedOverviewSnapshot() {
-  if (!shellPreferenceState.value.overviewOpen || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) return { open: false };
+  if (!isOverviewRequested() || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) return { open: false };
   const tab = activeTab();
   const target = shellActionTarget();
   const payload = parseGitFooterWebuiPayload();
@@ -2548,7 +2559,8 @@ function renderFocusedShell() {
     ...shellPreferenceState.value,
     ...focusedShellState,
     enabled: isFocusedShellRequested(),
-    overviewOpen: !!shellPreferenceState.value.overviewOpen && !["home", "settings"].includes(focusedShellState.destination),
+    navCollapsed: compactSplit || shellPreferenceState.value.navCollapsed,
+    overviewOpen: overview.open,
     inspectorOpen: !!record && !["home", "settings"].includes(focusedShellState.destination),
     inspectorTitle: record?.label || record?.button?.querySelector(".side-panel-section-label")?.textContent || "",
     inspectorTopics: record && focusedShellState.destination !== "settings" ? focusedInspectorTopics(focusedShellState.destination) : [],
@@ -2662,6 +2674,11 @@ function applyShellRolloutCohort(cohort) {
 }
 
 function saveFocusedShellPreferences(patch) {
+  if (compactSplit && Object.hasOwn(patch, "overviewOpen")) {
+    splitOverviewOpen = patch.overviewOpen;
+    renderFocusedShell();
+    return true;
+  }
   const value = { ...shellPreferenceState.value, ...patch };
   let result;
   try { result = writeShellPreferences(window.localStorage, value); }
@@ -5204,7 +5221,7 @@ function restoreTooltipContinuity(root, snapshot) {
 }
 
 function isMobileView() {
-  return mobileViewMedia?.matches || false;
+  return !compactSplit && !!mobileViewMedia?.matches;
 }
 
 function isSidePanelOverlayView() {
@@ -18528,7 +18545,7 @@ function scheduleTabsRender() {
 }
 
 function usesSessionShelves() {
-  return Boolean(focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
+  return Boolean(!embeddedSplitMode && focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
 }
 
 function sessionShelfRecord(tab) {
@@ -24551,7 +24568,7 @@ function renderFooter() {
     footerThinkingPickerFocusTarget = null;
   }
   restoreTooltipContinuity(elements.statusBar, tooltipSnapshot);
-  if (shellPreferenceState.value.overviewOpen) scheduleFocusedShellRender();
+  if (isOverviewRequested()) scheduleFocusedShellRender();
 }
 
 function scheduleRefreshMessages(delay = 120, tabContext = activeTabContext()) {

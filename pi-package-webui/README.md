@@ -32,6 +32,8 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 
 In the compact layout, use **Inspector** in the conversation header to open Project or Activity. Open **Overview** to check **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose a detected editor or **Files**. This also works before you send your first message.
 
+Use the split button on a thread to open a second conversation beside it. In Compact, both panes have a **More** menu and share one session list.
+
 ## Quick start
 
 ### Requirements

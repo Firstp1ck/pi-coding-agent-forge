@@ -1,4 +1,5 @@
 #focusedWorkspace {
+  --focused-header-height: 47px;
   --focused-inspector-width: 320px;
   --focused-rule: color-mix(in srgb, var(--text) 14%, transparent);
   --focused-hover: color-mix(in srgb, var(--text) 8%, transparent);
@@ -6,7 +7,7 @@
   --focused-ink: color-mix(in srgb, var(--accent) 40%, var(--text));
   display: grid;
   grid-template-columns: 46px var(--focused-navigation-width, 202px) minmax(0, 1fr);
-  grid-template-rows: 47px minmax(0, 1fr);
+  grid-template-rows: var(--focused-header-height) minmax(0, 1fr);
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -198,7 +199,7 @@
 #focusedWorkspace[data-navigation="top"] > .focused-header,
 #focusedWorkspace[data-nav-collapsed="true"] > .focused-body,
 #focusedWorkspace[data-navigation="top"] > .focused-body { grid-column: 2; }
-#focusedWorkspace[data-navigation="top"] { grid-template-rows: 47px auto minmax(0, 1fr); }
+#focusedWorkspace[data-navigation="top"] { grid-template-rows: var(--focused-header-height) auto minmax(0, 1fr); }
 #focusedWorkspace[data-navigation="top"] > .focused-navigation {
   grid-column: 2;
   grid-row: 2;
@@ -207,7 +208,7 @@
   border-bottom: 1px solid var(--focused-rule);
 }
 #focusedWorkspace[data-navigation="top"] > .focused-body { grid-row: 3; }
-#focusedWorkspace[data-navigation="top"][data-nav-collapsed="true"] { grid-template-rows: 47px minmax(0, 1fr); }
+#focusedWorkspace[data-navigation="top"][data-nav-collapsed="true"] { grid-template-rows: var(--focused-header-height) minmax(0, 1fr); }
 #focusedWorkspace[data-navigation="top"][data-nav-collapsed="true"] > .focused-body { grid-row: 2; }
 
 /* Canonical views retain their controls, split columns and visibility owners. */
@@ -275,3 +276,93 @@
 }
 #focusedWorkspace.focused-inspector-resizing,
 #focusedWorkspace.focused-inspector-resizing * { cursor: col-resize !important; user-select: none !important; }
+
+/* The outer workspace owns session navigation and the split close action. */
+body.embedded-split #focusedWorkspace[data-nav-collapsed="true"] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+body.embedded-split #focusedWorkspace .chat-panel { height: 100%; max-height: 100%; }
+body.embedded-split #focusedWorkspace > .focused-rail { display: none; }
+body.embedded-split #focusedWorkspace > .focused-header { padding-right: 44px; }
+/* In two-pane view each conversation gets the same header baseline. */
+body.terminal-split-open:not(.file-viewer-open) #focusedWorkspace[data-destination="conversation"] {
+  & > .focused-header { width: calc(50% - 4px); }
+  & > .focused-body { margin-top: calc(0px - var(--focused-header-height)); }
+  & .focused-conversation > .workspace-column > .chat-panel {
+    margin-top: var(--focused-header-height);
+    height: calc(100% - var(--focused-header-height));
+  }
+  & .focused-overview-host { top: calc(12px + var(--focused-header-height)); }
+}
+#focusedWorkspace .terminal-split-shell {
+  border: 0;
+  border-left: 1px solid var(--focused-rule);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#focusedWorkspace .terminal-split-toolbar {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  right: 6px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+#focusedWorkspace .terminal-split-heading { display: none; }
+#focusedWorkspace .terminal-split-close-button {
+  width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  font-size: 0;
+  color: var(--muted);
+  background: transparent;
+  box-shadow: none;
+}
+#focusedWorkspace .terminal-split-close-button::before { content: "×"; font-size: 1.15rem; }
+#focusedWorkspace .terminal-split-close-button:is(:hover, :focus-visible) {
+  background: var(--focused-hover);
+  color: var(--text);
+}
+@media (max-width: 620px) {
+  body.embedded-split #focusedWorkspace .focused-location { display: none; }
+  body.embedded-split #focusedWorkspace .focused-header { gap: 4px; padding-left: 8px; }
+}
+
+/* Mobile breakpoints also match narrow desktop frames. Keep both footer
+   rows and their actions available without the mobile Details toggle. */
+@media (max-width: 720px), (pointer: coarse) and (hover: none) {
+  body.embedded-split #focusedWorkspace {
+    & .chat { padding: 1rem; }
+    & .message-header { margin-bottom: 0.48rem; font-size: 0.78rem; }
+    & .message-body { font-size: inherit; }
+    & #promptInput {
+      --prompt-input-block-chrome: calc(1.8rem + 2px);
+      min-height: calc(1.5em + 1.8rem);
+      padding: 0.9rem;
+      font-size: inherit;
+      line-height: 1.5;
+    }
+    & .sticky-user-prompt-button {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      min-height: 44px;
+      margin-bottom: 0.75rem;
+      padding: 0.52rem 0.72rem;
+      gap: 0.62rem;
+    }
+    & .sticky-user-prompt-label { display: block; }
+    & .footer-line-tui { flex-wrap: nowrap; }
+    & .footer-tui-cwd { flex-basis: auto; max-width: 38%; }
+    & .footer-tui-model { flex-basis: auto; max-width: 46%; }
+    & .footer-tui-spacer { display: block; }
+    & .footer-line-main, & .footer-line-meta { display: flex; margin-bottom: 0; }
+    & .footer-line-meta .footer-meta { display: grid; order: 0; }
+    & .footer-line-main .footer-metric { display: inline-grid; width: auto; }
+    & .footer-details-toggle { display: none; }
+    & .git-footer-refresh-button { display: inline-grid; }
+  }
+}

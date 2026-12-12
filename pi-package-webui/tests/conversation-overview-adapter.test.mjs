@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { checkActionTarget } from '../public/shell-actions.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const functions = ['threadDisplayTitle', 'focusedOverviewSnapshot', 'invokeOverviewAction'].map(name => {
+const functions = ['threadDisplayTitle', 'isOverviewRequested', 'focusedOverviewSnapshot', 'invokeOverviewAction'].map(name => {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0);
   return source.slice(start, source.indexOf('\n}', start) + 2);
@@ -14,6 +14,7 @@ const functions = ['threadDisplayTitle', 'focusedOverviewSnapshot', 'invokeOverv
 function fixture() {
   const context = vm.createContext({ checkActionTarget });
   vm.runInContext(`
+const compactSplit = false;
 let shellPreferenceState = {value:{overviewOpen:true}};
 let enabled = true, dataReads = 0, focusedShellState = {destination:'conversation'};
 let tab = {id:'tab-a',title:'A',cwd:'/a',gitWorkspace:{branch:'feature'}};
