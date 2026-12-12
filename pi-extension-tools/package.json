@@ -40,7 +40,11 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "omp": {
     "image": "https://unpkg.com/@firstpick/pi-extension-tools/images/tools_v0.1.2.png",

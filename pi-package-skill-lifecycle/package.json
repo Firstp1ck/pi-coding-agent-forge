@@ -56,8 +56,10 @@
     "TECHNICAL.md",
     "DEVELOPMENT.md",
     "LICENSE",
-    "!**/__pycache__/**",
-    "!**/*.py[cod]"
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "scripts": {
     "sync:skills": "python3 -B scripts/sync-skills.py --write",

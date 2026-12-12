@@ -74,7 +74,11 @@
     "engine/**/*.csproj",
     "engine/*.sln",
     "!engine/**/obj/**",
-    "!engine/**/bin/**"
+    "!engine/**/bin/**",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "engines": {
     "node": ">=24.0.0"

@@ -64,7 +64,11 @@
     "core.ts",
     "omp.ts",
     "omp-ui.ts",
-    "release-ui.ts"
+    "release-ui.ts",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "omp": {
     "extensions": [

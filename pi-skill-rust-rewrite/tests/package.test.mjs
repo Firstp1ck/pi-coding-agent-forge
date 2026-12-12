@@ -60,7 +60,7 @@ test("package ships the skill, its references, and documentation without runtime
     assert.equal(manifest[field], undefined, field);
   }
   assert.deepEqual(manifest.scripts, { test: "node --test tests/package.test.mjs" });
-  assert.deepEqual([...manifest.files].sort(), [...publishedFiles].sort());
+  assert.deepEqual(manifest.files.filter((entry) => !entry.startsWith("!")).sort(), [...publishedFiles].sort());
   for (const file of publishedFiles) {
     assert.ok(statSync(path.join(root, file)).isFile(), file);
   }

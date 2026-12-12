@@ -34,7 +34,7 @@ test("package metadata exposes one installable Pi skill", () => {
   assert.equal(manifest.license, "Apache-2.0");
   assert(manifest.keywords.includes("pi-package"));
   assert.deepEqual(manifest.pi, { skills: ["./skills"] });
-  assert.deepEqual(manifest.files, packagedFiles);
+  assert.deepEqual(manifest.files.filter((entry) => !entry.startsWith("!")), packagedFiles);
   assert.equal(manifest.scripts.test, "node --test tests/skill-contract.test.mjs");
 });
 

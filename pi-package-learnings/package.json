@@ -48,7 +48,11 @@
     "core.ts",
     "omp.ts",
     "TECHNICAL.md",
-    "DEVELOPMENT.md"
+    "DEVELOPMENT.md",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "omp": {
     "extensions": [

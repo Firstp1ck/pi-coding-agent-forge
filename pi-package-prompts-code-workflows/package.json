@@ -33,7 +33,11 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "scripts": {
     "sync:aliases": "node scripts/sync-skill-aliases.mjs",

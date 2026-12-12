@@ -14,6 +14,10 @@
   "scripts": { "test": "python3 -B -m unittest discover -s tests -v" },
   "files": [
     "skills/**/SKILL.md", "skills/**/agents/*.yaml", "skills/**/references/*.md",
-    "skills/**/scripts/*.py", ".env.example", "README.md", "TECHNICAL.md", "DEVELOPMENT.md", "LICENSE"
+    "skills/**/scripts/*.py", ".env.example", "README.md", "TECHNICAL.md", "DEVELOPMENT.md", "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ]
 }

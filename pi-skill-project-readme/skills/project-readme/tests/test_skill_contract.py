@@ -312,7 +312,7 @@ class ProjectReadmeContractTests(unittest.TestCase):
         self.assertIn("pi-package", package["keywords"])
         self.assertIn("skill", package["keywords"])
         self.assertEqual(package["pi"], {"skills": ["./skills"]})
-        self.assertEqual(package["files"], EXPECTED_FILES)
+        self.assertEqual([entry for entry in package["files"] if not entry.startswith("!")], EXPECTED_FILES)
         self.assertNotIn("dependencies", package)
         self.assertRegex(package["scripts"]["test"], r"python3.*unittest.*skills/project-readme/tests")
         # npm's default Windows shell treats single quotes as literal pattern characters.

@@ -44,7 +44,11 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "dependencies": {
     "@firstpick/pi-utils": "^0.3.3"

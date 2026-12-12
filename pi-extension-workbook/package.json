@@ -69,7 +69,11 @@
     "README.md",
     "LICENSE",
     "TECHNICAL.md",
-    "DEVELOPMENT.md"
+    "DEVELOPMENT.md",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "engines": {
     "node": ">=24.0.0"

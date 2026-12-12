@@ -53,7 +53,9 @@ test("Markdown references resolve inside the portable package", async () => {
 });
 
 test("published resource paths exist and runtime dependencies remain empty", async () => {
-  for (const entry of manifest.files) await stat(path.join(root, entry));
+  for (const entry of manifest.files) {
+    if (!entry.startsWith("!")) await stat(path.join(root, entry));
+  }
   for (const key of ["dependencies", "optionalDependencies", "peerDependencies"]) {
     assert.equal(Object.keys(manifest[key] ?? {}).length, 0, key);
   }

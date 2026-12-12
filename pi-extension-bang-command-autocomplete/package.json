@@ -32,7 +32,11 @@
     "LICENSE",
     "omp.ts",
     "TECHNICAL.md",
-    "DEVELOPMENT.md"
+    "DEVELOPMENT.md",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "dependencies": {
     "@firstpick/pi-utils": "^0.3.3"

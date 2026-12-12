@@ -12,5 +12,15 @@
   "keywords": ["pi-package", "pi", "pi-coding-agent", "skill", "agent-skill", "review-extended", "gui-testing", "exploratory-testing"],
   "pi": { "skills": ["./skills"] },
   "scripts": { "test": "node --test tests/package.test.mjs" },
-  "files": ["skills", "README.md", "TECHNICAL.md", "DEVELOPMENT.md", "LICENSE"]
+  "files": [
+    "skills",
+    "README.md",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md",
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
+  ]
 }

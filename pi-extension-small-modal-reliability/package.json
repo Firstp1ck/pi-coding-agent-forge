@@ -60,7 +60,11 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "devDependencies": {
     "@earendil-works/pi-ai": "0.85.1",

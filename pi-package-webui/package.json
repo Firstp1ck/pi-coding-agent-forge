@@ -67,7 +67,11 @@
     "omp.ts",
     "omp-session-summary.ts",
     "session-summary-core.ts",
-    "omp-webui-rpc-helper.mjs"
+    "omp-webui-rpc-helper.mjs",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "engines": {
     "node": ">=22.19.0"

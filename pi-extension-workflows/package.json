@@ -48,6 +48,10 @@
     "TECHNICAL.md",
     "DEVELOPMENT.md",
     "workflow-runtime.d.ts",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ]
 }

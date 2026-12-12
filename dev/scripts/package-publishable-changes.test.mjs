@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+const pythonExclusions = ["!**/__pycache__", "!**/*.py[cod]", "!**/*$py.class", "!**/.pytest_cache"];
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const helperPath = path.join(scriptDirectory, "package-publishable-changes.sh");
 
@@ -120,7 +121,7 @@ test("packages without pack hooks retain the source-file fast path", () => {
       name: "@test/plain-package",
       version: "1.0.0",
       type: "module",
-      files: ["index.js", "binary data.bin"],
+      files: ["index.js", "binary data.bin", "skills", ...pythonExclusions],
     });
     fs.writeFileSync(path.join(packageDirectory, "index.js"), "export const value = true;\n", "utf8");
     fs.writeFileSync(path.join(packageDirectory, "binary data.bin"), Buffer.from([0, 255, 10]));
@@ -157,9 +158,18 @@ exec "$REAL_NPM" "$@"
       name: "@test/plain-package",
       version: "1.0.1",
       type: "module",
-      files: ["index.js", "binary data.bin"],
+      files: ["index.js", "binary data.bin", "skills", ...pythonExclusions],
     });
+    const scripts = path.join(packageDirectory, "skills", "example", "scripts");
+    for (const file of ["__pycache__/helper.cpython-314.pyc", ".pytest_cache/v/cache/nodeids", "helper.pyc", "helper.pyo", "helper.pyd", "helper$py.class"]) {
+      const cache = path.join(scripts, file);
+      fs.mkdirSync(path.dirname(cache), { recursive: true });
+      fs.writeFileSync(cache, "generated");
+    }
     assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env), "no");
+    fs.writeFileSync(path.join(scripts, "helper.py"), "print(42)\n");
+    assert.equal(comparePackage(packageDirectory, "@test/plain-package", "1.0.0", env), "yes");
+    fs.unlinkSync(path.join(scripts, "helper.py"));
     assert.match(fs.readFileSync(npmLog, "utf8"), /--dry-run --json --ignore-scripts/u);
     assert.doesNotMatch(fs.readFileSync(npmLog, "utf8"), /--pack-destination/u);
 
@@ -188,4 +198,18 @@ exec "$REAL_NPM" "$@"
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("publishable packages exclude Python caches from npm archives", () => {
+  const root = path.resolve(scriptDirectory, "../..");
+  const missing = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    const file = path.join(root, entry.name, "package.json");
+    if (!fs.existsSync(file)) continue;
+    const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (manifest.private) continue;
+    if (!pythonExclusions.every(pattern => manifest.files?.includes(pattern))) missing.push(entry.name);
+  }
+  assert.deepEqual(missing, [], "Missing Python cache exclusions in package.json files");
 });

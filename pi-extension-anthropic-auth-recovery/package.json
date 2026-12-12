@@ -40,7 +40,11 @@
     "anthropic-subscription-auth-recovery.ts",
     "resources",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "engines": {
     "node": ">=22.19.0"

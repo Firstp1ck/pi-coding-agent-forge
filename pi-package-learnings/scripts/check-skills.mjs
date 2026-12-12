@@ -32,7 +32,7 @@ for (const name of USER_SKILLS) {
 async function shippedFiles() {
   const out = [];
   for (const entry of manifest.files ?? []) {
-    if (entry === "LICENSE") continue;
+    if (entry === "LICENSE" || entry.startsWith("!")) continue;
     const entries = await readdir(new URL(entry, root), { recursive: true, withFileTypes: true }).catch(() => null);
     if (!entries) { out.push(entry); continue; }
     for (const item of entries) if (item.isFile()) out.push(path.relative(fileURLToPath(root), path.join(item.parentPath, item.name)));

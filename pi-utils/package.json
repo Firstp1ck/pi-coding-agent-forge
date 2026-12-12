@@ -71,7 +71,11 @@
     "README.md",
     "LICENSE",
     "TECHNICAL.md",
-    "DEVELOPMENT.md"
+    "DEVELOPMENT.md",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache"
   ],
   "peerDependenciesMeta": {
     "@earendil-works/pi-coding-agent": {
