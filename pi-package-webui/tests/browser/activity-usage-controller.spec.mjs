@@ -330,6 +330,57 @@ test("visibility suppresses render ticks while retaining requests, values, focus
   expect(await page.evaluate(() => codexBucket===nodes.codexUsageBox.querySelector('.codex-usage-bucket'))).toBe(true);
 });
 
+test("pace moves on the local clock and clears when a refresh loses timing data", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.evaluate(() => { footer = headerPayload(); controller.start(); });
+  await requests(page, 1);
+  const report = codexData();
+  delete report.selected.primary.resetsAt;
+  report.selected.primary.resetAfterSeconds = 62 * 60;
+  await respond(page, 0, report);
+  const codex = page.locator("#codexUsageBox").getByRole("progressbar", { name: "5h window" });
+  const claude = page.locator(".claude-usage-meter").first();
+  await expect(codex).toHaveAttribute("aria-valuetext", /35% used .*80% of the window elapsed/);
+  await expect(claude).toHaveAttribute("aria-valuetext", /42% used .*80% of the window elapsed/);
+  await expect(page.locator(".codex-usage-meter").last()).not.toHaveAttribute("tabindex");
+  await expect(page.locator(".claude-usage-meter").last()).toHaveAttribute("data-tooltip", /86% of the window elapsed/);
+  await page.evaluate(() => { clockNow += 1800000; tick(); });
+  for (const bar of [codex, claude]) {
+    const marker = await bar.evaluate(node => {
+      const style = getComputedStyle(node.firstElementChild, "::after");
+      return { position: parseFloat(style.left) / node.clientWidth, visible: style.content !== "none" && style.display !== "none"
+        && parseFloat(style.height) > node.clientHeight && getComputedStyle(node).overflow === "visible" };
+    });
+    expect(marker.visible).toBe(true);
+    expect(marker.position).toBeCloseTo(0.9, 2);
+    await expect(bar).toHaveAttribute("aria-valuetext", /90% of the window elapsed/);
+  }
+  await expect(page.locator(".codex-usage-reset").first()).toHaveText("resets in 30m");
+  expect(await page.evaluate(() => calls.length)).toBe(1);
+  await page.evaluate(() => begin("codex"));
+  await requests(page, 2);
+  delete report.selected.primary.resetAfterSeconds;
+  await respond(page, 1, report);
+  await settle(page, "codex");
+  await expect(codex).not.toHaveAttribute("aria-valuetext");
+  await expect(codex).not.toHaveAttribute("data-tooltip");
+  await expect(codex).not.toHaveAttribute("tabindex");
+  await expect(codex).toHaveAttribute("aria-valuenow", "35");
+});
+
+test.describe("touch usage bars", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 800 } });
+
+  test("the marker stays visible when hover tooltips are suppressed", async ({ page }) => {
+    await loadBoth(page);
+    const bar = page.locator(".codex-usage-meter").first();
+    expect(await bar.evaluate(node => {
+      const marker = getComputedStyle(node.firstElementChild, "::after");
+      return marker.content !== "none" && marker.display !== "none" && Number(marker.opacity) > 0;
+    })).toBe(true);
+  });
+});
+
 test("read projections are frozen and cannot mutate owned nested values", async ({ page }) => {
   await loadBoth(page);
   expect(await page.evaluate(() => {

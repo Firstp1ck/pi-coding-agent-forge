@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 
 test.describe.configure({ mode: "serial" });
 
@@ -104,7 +104,7 @@ test("typing /git-guided-workflow opens the originating tab workflow exactly onc
 });
 
 test("one browser command starts Guided Git only in its originating client", async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newReturningContext(browser);
   const origin = await context.newPage();
   const observer = await context.newPage();
   let originPreferenceLoads = 0;
@@ -132,7 +132,7 @@ test("one browser command starts Guided Git only in its originating client", asy
 });
 
 test("two initiating clients cannot cross-claim one pending Guided Git activation", async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newReturningContext(browser);
   const first = await context.newPage();
   const second = await context.newPage();
   let preferenceLoads = 0;

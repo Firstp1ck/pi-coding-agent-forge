@@ -12,7 +12,7 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=174" />
+    <link rel="stylesheet" href="/styles.css?v=178" />
     <link rel="stylesheet" href="/shell-workspace.css?v=9" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
@@ -191,6 +191,24 @@
       </section>
     </div>
 
+    <dialog id="layoutChoiceDialog" class="extension-dialog layout-choice" aria-labelledby="layoutChoiceTitle" aria-describedby="layoutChoiceHint">
+      <h2 id="layoutChoiceTitle" tabindex="-1" autofocus>Choose your desktop layout</h2>
+      <p id="layoutChoiceHint">Select a preview to save your choice in this browser. You can switch layouts anytime.</p>
+      <div class="layout-previews">
+        <button type="button" value="classic" aria-labelledby="useClassic" aria-describedby="classicDescription">
+          <img src="/layout-classic.webp" loading="lazy" width="1280" height="800" alt="Classic with thread tabs across the top and the Control Deck on the right" />
+          <strong id="useClassic">Use Classic</strong>
+          <span id="classicDescription">Keep thread tabs above the chat and the Control Deck in view.</span>
+        </button>
+        <button type="button" value="focused" aria-labelledby="useCompact" aria-describedby="compactDescription">
+          <img src="/layout-compact.webp" loading="lazy" width="1280" height="800" alt="Compact with threads on the left and a wider conversation" />
+          <strong id="useCompact">Use Compact</strong>
+          <span id="compactDescription">Give chat more room with threads on the left and tools on demand.</span>
+        </button>
+      </div>
+      <p id="layoutChoiceError" role="alert" hidden></p>
+      <button id="dismissLayoutChoice" type="button" aria-label="Close without saving" title="Keep the current layout without saving a choice">×</button>
+    </dialog>
     <dialog id="optionalFeatureMigrationDialog" class="optional-feature-migration-dialog" aria-labelledby="optionalFeatureMigrationDialogTitle" aria-describedby="optionalFeatureMigrationDialogMessage">
       <div class="optional-feature-migration-dialog-content">
         <h2 id="optionalFeatureMigrationDialogTitle">Migrate optional features</h2>
@@ -1999,7 +2017,7 @@
       <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
       <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
     </div>
-    <script id="webuiBootLoader" data-app-src="/app.js?v=228">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=232">
       (() => {
         "use strict";
 

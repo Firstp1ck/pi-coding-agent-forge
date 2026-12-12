@@ -163,6 +163,7 @@ export async function openFixture(page, fixture, query = "") {
   const params = new URLSearchParams(process.env.PI_OVERHAUL_QUERY || "");
   for (const [key, value] of new URLSearchParams(query)) params.set(key, value);
   params.set("tab", fixture.tabs[0].id);
+  await page.addInitScript(() => localStorage.setItem("pi-webui-layout-choice-made-v1", "1"));
   await page.goto(`${fixture.baseURL}/?${params}`);
   await expect(page.locator("#promptInput")).toBeVisible();
   await expect(page.locator("#chat")).toContainText("fake answer");

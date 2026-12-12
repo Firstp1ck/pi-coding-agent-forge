@@ -17,7 +17,7 @@ export function formatCodexPercent(value) {
 }
 
 export function codexWindowDurationMinutes(window) {
-  const minutes = Number(window?.windowDurationMins);
+  const minutes = Number(window?.windowDurationMins ?? window?.windowMinutes);
   if (Number.isFinite(minutes) && minutes > 0) return minutes;
   const seconds = Number(window?.windowDurationSeconds);
   return Number.isFinite(seconds) && seconds > 0 ? seconds / 60 : null;
@@ -52,16 +52,17 @@ export function formatDurationParts(milliseconds) {
   return remHours ? `${days}d ${remHours}h` : `${days}d`;
 }
 
-export function codexWindowResetDate(window) {
-  const resetAt = window?.resetsAt ? new Date(window.resetsAt) : null;
+export function codexWindowResetDate(window, fetchedAt) {
+  const resetAt = window?.resetsAt != null ? new Date(window.resetsAt) : null;
   if (resetAt && Number.isFinite(resetAt.getTime())) return resetAt;
-  const resetAfterSeconds = Number(window?.resetAfterSeconds);
-  if (Number.isFinite(resetAfterSeconds) && resetAfterSeconds >= 0) return new Date(Date.now() + resetAfterSeconds * 1000);
-  return null;
+  const seconds = window?.resetAfterSeconds;
+  if (!Number.isFinite(seconds) || seconds < 0 || fetchedAt == null) return null;
+  const reset = new Date(new Date(fetchedAt).getTime() + seconds * 1000);
+  return Number.isFinite(reset.getTime()) ? reset : null;
 }
 
-export function formatCodexReset(window) {
-  const resetDate = codexWindowResetDate(window);
+export function formatCodexReset(window, fetchedAt) {
+  const resetDate = codexWindowResetDate(window, fetchedAt);
   if (!resetDate) return "reset unknown";
   const diff = resetDate.getTime() - Date.now();
   if (diff <= 0) return "resetting now";
@@ -104,8 +105,7 @@ export function codexUsageBuckets(data) {
 
 export function claudeUsageWindowFromProvider(window, capturedAt) {
   if (!window) return null;
-  const resetAt = Number(window.resetAt);
-  const resetAfterSeconds = Number(window.resetAfterSeconds);
+  const { resetAt, resetAfterSeconds } = window;
   const resetsAt = Number.isFinite(resetAt) && resetAt >= 0
     ? new Date(resetAt).toISOString()
     : Number.isFinite(resetAfterSeconds) && resetAfterSeconds >= 0
@@ -141,16 +141,12 @@ export function claudeUsageFromGitFooterPayload(payload) {
   };
 }
 
-export function claudeUsageResetDate(window) {
-  const resetAt = window?.resetsAt ? new Date(window.resetsAt) : null;
-  if (resetAt && Number.isFinite(resetAt.getTime())) return resetAt;
-  const resetAfterSeconds = Number(window?.resetAfterSeconds);
-  if (Number.isFinite(resetAfterSeconds) && resetAfterSeconds >= 0) return new Date(Date.now() + resetAfterSeconds * 1000);
-  return null;
+export function claudeUsageResetDate(window, fetchedAt) {
+  return codexWindowResetDate(window, fetchedAt);
 }
 
-export function formatClaudeUsageReset(window) {
-  const resetDate = claudeUsageResetDate(window);
+export function formatClaudeUsageReset(window, fetchedAt) {
+  const resetDate = claudeUsageResetDate(window, fetchedAt);
   if (resetDate) {
     const diff = resetDate.getTime() - Date.now();
     if (diff <= 0) return "resetting now";
@@ -159,12 +155,77 @@ export function formatClaudeUsageReset(window) {
   return window?.resetText ? `resets ${window.resetText}` : "reset unknown";
 }
 
+const paceByMeter = new WeakMap();
+const resetTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+
+export function usagePaceForMeter(meter) {
+  return paceByMeter.get(meter);
+}
+
+function usagePace(window, fetchedAt) {
+  const minutes = codexWindowDurationMinutes(window);
+  if (!minutes || !Number.isFinite(window?.usedPercent)) return null;
+  const duration = minutes * 60_000;
+  const reset = codexWindowResetDate(window, fetchedAt);
+  if (!reset || !Number.isFinite(duration)) return null;
+
+  // The fill measures quota used, so even spending follows elapsed time.
+  const remaining = reset.getTime() - Date.now();
+  const elapsed = Math.max(0, Math.min(1, (duration - remaining) / duration)) * 100;
+  const gap = window.usedPercent - elapsed;
+  const percent = Math.round(elapsed);
+  const used = formatCodexPercent(window.usedPercent);
+  const ended = remaining <= 0;
+  let status = "On pace";
+  let advice = "You’re on track to stay within your limit.";
+  if (ended) {
+    status = "Window ended";
+    advice = "Waiting for updated limits.";
+  } else if (window.usedPercent >= 100) {
+    status = "Limit reached";
+    advice = "Your allowance is used up for this window.";
+  } else if (gap > 5) {
+    status = "Ahead of pace";
+    advice = "At this rate, you may run out early.";
+  } else if (gap < -5) {
+    status = "Under pace";
+    advice = "You have room to use more before reset.";
+  }
+  const countdown = ended ? "Ended" : `Resets in ${formatDurationParts(remaining)}`;
+  const when = resetTime.format(reset);
+  return {
+    percent, used, status, advice, countdown, when,
+    tooltip: `${status} · ${used} used · ${percent}% of the window elapsed. ${advice} ${countdown} · ${when}`,
+  };
+}
+
+export function applyUsagePace(meter, pace) {
+  if (!pace && !meter.classList.contains("usage-paced")) return;
+  meter.classList.toggle("usage-paced", !!pace);
+  if (pace) {
+    paceByMeter.set(meter, pace);
+    meter.style.setProperty("--usage-pace", `${pace.percent}%`);
+    if (meter.dataset.tooltip !== pace.tooltip) meter.dataset.tooltip = pace.tooltip;
+    meter.setAttribute("aria-valuetext", pace.tooltip);
+    meter.tabIndex = 0;
+  } else {
+    paceByMeter.delete(meter);
+    meter.style.removeProperty("--usage-pace");
+    delete meter.dataset.tooltip;
+    meter.removeAttribute("aria-valuetext");
+    meter.removeAttribute("tabindex");
+  }
+}
+
 export function createActivityUsageController({
   document,
   nodes,
   api,
   getFooterPayload = () => null,
   onChange = () => {},
+  onRenderTick = () => {},
   setTimeout = globalThis.setTimeout,
   clearTimeout = globalThis.clearTimeout,
   setInterval = globalThis.setInterval,
@@ -218,6 +279,18 @@ export function createActivityUsageController({
     });
   }
 
+  function updateUsageMeter(fill, label, window, fetchedAt) {
+    const meter = fill.parentElement;
+    const used = Number(window?.usedPercent);
+    const percent = Number.isFinite(used) ? Math.max(0, Math.min(100, used)) : 0;
+    fill.style.width = `${percent}%`;
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", label);
+    if (Number.isFinite(used)) meter.setAttribute("aria-valuenow", String(percent));
+    else meter.removeAttribute("aria-valuenow");
+    applyUsagePace(meter, usagePace(window, fetchedAt));
+  }
+
   function updateCodexUsageValues(box, buckets) {
     if (!latestCodexUsage || !box.querySelector(".codex-usage-summary")) return false;
     const fetched = box.querySelector(".codex-usage-fetched");
@@ -228,14 +301,13 @@ export function createActivityUsageController({
       const item = rendered.find((node) => node.dataset.codexUsageKey === bucket.key);
       if (!item) return false;
       const usedPercent = Number(bucket.window?.usedPercent);
-      const fillPercent = Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0;
       const percent = item.querySelector(".codex-usage-percent");
       const fill = item.querySelector(".codex-usage-meter-fill");
       const reset = item.querySelector(".codex-usage-reset");
       if (!percent || !fill || !reset) return false;
       setText(percent, formatCodexPercent(usedPercent));
-      fill.style.width = `${fillPercent}%`;
-      setText(reset, formatCodexReset(bucket.window));
+      updateUsageMeter(fill, bucket.label, bucket.window, latestCodexUsage.fetchedAt);
+      setText(reset, formatCodexReset(bucket.window, latestCodexUsage.fetchedAt));
     }
     return true;
   }
@@ -291,8 +363,6 @@ export function createActivityUsageController({
       box.append(make("div", "codex-usage-detail", "No Codex rate-limit windows were returned."));
     } else {
       for (const bucket of buckets) {
-        const usedPercent = Number(bucket.window?.usedPercent);
-        const fillPercent = Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0;
         const item = make("div", "codex-usage-bucket");
         item.dataset.codexUsageKey = bucket.key;
         const row = make("div", "codex-usage-row");
@@ -302,9 +372,9 @@ export function createActivityUsageController({
         );
         const meter = make("div", "codex-usage-meter");
         const fill = make("span", "codex-usage-meter-fill");
-        fill.style.width = `${fillPercent}%`;
         meter.append(fill);
-        item.append(row, meter, make("div", "codex-usage-reset", formatCodexReset(bucket.window)));
+        updateUsageMeter(fill, bucket.label, bucket.window, latestCodexUsage.fetchedAt);
+        item.append(row, meter, make("div", "codex-usage-reset", formatCodexReset(bucket.window, latestCodexUsage.fetchedAt)));
         box.append(item);
       }
     }
@@ -319,7 +389,6 @@ export function createActivityUsageController({
 
   function renderClaudeUsageWindow(box, window, key = "") {
     const usedPercent = Number(window?.usedPercent);
-    const fillPercent = Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0;
     const item = make("div", "claude-usage-bucket");
     if (key) item.dataset.claudeUsageKey = key;
     const row = make("div", "claude-usage-row");
@@ -329,9 +398,9 @@ export function createActivityUsageController({
     );
     const meter = make("div", "claude-usage-meter");
     const fill = make("span", "claude-usage-meter-fill");
-    fill.style.width = `${fillPercent}%`;
     meter.append(fill);
-    item.append(row, meter, make("div", "claude-usage-reset", formatClaudeUsageReset(window)));
+    updateUsageMeter(fill, window?.label || "Usage window", window, latestClaudeUsage.fetchedAt);
+    item.append(row, meter, make("div", "claude-usage-reset", formatClaudeUsageReset(window, latestClaudeUsage.fetchedAt)));
     box.append(item);
   }
 
@@ -378,14 +447,13 @@ export function createActivityUsageController({
       const item = rendered.find((node) => node.dataset.claudeUsageKey === key);
       if (!item) return false;
       const usedPercent = Number(window?.usedPercent);
-      const fillPercent = Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0;
       const percent = item.querySelector(".claude-usage-percent");
       const fill = item.querySelector(".claude-usage-meter-fill");
       const reset = item.querySelector(".claude-usage-reset");
       if (!percent || !fill || !reset) return false;
       setText(percent, formatCodexPercent(usedPercent));
-      fill.style.width = `${fillPercent}%`;
-      setText(reset, formatClaudeUsageReset(window));
+      updateUsageMeter(fill, window?.label || "Usage window", window, latestClaudeUsage.fetchedAt);
+      setText(reset, formatClaudeUsageReset(window, latestClaudeUsage.fetchedAt));
     }
     return true;
   }
@@ -547,7 +615,9 @@ export function createActivityUsageController({
       });
       if (disposed) return;
       renderTimers[provider] = setInterval(() => {
-        if (!disposed && visible[provider]) render();
+        if (disposed) return;
+        if (visible[provider]) render();
+        onRenderTick(provider);
       }, provider === "codex" ? CODEX_USAGE_RENDER_TICK_MS : CLAUDE_USAGE_RENDER_TICK_MS);
     }
   }
@@ -609,8 +679,8 @@ export function overviewProviderLimits(provider, snapshot, payload) {
   }
   const items = buckets.filter(({ window }) => Number.isFinite(window.usedPercent)).map(({ key, label, window }) => ({
     id: `usage-${key}`, label: ({ "5h window": "5 hours", "weekly window": "Weekly" })[label] || label,
-    value: `${window.usedPercent.toFixed(0)}% used`, progress: window.usedPercent,
-    detail: (kind === "codex" ? formatCodexReset(window) : formatClaudeUsageReset(window)).replace(/^r/, "R"),
+    value: `${window.usedPercent.toFixed(0)}% used`, progress: window.usedPercent, pace: usagePace(window, fetched),
+    detail: (kind === "codex" ? formatCodexReset(window, fetched) : formatClaudeUsageReset(window, fetched)).replace(/^r/, "R"),
   }));
   if (items.length) {
     const age = Date.now() - new Date(fetched).getTime();

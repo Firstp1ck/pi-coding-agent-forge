@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
@@ -119,7 +119,7 @@ test("the main prompt scrolls vertically after bounded auto-growth", async ({ pa
 });
 
 test("legacy phone keeps terminal navigation and secondary composer actions collapsed", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/?mobileShell=legacy`);
   await page.addStyleTag({ content: "#optionalFeatureMigrationSurface, #updateNotification { display: none !important; }" });
@@ -449,7 +449,7 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
 
   await context.close();
 
-  const desktopContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const desktopContext = await newReturningContext(browser, { viewport: { width: 1280, height: 800 } });
   const desktopPage = await desktopContext.newPage();
   await desktopPage.goto(`${baseURL}/?mobileShell=legacy`);
   await desktopPage.addStyleTag({ content: "#optionalFeatureMigrationSurface, #updateNotification { display: none !important; }" });
@@ -460,7 +460,7 @@ test("legacy phone keeps terminal navigation and secondary composer actions coll
 });
 
 test("phone v2 destinations, canonical actions, history, and presentation remain functional", async ({ browser }) => {
-  const phoneContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const phoneContext = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await phoneContext.newPage();
   await page.goto(`${baseURL}/?mobileShell=v2`);
   await expect(page.locator("html")).toHaveAttribute("data-mobile-shell", "v2");
@@ -576,7 +576,7 @@ test("phone v2 destinations, canonical actions, history, and presentation remain
 });
 
 test("mobile model search retains focus while agent output streams", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/?mobileShell=v2`);
   await page.locator("#updateNotification").evaluate((notification) => { notification.hidden = true; notification.classList.remove("show"); });
@@ -601,7 +601,7 @@ test("mobile model search retains focus while agent output streams", async ({ br
 });
 
 test("mobile continuity preserves drafts, restores metadata honestly, and retries only on command", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/?mobileShell=v2`);
   await page.locator("#promptInput").fill("offline continuity draft");
@@ -674,7 +674,7 @@ test("an extension response clears stale local running state after canonical idl
 });
 
 test("a blocker notification switches to its background tab before exact-target validation", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/?mobileShell=v2`);
   const initialTabs = await (await page.request.get(`${baseURL}/api/tabs`)).json();
@@ -711,7 +711,7 @@ test("a blocker notification switches to its background tab before exact-target 
 });
 
 test("tablet mode is independent, uses a rail and right inspector, and survives rotation and keyboard navigation", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+  const context = await newReturningContext(browser, { viewport: { width: 820, height: 1180 }, hasTouch: true });
   const page = await context.newPage();
   await page.goto(`${baseURL}/?mobileShell=v2`);
   await expect(page.locator("#mobileShellV2")).toBeHidden();

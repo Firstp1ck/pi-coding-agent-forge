@@ -30,7 +30,7 @@ import { createActivityQueueController, normalizeQueuedMessages, queueMessageCou
 import { createActivityAgentsController } from "./activity-agents-controller.mjs";
 import { createActivityTodoView } from "./activity-todo-view.mjs";
 import { createActivityIntercomController } from "./activity-intercom-controller.mjs";
-import { createActivityUsageController, overviewProviderLimits } from "./activity-usage-controller.mjs";
+import { createActivityUsageController, overviewProviderLimits, usagePaceForMeter } from "./activity-usage-controller.mjs";
 import { createProjectArtifactController } from "./project-artifact-controller.mjs";
 import { createProjectFileViewerController, gitFileDiffCategory, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
 import { createProjectGitToolsController, GIT_TOOLS_SECTIONS } from "./project-git-tools-controller.mjs";
@@ -1396,6 +1396,11 @@ let piVersion = "";
 let agentBackend = "pi";
 let webuiDevServer = false;
 const activityUsage = createActivityUsageController({
+  onRenderTick: (provider) => {
+    if (!focusedShell?.active || !isOverviewRequested()) return;
+    const selected = provider === "codex" ? "openai-codex" : "anthropic";
+    if (currentState?.model?.provider === selected) scheduleFocusedShellRender();
+  },
   onChange: () => { if (isOverviewRequested()) scheduleFocusedShellRender(); },
   document,
   nodes: elements,
@@ -1625,6 +1630,7 @@ let abortLongPressReleasePending = false;
 let abortLongPressHandled = false;
 let escapeAbortHoldSuppressesDoubleEscape = false;
 let suppressEmptyPromptEscapeUntil = 0;
+const LAYOUT_CHOICE_STORAGE_KEY = "pi-webui-layout-choice-made-v1";
 const SIDE_PANEL_STORAGE_KEY = "pi-webui-side-panel-collapsed";
 const INTERFACE_DENSITY_STORAGE_KEY = "pi-webui-interface-density";
 const SIDE_PANEL_SECTION_STORAGE_KEY = "pi-webui-side-panel-sections-collapsed";
@@ -1821,6 +1827,8 @@ const browserStorage = (() => {
 let shellPreferenceRecord = readShellPreferences(browserStorage);
 let shellRolloutCohort = null;
 let shellPreferenceState = { ...shellPreferenceRecord, value: effectiveShellPreferences(shellPreferenceRecord) };
+const layoutChoiceDialog = $("#layoutChoiceDialog");
+let layoutChoiceDismissed = false;
 const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
 let historyBoot = null;
@@ -2748,6 +2756,40 @@ function renderFocusedShell() {
   }
 }
 
+function hasChosenDesktopLayout() {
+  try { return browserStorage?.getItem(LAYOUT_CHOICE_STORAGE_KEY) === "1"; }
+  catch { return false; }
+}
+
+function syncLayoutChoice() {
+  const eligible = !embeddedSplitMode && !forceClassicShell && mobileShellState.viewportMode === "desktop"
+    && !layoutChoiceDismissed && !hasChosenDesktopLayout();
+  if (eligible && !layoutChoiceDialog.open) layoutChoiceDialog.showModal();
+  if (!eligible && layoutChoiceDialog.open) layoutChoiceDialog.close();
+}
+
+function dismissLayoutChoice() {
+  layoutChoiceDismissed = true;
+  layoutChoiceDialog.close();
+}
+
+function chooseDesktopLayout(desktopLayout) {
+  const error = $("#layoutChoiceError");
+  if (!saveFocusedShellPreferences({ desktopLayout })) {
+    error.textContent = "Couldn’t save your layout. Allow browser storage and try again, or close to keep your current layout.";
+  } else {
+    try {
+      browserStorage.setItem(LAYOUT_CHOICE_STORAGE_KEY, "1");
+      layoutChoiceDialog.close();
+      return;
+    } catch {
+      error.textContent = "Layout saved, but this browser couldn’t remember that you answered. Close to continue or try again.";
+    }
+  }
+  error.hidden = false;
+  error.scrollIntoView({ block: "nearest" });
+}
+
 function applyShellRolloutCohort(cohort) {
   shellRolloutCohort = cohort === "fresh" || cohort === "established" ? cohort : null;
   const value = effectiveShellPreferences(shellPreferenceRecord, shellRolloutCohort);
@@ -3002,6 +3044,11 @@ function initializeFocusedShell() {
   $("#desktopShellSelect").value = shellPreferenceState.value.desktopLayout;
   $("#focusedNavigationSelect").value = shellPreferenceState.value.navigation || "left";
   $("#desktopShellSelect").addEventListener("change", event => saveFocusedShellPreferences({ desktopLayout: event.target.value }));
+  layoutChoiceDialog.addEventListener("cancel", dismissLayoutChoice);
+  $("#dismissLayoutChoice").addEventListener("click", dismissLayoutChoice);
+  for (const button of layoutChoiceDialog.querySelectorAll("button[value]")) {
+    button.addEventListener("click", () => chooseDesktopLayout(button.value));
+  }
   $("#focusedNavigationSelect").addEventListener("change", event => saveFocusedShellPreferences({ navigation: event.target.value }));
   if (forceClassicShell) $("#desktopShellStatus").textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
   for (const button of elements.terminalTabsShell.querySelectorAll('.terminal-sidebar-actions button')) {
@@ -3009,6 +3056,7 @@ function initializeFocusedShell() {
     if (tooltip) applyStyledTooltip(button, tooltip, { ariaLabel: false });
   }
   renderFocusedShell();
+  syncLayoutChoice();
 }
 
 function restoreMobileNavigation(event) {
@@ -3788,6 +3836,7 @@ function applyMobileShellViewport() {
   if (next.viewportMode === mobileShellState.viewportMode && next.posture === mobileShellState.posture) return;
   const wasActive = isMobileShellV2Active();
   applyMobileShellEvent({ type: "viewport", viewport });
+  syncLayoutChoice();
   if (wasActive !== isMobileShellV2Active() && isMobileShellV2Active()) {
     mobileFooterExpanded = false;
     elements.statusBar.removeAttribute("aria-label");
@@ -21337,7 +21386,11 @@ function positionFooterTooltip(target) {
   const placement = target.getAttribute("data-tooltip-placement") || "top";
   let left;
   let top;
-  if (placement === "right") {
+  const sideGap = 24;
+  if (footerTooltipNode.dataset.variant === "usage-pace" && rect.left >= width + sideGap + margin) {
+    left = rect.left - width - sideGap;
+    top = rect.top + (rect.height - height) / 2;
+  } else if (placement === "right") {
     left = rect.right + gap;
     if (left + width > window.innerWidth - margin) left = rect.left - gap - width;
     top = rect.top;
@@ -21383,7 +21436,13 @@ function suppressTitle(node) {
 const hoveredTitleUpdates = new MutationObserver(records => {
   for (const { target } of records) {
     suppressTitle(target);
-    if (footerTooltipTarget === target) footerTooltipNode.textContent = tooltipText(target);
+    if (footerTooltipTarget !== target) continue;
+    if (footerTooltipNode.dataset.variant === "usage-pace" && !usagePaceForMeter(target)) {
+      hideFooterTooltip(target);
+      continue;
+    }
+    setFooterTooltipContent(footerTooltipNode, target, tooltipText(target));
+    if (footerTooltipNode.dataset.variant === "usage-pace") positionFooterTooltip(target);
   }
 });
 
@@ -21432,16 +21491,37 @@ document.addEventListener("focusout", event => {
   if (footerTooltipTarget?.contains(event.target)) hideFooterTooltip(footerTooltipTarget);
 }, true);
 
+function setFooterTooltipContent(tooltip, target, text) {
+  const pace = usagePaceForMeter(target);
+  if (!pace) {
+    const variant = target.getAttribute("data-tooltip-variant");
+    if (variant) tooltip.dataset.variant = variant;
+    else delete tooltip.dataset.variant;
+    tooltip.textContent = text;
+    return;
+  }
+  tooltip.dataset.variant = "usage-pace";
+  const metrics = make("div", "pace-metrics");
+  metrics.append(
+    make("span", "pace-used", "Allowance used"), make("strong", "", pace.used),
+    make("span", "pace-time", "Time elapsed"), make("strong", "", `${pace.percent}%`),
+  );
+  const reset = make("div", "pace-reset");
+  reset.append(make("strong", "", pace.countdown), make("span", "", pace.when));
+  tooltip.replaceChildren(
+    make("strong", "pace-heading", pace.status),
+    make("div", "pace-advice", pace.advice),
+    metrics, reset,
+  );
+}
+
 function showFooterTooltip(target) {
   clearFooterTooltipHoverTimer();
   const text = tooltipText(target);
   if (!text) return;
   footerTooltipTarget = target;
   const tooltip = ensureFooterTooltipNode();
-  const variant = target.getAttribute("data-tooltip-variant");
-  if (variant) tooltip.dataset.variant = variant;
-  else delete tooltip.dataset.variant;
-  tooltip.textContent = text;
+  setFooterTooltipContent(tooltip, target, text);
   tooltip.hidden = false;
   if (tooltip.hasAttribute("popover") && !tooltip.matches(":popover-open")) tooltip.showPopover();
   tooltip.classList.add("visible");
@@ -50858,7 +50938,7 @@ function isTextEntryTarget(target) {
 }
 
 function shouldHandleNativeAppShortcut(event) {
-  if (event.defaultPrevented) return false;
+  if (event.defaultPrevented || layoutChoiceDialog.open) return false;
   if (elements.dialog?.open || elements.pathPickerDialog?.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog?.open || elements.appRunnerInfoDialog?.open) return false;
   return event.target === elements.promptInput || !isTextEntryTarget(event.target);
 }
@@ -51193,6 +51273,7 @@ window.addEventListener("storage", (event) => {
     }
     renderFocusedShell();
   }
+  if (event.key === LAYOUT_CHOICE_STORAGE_KEY) syncLayoutChoice();
 });
 // Durable layout reconciliation runs on its own foreground/online lifecycle
 // listeners so retained dirty state retries without changing the existing

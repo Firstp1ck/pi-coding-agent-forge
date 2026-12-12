@@ -23,16 +23,18 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Live agent work** | Follow streaming Markdown with syntax highlighting for code blocks, grouped consecutive thinking, tool output, queues, todo progress, managed agent runs, and direct agent-to-agent conversations without leaving the browser. |
 | **Managed startup** | Launch integrations can prepare a startup receipt, confirm matching backend readiness, and cancel provisional sessions after a failed start. Existing sessions stay retained. |
 | **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
-| **Models and controls** | Change models and thinking effort, check Codex CLI subscription usage, manage scoped models, configure tools and skills, and use the command palette. |
+| **Models and controls** | Change models and thinking effort, compare subscription usage with time elapsed, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
 | **Replies and feedback** | Fork a thread from an answer, quote it in your draft, or collect reactions to replies and tool results. |
 | **Git workflows** | Review diffs by file, switch branches, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
 | **Project utilities** | Inspect Project and Activity from one right panel, manage a workspace from Overview before the first message, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
 | **Companion features** | Add stats, remote access, voice, `/btw`, richer Git status, themes, release tools, and other supported Pi packages. |
-| **Desktop and mobile** | Use resizable desktop panels or a compact phone layout. Refresh the page to return to your thread, sidebar and reading position. |
+| **Desktop and mobile** | Compare Classic and Compact side by side, resize desktop panels or use the separate phone layout. Refresh the page to return to your thread, sidebar and reading position. |
 | **Customizable controls** | Hide optional workspace, Control Deck, composer, workflow, attachment, and input-tag controls while keeping Send available. |
 
 In the compact layout, open **Overview** in the conversation header. Before sending a message, choose a folder, select **Branch** to switch branches or open a worktree, or select **Changes** to inspect the diff. Pick a model and reasoning level to see the context window and available provider limits. **Work** shows **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose an editor or **Files**. Use **Inspector** for the full Project and Activity views.
+
+In **Overview → Provider limits** or **Activity**, compare the bar with its vertical line. Halfway through the week, the line sits at 50%. If the weekly bar reaches 70%, you’re ahead of pace. Hover over the bar or focus it with Tab to compare usage with time elapsed and see when your allowance resets.
 
 Use the split button on a thread to open a second conversation beside it. In Compact, both panes have a **More** menu and share one session list.
 
@@ -57,6 +59,8 @@ Restart Pi, then run:
 ```
 
 Open the printed address, usually <http://127.0.0.1:31415/>. The browser normally opens automatically.
+
+When you see **Choose your desktop layout**, select **Use Classic** or **Use Compact** under the matching screenshot. The chooser appears even if you’ve used the Web UI before. Once you choose, this browser remembers your answer.
 
 A fresh start shows **No Project** with no active session. Send your first message to start a conversation in its own folder, or choose a project. To start in a specific folder immediately, use `/webui-start --cwd /path/to/project`.
 
@@ -91,7 +95,11 @@ Integration authors can follow the [startup API example](DEVELOPMENT.md#managed-
 
 ### Choose your desktop layout
 
-Fresh installations start with the compact desktop layout when the Web UI can confirm there is no earlier Web UI state. Existing installations keep Classic until you choose **Controls → Interface → Desktop layout → Compact preview**. Use **Inspector** in the header for Project and Activity, and the lower-left rail for **Attention**, **All tools**, and **Settings**. All tools searches commands and panels; pin frequent actions there. The footer's **Model** and **Effort** controls open their pickers. **All tools → /model** opens the full model catalog; **Model shortcuts** opens your saved scoped models. In Settings, search or choose a category to open the original control or Setup dialog.
+**Classic** keeps the Control Deck beside the chat. **Compact** puts threads in a sidebar and gives the conversation more room. Close the chooser or press Escape to keep your current layout and decide next time.
+
+To switch later, open **Controls → Interface → Desktop layout** in Classic or **Settings → Appearance → Desktop layout** in Compact.
+
+In Compact, use **Inspector** in the header for Project and Activity, and the lower-left rail for **Attention**, **All tools**, and **Settings**. All tools searches commands and panels; pin frequent actions there. The footer's **Model** and **Effort** controls open their pickers. **All tools → /model** opens the full model catalog; **Model shortcuts** opens your saved scoped models. In Settings, search or choose a category to open the original control or Setup dialog.
 
 Press **Pi** at the top left, or press the **New thread** (pencil) button and choose **No project**, to open an empty conversation. Its thread and folder are created when you send the first message. If you type and switch away, your text appears as a **Draft** in Inbox. Reopen it to continue, or close it to discard the text. Drafts cannot be settled. Existing sessions stay open; resuming one reuses its folder. From the empty screen, **Open workspace** or a recent folder chooses where your first prompt will run without opening a terminal. A saved Draft keeps both its text and selected folder.
 

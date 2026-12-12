@@ -54,6 +54,44 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
       await expect(card).toContainText('68% used');
       await card.getByRole('button', { name: 'Refresh provider limits' }).click();
       await expect(card).toContainText('34% used');
+      const limits = card.locator('[data-section="limits"]');
+      const short = limits.getByRole('progressbar', { name: '5 hours' });
+      const weekly = limits.getByRole('progressbar', { name: 'Weekly' });
+      await expect(short).toHaveAttribute('aria-valuenow', '34');
+      await expect(short).toHaveAttribute('aria-valuetext', /Under pace .*55% of the window elapsed/);
+      await expect(weekly).toHaveAttribute('aria-valuetext', /Ahead of pace .*54% of the window elapsed/);
+      await limits.screenshot({ path: info.outputPath('pace.png') });
+      const markerPosition = bar => bar.evaluate(node => {
+        const line = getComputedStyle(node.firstElementChild, '::after');
+        if (line.content === 'none' || line.display === 'none' || line.visibility !== 'visible'
+            || Number(line.opacity) === 0 || parseFloat(line.height) <= node.clientHeight) return null;
+        return Math.round(100 * parseFloat(line.left) / node.clientWidth);
+      });
+      expect(await markerPosition(weekly)).toBe(54);
+      await weekly.hover();
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toContainText('At this rate, you may run out early.');
+      await expect(tip).toContainText('68%');
+      await expect(tip).toContainText('54%');
+      await expect(tip).toContainText('Resets in 3d 6h');
+      const bounds = await limits.boundingBox();
+      const popup = await tip.boundingBox();
+      expect(popup.x + popup.width).toBeLessThanOrEqual((await weekly.boundingBox()).x);
+      const left = Math.floor(popup.x) - 10;
+      await page.screenshot({ path: info.outputPath('pace-hover.png'), clip: {
+        x: left, y: bounds.y, width: page.viewportSize().width - left, height: bounds.height,
+      } });
+      expect(await markerPosition(weekly)).toBe(54);
+      await page.mouse.move(0, 0);
+      expect(await markerPosition(weekly)).toBe(54);
+      await card.getByRole('button', { name: 'Refresh provider limits' }).focus();
+      await page.keyboard.press('Tab');
+      await expect(short).toBeFocused();
+      await expect(tip).toContainText('Under pace');
+      await expect(tip).toContainText('34%');
+      await expect(tip).toContainText('55%');
+      expect(await markerPosition(short)).toBe(55);
+      await short.blur();
       await card.screenshot({ path: info.outputPath('draft.png') });
       const style = await page.addStyleTag({ content: '.overview-section-body {outline:2px solid #20baa6;outline-offset:3px;border-radius:6px}' });
       await card.screenshot({ path: info.outputPath('draft-marked.png') });
@@ -72,6 +110,7 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
       await card.getByRole('button', { name: 'Open Model', exact: true }).click();
       await page.locator('.footer-model-option').filter({ hasText: claude.id }).click();
       await expect(card).toContainText('57% used');
+      await expect(limits.locator('.usage-paced')).toHaveCount(0);
       await expect(card).not.toContainText('34% used');
       await expect(card).toContainText('200k tokens');
       await card.getByRole('button', { name: 'Work', exact: true }).click();

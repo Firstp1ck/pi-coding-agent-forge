@@ -136,6 +136,7 @@ async function runScenario({ label, realisticAgent, useSupervisor, slowStartupMs
       };
     });
 
+    await page.addInitScript(() => localStorage.setItem("pi-webui-layout-choice-made-v1", "1"));
     await page.goto(baseURL);
     await page.locator("[data-saved-session]").first().waitFor({ state: "visible", timeout: 20_000 });
     await delay(250);

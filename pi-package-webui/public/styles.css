@@ -4793,6 +4793,34 @@ button.subagent-gate-attempt:focus-visible {
   background: linear-gradient(90deg, var(--ctp-green), var(--ctp-yellow), var(--ctp-peach));
   box-shadow: 0 0 0.85rem rgba(148, 226, 213, 0.20);
 }
+.usage-paced[role="progressbar"] {
+  position: relative;
+  overflow: visible;
+}
+/* Floating tooltips hide pseudo-elements on the meter. Keep the fill
+   unpositioned so its marker still measures from the full track. */
+.usage-paced > span::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.usage-paced > span::after {
+  content: "";
+  position: absolute;
+  inset-block: -4px;
+  left: var(--usage-pace);
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--bg);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.usage-paced:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
 .optional-feature-prompt-impact {
   display: inline-grid;
   place-items: center;
@@ -6157,6 +6185,50 @@ button.footer-tui-item {
 .footer-floating-tooltip.visible {
   opacity: 1;
   transform: translateY(0);
+}
+.footer-floating-tooltip[data-variant="usage-pace"] {
+  width: max-content;
+  padding: 12px 14px;
+  background: var(--ctp-mantle);
+  border-color: var(--border);
+  color: var(--muted);
+  font: 450 0.8125rem/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.footer-floating-tooltip[data-variant="usage-pace"] strong {
+  color: var(--text);
+  font-weight: 650;
+}
+.pace-heading { font-size: var(--text-sm); }
+.pace-advice { margin-top: 2px; }
+.pace-metrics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 16px;
+  margin-block: 10px;
+}
+.pace-metrics strong { text-align: right; }
+.pace-metrics span { display: flex; align-items: center; gap: 8px; }
+.pace-metrics span::before {
+  content: "";
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.pace-metrics .pace-time::before {
+  height: 12px;
+  background: linear-gradient(var(--text) 0 0) center / 2px 100% no-repeat;
+}
+.pace-reset {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
 }
 .footer-floating-tooltip[data-variant="workspace"] {
   width: max-content;
@@ -12469,6 +12541,46 @@ body:not(.mobile-keyboard-open) .composer-input-row:has(.composer-workflow-mode-
   color: var(--text);
   box-shadow: 0 2rem 5rem var(--shadow), 0 0 2rem var(--glow-mauve);
 }
+.extension-dialog.layout-choice {
+  position: fixed;
+  width: min(72rem, calc(100vw - 3rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1.75rem;
+  overflow: auto;
+}
+.layout-choice h2 { margin: 0 3rem 0 0; font-size: 1.5rem; outline: none; }
+#layoutChoiceHint { margin: 0.4rem 3rem 1.4rem 0; color: var(--muted); }
+#layoutChoiceError { margin: 1rem 0 0; color: var(--danger); }
+#dismissLayoutChoice {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.layout-previews {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.layout-previews button {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 1rem;
+  text-align: left;
+  background: var(--panel-2);
+}
+.layout-previews button:is(:hover, :focus-visible) { border-color: var(--accent); }
+.layout-previews button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.layout-previews img {
+  width: 100%;
+  height: auto;
+  border-radius: 0.7rem 0.7rem 0 0;
+  border-bottom: 1px solid var(--border);
+}
+.layout-previews strong { margin: 1rem 1.1rem 0.3rem; font-size: var(--text-lg); color: var(--accent); }
+.layout-previews strong::after { content: " →" / ""; }
+.layout-previews span { margin: 0 1.1rem; color: var(--muted); font-size: var(--text-sm); line-height: 1.5; }
 .extension-dialog.git-pull-error-dialog {
   width: min(46rem, calc(100vw - 2rem));
   border-color: rgba(243, 139, 168, 0.52);

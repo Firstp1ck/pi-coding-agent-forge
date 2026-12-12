@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
+import { newReturningContext } from './returning-browser-fixture.mjs';
 import { navigateFocused } from './focused-navigation-fixture.mjs';
 
 test.use({ serviceWorkers: 'block', video: 'off', reducedMotion: 'reduce' });
@@ -67,7 +68,7 @@ test.afterEach(async ({ page }, info) => {
 for (const [width, height] of viewports) {
   for (const mode of ['classic', 'focused', 'compact-v2']) {
     test(`${mode} ownership controls and axe at ${width}x${height}`, async ({ browser, ownership }, info) => {
-      const context = await browser.newContext({ viewport: { width, height }, isMobile: width <= 844 && height <= 844, hasTouch: width <= 1050, serviceWorkers: 'block', reducedMotion: 'reduce' });
+      const context = await newReturningContext(browser, { viewport: { width, height }, isMobile: width <= 844 && height <= 844, hasTouch: width <= 1050, serviceWorkers: 'block', reducedMotion: 'reduce' });
       try {
         const page = await context.newPage();
         await seed(page, mode === 'classic' ? 'classic' : 'focused');
@@ -104,7 +105,7 @@ for (const [width, height] of viewports) {
   }
 
   test(`streaming Stop and composer hit targets at ${width}x${height}`, async ({ browser, ownership }, info) => {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: width <= 844 && height <= 844, hasTouch: width <= 1050, serviceWorkers: 'block', reducedMotion: 'reduce' });
+    const context = await newReturningContext(browser, { viewport: { width, height }, isMobile: width <= 844 && height <= 844, hasTouch: width <= 1050, serviceWorkers: 'block', reducedMotion: 'reduce' });
     try {
       const page = await context.newPage();
       await seed(page, 'focused');
@@ -128,7 +129,7 @@ for (const [width, height] of viewports) {
 }
 
 test('independent phone tablet overrides rotation and Classic recovery preserve canonical draft', async ({ browser, ownership }, info) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   try {
     const page = await context.newPage();
     await seed(page, 'focused');
@@ -275,7 +276,7 @@ test('split drafts survive compact resize without reserving inaccessible half wi
 
 for (const [width, height, constrainedHeight] of [[390, 844, 500], [844, 390, 220]]) {
   test(`software-keyboard viewport emulation retains attachment and real hit targets ${width}x${height}`, async ({ browser, ownership }, info) => {
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const context = await newReturningContext(browser, { viewport: { width, height }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
       await open(page, ownership, 'mobileShell=v2&tabletShell=v2');
@@ -396,7 +397,7 @@ test('120 real files and long filename retain editor state across destination re
 });
 
 test('phone approval is discoverable and toast leaves return navigation clickable with exact response targeting', async ({ browser, ownership }, info) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const context = await newReturningContext(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   try {
     const page = await context.newPage();
     await open(page, ownership, 'mobileShell=v2');

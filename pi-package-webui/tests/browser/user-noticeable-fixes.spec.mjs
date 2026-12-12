@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./returning-browser-fixture.mjs";
 
 // Browser coverage for plans/planned/webui-user-noticeable-improvements.md.
 
