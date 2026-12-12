@@ -1,0 +1,13 @@
+{
+  "skill": "ui-comparison",
+  "should_trigger": [
+    "Compare the login screens of these apps with the template and harmonize their layout.",
+    "Build an interactive old versus new screenshot gallery and have an independent agent review it before you fix the UI.",
+    "Show the compact and expanded order forms side by side across themes and phone sizes."
+  ],
+  "should_not_trigger": [
+    "Design a sign-in page from scratch.",
+    "Test whether the form recovers after an interrupted save.",
+    "Compare the pricing and features of these inventory tools."
+  ]
+}

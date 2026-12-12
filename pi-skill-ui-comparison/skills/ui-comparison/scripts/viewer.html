@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>App comparison</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font: 14px/1.4 var(--font-sans, system-ui, sans-serif);
+        color: var(--foreground);
+      }
+      .full {
+        --background: #f7f8fa;
+        --foreground: #152536;
+        --card: #fff;
+        --border: #d4dce3;
+        --secondary: #e6ecf1;
+        --muted-foreground: #53667b;
+        --radius: 10px;
+        --ring: #08758a;
+        background: var(--background);
+      }
+      @media (prefers-color-scheme: dark) {
+        .full {
+          --background: #101720;
+          --foreground: #e7eff7;
+          --card: #182330;
+          --secondary: #243340;
+          --border: #344556;
+          --muted-foreground: #adbdcc;
+          --ring: #85d9e8;
+        }
+      }
+      .full main {
+        max-width: 1750px;
+        margin: auto;
+        padding: 22px clamp(12px, 3vw, 54px);
+      }
+      h1 {
+        margin: 0;
+        font-size: 24px;
+        letter-spacing: -0.03em;
+      }
+      .inline h1,
+      .inline #intro {
+        display: none;
+      }
+      p {
+        margin: 6px 0 0;
+        color: var(--muted-foreground);
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        padding: 0;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--ring);
+        outline-offset: 2px;
+      }
+      .controls,
+      .group,
+      label,
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .controls {
+        font-size: 13px;
+        gap: 10px;
+        align-items: center;
+        margin-bottom: 14px;
+      }
+      .full .controls {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        padding: 14px 0;
+        background: var(--background);
+        margin: 8px 0;
+      }
+      .group,
+      select,
+      .close {
+        background: var(--secondary);
+        border-radius: var(--radius, 9px);
+        padding: 3px;
+        gap: 2px;
+      }
+      .group button,
+      select,
+      .close {
+        padding: 6px 10px;
+        font-weight: 550;
+        border-radius: 7px;
+      }
+      select {
+        max-width: 100%;
+        padding: 8px;
+      }
+      button[aria-pressed="true"] {
+        background: var(--card);
+        box-shadow: 0 1px 4px #0001;
+      }
+      label {
+        gap: 4px;
+        cursor: pointer;
+      }
+      input {
+        accent-color: var(--ring);
+      }
+      .row {
+        justify-content: space-between;
+      }
+      #grid {
+        display: grid;
+        gap: 18px 13px;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      #grid.paired,
+      #grid.single {
+        grid-template-columns: 1fr;
+      }
+      #grid.portrait.paired {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #grid.portrait.single {
+        grid-template-columns: 1fr;
+        max-width: 810px;
+        margin: auto;
+      }
+      article {
+        min-width: 0;
+      }
+      h2 {
+        font-size: 14px;
+        letter-spacing: -0.015em;
+        margin: 0 0 6px;
+        overflow-wrap: anywhere;
+      }
+      .frames {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+      }
+      figure {
+        margin: 0;
+        flex: 1;
+        min-width: 0;
+      }
+      figcaption {
+        color: var(--muted-foreground);
+        font-size: 12px;
+        margin-bottom: 4px;
+      }
+      .shot {
+        display: block;
+        position: relative;
+        cursor: zoom-in;
+        box-shadow: 0 0 0 1px var(--border);
+        width: 100%;
+        max-width: 100%;
+        border-radius: 6px;
+        overflow: hidden;
+        margin: auto;
+      }
+      .shot:hover {
+        box-shadow: 0 0 0 2px var(--ring);
+      }
+      .shot img {
+        width: 100%;
+        display: block;
+      }
+      .portrait .shot {
+        max-width: 390px;
+      }
+      .mark {
+        display: none;
+        position: absolute;
+        border-radius: 4px;
+        box-shadow:
+          inset 0 0 0 2px #e97a19,
+          inset 0 0 0 3px #fff;
+        pointer-events: none;
+      }
+      .marked .mark {
+        display: block;
+      }
+      dialog {
+        padding: 12px;
+        border: none;
+        border-radius: var(--radius, 10px);
+        background: var(--card);
+        color: inherit;
+        max-width: 97%;
+        max-height: 97%;
+        width: max-content;
+      }
+      dialog::backdrop {
+        background: #000b;
+      }
+      dialog .row {
+        margin-bottom: 10px;
+        font-size: 13px;
+      }
+      #detail {
+        overflow: auto;
+      }
+      #detail .shot {
+        width: max-content;
+      }
+      #detail .shot img {
+        width: auto;
+        max-width: 100%;
+        max-height: 760px;
+        object-fit: contain;
+      }
+      #detail .actual {
+        max-width: none;
+        cursor: zoom-out;
+      }
+      #detail .actual img {
+        max-height: none;
+        max-width: none;
+      }
+      #detail .actual .mark {
+        display: none;
+      }
+      .inline .controls {
+        font-size: 12px;
+        gap: 7px;
+      }
+      .inline .group button {
+        padding: 5px 7px;
+      }
+      .inline h2 {
+        font-size: 12px;
+      }
+      .inline #grid.paired {
+        grid-template-columns: 1fr;
+      }
+      .inline #grid:not(.portrait):not(.paired):not(.single):not(.two) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .inline #grid.portrait:not(.paired):not(.single):not(.two) .shot {
+        max-width: 205px;
+      }
+      .inline #grid {
+        gap: 12px 8px;
+      }
+      @media (min-width: 1450px) {
+        .full #grid.portrait:not(.paired):not(.single):not(.two) {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 920px) {
+        #grid:not(.portrait):not(.paired):not(.single):not(.two) {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #grid.portrait.paired {
+          grid-template-columns: 1fr;
+        }
+        .full .controls {
+          position: static;
+        }
+      }
+      @media (max-width: 550px) {
+        #grid,
+        .inline #grid:not(.portrait):not(.paired):not(.single):not(.two),
+        #grid:not(.portrait):not(.paired):not(.single):not(.two) {
+          grid-template-columns: 1fr;
+        }
+        #grid.portrait:not(.paired):not(.single):not(.two) {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #grid:not(.portrait) .frames {
+          flex-direction: column;
+        }
+        .controls {
+          gap: 6px;
+        }
+        .group button,
+        select {
+          font-size: 12px;
+          padding: 6px;
+        }
+        .inline #grid.portrait:not(.paired):not(.single):not(.two) .shot {
+          max-width: 172px;
+        }
+        h2 {
+          font-size: 12px;
+        }
+      }
+      #grid.two, #grid.two.portrait:not(.paired):not(.single) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #sides { max-width: 100%; }
+      #mode { background: var(--ring); color: var(--background); }
+      #warning { padding: 10px; border: 2px solid #d97706; margin-bottom: 10px; }
+      @media (max-width: 550px) {
+        #grid.two:not(.portrait):not(.paired):not(.single) {
+          grid-template-columns: 1fr;
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="REPORT_MODE">
+    <main>
+      <h1></h1>
+      <p id="intro"></p>
+      <div class="controls">
+        <select id="mode" aria-label="Comparison"></select>
+        <select id="page" aria-label="Page"></select>
+        <select id="size" aria-label="Viewport"></select>
+        <select id="theme" aria-label="Theme"></select>
+        <select id="variant" aria-label="Variant"></select>
+        <select id="app" aria-label="App"></select>
+        <select id="revision" aria-label="Revision"></select>
+        <div id="sides" class="group">
+          <select id="left" aria-label="Left"></select>
+          <span aria-hidden="true">↔</span>
+          <select id="right" aria-label="Right"></select>
+        </div>
+        <label><input type="checkbox" id="marks" />Highlight changes</label>
+      </div>
+      <p id="warning" role="alert" hidden></p>
+      <div id="grid"></div>
+    </main>
+    <dialog aria-label="Expanded screenshot">
+      <div class="row">
+        <strong id="caption"></strong>
+        <div class="group" id="version" role="group" aria-label="Version"></div>
+        <button class="close">Close ×</button>
+      </div>
+      <div id="detail"></div>
+    </dialog>
+    <script>
+      const report = REPORT_DATA;
+      const $ = (s) => document.querySelector(s);
+      const dialog = $("dialog");
+      document.title = $("h1").textContent = report.title || "App comparison";
+      $("#intro").textContent = report.intro || "";
+      const make = (tag, label) => {
+        const el = document.createElement(tag);
+        if (label) el.textContent = label;
+        return el;
+      };
+      const captures = report.captures;
+      const currentOnly = "current" in captures[0];
+      const versions = currentOnly ? ["Current"] : ["Old", "New"];
+      const fields = ["page", "size", "theme", "variant", "app"];
+      const dimensions = new Map();
+      let version, focusPair;
+
+      function describe(pair) {
+        return [pair.app, pair.page, pair.size, pair.theme, pair.variant]
+          .filter(Boolean).join(" · ");
+      }
+      function unique(rows, key) {
+        return [...new Set(rows.map((row) => row[key]))];
+      }
+      // Only offer an axis when at least two captures share every other field.
+      function comparable(axis) {
+        const keys = fields.filter((key) => key !== axis);
+        const group = (row) => JSON.stringify(keys.map((key) => row[key]));
+        const counts = new Map();
+        for (const row of captures) {
+          const id = group(row);
+          counts.set(id, (counts.get(id) || 0) + 1);
+        }
+        return captures.filter((row) => counts.get(group(row)) > 1);
+      }
+      const axes = new Map();
+      const mode = $("#mode");
+      mode.add(new Option("Overview", "overview"));
+      if (!currentOnly) mode.add(new Option("Old ↔ New", "history"));
+      for (const [axis, title] of Object.entries({
+        app: "App ↔ App", theme: "Theme ↔ Theme",
+        size: "Viewport ↔ Viewport", variant: "Variant ↔ Variant",
+      })) {
+        const rows = comparable(axis);
+        if (rows.length) {
+          axes.set(axis, rows);
+          mode.add(new Option(title, axis));
+        }
+      }
+      mode.hidden = mode.length === 1;
+      if (!currentOnly && unique(captures, "app").length === 1)
+        mode.value = "history";
+      function choose(id, values, fallback = values[0]) {
+        const select = $("#" + id);
+        const previous = select.value;
+        select.replaceChildren(...values.map((v) => new Option(v || "All apps", v)));
+        select.value = values.includes(previous) ? previous : fallback;
+        select.hidden = values.length <= 1;
+        return select.value;
+      }
+      function choices(id, values, active, select) {
+        const box = $("#" + id);
+        box.replaceChildren();
+        box.hidden = values.length < 2;
+        for (const value of values) {
+          const b = make("button", value);
+          b.setAttribute("aria-pressed", value === active);
+          b.onclick = () => {
+            select(value);
+            $("#" + id + " [aria-pressed=true]")?.focus({
+              preventScroll: true,
+            });
+          };
+          box.append(b);
+        }
+      }
+      function shot(pair, v) {
+        const button = make("button"),
+          img = make("img");
+        button.className = "shot";
+        img.alt = describe(pair) + " · " + v;
+        const warn = (message) => {
+          const warning = $("#warning");
+          warning.textContent = img.alt + " — " + message;
+          warning.hidden = false;
+        };
+        img.onerror = () => warn("Cannot load screenshot.");
+        img.onload = () => {
+          if (!img.isConnected) return;
+          const key = pair.size;
+          const size = img.naturalWidth + " × " + img.naturalHeight;
+          if (dimensions.has(key) && dimensions.get(key) !== size)
+            warn("Different image sizes (" + dimensions.get(key) + " vs " + size + "). Recapture at the same scale.");
+          else dimensions.set(key, size);
+        };
+        img.src = currentOnly ? pair.current : v === "Old" ? pair.before : pair.after;
+        button.append(img);
+        if (v === "New")
+          for (const rect of pair.frames || []) {
+            const mark = make("span");
+            mark.className = "mark";
+            ["left", "top", "width", "height"].forEach(
+              (k, i) => (mark.style[k] = rect[i] + "%"),
+            );
+            button.append(mark);
+          }
+        return button;
+      }
+      function expand() {
+        $("#caption").textContent = describe(focusPair);
+        choices("version", versions, version, (v) => {
+          version = v;
+          expand();
+        });
+        const b = shot(focusPair, version);
+        b.onclick = () => b.classList.toggle("actual");
+        $("#detail").replaceChildren(b);
+        if (!dialog.open) dialog.showModal();
+      }
+      function render(event) {
+        const axis = mode.value;
+        const comparing = axes.has(axis);
+        const history = axis === "history";
+        const grid = $("#grid");
+        let rows = axes.get(axis) || captures;
+        for (const key of fields) {
+          if (key === axis || !rows[0][key]) {
+            $("#" + key).hidden = true;
+            continue;
+          }
+          const values = unique(rows, key);
+          if (key === "app" && !comparing && values.length > 1)
+            values.unshift("");
+          const value = choose(key, values);
+          if (value) rows = rows.filter((row) => row[key] === value);
+        }
+
+        $("#sides").hidden = !comparing;
+        if (comparing) {
+          const values = unique(rows, axis);
+          const left = $("#left"), right = $("#right");
+          choose("left", values);
+          choose("right", values, values[1]);
+          if (left.value === right.value) {
+            const other = event?.target === right ? left : right;
+            other.value = values.find((v) => v !== left.value);
+          }
+          rows = [left, right].map((s) => rows.find((row) => row[axis] === s.value));
+        }
+        const active = choose("revision", versions, versions.at(-1));
+        $("#revision").hidden = history || currentOnly;
+        $("#marks").parentElement.hidden =
+          !rows.some((row) => row.frames?.length) || (!history && active !== "New");
+        $("#warning").hidden = true;
+        dimensions.clear();
+        grid.className = [
+          rows.every((row) => row.portrait) ? "portrait" : "",
+          history ? "paired" : "",
+          comparing ? "two" : rows.length === 1 ? "single" : "",
+        ].join(" ");
+        grid.replaceChildren();
+        for (const pair of rows) {
+          const section = make("article");
+          const frames = make("div");
+          frames.className = "frames";
+          section.append(make("h2", describe(pair)), frames);
+          for (const v of history ? versions : [active]) {
+            const fig = make("figure");
+            const b = shot(pair, v);
+            if (history) fig.append(make("figcaption", v));
+            b.onclick = () => {
+              focusPair = pair;
+              version = v;
+              expand();
+            };
+            fig.append(b);
+            frames.append(fig);
+          }
+          if (pair.note) section.append(make("p", pair.note));
+          grid.append(section);
+        }
+      }
+      for (const select of document.querySelectorAll("select"))
+        select.onchange = render;
+      $("#marks").onchange = (e) =>
+        document.body.classList.toggle("marked", e.target.checked);
+      $(".close").onclick = () => dialog.close();
+      dialog.onclick = (e) => {
+        if (e.target === dialog) dialog.close();
+      };
+      dialog.onkeydown = (e) => {
+        if (
+          !currentOnly && ["ArrowLeft", "ArrowRight"].includes(e.key) &&
+          !$("#detail .actual")
+        ) {
+          e.preventDefault();
+          version = e.key === "ArrowLeft" ? "Old" : "New";
+          expand();
+        }
+      };
+      render();
+    </script>
+  </body>
+</html>
