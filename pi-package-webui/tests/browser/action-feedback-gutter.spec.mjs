@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./returning-browser-fixture.mjs";
 
 // Touch layouts keep reactions visible and need a strip below the text. Desktop
 // reactions appear on hover and must preserve the original message height.

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test as base } from "@playwright/test";
+import { expect, test as base } from "./returning-browser-fixture.mjs";
 
 const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
 

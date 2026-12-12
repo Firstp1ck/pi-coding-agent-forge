@@ -18,7 +18,7 @@ The sidebar **New thread** button opens a folder palette built by `public/worksp
 Visible text calls Pi conversations threads. Code, element IDs, `/api/tabs` and storage keys still say tab. New threads default to `Thread N`, and stored `Terminal N` titles display as `Thread N` without being rewritten.
 ## Compact desktop preview
 
-On a new installation, the desktop chooser shows the same conversation in both layouts. Select a screenshot to apply and save the layout. Press Escape or close the chooser to use Compact without saving. If you leave the layout unset, the chooser returns on the next desktop visit. Phone and tablet views have their own settings.
+The desktop chooser appears until you select a screenshot, even if you previously set a layout in Settings. Select either preview to save your choice. You can select the layout you already use. Closing the chooser or pressing Escape keeps your current layout and defers the decision until your next desktop visit. Phone and tablet views have their own settings.
 
 To switch from Classic, choose **Controls → Interface → Desktop layout → Compact preview**. To switch back, choose **Settings → Appearance → Desktop layout → Classic**.
 
@@ -49,9 +49,9 @@ Tools and Skills Setup keep Session, Global, and exact Model defaults separate. 
 
 Open **Inspector** in the conversation header, then choose the **Project** or **Activity** tab at the top of the right panel. Its header is also the section picker, so every section is reachable without scrolling a row of tabs. Activity groups its sections by Work, Conversations, and Usage & diagnostics. Keyboard selection follows your platform’s standard select control. Files retain separate unsaved buffers per session; changing views does not save them or stop app runners. Agent output and conversation viewers remain read-only; stopping a run requires its explicit cancel action. The composer queue and Activity Queues operate on the same session queue, including edits, reordering, and removal. Provider usage remains account-wide.
 
-The browser remembers your layout for the server address you opened. A different browser, host or port has separate preferences. On installations originally recognized as new, clearing site data or using another address can bring the chooser back. If saving fails, allow site storage and try again.
+The browser remembers your answer separately from your layout for the server address you opened. Changing the layout in Settings leaves your answer intact. Clearing site data or using a different browser, host or port can bring the chooser back. If saving fails, allow site storage and try again.
 
-Upgrades from an earlier installation keep Classic unless you already saved a choice. An older server, a custom settings location or an unknown installation history also defaults to Classic. Invalid or unreadable browser preferences fall back to Classic. You can change your layout without deleting Web UI settings.
+Until you choose, the Web UI uses your saved layout. Without a saved layout, a recognized fresh installation defaults to Compact. Earlier installations, older servers, custom settings locations and unknown installation histories default to Classic. Invalid or unreadable browser preferences fall back to Classic. You can change your layout without deleting Web UI settings.
 
 To recover from a layout problem, add `?shell=classic` to the address, or `&shell=classic` when it already has a query. This forces Classic without deleting the saved preference. Remove that parameter to use your choice again. Switching layouts preserves the saved Classic arrangement; phone and tablet preview choices remain independent.
 

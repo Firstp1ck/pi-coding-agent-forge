@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
@@ -296,7 +296,7 @@ test("collapsed tracked skill tags expand upward and keep hidden tags selectable
     path: `/skills/${name}/SKILL.md`,
     paths: [`/skills/${name}/SKILL.md`],
   }));
-  const context = await browser.newContext({ viewport: { width: 820, height: 720 } });
+  const context = await newReturningContext(browser, { viewport: { width: 820, height: 720 } });
   await context.addInitScript(({ activeTabId, storedEntries }) => {
     localStorage.setItem("pi-webui-skill-usage-v1", JSON.stringify({
       version: 1,
@@ -347,7 +347,7 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   const secondTabId = created.data.tab.id;
   await seedStaleServerLayout();
 
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   const page = await context.newPage();
   await installScopedModelFixture(page);
 
@@ -510,7 +510,7 @@ test("server-owned layout survives stale reads, failed writes, localStorage clea
   assert.equal(settingsOnDisk.uiLayout.fileViewerWidth, expected.fileViewerWidth, "the private settings file should contain the browser-committed file-viewer width");
 
   await startServer();
-  const freshContext = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const freshContext = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   assert.deepEqual((await freshContext.storageState()).origins, [], "the restart assertion must begin with a fresh browser context and no origin storage");
   const freshPage = await freshContext.newPage();
   await installScopedModelFixture(freshPage);
@@ -541,7 +541,7 @@ test("returning browsers adopt authoritative Control Deck state without echo wri
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   await context.addInitScript(({ sideOrder, sideCollapsed }) => {
     localStorage.setItem(sideOrder, JSON.stringify(["files", "controls", "git"]));
     localStorage.setItem(sideCollapsed, "1");
@@ -589,7 +589,7 @@ test("failed layout writes remain pending across reload and later synchronize", 
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   let allowWrites = false;
   let failedWrites = 0;
@@ -641,8 +641,8 @@ test("conflict retry updates only the changed Control Deck subfield", async ({ b
     },
   });
 
-  const contextA = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
-  const contextB = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const contextA = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const contextB = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   const pageA = await contextA.newPage();
   const pageB = await contextB.newPage();
   await Promise.all([pageA.goto(baseURL), pageB.goto(baseURL)]);
@@ -686,7 +686,7 @@ test("one tab cannot erase another tab's failed pending journal", async ({ brows
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   const pageA = await context.newPage();
   const pageB = await context.newPage();
   let allowComposerWrites = false;
@@ -745,8 +745,8 @@ test("in-flight sibling acknowledgement clears only the acknowledged subfield", 
     },
   });
 
-  const contextA = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
-  const contextB = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const contextA = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
+  const contextB = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   const pageA = await contextA.newPage();
   const pageB = await contextB.newPage();
   let interceptWrites = false;
@@ -829,7 +829,7 @@ test("same-origin sibling placement adoption cannot overwrite a dirty section la
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1900, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1900, height: 1000 } });
   const pageA = await context.newPage();
   const pageB = await context.newPage();
   let failedSectionWrites = 0;
@@ -887,7 +887,7 @@ test("seeded v3 Control Deck journal recovers legacy fields without widening par
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   await context.addInitScript(() => {
     const prefix = "pi-webui-ui-layout-pending-v3:fixture:";
     const records = [
@@ -939,7 +939,7 @@ test("a delayed GET cannot regress the revision acknowledged by a newer PUT", as
     },
   });
 
-  const context = await browser.newContext({ viewport: { width: 1680, height: 1000 } });
+  const context = await newReturningContext(browser, { viewport: { width: 1680, height: 1000 } });
   const page = await context.newPage();
   let holdReconcileGet = false;
   let delayedGetCaptured;

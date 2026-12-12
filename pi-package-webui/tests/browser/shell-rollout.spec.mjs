@@ -5,6 +5,7 @@ import { capture, holdMetadata, INTERFACE_PATH, settleStartup, SHELL_KEY, shellW
 test.use({ video: "off", serviceWorkers: "block" });
 test.setTimeout(45_000);
 
+const choiceKey = "pi-webui-layout-choice-made-v1";
 const preference = desktopLayout => JSON.stringify({ v: 1, desktopLayout });
 const destinations = page => page.getByRole("navigation", { name: "Workspace destinations" });
 
@@ -78,6 +79,40 @@ for (const cohort of ["fresh", "established"]) {
   });
 }
 
+test.describe("existing installation", () => {
+  test.use({ rolloutState: "established" });
+
+  for (const previous of ["classic", "focused"]) {
+    test(`an earlier ${previous} preference still gets the chooser until a preview is selected`, async ({ rollout }, testInfo) => {
+      const prior = { v: 1, desktopLayout: previous, navigation: "top", pinnedActions: ["view:files"] };
+      const { page, audit } = await open(rollout, { storage: { [SHELL_KEY]: JSON.stringify(prior) } });
+      await expect(chooser(page)).toBeVisible();
+      if (previous === "classic") await capture(page, testInfo, "existing-desktop-choice");
+      await page.keyboard.press("Escape");
+      await expect(chooser(page)).toBeHidden();
+      await expect(page.locator("#focusedWorkspace")).toBeVisible({ visible: previous === "focused" });
+      expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBeNull();
+      expect(await shellWrites(page)).toEqual([]);
+
+      const next = previous === "classic" ? "focused" : "classic";
+      await chooseDesktop(page, next);
+      await page.reload();
+      await settleStartup(page, audit);
+      await expect(chooser(page)).toBeVisible();
+      await chooser(page).getByRole("button", { name: previous === "classic" ? "Use Classic" : "Use Compact" }).click();
+      await expect(chooser(page)).toBeHidden();
+      expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), SHELL_KEY)).toEqual(prior);
+      expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBe("1");
+
+      await chooseDesktop(page, next);
+      await page.reload();
+      await settleStartup(page, audit);
+      await expect(chooser(page)).toBeHidden();
+      await expect(page.locator("#focusedWorkspace")).toBeVisible({ visible: next === "focused" });
+    });
+  }
+});
+
 for (const [label, layout] of [["Classic", "classic"], ["Compact", "focused"]]) {
   test(`first visit offers both screenshots and remembers ${label} after reload`, async ({ rollout }, testInfo) => {
     const { page, audit } = await open(rollout);
@@ -124,6 +159,7 @@ test("a failed save leaves the chooser open and Escape defers the choice", async
   await chooser(page).getByRole("button", { name: "Use Classic" }).click();
   await expect(chooser(page).getByRole("alert")).toContainText("Couldn’t save");
   await expect(chooser(page).getByRole("alert")).toBeInViewport();
+  expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBeNull();
   await page.keyboard.press("Escape");
   await expect(chooser(page)).toBeHidden();
   await expect(page.locator("#focusedWorkspace")).toBeVisible();
@@ -131,6 +167,28 @@ test("a failed save leaves the chooser open and Escape defers the choice", async
   await page.reload();
   await settleStartup(page, audit);
   await expect(chooser(page)).toBeVisible();
+});
+
+test("a failed completion write keeps the saved layout and allows retry", async ({ rollout }) => {
+  const { page } = await open(rollout);
+  await page.evaluate(key => {
+    const original = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (name, value) {
+      if (name === key) {
+        Storage.prototype.setItem = original;
+        throw new DOMException("Storage full", "QuotaExceededError");
+      }
+      return original.call(this, name, value);
+    };
+  }, choiceKey);
+  const classic = chooser(page).getByRole("button", { name: "Use Classic" });
+  await classic.click();
+  await expect(chooser(page).getByRole("alert")).toContainText("Layout saved");
+  expect(await page.evaluate(key => localStorage.getItem(key), SHELL_KEY)).toBe(preference("classic"));
+  expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBeNull();
+  await classic.click();
+  await expect(chooser(page)).toBeHidden();
+  expect(await page.evaluate(key => localStorage.getItem(key), choiceKey)).toBe("1");
 });
 
 test("choosing in one tab dismisses the chooser in another tab", async ({ rollout }) => {
@@ -178,7 +236,7 @@ for (const state of ["established", "legacy", "unknown", "custom"]) {
     test("keeps Classic in clean and alternate-origin contexts without an implicit preference", async ({ rollout }, testInfo) => {
       for (const origin of [rollout.baseURL, rollout.alternateURL]) {
         const { page } = await open(rollout, { origin });
-        await expect(chooser(page)).toBeHidden();
+        await expect(chooser(page)).toBeVisible();
         await expect(page.locator("#focusedWorkspace")).toBeHidden();
         await expect(page.locator("#promptInput")).toBeVisible();
         expect(await page.evaluate(key => localStorage.getItem(key), SHELL_KEY)).toBeNull();
@@ -201,7 +259,7 @@ for (const [name, raw, expected] of [
 ]) {
   test(`${name} wins over fresh metadata and remains byte-for-byte unchanged`, async ({ rollout }) => {
     const { page, audit } = await open(rollout, { storage: { [SHELL_KEY]: raw } });
-    await expect(chooser(page)).toBeHidden();
+    await expect(chooser(page)).toBeVisible();
     await expect(page.locator("#focusedWorkspace")).toBeVisible({ visible: expected === "focused" });
     expect(await page.evaluate(key => localStorage.getItem(key), SHELL_KEY)).toBe(raw);
     expect(await shellWrites(page)).toEqual([]);
@@ -216,6 +274,7 @@ for (const [name, raw, expected] of [
 test("unavailable shell storage stays Classic without a repair write", async ({ rollout }, testInfo) => {
   testInfo.annotations.push({ type: "fault injection", description: "Only the shell preference getItem throws SecurityError; the rest of storage remains live." });
   const { page } = await open(rollout, { unavailable: true });
+  await expect(chooser(page)).toBeVisible();
   await expect(page.locator("#focusedWorkspace")).toBeHidden();
   await expect(page.locator("#promptInput")).toBeVisible();
   expect(await shellWrites(page)).toEqual([]);
@@ -235,6 +294,7 @@ for (const metadata of ["old-server", "unavailable"]) {
     });
     await page.goto(rollout.baseURL);
     await settleStartup(page, audit);
+    await expect(chooser(page)).toBeVisible();
     await expect(page.locator("#focusedWorkspace")).toBeHidden();
     expect(await shellWrites(page)).toEqual([]);
   });
@@ -264,7 +324,7 @@ for (const explicit of [null, "focused"]) {
 }
 
 test("real layout controls keep canonical composer, draft and settings nodes through rollback and reload", async ({ rollout }, testInfo) => {
-  const { page, audit } = await open(rollout, { storage: { [SHELL_KEY]: preference("focused") } });
+  const { page, audit } = await open(rollout, { storage: { [SHELL_KEY]: preference("focused"), [choiceKey]: "1" } });
   await page.locator("#promptInput").fill("W7 canonical draft survives presentation changes");
   await page.evaluate(() => {
     window.rolloutNodes = Object.fromEntries(["promptInput", "sendButton", "modelSelect", "desktopShellSelect"].map(id => [id, document.getElementById(id)]));
@@ -294,6 +354,7 @@ test("delayed real fresh metadata preserves the initial Focused deep link, canon
     await page.goto(`${rollout.baseURL}/?view=project&inspector=files`);
     await gate.seen;
     await expect(page.locator("#modelSelect")).not.toBeEmpty();
+    await chooser(page).getByRole("button", { name: "Close without saving" }).click();
     await page.locator("#promptInput").fill("draft entered before cohort hydration");
     await page.evaluate(() => {
       window.rolloutPrompt = document.getElementById("promptInput");
@@ -306,7 +367,6 @@ test("delayed real fresh metadata preserves the initial Focused deep link, canon
     await expect(page.locator("#focusedWorkspace")).toBeVisible();
     await expect(page.locator("#focusedWorkspace")).toHaveAttribute("data-destination", "project");
     await expect(page.locator("#fileTreeSearchInput")).toBeVisible();
-    await chooser(page).getByRole("button", { name: "Close without saving" }).click();
     await page.locator("#fileTreeSearchInput").fill("retain W7 file filter");
     const mutationsAfterMigration = audit.mutations.length;
     await navigateFocused(page, 'Settings');
@@ -335,6 +395,7 @@ for (const choice of ["classic", "focused"]) {
       await page.goto(rollout.baseURL);
       await gate.seen;
       await expect(page.locator("#modelSelect")).not.toBeEmpty();
+      await chooser(page).getByRole("button", { name: "Close without saving" }).click();
       await chooseDesktop(page, choice);
       expect(await page.evaluate(key => localStorage.getItem(key), SHELL_KEY)).toBe(preference(choice));
       const beforeHydration = await shellWrites(page);

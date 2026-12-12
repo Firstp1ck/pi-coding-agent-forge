@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
@@ -473,7 +473,7 @@ test("keyboard-only recovery from Send after every catalog item is hidden", asyn
 });
 
 test("pending visibility mutation survives same-origin cache adoption and rewrites the cache after acknowledgment", async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newReturningContext(browser);
   const page1 = await context.newPage();
   const page2 = await context.newPage();
   try {

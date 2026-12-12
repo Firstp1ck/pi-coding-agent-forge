@@ -158,6 +158,7 @@ for (const mode of ['compact-v2', 'classic']) {
       await page.addInitScript(layout => localStorage.setItem('pi-webui-shell-preferences-v1',
         JSON.stringify({ v: 1, desktopLayout: layout, navigation: 'left' })), mode === 'classic' ? 'classic' : 'focused');
       const compact = mode === 'compact-v2' ? 'v2' : 'legacy';
+      await page.addInitScript(() => localStorage.setItem("pi-webui-layout-choice-made-v1", "1"));
       await page.goto(`${ownership.baseURL}/?tab=${ownership.tabs[0].id}&mobileShell=${compact}&tabletShell=${compact}`);
       await expect(page.locator('#chat')).toContainText('fake answer');
       await expect(page.locator('#modelSelect')).not.toBeEmpty();

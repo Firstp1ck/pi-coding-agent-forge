@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './session-fixture.mjs';
+import { newReturningContext } from './returning-browser-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', reducedMotion: 'reduce', actionTimeout: 8_000 });
 test.setTimeout(60_000);
@@ -226,7 +227,7 @@ for (const [width, height, inspector] of [[1440, 900, false], [1100, 900, true],
 }
 
 test('focused desktop keeps coarse-pointer targets at least 44px', async ({ browser, ownership }, info) => {
-  const context = await browser.newContext({ hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  const context = await newReturningContext(browser, { hasTouch: true, serviceWorkers: 'block', reducedMotion: 'reduce' });
   try {
     const page = await context.newPage();
     await ready(page, ownership, { width: 1440, height: 900 });

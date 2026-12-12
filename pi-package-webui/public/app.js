@@ -1625,6 +1625,7 @@ let abortLongPressReleasePending = false;
 let abortLongPressHandled = false;
 let escapeAbortHoldSuppressesDoubleEscape = false;
 let suppressEmptyPromptEscapeUntil = 0;
+const LAYOUT_CHOICE_STORAGE_KEY = "pi-webui-layout-choice-made-v1";
 const SIDE_PANEL_STORAGE_KEY = "pi-webui-side-panel-collapsed";
 const INTERFACE_DENSITY_STORAGE_KEY = "pi-webui-interface-density";
 const SIDE_PANEL_SECTION_STORAGE_KEY = "pi-webui-side-panel-sections-collapsed";
@@ -2750,10 +2751,14 @@ function renderFocusedShell() {
   }
 }
 
+function hasChosenDesktopLayout() {
+  try { return browserStorage?.getItem(LAYOUT_CHOICE_STORAGE_KEY) === "1"; }
+  catch { return false; }
+}
+
 function syncLayoutChoice() {
-  // Only the fresh desktop default is provisional. Split panes follow their parent.
-  const eligible = !embeddedSplitMode && !layoutChoiceDismissed
-    && shellPreferenceRecord.status === "absent" && isFocusedShellRequested();
+  const eligible = !embeddedSplitMode && !forceClassicShell && mobileShellState.viewportMode === "desktop"
+    && !layoutChoiceDismissed && !hasChosenDesktopLayout();
   if (eligible && !layoutChoiceDialog.open) layoutChoiceDialog.showModal();
   if (!eligible && layoutChoiceDialog.open) layoutChoiceDialog.close();
 }
@@ -2761,6 +2766,23 @@ function syncLayoutChoice() {
 function dismissLayoutChoice() {
   layoutChoiceDismissed = true;
   layoutChoiceDialog.close();
+}
+
+function chooseDesktopLayout(desktopLayout) {
+  const error = $("#layoutChoiceError");
+  if (!saveFocusedShellPreferences({ desktopLayout })) {
+    error.textContent = "Couldn’t save your layout. Allow browser storage and try again, or close to keep your current layout.";
+  } else {
+    try {
+      browserStorage.setItem(LAYOUT_CHOICE_STORAGE_KEY, "1");
+      layoutChoiceDialog.close();
+      return;
+    } catch {
+      error.textContent = "Layout saved, but this browser couldn’t remember that you answered. Close to continue or try again.";
+    }
+  }
+  error.hidden = false;
+  error.scrollIntoView({ block: "nearest" });
 }
 
 function applyShellRolloutCohort(cohort) {
@@ -2771,7 +2793,6 @@ function applyShellRolloutCohort(cohort) {
   $("#desktopShellSelect").value = value.desktopLayout;
   $("#focusedNavigationSelect").value = value.navigation || "left";
   renderFocusedShell();
-  syncLayoutChoice();
 }
 
 function saveFocusedShellPreferences(patch) {
@@ -3021,16 +3042,7 @@ function initializeFocusedShell() {
   layoutChoiceDialog.addEventListener("cancel", dismissLayoutChoice);
   $("#dismissLayoutChoice").addEventListener("click", dismissLayoutChoice);
   for (const button of layoutChoiceDialog.querySelectorAll("button[value]")) {
-    button.addEventListener("click", () => {
-      if (saveFocusedShellPreferences({ desktopLayout: button.value })) {
-        layoutChoiceDialog.close();
-      } else {
-        const error = $("#layoutChoiceError");
-        error.textContent = "Couldn’t save your layout. Allow browser storage and try again, or close to use Compact for now.";
-        error.hidden = false;
-        error.scrollIntoView({ block: "nearest" });
-      }
-    });
+    button.addEventListener("click", () => chooseDesktopLayout(button.value));
   }
   $("#focusedNavigationSelect").addEventListener("change", event => saveFocusedShellPreferences({ navigation: event.target.value }));
   if (forceClassicShell) $("#desktopShellStatus").textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
@@ -3039,6 +3051,7 @@ function initializeFocusedShell() {
     if (tooltip) applyStyledTooltip(button, tooltip, { ariaLabel: false });
   }
   renderFocusedShell();
+  syncLayoutChoice();
 }
 
 function restoreMobileNavigation(event) {
@@ -51223,8 +51236,8 @@ window.addEventListener("storage", (event) => {
       status.textContent = "Classic recovery is active. Remove shell=classic from the address to use the saved layout.";
     }
     renderFocusedShell();
-    syncLayoutChoice();
   }
+  if (event.key === LAYOUT_CHOICE_STORAGE_KEY) syncLayoutChoice();
 });
 // Durable layout reconciliation runs on its own foreground/online lifecycle
 // listeners so retained dirty state retries without changing the existing

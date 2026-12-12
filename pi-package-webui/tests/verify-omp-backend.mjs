@@ -163,6 +163,7 @@ try {
   page.on("request", (request) => {
     if (new URL(request.url()).pathname === "/api/settings") automaticSettingsRequests.push(request.url());
   });
+  await page.addInitScript(() => localStorage.setItem("pi-webui-layout-choice-made-v1", "1"));
   await page.goto(base);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(output, "desktop.png"), fullPage: true });

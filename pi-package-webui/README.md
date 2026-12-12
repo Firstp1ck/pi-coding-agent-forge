@@ -58,7 +58,7 @@ Restart Pi, then run:
 
 Open the printed address, usually <http://127.0.0.1:31415/>. The browser normally opens automatically.
 
-On a new installation, select **Use Classic** or **Use Compact** under the matching screenshot when you first open the Web UI on desktop. This browser remembers your choice.
+When you see **Choose your desktop layout**, select **Use Classic** or **Use Compact** under the matching screenshot. The chooser appears even if you’ve used the Web UI before. Once you choose, this browser remembers your answer.
 
 A fresh start shows **No Project** with no active session. Send your first message to start a conversation in its own folder, or choose a project. To start in a specific folder immediately, use `/webui-start --cwd /path/to/project`.
 
@@ -93,7 +93,7 @@ Integration authors can follow the [startup API example](DEVELOPMENT.md#managed-
 
 ### Choose your desktop layout
 
-**Classic** keeps the Control Deck beside the chat. **Compact** puts threads in a sidebar and gives the conversation more room. Close the chooser or press Escape to try Compact without saving a choice.
+**Classic** keeps the Control Deck beside the chat. **Compact** puts threads in a sidebar and gives the conversation more room. Close the chooser or press Escape to keep your current layout and decide next time.
 
 To switch later, open **Controls → Interface → Desktop layout** in Classic or **Settings → Appearance → Desktop layout** in Compact.
 
