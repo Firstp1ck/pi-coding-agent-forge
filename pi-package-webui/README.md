@@ -34,7 +34,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 
 In the compact layout, open **Overview** in the conversation header. Before sending a message, choose a folder, select **Branch** to switch branches or open a worktree, or select **Changes** to inspect the diff. Pick a model and reasoning level to see the context window and available provider limits. **Work** shows **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose an editor or **Files**. Use **Inspector** for the full Project and Activity views.
 
-In **Overview → Provider limits** or **Activity**, compare the bar with its vertical line. Halfway through the week, the line sits at 50%. If the weekly bar reaches 70%, you’re ahead of pace. Hover over the bar or focus it with Tab to see the numbers.
+In **Overview → Provider limits** or **Activity**, compare the bar with its vertical line. Halfway through the week, the line sits at 50%. If the weekly bar reaches 70%, you’re ahead of pace. Hover over the bar or focus it with Tab to compare usage with time elapsed and see when your allowance resets.
 
 Use the split button on a thread to open a second conversation beside it. In Compact, both panes have a **More** menu and share one session list.
 

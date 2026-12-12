@@ -6186,6 +6186,50 @@ button.footer-tui-item {
   opacity: 1;
   transform: translateY(0);
 }
+.footer-floating-tooltip[data-variant="usage-pace"] {
+  width: max-content;
+  padding: 12px 14px;
+  background: var(--ctp-mantle);
+  border-color: var(--border);
+  color: var(--muted);
+  font: 450 0.8125rem/1.45 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+.footer-floating-tooltip[data-variant="usage-pace"] strong {
+  color: var(--text);
+  font-weight: 650;
+}
+.pace-heading { font-size: var(--text-sm); }
+.pace-advice { margin-top: 2px; }
+.pace-metrics {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 16px;
+  margin-block: 10px;
+}
+.pace-metrics strong { text-align: right; }
+.pace-metrics span { display: flex; align-items: center; gap: 8px; }
+.pace-metrics span::before {
+  content: "";
+  width: 14px;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.pace-metrics .pace-time::before {
+  height: 12px;
+  background: linear-gradient(var(--text) 0 0) center / 2px 100% no-repeat;
+}
+.pace-reset {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-xs);
+}
 .footer-floating-tooltip[data-variant="workspace"] {
   width: max-content;
   min-width: min(18rem, calc(100vw - 1rem));

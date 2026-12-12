@@ -144,6 +144,9 @@ test('provider pace compares used quota to elapsed time and needs both a duratio
   assert.match(limits({ usedPercent: 54 }).pace.tooltip, /Under pace/);
   assert.equal(limits({ resetsAt: undefined, resetAfterSeconds: 9000 }).pace.percent, 60);
   assert.equal(limits({ resetsAt: now - 1 }).pace.percent, 100);
+  assert.match(limits({ resetsAt: now - 1 }).pace.tooltip, /Window ended/);
+  assert.match(limits({ usedPercent: 100 }).pace.tooltip, /allowance is used up/);
+  assert.match(limits({ usedPercent: 61 }).pace.tooltip, /on track/);
   assert.equal(limits({ resetsAt: now + 86400000 }).pace.percent, 0);
   for (const invalid of [{ resetsAt: 'invalid' }, { resetsAt: null, resetAfterSeconds: null },
     { windowDurationMins: 0 }, { windowDurationMins: undefined }]) {

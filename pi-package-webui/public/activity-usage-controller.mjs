@@ -155,6 +155,15 @@ export function formatClaudeUsageReset(window, fetchedAt) {
   return window?.resetText ? `resets ${window.resetText}` : "reset unknown";
 }
 
+const paceByMeter = new WeakMap();
+const resetTime = new Intl.DateTimeFormat(undefined, {
+  weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+});
+
+export function usagePaceForMeter(meter) {
+  return paceByMeter.get(meter);
+}
+
 function usagePace(window, fetchedAt) {
   const minutes = codexWindowDurationMinutes(window);
   if (!minutes || !Number.isFinite(window?.usedPercent)) return null;
@@ -166,12 +175,29 @@ function usagePace(window, fetchedAt) {
   const remaining = reset.getTime() - Date.now();
   const elapsed = Math.max(0, Math.min(1, (duration - remaining) / duration)) * 100;
   const gap = window.usedPercent - elapsed;
-  const status = gap > 5 ? "Ahead of pace" : gap < -5 ? "Under pace" : "On pace";
   const percent = Math.round(elapsed);
-  const countdown = remaining > 0 ? `in ${formatDurationParts(remaining)}` : "now";
+  const used = formatCodexPercent(window.usedPercent);
+  const ended = remaining <= 0;
+  let status = "On pace";
+  let advice = "You’re on track to stay within your limit.";
+  if (ended) {
+    status = "Window ended";
+    advice = "Waiting for updated limits.";
+  } else if (window.usedPercent >= 100) {
+    status = "Limit reached";
+    advice = "Your allowance is used up for this window.";
+  } else if (gap > 5) {
+    status = "Ahead of pace";
+    advice = "At this rate, you may run out early.";
+  } else if (gap < -5) {
+    status = "Under pace";
+    advice = "You have room to use more before reset.";
+  }
+  const countdown = ended ? "Ended" : `Resets in ${formatDurationParts(remaining)}`;
+  const when = resetTime.format(reset);
   return {
-    percent,
-    tooltip: `${status} · ${formatCodexPercent(window.usedPercent)} used · ${percent}% of the window elapsed. The line marks even usage. Resets ${countdown} (${reset.toLocaleString()}).`,
+    percent, used, status, advice, countdown, when,
+    tooltip: `${status} · ${used} used · ${percent}% of the window elapsed. ${advice} ${countdown} · ${when}`,
   };
 }
 
@@ -179,11 +205,13 @@ export function applyUsagePace(meter, pace) {
   if (!pace && !meter.classList.contains("usage-paced")) return;
   meter.classList.toggle("usage-paced", !!pace);
   if (pace) {
+    paceByMeter.set(meter, pace);
     meter.style.setProperty("--usage-pace", `${pace.percent}%`);
-    meter.dataset.tooltip = pace.tooltip;
+    if (meter.dataset.tooltip !== pace.tooltip) meter.dataset.tooltip = pace.tooltip;
     meter.setAttribute("aria-valuetext", pace.tooltip);
     meter.tabIndex = 0;
   } else {
+    paceByMeter.delete(meter);
     meter.style.removeProperty("--usage-pace");
     delete meter.dataset.tooltip;
     meter.removeAttribute("aria-valuetext");

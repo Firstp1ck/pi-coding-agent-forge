@@ -69,10 +69,17 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
       });
       expect(await markerPosition(weekly)).toBe(54);
       await weekly.hover();
-      await expect(page.getByRole('tooltip')).toContainText('The line marks even usage');
+      const tip = page.getByRole('tooltip');
+      await expect(tip).toContainText('At this rate, you may run out early.');
+      await expect(tip).toContainText('68%');
+      await expect(tip).toContainText('54%');
+      await expect(tip).toContainText('Resets in 3d 6h');
       const bounds = await limits.boundingBox();
+      const popup = await tip.boundingBox();
+      expect(popup.x + popup.width).toBeLessThanOrEqual((await weekly.boundingBox()).x);
+      const left = Math.floor(popup.x) - 10;
       await page.screenshot({ path: info.outputPath('pace-hover.png'), clip: {
-        ...bounds, width: page.viewportSize().width - bounds.x,
+        x: left, y: bounds.y, width: page.viewportSize().width - left, height: bounds.height,
       } });
       expect(await markerPosition(weekly)).toBe(54);
       await page.mouse.move(0, 0);
@@ -80,7 +87,9 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
       await card.getByRole('button', { name: 'Refresh provider limits' }).focus();
       await page.keyboard.press('Tab');
       await expect(short).toBeFocused();
-      await expect(page.getByRole('tooltip')).toContainText('Under pace');
+      await expect(tip).toContainText('Under pace');
+      await expect(tip).toContainText('34%');
+      await expect(tip).toContainText('55%');
       expect(await markerPosition(short)).toBe(55);
       await short.blur();
       await card.screenshot({ path: info.outputPath('draft.png') });

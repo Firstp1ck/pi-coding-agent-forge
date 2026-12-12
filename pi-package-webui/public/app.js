@@ -30,7 +30,7 @@ import { createActivityQueueController, normalizeQueuedMessages, queueMessageCou
 import { createActivityAgentsController } from "./activity-agents-controller.mjs";
 import { createActivityTodoView } from "./activity-todo-view.mjs";
 import { createActivityIntercomController } from "./activity-intercom-controller.mjs";
-import { createActivityUsageController, overviewProviderLimits } from "./activity-usage-controller.mjs";
+import { createActivityUsageController, overviewProviderLimits, usagePaceForMeter } from "./activity-usage-controller.mjs";
 import { createProjectArtifactController } from "./project-artifact-controller.mjs";
 import { createProjectFileViewerController, gitFileDiffCategory, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
 import { createProjectGitToolsController, GIT_TOOLS_SECTIONS } from "./project-git-tools-controller.mjs";
@@ -21386,7 +21386,11 @@ function positionFooterTooltip(target) {
   const placement = target.getAttribute("data-tooltip-placement") || "top";
   let left;
   let top;
-  if (placement === "right") {
+  const sideGap = 24;
+  if (footerTooltipNode.dataset.variant === "usage-pace" && rect.left >= width + sideGap + margin) {
+    left = rect.left - width - sideGap;
+    top = rect.top + (rect.height - height) / 2;
+  } else if (placement === "right") {
     left = rect.right + gap;
     if (left + width > window.innerWidth - margin) left = rect.left - gap - width;
     top = rect.top;
@@ -21432,7 +21436,13 @@ function suppressTitle(node) {
 const hoveredTitleUpdates = new MutationObserver(records => {
   for (const { target } of records) {
     suppressTitle(target);
-    if (footerTooltipTarget === target) footerTooltipNode.textContent = tooltipText(target);
+    if (footerTooltipTarget !== target) continue;
+    if (footerTooltipNode.dataset.variant === "usage-pace" && !usagePaceForMeter(target)) {
+      hideFooterTooltip(target);
+      continue;
+    }
+    setFooterTooltipContent(footerTooltipNode, target, tooltipText(target));
+    if (footerTooltipNode.dataset.variant === "usage-pace") positionFooterTooltip(target);
   }
 });
 
@@ -21481,16 +21491,37 @@ document.addEventListener("focusout", event => {
   if (footerTooltipTarget?.contains(event.target)) hideFooterTooltip(footerTooltipTarget);
 }, true);
 
+function setFooterTooltipContent(tooltip, target, text) {
+  const pace = usagePaceForMeter(target);
+  if (!pace) {
+    const variant = target.getAttribute("data-tooltip-variant");
+    if (variant) tooltip.dataset.variant = variant;
+    else delete tooltip.dataset.variant;
+    tooltip.textContent = text;
+    return;
+  }
+  tooltip.dataset.variant = "usage-pace";
+  const metrics = make("div", "pace-metrics");
+  metrics.append(
+    make("span", "pace-used", "Allowance used"), make("strong", "", pace.used),
+    make("span", "pace-time", "Time elapsed"), make("strong", "", `${pace.percent}%`),
+  );
+  const reset = make("div", "pace-reset");
+  reset.append(make("strong", "", pace.countdown), make("span", "", pace.when));
+  tooltip.replaceChildren(
+    make("strong", "pace-heading", pace.status),
+    make("div", "pace-advice", pace.advice),
+    metrics, reset,
+  );
+}
+
 function showFooterTooltip(target) {
   clearFooterTooltipHoverTimer();
   const text = tooltipText(target);
   if (!text) return;
   footerTooltipTarget = target;
   const tooltip = ensureFooterTooltipNode();
-  const variant = target.getAttribute("data-tooltip-variant");
-  if (variant) tooltip.dataset.variant = variant;
-  else delete tooltip.dataset.variant;
-  tooltip.textContent = text;
+  setFooterTooltipContent(tooltip, target, text);
   tooltip.hidden = false;
   if (tooltip.hasAttribute("popover") && !tooltip.matches(":popover-open")) tooltip.showPopover();
   tooltip.classList.add("visible");
