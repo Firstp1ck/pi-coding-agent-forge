@@ -4,7 +4,9 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
-import catalog from './catalog.json' with { type: 'json' };
+import { catalogFromSources, tracked } from './catalog.mjs';
+
+const catalog = catalogFromSources();
 
 const root = import.meta.dirname;
 const expected = Object.values(catalog).flat().sort();
@@ -14,20 +16,16 @@ const agents = ['-a', 'codex', 'claude-code', 'antigravity', 'cursor', 'opencode
 const source = '@firstpick/agent-skills';
 
 test('catalog accounts for the source skills without vendor and template duplicates', () => {
-  const excluded = new Set([
-    'docx-editor', 'workbook-editor', 'design-patterns', 'refactoring-advisor', 'performance-optimizer',
-    'tech-deep-dive', 'evidence-first-retrieval', 'code-review-prompt', 'git-pr-prompt',
-    'git-branch-name-prompt', 'git-staged-msg-prompt', 'summary-prompt',
-  ]);
+  const excluded = new Set(['docx-editor', 'workbook-editor', 'summary-prompt']);
   assert.equal(new Set(expected).size, expected.length);
   const repo = dirname(root);
-  for (const pkg of readdirSync(repo).filter(entry => entry.startsWith('pi-'))) {
-    const dir = join(repo, pkg, 'skills');
-    if (!existsSync(dir)) continue;
-    for (const name of readdirSync(dir)) {
-      if (!existsSync(join(dir, name, 'SKILL.md'))) continue;
-      assert.equal(catalog[pkg]?.includes(name) ?? false, !excluded.has(name), pkg + '/' + name);
-    }
+  for (const file of tracked) {
+    const [pkg, folder, name, entry, ...rest] = file.split('/');
+    if (folder !== 'skills' || entry !== 'SKILL.md' || rest.length) continue;
+    const manifest = JSON.parse(read(join(repo, pkg, 'package.json')));
+    const deprecated = /^description:\s*["']?Deprecated\b/m.test(read(join(repo, file)));
+    const eligible = !manifest.private && !deprecated && !excluded.has(name);
+    assert.equal(catalog[pkg]?.includes(name) ?? false, eligible, file);
   }
 });
 
@@ -54,6 +52,7 @@ test('an npm consumer can inspect and selectively sync without a Pi install', t 
   writeFileSync(join(project, 'package.json'), '{"name":"fixture","private":true}');
   exec('npm', 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '-D', join(home, archive));
   assert.deepEqual(readdirSync(skills).sort(), expected);
+  assert.deepEqual(JSON.parse(read(join(installed, 'dist/catalog.json'))), catalog);
   assert.deepEqual(readdirSync(join(project, 'node_modules/@firstpick')), ['agent-skills']);
   assert.ok(!existsSync(shared) && !existsSync(claude));
   const list = join(project, 'node_modules/.bin/firstpick-skills');

@@ -11,9 +11,11 @@ The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted
 - The standalone Pi and OMP installation paths are unchanged. Avoid selecting the same workflow here and in an existing installation. Some hosts display duplicate names.
 - Host support for explicit invocation varies. A manual skill's instructions and metadata guide selection. They cannot enforce permissions. Use the host's access controls.
 
-On Linux, Codex 0.177.3 and Claude Code 2.1.346 listed all 123 names in local discovery checks. The installer populated the shared directory for Antigravity, Cursor and OpenCode. Discovery by those clients and execution of every workflow remain unverified.
+In local checks of the initial bundle on Linux, Codex 0.177.3 and Claude Code 2.1.346 listed all 123 names during discovery. The installer populated the shared directory for Antigravity, Cursor and OpenCode. Discovery by those clients and execution of every workflow remain unverified.
 
 ## Select and inspect
+
+The installed package includes `dist/catalog.json` if you want to trace a workflow back to its original package. Each release contains a snapshot. Edits in a Pi or OMP checkout do not update your installed npm dependency.
 
 Run `npx --offline firstpick-skills` for all names and descriptions. An optional name fragment filters the list. `--show <name>` prints the complete instructions. Inspect any helper scripts in the installed dependency before running them.
 

@@ -1,25 +1,10 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import catalog from './catalog.json' with { type: 'json' };
+import { catalogFromSources, corpora, source, tracked } from './catalog.mjs';
 
-const root = resolve(import.meta.dirname, '..');
+const catalog = catalogFromSources();
 const output = join(import.meta.dirname, 'dist');
 const marker = join(output, '.forge-generated');
-const tracked = new Set(execFileSync('git', ['ls-files', '-z', '--', 'pi-*', 'agent-skills/adapters', 'agent-skills/search.mjs'], {
-  cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
-}).split('\0'));
-
-// Only distribute tracked resources. Development checkouts can hold local
-// registries, reports, virtual environments and private test inputs.
-function source(file) {
-  const path = join(root, file);
-  if (!tracked.has(file) || realpathSync(path) !== path || !lstatSync(path).isFile()) {
-    throw new Error('Expected a tracked regular file: ' + file);
-  }
-  return readFileSync(path);
-}
-
 function manual(name, description, body) {
   return [
     '---', 'name: ' + name, 'description: ' + JSON.stringify(description),
@@ -28,14 +13,6 @@ function manual(name, description, body) {
     body.trim(), '',
   ].join('\n');
 }
-
-const corpora = {
-  'arch-linux-local': '/usr/share/doc/arch-wiki/html/en/ (arch-wiki-docs). Check the distribution first and consult references/arch-based-distros.md for derivatives',
-  'hyprland-local': '~/.hyprwiki/content/ (Hyprland Wiki). Check the installed compositor version before applying configuration examples',
-  'nixos-local': '~/.nixoswiki/ (nix.dev for tutorials, nixpkgs for options, Nix for the language). Check references/source-map.md',
-  'quickshell-local': 'QUICKSHELL_DOCS_PATH or ~/.quickshell-docs and its .offline snapshot. Match Quickshell and Qt versions separately and check member ownership, signals and lifecycle',
-  'raspberrypi-local': '~/.raspberrypiwiki/documentation/asciidoc/ (Raspberry Pi Documentation). Match the board, OS release and boot layout before suggesting changes',
-};
 
 function build(pkg, name) {
   const prefix = pkg + '/skills/' + name + '/';
@@ -71,7 +48,7 @@ function build(pkg, name) {
   if (tracked.has(adapter)) {
     const [description, ...body] = source(adapter).toString().split('\n');
     text = manual(name, description, body.join('\n'));
-  } else if (corpora[name]) {
+  } else if (Object.hasOwn(corpora, name)) {
     const description = source(prefix + 'SKILL.md').toString().match(/^description: (.+)$/m)[1];
     const portable = description.replace(/^(Always use|Use automatically)/, 'Use')
       .replace(/ via \w+ tools/, '').replace(/; the user.*$/, '.');
@@ -142,9 +119,7 @@ if (existsSync(output)) {
 mkdirSync(output);
 writeFileSync(marker, '');
 mkdirSync(join(output, 'skills'));
+writeFileSync(join(output, 'catalog.json'), JSON.stringify(catalog, null, 2) + '\n');
 for (const [pkg, names] of Object.entries(catalog)) {
-  for (const name of names) {
-    if (!/^([a-z0-9]+-)*[a-z0-9]+$/.test(name) || name.length > 64) throw new Error('Invalid skill name: ' + name);
-    build(pkg, name);
-  }
+  for (const name of names) build(pkg, name);
 }

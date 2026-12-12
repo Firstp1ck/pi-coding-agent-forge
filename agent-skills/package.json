@@ -15,13 +15,18 @@
     "antigravity"
   ],
   "scripts": {
+    "prepublishOnly": "node build.mjs",
     "prepack": "node build.mjs",
-    "test": "node --test test.mjs"
+    "catalog:check": "node catalog.mjs",
+    "adapters:accept": "node catalog.mjs --accept",
+    "release:plan": "../dev/scripts/release-workflow.sh --root .. --plan --target agent-skills",
+    "test": "node --test test.mjs release.test.mjs"
   },
   "bin": { "firstpick-skills": "./list.mjs" },
   "files": [
     "list.mjs",
     "dist/skills",
+    "dist/catalog.json",
     "TECHNICAL.md",
     "DEVELOPMENT.md"
   ],
