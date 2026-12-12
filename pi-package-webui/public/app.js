@@ -21824,8 +21824,7 @@ async function loadMissingGitUntrackedContent(entry, tabId = gitChangesState.tab
   }
 }
 
-function renderGitUntrackedSection(untracked) {
-  const entries = gitUntrackedEntries(untracked);
+function renderGitUntrackedSection(entries) {
   const wrapper = make("section", "git-diff-section git-diff-section-untracked");
   wrapper.dataset.section = "untracked";
   const header = make("div", "git-diff-section-heading");
@@ -21838,6 +21837,14 @@ function renderGitUntrackedSection(untracked) {
     if (entry.contentMissing) queueMicrotask(() => loadMissingGitUntrackedContent(entry));
   }
   return wrapper;
+}
+
+const gitFileOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function compareGitChangesFiles({ path: a }, { path: b }) {
+  const nameA = a.slice(a.lastIndexOf("/") + 1);
+  const nameB = b.slice(b.lastIndexOf("/") + 1);
+  return gitFileOrder.compare(nameA, nameB) || gitFileOrder.compare(a, b);
 }
 
 function renderGitChangesFileList(body, nav) {
@@ -22145,9 +22152,9 @@ function renderGitChangesDialog() {
     if (diverged && !hasOperation) body.append(renderGitDivergedBar(data));
   }
   const parsedSections = (Array.isArray(data.sections) ? data.sections : [])
-    .map((section) => ({ section, files: parseGitUnifiedDiff(section.diff || "") }))
+    .map((section) => ({ section, files: parseGitUnifiedDiff(section.diff || "").sort(compareGitChangesFiles) }))
     .filter((entry) => entry.files.length > 0);
-  const untracked = gitUntrackedEntries(data.untracked);
+  const untracked = gitUntrackedEntries(data.untracked).sort(compareGitChangesFiles);
   const hasVisibleFiles = parsedSections.length > 0 || untracked.length > 0;
   for (const entry of parsedSections) body.append(renderGitDiffSection(entry.section, entry.files));
   if (untracked.length) body.append(renderGitUntrackedSection(untracked));

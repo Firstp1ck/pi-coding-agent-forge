@@ -549,7 +549,7 @@ For recovery, add `shell=classic` to the address, for example `http://127.0.0.1:
 
 The side-panel **Git** section groups repositories represented by open terminal tabs. Expanding a repository refreshes stale status after a five-minute cache window; live filesystem updates use server-sent events (SSE) to invalidate visible results without periodic Git polling. The context menu provides refresh, stage/unstage, and confirmed discard/delete actions. History shows the latest 30 commits and opens bounded read-only commit diffs.
 
-In **Git Changes**, the file count includes each path once. A path can appear in several groups, including incoming, staged and unstaged changes. Each entry opens the matching diff. Select a file header to fold or expand it. File actions stay with that header as you scroll.
+In **Git Changes**, the file count includes each path once. A path can appear in several groups, including incoming, staged and unstaged changes. The list and diffs use the same order within each group. Filenames sort without regard to case, with `file2.js` before `file10.js`. The full path breaks ties. Each entry opens the matching diff. Select a file header to fold or expand it. File actions stay with that header as you scroll.
 
 On narrower screens, the file count opens the list above the diff. Choosing an entry closes the list. On phones, removed lines appear above their replacements, marked with `-` and `+`. The summary shows nonzero counts. Expand **Fetch details** when available to check the last fetch.
 

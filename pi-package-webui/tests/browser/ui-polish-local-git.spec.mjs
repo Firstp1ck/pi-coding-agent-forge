@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from '@playwright/test';
 import { test as sessionTest } from './session-fixture.mjs';
@@ -257,4 +257,22 @@ test('Git Changes recovers from a failed refresh without losing the previous dif
   await expect(status).not.toContainText('Unable to read repository');
   await page.locator('#gitChangesCloseButton').click();
   await expect(page.locator('#gitChangesDialog')).toBeHidden();
+});
+
+test('Git Changes sorts each group by filename in both the list and the diff', async ({ page, ownership, repo }) => {
+  for (const dir of ['bin', 'lib', 'public']) await mkdir(join(repo.cwd, dir));
+  const tracked = ['public/app.js', 'bin/config.js', 'lib/config.js', 'lib/file2.js', 'bin/file10.js', 'lib/README.md'];
+  for (const path of tracked) await writeFile(join(repo.cwd, path), 'staged\n');
+  repo.git('add', 'bin', 'lib', 'public');
+  for (const path of tracked) await writeFile(join(repo.cwd, path), 'updated\n');
+  const untracked = ['public/about.js', 'bin/worker.js'];
+  for (const path of untracked) await writeFile(join(repo.cwd, path), 'new\n');
+  await openChanges(page, ownership, repo);
+
+  const groups = [['Staged', tracked], ['Unstaged', tracked], ['Untracked', untracked]];
+  const buttons = page.locator('#gitChangesNav .git-changes-file-jump');
+  const files = page.locator('#gitChangesBody .git-diff-file-name');
+  await expect(files).toHaveText(groups.flatMap(([, paths]) => paths));
+  expect(await buttons.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))))
+    .toEqual(groups.flatMap(([group, paths]) => paths.map(path => `${group}: ${path}`)));
 });

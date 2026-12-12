@@ -281,7 +281,7 @@ Switch branches, create a branch, or create a parallel branch worktree for isola
 
 **Optional feature needed:** None — the Git status and diff viewer are included in Pi Web UI core.
 
-Open **Changes** in the footer and pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
+Open **Changes** in the footer. Each group lists files alphabetically by filename. Pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
 
 ### Optional companions and usage
 

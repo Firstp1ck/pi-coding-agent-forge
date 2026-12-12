@@ -1068,7 +1068,7 @@ Session-specific tool and skill choices are independent and always win when thei
 
 ### Git diff viewer
 
-The Git Changes browser test in `tests/browser/ui-polish-local-git.spec.mjs` uses a temporary repository with a partially staged file. It checks that each navigation entry targets its own diff, folding one copy survives refresh without hiding the other, and the first diff remains visible with a long file list.
+The Git Changes browser tests in `tests/browser/ui-polish-local-git.spec.mjs` check that the navigation list and diff sections follow the same filename order across directories. With a partially staged file in a temporary repository, they also verify that each navigation entry targets its own diff, folding one copy survives refresh without hiding the other, and the first diff remains visible with a long file list.
 
 - **What it is:** A browser diff dialog for current Git changes in the active workspace.
 - **What you can do:** Review staged, unstaged, untracked, and incoming changes; jump between files; see additions/deletions with line numbers; and inspect text previews before asking Pi to edit, commit, or create a PR.
