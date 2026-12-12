@@ -60,6 +60,7 @@ test.afterAll(async () => {
 });
 
 async function openControls(page) {
+  await page.route("**/api/update-status*", (route) => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.goto(baseURL);
   await page.locator("#updateNotification").evaluate((notification) => { notification.hidden = true; notification.classList.remove("show"); });
   const sidePanel = page.locator("#sidePanel");
@@ -75,18 +76,19 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
 
   const rows = page.locator("#sidePanelSectionControls .control-row");
   const rowLabels = [
-    "Model",
-    "Thinking effort",
-    "Thinking output",
+    "Default model",
+    "Default thinking effort",
+    "Default thinking output",
     "Desktop layout",
-    "Compact session navigation",
+    "Session navigation",
+    "When sending while busy",
     "Thread placement",
     "Control Deck placement",
     "Theme mode",
     "Theme",
     "Background",
     "Notifications",
-    "Compact mode (Experimental)",
+    "Output mode (Experimental)",
     "Connection",
     "PIN protection",
     "Network access",
@@ -94,8 +96,8 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
   ];
   await expect(rows.locator(".control-row-label")).toHaveText(rowLabels);
   const visibleRows = rows.filter({ visible: true });
-  const hiddenNetworkRows = new Set(["Connection", "PIN protection", "Network access"]);
-  await expect(visibleRows.locator(".control-row-label")).toHaveText(rowLabels.filter((label) => !hiddenNetworkRows.has(label)));
+  const hiddenInClassic = new Set(["Session navigation", "When sending while busy", "Connection", "PIN protection", "Network access"]);
+  await expect(visibleRows.locator(".control-row-label")).toHaveText(rowLabels.filter((label) => !hiddenInClassic.has(label)));
   for (let index = 0; index < await visibleRows.count(); index += 1) {
     const columns = await visibleRows.nth(index).evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(" ").filter(Boolean));
     assert.equal(columns.length, 2, `visible setting row ${index + 1} should have two grid columns`);
@@ -105,7 +107,7 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
   await thinkingLabel.hover();
   const tooltip = page.locator("#footerFloatingTooltip");
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText("hidden reasoning");
+  await expect(tooltip).toContainText("Default reasoning effort");
   const box = await tooltip.boundingBox();
   assert.ok(box, "tooltip should have a visible bounding box");
   assert.ok(box.x >= 0 && box.y >= 0, "tooltip should stay inside the top and left viewport edges");
@@ -115,7 +117,7 @@ test("Controls use aligned name and parameter columns with viewport-safe tooltip
   await thinkingLabel.focus();
   await page.keyboard.press("Enter");
   await expect(tooltip).toBeVisible();
-  await expect(tooltip).toContainText("hidden reasoning");
+  await expect(tooltip).toContainText("Default reasoning effort");
 });
 
 test("Controls stay two-column and touch-sized on a narrow viewport", async ({ page }) => {

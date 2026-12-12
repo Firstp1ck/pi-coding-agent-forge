@@ -198,6 +198,73 @@ node tests/append-system-http.test.mjs
 node tests/append-system-selector-static.test.mjs
 ```
 
+## API request trust gate
+
+Every `/api/*` request passes `assertApiRequestAdmission(req, url)` in `bin/pi-webui.mjs` before any route, including remote-PIN and recovery routes, runs. It calls `evaluateApiRequestTrust(req, context)` from `lib/trust-boundaries.mjs`, which returns `{ allowed: true }` or `{ allowed: false, statusCode, reason, message }`. Checks run in this order, and the first failure wins:
+
+1. **`host` (403):** `isAllowedHostAuthority()` accepts loopback authorities (`isLoopbackHostAuthority`), non-wildcard bind hosts (`currentHost`, `options.host`), interface addresses from `localInterfaceHostAddresses()` while `currentHost` is not loopback, and parsed `--allowed-host` / `PI_WEBUI_ALLOWED_HOSTS` entries. Bind hosts and interface addresses match any port. Allowed entries match any port when bare and the exact port otherwise (including `:80` and `:443`, which are never conflated with an omitted port). The message echoes the sanitized `Host` value and names both configuration sources.
+2. **`origin` (403):** when `Origin` is present (all methods), its hostname and port must equal the validated `Host` authority. Scheme is deliberately not compared, so TLS-terminating proxies work. Opaque or non-HTTP origins fail.
+3. **`fetch-site` (403):** on non-GET/HEAD requests, a present `Sec-Fetch-Site` must be `same-origin` or `none`. `Sec-Fetch-Mode` alone never marks a browser request, because Node `fetch` sends `sec-fetch-mode: cors`.
+4. **`content-type` (415):** POST/PUT/PATCH/DELETE requests that declare a body (`Content-Length > 0` or any `Transfer-Encoding`) must use `application/json`. Bodyless callers such as `index.ts` `requestWebuiShutdown` and `pi-package-remote-webui` `openNetwork`/`closeNetwork` need no content type. Every current body-reading route uses `readJsonBody`, so there is no upload exemption.
+
+`X-Forwarded-*` and `Forwarded` are never read. `localInterfaceHostAddresses()` returns IPv4 and IPv6 addresses (IPv6 bracketed, zone id dropped, at match time) and caches them for 2 seconds. It is intentionally separate from `localNetworkAddresses()`, which must stay IPv4-only because it builds the shareable `networkStatus().networkUrls`.
+
+Route-specific contracts kept on top of the gate:
+
+- `/api/themes/custom` maps gate rejections to `THEME_CROSS_SITE_BLOCKED` (origin or fetch-site) and `THEME_JSON_REQUIRED` (content-type); `requireCustomThemeJsonRequest` still requires JSON even without a body.
+- `requireAppendSystemRequest` still requires a loopback `Host` and rejects cross-site `Sec-Fetch-Site` on GET discovery.
+- Workflow-policy and session-summary mutations no longer carry route-local copies of the gate; their 415/403 behavior comes from the shared gate.
+
+`requireLocalhostRoute(req, pathname)` throws a plain `Error` (HTTP 500) when `pathname` is missing from `LOCALHOST_ONLY_POST_ROUTES` (defined canonically in `lib/server/route-policy.mjs` and re-exported by `lib/trust-boundaries.mjs`), so a forgotten registry entry cannot silently drop the localhost guard. GET-only checks such as `/api/update/startup-probe` are enforced via `ROUTE_POLICIES` and `requireLocalhost()` directly rather than `LOCALHOST_ONLY_POST_ROUTES`. `tests/native-parity-harness.test.mjs` scans the server for handlers that call `requireLocalhostRoute(req, url.pathname)` and asserts each path is registered.
+
+For the OMP backend, `enforceRoutePolicyPreamble()` runs right after `shouldChallengeRemoteAuth()`, returning 501 for Pi-management routes without letting unauthenticated remote clients probe the backend.
+
+## SSE lifecycle, atomic tab transitions, and canonical route policy
+
+### SSE `/api/events` ordering and cleanup
+
+`GET /api/events` registers `req`/`res` disconnect listeners before awaiting `resolvedPiRuntimeVersions()`, then rechecks disconnection, socket liveness, and tab existence before writing headers or registering the client in `tab.sseClients`. The initial `: connected\n\n` comment and `webui_connected` payload (including `bootIdentity`) are coalesced into one write inside `res.cork()`/`res.uncork()` so the first TCP chunk deterministically carries `webui_connected` before live tab events. Each connected client stores its `.unref()`'d keepalive interval on `client.keepAliveTimer`, and `evictSlowSseClient(client)` in `lib/server/sse-delivery.mjs` clears both `backpressureTimer` and `keepAliveTimer`. All SSE teardown paths (`closeTab`, `discardTab`, `closeSseClientsForRebind`, `closeSseClientsForRemoteAuthChange`, `shutdown`, and request close) route through `evictSlowSseClient(client)`. `sendJson` and `sendError` guard against `res.headersSent || res.writableEnded || res.destroyed` so post-header errors end safely without throwing `ERR_HTTP_HEADERS_SENT`.
+
+### Atomic tab transitions, activity hygiene, and background loops
+
+`beginTabTransition(tab, kind)` enforces a per-tab transition lock and generation shared across `restartTabRpc`, `performTabCwdUpdate`, and `closeTab`: concurrent reload or working-folder transitions fail with 409, and `closeTab`/`discardTab` immediately invalidate any in-flight transition so a late spawn is stopped and never attached to a closed tab. Both `restartTabRpc` and `performTabCwdUpdate` pre-validate state/CWD/launch resolution before tearing down tab state, retain `tab.rpcUnsubscribe` until replacement commits, and in direct mode await confirmed `oldRpc.stop()` termination before spawning a replacement `PiRpcProcess` (refusing replacement with 502 if termination fails so two children never write the same `--session` file concurrently). `writeForkedSessionFromEntries` ensures the parent session directory exists before writing forked `.jsonl` files.
+
+RPC send error handlers (`handlePromptRequest`, generic POST dispatch, and `handleActionFeedback`) clear `tab.activity.isWorking` only on definite pre-send failures (`isDefinitePreSendRpcError`: transport not running, admission fence, or pre-write serialization errors) and preserve working state on unknown-outcome timeouts (`PI_RPC_STDIN_WRITE_TIMEOUT`, `RPC_SUPERVISOR_REQUEST_TIMEOUT`, RPC response timeouts). Background native update admission (250 ms) and update-job recovery (1,000 ms) loops run as non-overlapping `.unref()`'d self-rescheduling timers cancelled during `shutdown()`, and the Pi update-job poller is skipped under `--agent omp`.
+
+### Canonical route policy registry
+
+`lib/server/route-policy.mjs` is the single source of truth for guarded route metadata across files, tabs, updates, and system/network endpoints (`ROUTE_POLICIES`, `LOCALHOST_ONLY_POST_ROUTES`, `matchRoutePolicy`, `enforceRoutePolicyPreamble`). `lib/trust-boundaries.mjs` imports and re-exports `LOCALHOST_ONLY_POST_ROUTES` directly from `lib/server/route-policy.mjs`. `bin/pi-webui.mjs` enforces `enforceRoutePolicyPreamble()` once at `/api/*` dispatch after remote PIN auth while preserving route handler bodies and exact pre-existing status codes and messages. `GET /api/tabs` also returns HTTP 503 until `startupProbeReady` is set after initial tab restoration completes, preventing reconnecting browsers from retiring live drafts or prompt history against empty or partial startup snapshots.
+
+### Supervisor socket fallback, transport hardening, and helper modules
+
+- `lib/rpc-supervisor-state.mjs` exposes `inspectSupervisorState()` (keeping `readSupervisorState()` compatible) and keeps the legacy `<agentDir>/webui/rpc-supervisor-<scope>.sock` path whenever it fits within the OS `sun_path` limit (107 bytes on Linux, 103 bytes on other POSIX). Only when that path exceeds the limit does it fall back to an `lstat`-verified `0700` per-user runtime directory (`$XDG_RUNTIME_DIR/pi-webui` or `os.tmpdir()/pi-webui-<uid>`), while validating and adopting/cleaning up scope-bound recorded sockets across environment transitions. Unreadable/corrupt state with a live supervisor PID fails closed instead of overwriting.
+- `lib/process-tree.mjs` tracks process groups even after the leader exits (`terminateProcessGroup`, `processGroupExists`, `stopProcessTree`), used by `bin/pi-webui-rpc-supervisor.mjs`, `lib/server/rpc-transports.mjs` (detached direct `PiRpcProcess` with `stdin` error handling, bounded drain, and FIFO dispatch), and `lib/server/git-mutations.mjs`.
+- `lib/server/workspace-files.mjs` serializes saves per canonical target, returns opaque SHA-256 `revision` tokens round-tripped via `expectedRevision` by `public/project-file-viewer-controller.mjs` (preserving legacy `mtimeMs` compatibility with a sub-5 ms overlap guard), re-checks captured workspace CWD before writing, and uses unique `"wx"` temp files. `lib/live-directory-watcher.mjs` pools one recursive `fs.watch` per canonical root (keyed by `watch` implementation via `WeakMap`) across `git-live-watcher.mjs` and `workspace-files-live-watcher.mjs`, evicting closed native watchers cleanly.
+- `lib/webui-helper-core.mjs` composes `lib/helper/pi-session-shims.mjs` (shared `AsyncLocalStorage` session context + once-per-method diagnostics for missing Pi prototype methods), `lib/helper/resource-sampling-policy.mjs` (host-neutral, zero Pi runtime imports), and `lib/helper/subagent-observer.mjs`.
+
+### Browser resilience, tab-scoped retirement, and Git footer controller
+
+- `public/api-recovery.mjs` owns bounded per-call overridable GET/HEAD deadlines (covering both headers and body reads so timeouts escape `.catch(() => ({}))`), caller-abort composition, and `HEALTH_PROBE_TIMEOUT_MS`. `public/app.js` syncs `bootIdentity` from `webui_connected` and `/api/health`, handles `webui_tab_closing` / `webui_cwd_change_failed` / `pi_stdin_error`, preserves promoted-tab text on `/api/model` failure in `sendEmptyStartPrompt`, and retries `GET /api/tabs` HTTP 503 boundedly during initial boot (`refreshTabsDuringStartup`).
+- `public/tab-scoped-state.mjs` (`createTabScopedRegistry`) registers every per-tab collection, timer map, and disposer alongside its declaration in `public/app.js` and `public/git-footer-controller.mjs`, retiring closed tab IDs on authoritative `syncTabMetadata` snapshots while isolating per-entry errors and ignoring incomplete snapshots (`startupReady === false` / `complete === false`).
+- `public/git-footer-controller.mjs` (`createGitFooterController`) owns the six `gitFooter*ByTab` collections, Pi calibration refresh timers, payload settlement/fallback/caching, draft preview, sync actions, branch/worktree picker, context menu, and visibility dialog using `{ getContext, isCurrent, isAlive, tabScopedState }`.
+- All three modules are precached in `public/service-worker.js` `APP_SHELL` and verified by `tests/asset-manifest-coherence.test.mjs`, `tests/api-recovery.test.mjs`, `tests/tab-scoped-state.test.mjs`, `tests/git-footer-controller.test.mjs`, `tests/browser/api-recovery.spec.mjs`, and `tests/browser/tab-state-retirement.spec.mjs`.
+
+### Focused validation
+
+- `tests/route-policy.test.mjs`: single-source-of-truth identity checks, table integrity, and real-HTTP local-vs-remote Pi and OMP matrices.
+- `tests/tab-lifecycle-failures-harness.test.mjs`: delayed-exit and SIGTERM-ignoring direct reload/CWD sequencing, failed-stop refusal, failed-reload listener preservation, concurrent transition 409/close races, pre-send vs unknown-outcome timeout activity checks, early SSE disconnect hygiene, and post-header response guards.
+- `tests/sse-backpressure-harness.test.mjs`: deterministic first-frame `webui_connected` delivery and slow-client eviction.
+
+### Draft routing
+
+`getRequestedTab()` keeps the legacy first-tab fallback only when no tab id and no draft marker are present. `draft=1` (query) or `draft: true` (body) without a tab id throws 409, because a draft has no tab and the fallback would act on an unrelated one. `optionalRequestedTab()` and `GET /api/themes` return `null` for drafts instead, so draft-safe reads keep working. `requestedTabOrDraftTarget()` resolves the draft `cwd` through `resolveCwd()` (relative to `options.cwd`, `~` expanded) and rejects any path that `resolveNoProjectWorkspace()` classifies as, or refuses as, a managed No Project folder.
+
+### Tests
+
+- `tests/request-trust-gate.test.mjs`: unit matrix for parsing, allowed-host normalization, Host/Origin/Sec-Fetch-Site/Content-Type decisions, spoofed forwarding headers and the fail-closed localhost registry.
+- `tests/http-mutation-admission-harness.test.mjs`: real server on a wildcard and a loopback bind, including invalid startup configuration, IPv4/IPv6 interface Hosts, TLS-proxy Origins, bodyless CLI shapes, draft 409/null routing and No Project draft rejection. Cases that need an external interface print `SKIP:` and are listed in the final line.
+- `tests/http-endpoints-harness.test.mjs` and `tests/append-system-http.test.mjs` cover the preserved route contracts.
+
 ## Shell rollout initialization
 
 Immediately after CLI and startup-CWD validation, before service construction, registry initialization or restore reads, the server calls initializeWebuiShellRollout from the canonical settings store. Prior-use evidence includes the default settings root, legacy config root, XDG Web UI state, configured agent Web UI state and explicit fast-pick, optional-feature migration and restore paths. Only absence proven under the bounded sibling initialization lock can qualify a default root as fresh. Custom settings targets and ambiguous evidence cannot establish freshness. The existing settings lock and private atomic writer persist the raw-preserving version-1 shellRollout marker without changing settings schema 8, layout v3 or layout revisions. Generic settings reads never initialize the marker.
@@ -293,7 +360,7 @@ node tests/syntax-highlight.test.mjs
 node tests/syntax-highlighting-static.test.mjs
 ```
 
-`tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, asset/cache revision coherence, and documentation coverage. When changing browser assets, advance `styles.css?v=`, `app.js?v=`, and `CACHE_NAME` together; several static tests assert those exact values.
+`tests/syntax-highlight.test.mjs` covers all 23 profiles and 58 aliases with exact round-trip assertions, representative token classes, prototype-pollution-style alias names, malicious-looking markup source, non-string input, and exact/over-limit character and line boundaries. `tests/syntax-highlighting-static.test.mjs` covers renderer wiring, the absence of HTML sinks, theme-token mapping against `THEME_TOKEN_GROUPS`, CSS fallbacks, app-shell closure, and documentation coverage. Asset and cache-manifest coherence (`APP_SHELL` completeness, static imports, `index.html` references, and valid `CACHE_NAME` format) is enforced centrally by `tests/asset-manifest-coherence.test.mjs` rather than literal version pins in individual static tests; full production JS/MJS syntax checking is enforced by `tests/syntax-check.mjs`.
 
 ## Queue assertion performance
 
@@ -929,8 +996,14 @@ Product screenshots are maintained in the [user-facing README](README.md#feature
 
 ### Thinking effort picker
 
-- **What it is:** A browser picker for Pi's model thinking/reasoning effort setting.
-- **What you can do:** Switch between `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`, confirm the effective effort in the footer, and tune speed/cost/quality before sending a prompt.
+- **What it is:** A thread-bounded browser picker in the Git footer for Pi's model thinking/reasoning effort setting.
+- **What you can do:** Switch between `off`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max` for the active thread (or draft before first send), confirm the effective or pending effort in the footer, and tune speed/cost/quality without affecting other open threads.
+
+### WebUI session defaults (`Controls → WebUI defaults`)
+
+- **Storage:** `sessionDefaults` in `~/.pi/webui/settings.json` (`{ model: { provider, modelId } | null, thinkingLevel: string | null, thinkingOutputVisible: boolean | null }`), normalized and merged atomically by `lib/server/settings-store.mjs`.
+- **HTTP API:** `GET /api/webui-defaults` and `PUT /api/webui-defaults` (registered in `lib/server/route-policy.mjs` under `system-network`, `tab: "none"`). `PUT` validates partial patches, invalidates `draftModelsCache`, and broadcasts `{ type: "webui_defaults_changed", defaults }` to connected clients.
+- **Lifecycle:** `createTab` applies persisted WebUI defaults via RPC (`set_model`, then `set_thinking_level`) only for brand-new threads (`!sessionFile`) and after `new_session`, skipping any field explicitly overridden by `--model`/`--provider`/`--thinking` CLI flags. Resumed, forked, restored, or reloaded tabs keep their own session transcript model and effort. `GET /api/models?draft=1` surfaces effective defaults for draft thread previews.
 
 ### Scoped models
 
@@ -1293,7 +1366,9 @@ Focused ownership checks are the `session-*.test.mjs`, `platform-event-stream.te
 
 `model-catalog-order.mjs` groups model catalog records without changing their identities or the saved scoped-model order. Only explicit `releaseDate` and `release_date` values establish chronology; invalid or absent dates use display-name/ID sorting. The grouped native selector retains origin-session guards and keyboard selection.
 
-`settings-workspace.mjs` indexes configuration destinations and hosts canonical controls. Sampling and Codex speed reads on Settings entry must not mutate settings. Sampling, runner, summary and Git-footer dialogs retain their session/project target through asynchronous work. Footer context actions share the captured command target without requiring the Settings dialog to be open.
+`settings-workspace.mjs` indexes configuration destinations and hosts canonical controls. Sampling, Agent models (`#subagentLaunchSlots`), and Codex speed reads on Settings entry must not mutate settings. `#subagentLaunchSlots` and `.sampling-parameters` use on-demand `canonicalViewHost` borrowing when `destination === "settings" && category === "resources"`, restoring cleanly to their Classic/Activity sections otherwise. Classic collapse state keeps `record.section.classList.contains("collapsed")` as the single source of truth; `setSidePanelSectionCollapsed()` only mirrors `hidden` onto `record.content` when `record.content.parentElement === record.section`, and unmount restores `hidden` from the current section class rather than a stale mount-time snapshot. On Compact exit, `renderFocusedShell()` runs `focusedShell.update({ enabled: false })` → `settingsWorkspace.update({ enabled: false })` → `reconcileControlDeckHosts()` so restored `.side-panel-version-row` and `[data-control-deck-shared-footer]` land in the active Classic deck. Reparented control-group CSS rules in `styles.css` use `:is(.side-panel-controls, :where(.settings-workspace) .control-group)` to preserve exact `(0, 1, 0)` prefix specificity.
+
+Action target validation in `shell-actions.mjs` supports `scope: "draft-ok"` alongside `"session"`, `"project"`, `"tab"`, `"browser"`, and `"server"`, validating `generation`, `draftId`, and `cwd` for drafts (so same-folder draft switches invalidate stale actions) and threading explicit `{ tabId, cwd }` through `nativeCommandApi()` → `api()` → `scopedApiPath()`. Backend `setNativeSettingsData()` in `bin/pi-webui.mjs` supports draft stand-ins (`!tab?.rpc`) by flushing settings without attempting `restartTabRpc()` and returning `tab: null`. Native settings, Safety Guard Setup, Workflow Setup, Auth selector, and `saveSubagentLaunchSlotConfig()` / `reloadActiveTabForSubagentLaunchSlots()` guard async load/save continuations with dialog generations or request tokens plus target identity checks. Settings search enforces `mutatesOnInvoke: true` on state-changing actions (`conversation:tool-output`, `settings:show-controls`, `settings:reset-controls`) so search focuses their card button without mutating state, while read-first Setup dialogs open with `triggerButton` threaded for Escape focus return. Sampling, runner, summary and Git-footer dialogs retain their session/project target through asynchronous work. Footer context actions share the captured command target without requiring the Settings dialog to be open.
 
 The compact composer permits vertical focus recovery in short windows and contains horizontal overflow within its action row. The minimized workflow pair occupies two action cells. `shell-navigation-resize.mjs` owns pointer capture, active-drag Escape handling and effective width bounds; only changed user widths are persisted. Viewport clamping must not overwrite the preferred width.
 

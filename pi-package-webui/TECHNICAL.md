@@ -18,9 +18,9 @@ The sidebar **New thread** button opens a folder palette built by `public/worksp
 Visible text calls Pi conversations threads. Code, element IDs, `/api/tabs` and storage keys still say tab. New threads default to `Thread N`, and stored `Terminal N` titles display as `Thread N` without being rewritten.
 ## Compact desktop preview
 
-Fresh installations default to the compact layout only when the server can establish that no earlier Web UI state exists. Existing installations keep Classic; choose **Controls → Interface → Desktop layout → Compact preview** to switch. Its session navigation can sit on the left or above the conversation. **All tools** supports up to twenty pins, saved with the layout choice in this browser. Settings and inspectors reuse your existing controls and their original scopes. Settings groups Appearance, Models and resources, Features, Accounts, Voice, Connection, System, and Help. Search shows each result’s scope and why a control is unavailable. A result opens its category and original control; browser Back and Forward restore the destination. Search does not apply settings. A Settings gear beside the bottom-left workspace buttons opens this same page. Models and resources includes Sampling, Codex speed and Summary Setup; Appearance includes Git-footer Visibility and saved tool-output expansion; System includes project runner configuration. These controls retain their session, browser, global or project scope as shown. Runtime settings and Features Setup remain the home for their existing preferences. **All tools → Model shortcuts** opens the scoped model picker; **Use advanced model shortcuts** or **Use simple model shortcuts** changes its layout while retaining saved ordering. The footer Model chip opens your saved scoped picker and restores keyboard focus when you close it.
+Fresh installations default to the compact layout only when the server can establish that no earlier Web UI state exists. Existing installations keep Classic; choose **Controls → Interface → Desktop layout → Compact preview** to switch. Its **Session navigation** can sit in a left **Sidebar** or a **Top bar** above the conversation, and the Settings gear stays visible in both modes (when navigation is collapsed, open **All tools** with `Ctrl/Cmd+K` and choose **Settings**). Layout-specific controls appear only in the layout where they take effect: Classic thread and Control Deck placement stay in Classic, while **Session navigation** and **When sending while busy** appear in Compact **Settings → Appearance** (stored choices for the other layout are preserved). **All tools** supports up to twenty pins, saved with the layout choice in this browser. Settings and inspectors reuse your existing controls and their original scopes. Settings groups Appearance, Models and resources, Features, Accounts, Voice, Connection, System, and Help. Search shows each result’s scope and why a control is unavailable. Selecting a control or state-changing action from search reveals and focuses it without applying changes; read-first Setup and guidance dialogs open directly and return focus to their card when closed. Browser Back and Forward restore the destination without reopening dialogs. Models and resources includes WebUI defaults, Sampling, Codex speed, **Agent models**, Guided Git Setup, Runtime settings, and Summary Setup; Appearance includes **When sending while busy**, Git-footer Visibility, saved tool-output expansion, and Control visibility (filtered to controls active in Compact); System includes **Output mode (Experimental)**, Workflow Permission Setup, Safety Guard Setup, and project runner configuration. On a draft before a session starts, **Runtime settings** opens with live-session controls disabled so browser and global settings can still be saved, **Accounts** sign-in/logout stay available, **Voice** explains that a session is required before loading Piper voices, and **Connection** distinguishes whether Remote WebUI needs to be enabled in **Features** or is waiting for an active session. **All tools → Model shortcuts** opens the scoped model picker; **Use advanced model shortcuts** or **Use simple model shortcuts** changes its layout while retaining saved ordering. The footer Model chip opens your saved scoped picker and restores keyboard focus when you close it.
 
-The footer **Model** chip opens the saved scoped picker directly, retaining simple or provider-grouped layout, ordering, keyboard selection and Escape focus return. **All tools → /model** opens the complete model catalog, grouped alphabetically by provider. Within each provider, explicit release dates sort newest first; models without dates follow in alphabetical order by name. The current model stays marked within its group. Search retains matching provider groups. Your saved scoped-model ordering is unchanged. Footer model and effort controls show the session's effective values. Selecting a model applies it once and does not restart an in-progress response. Selecting effort while running or compacting saves it for the next prompt; the footer distinguishes current and pending effort. A failed selection stays in its picker with an error and can be retried. Global and exact-model defaults remain in Setup.
+The footer **Model** chip opens the saved scoped picker directly, retaining simple or provider-grouped layout, ordering, keyboard selection and Escape focus return. **All tools → /model** opens the complete model catalog, grouped alphabetically by provider. Within each provider, explicit release dates sort newest first; models without dates follow in alphabetical order by name. The current model stays marked within its group. Search retains matching provider groups. Your saved scoped-model ordering is unchanged. Footer model and effort controls show and update only the active thread’s effective values; changing them in one thread does not affect other open threads or saved defaults. Selecting a model applies it once and does not restart an in-progress response. Selecting effort while running or compacting saves it for the next prompt; the footer distinguishes current and pending effort. **Controls → WebUI defaults** (and **Settings → Models and resources** in compact layout) configures the WebUI default model, default thinking effort, and default thinking output visibility stored in `~/.pi/webui/settings.json`. Changing WebUI defaults applies to newly created threads and `/new` sessions (and updates thinking output visibility immediately) without changing already open threads; choosing **Use Pi default** falls back to Pi’s own settings. Pi’s separate TUI `Hide thinking block` preference lives under **Runtime settings → Native TUI advanced** and does not override WebUI transcript visibility. Picking a light or dark theme from the Theme selector also aligns **Theme mode** with that theme’s scheme so your choice persists across reloads. Explicit `--model`, `--provider`, or `--thinking` CLI flags passed to `pi-webui` take precedence over persisted WebUI defaults. Global and exact-model resource defaults remain in Setup.
 
 **Overview** in the conversation header opens a floating card at the top right. It shows the selected session’s folder, Git summary, runner, agents, queue, context and available provider limits. Select a row to open its controls. Close the card or use Overview again to dismiss it; this browser remembers your choice. Data that has not loaded is marked as unavailable or not loaded. The overview grows with its content and can reflow into columns when the conversation is wide enough. In short windows, you can scroll the whole card to reach content that cannot fit on screen. It does not start background refreshes or stop work when closed.
 
@@ -135,6 +135,7 @@ Useful options:
 - `--host` and `--port` change the listening address.
 - `--output-mode normal|compact-v1` chooses the default output style.
 - `--remote-auth` enables PIN protection for non-local browsers.
+- `--allowed-host <host[:port]>` accepts an extra name in the HTTP `Host` header, such as a reverse-proxy or DNS name. Repeat it for several names. See [Remote access](#remote-access).
 - `--migration-dry-run` previews optional-feature migration without changing packages.
 
 Without `--cwd`, a fresh start opens **No Project** with no active session or Pi child. The first submitted message creates a conversation and its own working directory. Existing supervised sessions and explicit restore information take precedence. This does not enable `--no-session`; conversations still persist normally.
@@ -177,6 +178,7 @@ Common overrides:
 - `PI_WEBUI_HOST` and `PI_WEBUI_PORT` set the default address.
 - `PI_WEBUI_PI_BIN` overrides the selected backend executable, like `--pi`.
 - `PI_WEBUI_REMOTE_AUTH=1` starts with PIN protection enabled.
+- `PI_WEBUI_ALLOWED_HOSTS=name1,name2:port` adds allowed `Host` names, like repeated `--allowed-host` options. Both sources are combined.
 - `PI_WEBUI_OUTPUT_MODE=normal|compact-v1` sets the default output style.
 - `PI_WEBUI_SETTINGS_FILE` chooses another settings file.
 - `PI_SESSION_SUMMARY_CONFIG_FILE` chooses another session-summary profile.
@@ -539,6 +541,29 @@ Web UI listens on localhost by default. Do not expose it directly to an untruste
 
 Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection details, and PIN protection. When LAN access is open, the same control toggles to "Close for network". Close LAN access when finished. PIN protection is a trusted-network convenience, not hardened multi-user authentication.
 
+### Allowed host names
+
+Every API request is checked before it runs. Web UI accepts a request only when its HTTP `Host` header names one of these:
+
+- a loopback address: `localhost`, any `127.x.x.x` address, or `[::1]`, on any port;
+- the address given with `--host` or `PI_WEBUI_HOST`, unless it is a wildcard such as `0.0.0.0` or `::`;
+- while LAN access is open (or Web UI listens on a wildcard address), the computer's own IPv4 and IPv6 network addresses;
+- names you add with `--allowed-host` or `PI_WEBUI_ALLOWED_HOSTS`.
+
+This protects the local server from DNS-rebinding pages that try to reach it under a foreign name. A rejected request gets HTTP 403 with the rejected `Host` value and a hint to use `--allowed-host`.
+
+Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare name such as `pi.example.com` matches any port. `pi.example.com:8443`, `pi.example.com:80`, and `pi.example.com:443` match only that exact port. Write IPv6 addresses in brackets, for example `[2001:db8::1]:31415`. Wildcards, URLs, and paths are not accepted: an invalid entry stops startup with an error that names the bad value.
+
+`/webui-start` passes its environment to the server, so set `PI_WEBUI_ALLOWED_HOSTS` before starting Pi when you launch Web UI from Pi.
+
+### Browser and reverse-proxy rules
+
+- When a browser sends an `Origin` header, its host name and port must match the `Host` header. The scheme is not compared, so a proxy that serves `https://pi.example.com` and forwards plain HTTP to Web UI works.
+- Changes from a browser (any method other than GET or HEAD) must come from the same origin. Requests marked `Sec-Fetch-Site: same-site` or `cross-site` are rejected.
+- Request bodies must be JSON (`Content-Type: application/json`). Requests without a body, such as a plain `POST` to shut down or open the network, need no content type.
+- `X-Forwarded-Host`, `X-Forwarded-Proto`, and `Forwarded` headers are ignored for these checks. Configure your proxy to pass the public host name through unchanged (for nginx, `proxy_set_header Host $host;`) and add that name with `--allowed-host`.
+- Allowing a host name does not bypass localhost-only actions or the remote PIN. Those still depend on the real client address.
+
 ## Keyboard shortcuts
 
 | Shortcut | Action |
@@ -558,6 +583,8 @@ Use `@firstpick/pi-package-remote-webui` for trusted-LAN access, QR connection d
 
 ## Troubleshooting
 
+- If the browser shows `Host "…" is not allowed for Pi Web UI API requests`, you are using a name Web UI does not know. Start it with `--allowed-host <that name>` or add the name to `PI_WEBUI_ALLOWED_HOSTS`. Check that your reverse proxy keeps the original `Host` header.
+- A "needs an open Pi conversation" message means a draft tried an action that requires a running conversation. Send the draft first, then retry.
 - Use `/webui-status detailed` when the browser cannot reconnect or a tab looks stale.
 - Keep the same port and Pi configuration location when restarting for session continuity.
 - Explicitly stop managed tabs before disabling continuity or removing private runtime files.

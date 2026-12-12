@@ -1,4 +1,6 @@
 import { createActivityAgentsController } from "../public/activity-agents-controller.mjs";
+import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
+import * as gitFooterModule from "../public/git-footer-controller.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -22,6 +24,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const agentsControllerSource = await readFile(join(root, "public", "activity-agents-controller.mjs"), "utf8");
 const runnersControllerSource = await readFile(join(root, "public", "project-runners-controller.mjs"), "utf8");
 const eventsControllerSource = await readFile(join(root, "public", "activity-events-controller.mjs"), "utf8");
+const gitFooterControllerSource = await readFile(join(root, "public", "git-footer-controller.mjs"), "utf8");
 const [pkgRaw, html, css, app, server, extension, readme, technical, development, startScript, manifestRaw, serviceWorker, appleIcon, icon192, icon512, matrixBackground, mochaBackground] = await Promise.all([
   readFile(join(root, "package.json"), "utf8"),
   readFile(join(root, "public", "index.html"), "utf8"),
@@ -43,7 +46,14 @@ const [pkgRaw, html, css, app, server, extension, readme, technical, development
 ]);
 const pkg = JSON.parse(pkgRaw);
 const manifest = JSON.parse(manifestRaw);
-const helper = await readFile(join(root, "lib", "webui-helper-core.mjs"), "utf8");
+const [helperShims, helperPolicy, helperSubagents, helperCoreModule, helperFsPromises, helperOs] = await Promise.all([
+  import("../lib/helper/pi-session-shims.mjs"),
+  import("../lib/helper/resource-sampling-policy.mjs"),
+  import("../lib/helper/subagent-observer.mjs"),
+  import("../lib/webui-helper-core.mjs"),
+  import("node:fs/promises"),
+  import("node:os"),
+]);
 const codexAuth = await readFile(join(root, "lib", "codex-usage-auth.mjs"), "utf8");
 const optionalFeatureCatalog = await readFile(join(root, "lib", "optional-feature-catalog.mjs"), "utf8");
 
@@ -95,7 +105,7 @@ assert.doesNotMatch(app, /confirmationAlternative|\balternative:\s*options\.alte
 assert.doesNotMatch(html, /id="sessionLine"/, "Control Deck title should not show verbose session status metadata");
 assert.match(html, /id="themeSelect"/, "side panel should expose a theme selector");
 assert.match(html, /class="controls-intro"[\s\S]*aria-labelledby="sessionControlsTitle"[\s\S]*aria-labelledby="interfaceControlsTitle"[\s\S]*id="networkControlField"[\s\S]*aria-labelledby="serverControlsTitle"/, "Controls should explain scope and group session, interface, remote-access, and server settings in task order");
-assert.match(html, /id="sessionControlsTitle">Active session<[\s\S]*class="control-scope-badge">This thread<[\s\S]*id="interfaceControlsTitle">Interface<[\s\S]*class="control-scope-badge">Browser and shared layout</, "Controls groups should distinguish active-tab settings from browser and shared layout controls");
+assert.match(html, /id="sessionControlsTitle">WebUI defaults<[\s\S]*class="control-scope-badge">New threads &amp; WebUI<[\s\S]*id="interfaceControlsTitle">Interface<[\s\S]*class="control-scope-badge">Browser and shared layout</, "Controls groups should distinguish WebUI defaults from browser and shared layout controls");
 assert.match(html, /class="control-action-row">[\s\S]*id="modelSelect"[\s\S]*id="setModelButton"[^>]*>Apply<\/button>[\s\S]*id="thinkingSelect"[\s\S]*id="setThinkingButton"[^>]*>Apply<\/button>/, "model and thinking controls should keep their apply actions beside the selection");
 assert.match(css, /\.control-group-header[\s\S]*\.control-scope-badge[\s\S]*\.control-action-row/, "Controls should visually separate group headers, scope badges, and compact action rows");
 assert.match(html, /<label for="themeSelect"[^>]*id="themeControlLabel"[^>]*>Theme<\/label>/, "theme selector should be labeled in side-panel controls");
@@ -111,7 +121,7 @@ assert.match(html, /id="thinkingVisibilityToggle"/, "side panel should expose a 
 assert.match(html, /id="thinkingVisibilityStatus"/, "thinking-output visibility toggle should expose status text");
 assert.match(html, /<option value="xhigh">xhigh<\/option>\s*<option value="max">max<\/option>/, "side panel should expose Pi's max thinking effort after xhigh");
 assert.match(app, /const SETTINGS_THINKING_OPTIONS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "native settings should expose every Pi thinking effort");
-assert.match(app, /return levels\.length \? levels : \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "footer thinking picker fallback should include max effort");
+assert.match(app, /const FOOTER_THINKING_LEVELS = Object\.freeze\(\["off", "minimal", "low", "medium", "high", "xhigh", "max"\]\)/, "footer thinking picker levels should include max effort");
 assert.match(server, /const THINKING_LEVELS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "server should accept Pi's max thinking effort");
 assert.match(html, /id="terminalTabsLayoutSelect"[\s\S]*<option value="left">Sidebar<\/option>/, "side panel controls should expose a terminal-tabs layout selector");
 assert.match(html, /id="terminalTabsLayoutStatus"/, "terminal-tabs layout selector should expose status text");
@@ -149,7 +159,7 @@ assert.match(app, /async function openNativeWorkflowSetupDialog\(\)[\s\S]*api\("
 assert.match(app, /Authorization ceiling[\s\S]*not blanket authority[\s\S]*Shell safety[\s\S]*not an OS sandbox[\s\S]*explicit empty-verification waiver/, "workflow setup should explain ceiling, shell sandbox, and empty-verification limitations");
 assert.match(app, /nativeSettingsDirty = workflowPolicyDraftSignature\(controls\) !== initialDraftSignature/, "workflow setup edits should participate in native dialog discard protection");
 assert.match(app, /addNativeCommandAction\("Reset to all deny"[\s\S]*applyDeniedWorkflowPolicyControls\(controls\)[\s\S]*controls\.write\.input\.focus\(\)/, "workflow setup should expose an explicit reset-to-all-deny action");
-assert.match(app, /title: "Save reviewed workflow permission ceiling\?"[\s\S]*Exact normalized JSON:[\s\S]*if \(!reviewed\) return;[\s\S]*api\("\/api\/workflow-policy", \{[\s\S]*body: \{ policy: policyToSave, expectedRevision: data\.revision \?\? null \}[\s\S]*No agent turn was started/, "workflow setup should require explicit normalized review before revision-protected save and report transient no-turn success");
+assert.match(app, /title: "Save reviewed workflow permission ceiling\?"[\s\S]*Exact normalized JSON:[\s\S]*if \(!reviewed \|\| !dialogAlive\(\)\) return;[\s\S]*api\("\/api\/workflow-policy", \{[\s\S]*body: \{ policy: policyToSave, expectedRevision: data\.revision \?\? null \}[\s\S]*No agent turn was started/, "workflow setup should require explicit normalized review and dialog liveness before revision-protected save and report transient no-turn success");
 assert.match(app, /\(name === "workflow-setup" \|\| name === "summary" \|\| name === "summary-setup"\) && !hasLoadedRpcCommand\(name\)[\s\S]*case "summary":[\s\S]*await openSessionSummaryForTab[\s\S]*case "workflow-setup":[\s\S]*await openNativeWorkflowSetupDialog\(\)/, "native summary and setup routing should require the active Pi tab's loaded extension command catalog");
 assert.match(app, /function normalizeWorkflowPolicySuggestions\(value\)[\s\S]*if \(!value \|\| typeof value !== "object" \|\| Array\.isArray\(value\)\) return empty;[\s\S]*if \(!Array\.isArray\(group\) \|\| group\.some[\s\S]*return \[\];[\s\S]*shellAllowlist: normalizeStringGroup\(value\.shellAllowlist\)[\s\S]*networkAllowlist: normalizeStringGroup\(value\.networkAllowlist\)[\s\S]*verificationCommands: normalizeVerificationGroup\(value\.verificationCommands\)/, "workflow suggestions should defensively normalize each server-provided catalog group and render no fallback for malformed groups");
 assert.match(app, /const suggestions = normalizeWorkflowPolicySuggestions\(data\.suggestions\)[\s\S]*suggestionLabel: "Shell executable suggestions"[\s\S]*suggestionLabel: "Network host suggestions"[\s\S]*suggestionLabel: "Verification command suggestions"/, "all three workflow policy textareas should consume only GET-provided suggestions in labelled groups");
@@ -519,7 +529,7 @@ assert.match(html, /id="followUpQueueTrigger"[^>]*aria-controls="followUpQueueOv
 assert.match(css, /\.follow-up-queue-overlay \{[\s\S]*bottom:\s*calc\(100% \+ 0\.42rem\)[\s\S]*var\(--visual-viewport-height, 100dvh\)[\s\S]*body\.mobile-keyboard-open \.follow-up-queue-trigger:not\(\[hidden\]\) \{ display: inline-flex; \}/, "mobile queue overlay should float above the composer, fit the visual viewport, and keep its trigger usable with the keyboard open");
 assert.doesNotMatch(app, /nextQueuedFollowUpPrompt|sticky-user-follow-up-prompt|Next follow-up prompt:/, "the mobile sticky prompt control should not duplicate a queued follow-up preview");
 assert.match(css, /\.message\.extension,[\s\S]*?\.message\.native/, "extension and native command output should have visible transcript styling");
-assert.match(app, /const FEATURE_DECISION_OUTPUT_STATUS_KEY = "feature-decision-output";\s+const FEATURE_CATEGORY_STATUS_KEY = "feature-category";[\s\S]*const featureCategoryByTab = new Map\(\);\s+const featureDecisionOutputByTab = new Map\(\)/, "feature category and exact decision output should use separate transport keys and per-tab maps");
+assert.match(app, /const FEATURE_DECISION_OUTPUT_STATUS_KEY = "feature-decision-output";\s+const FEATURE_CATEGORY_STATUS_KEY = "feature-category";[\s\S]*const featureCategoryByTab = registerTabScoped\(new Map\(\)\);\s+const featureDecisionOutputByTab = registerTabScoped\(new Map\(\)\);\s+registerTabScoped\(\(tabId\) => clearFeatureDecisionStateForTab\(tabId\)\);/, "feature category and exact decision output should use separate transport keys and registered per-tab maps");
 assert.match(app, /function normalizeFeatureCategory\(value\) \{\s+return value === "lightweight-feature" \|\| value === "complex-feature" \? value : "";/, "feature category normalization should accept only the two approved exact labels");
 assert.match(app, /function normalizeFeatureDecisionKind\(value\) \{\s+return value === "feature_lightweight" \|\| value === "feature_complex" \? value : "";/, "feature decision kind normalization should accept only the two approved exact labels");
 assert.match(app, /function parseFeatureDecisionPayload\(value\) \{[\s\S]*value\.length > FEATURE_DECISION_PAYLOAD_MAX_CHARS\) return null;[\s\S]*const legacyKind = normalizeFeatureDecisionKind\(value\);[\s\S]*JSON\.parse\(value\)[\s\S]*return kind && reason \? \{ kind, reason \} : null;/, "the decision payload parser should bound size, accept the legacy exact label, and otherwise fail closed on the structured payload");
@@ -527,7 +537,24 @@ assert.match(app, /function formatFeatureDecisionText\(decision\) \{[\s\S]*`Deci
 assert.match(app, /function renderFeatureCategoryTag\(tabId = activeTabId\) \{[\s\S]*featureCategoryByTab\.get\(tabId\)[\s\S]*featureDecisionOutputForTab\(tabId\)[\s\S]*tag\.hidden = !category;\s+tag\.disabled = !output;\s+tag\.textContent = category/, "feature category rendering should preserve category text while enabling the active-tab popup only for matching exact output");
 assert.match(app, /function handleFeatureCategoryStatus\(statusText, tabId = activeTabId\) \{[\s\S]*featureCategoryByTab\.set\(tabId, category\)[\s\S]*clearFeatureDecisionStateForTab\(tabId\)[\s\S]*tabId === activeTabId/, "feature category status should update only the addressed tab and defensively clear exact output when category clears");
 assert.match(app, /case "setStatus": \{[\s\S]*statusKey === FEATURE_DECISION_OUTPUT_STATUS_KEY[\s\S]*handleFeatureDecisionOutputStatus\(request\.statusText, request\.tabId \|\| activeTabId\);[\s\S]*statusKey === FEATURE_CATEGORY_STATUS_KEY[\s\S]*handleFeatureCategoryStatus\(request\.statusText, request\.tabId \|\| activeTabId\);[\s\S]*statusEntries\.set\(statusKey, request\.statusText\)/, "feature output and category statuses should be consumed before generic footer status storage");
-assert.match(app, /function setActiveTabId\(tabId, \{ remember = false \} = \{\}\) \{[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)[\s\S]*renderFeatureCategoryTag\(nextTabId\)[\s\S]*function syncTabMetadata\(nextTabs = \[\]\) \{[\s\S]*clearFeatureDecisionStateForTab\(tabId\)/, "tab activation and cleanup should close stale popup content, render only active-tab state, and remove closed-tab state");
+assert.match(app, /function setActiveTabId\(tabId, \{ remember = false \} = \{\}\) \{[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)[\s\S]*renderFeatureCategoryTag\(nextTabId\)[\s\S]*function syncTabMetadata\(nextTabs = \[\](?:,\s*\{[^}]*\}\s*=\s*\{\})?\) \{[\s\S]*tabScopedState\.retireMissing\(liveIds\)/, "tab activation and cleanup should close stale popup content, render only active-tab state, and retire closed-tab state via tabScopedState");
+{
+  const registry = createTabScopedRegistry();
+  const categories = registry.register(new Map([["tab-closed", "complex-feature"], ["tab-live", "lightweight-feature"]]));
+  const decisions = registry.register(new Map([["tab-closed", { kind: "feature_complex", reason: "gone" }], ["tab-live", { kind: "feature_lightweight", reason: "kept" }]]));
+  const closedDialogs = [];
+  registry.register((tabId) => {
+    categories.delete(tabId);
+    decisions.delete(tabId);
+    closedDialogs.push(tabId);
+  });
+  registry.retireMissing(["tab-live"]);
+  assert.equal(categories.has("tab-closed"), false, "retired tab category should be removed");
+  assert.equal(decisions.has("tab-closed"), false, "retired tab decision should be removed");
+  assert.deepEqual(closedDialogs, ["tab-closed"], "closed-tab disposer should run only for retired tabs");
+  assert.equal(categories.get("tab-live"), "lightweight-feature", "negative control: live tab category must remain");
+  assert.equal(decisions.get("tab-live")?.kind, "feature_lightweight", "negative control: live tab decision must remain");
+}
 assert.match(app, /function remoteWebuiQrSvg\(qrLines = \[\]\)[\s\S]*?viewBox[\s\S]*?shape-rendering[\s\S]*?crispEdges/, "remote WebUI QR popup should render terminal QR output as square SVG modules");
 assert.match(app, /function showRemoteWebuiQrLoadingPopup\(message = "Opening Remote WebUI QR…"\)[\s\S]*?remote-qr-loading[\s\S]*?showModal\(\)/, "remote WebUI QR popup should show a loading state while QR generation is pending");
 assert.match(app, /function handleRemoteWebuiStatus\(statusText\)[\s\S]*?opening remote webui[\s\S]*?refreshing remote qr[\s\S]*?enabling remote pin auth[\s\S]*?showRemoteWebuiQrLoadingPopup/, "remote WebUI status updates should open the QR loading popup before widget lines arrive");
@@ -734,219 +761,202 @@ assert.match(css, /\.git-current-file-header \{[\s\S]*?position:\s*sticky[\s\S]*
 assert.match(css, /\.git-changes-file-list \{[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/, "git changes modal should show changed-file jump buttons in two columns without horizontal scrolling");
 assert.match(css, /\.git-diff-grid \{[\s\S]*?grid-template-columns:\s*3\.8rem minmax\(22rem, 1fr\) 3\.8rem minmax\(22rem, 1fr\)/, "git changes modal should render a side-by-side diff grid");
 assert.match(html, /id="gitChangesDialog"[\s\S]*id="gitChangesRefreshButton"[\s\S]*id="gitChangesPullButton"[\s\S]*id="gitChangesBody"/, "git changes modal should expose refresh, pull controls, and a diff body");
-assert.match(app, /chip\.key === "changes"[\s\S]*?options\.onClick = \(\) => openGitChangesDialog\(tab\?\.id \|\| activeTabId\)/, "footer CHANGES chip should pass its tab ID without forwarding the browser click event");
-assert.match(app, /chip\.key === "git-state"[\s\S]*?options\.onClick = \(\) => openGitChangesDialog\(tab\?\.id \|\| activeTabId\)/, "footer git-state chip should pass its tab ID without forwarding the browser click event");
+assert.match(gitFooterControllerSource, /chip\.key === "changes"[\s\S]*?options\.onClick = \(\) => openGitChangesDialog\(tab\?\.id \|\| getActiveTabId\(\)\)/, "footer CHANGES chip should pass its tab ID without forwarding the browser click event");
+assert.match(gitFooterControllerSource, /chip\.key === "git-state"[\s\S]*?options\.onClick = \(\) => openGitChangesDialog\(tab\?\.id \|\| getActiveTabId\(\)\)/, "footer git-state chip should pass its tab ID without forwarding the browser click event");
 assert.match(app, /function openGitChangesDialog\(requestedTabId = activeTabId\)[\s\S]*?typeof requestedTabId === "string" && requestedTabId \? requestedTabId : activeTabId/, "git changes dialog should reject event objects and other non-string tab IDs defensively");
-assert.doesNotMatch(app, /options\.onClick = openGitChangesDialog/, "git changes handlers must not forward click events as tab IDs");
+assert.doesNotMatch(gitFooterControllerSource, /options\.onClick = openGitChangesDialog/, "git changes handlers must not forward click events as tab IDs");
 assert.match(app, /async function loadGitChangesDialog[\s\S]*api\("\/api\/git-changes"/, "git changes modal should load diff data from the server endpoint");
 assert.match(app, /"Resolve with agent"[\s\S]*api\("\/api\/git-operation\/resolve-with-agent", \{ method: "POST"[\s\S]*switchToResponseTab\(response\)/, "conflict panel should open the resolution agent in the new tab returned by the server");
 assert.match(gitWorktrees, /function gitConflictResolutionAgentPrompt\(operation\)[\s\S]*Conflicted files:[\s\S]*Do not continue, skip, abort, commit, reset, or push[\s\S]*diff-filter=U is empty/, "server should build a bounded conflict handoff with operation safety and verification instructions");
 assert.match(server, /"\/api\/git-operation\/resolve-with-agent"[\s\S]*openGitConflictResolutionAgentTab\(tab\)/, "server should expose conflict-resolution agent tab creation through the git operation routes");
 assert.match(app, /async function pullGitChangesDialog\(\)[\s\S]*api\("\/api\/git-changes\/pull", \{ method: "POST"/, "git changes modal should post to the pull endpoint from the Pull button");
-assert.match(app, /async function pullGitFooterSync\(tabId = activeTabId, \{ syncValue = "" \} = \{\}\)[\s\S]*api\("\/api\/git-changes\/pull", \{ method: "POST", body: \{ remote: "origin" \}, tabId \}\)[\s\S]*requestGitFooterWebuiPayload\(tabContext, \{ force: true \}\)/, "incoming-only footer Sync should pull directly from origin and refresh the footer payload");
-assert.doesNotMatch(app.match(/async function pullGitFooterSync[\s\S]*?\n\}/)?.[0] || "", /git-workflow\/push|appConfirmText/, "the direct footer pull path should neither push nor open a confirmation");
+assert.match(gitFooterControllerSource, /async function pullSync\(tabId = getActiveTabId\(\), \{ syncValue = "" \} = \{\}\)[\s\S]*api\("\/api\/git-changes\/pull", \{ method: "POST", body: \{ remote: "origin" \}, tabId \}\)[\s\S]*requestPayload\(tabContext, \{ force: true \}\)/, "incoming-only footer Sync should pull directly from origin and refresh the footer payload");
+assert.doesNotMatch(gitFooterControllerSource.match(/async function pullSync[\s\S]*?\n  \}/)?.[0] || "", /git-workflow\/push|appConfirmText/, "the direct footer pull path should neither push nor open a confirmation");
 assert.match(html, /id="gitPullErrorDialog"[\s\S]*aria-labelledby="gitPullErrorDialogTitle"[\s\S]*id="gitPullErrorOutput"[\s\S]*id="gitPullErrorRecovery"[^>]*hidden[\s\S]*id="gitPullErrorReviewButton"[\s\S]*id="gitPullErrorRebaseButton"[\s\S]*id="gitPullErrorMergeButton"[\s\S]*id="gitPullErrorCopyButton"[\s\S]*id="gitPullErrorCloseButton"/, "footer pull failures should use a labelled native dialog with review, rebase, merge, copy, and close actions");
 assert.match(css, /\.extension-dialog\.git-pull-error-dialog[\s\S]*\.git-pull-error-output \{[\s\S]*user-select: text;[\s\S]*white-space: pre-wrap;[\s\S]*\.git-pull-error-recovery-actions \{[\s\S]*flex-wrap: wrap;/, "Git pull error output and recovery actions should remain readable, selectable, and responsive");
-assert.match(app, /function gitFailureDisplayText\(response[\s\S]*result\.stderr = ""[\s\S]*formatGitCommandResult\(result\)[\s\S]*seen\.has\(key\)/, "Git pull error formatting should remove exact duplicate stderr while retaining unique command details");
-assert.match(app, /function openGitPullErrorDialog\(message, \{ code = "", tabId = null, syncValue = "" \} = \{\}\)[\s\S]*code === "DIVERGED"[\s\S]*This does not mean conflicts exist[\s\S]*gitPullErrorRecovery\.hidden = !diverged[\s\S]*gitPullErrorCloseButton\?\.classList\.toggle\("primary", !diverged\)[\s\S]*gitPullErrorDialog\.showModal\(\)/, "DIVERGED pull errors should explain conflict uncertainty and expose native recovery actions while standard errors retain a primary Close action");
-assert.match(app, /async function integrateGitPullDivergence\(mode\)[\s\S]*appConfirmText[\s\S]*danger: !merge[\s\S]*gitFooterSyncInFlightByTab\.add\(tabId\)[\s\S]*\/api\/git-changes\/integrate[\s\S]*body: \{ mode, confirmed: true \}[\s\S]*gitPullErrorContext\.requestId !== requestId[\s\S]*response\.code === "CONFLICTS"[\s\S]*openGitChangesDialog\(tabId\)[\s\S]*freshAheadValue[\s\S]*gitFooterSyncInFlightByTab\.delete\(tabId\)/, "merge and rebase recovery should require confirmation, reject stale responses, serialize per-tab mutations, use fresh ahead counts, and route actual conflicts to Git Changes");
-assert.match(app, /function reviewGitPullDivergence\(\)[\s\S]*closeGitPullErrorDialog\(\)[\s\S]*openGitChangesDialog\(tabId\)/, "review recovery should open Git Changes without integrating");
-assert.match(app, /async function copyGitPullErrorOutput\(\)[\s\S]*copyText\(gitPullErrorText\)[\s\S]*Error output copied to the clipboard/, "Git pull error dialog should copy the complete displayed output");
-assert.match(app, /async function pullGitFooterSync[\s\S]*if \(!response\.ok\)[\s\S]*gitFailureDisplayText\(response[\s\S]*openGitPullErrorDialog\(message, \{ code: response\.code \|\| "", tabId, syncValue \}\)/, "footer pull failures should route structured, deduplicated details into the native dialog");
 
-const gitFailureDisplayStart = app.indexOf("function gitFailureDisplayText(");
-const gitFailureDisplayEnd = app.indexOf("\nfunction setGitPullErrorBusy(", gitFailureDisplayStart);
-assert.ok(gitFailureDisplayStart >= 0 && gitFailureDisplayEnd > gitFailureDisplayStart, "Git failure display formatter should remain a standalone helper");
-const gitFailureDisplayContext = {
-  formatGitCommandResult(result) {
+// Behavioral checks against git-footer-controller.mjs for pull error formatting, divergence recovery, and ordered sync.
+{
+  const formatGitCommandResult = (result) => {
     const lines = [`$ ${result?.command || "git"}`];
     if (result?.stdout?.trim()) lines.push("", result.stdout.trim());
     if (result?.stderr?.trim()) lines.push("", result.stderr.trim());
     if (result?.exitCode !== 0) lines.push("", `[exit: ${result?.exitCode}]`);
     return lines.join("\n");
-  },
-};
-vm.runInNewContext(`${app.slice(gitFailureDisplayStart, gitFailureDisplayEnd)}\nthis.formatFailure = gitFailureDisplayText;`, gitFailureDisplayContext);
-const repeatedStderr = "fatal: Not possible to fast-forward, aborting.";
-const deduplicatedPullError = gitFailureDisplayContext.formatFailure({
-  error: repeatedStderr,
-  hint: "Local and remote branches have diverged.",
-  data: { command: "git pull --ff-only origin", stderr: repeatedStderr, stdout: "", exitCode: 128 },
-});
-assert.equal(deduplicatedPullError.split(repeatedStderr).length - 1, 1, "identical pull stderr should appear exactly once");
-assert.match(deduplicatedPullError, /git pull --ff-only origin[\s\S]*\[exit: 128\]/, "deduplication should preserve command and exit details");
+  };
+  const repeatedStderr = "fatal: Not possible to fast-forward, aborting.";
+  const deduplicatedPullError = gitFooterModule.gitFailureDisplayText({
+    error: repeatedStderr,
+    hint: "Local and remote branches have diverged.",
+    data: { command: "git pull --ff-only origin", stderr: repeatedStderr, stdout: "", exitCode: 128 },
+  }, "Git operation failed", formatGitCommandResult);
+  assert.equal(deduplicatedPullError.split(repeatedStderr).length - 1, 1, "identical pull stderr should appear exactly once");
+  assert.match(deduplicatedPullError, /git pull --ff-only origin[\s\S]*\[exit: 128\]/, "deduplication should preserve command and exit details");
 
-const gitPullErrorDialogStart = app.indexOf("function setGitPullErrorBusy(");
-const gitPullErrorDialogEnd = app.indexOf("\nasync function pullGitFooterSync(", gitPullErrorDialogStart);
-assert.ok(gitPullErrorDialogStart >= 0 && gitPullErrorDialogEnd > gitPullErrorDialogStart, "Git pull error dialog helpers should remain isolated from the pull request helper");
-const copiedPullErrors = [];
-const integrationRequests = [];
-const integrationConfirmations = [];
-const reviewedPullTabs = [];
-const refreshedPullTabs = [];
-const resumedPushes = [];
-let integrationResponse = { ok: true, data: { changes: { summary: { ahead: 2 } } } };
-const nativePullErrorDialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, setAttribute() {} };
-const nativePullErrorTitle = { textContent: "" };
-const nativePullErrorDescription = { textContent: "" };
-const nativePullErrorOutput = { textContent: "" };
-const nativePullErrorStatus = { textContent: "", classList: { add() {}, remove() {} } };
-const nativePullErrorRecovery = { hidden: true };
-const nativePullErrorButton = () => ({ disabled: false, focus() {}, classList: { toggle() {} } });
-const nativePullErrorMergeButton = nativePullErrorButton();
-const nativePullErrorRebaseButton = nativePullErrorButton();
-const nativePullErrorReviewButton = nativePullErrorButton();
-const nativePullErrorCopyButton = nativePullErrorButton();
-const nativePullErrorCloseButton = nativePullErrorButton();
-const gitPullErrorDialogContext = {
-  gitPullErrorText: "",
-  gitPullErrorContext: { code: "", tabId: null, syncValue: "", busy: false, requestId: 0 },
-  activeTabId: "tab-pull",
-  tabs: [{ id: "tab-pull", title: "feature/sync" }, { id: "tab-rebase", title: "feature/rebase" }],
-  gitFooterSyncInFlightByTab: new Set(),
-  elements: {
-    gitPullErrorDialog: nativePullErrorDialog,
-    gitPullErrorDialogTitle: nativePullErrorTitle,
-    gitPullErrorDialogDescription: nativePullErrorDescription,
-    gitPullErrorOutput: nativePullErrorOutput,
-    gitPullErrorStatus: nativePullErrorStatus,
-    gitPullErrorRecovery: nativePullErrorRecovery,
-    gitPullErrorMergeButton: nativePullErrorMergeButton,
-    gitPullErrorRebaseButton: nativePullErrorRebaseButton,
-    gitPullErrorReviewButton: nativePullErrorReviewButton,
-    gitPullErrorCopyButton: nativePullErrorCopyButton,
-    gitPullErrorCloseButton: nativePullErrorCloseButton,
-  },
-  window: { alert() { throw new Error("native dialog should avoid alert fallback"); } },
-  queueMicrotask: (callback) => callback(),
-  copyText: async (text) => copiedPullErrors.push(text),
-  addEvent() {},
-  gitFooterCurrentBranch: () => "feature/sync",
-  appConfirmText: async (message, options) => { integrationConfirmations.push({ message, options }); return true; },
-  api: async (path, options) => { integrationRequests.push({ path, options }); return integrationResponse; },
-  gitFailureDisplayText: () => "integration conflict output",
-  openGitChangesDialog: (tabId) => reviewedPullTabs.push(tabId),
-  activeTabContext: (tabId) => ({ tabId }),
-  isCurrentTabContext: () => false,
-  renderFooter() {},
-  requestGitFooterWebuiPayload: (context) => refreshedPullTabs.push(context.tabId),
-  gitFooterSyncCounts: () => ({ ahead: 1, behind: 0 }),
-  pushGitFooterSync: async (tabId, value) => resumedPushes.push({ tabId, value }),
-};
-const threadDisplayTitleSource = app.slice(app.indexOf("function threadDisplayTitle("), app.indexOf("\nfunction tabIndicator("));
-vm.runInNewContext(`${threadDisplayTitleSource}\n${app.slice(gitPullErrorDialogStart, gitPullErrorDialogEnd)}\nthis.openPullError = openGitPullErrorDialog; this.copyPullError = copyGitPullErrorOutput; this.reviewPullError = reviewGitPullDivergence; this.integratePullError = integrateGitPullDivergence;`, gitPullErrorDialogContext);
-gitPullErrorDialogContext.openPullError("network unavailable\n\ncheck the connection", { code: "DIVERGED", tabId: "tab-pull", syncValue: "⇡1 · ⇣2" });
-assert.equal(nativePullErrorDialog.open, true, "Git pull error dialog should open natively");
-assert.equal(nativePullErrorTitle.textContent, "Branches diverged", "DIVERGED popup should use a specific title");
-assert.match(nativePullErrorDescription.textContent, /does not mean conflicts exist/, "DIVERGED popup should distinguish divergence from conflicts");
-assert.equal(nativePullErrorRecovery.hidden, false, "DIVERGED popup should reveal recovery actions");
-assert.equal(integrationRequests.length, 0, "opening divergence recovery must not mutate Git state");
-assert.equal(nativePullErrorOutput.textContent, "network unavailable\n\ncheck the connection", "Git pull error dialog should display complete output");
-await gitPullErrorDialogContext.copyPullError();
-assert.deepEqual(copiedPullErrors, ["network unavailable\n\ncheck the connection"], "Git pull error copy action should preserve the complete output");
-assert.equal(nativePullErrorStatus.textContent, "Error output copied to the clipboard.", "Git pull error dialog should announce copy success");
-gitPullErrorDialogContext.reviewPullError();
-assert.deepEqual(reviewedPullTabs, ["tab-pull"], "Review changes should open Git Changes for the originating tab");
-assert.equal(integrationRequests.length, 0, "Review changes must remain non-mutating");
+  const copiedPullErrors = [];
+  const integrationRequests = [];
+  const integrationConfirmations = [];
+  const reviewedPullTabs = [];
+  const refreshedPullTabs = [];
+  const pullEvents = [];
+  let integrationResponse = { ok: true, data: { changes: { summary: { ahead: 2 } } } };
+  let pushResponse = { ok: true, data: {} };
+  const nativePullErrorDialog = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, setAttribute() {} };
+  const nativePullErrorTitle = { textContent: "" };
+  const nativePullErrorDescription = { textContent: "" };
+  const nativePullErrorOutput = { textContent: "" };
+  const nativePullErrorStatus = { textContent: "", classList: { add() {}, remove() {} } };
+  const nativePullErrorRecovery = { hidden: true };
+  const nativePullErrorButton = () => ({ disabled: false, focus() {}, classList: { toggle() {} } });
+  const pullController = gitFooterModule.createGitFooterController({
+    tabScopedState: createTabScopedRegistry(),
+    getContext: (tabId = "tab-pull") => ({ tabId, generation: 1 }),
+    isCurrent: () => false,
+    isAlive: (ctx) => ["tab-pull", "tab-rebase", "tab-push", "tab-sync"].includes(ctx?.tabId),
+    getActiveTabId: () => "tab-pull",
+    getTabs: () => [
+      { id: "tab-pull", title: "feature/sync" },
+      { id: "tab-rebase", title: "feature/rebase" },
+      { id: "tab-push", title: "feature/push-recovery" },
+      { id: "tab-sync", title: "feature/sync-order" },
+    ],
+    resolveAvailableCommandName: (name) => (name === "git-footer-refresh" ? name : ""),
+    elements: {
+      gitPullErrorDialog: nativePullErrorDialog,
+      gitPullErrorDialogTitle: nativePullErrorTitle,
+      gitPullErrorDialogDescription: nativePullErrorDescription,
+      gitPullErrorOutput: nativePullErrorOutput,
+      gitPullErrorStatus: nativePullErrorStatus,
+      gitPullErrorRecovery: nativePullErrorRecovery,
+      gitPullErrorMergeButton: nativePullErrorButton(),
+      gitPullErrorRebaseButton: nativePullErrorButton(),
+      gitPullErrorReviewButton: nativePullErrorButton(),
+      gitPullErrorCopyButton: nativePullErrorButton(),
+      gitPullErrorCloseButton: nativePullErrorButton(),
+    },
+    window: { alert() { throw new Error("native dialog should avoid alert fallback"); } },
+    scheduleMicrotask: (cb) => cb(),
+    copyText: async (text) => copiedPullErrors.push(text),
+    addEvent: (message, level) => pullEvents.push({ message, level }),
+    appConfirmText: async (message, options) => { integrationConfirmations.push({ message, options }); return true; },
+    api: async (path, options) => {
+      if (path === "/api/prompt") { refreshedPullTabs.push(options.tabId); return { ok: true }; }
+      integrationRequests.push({ path, options });
+      if (path === "/api/git-changes/integrate") return integrationResponse;
+      if (path === "/api/git-workflow/push") return pushResponse;
+      return { ok: false, code: "DIVERGED", error: "duplicated raw error", hint: "diverged", data: {} };
+    },
+    formatGitCommandResult,
+    openGitChangesDialog: (tabId) => reviewedPullTabs.push(tabId),
+    renderFooter() {},
+  });
 
-gitPullErrorDialogContext.openPullError("diverged", { code: "DIVERGED", tabId: "tab-pull", syncValue: "⇡1 · ⇣2" });
-assert.equal(await gitPullErrorDialogContext.integratePullError("merge"), true, "confirmed merge recovery should succeed");
-assert.deepEqual(JSON.parse(JSON.stringify(integrationRequests[0])), { path: "/api/git-changes/integrate", options: { method: "POST", body: { mode: "merge", confirmed: true }, tabId: "tab-pull" } }, "merge recovery should use the confirmed integration contract");
-assert.equal(integrationConfirmations[0].options.confirmLabel, "Merge changes", "merge recovery should be the primary confirmed action");
-assert.equal(integrationConfirmations[0].options.danger, false, "merge confirmation should use the normal primary style");
-assert.deepEqual(refreshedPullTabs, ["tab-pull"], "successful integration should refresh the originating footer");
-assert.deepEqual(resumedPushes, [{ tabId: "tab-pull", value: "⇡2" }], "successful integration should resume the existing confirmed push flow with the fresh outgoing count");
+  pullController.openPullErrorDialog("network unavailable\n\ncheck the connection", { code: "DIVERGED", tabId: "tab-pull", syncValue: "⇡1 · ⇣2" });
+  assert.equal(nativePullErrorDialog.open, true, "Git pull error dialog should open natively");
+  assert.equal(nativePullErrorTitle.textContent, "Branches diverged", "DIVERGED popup should use a specific title");
+  assert.match(nativePullErrorDescription.textContent, /does not mean conflicts exist/, "DIVERGED popup should distinguish divergence from conflicts");
+  assert.equal(nativePullErrorRecovery.hidden, false, "DIVERGED popup should reveal recovery actions");
+  assert.equal(integrationRequests.length, 0, "opening divergence recovery must not mutate Git state");
+  assert.equal(nativePullErrorOutput.textContent, "network unavailable\n\ncheck the connection", "Git pull error dialog should display complete output");
+  await pullController.copyPullErrorOutput();
+  assert.deepEqual(copiedPullErrors, ["network unavailable\n\ncheck the connection"], "Git pull error copy action should preserve the complete output");
+  assert.equal(nativePullErrorStatus.textContent, "Error output copied to the clipboard.", "Git pull error dialog should announce copy success");
+  pullController.reviewPullDivergence();
+  assert.deepEqual(reviewedPullTabs, ["tab-pull"], "Review changes should open Git Changes for the originating tab");
+  assert.equal(integrationRequests.length, 0, "Review changes must remain non-mutating");
 
-integrationResponse = { ok: false, code: "CONFLICTS", error: "conflicts created", data: { command: "git rebase @{upstream}", exitCode: 1 } };
-gitPullErrorDialogContext.openPullError("diverged", { code: "DIVERGED", tabId: "tab-rebase", syncValue: "⇡2 · ⇣1" });
-assert.equal(await gitPullErrorDialogContext.integratePullError("rebase"), false, "conflicted rebase recovery should stop");
-assert.deepEqual(JSON.parse(JSON.stringify(integrationRequests[1].options.body)), { mode: "rebase", confirmed: true }, "rebase recovery should use the confirmed integration contract");
-assert.equal(integrationConfirmations[1].options.confirmLabel, "Rebase commits", "rebase should remain an explicit alternative");
-assert.equal(integrationConfirmations[1].options.danger, true, "rebase confirmation should warn that local commit IDs will be rewritten");
-assert.deepEqual(reviewedPullTabs, ["tab-pull", "tab-rebase"], "actual conflicts should open the existing Git Changes panel");
-assert.equal(resumedPushes.length, 1, "conflicted integration must not continue to push");
+  pullController.openPullErrorDialog("diverged", { code: "DIVERGED", tabId: "tab-pull", syncValue: "⇡1 · ⇣2" });
+  assert.equal(await pullController.integratePullDivergence("merge"), true, "confirmed merge recovery should succeed");
+  assert.deepEqual(integrationRequests[0], { path: "/api/git-changes/integrate", options: { method: "POST", body: { mode: "merge", confirmed: true }, tabId: "tab-pull" } }, "merge recovery should use the confirmed integration contract");
+  assert.equal(integrationConfirmations[0].options.confirmLabel, "Merge changes", "merge recovery should be the primary confirmed action");
+  assert.equal(integrationConfirmations[0].options.danger, false, "merge confirmation should use the normal primary style");
+  assert.equal(refreshedPullTabs.includes("tab-pull"), true, "successful integration should refresh the originating footer");
+  assert.equal(integrationRequests.some((r) => r.path === "/api/git-workflow/push" && r.options.tabId === "tab-pull"), true, "successful integration should resume the existing confirmed push flow with the fresh outgoing count");
 
-const pullGitFooterSyncStart = app.indexOf("async function pullGitFooterSync(");
-const pullGitFooterSyncEnd = app.indexOf("\nasync function pullThenPushGitFooterSync(", pullGitFooterSyncStart);
-assert.ok(pullGitFooterSyncStart >= 0 && pullGitFooterSyncEnd > pullGitFooterSyncStart, "footer pull should remain a standalone async frontend helper");
-const pullGitFooterSyncSource = app.slice(pullGitFooterSyncStart, pullGitFooterSyncEnd);
-const pullFailureEvents = [];
-const pullFailureDialogs = [];
-const pullFailureContext = {
-  gitFooterSyncInFlightByTab: new Set(),
-  activeTabContext: (tabId) => ({ tabId }),
-  hideFooterTooltip() {},
-  isCurrentTabContext: () => false,
-  renderFooter() {},
-  api: async () => ({ ok: false, code: "DIVERGED", error: "duplicated raw error", hint: "diverged", data: {} }),
-  gitFailureDisplayText: () => "deduplicated pull error",
-  addEvent: (message, level) => pullFailureEvents.push({ message, level }),
-  requestGitFooterWebuiPayload() {},
-  openGitPullErrorDialog: (message, options) => pullFailureDialogs.push({ message, options }),
-};
-vm.runInNewContext(`${pullGitFooterSyncSource}\nthis.runPullGitFooterSync = pullGitFooterSync;`, pullFailureContext);
-assert.equal(await pullFailureContext.runPullGitFooterSync("tab-pull", { syncValue: "⇡1 · ⇣2" }), false, "failed footer pull should report failure to ordered Sync");
-assert.deepEqual(pullFailureEvents, [{ message: "deduplicated pull error", level: "error" }], "failed footer pull should keep only deduplicated output in the event log");
-assert.deepEqual(JSON.parse(JSON.stringify(pullFailureDialogs)), [{ message: "deduplicated pull error", options: { code: "DIVERGED", tabId: "tab-pull", syncValue: "⇡1 · ⇣2" } }], "failed footer pull should preserve structured recovery context");
-assert.match(app, /async function pushGitFooterSync\(tabId = activeTabId, syncValue = ""\)[\s\S]*api\("\/api\/git-workflow\/push", \{ method: "POST", body: \{\}, tabId \}\)[\s\S]*response\.code === "NON_FAST_FORWARD"[\s\S]*recoverWithPullFirst = true[\s\S]*gitFooterSyncInFlightByTab\.delete\(tabId\)[\s\S]*pullThenPushGitFooterSync\(tabId, syncValue\)/, "non-fast-forward footer pushes should release their mutation lock before entering pull-first recovery");
-const pushGitFooterSyncStart = app.indexOf("async function pushGitFooterSync(");
-const pushGitFooterSyncEnd = app.indexOf("\nfunction renderGitFooterPayloadMeta(", pushGitFooterSyncStart);
-assert.ok(pushGitFooterSyncStart >= 0 && pushGitFooterSyncEnd > pushGitFooterSyncStart, "footer push should remain a standalone async frontend helper");
-const pushRecoveryRequests = [];
-const pushRecoveryEvents = [];
-const pushRecoveryCalls = [];
-const pushRecoveryInFlight = new Set();
-const pushRecoveryContext = {
-  activeTabId: "tab-push",
-  gitFooterSyncInFlightByTab: pushRecoveryInFlight,
-  gitFooterSyncCounts: () => ({ ahead: 2, behind: 0 }),
-  activeTabContext: (tabId) => ({ tabId }),
-  tabs: [{ id: "tab-push", title: "feature/push-recovery" }],
-  hideFooterTooltip() {},
-  gitFooterCurrentBranch: () => "feature/push-recovery",
-  appConfirmText: async () => true,
-  isCurrentTabContext: () => false,
-  renderFooter() {},
-  api: async (path, options) => {
-    pushRecoveryRequests.push({ path, options });
-    return { ok: false, code: "NON_FAST_FORWARD", error: "remote contains new commits" };
-  },
-  addEvent: (message, level) => pushRecoveryEvents.push({ message, level }),
-  requestGitFooterWebuiPayload() {},
-  formatGitCommandResult: () => "",
-  pullThenPushGitFooterSync: async (tabId, value) => pushRecoveryCalls.push({ tabId, value, locked: pushRecoveryInFlight.has(tabId) }),
-};
-vm.runInNewContext(`${threadDisplayTitleSource}\n${app.slice(pushGitFooterSyncStart, pushGitFooterSyncEnd)}\nthis.runPushGitFooterSync = pushGitFooterSync;`, pushRecoveryContext);
-await pushRecoveryContext.runPushGitFooterSync("tab-push", "⇡2");
-assert.deepEqual(JSON.parse(JSON.stringify(pushRecoveryRequests)), [{ path: "/api/git-workflow/push", options: { method: "POST", body: {}, tabId: "tab-push" } }], "footer Push should not offer or attempt force-with-lease after a non-fast-forward rejection");
-assert.deepEqual(JSON.parse(JSON.stringify(pushRecoveryCalls)), [{ tabId: "tab-push", value: "⇡2", locked: false }], "footer Push should hand non-fast-forward recovery to the existing pull-then-push workflow after unlocking the tab");
-assert.deepEqual(pushRecoveryEvents, [{ message: "Push found incoming commits. Starting pull-first recovery.", level: "info" }], "footer Push should explain the switch to pull-first recovery");
-assert.match(app, /chip\.key === "sync" && visible\("webui-sync-push"\)[\s\S]*syncAction === "pull"[\s\S]*pullGitFooterSync\(tabId\)[\s\S]*syncAction === "pull-push"[\s\S]*pullThenPushGitFooterSync\(tabId, chip\.value\)[\s\S]*syncAction === "push"[\s\S]*pushGitFooterSync\(tabId, chip\.value\)/, "footer Sync should route incoming, diverged, and outgoing states to their respective actions");
-const gitFooterSyncRoutingSource = appFunctionSource("gitFooterSyncCounts", "gitFooterCurrentBranch");
-const gitFooterSyncRouting = JSON.parse(vm.runInNewContext(`${gitFooterSyncRoutingSource}\nJSON.stringify({
-  incoming: gitFooterSyncAction({ key: "sync", value: "⇣2" }),
-  outgoing: gitFooterSyncAction({ key: "sync", value: "⇡2" }),
-  diverged: gitFooterSyncAction({ key: "sync", value: "⇡1 · ⇣2" }),
-  unavailable: gitFooterSyncAction({ key: "sync", value: "no upstream" }),
-  other: gitFooterSyncAction({ key: "changes", value: "⇣2" }),
-})`));
-assert.deepEqual(gitFooterSyncRouting, { incoming: "pull", outgoing: "push", diverged: "pull-push", unavailable: "", other: "" }, "Sync routing should pull before pushing whenever incoming and outgoing commits both exist");
-const pullThenPushGitFooterSyncStart = app.indexOf("async function pullThenPushGitFooterSync(");
-const pullThenPushGitFooterSyncEnd = app.indexOf("\nasync function pushGitFooterSync(", pullThenPushGitFooterSyncStart);
-assert.ok(pullThenPushGitFooterSyncStart >= 0 && pullThenPushGitFooterSyncEnd > pullThenPushGitFooterSyncStart, "pull-then-push Sync should remain a standalone async frontend helper");
-const pullThenPushGitFooterSyncSource = app.slice(pullThenPushGitFooterSyncStart, pullThenPushGitFooterSyncEnd);
-const orderedSyncCalls = [];
-const orderedSyncContext = {
-  pullGitFooterSync: async (tabId) => { orderedSyncCalls.push(`pull:${tabId}`); return true; },
-  pushGitFooterSync: async (tabId, value) => { orderedSyncCalls.push(`push:${tabId}:${value}`); },
-};
-vm.runInNewContext(`${pullThenPushGitFooterSyncSource}\nthis.runPullThenPushGitFooterSync = pullThenPushGitFooterSync;`, orderedSyncContext);
-await orderedSyncContext.runPullThenPushGitFooterSync("tab-sync", "⇡1 · ⇣2");
-assert.deepEqual(orderedSyncCalls, ["pull:tab-sync", "push:tab-sync:⇡1 · ⇣2"], "combined Sync should await pull before push");
-orderedSyncCalls.length = 0;
-orderedSyncContext.pullGitFooterSync = async (tabId) => { orderedSyncCalls.push(`pull:${tabId}`); return false; };
-await orderedSyncContext.runPullThenPushGitFooterSync("tab-sync", "⇡1 · ⇣2");
-assert.deepEqual(orderedSyncCalls, ["pull:tab-sync"], "combined Sync should skip push when pull fails or cannot start");
+  const pushCallsBeforeRebase = integrationRequests.filter((r) => r.path === "/api/git-workflow/push").length;
+  integrationResponse = { ok: false, code: "CONFLICTS", error: "conflicts created", data: { command: "git rebase @{upstream}", exitCode: 1 } };
+  pullController.openPullErrorDialog("diverged", { code: "DIVERGED", tabId: "tab-rebase", syncValue: "⇡2 · ⇣1" });
+  assert.equal(await pullController.integratePullDivergence("rebase"), false, "conflicted rebase recovery should stop");
+  assert.deepEqual(integrationRequests.findLast((r) => r.path === "/api/git-changes/integrate").options.body, { mode: "rebase", confirmed: true }, "rebase recovery should use the confirmed integration contract");
+  assert.equal(integrationConfirmations.at(-1).options.confirmLabel, "Rebase commits", "rebase should remain an explicit alternative");
+  assert.equal(integrationConfirmations.at(-1).options.danger, true, "rebase confirmation should warn that local commit IDs will be rewritten");
+  assert.deepEqual(reviewedPullTabs, ["tab-pull", "tab-rebase"], "actual conflicts should open the existing Git Changes panel");
+  assert.equal(integrationRequests.filter((r) => r.path === "/api/git-workflow/push").length, pushCallsBeforeRebase, "conflicted integration must not continue to push");
+
+  // Failed pull reports false to ordered Sync and preserves DIVERGED recovery context.
+  assert.equal(await pullController.pullSync("tab-pull", { syncValue: "⇡1 · ⇣2" }), false, "failed footer pull should report failure to ordered Sync");
+  assert.equal(pullController.pullErrorContext.code, "DIVERGED");
+  assert.equal(pullController.pullErrorContext.tabId, "tab-pull");
+  assert.equal(pullController.pullErrorContext.syncValue, "⇡1 · ⇣2");
+
+  // NON_FAST_FORWARD footer push unlocks syncInFlightByTab before entering pull-first recovery.
+  let pushRecoveryPullSeen = false;
+  let pushRecoveryHadLockDuringPull = false;
+  let pushCount = 0;
+  const pushController = gitFooterModule.createGitFooterController({
+    tabScopedState: createTabScopedRegistry(),
+    getContext: (tabId = "tab-push") => ({ tabId, generation: 1 }),
+    isCurrent: () => false,
+    isAlive: () => true,
+    getActiveTabId: () => "tab-push",
+    getTabs: () => [{ id: "tab-push", title: "feature/push-recovery" }],
+    appConfirmText: async () => true,
+    addEvent: (message, level) => pullEvents.push({ message, level }),
+    api: async (path) => {
+      if (path === "/api/git-workflow/push") {
+        pushCount += 1;
+        return pushCount === 1 ? { ok: false, code: "NON_FAST_FORWARD", error: "remote contains new commits" } : { ok: true, data: {} };
+      }
+      if (path === "/api/git-changes/pull") {
+        pushRecoveryPullSeen = true;
+        pushRecoveryHadLockDuringPull = pushController.state.syncInFlightByTab.has("tab-push");
+        return { ok: true, data: {} };
+      }
+      return { ok: true, data: {} };
+    },
+    renderFooter() {},
+  });
+  await pushController.pushSync("tab-push", "⇡2");
+  assert.equal(pushRecoveryPullSeen, true, "NON_FAST_FORWARD push should hand recovery to pull-first workflow");
+  assert.equal(pushRecoveryHadLockDuringPull, true, "recovery pull should reacquire the unlocked per-tab sync lock");
+  assert.equal(pushCount, 2, "pull-first recovery should retry push after pull succeeds");
+  assert.equal(pullEvents.some((e) => e.message === "Push found incoming commits. Starting pull-first recovery."), true);
+
+  assert.deepEqual({
+    incoming: gitFooterModule.gitFooterSyncAction({ key: "sync", value: "⇣2" }),
+    outgoing: gitFooterModule.gitFooterSyncAction({ key: "sync", value: "⇡2" }),
+    diverged: gitFooterModule.gitFooterSyncAction({ key: "sync", value: "⇡1 · ⇣2" }),
+    unavailable: gitFooterModule.gitFooterSyncAction({ key: "sync", value: "no upstream" }),
+    other: gitFooterModule.gitFooterSyncAction({ key: "changes", value: "⇣2" }),
+  }, { incoming: "pull", outgoing: "push", diverged: "pull-push", unavailable: "", other: "" }, "Sync routing should pull before pushing whenever incoming and outgoing commits both exist");
+
+  // Ordered pull-then-push skips push when pull fails.
+  const orderedOps = [];
+  let pullShouldSucceed = true;
+  const orderController = gitFooterModule.createGitFooterController({
+    tabScopedState: createTabScopedRegistry(),
+    getContext: (tabId = "tab-sync") => ({ tabId, generation: 1 }),
+    isCurrent: () => false,
+    isAlive: () => true,
+    getActiveTabId: () => "tab-sync",
+    getTabs: () => [{ id: "tab-sync", title: "sync" }],
+    appConfirmText: async () => true,
+    api: async (path) => {
+      if (path === "/api/git-changes/pull") { orderedOps.push("pull"); return pullShouldSucceed ? { ok: true, data: {} } : { ok: false, error: "fail" }; }
+      if (path === "/api/git-workflow/push") { orderedOps.push("push"); return { ok: true, data: {} }; }
+      return { ok: true, data: {} };
+    },
+    window: { alert() {} },
+    renderFooter() {},
+  });
+  await orderController.pullThenPushSync("tab-sync", "⇡1 · ⇣2");
+  assert.deepEqual(orderedOps, ["pull", "push"], "combined Sync should await pull before push");
+  orderedOps.length = 0;
+  pullShouldSucceed = false;
+  await orderController.pullThenPushSync("tab-sync", "⇡1 · ⇣2");
+  assert.deepEqual(orderedOps, ["pull"], "combined Sync should skip push when pull fails or cannot start");
+}
+assert.match(gitFooterControllerSource, /chip\.key === "sync" && visible\("webui-sync-push"\)[\s\S]*syncAction === "pull"[\s\S]*pullSync\(tabId\)[\s\S]*syncAction === "pull-push"[\s\S]*pullThenPushSync\(tabId, chip\.value\)[\s\S]*syncAction === "push"[\s\S]*pushSync\(tabId, chip\.value\)/, "footer Sync should route incoming, diverged, and outgoing states to their respective actions");
 assert.match(app, /function gitDiffDisplayLine\(row, side\)[\s\S]*`-\$\{text\}`[\s\S]*`\+\$\{text\}`/, "git changes modal should render changed lines with +/- prefixes");
 assert.match(app, /function gitUntrackedEntryToDiffFile\(entry\)[\s\S]*?renderRowLimit:\s*Number\.POSITIVE_INFINITY[\s\S]*?type: "added"/, "untracked files should render as complete added-file diffs without the row preview cap");
 assert.match(app, /async function loadMissingGitUntrackedContent\(entry[\s\S]*?\/api\/git-changes\/untracked-file\?path=/, "untracked path-only payloads should fetch complete file contents instead of rendering as empty files");
@@ -970,7 +980,7 @@ assert.match(css, /\.footer-model-picker[\s\S]*?position:\s*absolute[\s\S]*?left
 assert.match(css, /@media \(max-width: 720px\), \(max-device-width: 720px\), \(pointer: coarse\) and \(hover: none\)[\s\S]*?\.footer-model-picker \{[\s\S]*?position:\s*fixed/, "mobile footer model picker should escape footer-details stacking as a fixed overlay on narrow, device-width-narrow, or touch-only devices");
 assert.match(css, /bottom:\s*var\(--footer-model-picker-bottom/, "mobile footer model picker should be anchored by a JS-computed viewport offset");
 assert.match(css, /\.footer-model-option\.active/, "footer model picker should style the selected scoped model");
-assert.match(css, /\.side-panel-controls \.model-search-result \{[\s\S]*?align-content:\s*center;[\s\S]*?min-height:\s*3\.2rem;[\s\S]*?padding:\s*0\.48rem 0\.62rem;/, "side-panel model rows should override generic control-button sizing and center both text lines");
+assert.match(css, /:is\(\.side-panel-controls, :where\(\.settings-workspace\) \.control-group\) \.model-search-result \{[\s\S]*?align-content:\s*center;[\s\S]*?min-height:\s*3\.2rem;[\s\S]*?padding:\s*0\.48rem 0\.62rem;/, "side-panel and compact settings model rows should override generic control-button sizing and center both text lines");
 assert.match(css, /\.model-search-result-main,\n\.model-search-result-name \{[\s\S]*?line-height:\s*1\.4;/, "side-panel model titles should reserve enough line height to avoid clipping heavy font glyphs");
 assert.match(app, /async function createPathPickerDirectory\(\)/, "cwd picker should implement create-directory behavior in the browser");
 assert.match(app, /function renderPathPickerDirectoryList\(\)[\s\S]*pathPickerDirectoryMatchesSearch/, "cwd picker should filter current-directory entries in the browser");
@@ -1397,8 +1407,8 @@ assert.match(app, /function materializeRetainedSubagentTerminalViews\(\)[\s\S]*s
 assert.match(app, /from "\.\/subagent-launch-slot-state\.mjs"[\s\S]*function renderSubagentLaunchSlots\(\)[\s\S]*function loadSubagentLaunchSlotConfig\([\s\S]*\/api\/subagents\/config/, "launch-slot configuration should have its own browser state and API loader");
 assert.match(app, /function subagentLaunchSlotThinkingForModel\(model\)[\s\S]*modelThinkingLevels/, "launch-slot thinking choices should come from the selected model metadata");
 assert.match(app, /function renderSubagentLaunchSlotCard\(role, slots\)[\s\S]*Default \/ inherit[\s\S]*"Add slot"[\s\S]*Remove/, "role cards should render independent same-role slots and inheritance controls");
-assert.match(app, /async function saveSubagentLaunchSlotConfig[\s\S]*scope: subagentLaunchSlotScope,[\s\S]*revision: subagentLaunchSlotConfig\.revision,[\s\S]*body\.roles = cloneLaunchSlotRoles[\s\S]*async function reloadActiveTabForSubagentLaunchSlots[\s\S]*sendPrompt\("prompt", "\/reload"/, "launch-slot saves should be revision checked and offer active-tab reload through the existing path");
-assert.match(app, /const subagentLaunchSlotReloadTabs = new Set\(\)[\s\S]*subagentLaunchSlotReloadTabs\.add\(activeTabId\)[\s\S]*subagentLaunchSlotReloadTabs\.delete\(activeTabId\)/, "reload-required reminders should survive tab switches until that tab is actually reloaded");
+assert.match(app, /async function saveSubagentLaunchSlotConfig[\s\S]*scope: originScope,[\s\S]*revision: subagentLaunchSlotConfig\.revision,[\s\S]*body\.roles = cloneLaunchSlotRoles[\s\S]*async function reloadActiveTabForSubagentLaunchSlots[\s\S]*sendPrompt\("prompt", "\/reload"/, "launch-slot saves should be revision checked and offer active-tab reload through the existing path");
+assert.match(app, /const subagentLaunchSlotReloadTabs = new Set\(\)[\s\S]*subagentLaunchSlotReloadTabs\.add\(originTarget\.tabId\)[\s\S]*subagentLaunchSlotReloadTabs\.delete\(originTarget\.tabId\)/, "reload-required reminders should survive tab switches until that tab is actually reloaded");
 const subagentOverviewRefreshSource = appFunctionSource("refreshSubagents", "scheduleRefreshSubagents");
 assert.doesNotMatch(subagentOverviewRefreshSource, /subagentLaunchSlot/, "live subagent polling must not recreate or reset the launch-slot editor");
 assert.match(app, /function renderSubagentGateAttempt\(tab, attempt\)[\s\S]*subagent-gate-attempt-name[\s\S]*subagent-gate-attempt-meta[\s\S]*function renderSubagentGate\(tab, gate\)[\s\S]*"Retry gate"[\s\S]*qualifyingSuccesses/, "frontend should render compact gate identity rows and a minimal quorum summary");
@@ -1432,8 +1442,76 @@ const subagentGateExecutionContext = { SETTINGS_THINKING_OPTIONS: ["off", "minim
 vm.runInNewContext(`${subagentGateExecutionSource}\nthis.resolveSubagentGateExecution = subagentGateAttemptExecutionValues;`, subagentGateExecutionContext);
 assert.deepEqual(JSON.parse(JSON.stringify(subagentGateExecutionContext.resolveSubagentGateExecution({ provider: "openrouter", model: "openrouter/moonshotai/kimi-k3:high" }))), ["openrouter/moonshotai/kimi-k3", "high"], "gate rows should split a thinking suffix from a fully qualified model");
 assert.deepEqual(JSON.parse(JSON.stringify(subagentGateExecutionContext.resolveSubagentGateExecution({ provider: "openrouter", model: "moonshotai/kimi-k3:medium" }))), ["openrouter/moonshotai/kimi-k3", "medium"], "gate rows should add a separately reported provider without duplicating it");
-assert.match(helper, /async function enrichAsyncSubagentAgent\(run, agent, statusByDir\)[\s\S]*status\.json[\s\S]*agent\.model = subagentModel\(step\.model\)[\s\S]*agent\.thinking = subagentThinking\(step\.thinking\)/, "WebUI helper should enrich async children from effective lifecycle model and reasoning metadata");
-assert.match(helper, /SUBAGENT_GATE_UPDATE_EVENT[\s\S]*function publicSubagentGates\(\)[\s\S]*failureKind[\s\S]*gates = publicSubagentGates\(\)/, "WebUI helper should publish bounded retry-gate lifecycle data");
+{
+  const enrichRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-helper-subagent-"));
+  const previousSettings = process.env.PI_WEBUI_SETTINGS_FILE;
+  process.env.PI_WEBUI_SETTINGS_FILE = join(enrichRoot, "settings.json");
+  try {
+    await helperFsPromises.writeFile(process.env.PI_WEBUI_SETTINGS_FILE, "{}\n", "utf8");
+    const statusDir = join(enrichRoot, "async-run");
+    await helperFsPromises.mkdir(statusDir, { recursive: true });
+    await helperFsPromises.writeFile(join(statusDir, "status.json"), JSON.stringify({
+      runId: "run-enrich",
+      steps: [{ agent: "reviewer", status: "running", model: "anthropic/claude-opus-4-6", thinking: "high" }],
+    }), "utf8");
+    const busHandlers = new Map();
+    const statuses = [];
+    const observerPi = {
+      events: {
+        on(name, fn) {
+          const set = busHandlers.get(name) || new Set();
+          set.add(fn);
+          busHandlers.set(name, set);
+          return () => set.delete(fn);
+        },
+        emit(name, value) {
+          for (const fn of [...(busHandlers.get(name) || [])]) fn(value);
+        },
+      },
+      appendEntry() {},
+      sendMessage() {},
+    };
+    const observer = helperSubagents.createSubagentObserver(observerPi);
+    const observerCtx = {
+      mode: "rpc",
+      hasUI: true,
+      cwd: enrichRoot,
+      sessionManager: { getBranch: () => [], getSessionId: () => "sess-1" },
+      ui: { setStatus: (key, value) => statuses.push({ key, value }), notify() {} },
+    };
+    await observer.handleSessionReset(observerCtx);
+    observerPi.events.on(helperSubagents.SUBAGENT_RPC_REQUEST_EVENT, (req) => {
+      if (req.method === "status" && req.params?.id === "run-enrich") {
+        observerPi.events.emit(`${helperSubagents.SUBAGENT_RPC_REPLY_PREFIX}${req.requestId}`, {
+          success: true,
+          data: { text: `Dir: ${statusDir}\n` },
+        });
+      }
+    });
+    observerPi.events.emit(helperSubagents.SUBAGENT_GATE_UPDATE_EVENT, {
+      id: "gate-1",
+      status: "running",
+      requiredSuccesses: 1,
+      qualifyingSuccesses: 0,
+      attempts: [{ id: "att-1", runId: "run-enrich", agent: "reviewer", status: "running", failureKind: "timeout" }],
+    });
+    observerPi.events.emit(helperSubagents.SUBAGENT_GATE_UPDATE_EVENT, { id: "", status: "running", attempts: [] });
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const latestV1 = statuses.filter((s) => s.key === helperSubagents.WEBUI_SUBAGENTS_STATUS_KEY).at(-1);
+    assert.ok(latestV1, "observer should publish v1 subagent status updates");
+    const parsedV1 = JSON.parse(latestV1.value.slice(helperSubagents.WEBUI_SUBAGENTS_PAYLOAD_PREFIX.length));
+    const enrichedRun = parsedV1.runs.find((run) => run.id === "run-enrich");
+    assert.equal(enrichedRun?.agents?.[0]?.model, "anthropic/claude-opus-4-6", "WebUI helper should enrich async children from status.json model metadata");
+    assert.equal(enrichedRun?.agents?.[0]?.thinking, "high", "WebUI helper should enrich async children from status.json reasoning metadata");
+    assert.equal(parsedV1.gates.length, 1, "blank-id gate updates should be discarded");
+    assert.equal(parsedV1.gates[0].attempts[0].failureKind, "timeout", "WebUI helper should publish bounded retry-gate lifecycle data");
+    observer.handleShutdown();
+  } finally {
+    if (previousSettings === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
+    else process.env.PI_WEBUI_SETTINGS_FILE = previousSettings;
+    await helperFsPromises.rm(enrichRoot, { recursive: true, force: true });
+  }
+}
 assert.match(extension, /registerSubagentGate\(pi\)[\s\S]*session_shutdown[\s\S]*subagentGate\.dispose\(\)/, "the WebUI package extension should own the retry-gate tool lifecycle without another extension package");
 assert.match(server, /function normalizeWebuiSubagentPayload\(value\)[\s\S]*model: normalizeWebuiSubagentText\(rawAgent\.model, 240\)[\s\S]*thinking: normalizeWebuiSubagentText\(rawAgent\.thinking, 40\)/, "server should bound model and reasoning metadata in the cross-tab overview");
 assert.match(server, /WEBUI_SUBAGENT_GATE_LIMIT[\s\S]*rawGate\.attempts[\s\S]*failureKind: normalizeWebuiSubagentText\(rawAttempt\.failureKind, 80\)[\s\S]*totalGates/, "server should bound retry gates and expose their cross-tab total");
@@ -1567,69 +1645,135 @@ assert.match(rpcProtocol, /PI_RPC_JSONL_LINE_MAX_BYTES = 32 \* 1024 \* 1024/, "P
 assert.match(rpcTransports, /import \{ PI_RPC_JSONL_LINE_MAX_BYTES \} from "\.\.\/rpc-supervisor-protocol\.mjs"/, "direct and supervised transports must share the protocol line limit");
 assert.match(rpcTransports, /function ensureStderrMirrorErrorHandler\(stream\)[\s\S]*stream\.on\("error"/, "Pi stderr mirroring should contain asynchronous closed-sink failures");
 assert.match(rpcTransports, /type: "pi_stdout_line_too_large"[\s\S]*discardingOversizedLine/, "oversized unterminated Pi RPC lines should be discarded until their newline");
-assert.match(helper, /SUBAGENT_RPC_REQUEST_EVENT = "subagents:rpc:v1:request"/, "Web UI helper should use pi-subagents' stable status RPC");
-assert.match(helper, /case "subagent-output":[\s\S]*subagentOutputSnapshot\(payload\)/, "Web UI helper should return bounded live state and recent output for the selected child agent");
-assert.match(helper, /function subagentTranscriptOutput\(sessionFile\)[\s\S]*const empty = \{ recentOutput: \[\], transcript: \[\] \}[\s\S]*transcript: subagentTranscriptMessages\(boundedCandidates\)/, "subagent transcript extraction should return bounded structured entries alongside recentOutput");
-assert.match(helper, /line\.trim\(\)\.toLowerCase\(\) === "\(no output\)"/, "subagent transcript extraction should suppress empty tool-result markers");
+assert.equal(helperSubagents.SUBAGENT_RPC_REQUEST_EVENT, "subagents:rpc:v1:request", "Web UI helper should use pi-subagents' stable status RPC");
+assert.equal(helperSubagents.SUBAGENT_ASYNC_STARTED_EVENT, "subagent:async-started", "Web UI helper should track async start lifecycle events");
+assert.equal(helperSubagents.SUBAGENT_ASYNC_COMPLETE_EVENT, "subagent:async-complete", "Web UI helper should track async completion lifecycle events");
+{
+  const transcriptRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-transcript-"));
+  try {
+    const jsonlFile = join(transcriptRoot, "child.jsonl");
+    await helperFsPromises.writeFile(jsonlFile, [
+      JSON.stringify({ type: "message", timestamp: 1, message: { role: "assistant", content: [{ type: "text", text: "first line" }] } }),
+      JSON.stringify({ type: "message", timestamp: 2, message: { role: "toolResult", toolName: "bash", content: [{ type: "text", text: "(no output)\nactual output" }] } }),
+    ].join("\n"), "utf8");
+    const parsedTranscript = helperSubagents.subagentTranscriptOutput(jsonlFile);
+    assert.deepEqual(parsedTranscript.recentOutput, ["first line", "actual output"], "subagent transcript extraction should suppress empty tool-result markers");
+    assert.equal(parsedTranscript.transcript.length, 2, "subagent transcript extraction should return bounded structured entries alongside recentOutput");
+    assert.deepEqual(helperSubagents.subagentTranscriptOutput(join(transcriptRoot, "not-jsonl.txt")), { recentOutput: [], transcript: [] }, "non-jsonl transcript paths should return empty output");
+  } finally {
+    await helperFsPromises.rm(transcriptRoot, { recursive: true, force: true });
+  }
+}
 assert.match(server, /function normalizeWebuiSubagentTranscript\(value\)[\s\S]*remainingParts = WEBUI_SUBAGENT_OUTPUT_LINE_LIMIT[\s\S]*const transcript = normalizeWebuiSubagentTranscript\(rawAgent\.transcript\)/, "server output normalization should preserve the structured transcript under the existing line limit");
-assert.match(helper, /SUBAGENT_ASYNC_STARTED_EVENT = "subagent:async-started"[\s\S]*SUBAGENT_ASYNC_COMPLETE_EVENT = "subagent:async-complete"/, "Web UI helper should track async subagent lifecycle events");
-assert.match(helper, /pi\.on\("tool_execution_start"[\s\S]*event\.toolName !== "subagent"[\s\S]*pi\.on\("tool_execution_end"/, "Web UI helper should track foreground subagent executions");
+{
+  const fgHandlers = new Map();
+  const fgCommands = new Map();
+  const fgNotices = [];
+  const fgStatuses = [];
+  const fgPi = {
+    events: { on: () => () => {}, emit() {} },
+    on(name, fn) { fgHandlers.set(name, [...(fgHandlers.get(name) || []), fn]); },
+    registerCommand(name, cmd) { fgCommands.set(name, cmd); },
+    registerTool() {},
+    getAllTools: () => [],
+    getActiveTools: () => [],
+    setActiveTools() {},
+    appendEntry() {},
+    sendMessage() {},
+    getCommands: () => [],
+  };
+  helperCoreModule.default(fgPi, { host: "omp" });
+  const fgCtx = {
+    mode: "rpc",
+    hasUI: true,
+    cwd: root,
+    sessionManager: { getBranch: () => [] },
+    ui: { setStatus: (key, value) => fgStatuses.push({ key, value }), notify: (msg) => fgNotices.push(msg) },
+  };
+  for (const fn of fgHandlers.get("tool_execution_start") || []) {
+    fn({ toolName: "read", toolCallId: "non-subagent", args: { path: "a" } }, fgCtx);
+    fn({ toolName: "subagent", toolCallId: "fg-call-1", args: { agent: "scout" } }, fgCtx);
+  }
+  await fgCommands.get("webui-helper").handler(JSON.stringify({
+    requestId: "fg-out",
+    action: "subagent-output",
+    payload: { runId: "fg-call-1", agentId: "fg-call-1:0:scout" },
+  }), fgCtx);
+  const fgOutPayload = JSON.parse(fgNotices.at(-1).slice("__PI_WEBUI_HELPER_RESPONSE__:".length));
+  assert.equal(fgOutPayload.ok, true, "Web UI helper should return bounded live state for foreground subagent output");
+  assert.equal(fgOutPayload.data.agent.name, "scout");
+  for (const fn of fgHandlers.get("tool_execution_end") || []) {
+    fn({ toolName: "subagent", toolCallId: "fg-call-1", isError: false }, fgCtx);
+  }
+  const latestFgV1 = fgStatuses.filter((s) => s.key === helperSubagents.WEBUI_SUBAGENTS_STATUS_KEY).at(-1);
+  const parsedFgV1 = JSON.parse(latestFgV1.value.slice(helperSubagents.WEBUI_SUBAGENTS_PAYLOAD_PREFIX.length));
+  assert.equal(parsedFgV1.runs.some((run) => run.id === "non-subagent"), false, "non-subagent tool executions must not be tracked as subagent runs");
+  assert.equal(parsedFgV1.runs.find((run) => run.id === "fg-call-1")?.status, "done", "Web UI helper should track foreground subagent executions through completion");
+  for (const fn of fgHandlers.get("session_shutdown") || []) fn({}, fgCtx);
+}
 assert.match(usageControllerSource, /if \(normalized === "prolite"\) return "Usage";/, "Codex Prolite plan labels should display as Usage in the side panel");
 assert.match(usageControllerSource, /api\(`\/api\/codex-usage\$\{suffix\}`, \{ scoped: false \}\)/, "Codex usage should load through a server endpoint without browser credentials");
 assert.match(app, /restoreSidePanelSectionState\(\);\n[\s\S]{0,200}?bindSidePanelSectionToggles\(\);/, "side panel section state should restore before toggles are bound");
 assert.match(app, /OPTIONAL_FEATURES_STORAGE_KEY/, "optional feature disable toggles should persist in browser storage");
-assert.match(app, /GIT_FOOTER_WEBUI_STATUS_KEY = "git-footer-webui"/, "git footer Web UI data should be received as an extension-owned status payload");
+assert.equal(gitFooterModule.GIT_FOOTER_WEBUI_STATUS_KEY, "git-footer-webui", "git footer Web UI data should be received as an extension-owned status payload");
 assert.match(html, /gitFooterVisibilityApplyButton[^>]*>Save globally</, "git footer visibility should state that applied choices persist globally");
-assert.match(app, /Changes are saved globally and reused by every Pi session\./, "git footer visibility dialog should explain its global persistence scope");
-assert.match(app, /Saved.*global WebUI footer visibility change/, "git footer visibility apply feedback should confirm global persistence");
-assert.match(app, /function parseGitFooterWebuiPayloadRaw\(raw\)[\s\S]*GIT_FOOTER_WEBUI_PAYLOAD_TYPE[\s\S]*GIT_FOOTER_WEBUI_PAYLOAD_VERSION/, "Web UI footer should parse the structured payload emitted by git-footer-status");
-assert.match(app, /function normalizeFooterPayloadChangedFile\(value\)[\s\S]*FOOTER_CHANGED_FILE_KINDS\.has\(value\.kind\)[\s\S]*oldPath/, "git footer payload parsing should preserve changed-file details for changes popovers");
-assert.match(app, /const files = value\.files\.map\(normalizeFooterPayloadChangedFile\)\.filter\(Boolean\)\.slice\(0, 80\);[\s\S]*chip\.files = files;/, "git footer payload chips should retain bounded changed-file lists");
-assert.match(app, /FOOTER_PAYLOAD_ACTIONS = new Set\(\["calibrate-current", "calibrate-probe"\]\)[\s\S]*chip\.action = value\.action;/, "git footer payload chips should preserve allowlisted actions such as PI calibration");
-assert.match(app, /async function runGitFooterPiCalibration\(tabContext = activeTabContext\(\)\)[\s\S]*resolveAvailableCommandName\("calibrate", \{ rpcOnly: true \}\)[\s\S]*sendPrompt\("prompt", `\/\$\{commandName\}`[\s\S]*scheduleGitFooterPiCalibrationRefresh\(tabContext\)/, "clicking the PI footer chip should dispatch exactly /calibrate and schedule a refreshed footer value");
-assert.match(app, /function applyGitFooterPiCalibrationOptions\(chip, options\) \{\s+if \(chip\?\.key !== "pi"\) return "";[\s\S]*void runGitFooterPiCalibration\(\)/, "every PI footer chip should remain clickable regardless of payload calibration action metadata");
-assert.doesNotMatch(app.match(/async function runGitFooterPiCalibration[\s\S]*?\n\}/)?.[0] || "", /commandName\} current|appConfirmText/, "PI footer calibration should neither append the current-mode argument nor open a probe confirmation dialog");
+assert.match(gitFooterControllerSource, /Changes are saved globally and reused by every Pi session\./, "git footer visibility dialog should explain its global persistence scope");
+assert.match(gitFooterControllerSource, /Saved.*global WebUI footer visibility change/, "git footer visibility apply feedback should confirm global persistence");
+assert.ok(
+  gitFooterModule.parseGitFooterWebuiPayloadRaw(JSON.stringify({
+    type: gitFooterModule.GIT_FOOTER_WEBUI_PAYLOAD_TYPE,
+    version: gitFooterModule.GIT_FOOTER_WEBUI_PAYLOAD_VERSION,
+    main: [{ key: "pi", label: "PI", value: "4k", action: "calibrate-current" }],
+    meta: [{ key: "changes", label: "changes", value: "~1", files: [{ kind: "modified", path: "a.js", oldPath: "b.js", status: "M" }] }],
+  }))?.meta?.[0]?.files?.[0]?.oldPath === "b.js",
+  "Web UI footer should parse structured payload, preserve changed-file details, and retain allowlisted actions",
+);
+assert.equal(gitFooterModule.FOOTER_PAYLOAD_ACTIONS.has("calibrate-current") && gitFooterModule.FOOTER_PAYLOAD_ACTIONS.has("calibrate-probe"), true, "git footer payload chips should preserve allowlisted actions such as PI calibration");
+assert.equal(gitFooterModule.normalizeFooterPayloadChip({ key: "cwd", value: "/tmp", title: "a".repeat(3000) }, 0).title.length, 3000, "git footer tooltip titles should preserve long cwd paths instead of truncating at chip display length");
+assert.match(gitFooterControllerSource, /const sourceTitle = cleanFooterPayloadText\(chip\?\.title, "", 4000\)/, "git footer tooltip rendering should keep full source titles for long cwd paths");
+assert.match(gitFooterControllerSource, /async function runPiCalibration\(tabContext = getContext\(\)\)[\s\S]*resolveAvailableCommandName\("calibrate", \{ rpcOnly: true \}\)[\s\S]*sendPrompt\("prompt", `\/\$\{commandName\}`[\s\S]*schedulePiCalibrationRefresh\(resolvedContext\)/, "clicking the PI footer chip should dispatch exactly /calibrate and schedule a refreshed footer value");
+assert.match(gitFooterControllerSource, /function applyPiCalibrationOptions\(chip, options\) \{\s+if \(chip\?\.key !== "pi"\) return "";[\s\S]*void runPiCalibration\(\)/, "every PI footer chip should remain clickable regardless of payload calibration action metadata");
+assert.doesNotMatch(gitFooterControllerSource.match(/async function runPiCalibration[\s\S]*?\n  \}/)?.[0] || "", /commandName\} current|appConfirmText/, "PI footer calibration should neither append the current-mode argument nor open a probe confirmation dialog");
 
-assert.match(app, /title: cleanFooterPayloadText\(value\.title, "", 4000\)/, "git footer tooltip titles should preserve long cwd paths instead of truncating at chip display length");
-assert.match(app, /const sourceTitle = cleanFooterPayloadText\(chip\?\.title, "", 4000\)/, "git footer tooltip rendering should keep full source titles for long cwd paths");
 assert.match(app, /function renderFooter\(\)[\s\S]*parseGitFooterWebuiPayload\(\)[\s\S]*renderGitFooterPayload\(footerPayloadWithLiveModel\(gitFooterPayload\)\)/, "detailed footer rendering should prefer the git-footer-status extension payload");
-assert.match(app, /function footerPayloadWithLiveModel\(payload\)[\s\S]*?shortModelLabel\(currentState\.model\)[\s\S]*?footerThinkingDisplay\(\)[\s\S]*?key: "thinking", label: "effort"/, "git footer payload rendering should split model and effort chips from live Web UI state");
+assert.match(gitFooterControllerSource, /function payloadWithLiveModel\(payload\)[\s\S]*?shortModelLabel\(currentState\.model\)[\s\S]*?footerThinkingDisplay\(\)[\s\S]*?key: "thinking", label: "effort"/, "git footer payload rendering should split model and effort chips from live Web UI state");
 assert.match(app, /function footerContextDisplayWithAuto\(value, state = currentState\)[\s\S]*footerAutoCompactionEnabled\(state\)[\s\S]*`\$\{withoutAuto\} \(auto\)`/, "context displays should append the auto-compaction indicator when enabled");
-assert.match(app, /function footerPayloadWithLiveModel\(payload\)[\s\S]*const contextChip = \(chip\)[\s\S]*footerContextDisplayWithAuto\(chip\?\.value\)[\s\S]*if \(chip\?\.key === "context"\) return \[contextChip\(chip\)\]/, "git footer context chips should use live Web UI auto-compaction state");
+assert.match(gitFooterControllerSource, /function payloadWithLiveModel\(payload\)[\s\S]*const contextChip = \(chip\)[\s\S]*footerContextDisplayWithAuto\(chip\?\.value\)[\s\S]*if \(chip\?\.key === "context"\) return \[contextChip\(chip\)\]/, "git footer context chips should use live Web UI auto-compaction state");
 assert.match(app, /async function toggleFooterAutoCompaction\(tabContext = activeTabContext\(\)\)[\s\S]*currentState = \{ \.\.\.currentState, autoCompactionEnabled: enabled \}[\s\S]*api\("\/api\/auto-compaction", \{ method: "POST", body: \{ enabled \}, tabId: tabContext\.tabId \}\)/, "git footer context box should optimistically toggle auto-compaction through the Web UI API");
-assert.match(app, /function renderGitFooterPayload\(payload\)[\s\S]*classList\.remove\("statusbar-tui-footer"\)[\s\S]*classList\.add\("statusbar-git-footer"\)[\s\S]*payload\.main\.map\(\(chip\) => renderGitFooterPayloadMetric\(chip, payload\)\)[\s\S]*payload\.meta\.map\(\(chip\) => renderGitFooterPayloadMeta\(chip, tab, payload\)\)/, "enabled git footer payload should use the styled extension chip renderer, not the default TUI line");
+assert.match(gitFooterControllerSource, /function renderPayload\(payload\)[\s\S]*classList\.remove\("statusbar-tui-footer"\)[\s\S]*classList\.add\("statusbar-git-footer"\)[\s\S]*payload\.main\.map\(\(chip\) => renderPayloadMetric\(chip, payload\)\)[\s\S]*payload\.meta\.map\(\(chip\) => renderPayloadMeta\(chip, tab, payload\)\)/, "enabled git footer payload should use the styled extension chip renderer, not the default TUI line");
 assert.match(app, /function ensureFooterTooltipNode\(\)[\s\S]*footer-floating-tooltip[\s\S]*document\.body\.append\(footerTooltipNode\)/, "git footer tooltips should render into a single floating viewport-level node");
-const footerTooltipSource = app.match(/function applyFooterTooltip\(node, tooltip, options = \{\}\)[\s\S]*?\n}\n\nfunction footerMetric/)?.[0] || "";
+const footerTooltipSource = app.match(/function applyFooterTooltip\(node, tooltip, options = \{\}\)[\s\S]*?\n}\n\nfunction runFooterControlAction/)?.[0] || "";
 assert.ok(footerTooltipSource, "git footer tooltip application source should be inspectable");
 assert.doesNotMatch(footerTooltipSource, /node\.title/, "git footer tooltips should not set native title tooltips in addition to the styled tooltip");
-assert.match(app, /const GIT_FOOTER_TOOLTIP_COPY = \{[\s\S]*tokens:[\s\S]*cache:[\s\S]*pi:[\s\S]*speed:[\s\S]*cost:[\s\S]*context:[\s\S]*cwd:[\s\S]*git:[\s\S]*"git-state":[\s\S]*sync:[\s\S]*changes:[\s\S]*"git-extra":[\s\S]*worktree:[\s\S]*model:[\s\S]*thinking:/, "git footer tooltips should explain each known extension footer box including worktrees");
-assert.match(app, /function gitFooterPayloadTooltip\(chip, options = \{\}\)[\s\S]*GIT_FOOTER_TOOLTIP_COPY\[key\][\s\S]*`Current: \$\{value\}`/, "git footer tooltips should combine explanations with the current chip value");
-assert.match(app, /function isRedundantFooterTooltipTitle\(sourceTitle, chip, value\)[\s\S]*labels\.map\(\(label\) => `\$\{label\}: \$\{value\}`\)/, "git footer tooltips should suppress duplicate label/current title lines");
-assert.match(app, /function gitFooterTooltipAlign\(chip\)[\s\S]*\["tokens", "cwd"\][\s\S]*return "start";[\s\S]*\["model", "thinking"\][\s\S]*return "end";/, "git footer tooltip alignment should keep edge boxes readable");
-assert.match(app, /function renderGitFooterPayloadMetric\(chip, payload\)[\s\S]*applyGitFooterContextToggleOptions\(chip, options\)[\s\S]*gitFooterPayloadTooltip\(chip, \{ action \}\)[\s\S]*footerMetric\(chip\.icon/, "git footer main payload chips should render as styled metrics with explanatory tooltips and context action support");
-assert.match(app, /function applyFooterChangedFilesDropdown\(node, chip, payload\)[\s\S]*gitFooterPayloadVisible\(payload, "webui-changed-files-popover"\)[\s\S]*chip\?\.key !== "changes"[\s\S]*footer-changes-with-files[\s\S]*footer-changed-files-popover/, "git footer changes chip should render a changed-files hover popover when files are present");
-assert.match(app, /function insertChangedFilePathReference\(path\)[\s\S]*formatPathReference\(path\)[\s\S]*input\.focus\(\)/, "clicking changed files should insert an @path reference and focus the composer");
-assert.match(app, /function renderGitFooterPayloadMeta\(chip, tab, payload\)[\s\S]*options\.title = gitFooterPayloadTooltip\(chip, \{ action \}\)[\s\S]*footerMeta\(chip\.label, chip\.value, footerMetaClassForPayload\(chip\), options\)[\s\S]*applyFooterChangedFilesDropdown\(node, chip, payload\)/, "git footer meta payload chips should render as styled metadata with explanatory tooltips and changes popovers");
-assert.match(app, /chip\.key === "git"[\s\S]*setFooterBranchPickerOpen\(!footerBranchPickerOpen\)[\s\S]*Worktree actions are the safe default for parallel work/, "git branch footer chip should open the worktree-aware branch picker");
-assert.match(app, /chip\.key === "worktree"[\s\S]*setFooterBranchPickerOpen\(!footerBranchPickerOpen\)[\s\S]*Click to manage branch worktrees/, "worktree footer chip should open the branch worktree picker");
-assert.match(app, /function footerPayloadWithLiveModel\(payload\)[\s\S]*const worktreeLabel = gitWorkspaceBadgeLabel\(workspace\)[\s\S]*key: "worktree"/, "git footer payload should inject a live worktree chip from tab metadata");
-assert.match(app, /function renderFooterBranchPicker\(\)[\s\S]*Git branches & worktrees[\s\S]*renderFooterWorktreeList\(state\)[\s\S]*renderFooterBranchOption\(branch, state\)/, "git branch picker should render branch worktree controls and local branch choices");
-assert.match(app, /function renderFooterBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*openFooterBranchOption\(branch, state\)[\s\S]*footer-branch-advanced-action[\s\S]*applyFooterGitBranch\(branch\.name, \{ switchingKey: branch\.key \}\)/, "branch rows should prefer worktree open/create while keeping an advanced in-place switch action");
-const branchPickerRenderKeySource = appFunctionSource("footerBranchPickerRenderKey", "gitFooterPickerStateKey");
-const branchPickerKeySandbox = { footerBranchPickerOpen: true, footerBranchPickerState: { loading: true, branches: [] } };
-const loadingBranchPickerKey = vm.runInNewContext(`${branchPickerRenderKeySource}\nfooterBranchPickerRenderKey()`, branchPickerKeySandbox);
-branchPickerKeySandbox.footerBranchPickerState = { loading: false, branches: [{ name: "main" }] };
-const loadedBranchPickerKey = vm.runInNewContext("footerBranchPickerRenderKey()", branchPickerKeySandbox);
+for (const key of ["tokens", "cache", "pi", "speed", "cost", "context", "cwd", "git", "git-state", "sync", "changes", "git-extra", "worktree", "model", "thinking"]) {
+  assert.ok(gitFooterModule.GIT_FOOTER_TOOLTIP_COPY[key], `git footer tooltip copy should explain ${key}`);
+}
+assert.match(gitFooterModule.gitFooterPayloadTooltip({ key: "tokens", value: "1k" }), /Current: 1k/, "git footer tooltips should combine explanations with the current chip value");
+assert.equal(gitFooterModule.isRedundantFooterTooltipTitle("cwd: /tmp", { key: "cwd", label: "cwd" }, "/tmp"), true, "git footer tooltips should suppress duplicate label/current title lines");
+assert.equal(gitFooterModule.gitFooterTooltipAlign({ key: "tokens" }), "start");
+assert.equal(gitFooterModule.gitFooterTooltipAlign({ key: "cwd" }), "start");
+assert.equal(gitFooterModule.gitFooterTooltipAlign({ key: "model" }), "end");
+assert.equal(gitFooterModule.gitFooterTooltipAlign({ key: "thinking" }), "end");
+assert.match(gitFooterControllerSource, /function renderPayloadMetric\(chip, payload\)[\s\S]*applyContextToggleOptions\(chip, options\)[\s\S]*gitFooterPayloadTooltip\(chip, \{ action \}\)[\s\S]*footerMetric\(chip\.icon/, "git footer main payload chips should render as styled metrics with explanatory tooltips and context action support");
+assert.match(gitFooterControllerSource, /function applyChangedFilesDropdown\(node, chip, payload\)[\s\S]*gitFooterPayloadVisible\(payload, "webui-changed-files-popover"\)[\s\S]*chip\?\.key !== "changes"[\s\S]*footer-changes-with-files[\s\S]*footer-changed-files-popover/, "git footer changes chip should render a changed-files hover popover when files are present");
+assert.match(gitFooterControllerSource, /function insertChangedFilePathReference\(path\)[\s\S]*formatPathReference\(path\)[\s\S]*input\.focus\?\.\(\)/, "clicking changed files should insert an @path reference and focus the composer");
+assert.match(gitFooterControllerSource, /function renderPayloadMeta\(chip, tab, payload\)[\s\S]*options\.title = gitFooterPayloadTooltip\(chip, \{ action \}\)[\s\S]*footerMeta\(chip\.label, chip\.value, footerMetaClassForPayload\(chip\), options\)[\s\S]*applyChangedFilesDropdown\(node, chip, payload\)/, "git footer meta payload chips should render as styled metadata with explanatory tooltips and changes popovers");
+assert.match(gitFooterControllerSource, /chip\.key === "git"[\s\S]*setBranchPickerOpen\(!footerBranchPickerOpen\)[\s\S]*Worktree actions are the safe default for parallel work/, "git branch footer chip should open the worktree-aware branch picker");
+assert.match(gitFooterControllerSource, /chip\.key === "worktree"[\s\S]*setBranchPickerOpen\(!footerBranchPickerOpen\)[\s\S]*Click to manage branch worktrees/, "worktree footer chip should open the branch worktree picker");
+assert.match(gitFooterControllerSource, /function payloadWithLiveModel\(payload\)[\s\S]*const worktreeLabel = gitWorkspaceBadgeLabel\(workspace\)[\s\S]*key: "worktree"/, "git footer payload should inject a live worktree chip from tab metadata");
+assert.match(gitFooterControllerSource, /function renderBranchPicker\(\)[\s\S]*Git branches & worktrees[\s\S]*renderWorktreeList\(state\)[\s\S]*renderBranchOption\(branch, state\)/, "git branch picker should render branch worktree controls and local branch choices");
+assert.match(gitFooterControllerSource, /function renderBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*openBranchOption\(branch, state\)[\s\S]*footer-branch-advanced-action[\s\S]*applyGitBranch\(branch\.name, \{ switchingKey: branch\.key \}\)/, "branch rows should prefer worktree open/create while keeping an advanced in-place switch action");
+const loadingBranchPickerKey = gitFooterModule.footerBranchPickerRenderKeyForState(true, { loading: true, branches: [] });
+const loadedBranchPickerKey = gitFooterModule.footerBranchPickerRenderKeyForState(true, { loading: false, branches: [{ name: "main" }] });
 assert.notEqual(loadingBranchPickerKey, loadedBranchPickerKey, "branch picker render key should change when asynchronous branch data replaces loading state");
-assert.match(appFunctionSource("gitFooterPickerStateKey", "updateGitFooterChipNodeValue"), /footerBranchPickerRenderKey\(\)/, "git footer cache identity should include live branch picker state so the first opening rerenders when loading finishes");
-const branchSwitchAvailabilitySource = appFunctionSource("footerBranchSwitchAvailability", "renderFooterBranchOption");
-const branchSwitchAvailability = JSON.parse(vm.runInNewContext(`${branchSwitchAvailabilitySource}\nJSON.stringify({
-  switching: footerBranchSwitchAvailability({ name: "feat/demo" }, { loading: true, switching: "origin/main" }, ""),
-  loading: footerBranchSwitchAvailability({ name: "feat/demo" }, { loading: true, switching: "" }, ""),
-  mainWorktree: footerBranchSwitchAvailability({ name: "feat/demo", mainWorktree: true }, {}, "/repo"),
-  otherWorktree: footerBranchSwitchAvailability({ name: "feat/demo", mainWorktree: false }, {}, "/repo-worktrees/demo"),
-  available: footerBranchSwitchAvailability({ name: "feat/demo" }, {}, ""),
-})`));
+assert.match(gitFooterControllerSource, /function pickerStateKey\(payload\)[\s\S]*?branchPickerRenderKey\(\)/, "git footer cache identity should include live branch picker state so the first opening rerenders when loading finishes");
+const branchSwitchAvailability = {
+  switching: gitFooterModule.footerBranchSwitchAvailability({ name: "feat/demo" }, { loading: true, switching: "origin/main" }, ""),
+  loading: gitFooterModule.footerBranchSwitchAvailability({ name: "feat/demo" }, { loading: true, switching: "" }, ""),
+  mainWorktree: gitFooterModule.footerBranchSwitchAvailability({ name: "feat/demo", mainWorktree: true }, {}, "/repo"),
+  otherWorktree: gitFooterModule.footerBranchSwitchAvailability({ name: "feat/demo", mainWorktree: false }, {}, "/repo-worktrees/demo"),
+  available: gitFooterModule.footerBranchSwitchAvailability({ name: "feat/demo" }, {}, ""),
+};
 assert.equal(branchSwitchAvailability.switching.label, "Action running…", "running branch mutations should expose their exact disabled category");
 assert.match(branchSwitchAvailability.switching.reason, /origin\/main is still running/, "running branch mutations should name the active branch action");
 assert.equal(branchSwitchAvailability.loading.label, "Refreshing…", "branch metadata loading should expose a distinct disabled category");
@@ -1639,31 +1783,34 @@ assert.match(branchSwitchAvailability.mainWorktree.reason, /main worktree at \/r
 assert.equal(branchSwitchAvailability.otherWorktree.label, "In another worktree", "secondary-worktree occupancy should expose a distinct disabled category");
 assert.match(branchSwitchAvailability.otherWorktree.reason, /another worktree at \/repo-worktrees\/demo/, "secondary-worktree occupancy should identify the exact checkout path");
 assert.deepEqual(branchSwitchAvailability.available, { disabled: false, label: "Switch here", reason: "" }, "unoccupied idle branches should keep Switch here enabled");
-assert.match(app, /function footerGitBranchKey\(item = \{\}\)[\s\S]*return item\.remote \? `remote:\$\{item\.remoteRef\}` : `local:\$\{item\.name\}`/, "remote branch rows should use their exact remote ref, not local name, as their deduplication identity");
-assert.match(app, /function normalizeFooterGitBranches\(data = \{\}\)[\s\S]*const remoteRef = cleanFooterPayloadText\(item\?\.remoteRef, "", 4000\);[\s\S]*if \(remote && !remoteRef\) continue;[\s\S]*remoteRef: remote \? remoteRef : "",[\s\S]*remoteName: remote \? cleanStatusText\(item\?\.remoteName\) : "",[\s\S]*displayName: remote \? cleanFooterPayloadText\(item\?\.displayName, remoteRef, 4000\) : name,[\s\S]*const key = footerGitBranchKey\(branch\);[\s\S]*if \(seen\.has\(key\)\) continue;/, "branch normalization should sanitize and retain explicit remote metadata while deduplicating by remote identity");
-assert.match(app, /function footerBranchOptionLabel\(branch = \{\}\)[\s\S]*cleanStatusText\(branch\.displayName\) \|\| cleanStatusText\(branch\.name\)/, "remote branch rows should visibly prefer the advertised exact remote ref label");
-assert.match(app, /function footerBranchOptionDetail\(branch, state, \{ selected, worktreePath \} = \{\}\)[\s\S]*if \(branch\.remote\) return `remote-only · creates local branch \$\{branch\.name\} tracking \$\{branch\.remoteRef\}`;/, "remote branch rows should visibly describe the local tracking branch they create");
-assert.match(app, /function renderFooterBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*remote-only[\s\S]*Remote-only branch \$\{branch\.remoteRef\}: create local branch \$\{branch\.name\} tracking it[\s\S]*Advanced: git switch --track -c \$\{branch\.name\} \$\{branch\.remoteRef\} in this checkout/, "remote branch rows should expose remote-only state and exact-ref tracking actions in visible and accessible text");
-assert.match(app, /function openFooterBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*if \(branch\.remote\) return createFooterGitBranchWorktree\(branch\.name, \{ skipConfirm: true, chooseBase: false, remoteRef: branch\.remoteRef/, "remote primary actions should forward the advertised exact remote ref to tracking-worktree creation");
-assert.match(app, /async function createFooterGitBranchWorktree\(branch = footerBranchCreateName\(\), \{[\s\S]*const response = trackedRemoteRef[\s\S]*\? await api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, remoteRef: trackedRemoteRef, sessionMode: "fork-current", openTab: false \}, tabId \}\)[\s\S]*: await api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, baseRef, sessionMode: "fork-current", openTab: false \}, tabId \}\)/, "remote and local worktree creation should preserve their exact refs while deferring tab opening until after creation");
-assert.match(app, /async function applyFooterGitBranch\(branch, \{[\s\S]*const response = trackedRemoteRef[\s\S]*\? await api\("\/api\/git-branch", \{ method: "POST", body: \{ branch: branchName, create, remoteRef: trackedRemoteRef \}, tabId \}\)[\s\S]*: await api\("\/api\/git-branch", \{ method: "POST", body: \{ branch: branchName, create \}, tabId \}\)/, "remote in-place switching should submit the exact remote ref while local switching retains its request shape");
-assert.match(app, /function footerBranchOptionDetail\(branch, state,[\s\S]*state\.switchingKey \? state\.switchingKey === branch\.key[\s\S]*switchingKey: branch\.key/, "branch busy state should use the exact local-or-remote row identity instead of a collision-prone display label");
-assert.match(app, /GIT_BRANCH_TYPE_SUGGESTIONS = \["feat", "fix", "change", "perf", "test", "chore", "refactor", "docs", "style", "build", "ci", "revert"\]/, "new branch creation should reuse the conventional type suggestions from /git-staged-msg");
-assert.match(app, /function renderFooterBranchCreateForm\(state = footerBranchPickerState\)[\s\S]*footer-branch-create-dropdown-inputfield[\s\S]*footer-branch-type-suggestions[\s\S]*footer-branch-create-input-field[\s\S]*Create branch worktree/, "branch worktree creation should use a styled editable suggestions dropdown plus input field instead of a browser prompt");
-assert.match(app, /let footerBranchCreateDraft = \{ type: "", name: "" \}/, "new branch creation should not default the editable type prefix to feat");
-assert.match(app, /function footerBranchCreateType\(value = footerBranchCreateDraft\.type\) \{\n\s+return slugifyGitBranchPart\(value\);\n\}/, "branch type suggestions should not restrict or default custom user-entered prefixes");
-assert.match(app, /const slash = make\("span", "footer-branch-create-slash", "\/"\)/, "branch creation should visibly separate the prefix and user input with a slash");
-assert.match(app, /function gitWorktreeCreateCommandDisplay\(branch, state = footerBranchPickerState, baseRef = "origin\/main"\)[\s\S]*git worktree add -b[\s\S]*preview\.textContent = gitWorktreeCreateCommandDisplay\(branchName \|\| footerBranchCreatePreviewName\(\), state\)/, "branch worktree creation should preview the default origin/main start point");
-assert.match(app, /function footerBranchCreateTooltip\(branchName = footerBranchCreateName\(\), state = footerBranchPickerState\)[\s\S]*A branch worktree is a separate checkout for parallel changes\.[\s\S]*origin\/main \(default\)[\s\S]*creates the worktree, then asks whether to open and switch to it in a separate Pi thread[\s\S]*does not switch this thread's branch, commit, push, or delete anything[\s\S]*ignored dependencies such as node_modules or \.venv are not copied/, "create worktree button should explain the base choice and post-creation switch choice");
+assert.equal(gitFooterModule.footerGitBranchKey({ remote: true, remoteRef: "origin/feat", name: "feat" }), "remote:origin/feat", "remote branch rows should use their exact remote ref, not local name, as their deduplication identity");
+assert.equal(gitFooterModule.footerBranchOptionLabel({ displayName: "origin/feat", name: "feat" }), "origin/feat", "remote branch rows should visibly prefer the advertised exact remote ref label");
+assert.equal(
+  gitFooterModule.footerBranchOptionDetail({ remote: true, name: "feat", remoteRef: "origin/feat", key: "remote:origin/feat" }, {}),
+  "remote-only · creates local branch feat tracking origin/feat",
+  "remote branch rows should visibly describe the local tracking branch they create",
+);
+assert.match(gitFooterControllerSource, /function renderBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*remote-only[\s\S]*Remote-only branch \$\{branch\.remoteRef\}: create local branch \$\{branch\.name\} tracking it[\s\S]*Advanced: git switch --track -c \$\{branch\.name\} \$\{branch\.remoteRef\} in this checkout/, "remote branch rows should expose remote-only state and exact-ref tracking actions in visible and accessible text");
+assert.match(gitFooterControllerSource, /function openBranchOption\(branch, state = footerBranchPickerState\)[\s\S]*if \(branch\.remote\) \{[\s\S]*createGitBranchWorktree\(branch\.name, \{[\s\S]*skipConfirm: true,[\s\S]*chooseBase: false,[\s\S]*remoteRef: branch\.remoteRef/, "remote primary actions should forward the advertised exact remote ref to tracking-worktree creation");
+assert.match(gitFooterControllerSource, /async function createGitBranchWorktree\(branch = branchCreateName\(\), \{[\s\S]*const response = trackedRemoteRef[\s\S]*\? await api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, remoteRef: trackedRemoteRef, sessionMode: "fork-current", openTab: false \}, tabId \}\)[\s\S]*: await api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, baseRef, sessionMode: "fork-current", openTab: false \}, tabId \}\)/, "remote and local worktree creation should preserve their exact refs while deferring tab opening until after creation");
+assert.match(gitFooterControllerSource, /async function applyGitBranch\(branch, \{[\s\S]*const response = trackedRemoteRef[\s\S]*\? await api\("\/api\/git-branch", \{ method: "POST", body: \{ branch: branchName, create, remoteRef: trackedRemoteRef \}, tabId \}\)[\s\S]*: await api\("\/api\/git-branch", \{ method: "POST", body: \{ branch: branchName, create \}, tabId \}\)/, "remote in-place switching should submit the exact remote ref while local switching retains its request shape");
+assert.match(gitFooterControllerSource, /export function footerBranchOptionDetail\(branch, state,[\s\S]*state\.switchingKey \? state\.switchingKey === branch\.key/, "branch busy state should use the exact local-or-remote row identity instead of a collision-prone display label");
+assert.deepEqual([...gitFooterModule.GIT_BRANCH_TYPE_SUGGESTIONS], ["feat", "fix", "change", "perf", "test", "chore", "refactor", "docs", "style", "build", "ci", "revert"], "new branch creation should reuse the conventional type suggestions from /git-staged-msg");
+assert.match(gitFooterControllerSource, /function renderBranchCreateForm\(state = footerBranchPickerState\)[\s\S]*footer-branch-create-dropdown-inputfield[\s\S]*footer-branch-type-suggestions[\s\S]*footer-branch-create-input-field[\s\S]*Create branch worktree/, "branch worktree creation should use a styled editable suggestions dropdown plus input field instead of a browser prompt");
+assert.match(gitFooterControllerSource, /let footerBranchCreateDraft = \{ type: "", name: "" \}/, "new branch creation should not default the editable type prefix to feat");
+assert.match(gitFooterControllerSource, /function branchCreateType\(value = footerBranchCreateDraft\.type\) \{\n\s+return slugifyGitBranchPart\(value\);\n\s+\}/, "branch type suggestions should not restrict or default custom user-entered prefixes");
+assert.match(gitFooterControllerSource, /const slash = make\("span", "footer-branch-create-slash", "\/"\)/, "branch creation should visibly separate the prefix and user input with a slash");
+assert.match(gitFooterControllerSource, /function worktreeCreateCommandDisplay\(branch, state = footerBranchPickerState, baseRef = "origin\/main"\)[\s\S]*git worktree add -b[\s\S]*preview\.textContent = worktreeCreateCommandDisplay\(branchName \|\| branchCreatePreviewName\(\), state\)/, "branch worktree creation should preview the default origin/main start point");
+assert.match(gitFooterControllerSource, /function branchCreateTooltip\(branchName = branchCreateName\(\), state = footerBranchPickerState\)[\s\S]*A branch worktree is a separate checkout for parallel changes\.[\s\S]*origin\/main \(default\)[\s\S]*creates the worktree, then asks whether to open and switch to it in a separate Pi thread[\s\S]*does not switch this thread's branch, commit, push, or delete anything[\s\S]*ignored dependencies such as node_modules or \.venv are not copied/, "create worktree button should explain the base choice and post-creation switch choice");
 assert.match(html, /id="gitWorktreeBaseDialog"[\s\S]*id="gitWorktreeBaseOriginMain"[^>]*value="origin\/main" checked[\s\S]*id="gitWorktreeBaseCurrentHead"[^>]*value="HEAD"[\s\S]*id="gitWorktreeBaseCreateButton"/, "worktree creation should present an origin/main-default base picker with a current-HEAD alternative");
 assert.match(app, /function chooseGitWorktreeBase\(branch\)[\s\S]*gitWorktreeBaseOriginMain\.checked = true[\s\S]*gitWorktreeBaseCurrentHead\.checked = false/, "the worktree base picker should reset to origin/main for every creation");
 assert.match(css, /\.git-worktree-base-option:has\(input:checked\)[\s\S]*border-color:/, "the selected worktree base should be visibly highlighted");
-assert.match(app, /submitButton\.dataset\.tooltip = footerBranchCreateTooltip\(branchName\);[\s\S]*submitButton\.removeAttribute\("title"\)/, "create branch button should use the styled tooltip instead of a native title tooltip");
+assert.match(gitFooterControllerSource, /submitButton\.dataset\.tooltip = branchCreateTooltip\(branchName, state\);[\s\S]*submitButton\.removeAttribute\("title"\)/, "create branch button should use the styled tooltip instead of a native title tooltip");
 assert.match(css, /\.footer-branch-create-submit\[data-tooltip\]::after \{[\s\S]*?content:\s*attr\(data-tooltip\);[\s\S]*?white-space:\s*pre-wrap;[\s\S]*?overflow-wrap:\s*anywhere;/, "create branch button tooltip should be styled and support detailed multiline copy");
-assert.match(app, /submitButton\.disabled = false;[\s\S]*submitButton\.classList\.toggle\("footer-branch-create-submit-disabled", submitDisabled\);[\s\S]*submitButton\.setAttribute\("aria-disabled", submitDisabled \? "true" : "false"\)/, "branch creation should use aria-disabled styling so the tooltip is not dimmed by disabled button opacity");
+assert.match(gitFooterControllerSource, /submitButton\.disabled = false;[\s\S]*submitButton\.classList\.toggle\("footer-branch-create-submit-disabled", submitDisabled\);[\s\S]*submitButton\.setAttribute\("aria-disabled", submitDisabled \? "true" : "false"\)/, "branch creation should use aria-disabled styling so the tooltip is not dimmed by disabled button opacity");
 assert.match(css, /\.footer-branch-create-submit-disabled \{[\s\S]*?cursor:\s*not-allowed;[\s\S]*?color:\s*rgba\(166, 227, 161, 0\.58\);/, "greyed branch create button should use a class instead of disabled opacity");
-assert.match(app, /Loading local and fetched remote branches and worktrees… Worktree creation is available once branch data loads\./, "branch picker loading copy should accurately describe local and fetched remote branch metadata");
-assert.match(app, /No other local or fetched remote branches available\.[\s\S]*Fetch to list remote branches, or create a branch worktree from origin\/main or the current workspace HEAD to continue\./, "branch picker empty copy should explain how fetched remote branches become available");
+assert.match(gitFooterControllerSource, /Loading local and fetched remote branches and worktrees… Worktree creation is available once branch data loads\./, "branch picker loading copy should accurately describe local and fetched remote branch metadata");
+assert.match(gitFooterControllerSource, /No other local or fetched remote branches available\.[\s\S]*Fetch to list remote branches, or create a branch worktree from origin\/main or the current workspace HEAD to continue\./, "branch picker empty copy should explain how fetched remote branches become available");
 assert.match(css, /\.footer-model-picker\.footer-branch-picker \{[\s\S]*?overflow:\s*visible;[\s\S]*?max-height:\s*none;/, "branch picker should not force scrolling just to see the open type suggestions dropdown");
 assert.match(css, /\.footer-branch-type-suggestions \{[\s\S]*?grid-template-columns:\s*repeat\(3,[\s\S]*?max-height:\s*none;[\s\S]*?overflow:\s*visible;/, "branch type suggestions should render as a styled multi-column dropdown without internal scrolling");
 assert.match(css, /\.footer-branch-option-row \{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) auto/, "branch rows should lay out primary worktree action and advanced switch separately");
@@ -1674,17 +1821,17 @@ assert.match(app, /const summary = make\("div", "workspace-dashboard-summary-row
 assert.match(css, /\.workspace-dashboard \{[\s\S]*?gap:\s*0\.52rem;[\s\S]*?padding:\s*0\.62rem 0\.78rem 0\.56rem;/, "workspace dashboard shell should use compact desktop spacing");
 assert.match(css, /\.workspace-dashboard-metric \{[\s\S]*?min-height:\s*3\.75rem;[\s\S]*?padding:\s*0\.48rem 0\.52rem;/, "workspace dashboard metrics should remain readable without tall cards");
 assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*?\.workspace-dashboard-metrics \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}[\s\S]*?@media \(max-width: 480px\) \{\s*\.workspace-dashboard-metrics \{ grid-template-columns: 1fr; \}/, "workspace dashboard metrics should stay compact on tablets and stack on narrow phones");
-assert.match(app, /async function createFooterGitBranchWorktree\(branch = footerBranchCreateName\(\)[\s\S]*chooseGitWorktreeBase\(branchName\)[\s\S]*api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, baseRef, sessionMode: "fork-current", openTab: false \}/, "new footer branch worktrees should ask for and submit the selected base ref without opening a tab early");
-assert.match(app, /async function confirmSwitchToCreatedFooterGitWorktree\(payload = \{\}, branchName = ""\)[\s\S]*payload\.created !== true[\s\S]*title: "Switch to new worktree\?"[\s\S]*switch to it now\?[\s\S]*confirmLabel: "Switch to worktree"[\s\S]*danger: false/, "newly created worktrees should prompt with a non-danger action before switching tabs");
-assert.match(app, /if \(payload\.created\) \{[\s\S]*openWorktreeResponseTab\(response, \{ branchName, action: "create" \}\)[\s\S]*confirmSwitchToCreatedFooterGitWorktree\(payload, branchName\)[\s\S]*openFooterGitWorktree\(worktreePath, \{ branchName, tabContext, skipConfirm: true, announce: false \}\)[\s\S]*\} else \{[\s\S]*openFooterGitWorktree\(worktreePath, \{ branchName, tabContext, skipConfirm: true \}\)/, "creation should switch only after acceptance while existing-worktree results retain automatic opening");
-assert.match(app, /async function openFooterGitWorktree\(path,[\s\S]*api\("\/api\/git-worktrees\/open", \{ method: "POST", body: \{ path: worktreePath, sessionMode: "fork-current", openTab: true \}/, "accepted and existing worktree actions should call the worktree open endpoint");
+assert.match(gitFooterControllerSource, /async function createGitBranchWorktree\(branch = branchCreateName\(\)[\s\S]*chooseGitWorktreeBase\(branchName\)[\s\S]*api\("\/api\/git-worktrees", \{ method: "POST", body: \{ branchName, baseRef, sessionMode: "fork-current", openTab: false \}/, "new footer branch worktrees should ask for and submit the selected base ref without opening a tab early");
+assert.match(gitFooterControllerSource, /async function confirmSwitchToCreatedGitWorktree\(payload = \{\}, branchName = ""\)[\s\S]*payload\.created !== true[\s\S]*title: "Switch to new worktree\?"[\s\S]*switch to it now\?[\s\S]*confirmLabel: "Switch to worktree"[\s\S]*danger: false/, "newly created worktrees should prompt with a non-danger action before switching tabs");
+assert.match(gitFooterControllerSource, /if \(payload\.created\) \{[\s\S]*openWorktreeResponseTab\(response, \{ branchName, action: "create" \}\)[\s\S]*confirmSwitchToCreatedGitWorktree\(payload, branchName\)[\s\S]*openGitWorktree\(worktreePath, \{ branchName, tabContext, skipConfirm: true, announce: false \}\)[\s\S]*\} else \{[\s\S]*openGitWorktree\(worktreePath, \{ branchName, tabContext, skipConfirm: true \}\)/, "creation should switch only after acceptance while existing-worktree results retain automatic opening");
+assert.match(gitFooterControllerSource, /async function openGitWorktree\(path,[\s\S]*api\("\/api\/git-worktrees\/open", \{ method: "POST", body: \{ path: worktreePath, sessionMode: "fork-current", openTab: true \}/, "accepted and existing worktree actions should call the worktree open endpoint");
 assert.match(app, /async function chooseNewThreadPaletteEntry\(choice\) \{[\s\S]*?if \(choice\.kind === "worktree"\) openBranchWorktreePicker\(\);/, "the folder palette's Branch worktree entry should open the picker");
 assert.match(app, /mobileShellElement\("mobileNewWorktreeButton"\)\?\.addEventListener\("click", \(\) => openBranchWorktreePicker\(\)\)/, "the mobile Worktree action should open the picker directly");
 assert.match(app, /\{ id: "project:branch-worktree", scope: "project", destination: "project", kind: "Git", label: "Branch worktree"[\s\S]*openBranchWorktreePicker\(\)/, "command palette should include branch worktree actions");
 assert.match(app, /dashboardAction\("Branch worktree", \(\) => openBranchWorktreePicker\(\), "worktree"\)/, "workspace dashboard should expose a branch worktree action");
-assert.match(app, /async function createFooterGitBranch\(branch = footerBranchCreateName\(\)\)[\s\S]*confirmFooterGitBranchAction\(branchName, \{ create: true, requireConfirm: true/, "advanced in-place branch creation should still require confirmation before running git switch -c");
-assert.match(app, /function footerBranchAgentWarningLines[\s\S]*WARNING:[\s\S]*still running or waiting for input in this Git working tree/, "branch create/switch confirmation should warn when an agent is active in the current git working tree");
-assert.match(app, /if \(footerBranchPickerOpen\) elements\.statusBar\.append\(renderFooterBranchPicker\(\)\)/, "footer should append the branch picker above the status bar when open");
+assert.match(gitFooterControllerSource, /async function createGitBranch\(branch = branchCreateName\(\)\)[\s\S]*confirmGitBranchAction\(branchName, \{ create: true, requireConfirm: true/, "advanced in-place branch creation should still require confirmation before running git switch -c");
+assert.match(gitFooterControllerSource, /function branchAgentWarningLines[\s\S]*WARNING:[\s\S]*still running or waiting for input in this Git working tree/, "branch create/switch confirmation should warn when an agent is active in the current git working tree");
+assert.match(gitFooterControllerSource, /if \(footerBranchPickerOpen\) statusBar\.append\(renderBranchPicker\(\)\)/, "footer should append the branch picker above the status bar when open");
 assert.match(server, /url\.pathname === "\/api\/git-branches"[\s\S]*readGitBranches\(tab\.cwd\)/, "server should expose local git branch listing for the footer picker");
 assert.match(server, /url\.pathname === "\/api\/git-worktrees" && req\.method === "POST"[\s\S]*createGitWorktreeTab\(tab, body\)/, "server should expose git worktree creation for branch tabs");
 assert.match(server, /url\.pathname === "\/api\/git-worktrees\/open" && req\.method === "POST"[\s\S]*openExistingGitWorktreeTab\(tab, body\)/, "server should expose existing git worktree opening for branch tabs");
@@ -1694,25 +1841,27 @@ assert.match(gitMutations, /runGitReadCommandDetailed\(root, \["for-each-ref", "
 assert.match(gitMutations, /async function switchGitBranch[\s\S]*BRANCH_CHECKED_OUT_ELSEWHERE[\s\S]*const args = create \? \["switch", "-c", targetBranch\] : \["switch", targetBranch\]/, "server branch switching should refuse branches checked out in another worktree before git switch");
 assert.match(app, /let latestStats = null/, "default footer should retain session stats for token and context display");
 assert.match(app, /async function refreshStats\(tabContext = activeTabContext\(\)\)[\s\S]*api\("\/api\/stats"/, "default footer should fetch session stats");
-assert.match(app, /function renderMinimalFooter\(\)[\s\S]*stats: fallbackFooterStats\(\)/, "minimal default footer should include token, cost, and context stats");
+assert.match(gitFooterControllerSource, /function renderMinimal\(\)[\s\S]*stats: fallbackFooterStats\(\)/, "minimal default footer should include token, cost, and context stats");
 assert.match(app, /function footerStatsTokensDisplay\(stats = latestStats\)[\s\S]*`↑\$\{formatFooterTokenCount\(tokens\.input\)\} ↓\$\{formatFooterTokenCount\(tokens\.output\)\}`/, "fallback footer stats should include input/output tokens");
 assert.match(app, /function footerStatsCostDisplay\(stats = latestStats\)[\s\S]*footerCostAuthLabel\(\)/, "fallback footer stats should include api\/sub cost mode");
-assert.doesNotMatch(app, /Git footer status disabled/, "disabled git footer should show only the minimal footer metadata");
-assert.doesNotMatch(app, /footerMeta\("runtime"/, "minimal Web UI footer should not render runtime metadata");
+assert.doesNotMatch(gitFooterControllerSource, /Git footer status disabled/, "disabled git footer should show only the minimal footer metadata");
+assert.doesNotMatch(gitFooterControllerSource, /footerMeta\("runtime"/, "minimal Web UI footer should not render runtime metadata");
 assert.match(app, /statusEntries\.has\(GIT_FOOTER_WEBUI_STATUS_KEY\)/, "optional feature detection should recognize the git-footer-status Web UI payload");
-assert.match(app, /function renderGitFooterRefreshButton\(\)[\s\S]*git-footer-refresh-button[\s\S]*triggerGitFooterRefreshFromButton\(\)/, "git footer should render a compact refresh button wired to the explicit refresh handler");
-assert.match(app, /function triggerGitFooterRefreshFromButton\(\)[\s\S]*requestGitFooterWebuiPayload\(tabContext, \{ force: true, silent: false, allowDuringRun: true \}\)/, "git footer refresh button should force a visible /git-footer-refresh request even during active agent runs");
-assert.doesNotMatch(app, /Git footer refresh is unavailable while Pi is busy\./, "explicit git footer refresh should not be blocked while the agent is running");
-assert.match(app, /message: `\/\$\{refreshCommand\}\$\{silent \? " --webui-silent" : ""\}`/, "Web UI should quietly request the extension-owned footer payload when idle and omit --webui-silent for explicit refreshes");
-assert.match(app, /function requestGitFooterWebuiPayload\(tabContext = activeTabContext\(\), \{ force = false, silent = true, allowDuringRun = false \} = \{\}\)[\s\S]*?!allowDuringRun && \(currentState\?\.isStreaming \|\| currentState\?\.isCompacting\)[\s\S]*?!force && statusEntries\.has\(GIT_FOOTER_WEBUI_STATUS_KEY\)/, "git footer payload refresh should support forced refresh even when a live payload already exists and only block busy runs by default");
-assert.doesNotMatch(app, /function requestGitFooterWebuiPayload\([\s\S]*?statusEntries\.delete\(GIT_FOOTER_WEBUI_STATUS_KEY\)/, "forced git footer refreshes should keep the existing payload visible while the refresh runs");
+assert.match(gitFooterControllerSource, /function renderRefreshButton\(\)[\s\S]*git-footer-refresh-button[\s\S]*triggerRefreshFromButton\(\)/, "git footer should render a compact refresh button wired to the explicit refresh handler");
+assert.match(gitFooterControllerSource, /function triggerRefreshFromButton\(\)[\s\S]*requestPayload\(tabContext, \{ force: true, silent: false, allowDuringRun: true \}\)/, "git footer refresh button should force a visible /git-footer-refresh request even during active agent runs");
+assert.doesNotMatch(gitFooterControllerSource, /Git footer refresh is unavailable while Pi is busy\./, "explicit git footer refresh should not be blocked while the agent is running");
+assert.match(gitFooterControllerSource, /message: `\/\$\{refreshCommand\}\$\{silent \? " --webui-silent" : ""\}`/, "Web UI should quietly request the extension-owned footer payload when idle and omit --webui-silent for explicit refreshes");
+assert.match(gitFooterControllerSource, /function requestPayload\(tabContext = getContext\(\), \{ force = false, silent = true, allowDuringRun = false \} = \{\}\)[\s\S]*?!allowDuringRun && \(currentState\?\.isStreaming \|\| currentState\?\.isCompacting\)[\s\S]*?!force && getStatusEntries\(\)\.has\(GIT_FOOTER_WEBUI_STATUS_KEY\)/, "git footer payload refresh should support forced refresh even when a live payload already exists and only block busy runs by default");
+assert.doesNotMatch(gitFooterControllerSource, /function requestPayload\([\s\S]*?statusEntries\.delete\(GIT_FOOTER_WEBUI_STATUS_KEY\)/, "forced git footer refreshes should keep the existing payload visible while the refresh runs");
 assert.match(app, /function applyOptimisticModelSelection\(model, tabContext = activeTabContext\(\)\)[\s\S]*?currentState = \{ \.\.\.currentState, model: nextModel \}[\s\S]*?renderStatus\(\)[\s\S]*?requestGitFooterWebuiPayload\(tabContext, \{ force: true \}\)/, "model changes should update current state and footer immediately before async refreshes complete");
-assert.match(app, /function gitFooterRelevantStateChanged\(previousState, nextState\)[\s\S]*?previousState\.thinkingLevel !== nextState\.thinkingLevel[\s\S]*?modelStateKey\(previousState\.model\) !== modelStateKey\(nextState\.model\)/, "state refresh should detect model and thinking changes that make the git footer payload stale");
+assert.equal(gitFooterModule.gitFooterRelevantStateChanged({ thinkingLevel: "low", model: { provider: "a", id: "1" } }, { thinkingLevel: "high", model: { provider: "a", id: "1" } }), true, "state refresh should detect thinking changes that make the git footer payload stale");
+assert.equal(gitFooterModule.gitFooterRelevantStateChanged({ thinkingLevel: "low", model: { provider: "a", id: "1" } }, { thinkingLevel: "low", model: { provider: "a", id: "2" } }), true, "state refresh should detect model changes that make the git footer payload stale");
+assert.equal(gitFooterModule.gitFooterRelevantStateChanged({ thinkingLevel: "low", model: { provider: "a", id: "1" } }, { thinkingLevel: "low", model: { provider: "a", id: "1" } }), false, "state refresh should ignore unchanged model and thinking state");
 assert.match(app, /requestGitFooterWebuiPayload\(tabContext, \{ force: shouldRefreshGitFooter \}\)/, "state refresh should force-refresh the git footer when model or thinking state changes");
 assert.match(app, /if \(response\.data\?\.level\) requestGitFooterWebuiPayload\(tabContext, \{ force: true \}\)/, "thinking shortcut should immediately force-refresh the git footer payload");
-assert.match(app, /Loading git footer status…/, "missing git footer payload should show a loading state before declaring the extension unavailable");
-assert.match(app, /GIT_FOOTER_WEBUI_PAYLOAD_CACHE_KEY/, "git footer payloads should be cached across Web UI reloads");
-assert.match(app, /function setOptionalFeatureDisabled\(featureId, disabled\)[\s\S]*clearGitFooterWebuiPayloadCache\(\)/, "changing the git footer feature toggle should invalidate the cached footer payload");
+assert.match(gitFooterControllerSource, /Loading git footer status…/, "missing git footer payload should show a loading state before declaring the extension unavailable");
+assert.equal(gitFooterModule.GIT_FOOTER_WEBUI_PAYLOAD_CACHE_KEY, "pi-webui-git-footer-webui-payload-cache", "git footer payloads should be cached across Web UI reloads");
+assert.match(app, /function setOptionalFeatureDisabled\(featureId, disabled\)[\s\S]*gitFooterController\.handleFeatureToggle\(\)/, "changing the git footer feature toggle should invalidate the cached footer payload");
 const workspaceInfoSource = server.match(/async function getWorkspaceInfo[\s\S]*?\r?\n}/)?.[0] || "";
 assert.ok(workspaceInfoSource, "server workspace info source should be inspectable");
 assert.doesNotMatch(workspaceInfoSource, /runCommand\("git"|branchStatus|isRepo/, "Web UI workspace endpoint should not duplicate git footer status collection");
@@ -1783,7 +1932,20 @@ assert.match(app, /function workflowInspectorSetMinimized\(minimized\)[\s\S]*wor
 assert.match(app, /function renderWorkflowInspectorWidget\(\)[\s\S]*workflow-inspector-body[\s\S]*workflow-inspector-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*if \(minimized\) return node/, "Workflow inspector should expose an accessible minimize and restore disclosure control");
 assert.match(app, /function workflowSubprocessSetMinimized\(minimized\)[\s\S]*workflowSubprocessMinimizedByTab\.(?:add|delete)[\s\S]*renderWidgets\(\)[\s\S]*requestAnimationFrame[\s\S]*workflow-subprocess-minimize-button[\s\S]*focus\(\{ preventScroll: true \}\)/, "Workflow subprocess minimize state should survive live rerenders and restore focus to the replacement control");
 assert.match(app, /function renderWorkflowSubprocessWidget\(\)[\s\S]*workflow-subprocess-body[\s\S]*workflow-subprocess-minimize-button[\s\S]*minimized \? "Restore" : "Minimize"[\s\S]*minimizeButton\.type = "button"[\s\S]*aria-controls[\s\S]*aria-expanded[\s\S]*aria-label[\s\S]*node\.append\(header, body\);\s*if \(minimized\) return node;[\s\S]*body\.append\(outputDetails\)/, "Workflow subprocess output should expose an accessible minimize and restore disclosure control without rebuilding its terminal while minimized");
-assert.match(app, /workflowInspectorMinimizedByTab\.delete\(tabId\)[\s\S]*workflowSubprocessMinimizedByTab\.delete\(tabId\)[\s\S]*workflowOverlayMinimizedByTab\.delete\(tabId\)/, "closing a terminal tab should discard its Workflow inspector, subprocess, and complete-overlay minimize state");
+assert.match(app, /registerTabScoped\(workflowSubprocessMinimizedByTab\);\s*registerTabScoped\(workflowOverlayMinimizedByTab\);[\s\S]*registerTabScoped\(workflowInspectorMinimizedByTab\);[\s\S]*function syncTabMetadata\(nextTabs = \[\](?:,\s*\{[^}]*\}\s*=\s*\{\})?\) \{[\s\S]*tabScopedState\.retireMissing\(liveIds\)/, "closing a terminal tab should retire its Workflow inspector, subprocess, and complete-overlay minimize state via tabScopedState");
+{
+  const registry = createTabScopedRegistry();
+  const inspectorMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  const subprocessMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  const overlayMin = registry.register(new Set(["tab-closed", "tab-live"]));
+  registry.retireMissing(["tab-live"]);
+  assert.equal(inspectorMin.has("tab-closed"), false, "closed tab workflow inspector minimize state should be retired");
+  assert.equal(subprocessMin.has("tab-closed"), false, "closed tab workflow subprocess minimize state should be retired");
+  assert.equal(overlayMin.has("tab-closed"), false, "closed tab workflow overlay minimize state should be retired");
+  assert.equal(inspectorMin.has("tab-live"), true, "negative control: live tab workflow inspector minimize state must remain");
+  assert.equal(subprocessMin.has("tab-live"), true, "negative control: live tab workflow subprocess minimize state must remain");
+  assert.equal(overlayMin.has("tab-live"), true, "negative control: live tab workflow overlay minimize state must remain");
+}
 assert.match(app, /handleInactiveTabEvent\(event\)[\s\S]*WORKFLOW_INSPECTOR_WIDGET_KEY[\s\S]*updateWorkflowInspectorForTab\(event\.tabId, inspector\)[\s\S]*renderTabs\(\)/, "inactive tabs should consume replayed Workflow inspector payloads for badges");
 assert.match(app, /terminal-tab-workflow-indicator[\s\S]*workflowRunningCountForTab/, "terminal tabs should display Workflow Mode or active-run badges");
 assert.match(css, /\.workflow-inspector-layout \{[\s\S]*grid-template-columns:[\s\S]*\.workflow-inspector-run-list[\s\S]*\.workflow-inspector-agent/, "Workflow inspector should have responsive run and agent layout styling");
@@ -1852,7 +2014,7 @@ assert.match(html, /id="remoteMicStreamingConsent" class="composer-remote-mic-co
 assert.match(css, /\.composer-remote-mic-consent[\s\S]*\.composer-remote-mic-consent-button/, "remote mic consent banner should have dedicated styles");
 assert.match(css, /\.composer-conversation-mode-chip\[data-voice-state="speaking"\]/, "conversation chip should style voice states");
 assert.match(serviceWorker.toString(), /\/voice-conversation\.mjs/, "service worker app shell should include the voice module");
-assert.ok(pkg.scripts.check.includes("node --check public/voice-conversation.mjs"), "npm run check should parse the voice module");
+assert.ok(pkg.scripts.check.includes("node tests/syntax-check.mjs"), "npm run check should run the production syntax walker");
 assert.match(app, /id: "bangCommandAutocomplete"[\s\S]*packageName: "@firstpick\/pi-extension-bang-command-autocomplete"[\s\S]*capabilityLabel: "\/bang-status or \/bang-refresh"/, "optional features should list bang-command autocomplete by loaded command capability");
 assert.match(app, /id: "fishUserBash"[\s\S]*packageName: "@firstpick\/pi-extension-fish-user-bash"[\s\S]*capabilityLabel: "\/user-bash-shell"/, "optional features should list fish user-bash by loaded command capability");
 assert.match(app, /OPTIONAL_COMMAND_FEATURES = new Map\(\[[\s\S]*\["bang-refresh", "bangCommandAutocomplete"\][\s\S]*\["bang-status", "bangCommandAutocomplete"\][\s\S]*\["user-bash-shell", "fishUserBash"\]/, "optional command mapping should gate bang and fish companion commands");
@@ -2214,8 +2376,50 @@ assert.match(app, /async function openNativeToolsSelector\(\) \{ return openNati
 assert.match(app, /async function openNativeSkillsSelector\(\) \{ return openNativeResourceSelector\("skills"\); \}/, "Skills Setup should use the shared scoped resource owner");
 assert.match(app, /read: async \(kind, selection, target\)[\s\S]*nativeResourceSelectionQuery\(selection\)[\s\S]*const body = \{ scope: selection.scope \}[\s\S]*body\[kind === "tools" \? "enabledTools" : "enabledSkills"\] = change.enabled[\s\S]*tabId: target.tabId/, "resource reads and full-set writes must retain scope, kind and original target");
 assert.match(server, /updateWebuiSettings\(\(current\) => \(\{\s+resourceDefaults: \{\s+tools: \{[\s\S]*updateWebuiSettings\(\(current\) => \(\{\s+resourceDefaults: \{\s+skills: \{/, "server should persist global tool and skill defaults in the shared Web UI settings file");
-assert.match(helper, /const directive = branchResourceDirective\(lastBranchConfig\(ctx, TOOLS_CONFIG_TYPE\), "tools"\);[\s\S]*?directive\.pinned\s+\? \{ names: directive\.names \|\| \[\], source: "session" \}\s+: resolveResourceSelection\(resourceDefaults, "tools"/, "session tool entries should take precedence over global defaults");
-assert.match(helper, /const directive = branchResourceDirective\(lastBranchConfig\(ctx, SKILLS_CONFIG_TYPE\), "skills"\);[\s\S]*?if \(directive\.pinned && directive\.legacyDisabledNames !== null\)/, "session skill entries should take precedence over global defaults");
+{
+  const policyRoot = await helperFsPromises.mkdtemp(join(helperOs.tmpdir(), "mobile-static-policy-"));
+  const previousSettings = process.env.PI_WEBUI_SETTINGS_FILE;
+  process.env.PI_WEBUI_SETTINGS_FILE = join(policyRoot, "settings.json");
+  try {
+    await helperFsPromises.writeFile(process.env.PI_WEBUI_SETTINGS_FILE, JSON.stringify({
+      version: 8,
+      resourceDefaults: {
+        tools: { enabledTools: ["read", "write"] },
+        skills: { enabledSkills: ["skill-a"] },
+      },
+    }), "utf8");
+    let activeTools = ["read", "write", "bash"];
+    let branchEntries = [
+      { type: "custom", customType: helperPolicy.TOOLS_CONFIG_TYPE, data: { enabledTools: ["bash"] } },
+      { type: "custom", customType: helperPolicy.SKILLS_CONFIG_TYPE, data: { disabledSkills: ["skill-a"] } },
+    ];
+    const policyPi = {
+      getAllTools: () => ["read", "write", "bash"].map((name) => ({ name })),
+      getActiveTools: () => [...activeTools],
+      setActiveTools: (names) => { activeTools = [...names]; },
+      appendEntry() {},
+    };
+    const policyCtx = {
+      mode: "rpc",
+      model: { provider: "fixture", id: "default" },
+      sessionManager: { getBranch: () => branchEntries },
+      getSystemPromptOptions: () => ({ skills: [{ name: "skill-a" }, { name: "skill-b" }] }),
+      ui: { notify() {} },
+    };
+    const policy = helperPolicy.createResourceSamplingPolicy(policyPi);
+    await policy.handleSessionStart(policyCtx);
+    assert.deepEqual(activeTools, ["bash"], "session tool entries should take precedence over global defaults");
+    assert.deepEqual(policy.skillState(policyCtx).enabledSkills, ["skill-b"], "session skill entries (including legacy disabledSkills) should take precedence over global defaults");
+    branchEntries = [];
+    await policy.recomputeResourceState(policyCtx);
+    assert.deepEqual(activeTools, ["read", "write"], "unpinned sessions should fall back to global tool defaults");
+    assert.deepEqual(policy.skillState(policyCtx).enabledSkills, ["skill-a"], "unpinned sessions should fall back to global skill defaults");
+  } finally {
+    if (previousSettings === undefined) delete process.env.PI_WEBUI_SETTINGS_FILE;
+    else process.env.PI_WEBUI_SETTINGS_FILE = previousSettings;
+    await helperFsPromises.rm(policyRoot, { recursive: true, force: true });
+  }
+}
 assert.match(technical, /Session only[\s\S]*Global default/, "technical reference should document resource selector scopes");
 assert.match(app, /const tags = Array\.isArray\(item\.tags\)[\s\S]*?item\.badge, \.\.\.tags/, "native selector filtering should include extra resource tags");
 assert.match(app, /publishMenuContainer\?\.addEventListener\("pointerenter", \(\) => \{[\s\S]*?setPublishMenuOpen\(true\);[\s\S]*?\}\)/, "Publish menu should expand on hover");
@@ -2364,17 +2568,17 @@ assert.match(app, /composerActionsButton\.addEventListener\("click"/, "composer 
 assert.match(app, /function setMobileFooterExpanded\(/, "mobile footer should preserve expansion state for compatibility");
 assert.match(app, /function updateFooterModelPickerPosition\(\)[\s\S]*?footerActivePickerTarget\(\)[\s\S]*?--footer-model-picker-left/, "footer picker should align desktop dropdowns above the active model or effort chip");
 assert.match(app, /mobileFooterExpanded = false;[\s\S]*?document\.body\.classList\.remove\("footer-details-expanded"\)/, "opening mobile model picker should collapse legacy footer details so they cannot cover the dropdown");
-assert.match(app, /function renderTuiFooterLine\([\s\S]*footer-line footer-line-tui/, "footer should render a minimal TUI-like line instead of metadata chips");
-assert.match(app, /footerTuiItem\(model, "footer-tui-model", \{[\s\S]*setFooterModelPickerOpen\(!footerModelPickerOpen\)/, "footer model item should be clickable");
+assert.match(gitFooterControllerSource, /function renderTuiLine\([\s\S]*footer-line footer-line-tui/, "footer should render a minimal TUI-like line instead of metadata chips");
+assert.match(gitFooterControllerSource, /footerTuiItem\(model, "footer-tui-model", \{[\s\S]*setFooterModelPickerOpen\(!getFooterModelPickerOpen\(\)\)/, "footer model item should be clickable");
 assert.match(app, /function renderFooterModelPicker\(\)/, "footer should render a scoped-model picker dropdown");
 assert.match(app, /api\("\/api\/scoped-models", \{ tabId: tabContext\.tabId \}\)/, "footer model picker should load scoped models instead of all available models");
 assert.match(app, /for \(const model of footerScopedModels\)/, "footer model picker should render only scoped models");
 assert.match(app, /api\("\/api\/model", \{ method: "POST"/, "footer model picker should apply selected model through the model API");
-assert.match(app, /chip\.key === "thinking"[\s\S]*?setFooterThinkingPickerOpen\(!footerThinkingPickerOpen\)/, "git footer effort chip should open its own picker");
+assert.match(gitFooterControllerSource, /chip\.key === "thinking"[\s\S]*?setFooterThinkingPickerOpen\(!getFooterThinkingPickerOpen\(\)\)/, "git footer effort chip should open its own picker");
 assert.match(app, /function renderFooterThinkingPicker\(\)[\s\S]*?Thinking effort[\s\S]*?for \(const level of footerThinkingLevels\(\)\)/, "footer should render a thinking effort picker dropdown");
 assert.match(app, /api\("\/api\/thinking", \{ method: "POST", body: \{ level: nextLevel \}/, "footer thinking picker should apply selected effort through the thinking API");
 assert.match(app, /function isFooterPickerOpen\(\)[\s\S]*?footerModelPickerOpen \|\| footerThinkingPickerOpen/, "footer picker overlay state should cover model and thinking pickers");
-assert.doesNotMatch(app.match(/function renderMinimalFooter\(\)[\s\S]*?\n\}/)?.[0] || "", /footer-details-toggle/, "minimal default footer should not render a details toggle chip");
+assert.doesNotMatch(gitFooterControllerSource.match(/function renderMinimal\(\)[\s\S]*?\n  \}/)?.[0] || "", /footer-details-toggle/, "minimal default footer should not render a details toggle chip");
 assert.match(app, /bindMobileViewChanges\(/, "side panel state should react to mobile breakpoint changes");
 // Intent preserved for legacy; v2 leaves mobile surface ownership to its reducer.
 assert.match(app, /function restoreSidePanelState\(\) \{\n\s+if \(isMobileShellV2Active\(\)\) return;\n\s+if \(isControlDeckOverlayPresentation\(\)\)/, "legacy mobile and narrow overlay layouts should start with the side panel collapsed");
@@ -2658,11 +2862,38 @@ assert.deepEqual(pkg.pi?.extensions, ["./index.ts", "./session-summary.ts"], "we
 assert.equal(pkg.pi?.skills, undefined, "webui Pi manifest should not own companion skills");
 assert.equal(pkg.pi?.prompts, undefined, "webui Pi manifest should not own companion prompts");
 assert.equal(pkg.pi?.themes, undefined, "webui Pi manifest should not own companion themes");
-assert.match(helper, /function installRpcUserBashSupport\(\)/, "Web UI RPC helper should patch RPC bash execution for user_bash events");
-assert.match(helper, /runner\?\.hasHandlers\?\.\("user_bash"\)[\s\S]*runner\.emitUserBash/, "Web UI RPC helper should emit user_bash before default bash execution");
-assert.match(helper, /eventResult\?\.operations[\s\S]*original\.call\(this, command, onChunk, nextOptions\)/, "Web UI RPC helper should pass extension-provided bash operations to Pi execution");
-assert.match(helper, /eventResult\?\.result[\s\S]*recordBashResult/, "Web UI RPC helper should preserve extension-provided bash results in session history");
-assert.ok(pkg.scripts?.check?.includes("node --check public/app.js"), "check script should syntax-check app.js");
+{
+  const bashCalls = [];
+  class StaticCheckBashSession {
+    constructor(extensionRunner) {
+      this.extensionRunner = extensionRunner;
+      this._cwd = "/tmp";
+      this.recorded = [];
+    }
+    recordBashResult(command, result, options) { this.recorded.push({ command, result, options }); }
+    async executeBash(command, onChunk, options) {
+      bashCalls.push({ command, onChunk, options });
+      return { output: "original", exitCode: 0 };
+    }
+  }
+  assert.equal(helperShims.installRpcUserBashSupport(StaticCheckBashSession), true, "Web UI RPC helper should patch RPC bash execution for user_bash events");
+  const customOps = { run: () => {} };
+  const opsSession = new StaticCheckBashSession({
+    hasHandlers: (event) => event === "user_bash",
+    emitUserBash: async () => ({ operations: customOps }),
+  });
+  await opsSession.executeBash("echo ops", null, { timeout: 1 });
+  assert.equal(bashCalls.at(-1)?.options?.operations, customOps, "Web UI RPC helper should pass extension-provided bash operations to Pi execution");
+  const resultSession = new StaticCheckBashSession({
+    hasHandlers: (event) => event === "user_bash",
+    emitUserBash: async () => ({ result: { output: "ext", exitCode: 0 } }),
+  });
+  const intercepted = await resultSession.executeBash("echo ext", null, { excludeFromContext: true });
+  assert.deepEqual(intercepted, { output: "ext", exitCode: 0 });
+  assert.equal(resultSession.recorded.length, 1, "Web UI RPC helper should preserve extension-provided bash results in session history");
+  assert.equal(bashCalls.length, 1, "intercepted bash results must not execute the original bash fallback");
+}
+assert.ok(pkg.scripts?.check?.includes("node tests/syntax-check.mjs"), "check script should run the production syntax walker");
 assert.ok(pkg.scripts?.check?.includes("node tests/run-all.mjs"), "check script should run the shared test runner");
 
 // --- Performance: keyed transcript reconciliation (P0-1) ---

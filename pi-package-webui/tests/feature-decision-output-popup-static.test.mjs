@@ -3,6 +3,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [html, app, css] = await Promise.all([
@@ -35,7 +36,7 @@ assert.match(css, /\.composer-feature-category-tag:hover:not\(:disabled\),\s*\.c
 assert.match(css, /\.feature-decision-dialog-output \{[\s\S]*white-space:\s*pre-wrap;/, "exact output should render as wrapping preformatted plain text");
 
 assert.match(app, /const FEATURE_DECISION_OUTPUT_STATUS_KEY = "feature-decision-output";/, "the consumer should use the approved dedicated status key");
-assert.match(app, /const featureCategoryByTab = new Map\(\);\s*const featureDecisionOutputByTab = new Map\(\);/, "category and decision output should remain isolated in separate per-tab maps");
+assert.match(app, /const featureCategoryByTab = registerTabScoped\(new Map\(\)\);\s*const featureDecisionOutputByTab = registerTabScoped\(new Map\(\)\);/, "category and decision output should remain isolated in separate tab-scoped per-tab maps");
 assert.match(app, /const FEATURE_DECISION_PAYLOAD_MAX_CHARS = \d+;/, "the consumer should bound the accepted status payload size");
 assert.match(app, /const FEATURE_DECISION_REASON_MAX_CHARS = \d+;/, "the consumer should bound the rendered classifier reason");
 
@@ -161,12 +162,49 @@ const clearSource = functionSource("clearFeatureDecisionStateForTab");
 assert.match(clearSource, /featureCategoryByTab\.delete\(tabId\);\s*featureDecisionOutputByTab\.delete\(tabId\);[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)/, "lifecycle cleanup should clear both maps and close the affected popup");
 assert.match(functionSource("handleFeatureCategoryStatus"), /else clearFeatureDecisionStateForTab\(tabId\)/, "clearing or rejecting a category should defensively clear exact output");
 assert.match(functionSource("setActiveTabId"), /nextTabId !== activeTabId[\s\S]*closeFeatureDecisionDialog\(\{ restoreFocus: false \}\)/, "switching tabs should close the prior tab popup");
-assert.match(functionSource("syncTabMetadata"), /clearFeatureDecisionStateForTab\(tabId\)/, "closed-tab metadata cleanup should remove decision state");
+assert.match(
+  app,
+  /registerTabScoped\(\(tabId\) => clearFeatureDecisionStateForTab\(tabId\)\);/,
+  "feature decision cleanup should be registered with the unified tab-scoped retirement registry",
+);
+assert.match(
+  functionSource("syncTabMetadata"),
+  /tabScopedState\.retireMissing\(liveIds\)/,
+  "closed-tab metadata cleanup should retire missing tabs through tabScopedState",
+);
+{
+  const dialogClosedFor = [];
+  const retirementRegistry = createTabScopedRegistry();
+  const retirementCtx = vm.createContext({
+    Map,
+    Set,
+    registerTabScoped: (target, options) => retirementRegistry.register(target, options),
+    closeFeatureDecisionDialog: () => dialogClosedFor.push(retirementCtx.getDialogTabId()),
+    renderFeatureCategoryTag: () => {},
+  });
+  const retirementHandles = vm.runInContext(`
+    let activeTabId = "tab-closed";
+    let featureDecisionDialogTabId = "tab-closed";
+    const featureCategoryByTab = registerTabScoped(new Map());
+    const featureDecisionOutputByTab = registerTabScoped(new Map());
+    ${clearSource}
+    registerTabScoped((tabId) => clearFeatureDecisionStateForTab(tabId));
+    featureCategoryByTab.set("tab-closed", "complex-feature");
+    featureDecisionOutputByTab.set("tab-closed", { kind: "feature_complex", reason: "Retired tab." });
+    featureCategoryByTab.set("tab-live", "lightweight-feature");
+    featureDecisionOutputByTab.set("tab-live", { kind: "feature_lightweight", reason: "Live tab." });
+    this.getDialogTabId = () => featureDecisionDialogTabId;
+    ({ featureCategoryByTab, featureDecisionOutputByTab });
+  `, retirementCtx);
+  retirementRegistry.retireMissing(["tab-live"]);
+  assert.equal(retirementHandles.featureCategoryByTab.has("tab-closed"), false, "closed tab category should be retired");
+  assert.equal(retirementHandles.featureDecisionOutputByTab.has("tab-closed"), false, "closed tab decision output should be retired");
+  assert.deepEqual(dialogClosedFor, ["tab-closed"], "dialog belonging to closed tab should close on retirement");
+  assert.equal(retirementHandles.featureCategoryByTab.get("tab-live"), "lightweight-feature", "negative control: live tab category must remain intact");
+  assert.equal(retirementHandles.featureDecisionOutputByTab.get("tab-live")?.kind, "feature_lightweight", "negative control: live tab decision output must remain intact");
+}
 assert.match(functionSource("closeTerminalTabs"), /clearFeatureDecisionStateForTab\(id\)/, "explicit tab closure should remove decision state");
 assert.match(app, /case "webui_connected":[\s\S]*clearFeatureDecisionStateForTab\(connectedTabId, \{ render: true \}\)[\s\S]*scheduleForegroundReconcile\("event stream reconnect", 0\)/, "reconnect should clear local state before authoritative replay");
 assert.match(app, /statusKey === FEATURE_DECISION_OUTPUT_STATUS_KEY[\s\S]*handleFeatureDecisionOutputStatus[\s\S]*return;[\s\S]*statusKey === FEATURE_CATEGORY_STATUS_KEY[\s\S]*return;[\s\S]*statusEntries\.set/, "both feature statuses should be intercepted before generic footer storage while preserving category handling");
-
-assert.match(html, /\/styles\.css\?v=167/, "integrated stylesheet changes should advance the cache query");
-assert.match(html, /\/app\.js\?v=220/, "integrated app changes should advance the cache query");
 
 console.log("feature decision-output popup static checks passed");

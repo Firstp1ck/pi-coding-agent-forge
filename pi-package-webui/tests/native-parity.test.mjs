@@ -151,21 +151,49 @@ assert.match(server, /url\.pathname === "\/api\/session-delete" && req\.method =
 assert.match(server, /url\.pathname === "\/api\/auth-providers" && req\.method === "GET"/, "server should expose GET /api/auth-providers");
 assert.match(server, /url\.pathname === "\/api\/auth-logout" && req\.method === "POST"/, "server should expose localhost-only POST /api/auth-logout");
 assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "GET"[\s\S]*requireLocalhost\(req, "Workflow policy setup is only allowed from localhost\."\)/, "workflow policy reads should be localhost-only");
-assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "POST"[\s\S]*requireLocalhostRoute\(req, url\.pathname\)[\s\S]*requireWorkflowPolicyJsonRequest\(req\)[\s\S]*expectedRevision: body\.expectedRevision/, "workflow policy saves should be registry-guarded, same-origin JSON, and revision protected");
+assert.match(server, /url\.pathname === "\/api\/workflow-policy" && req\.method === "POST"[\s\S]*requireLocalhostRoute\(req, url\.pathname\)[\s\S]*workflowPolicySaveBody\(await readJsonBody\(req\)\)[\s\S]*expectedRevision: body\.expectedRevision/, "workflow policy saves should be registry-guarded, validated, and revision protected");
+{
+  // Same-origin JSON enforcement for workflow policy and summary mutations lives in the shared /api/* gate.
+  const serverHead = server.slice(server.indexOf("const server = createServer(async (req, res) => {"));
+  assert.match(serverHead, /^const server = createServer\(async \(req, res\) => \{\s*try \{\s*res\.piAcceptedEncoding = [^\n]+\n\s*const url = [^\n]+\n\s*if \(url\.pathname\.startsWith\("\/api\/"\)\) assertApiRequestAdmission\(req, url\);/, "every /api/* request should pass the shared admission gate before any route runs");
+  assert.doesNotMatch(server, /function require(?:WorkflowPolicy|SessionSummary)JsonRequest\(/, "route-local copies of the shared JSON/same-origin gate should not return");
+  const challengeIndex = serverHead.indexOf("if (shouldChallengeRemoteAuth(req, url))");
+  const preambleIndex = serverHead.indexOf("enforceRoutePolicyPreamble(req, url");
+  assert.ok(challengeIndex > 0 && preambleIndex > challengeIndex, "the canonical route policy preamble (including OMP 501) must come after remote PIN auth so unauthenticated clients cannot probe the backend");
+  const { enforceRoutePolicyPreamble, OMP_UNSUPPORTED_MESSAGE } = await import("../lib/server/route-policy.mjs");
+  for (const [method, pathname] of [["GET", "/api/settings"], ["POST", "/api/update/plan"], ["GET", "/api/optional-features"], ["POST", "/api/auth-logout"]]) {
+    assert.throws(
+      () => enforceRoutePolicyPreamble({ method, socket: { remoteAddress: "127.0.0.1" } }, new URL(`http://127.0.0.1:8787${pathname}`), { agent: "omp" }),
+      (error) => error.statusCode === 501 && error.message === OMP_UNSUPPORTED_MESSAGE,
+      `OMP preamble must reject ${method} ${pathname} with 501`,
+    );
+  }
+  assert.doesNotThrow(
+    () => enforceRoutePolicyPreamble({ method: "GET", socket: { remoteAddress: "127.0.0.1" } }, new URL("http://127.0.0.1:8787/api/health"), { agent: "omp" }),
+    "OMP preamble must admit supported routes such as /api/health",
+  );
+  const { evaluateApiRequestTrust } = await import("../lib/trust-boundaries.mjs");
+  const context = { bindHosts: ["127.0.0.1"], interfaceAddresses: [], allowedHosts: [] };
+  const gate = (method, headers) => evaluateApiRequestTrust({ method, headers: { host: "127.0.0.1:8787", ...headers } }, context);
+  for (const method of ["POST", "PUT"]) {
+    assert.equal(gate(method, { "content-type": "text/plain", "content-length": "2" }).statusCode, 415, `${method} cross-origin-simple bodies should be rejected`);
+    assert.equal(gate(method, { "content-type": "application/json", "content-length": "2", "sec-fetch-site": "cross-site" }).statusCode, 403, `${method} cross-site mutations should be rejected`);
+    assert.equal(gate(method, { "content-type": "application/json", "content-length": "2", "sec-fetch-site": "same-origin" }).allowed, true, `${method} same-origin JSON mutations should be admitted`);
+  }
+}
 assert.match(app, /\(name === "workflow-setup" \|\| name === "summary" \|\| name === "summary-setup"\) && !hasLoadedRpcCommand\(name\)[\s\S]*case "workflow-setup":[\s\S]*openNativeWorkflowSetupDialog\(\)/, "frontend should gate exact summary and setup commands on the active Pi tab's loaded extension catalog");
 assert.ok(app.includes('const summaryMatch = String(message || "").trim().match(/^\\/summary(?:\\s+(refresh))?$/i);'), "frontend should intercept only exact /summary and /summary refresh command forms");
 assert.match(app, /case "summary":[\s\S]*openSessionSummaryForTab\(activeTabId, \{ refresh: summaryMatch\?\.\[1\][\s\S]*case "summary-setup":[\s\S]*openNativeSessionSummarySetupDialog\(\)/, "frontend should route exact summary commands to the non-blocking overlay without normal prompt dispatch");
 assert.match(app, /async function openSessionSummaryForTab\(tabId = activeTabId, \{ refresh = false, focusReturnKey = "" \} = \{\}\)[\s\S]*hasAvailableCommand\("summary", \{ tabId \}\)[\s\S]*preferences\?\.configured[\s\S]*openNativeSessionSummarySetupDialog[\s\S]*openSessionSummaryOverlay[\s\S]*requestSessionSummaryGeneration\(tabId, \{ refresh \}\)/, "frontend /summary action should remain catalog-gated, preserve focus restoration, open setup when needed, and force exact refresh requests");
 assert.match(app, /function normalizeSessionSummaryClientState\(value, previous = null, \{ resetProjection = false \} = \{\}\)[\s\S]*sessionChanged[\s\S]*resetProjection \|\| sessionChanged \? null : previous[\s\S]*function handleSessionSummaryEvent\(event\)[\s\S]*resetProjection: event\?\.kind === "state"/, "client projection should clear across session IDs and active-branch state events while preserving ordinary failure state");
-assert.match(app, /title: "Save session summary setup\?"[\s\S]*if \(!reviewed\) return;[\s\S]*confirmed: true[\s\S]*requestSessionSummaryGeneration/, "summary setup should require explicit privacy/cost confirmation before persistence and immediate first generation");
+assert.match(app, /title: "Save session summary setup\?"[\s\S]*if \(!reviewed(?:\s*\|\|\s*!dialogAlive\(\))?\) return;[\s\S]*confirmed: true[\s\S]*requestSessionSummaryGeneration/, "summary setup should require explicit privacy/cost confirmation before persistence and immediate first generation");
 assert.match(server, /args\.includes\(sessionSummaryExtensionPath\)[\s\S]*args\.push\("--extension", sessionSummaryExtensionPath\)/, "each WebUI child should explicitly receive the package-owned summary extension");
 assert.match(server, /url\.pathname === "\/api\/session-summary\/preferences" && req\.method === "GET"[\s\S]*url\.pathname === "\/api\/session-summary\/preferences" && req\.method === "PUT"[\s\S]*url\.pathname === "\/api\/session-summary\/generate" && req\.method === "POST"/, "server should expose authenticated tab-scoped preferences and generation routes");
-assert.match(server, /function requireSessionSummaryJsonRequest\(req\)[\s\S]*application\/json[\s\S]*same-origin/, "summary mutations should fail closed on cross-origin-simple request shapes");
 assert.match(server, /function publicSessionSummaryPreferences\(value\)[\s\S]*scope: "text-and-tool-names"[\s\S]*preferences: publicSessionSummaryPreferences\(storedPreferences\)/, "summary preference responses should project only approved bounded fields instead of exposing preserved unknown keys");
 assert.match(server, /tab\.titleSource === "default" \|\| tab\.titleSource === "auto"[\s\S]*renameTab\(tab, details\.title, \{ source: "auto"/, "summary title bridge should preserve explicit tab names");
 assert.match(server, /filterSessionSummaryTranscriptMessages[\s\S]*SESSION_SUMMARY_RPC_TYPE[\s\S]*SESSION_SUMMARY_DISPLAY_TYPE/, "summary control and display messages should remain outside the normal WebUI transcript");
 assert.match(server, /const SESSION_SUMMARY_GENERATE_TIMEOUT_MS = 105 \* 1000[\s\S]*async function triggerSessionSummary[\s\S]*SESSION_SUMMARY_GENERATE_TIMEOUT_MS[\s\S]*status: "failure"[\s\S]*broadcastSessionSummaryState\(tab, "failure"\)[\s\S]*throw error/, "summary RPC dispatch should use the extension-scale timeout and broadcast bounded terminal failure before rethrowing");
-assert.match(app, /title: "Save reviewed workflow permission ceiling\?"[\s\S]*if \(!reviewed\) return;[\s\S]*body: \{ policy: policyToSave, expectedRevision: data\.revision \?\? null \}/, "frontend should explicitly confirm the normalized workflow policy before revision-protected save");
+assert.match(app, /title: "Save reviewed workflow permission ceiling\?"[\s\S]*if \(!reviewed \|\| !dialogAlive\(\)\) return;[\s\S]*body: \{ policy: policyToSave, expectedRevision: data\.revision \?\? null \}/, "frontend should explicitly confirm the normalized workflow policy and guard dialog liveness before revision-protected save");
 assert.match(server, /url\.pathname === "\/api\/native-parity" && req\.method === "GET"/, "server should expose the native parity matrix for clients/tests");
 assert.match(server, /const NATIVE_DOWNLOAD_TOKEN_TTL_MS = 10 \* 60 \* 1000/, "native downloads should use short-lived tokens");
 assert.match(helperRequests, /export const WEBUI_HELPER_COMMAND = "webui-helper"/, "server should declare the hidden Web UI RPC helper command");
@@ -219,7 +247,7 @@ assert.match(server, /tab\.pendingThinkingLevel = level;\n\s+broadcastPendingThi
 assert.match(server, /const pendingThinkingResponse = await applyPendingThinkingBeforePrompt\(tab\)/, "server should apply queued thinking level before the next prompt");
 assert.match(app, /pendingThinkingLevel[\s\S]*?next prompt/, "frontend should show queued thinking changes as applying on the next prompt");
 assert.match(app, /response\.data\?\.pending[\s\S]*?will apply to the next prompt/, "frontend should announce queued side-panel thinking changes");
-assert.match(app, /response\.data\?\.level[\s\S]*?Thinking level set to/, "frontend should announce effective side-panel thinking changes");
+assert.match(app, /response\.data\?\.level[\s\S]*?Thinking (?:effort|level) set to/, "frontend should announce effective footer thinking changes");
 assert.match(app, /function handleNativeAppShortcut\(event\)/, "frontend should centralize native app shortcut handling");
 assert.match(app, /openNativeModelSelector\(\)/, "Ctrl+L shortcut should open the native model selector");
 assert.match(app, /cycleModelFromShortcut\(event\.shiftKey \? "backward" : "forward"\)/, "Ctrl+P shortcuts should cycle models forward and backward");

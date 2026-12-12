@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { randomUUID, randomBytes } from "node:crypto";
 import {
+  RPC_SUPERVISOR_MAX_FRAME_BYTES,
   RPC_SUPERVISOR_PROTOCOL,
   RpcSupervisorProtocolError,
   assertProtocolCompatible,
@@ -15,7 +16,7 @@ import {
 import {
   acquireStartupLock,
   defaultAgentDir,
-  readSupervisorState,
+  inspectSupervisorState,
   removeSupervisorState,
   sanitizedSupervisorEnvironment,
   supervisorPaths,
@@ -26,6 +27,30 @@ import {
 const DEFAULT_CONNECT_TIMEOUT_MS = 2_500;
 const DEFAULT_ATTACH_TIMEOUT_MS = 2_500;
 const DEFAULT_STARTUP_TIMEOUT_MS = 8_000;
+const STARTUP_STDERR_TAIL_BYTES = 4_096;
+// Attach-window events are held until the server hydrates. Beyond these
+// bounds the client keeps the retained prefix, reports an explicit gap, and
+// stops advancing its cursor so no acknowledgement covers unseen events.
+export const RPC_SUPERVISOR_STARTUP_EVENT_LIMIT = 4_096;
+export const RPC_SUPERVISOR_STARTUP_EVENT_MAX_BYTES = 2 * RPC_SUPERVISOR_MAX_FRAME_BYTES;
+// The supervisor's own default Pi response timeout for `command`.
+const SUPERVISOR_DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
+// Queue admission (a replacement ahead in the tab FIFO can stop and respawn a
+// child) happens before the supervisor starts its own response timer.
+const REQUEST_DEADLINE_MARGIN_MS = 30_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+/** Local deadlines per operation; `command` adds its Pi timeout to the margin. */
+export const RPC_SUPERVISOR_REQUEST_DEADLINES_MS = Object.freeze({
+  create: 60_000,
+  replace: 60_000,
+  replace_update: 60_000,
+  close: 60_000,
+  write: REQUEST_DEADLINE_MARGIN_MS,
+  update: REQUEST_DEADLINE_MARGIN_MS,
+  startup_configure: REQUEST_DEADLINE_MARGIN_MS,
+  startup_ready: REQUEST_DEADLINE_MARGIN_MS,
+  default: REQUEST_DEADLINE_MARGIN_MS,
+});
 const supervisorScript = fileURLToPath(new URL("../bin/pi-webui-rpc-supervisor.mjs", import.meta.url));
 
 function deferred() {
@@ -53,6 +78,22 @@ function liveStateError(state) {
   });
 }
 
+/** Valid state or null; corrupt and unreadable descriptors fail closed. */
+async function identifiedSupervisorState(paths) {
+  const inspected = await inspectSupervisorState(paths);
+  if (inspected.status === "corrupt" || inspected.status === "unreadable") throw inspected.error;
+  return inspected.state;
+}
+
+function requestTimeoutError(type, requestId, timeoutMs) {
+  return Object.assign(new Error(`RPC supervisor ${type} request ${requestId} did not complete within ${timeoutMs}ms; its outcome is unknown and it was not retried`), {
+    code: "RPC_SUPERVISOR_REQUEST_TIMEOUT",
+    outcome: "unknown",
+    operation: type,
+    requestId,
+  });
+}
+
 function supervisorRestartRequiredError(state, operation) {
   const version = state?.version;
   const remote = Number.isInteger(version?.major) && Number.isInteger(version?.minor) ? `${version.major}.${version.minor}` : "unknown";
@@ -74,7 +115,11 @@ function openSocket(socketPath, timeoutMs = DEFAULT_CONNECT_TIMEOUT_MS) {
 }
 
 export class RpcSupervisorClient {
-  constructor({ socket, state, controllerId = randomUUID(), cursor, paths, attachTimeoutMs = DEFAULT_ATTACH_TIMEOUT_MS, startup, instanceId }) {
+  constructor({
+    socket, state, controllerId = randomUUID(), cursor, paths, attachTimeoutMs = DEFAULT_ATTACH_TIMEOUT_MS, startup, instanceId,
+    startupEventLimit = RPC_SUPERVISOR_STARTUP_EVENT_LIMIT, startupEventMaxBytes = RPC_SUPERVISOR_STARTUP_EVENT_MAX_BYTES,
+    requestDeadlines = RPC_SUPERVISOR_REQUEST_DEADLINES_MS, requestDeadlineMarginMs = REQUEST_DEADLINE_MARGIN_MS,
+  }) {
     this.startup = startup;
     this.instanceId = instanceId;
     this.socket = socket;
@@ -88,7 +133,13 @@ export class RpcSupervisorClient {
     this.pending = new Map();
     this.events = new Set();
     this.startupEvents = [];
+    this.startupEventBytes = 0;
+    this.startupEventLimit = startupEventLimit;
+    this.startupEventMaxBytes = startupEventMaxBytes;
+    this.startupGap = false;
     this.startupBuffering = true;
+    this.requestDeadlines = { ...RPC_SUPERVISOR_REQUEST_DEADLINES_MS, ...requestDeadlines };
+    this.requestDeadlineMarginMs = requestDeadlineMarginMs;
     this.snapshot = null;
     this.attachTimer = null;
     this.attachDeferred = deferred();
@@ -134,12 +185,33 @@ export class RpcSupervisorClient {
       return;
     }
     if (frame.type === "event") {
-      this.cursor = { epoch: frame.epoch, seq: frame.seq };
-      if (this.startupBuffering) this.startupEvents.push(frame);
-      else this.#dispatchEvent(frame);
+      if (!this.startupBuffering) {
+        this.cursor = { epoch: frame.epoch, seq: frame.seq };
+        this.#dispatchEvent(frame);
+      } else {
+        this.#bufferStartupEvent(frame);
+      }
       return;
     }
     if (frame.type === "fenced") this.#fail(Object.assign(new Error("RPC supervisor controller was fenced by a newer server"), { code: "RPC_SUPERVISOR_FENCED" }));
+  }
+
+  #bufferStartupEvent(frame) {
+    if (this.startupGap) return;
+    const bytes = Buffer.byteLength(JSON.stringify(frame));
+    const fits = this.startupEvents.length < this.startupEventLimit &&
+      (this.startupEvents.length === 0 || this.startupEventBytes + bytes <= this.startupEventMaxBytes);
+    if (!fits) {
+      // Keep the contiguous retained prefix and freeze the cursor there. The
+      // shared snapshot gap makes the server refresh authoritatively, and its
+      // sequence check reports the jump once live dispatch resumes.
+      this.startupGap = true;
+      if (this.snapshot) this.snapshot.gap = true;
+      return;
+    }
+    this.cursor = { epoch: frame.epoch, seq: frame.seq };
+    this.startupEvents.push(frame);
+    this.startupEventBytes += bytes;
   }
 
   #fail(error) {
@@ -149,8 +221,9 @@ export class RpcSupervisorClient {
     if (this.attachTimer) clearTimeout(this.attachTimer);
     this.attachTimer = null;
     this.attachDeferred.reject(error);
-    for (const pending of this.pending.values()) pending.reject(error);
+    const pending = [...this.pending.values()];
     this.pending.clear();
+    for (const entry of pending) entry.reject(error);
     if (!this.socket.destroyed) this.socket.destroy();
   }
 
@@ -194,7 +267,9 @@ export class RpcSupervisorClient {
    */
   drainStartupEvents() {
     const events = this.startupEvents;
+    events.gap = this.startupGap;
     this.startupEvents = [];
+    this.startupEventBytes = 0;
     this.startupBuffering = false;
     for (const event of events) this.#dispatchEvent(event);
     return events;
@@ -203,16 +278,46 @@ export class RpcSupervisorClient {
   isConnected() { return this.connected && this.attached; }
   isCurrentVersion() { return protocolCurrent(this.state.version); }
 
-  request(type, payload = {}, { requestId = newRequestId() } = {}) {
+  #deadlineFor(type, payload, deadlineMs) {
+    const explicit = Number(deadlineMs);
+    if (Number.isFinite(explicit) && explicit > 0) return Math.min(explicit, MAX_TIMER_MS);
+    if (type === "command") {
+      const piTimeout = Number(payload?.timeoutMs);
+      const base = Number.isFinite(piTimeout) && piTimeout > 0 ? piTimeout : SUPERVISOR_DEFAULT_COMMAND_TIMEOUT_MS;
+      return Math.min(base + this.requestDeadlineMarginMs, MAX_TIMER_MS);
+    }
+    return Math.min(this.requestDeadlines[type] ?? this.requestDeadlines.default, MAX_TIMER_MS);
+  }
+
+  /**
+   * Send one supervisor operation. Every request has a finite local deadline
+   * (`deadlineMs`, or an operation-aware default); on expiry it rejects with
+   * `RPC_SUPERVISOR_REQUEST_TIMEOUT` and `outcome: "unknown"`. Requests are
+   * never retried automatically, because mutations may already have run.
+   */
+  request(type, payload = {}, { requestId = newRequestId(), deadlineMs } = {}) {
     if (!this.attached) return Promise.reject(disconnectedError("RPC supervisor client is not attached"));
     if (this.pending.has(requestId)) return this.pending.get(requestId).promise;
     const result = deferred();
-    this.pending.set(requestId, result);
+    const timeoutMs = this.#deadlineFor(type, payload, deadlineMs);
+    let timer = null;
+    const entry = {
+      promise: result.promise,
+      resolve: (value) => { clearTimeout(timer); result.resolve(value); },
+      reject: (error) => { clearTimeout(timer); result.reject(error); },
+    };
+    timer = setTimeout(() => {
+      if (this.pending.get(requestId) !== entry) return;
+      this.pending.delete(requestId);
+      result.reject(requestTimeoutError(type, requestId, timeoutMs));
+    }, timeoutMs);
+    timer.unref?.();
+    this.pending.set(requestId, entry);
     try {
       this.#write({ type, requestId, ...payload });
     } catch (error) {
       this.pending.delete(requestId);
-      result.reject(error);
+      entry.reject(error);
     }
     return result.promise;
   }
@@ -231,13 +336,13 @@ export class RpcSupervisorClient {
     return this.request("replace_update", { tabId, metadata, child, restart }, options);
   }
   closeTab(tabId, options) { return this.request("close", { tabId }, options); }
-  command(tabId, command, { requestId = newRequestId(), timeoutMs } = {}) {
-    return this.request("command", { tabId, command, ...(timeoutMs ? { timeoutMs } : {}) }, { requestId });
+  command(tabId, command, { requestId = newRequestId(), timeoutMs, deadlineMs } = {}) {
+    return this.request("command", { tabId, command, ...(timeoutMs ? { timeoutMs } : {}) }, { requestId, deadlineMs });
   }
   // Resolves when the supervisor has written the raw object to Pi stdin; it
   // deliberately never waits for a Pi response frame.
-  write(tabId, command, { requestId = newRequestId() } = {}) {
-    return this.request("write", { tabId, command }, { requestId });
+  write(tabId, command, { requestId = newRequestId(), deadlineMs } = {}) {
+    return this.request("write", { tabId, command }, { requestId, deadlineMs });
   }
   ack(cursor = this.cursor, options) { return this.request("ack", { cursor }, options); }
   prepareHandoff(options) { return this.request("prepare_handoff", {}, options); }
@@ -254,7 +359,7 @@ export class RpcSupervisorClient {
 
 export async function connectRpcSupervisor({ agentDir = defaultAgentDir(), port, controllerId, cursor, connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS, runtimeDir, startup, instanceId } = {}) {
   const paths = await supervisorPaths({ agentDir, port, runtimeDir });
-  const state = await readSupervisorState(paths);
+  const state = await identifiedSupervisorState(paths);
   if (!state) return null;
   assertProtocolCompatible(state.version);
   if (startup) {
@@ -275,7 +380,7 @@ async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, e
     // A reset or a stale pathname is not proof that its recorded owner died.
     // Under the exclusive lock, replace only a descriptor whose PID is known
     // dead; a live owner must be repaired rather than split into two hosts.
-    const already = await readSupervisorState(paths);
+    const already = await identifiedSupervisorState(paths);
     if (already) {
       if (supervisorPidIsAlive(already.pid)) throw liveStateError(already);
       const removed = await removeSupervisorState(paths, { removeSocket: true, instanceId: already.instanceId });
@@ -283,15 +388,33 @@ async function startSupervisor({ agentDir, port, runtimeDir, startupTimeoutMs, e
     }
     const child = spawn(process.execPath, [script || supervisorScript, "--agent-dir", agentDir, "--port", String(port), ...(runtimeDir ? ["--runtime-dir", runtimeDir] : [])], {
       detached: true,
-      stdio: "ignore",
+      // stderr is read only until state is published so an early bind or
+      // validation failure is reported at once instead of after the timeout.
+      stdio: ["ignore", "ignore", "pipe"],
       windowsHide: true,
       env: { ...sanitizedSupervisorEnvironment(environment || process.env), ...(bootstrapToken ? {
         PI_WEBUI_STARTUP_BOOTSTRAP_TOKEN: bootstrapToken, PI_CODING_AGENT_DIR: path.resolve(agentDir),
       } : {}) },
     });
     child.unref();
-    const state = await waitForSupervisorState(paths, { timeoutMs: startupTimeoutMs });
-    if (!state) throw new Error(`RPC supervisor did not publish state within ${startupTimeoutMs}ms`);
+    let stderrTail = "";
+    let launchFailure = null;
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (text) => { stderrTail = (stderrTail + text).slice(-STARTUP_STDERR_TAIL_BYTES); });
+    child.stderr?.on("error", () => {});
+    child.once("error", (error) => { launchFailure ||= { reason: `could not be launched: ${error?.message || error}` }; });
+    child.once("close", (code, signal) => { launchFailure ||= { reason: `exited before publishing state (${signal ? `signal ${signal}` : `code ${code}`})` }; });
+    const failure = () => launchFailure && Object.assign(
+      new Error(`RPC supervisor ${launchFailure.reason}${stderrTail.trim() ? `: ${stderrTail.trim()}` : ""}`),
+      { code: "RPC_SUPERVISOR_START_FAILED" },
+    );
+    let state;
+    try {
+      state = await waitForSupervisorState(paths, { timeoutMs: startupTimeoutMs, abort: failure });
+    } finally {
+      child.stderr?.destroy();
+    }
+    if (!state) throw new Error(`RPC supervisor did not publish state within ${startupTimeoutMs}ms${stderrTail.trim() ? `: ${stderrTail.trim()}` : ""}`);
     assertProtocolCompatible(state.version);
     return true;
   } finally {
@@ -370,7 +493,7 @@ export async function prepareWebuiStartup(options = {}) {
     startupTimeoutMs: options.startupTimeoutMs || DEFAULT_STARTUP_TIMEOUT_MS };
   const paths = await supervisorPaths(settings);
   const bootstrapToken = randomBytes(32).toString("base64url");
-  let state = await readSupervisorState(paths);
+  let state = await identifiedSupervisorState(paths);
   if (!state || !supervisorPidIsAlive(state.pid)) {
     await startSupervisor({ ...settings, bootstrapToken, script: options.supervisorScript });
     state = await waitForSupervisorState(paths, { timeoutMs: settings.startupTimeoutMs });

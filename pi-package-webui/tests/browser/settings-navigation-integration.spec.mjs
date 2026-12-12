@@ -338,7 +338,7 @@ for (const width of [1100, 1440]) {
     await expect(page.locator('#promptInput')).toHaveValue('Keep my settings draft');
     await gear.click();
     await page.locator('#focusedNavigationSelect').selectOption('top');
-    await expect(gear).toBeHidden();
+    await expect(gear).toBeVisible();
     await page.locator('#focusedNavigationSelect').selectOption('left');
     await expect(gear).toBeVisible();
     await page.locator('#desktopShellSelect').selectOption('classic');

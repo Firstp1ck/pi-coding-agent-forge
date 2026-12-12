@@ -106,6 +106,7 @@ export function createActivityEventsController({
 
   function syncEventDisplayModeUi() {
     if (nodes.eventLog) nodes.eventLog.dataset.displayMode = eventDisplayMode;
+    if (nodes.eventDisplayModeSelect) nodes.eventDisplayModeSelect.value = eventDisplayMode;
     nodes.eventDisplayDetailedAction?.setAttribute("aria-checked", String(eventDisplayMode === "detailed"));
     nodes.eventDisplayCompactAction?.setAttribute("aria-checked", String(eventDisplayMode === "compact"));
   }

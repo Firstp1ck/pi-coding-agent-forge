@@ -81,8 +81,8 @@ assert.match(restartBody, /Cancel keeps it for the next manual reload or new thr
 
 assert.match(
   app,
-  /\{ id: "native:append-system", scope: "server", destination: "settings", kind: "Pi", label: "\/append-system", description: "Choose the APPEND_SYSTEM\.md append prompt", keywords: "append system prompt settings global", run: \(\) => openNativeAppendSystemSelector\(\) \},/,
-  "the command palette must expose the append-system selector",
+  /\{ id: "native:append-system", scope: "session", destination: "settings", kind: "Pi", label: "\/append-system", description: "Choose the APPEND_SYSTEM\.md append prompt", keywords: "append system prompt settings global", run: \(\) => openNativeAppendSystemSelector\(\) \},/,
+  "the command palette must expose the session-scoped append-system selector",
 );
 
 assert.match(selector, /one global APPEND_SYSTEM\.md append prompt for WebUI-managed Pi threads/i, "the dialog must label the choice as a global WebUI setting");

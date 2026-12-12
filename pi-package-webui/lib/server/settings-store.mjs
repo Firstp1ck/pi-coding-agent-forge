@@ -19,6 +19,7 @@ const WEBUI_SETTINGS_LOCK_RETRY_MS = 25;
 const WEBUI_SETTINGS_LOCK_INVALID_RECORD_GRACE_MS = 1_000;
 export const WEBUI_SIDE_PANEL_WIDTH_MIN_PX = 320;
 export const WEBUI_SIDE_PANEL_WIDTH_MAX_PX = 4096;
+export const WEBUI_SESSION_DEFAULT_THINKING_LEVELS = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const webuiSettingsUpdateQueues = new Map();
 
 export function webuiSettingsFile(env = process.env) {
@@ -52,6 +53,21 @@ function normalizedSettingsVersion(value) {
   return Math.max(WEBUI_SETTINGS_VERSION, stored, value?.subagentLaunchSlots !== undefined ? 5 : 0);
 }
 
+export function normalizeSessionDefaults(value) {
+  const source = settingsObject(value);
+  const rawModel = source.model && typeof source.model === "object" && !Array.isArray(source.model) ? source.model : null;
+  const provider = rawModel ? String(rawModel.provider || "").trim() : "";
+  const modelId = rawModel ? String(rawModel.modelId || rawModel.id || "").trim() : "";
+  const rawThinking = typeof source.thinkingLevel === "string" ? source.thinkingLevel.trim() : "";
+  const thinkingLevel = WEBUI_SESSION_DEFAULT_THINKING_LEVELS.includes(rawThinking) ? rawThinking : null;
+  const thinkingOutputVisible = typeof source.thinkingOutputVisible === "boolean" ? source.thinkingOutputVisible : null;
+  return {
+    model: provider && modelId ? { provider, modelId } : null,
+    thinkingLevel,
+    thinkingOutputVisible,
+  };
+}
+
 export function normalizeWebuiSettings(value) {
   const source = settingsObject(value);
   const storedVersion = Number.isInteger(source.version) ? source.version : 0;
@@ -71,6 +87,7 @@ export function normalizeWebuiSettings(value) {
     appendSystemPromptPath: normalizeAppendSystemPromptPath(source.appendSystemPromptPath),
     appendSystemPromptRootPath: normalizeAppendSystemPromptRootPath(source.appendSystemPromptRootPath),
     outputModeDefault: normalizeOutputMode(source.outputModeDefault, OUTPUT_MODE_NORMAL),
+    sessionDefaults: normalizeSessionDefaults(source.sessionDefaults),
     gitWorkflow: normalizeGitWorkflowPreferences(source.gitWorkflow),
     resourceDefaults: normalizeResourceDefaults(resourceDefaultsSource),
     interfacePreferences,
@@ -487,6 +504,9 @@ function mergeWebuiSettings(rawCurrent, patch) {
     interfacePreferences: patchValue.interfacePreferences
       ? { ...current.interfacePreferences, ...patchValue.interfacePreferences }
       : current.interfacePreferences,
+    sessionDefaults: Object.hasOwn(patchValue, "sessionDefaults")
+      ? normalizeSessionDefaults({ ...current.sessionDefaults, ...settingsObject(patchValue.sessionDefaults) })
+      : current.sessionDefaults,
     uiLayout: Object.hasOwn(patchValue, "uiLayout")
       ? normalizeUiLayout(patchValue.uiLayout)
       : current.uiLayout,

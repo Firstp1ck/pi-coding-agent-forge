@@ -22,7 +22,7 @@ You are the orchestrator. You plan the waves, write briefs, verify findings, int
    | Role | Model | Fallback when unavailable |
    | --- | --- | --- |
    | Implementation worker | Claude Opus, medium effort | Opus through another provider, then GPT Sol (policy) |
-   | Complex review | GPT Astra 6 (`gpt-6-astra`) or Claude Fable 5.2, high effort | The other one (policy mapping) |
+   | Complex review | GPT Astra or Claude Fable 5.2, high effort | The other one (policy mapping) |
    | Simple review, finding verification | GPT Sol, high effort | Claude Opus (policy mapping) |
    | Edge-case search | Gemini Neon | None: skip and report |
    | GUI breakers | GPT Terra and Claude Sonnet 5.5 | None: skip the missing breaker and report |

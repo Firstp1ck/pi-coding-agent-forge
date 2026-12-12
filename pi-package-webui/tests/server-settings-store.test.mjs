@@ -10,10 +10,12 @@ import * as store from "../lib/server/settings-store.mjs";
 const storeExports = [
   "WEBUI_SIDE_PANEL_WIDTH_MIN_PX",
   "WEBUI_SIDE_PANEL_WIDTH_MAX_PX",
+  "WEBUI_SESSION_DEFAULT_THINKING_LEVELS",
   "webuiSettingsFile",
   "legacyWebuiSettingsFile",
   "normalizeResourceDefaults",
   "normalizeInterfacePreferences",
+  "normalizeSessionDefaults",
   "normalizeWebuiSettings",
   "withWebuiSettingsLock",
   "migrateLegacyWebuiSettings",
@@ -106,6 +108,34 @@ try {
   assert.deepEqual(futurePersisted.uiLayout, futureLayout);
   assert.deepEqual(futurePersisted.retained, { keep: true });
   assert.equal((await compatibility.readWebuiSettings(settingsFile)).uiLayout.version, 3, "future layout data must still read through the safe current normalizer");
+
+  // Session defaults normalization & partial-patch persistence
+  assert.deepEqual(store.normalizeSessionDefaults(null), { model: null, thinkingLevel: null, thinkingOutputVisible: null });
+  assert.deepEqual(store.normalizeSessionDefaults({ model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high", thinkingOutputVisible: false }), {
+    model: { provider: "openai", modelId: "gpt-5" },
+    thinkingLevel: "high",
+    thinkingOutputVisible: false,
+  });
+  assert.deepEqual(store.normalizeSessionDefaults({ model: { provider: "openai", modelId: "" }, thinkingLevel: "bogus", thinkingOutputVisible: "yes" }), {
+    model: null,
+    thinkingLevel: null,
+    thinkingOutputVisible: null,
+  });
+  const defaultsFile = path.join(root, "session-defaults.json");
+  await store.writeWebuiSettings({ sessionDefaults: { model: { provider: "anthropic", modelId: "claude-sonnet" } } }, defaultsFile);
+  await store.writeWebuiSettings({ sessionDefaults: { thinkingLevel: "medium" } }, defaultsFile);
+  await store.writeWebuiSettings({ sessionDefaults: { thinkingOutputVisible: false } }, defaultsFile);
+  assert.deepEqual((await store.readWebuiSettings(defaultsFile)).sessionDefaults, {
+    model: { provider: "anthropic", modelId: "claude-sonnet" },
+    thinkingLevel: "medium",
+    thinkingOutputVisible: false,
+  });
+  await store.writeWebuiSettings({ sessionDefaults: { model: null } }, defaultsFile);
+  assert.deepEqual((await store.readWebuiSettings(defaultsFile)).sessionDefaults, {
+    model: null,
+    thinkingLevel: "medium",
+    thinkingOutputVisible: false,
+  });
 
   const targetFile = path.join(root, "migration-race.json");
   const legacyFile = path.join(root, "legacy.json");

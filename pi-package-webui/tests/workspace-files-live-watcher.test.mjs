@@ -67,7 +67,7 @@ assert.equal(manager.unsubscribe("tab-a"), true);
 assert.equal(created[0].closed, false, "the shared watcher should remain while another tab subscribes");
 assert.equal(manager.subscribe("tab-b", secondRoot), true, "moving a tab should subscribe its new workspace");
 assert.equal(created[0].closed, true, "moving the last subscriber should close the old watcher");
-assert.equal(created.length, 3);
+assert.equal(created.length, 2, "managers sharing one watch implementation should reuse the same root handle");
 assert.equal(manager.subscribedRootForTab("tab-b"), secondRoot);
 
 created.at(-1).emit("error", new Error("fixture watcher failed"));

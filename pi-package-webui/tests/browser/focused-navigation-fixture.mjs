@@ -7,8 +7,8 @@ export async function navigateFocused(page, destination, act = async (_label, ac
       await act('open Settings', () => gear.click());
     } else {
       await act('open All tools', () => page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'All tools', exact: true }).click());
-      await act('find Controls', () => page.getByRole('searchbox', { name: 'Search all tools' }).fill('Controls'));
-      await act('open Controls', () => page.locator('#shellToolsLauncher').getByRole('button', { name: 'Controls', exact: true }).click());
+      await act('find Settings', () => page.getByRole('searchbox', { name: 'Search all tools' }).fill('Settings'));
+      await act('open Settings', () => page.locator('#shellToolsLauncher button.tools-launcher-action[aria-label="Settings"]').click());
     }
     await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-destination', 'settings');
     return;

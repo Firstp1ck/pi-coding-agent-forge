@@ -22,6 +22,7 @@ test('zero-tab draft exposes slash commands, live git footer + pickers, files, a
   await writeFile(join(repoDir, 'README.md'), '# Draft Repo\nInitial line\nDirty change\n');
 
   await emptyStartup.api('/api/path-fast-picks', { picks: [{ cwd: repoDir, displayCwd: repoDir }] });
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'classic' })));
   await page.goto(emptyStartup.baseURL);
 

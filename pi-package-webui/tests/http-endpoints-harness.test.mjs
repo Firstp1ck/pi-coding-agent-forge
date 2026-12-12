@@ -553,7 +553,7 @@ try {
   const projectTheme = themeFixture("project-fixture", "#335577");
   const createdProjectTheme = await request("127.0.0.1", customThemePath, {
     method: "POST",
-    headers: { "Sec-Fetch-Site": "same-site" },
+    headers: { "Sec-Fetch-Site": "same-origin" },
     body: { scope: "project", fileName: "project-fixture.json", theme: projectTheme, overwrite: false, expectedMtimeMs: null },
   });
   assert.equal(createdProjectTheme.status, 201, createdProjectTheme.body?.error);
@@ -624,6 +624,15 @@ try {
   }
   const nonJsonTheme = await fetch(`http://127.0.0.1:${port}${customThemePath}`, { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" });
   assert.equal(nonJsonTheme.status, 415);
+  assert.equal((await nonJsonTheme.json()).code, "THEME_JSON_REQUIRED", "the shared gate must keep the custom-theme Content-Type code");
+  const sameSiteTheme = await request("127.0.0.1", customThemePath, {
+    method: "POST",
+    headers: { "Sec-Fetch-Site": "same-site" },
+    body: { scope: "global", fileName: "same-site.json", theme: themeFixture("same-site"), overwrite: false, expectedMtimeMs: null },
+  });
+  assert.equal(sameSiteTheme.status, 403, "same-site is not same-origin and must not save custom themes");
+  assert.equal(sameSiteTheme.body?.code, "THEME_CROSS_SITE_BLOCKED");
+  assert.equal(await pathExists(path.join(workflowPolicyAgentDir, "themes", "same-site.json")), false, "rejected same-site saves must not write a theme");
   const crossSiteTheme = await request("127.0.0.1", customThemePath, {
     method: "POST",
     headers: { "Sec-Fetch-Site": "cross-site" },

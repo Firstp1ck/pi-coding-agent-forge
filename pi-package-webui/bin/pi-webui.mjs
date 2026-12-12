@@ -126,6 +126,7 @@ import {
   WEBUI_SIDE_PANEL_WIDTH_MIN_PX,
   initializeWebuiShellRollout,
   legacyWebuiSettingsFile,
+  normalizeSessionDefaults,
   validatedShellRolloutCohort,
   readWebuiSettings,
   updateWebuiSettings,
@@ -158,6 +159,7 @@ import {
   validateSubagentLaunchSlotRoles,
 } from "../lib/subagent-launch-slots.mjs";
 import {
+  encodeBrowserSseEvent,
   negotiateOutputMode,
   normalizeOutputMode,
   OUTPUT_MODE_COMPACT_V1,
@@ -165,11 +167,14 @@ import {
   OUTPUT_MODE_PROTOCOL_VERSION,
   resolveOutputModeDefault,
 } from "../lib/webui-output-mode.mjs";
+import { enforceRoutePolicyPreamble } from "../lib/server/route-policy.mjs";
 import {
+  evaluateApiRequestTrust,
   evaluateDispatchTrustGuards,
   guardsForNativeCommand,
   isLocalRequest,
   isLoopbackHostAuthority,
+  parseAllowedHostList,
   projectTrustDecision,
   remoteShellTrustWarning,
   requireLocalhost,
@@ -444,6 +449,9 @@ Options:
   --pi <command>      Executable override for the selected backend
   --no-session        Start Pi RPC with --no-session
   --name <name>       Initial Web UI tab display name
+  --allowed-host <host[:port]>
+                      Also accept this Host name for API requests, for example
+                      a reverse-proxy or DNS name (repeatable)
   --remote-auth       Enable startup PIN authentication for non-local clients
   --no-remote-auth    Disable startup PIN authentication
   --output-mode <mode>  Web UI output default: normal or compact-v1
@@ -464,7 +472,9 @@ Examples:
 Security:
   The web UI controls Pi tools. It binds to localhost by default. Remote PIN
   authentication is off by default on first use; enabling it in Controls saves
-  that preference for later starts.
+  that preference for later starts. API requests must use a loopback Host,
+  the bind address, a local interface address while network access is open,
+  or a name added with --allowed-host / PI_WEBUI_ALLOWED_HOSTS (comma-separated).
 `);
 }
 
@@ -497,6 +507,7 @@ function parseArgs(argv) {
     name: undefined,
     remoteAuth: isTruthyEnv(process.env.PI_WEBUI_REMOTE_AUTH),
     remoteAuthExplicit: process.env.PI_WEBUI_REMOTE_AUTH !== undefined,
+    allowedHosts: [],
     outputMode: undefined,
     envOutputMode: process.env.PI_WEBUI_OUTPUT_MODE === undefined ? undefined : requiredOutputMode(process.env.PI_WEBUI_OUTPUT_MODE, "PI_WEBUI_OUTPUT_MODE"),
     migrateOptionalFeatures: false,
@@ -573,6 +584,11 @@ function parseArgs(argv) {
       options.migrationDryRun = true;
       continue;
     }
+    if (arg === "--allowed-host") {
+      options.allowedHosts.push(...parseAllowedHostList([takeValue(argv, i, arg)], "--allowed-host"));
+      i++;
+      continue;
+    }
     if (arg === "--remote-auth") {
       options.remoteAuth = true;
       options.remoteAuthExplicit = true;
@@ -589,6 +605,10 @@ function parseArgs(argv) {
   if (!Number.isFinite(options.port) || options.port <= 0 || options.port > 65535) {
     throw new Error("Invalid PI_WEBUI_PORT; expected a TCP port between 1 and 65535");
   }
+  options.allowedHosts = parseAllowedHostList([
+    ...parseAllowedHostList([process.env.PI_WEBUI_ALLOWED_HOSTS ?? ""], "PI_WEBUI_ALLOWED_HOSTS").map((entry) => entry.label),
+    ...options.allowedHosts.map((entry) => entry.label),
+  ]);
 
   if (options.agent === "omp" && (options.migrateOptionalFeatures || options.migrationDryRun)) throw new Error("Optional Pi package migration is unavailable for OMP. Use the OMP plugin manager.");
   if (options.agent === "omp" && options.piArgs.some((arg) => arg === "--profile" || arg.startsWith("--profile="))) throw new Error("Select an OMP profile through PI_CODING_AGENT_DIR before starting Web UI; --profile forwarding is unavailable.");
@@ -796,6 +816,14 @@ async function assertNativeRpcAdmission(command) {
 const JSON_COMPRESSION_MIN_BYTES = 2048;
 
 function sendJson(res, statusCode, payload, headers = {}) {
+  if (!res || res.headersSent || res.writableEnded || res.destroyed) {
+    try {
+      if (res && !res.writableEnded && !res.destroyed) res.end();
+    } catch {
+      try { res?.destroy?.(); } catch { /* socket already closed */ }
+    }
+    return;
+  }
   const raw = Buffer.from(JSON.stringify(payload));
   const responseHeaders = {
     "content-type": "application/json; charset=utf-8",
@@ -831,6 +859,14 @@ function makeHttpError(statusCode, message) {
 }
 
 function sendError(res, statusCode, error) {
+  if (!res || res.headersSent || res.writableEnded || res.destroyed) {
+    try {
+      if (res && !res.writableEnded && !res.destroyed) res.end();
+    } catch {
+      try { res?.destroy?.(); } catch { /* socket already closed */ }
+    }
+    return;
+  }
   const message = error?.gitWorkflowGeneration
     ? "Guided Git generation failed after the configured model attempts."
     : statusCode >= 500 ? sanitizeError(error) : formatCliError(error);
@@ -1342,8 +1378,15 @@ async function handleActionFeedback(tab, body) {
   }
 
   const command = { type: "prompt", message: formatActionFeedbackLearningPrompt(feedbackItems) };
+  const wasWorkingBeforeSend = tab.activity?.isWorking === true;
   markTabWorking(tab);
-  const response = await tab.rpc.send(command);
+  let response;
+  try {
+    response = await tab.rpc.send(command);
+  } catch (error) {
+    if (!wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) markTabIdle(tab);
+    throw error;
+  }
   if (response.success === false) markTabIdle(tab);
   return response;
 }
@@ -2149,24 +2192,6 @@ async function workflowPolicyModule() {
     });
   }
   return workflowPolicyModulePromise;
-}
-
-function requireWorkflowPolicyJsonRequest(req) {
-  const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") throw makeHttpError(415, "Workflow policy saves require Content-Type: application/json.");
-  const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    throw makeHttpError(403, "Cross-origin workflow policy saves are blocked.");
-  }
-}
-
-function requireSessionSummaryJsonRequest(req) {
-  const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") throw makeHttpError(415, "Session summary changes require Content-Type: application/json.");
-  const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
-    throw makeHttpError(403, "Cross-origin session summary changes are blocked.");
-  }
 }
 
 function workflowPolicySaveBody(body) {
@@ -4153,7 +4178,7 @@ function requireCustomThemeJsonRequest(req) {
   const contentType = String(req.headers["content-type"] || "").split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") throw themeHttpError(415, "THEME_JSON_REQUIRED", "Custom theme saves require Content-Type: application/json.");
   const fetchSite = String(req.headers["sec-fetch-site"] || "").trim().toLowerCase();
-  if (fetchSite && !["same-origin", "same-site", "none"].includes(fetchSite)) {
+  if (fetchSite && !["same-origin", "none"].includes(fetchSite)) {
     throw themeHttpError(403, "THEME_CROSS_SITE_BLOCKED", "Cross-site custom theme saves are blocked.");
   }
 }
@@ -6632,6 +6657,45 @@ function markTabIdle(tab, timestamp = new Date().toISOString()) {
   tab.activity = activity;
 }
 
+const DEFINITE_PRE_SEND_RPC_ERROR_CODES = new Set([
+  "UPDATE_FENCED",
+  "RPC_SUPERVISOR_DEDUPE_CAPACITY",
+  "RPC_SUPERVISOR_STARTUP_SETTLED",
+  "RPC_SUPERVISOR_STARTUP_RETAINED",
+  "RPC_SUPERVISOR_RESTART_REQUIRED",
+]);
+
+/**
+ * Returns true only when an RPC send failure proves execution did not start
+ * (pre-send liveness, admission, or serialization rejection). Unknown-outcome
+ * timeouts and mid-flight transport disconnects return false so live work is
+ * never falsely marked idle.
+ */
+function isDefinitePreSendRpcError(error) {
+  if (!error) return false;
+  if (error?.outcome === "unknown") return false;
+  const code = String(error?.code || "");
+  if (
+    code === "RPC_SUPERVISOR_REQUEST_TIMEOUT"
+    || code === "PI_RPC_STDIN_WRITE_TIMEOUT"
+    || code === "RPC_SUPERVISOR_CHILD_WRITE_TIMEOUT"
+    || code === "RPC_SUPERVISOR_DISCONNECTED"
+    || code === "RPC_SUPERVISOR_FENCED"
+  ) {
+    return false;
+  }
+  if (DEFINITE_PRE_SEND_RPC_ERROR_CODES.has(code)) return true;
+  if (error instanceof TypeError) return true;
+  const message = String(error?.message || "");
+  if (/Timed out waiting for RPC response/i.test(message) || /Timed out flushing/i.test(message)) return false;
+  return (
+    message === "Pi RPC process is not running"
+    || message === "Update admission is not initialized."
+    || /^An affected installation is fenced for an update or recovery\./i.test(message)
+    || /^Unknown supervised tab:/i.test(message)
+  );
+}
+
 function commandStartsVisibleWork(command) {
   return command?.type === "compact" || (command?.type === "prompt" && !command.streamingBehavior);
 }
@@ -6841,6 +6905,9 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     compactionQueueDraining: false,
     cwdChangeInProgress: false,
     noProjectResetInProgress: false,
+    transitionGeneration: 0,
+    transitionInFlight: null,
+    closing: false,
     rpc,
     rpcUnsubscribe: undefined,
     sseClients: new Set(),
@@ -6908,6 +6975,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     }
     tab.prompt = launch.prompt;
     await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
     if (identity.workspaceKind === "no-project") {
       await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected No Project tab: ${sanitizeError(cleanupError)}`));
@@ -8316,8 +8384,46 @@ function resetAutomaticTabTitleForNewSession(tab) {
   return renameTab(tab, defaultTabTitle(tab.index), { source: "default", unique: false });
 }
 
+function beginTabTransition(tab, kind) {
+  if (!tab || tab.closing || !tabs.has(tab.id)) throw makeHttpError(409, `${tab?.title || "Tab"} is closing`);
+  if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
+  if (tab.transitionInFlight) {
+    if (tab.transitionInFlight.kind === "cwd") throw makeHttpError(409, `${tab.title} is already changing its working folder`);
+    if (tab.transitionInFlight.kind === "reload") throw makeHttpError(409, `${tab.title} is already reloading`);
+    throw makeHttpError(409, `${tab.title} is closing`);
+  }
+  const generation = (Number(tab.transitionGeneration) || 0) + 1;
+  tab.transitionGeneration = generation;
+  const token = { kind, generation };
+  tab.transitionInFlight = token;
+  return {
+    generation,
+    isCurrent: () => !tab.closing && tabs.has(tab.id) && tab.transitionGeneration === generation,
+    release: () => {
+      if (tab.transitionInFlight === token) tab.transitionInFlight = null;
+    },
+  };
+}
+
+function invalidateTabTransitionsForClose(tab) {
+  tab.closing = true;
+  const generation = (Number(tab.transitionGeneration) || 0) + 1;
+  tab.transitionGeneration = generation;
+  const token = { kind: "close", generation };
+  tab.transitionInFlight = token;
+  return token;
+}
+
+function directStopFailureDetail(stopResult) {
+  if (stopResult?.error) return sanitizeError(stopResult.error);
+  if (stopResult?.timedOut) return "timed out waiting for the previous Pi process tree to exit";
+  return "the previous Pi process tree did not terminate cleanly";
+}
+
 async function createNoProjectResetTab(source) {
-  if (source.noProjectResetInProgress || source.cwdChangeInProgress) throw makeHttpError(409, "A No Project session change is already in progress");
+  if (source.noProjectResetInProgress || source.cwdChangeInProgress || source.transitionInFlight || source.closing) {
+    throw makeHttpError(409, "A No Project session change is already in progress");
+  }
   source.noProjectResetInProgress = true;
   try {
     enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
@@ -8339,97 +8445,130 @@ function responseWithTab(response, tab) {
 async function updateTabCwd(id, cwd) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
-  if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
-  if (tab.cwdChangeInProgress) throw makeHttpError(409, `${tab.title} is already changing its working folder`);
-
-  tab.cwdChangeInProgress = true;
   try {
     return await performTabCwdUpdate(tab, cwd);
   } finally {
-    tab.cwdChangeInProgress = false;
-    scheduleSupervisorMetadataUpdate(tab);
+    if (tabs.has(tab.id) && !tab.closing) scheduleSupervisorMetadataUpdate(tab);
   }
 }
 
 async function performTabCwdUpdate(tab, cwd) {
-  const nextCwd = await resolveCwd(cwd, tab.cwd);
-  const identity = await resolveNoProjectWorkspace(agentDir, { cwd: nextCwd });
-  if (nextCwd === tab.cwd) return { tab, changed: false };
-  if (tab.rpc instanceof SupervisorPiRpcProcess && !tab.rpc.supervisor.isCurrentVersion()) {
-    throw makeHttpError(503, "The detached Pi supervisor is from an older WebUI build. Fully shut down Pi WebUI (not Restart), then start it again before changing working folders.");
-  }
-
-  // Capture the live session before stopping the old RPC so the conversation
-  // survives the cwd restart, mirroring restartTabRpc. Best-effort: a dead RPC
-  // falls back to the last remembered session file.
-  if (tab.rpc?.isRunning()) await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-  const sessionFile = tabRestorableSessionFile(tab);
-
-  const launch = await buildPiLaunchForTab(tab.index, tab.title, nextCwd, identity.workspaceKind);
-  const piArgs = launch.args;
-  if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
-  const piCommand = await resolvePiCommand(piArgs);
-  const restartingEvent = { type: "webui_tab_restarting", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, sessionFile };
-  broadcastTabEvent(tab, restartingEvent);
-
-  const oldRpc = tab.rpc;
-  rejectTabBashQueue(tab, new Error("Pi tab is restarting; queued bash commands were cancelled"));
-  stopAppRunnerForTab(tab, "cwd changed", { force: true });
-  clearPendingExtensionUiRequests(tab);
-  clearExtensionStatuses(tab);
-  clearExtensionWidgets(tab);
-  clearWebuiSubagents(tab);
-  resetNaturalConversationMode(tab);
-  resetCodexFastMode(tab);
-
-  let rpc;
-  let startDirectRpc = false;
+  const activeTransition = beginTabTransition(tab, "cwd");
+  tab.cwdChangeInProgress = true;
   try {
+    const nextCwd = await resolveCwd(cwd, tab.cwd);
+    const identity = await resolveNoProjectWorkspace(agentDir, { cwd: nextCwd });
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+    if (nextCwd === tab.cwd) return { tab, changed: false };
+    if (tab.rpc instanceof SupervisorPiRpcProcess && !tab.rpc.supervisor.isCurrentVersion()) {
+      throw makeHttpError(503, "The detached Pi supervisor is from an older WebUI build. Fully shut down Pi WebUI (not Restart), then start it again before changing working folders.");
+    }
+
+    // Capture the live session before stopping the old RPC so the conversation
+    // survives the cwd restart, mirroring restartTabRpc. Best-effort: a dead RPC
+    // falls back to the last remembered session file.
+    if (tab.rpc?.isRunning()) await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+    const sessionFile = tabRestorableSessionFile(tab);
+
+    const launch = await buildPiLaunchForTab(tab.index, tab.title, nextCwd, identity.workspaceKind);
+    const piArgs = launch.args;
+    if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
+    const piCommand = await resolvePiCommand(piArgs);
+    if (!activeTransition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+
+    const restartingEvent = { type: "webui_tab_restarting", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, sessionFile };
+    broadcastTabEvent(tab, restartingEvent);
+
+    const oldRpc = tab.rpc;
+    const clearTransientTabState = () => {
+      rejectTabBashQueue(tab, new Error("Pi tab is restarting; queued bash commands were cancelled"));
+      stopAppRunnerForTab(tab, "cwd changed", { force: true });
+      clearPendingExtensionUiRequests(tab);
+      clearExtensionStatuses(tab);
+      clearExtensionWidgets(tab);
+      clearWebuiSubagents(tab);
+      resetNaturalConversationMode(tab);
+      resetCodexFastMode(tab);
+    };
+
+    let rpc;
     if (oldRpc instanceof SupervisorPiRpcProcess) {
-      const snapshot = await oldRpc.replace({
-        child: { command: piCommand.command, args: piCommand.args, cwd: nextCwd },
-        metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
-        displayCommand: piCommand.displayCommand,
-      });
+      let snapshot;
+      try {
+        snapshot = await oldRpc.replace({
+          child: { command: piCommand.command, args: piCommand.args, cwd: nextCwd },
+          metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
+          displayCommand: piCommand.displayCommand,
+        });
+      } catch (error) {
+        const detail = sanitizeError(error);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        oldRpc.dispose();
+        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
       oldRpc.dispose();
       rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: nextCwd, snapshot });
+      attachRpcToTab(tab, rpc);
     } else {
-      oldRpc.stop();
+      // Await confirmed process-tree termination before launching the replacement
+      // so two Pi processes can never write the same --session file concurrently.
+      const stopResult = await oldRpc.stop();
+      if (!stopResult?.ok) {
+        const detail = directStopFailureDetail(stopResult);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: nextCwd, env: piRpcEnvironment() });
-      startDirectRpc = true;
+      attachRpcToTab(tab, rpc);
+      try {
+        await rpc.start();
+      } catch (error) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        const detail = sanitizeError(error);
+        broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
+        throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
+      }
+      if (!activeTransition.isCurrent()) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        await rpc.stop().catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
+      }
     }
-  } catch (error) {
-    const detail = sanitizeError(error);
-    broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
-    throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
-  }
 
-  tab.rpcUnsubscribe?.();
-  tab.rpcUnsubscribe = undefined;
-  attachRpcToTab(tab, rpc);
-  if (startDirectRpc) {
-    try {
-      await rpc.start();
-    } catch (error) {
-      const detail = sanitizeError(error);
-      broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
-      throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
-    }
-  }
-  tab.cwd = nextCwd;
-  tab.workspaceKind = identity.workspaceKind;
-  tab.noProjectId = identity.noProjectId;
-  resetTabActivity(tab);
-  tab.prompt = launch.prompt;
-  gitLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
-  // Non-fatal: a failed start surfaces through pi_process_error/exit events.
-  await primeTabRpc(tab).catch(() => {});
+    tab.cwd = nextCwd;
+    tab.workspaceKind = identity.workspaceKind;
+    tab.noProjectId = identity.noProjectId;
+    resetTabActivity(tab);
+    tab.prompt = launch.prompt;
+    gitLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+    // Non-fatal: a failed start surfaces through pi_process_error/exit events.
+    await primeTabRpc(tab).catch(() => {});
 
-  const changedEvent = { type: "webui_cwd_changed", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, sessionFile, tabActivity: tabActivitySnapshot(tab) };
-  broadcastTabEvent(tab, changedEvent);
-  return { tab, changed: true };
+    const changedEvent = { type: "webui_cwd_changed", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, sessionFile, tabActivity: tabActivitySnapshot(tab) };
+    broadcastTabEvent(tab, changedEvent);
+    return { tab, changed: true };
+  } finally {
+    tab.cwdChangeInProgress = false;
+    activeTransition.release();
+  }
 }
 
 async function writeNativeRestartMarker(restart, tabId, metadata, child) {
@@ -8450,63 +8589,107 @@ async function writeNativeRestartMarker(restart, tabId, metadata, child) {
 }
 
 async function restartTabRpc(tab, reason = "reload", restart = null) {
-  const state = await tab.rpc.send({ type: "get_state" });
-  if (state.success === false) throw makeHttpError(400, state.error || "Unable to read Pi state before reload");
-  rememberTabState(tab, state.data);
-  if (state.data?.isStreaming) throw makeHttpError(409, "Wait for the current response to finish before reloading.");
-  if (state.data?.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before reloading.");
-
-  await resolveNoProjectWorkspace(agentDir, tab);
-  const launch = await buildPiLaunchForTab(tab.index, tab.title, tab.cwd, tab.workspaceKind);
-  const piArgs = launch.args;
-  if (state.data?.sessionFile && !options.noSession) piArgs.push("--session", state.data.sessionFile);
-  const piCommand = await resolvePiCommand(piArgs);
-  const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
-  broadcastTabEvent(tab, reloadingEvent);
-
-  const expectedSessionFile = state.data?.sessionFile || "";
-  const oldRpc = tab.rpc;
-  tab.rpcUnsubscribe?.();
-  tab.rpcUnsubscribe = undefined;
-  rejectTabBashQueue(tab, new Error("Pi tab is reloading; queued bash commands were cancelled"));
-
-  resetTabActivity(tab);
-  clearPendingExtensionUiRequests(tab);
-  clearExtensionStatuses(tab);
-  clearExtensionWidgets(tab);
-  clearWebuiSubagents(tab);
-  resetNaturalConversationMode(tab);
-  resetCodexFastMode(tab);
-  let rpc;
-  if (oldRpc instanceof SupervisorPiRpcProcess) {
-    const child = { command: piCommand.command, args: piCommand.args, cwd: tab.cwd };
-    const metadata = supervisedTabMetadata(tab, { prompt: launch.prompt });
-    if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
-    const snapshot = await oldRpc.replace({
-      child, metadata, restart,
-      displayCommand: piCommand.displayCommand,
-    });
-    oldRpc.dispose();
-    rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: tab.cwd, snapshot });
-    attachRpcToTab(tab, rpc);
-    if (restart) {
-      const restored = await rpc.send({ type: "get_state" }, 5_000);
-      assertRestoredPiState(restored, expectedSessionFile);
-      if (!rpc.isRunning()) throw new Error("Restored Pi child exited before session verification.");
-      rememberTabState(tab, restored.data);
+  const transition = beginTabTransition(tab, "reload");
+  try {
+    const state = await tab.rpc.send({ type: "get_state" });
+    if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+    if (state.success === false) throw makeHttpError(400, state.error || "Unable to read Pi state before reload");
+    rememberTabState(tab, state.data);
+    if (state.data?.isStreaming) throw makeHttpError(409, "Wait for the current response to finish before reloading.");
+    if (state.data?.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before reloading.");
+    if (!(tab.rpc instanceof SupervisorPiRpcProcess) && restart) {
+      throw makeHttpError(409, "A direct Pi tab cannot be restarted while the update fence is held; supervised handoff is required.");
     }
-  } else {
-    if (restart) throw makeHttpError(409, "A direct Pi tab cannot be restarted while the update fence is held; supervised handoff is required.");
-    oldRpc.stop();
-    rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
-    attachRpcToTab(tab, rpc);
-    await rpc.start();
-  }
-  tab.prompt = launch.prompt;
 
-  const reloadedEvent = { type: "webui_tab_reloaded", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, reason, sessionFile: state.data?.sessionFile, tabActivity: tabActivitySnapshot(tab) };
-  broadcastTabEvent(tab, reloadedEvent);
-  return tab;
+    await resolveNoProjectWorkspace(agentDir, tab);
+    const launch = await buildPiLaunchForTab(tab.index, tab.title, tab.cwd, tab.workspaceKind);
+    const piArgs = launch.args;
+    if (state.data?.sessionFile && !options.noSession) piArgs.push("--session", state.data.sessionFile);
+    const piCommand = await resolvePiCommand(piArgs);
+    if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+
+    const expectedSessionFile = state.data?.sessionFile || "";
+    const oldRpc = tab.rpc;
+    const clearTransientTabState = () => {
+      rejectTabBashQueue(tab, new Error("Pi tab is reloading; queued bash commands were cancelled"));
+      resetTabActivity(tab);
+      clearPendingExtensionUiRequests(tab);
+      clearExtensionStatuses(tab);
+      clearExtensionWidgets(tab);
+      clearWebuiSubagents(tab);
+      resetNaturalConversationMode(tab);
+      resetCodexFastMode(tab);
+    };
+
+    let rpc;
+    if (oldRpc instanceof SupervisorPiRpcProcess) {
+      const child = { command: piCommand.command, args: piCommand.args, cwd: tab.cwd };
+      const metadata = supervisedTabMetadata(tab, { prompt: launch.prompt });
+      // Retain tab.rpcUnsubscribe until replacement succeeds so a failed marker
+      // or rejected replace never permanently detaches live event delivery.
+      if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
+      if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
+      broadcastTabEvent(tab, reloadingEvent);
+      const snapshot = await oldRpc.replace({
+        child, metadata, restart,
+        displayCommand: piCommand.displayCommand,
+      });
+      if (!transition.isCurrent()) {
+        oldRpc.dispose();
+        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed during reload`);
+      }
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
+      oldRpc.dispose();
+      rpc = new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: tab.id, displayCommand: piCommand.displayCommand, cwd: tab.cwd, snapshot });
+      attachRpcToTab(tab, rpc);
+      if (restart) {
+        const restored = await rpc.send({ type: "get_state" }, 5_000);
+        assertRestoredPiState(restored, expectedSessionFile);
+        if (!rpc.isRunning()) throw new Error("Restored Pi child exited before session verification.");
+        rememberTabState(tab, restored.data);
+      }
+    } else {
+      const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
+      broadcastTabEvent(tab, reloadingEvent);
+      // Await confirmed process-tree termination before launching the replacement
+      // so two Pi processes can never write the same --session file concurrently.
+      const stopResult = await oldRpc.stop();
+      if (!stopResult?.ok) {
+        const detail = directStopFailureDetail(stopResult);
+        throw makeHttpError(502, `Could not stop existing Pi process for ${tab.title} before reload: ${detail}`);
+      }
+      if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      clearTransientTabState();
+      tab.rpcUnsubscribe?.();
+      tab.rpcUnsubscribe = undefined;
+      rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
+      attachRpcToTab(tab, rpc);
+      try {
+        await rpc.start();
+      } catch (error) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        throw error;
+      }
+      if (!transition.isCurrent()) {
+        tab.rpcUnsubscribe?.();
+        tab.rpcUnsubscribe = undefined;
+        await rpc.stop().catch(() => {});
+        throw makeHttpError(409, `${tab.title} was closed during reload`);
+      }
+    }
+    tab.prompt = launch.prompt;
+
+    const reloadedEvent = { type: "webui_tab_reloaded", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, pid: tab.rpc.child?.pid, reason, sessionFile: state.data?.sessionFile, tabActivity: tabActivitySnapshot(tab) };
+    broadcastTabEvent(tab, reloadedEvent);
+    return tab;
+  } finally {
+    transition.release();
+  }
 }
 
 function rpcUnavailableMessage(tab) {
@@ -9106,9 +9289,10 @@ async function setNativeSettingsData(tab, body) {
   }
 
   await settingsManager.flush();
+  const hasLiveRpc = Boolean(tab?.rpc);
   let activeTab = tab;
   let reloaded = false;
-  const shouldReload = body?.reload === true && reloadRecommended.length > 0;
+  const shouldReload = hasLiveRpc && body?.reload === true && reloadRecommended.length > 0;
   if (shouldReload) {
     activeTab = await restartTabRpc(tab, "settings");
     reloaded = true;
@@ -9119,7 +9303,7 @@ async function setNativeSettingsData(tab, body) {
     changed,
     reloadRecommended: [...new Set(reloadRecommended)],
     reloaded,
-    tab: tabMeta(activeTab),
+    tab: hasLiveRpc ? tabMeta(activeTab) : null,
   };
 }
 
@@ -9185,7 +9369,8 @@ async function draftModelCacheSignature(cwd) {
 async function getDraftModelData(cwd = "") {
   const effectiveCwd = cwd || options.cwd;
   const now = Date.now();
-  const signature = await draftModelCacheSignature(effectiveCwd);
+  const defaultsSignature = JSON.stringify(persistedSessionDefaults);
+  const signature = `${await draftModelCacheSignature(effectiveCwd)}|webuiDefaults:${defaultsSignature}`;
   if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
     return draftModelsCache.data;
   }
@@ -9208,11 +9393,13 @@ async function getDraftModelData(cwd = "") {
       try { runtime?.dispose?.(); } catch {}
     }
   }
+  const defaults = webuiDefaultsPayload(effectiveCwd, settingsManager);
   const data = {
     models,
-    defaultProvider: typeof settingsManager.getDefaultProvider === "function" ? (settingsManager.getDefaultProvider() || "") : "",
-    defaultModel: typeof settingsManager.getDefaultModel === "function" ? (settingsManager.getDefaultModel() || "") : "",
-    defaultThinkingLevel: typeof settingsManager.getDefaultThinkingLevel === "function" ? (settingsManager.getDefaultThinkingLevel() || "off") : "off",
+    defaultProvider: defaults.effective.model?.provider || "",
+    defaultModel: defaults.effective.model?.modelId || "",
+    defaultThinkingLevel: defaults.effective.thinkingLevel || "off",
+    webuiDefaults: defaults,
     enabledModels: typeof settingsManager.getEnabledModels === "function" && Array.isArray(settingsManager.getEnabledModels())
       ? settingsManager.getEnabledModels()
       : [],
@@ -9530,6 +9717,7 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
     }
   }
 
+  await mkdir(path.dirname(sessionFile), { recursive: true });
   await writeFile(sessionFile, `${outputEntries.map((entry) => JSON.stringify(entry)).join("\n")}\n`, { flag: "wx" });
   return sessionFile;
 }
@@ -10046,28 +10234,47 @@ async function handleNativeSlashCommand(tab, body, req) {
 async function closeTab(id, { allowLast = false } = {}) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
+  if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
   if (!allowLast && tabs.size <= 1) throw makeHttpError(400, "Cannot close the last Pi thread");
 
-  let restorableState = null;
-  if (!options.noSession) {
-    const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-    if (stateResult.ok) restorableState = stateResult.data;
-  }
-  rememberClosedRestorableTab(tab, restorableState);
-  gitLiveWatcher.unsubscribe(tab.id);
-  workspaceFilesLiveWatcher.unsubscribe(tab.id);
+  // Invalidate any in-flight reload or CWD replacement before awaiting so a
+  // late spawn is stopped immediately and can never attach to this closed tab.
+  const closeToken = invalidateTabTransitionsForClose(tab);
 
-  const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
-  recordEvent(closingEvent);
-  for (const client of tab.sseClients) {
-    sendSseToClient(client, closingEvent);
-    client.res.end();
+  try {
+    let restorableState = null;
+    if (!options.noSession) {
+      const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+      if (stateResult.ok) restorableState = stateResult.data;
+    }
+    rememberClosedRestorableTab(tab, restorableState);
+    gitLiveWatcher.unsubscribe(tab.id);
+    workspaceFilesLiveWatcher.unsubscribe(tab.id);
+
+    const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
+    recordEvent(closingEvent);
+    for (const client of [...tab.sseClients]) {
+      sendSseToClient(client, closingEvent);
+      evictSlowSseClient(client);
+    }
+    tab.sseClients.clear();
+    tab.rpcUnsubscribe?.();
+    tab.rpcUnsubscribe = undefined;
+    rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
+    stopAppRunnerForTab(tab, "tab closed", { force: true });
+    await tab.rpc.stop();
+  } catch (error) {
+    if (tabs.get(id) === tab) {
+      // Keep the incremented transitionGeneration so earlier transitions stay
+      // invalidated, while releasing closing state and restoring listeners for
+      // recovery or retry when the tab remains registered.
+      tab.closing = false;
+      if (tab.transitionInFlight === closeToken) tab.transitionInFlight = null;
+      if (!tab.rpcUnsubscribe && tab.rpc) attachRpcToTab(tab, tab.rpc);
+      if (tab.cwd) workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
+    }
+    throw error;
   }
-  tab.sseClients.clear();
-  tab.rpcUnsubscribe?.();
-  rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
-  stopAppRunnerForTab(tab, "tab closed", { force: true });
-  await tab.rpc.stop();
   tab.rpc.dispose?.();
   tabs.delete(id);
   return tab;
@@ -10075,9 +10282,13 @@ async function closeTab(id, { allowLast = false } = {}) {
 
 async function discardTab(tab) {
   if (!tab || !tabs.has(tab.id)) return;
+  invalidateTabTransitionsForClose(tab);
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
+  for (const client of [...tab.sseClients]) evictSlowSseClient(client);
+  tab.sseClients.clear();
   tab.rpcUnsubscribe?.();
+  tab.rpcUnsubscribe = undefined;
   rejectTabBashQueue(tab, new Error("Pi recovery tab initialization failed"));
   stopAppRunnerForTab(tab, "recovery initialization failed", { force: true });
   try {
@@ -10165,9 +10376,21 @@ function requestedTabId(req, url, body) {
   return String(url.searchParams.get("tab") || url.searchParams.get("tabId") || body?.tabId || body?.tab || headerValue || "").trim();
 }
 
+function isDraftRequestWithoutTab(req, url, body = {}) {
+  return !requestedTabId(req, url, body) && (url.searchParams.get("draft") === "1" || body?.draft === true);
+}
+
+/**
+ * Resolves the tab a tab-required route acts on.
+ *
+ * Header-less legacy callers without a tab id still get the first tab. An
+ * explicit draft request has no tab by definition, so it fails with 409 rather
+ * than silently acting on an unrelated tab.
+ */
 function getRequestedTab(req, url, body = {}) {
   const id = requestedTabId(req, url, body);
   if (!id) {
+    if (isDraftRequestWithoutTab(req, url, body)) throw makeHttpError(409, "This action needs an open Pi conversation; send the draft first.");
     const tab = firstTab();
     if (!tab) throw makeHttpError(503, "No Pi tabs are available");
     return tab;
@@ -10178,7 +10401,7 @@ function getRequestedTab(req, url, body = {}) {
 }
 
 function optionalRequestedTab(req, url, body = {}) {
-  if (!requestedTabId(req, url, body) && tabs.size === 0) return null;
+  if (!requestedTabId(req, url, body) && (tabs.size === 0 || isDraftRequestWithoutTab(req, url, body))) return null;
   return getRequestedTab(req, url, body);
 }
 
@@ -10192,9 +10415,19 @@ async function requestedTabOrDraftTarget(req, url, body = {}) {
   if (explicitDraft) {
     const rawCwd = String(url.searchParams.get("cwd") ?? body?.cwd ?? "").trim();
     if (!rawCwd) return { tab: null, cwd: "", isDraft: true };
-    const resolvedCwd = path.resolve(rawCwd);
-    const info = await stat(resolvedCwd).catch(() => null);
-    if (!info?.isDirectory()) throw makeHttpError(400, "Draft workspace folder does not exist");
+    let resolvedCwd;
+    try {
+      resolvedCwd = await resolveCwd(rawCwd);
+    } catch {
+      throw makeHttpError(400, "Draft workspace folder does not exist");
+    }
+    // Owned No Project folders are only reachable through their own conversations, never as draft targets.
+    const ownedNoProject = await resolveNoProjectWorkspace(agentDir, { cwd: resolvedCwd })
+      .then((workspace) => workspace.workspaceKind === "no-project", (error) => {
+        if (error?.statusCode === 400) return true;
+        throw error;
+      });
+    if (ownedNoProject) throw makeHttpError(400, "Draft workspace folder cannot be a managed No Project folder");
     return { tab: null, cwd: resolvedCwd, isDraft: true };
   }
   const tab = getRequestedTab(req, url, body);
@@ -10339,6 +10572,7 @@ const serverStartedAt = new Date().toISOString();
 const persistedStartupSettings = await readWebuiSettings(undefined, { reportInvalidOutputMode: true });
 let persistedRemoteAuthEnabled = persistedStartupSettings.remoteAuthEnabled === true;
 let persistedOutputModeDefault = persistedStartupSettings.outputModeDefault;
+let persistedSessionDefaults = normalizeSessionDefaults(persistedStartupSettings.sessionDefaults);
 optionalFeatureMigrationStore = new OptionalFeatureMigrationStore({
   filePath: process.env.PI_WEBUI_OPTIONAL_FEATURE_MIGRATION_FILE || path.join(agentDir, "webui", "optional-feature-migration.json"),
 });
@@ -10457,6 +10691,145 @@ async function saveOutputModeDefault(value) {
   return outputModeMetadata();
 }
 
+function cliSessionDefaultOverrides(piArgs = options.piArgs) {
+  const args = Array.isArray(piArgs) ? piArgs : [];
+  let model = false;
+  let thinkingLevel = false;
+  for (const arg of args) {
+    if (arg === "--model" || arg.startsWith("--model=") || arg === "--provider" || arg.startsWith("--provider=")) model = true;
+    if (arg === "--thinking" || arg.startsWith("--thinking=")) thinkingLevel = true;
+  }
+  return { model, thinkingLevel };
+}
+
+function webuiDefaultsPayload(cwd = options.cwd, settingsManager = null) {
+  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, agentDir);
+  const piProvider = typeof manager?.getDefaultProvider === "function" ? String(manager.getDefaultProvider() || "").trim() : "";
+  const piModelId = typeof manager?.getDefaultModel === "function" ? String(manager.getDefaultModel() || "").trim() : "";
+  const piModel = piProvider && piModelId ? { provider: piProvider, modelId: piModelId } : null;
+  const piThinkingLevel = typeof manager?.getDefaultThinkingLevel === "function"
+    ? String(manager.getDefaultThinkingLevel() || "").trim()
+    : "";
+  const normalizedPiThinking = THINKING_LEVELS.includes(piThinkingLevel) ? piThinkingLevel : "off";
+  const piHideThinking = typeof manager?.getHideThinkingBlock === "function" ? manager.getHideThinkingBlock() : undefined;
+  const piThinkingOutputVisible = typeof piHideThinking === "boolean" ? !piHideThinking : true;
+  const cliOverrides = cliSessionDefaultOverrides();
+  const persisted = normalizeSessionDefaults(persistedSessionDefaults);
+  const effectiveModel = !cliOverrides.model && persisted.model ? persisted.model : piModel;
+  const effectiveThinking = !cliOverrides.thinkingLevel && persisted.thinkingLevel ? persisted.thinkingLevel : normalizedPiThinking;
+  const effectiveThinkingOutputVisible = typeof persisted.thinkingOutputVisible === "boolean"
+    ? persisted.thinkingOutputVisible
+    : piThinkingOutputVisible;
+  return {
+    persisted,
+    piDefaults: {
+      model: piModel,
+      thinkingLevel: normalizedPiThinking,
+      thinkingOutputVisible: piThinkingOutputVisible,
+    },
+    effective: {
+      model: effectiveModel,
+      thinkingLevel: effectiveThinking,
+      thinkingOutputVisible: effectiveThinkingOutputVisible,
+    },
+    sources: {
+      model: cliOverrides.model ? "cli" : persisted.model ? "webui" : piModel ? "pi" : "none",
+      thinkingLevel: cliOverrides.thinkingLevel ? "cli" : persisted.thinkingLevel ? "webui" : piThinkingLevel ? "pi" : "default",
+      thinkingOutputVisible: typeof persisted.thinkingOutputVisible === "boolean" ? "webui" : typeof piHideThinking === "boolean" ? "pi" : "default",
+    },
+    cliOverrides,
+  };
+}
+
+async function saveWebuiDefaults(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw makeHttpError(400, "Web UI defaults body must be a JSON object");
+  }
+  const patch = {};
+  if (Object.hasOwn(body, "model")) {
+    if (body.model === null || body.model === "") {
+      patch.model = null;
+    } else if (body.model && typeof body.model === "object" && !Array.isArray(body.model)) {
+      const provider = String(body.model.provider || "").trim();
+      const modelId = String(body.model.modelId || body.model.id || "").trim();
+      if (!provider || !modelId) throw makeHttpError(400, "model must include non-empty provider and modelId, or null to inherit Pi's default");
+      patch.model = { provider, modelId };
+    } else {
+      throw makeHttpError(400, "model must be an object with provider and modelId, or null");
+    }
+  }
+  if (Object.hasOwn(body, "thinkingLevel")) {
+    if (body.thinkingLevel === null || body.thinkingLevel === "") {
+      patch.thinkingLevel = null;
+    } else {
+      const level = String(body.thinkingLevel).trim();
+      if (!THINKING_LEVELS.includes(level)) throw makeHttpError(400, `thinkingLevel must be one of: ${THINKING_LEVELS.join(", ")}, or null`);
+      patch.thinkingLevel = level;
+    }
+  }
+  if (Object.hasOwn(body, "thinkingOutputVisible")) {
+    if (body.thinkingOutputVisible === null) {
+      patch.thinkingOutputVisible = null;
+    } else if (typeof body.thinkingOutputVisible === "boolean") {
+      patch.thinkingOutputVisible = body.thinkingOutputVisible;
+    } else {
+      throw makeHttpError(400, "thinkingOutputVisible must be a boolean or null");
+    }
+  }
+  if (!Object.keys(patch).length) {
+    throw makeHttpError(400, "Provide at least one default field: model, thinkingLevel, or thinkingOutputVisible");
+  }
+  const settings = await writeWebuiSettings({ sessionDefaults: patch });
+  persistedSessionDefaults = normalizeSessionDefaults(settings.sessionDefaults);
+  draftModelsCache.key = "";
+  draftModelsCache.expiresAt = 0;
+  draftModelsCache.data = null;
+  const payload = webuiDefaultsPayload(options.cwd);
+  broadcastServerEvent({ type: "webui_defaults_changed", defaults: payload });
+  return payload;
+}
+
+async function applyWebuiDefaultsToNewTab(tab) {
+  if (!tab?.rpc?.isRunning?.()) return;
+  const cliOverrides = cliSessionDefaultOverrides();
+  const defaults = normalizeSessionDefaults(persistedSessionDefaults);
+  let appliedAny = false;
+  if (!cliOverrides.model && defaults.model) {
+    try {
+      const modelResponse = await tab.rpc.send({
+        type: "set_model",
+        provider: defaults.model.provider,
+        modelId: defaults.model.modelId,
+      }, STATUS_RPC_TIMEOUT_MS);
+      if (modelResponse?.success === false) {
+        console.warn(`Web UI default model ${defaults.model.provider}/${defaults.model.modelId} could not be applied to ${tab.title}: ${modelResponse.error || "unknown error"}`);
+      } else {
+        appliedAny = true;
+      }
+    } catch (error) {
+      console.warn(`Web UI default model ${defaults.model.provider}/${defaults.model.modelId} could not be applied to ${tab.title}: ${sanitizeError(error)}`);
+    }
+  }
+  if (!cliOverrides.thinkingLevel && defaults.thinkingLevel) {
+    try {
+      const thinkingResponse = await tab.rpc.send({
+        type: "set_thinking_level",
+        level: defaults.thinkingLevel,
+      }, STATUS_RPC_TIMEOUT_MS);
+      if (thinkingResponse?.success === false) {
+        console.warn(`Web UI default thinking level ${defaults.thinkingLevel} could not be applied to ${tab.title}: ${thinkingResponse.error || "unknown error"}`);
+      } else {
+        appliedAny = true;
+      }
+    } catch (error) {
+      console.warn(`Web UI default thinking level ${defaults.thinkingLevel} could not be applied to ${tab.title}: ${sanitizeError(error)}`);
+    }
+  }
+  if (appliedAny) {
+    await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS).catch(() => {});
+  }
+}
+
 function interfacePreferencesResponse(settings) {
   return {
     shellRolloutCohort: validatedShellRolloutCohort(settings.shellRollout),
@@ -10542,6 +10915,52 @@ function localNetworkAddresses() {
     }
   }
   return [...new Set(addresses)].sort();
+}
+
+/**
+ * IPv4 and IPv6 interface addresses accepted as API Host authorities while the
+ * listener is reachable from the network. Kept separate from
+ * localNetworkAddresses(), whose IPv4-only result builds the shareable
+ * networkUrls and must not contain unbracketed or link-local IPv6 literals.
+ */
+const HOST_ALLOWLIST_INTERFACE_CACHE_MS = 2_000;
+let hostAllowlistInterfaceCache = { expiresAt: 0, addresses: [] };
+
+function localInterfaceHostAddresses() {
+  const now = Date.now();
+  if (hostAllowlistInterfaceCache.expiresAt > now) return hostAllowlistInterfaceCache.addresses;
+  const addresses = new Set();
+  for (const entries of Object.values(networkInterfaces())) {
+    for (const entry of entries || []) {
+      if (entry.internal || (entry.family !== "IPv4" && entry.family !== "IPv6")) continue;
+      addresses.add(entry.address);
+    }
+  }
+  hostAllowlistInterfaceCache = { expiresAt: now + HOST_ALLOWLIST_INTERFACE_CACHE_MS, addresses: [...addresses].sort() };
+  return hostAllowlistInterfaceCache.addresses;
+}
+
+function apiRequestTrustContext() {
+  // Wildcard binds are non-local too, so interface addresses follow the live listener.
+  const networkReachable = !isLocalHost(currentHost);
+  return {
+    bindHosts: [currentHost, options.host],
+    interfaceAddresses: networkReachable ? localInterfaceHostAddresses() : [],
+    allowedHosts: options.allowedHosts,
+  };
+}
+
+/** Shared /api/* admission gate; keeps the custom-theme error codes clients already rely on. */
+function assertApiRequestAdmission(req, url) {
+  const verdict = evaluateApiRequestTrust(req, apiRequestTrustContext());
+  if (verdict.allowed) return;
+  if (url.pathname === "/api/themes/custom" && (verdict.reason === "origin" || verdict.reason === "fetch-site")) {
+    throw themeHttpError(403, "THEME_CROSS_SITE_BLOCKED", "Cross-site custom theme saves are blocked.");
+  }
+  if (url.pathname === "/api/themes/custom" && verdict.reason === "content-type") {
+    throw themeHttpError(415, "THEME_JSON_REQUIRED", "Custom theme saves require Content-Type: application/json.");
+  }
+  throw makeHttpError(verdict.statusCode, verdict.message);
 }
 
 function remoteAuthRequired() {
@@ -10646,7 +11065,10 @@ async function remoteNetworkQrPayload() {
   return { url: displayUrl, qrUrl, qrLines, network };
 }
 
+let sseAdmissionGeneration = 0;
+
 function closeSseClientsForRebind(nextHost) {
+  sseAdmissionGeneration += 1;
   for (const tab of tabs.values()) {
     const rebindEvent = {
       type: "webui_network_rebinding",
@@ -10658,15 +11080,16 @@ function closeSseClientsForRebind(nextHost) {
       closing: isLocalHost(nextHost),
     };
     recordEvent(rebindEvent);
-    for (const client of tab.sseClients) {
+    for (const client of [...tab.sseClients]) {
       sendSseToClient(client, rebindEvent);
-      client.res.end();
+      evictSlowSseClient(client);
     }
     tab.sseClients.clear();
   }
 }
 
 function closeSseClientsForRemoteAuthChange() {
+  sseAdmissionGeneration += 1;
   for (const tab of tabs.values()) {
     const authEvent = {
       type: "webui_remote_auth_changed",
@@ -10675,9 +11098,9 @@ function closeSseClientsForRemoteAuthChange() {
       auth: remoteAuthStatus(),
     };
     recordEvent(authEvent);
-    for (const client of tab.sseClients) {
+    for (const client of [...tab.sseClients]) {
       sendSseToClient(client, authEvent);
-      client.res.end();
+      evictSlowSseClient(client);
     }
     tab.sseClients.clear();
   }
@@ -10936,11 +11359,20 @@ async function handlePromptRequest(tab, body, req) {
       return { status: 400, payload: responseWithTab(pendingThinkingResponse, tab) };
     }
     const startsVisibleWork = commandStartsVisibleWork(command);
+    const wasWorkingBeforeSend = tab.activity?.isWorking === true;
     if (startsVisibleWork) {
       maybeNameTabForConversation(tab, command);
       markTabWorking(tab);
     }
-    const response = await tab.rpc.send(command, PROMPT_REQUEST_TIMEOUT_MS);
+    let response;
+    try {
+      response = await tab.rpc.send(command, PROMPT_REQUEST_TIMEOUT_MS);
+    } catch (error) {
+      if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+        markTabIdle(tab);
+      }
+      throw error;
+    }
     if (response.success === false) {
       releaseGuidedGitLaunch();
       if (startsVisibleWork) markTabIdle(tab);
@@ -10957,7 +11389,7 @@ const server = createServer(async (req, res) => {
     res.piAcceptedEncoding = acceptedStaticEncoding(req);
     const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
 
-    if (options.agent === "omp" && (url.pathname.startsWith("/api/update") || url.pathname.startsWith("/api/optional-feature") || ["/api/settings", "/api/auth-providers", "/api/auth-logout", "/api/optional-feature-install", "/api/optional-feature-install-batch", "/api/component-update"].includes(url.pathname))) throw makeHttpError(501, "This operation manages Pi installations or credentials. Manage OMP with its native CLI.");
+    if (url.pathname.startsWith("/api/")) assertApiRequestAdmission(req, url);
 
     if (url.pathname === "/remote-auth" && req.method === "GET") {
       sendRemoteAuthPage(res, url.searchParams.get("return") || "/");
@@ -10990,6 +11422,15 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Checked after remote PIN auth so unauthenticated clients cannot probe the backend.
+    if (url.pathname.startsWith("/api/")) {
+      enforceRoutePolicyPreamble(req, url, {
+        agent: options.agent,
+        isLocalRequest,
+        startupProbeEnabled: process.env.PI_WEBUI_STARTUP_PROBE === "1",
+      });
+    }
+
     if (url.pathname === "/api/session-summary/preferences" && req.method === "GET") {
       const tab = getRequestedTab(req, url);
       sendJson(res, 200, { ok: true, data: await sessionSummaryPreferencesData(tab) }, { "cache-control": "private, no-store" });
@@ -10997,7 +11438,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/session-summary/preferences" && req.method === "PUT") {
-      requireSessionSummaryJsonRequest(req);
       const body = await readJsonBody(req, { limitBytes: SESSION_SUMMARY_REQUEST_MAX_BYTES });
       const tab = getRequestedTab(req, url, body);
       sendJson(res, 200, { ok: true, data: await saveSessionSummaryPreferencesData(tab, body) }, { "cache-control": "private, no-store" });
@@ -11005,7 +11445,6 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/session-summary/generate" && req.method === "POST") {
-      requireSessionSummaryJsonRequest(req);
       const body = await readJsonBody(req, { limitBytes: SESSION_SUMMARY_REQUEST_MAX_BYTES });
       requiredSessionSummaryObject(body, "request", ["refresh", "tab"]);
       if (body.refresh !== undefined && typeof body.refresh !== "boolean") throw makeHttpError(400, "refresh must be true or false");
@@ -11029,7 +11468,6 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/workflow-policy" && req.method === "POST") {
       requireLocalhostRoute(req, url.pathname);
-      requireWorkflowPolicyJsonRequest(req);
       const body = workflowPolicySaveBody(await readJsonBody(req));
       ensureWorkflowPolicyMutationAllowed();
       try {
@@ -11072,6 +11510,17 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (url.pathname === "/api/webui-defaults" && req.method === "GET") {
+      sendJson(res, 200, { ok: true, data: webuiDefaultsPayload(options.cwd) });
+      return;
+    }
+
+    if (url.pathname === "/api/webui-defaults" && req.method === "PUT") {
+      const body = await readJsonBody(req);
+      sendJson(res, 200, { ok: true, data: await saveWebuiDefaults(body) });
+      return;
+    }
+
     if (url.pathname === "/api/interface-preferences" && req.method === "GET") {
       try {
         sendJson(res, 200, { ok: true, data: await interfacePreferencesData() });
@@ -11099,6 +11548,9 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/tabs" && req.method === "GET") {
+      // Do not serve empty or partial tab catalogs during startup restoration,
+      // or reconnecting browsers will retire live tabs' drafts and prompt history.
+      if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
       sendJson(res, 200, { ok: true, data: { tabs: await listTabsWithReconciledActivity() } });
       return;
     }
@@ -11337,21 +11789,58 @@ const server = createServer(async (req, res) => {
         activeMode: negotiated.activeMode,
         pendingMode: undefined,
         defaultSource: resolvedDefault.source,
+        keepAliveTimer: undefined,
       };
+      let disconnected = false;
+      const onDisconnect = () => {
+        disconnected = true;
+        evictSlowSseClient(client);
+      };
+      const admissionGeneration = sseAdmissionGeneration;
+      req.on("close", onDisconnect);
+      res.on("close", onDisconnect);
+
+      const piVersion = options.agent === "pi"
+        ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || ""))
+        : undefined;
+      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded) {
+        evictSlowSseClient(client);
+        return;
+      }
+      if (shouldChallengeRemoteAuth(req, url)) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        sendRemoteAuthRequired(req, res, url);
+        return;
+      }
+      if (shutdownInProgress || admissionGeneration !== sseAdmissionGeneration) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        sendJson(res, 503, {
+          ok: false,
+          error: shutdownInProgress ? "Pi Web UI is shutting down" : "Event stream invalidated; reconnect required",
+        });
+        return;
+      }
+      if (!tabs.has(tab.id) || tab.closing) {
+        req.off("close", onDisconnect);
+        res.off("close", onDisconnect);
+        throw makeHttpError(404, `Unknown Pi tab: ${tab.id}`);
+      }
+
       res.writeHead(200, {
         "content-type": "text/event-stream; charset=utf-8",
         "cache-control": "no-cache, no-transform",
         connection: "keep-alive",
         "x-content-type-options": "nosniff",
       });
-      res.write(": connected\n\n");
-      tab.sseClients.add(client);
-      sendSseToClient(client, {
+      const connectedEvent = {
         type: "webui_connected",
+        bootIdentity,
         version: packageJson.version,
         agent: options.agent,
         agentExecutable: options.piBin,
-        piVersion: options.agent === "pi" ? ((await resolvedPiRuntimeVersions()).activeVersion || String(piPackageJson.version || "")) : undefined,
+        piVersion,
         webuiDev: webuiDevServer,
         webuiMode: webuiDevServer ? "dev" : "production",
         outputMode: {
@@ -11370,42 +11859,56 @@ const server = createServer(async (req, res) => {
         pendingExtensionUiRequestCount: pendingExtensionUiRequests(tab).length,
         activeRun: publicAppRunnerState(tab.appRunner),
         ...rpcSupervisorBrowserState(),
-      });
-      if (rpcSupervisor) {
-        sendSseToClient(client, {
-          type: "webui_supervisor_reconnected",
-          tabId: tab.id,
-          tabTitle: tab.title,
-          ...rpcSupervisorBrowserState(),
-        });
-        if (rpcSupervisorSnapshot?.gap === true) {
+      };
+      // Coalesce `: connected` and `webui_connected` in one write inside cork/uncork
+      // so the first TCP chunk deterministically carries `webui_connected` before live events.
+      const connectedPayload = encodeBrowserSseEvent(connectedEvent, { outputMode: client.activeMode });
+      const initialChunk = connectedPayload === undefined ? ": connected\n\n" : `: connected\n\ndata: ${connectedPayload}\n\n`;
+      if (typeof res.cork === "function") res.cork();
+      try {
+        tab.sseClients.add(client);
+        writeSseFrame(client, initialChunk);
+        if (!client.evicted && rpcSupervisor) {
           sendSseToClient(client, {
-            type: "webui_supervisor_replay_gap",
+            type: "webui_supervisor_reconnected",
             tabId: tab.id,
             tabTitle: tab.title,
             ...rpcSupervisorBrowserState(),
           });
+          if (rpcSupervisorSnapshot?.gap === true) {
+            sendSseToClient(client, {
+              type: "webui_supervisor_replay_gap",
+              tabId: tab.id,
+              tabTitle: tab.title,
+              ...rpcSupervisorBrowserState(),
+            });
+          }
         }
+        if (!client.evicted) {
+          replayExtensionStatuses(tab, client);
+          replayExtensionWidgets(tab, client);
+          replayGitWorkflowFallbackLifecycle(tab, client);
+          if (tab.sessionSummary) {
+            sendSseToClient(client, {
+              type: "webui_session_summary",
+              kind: "replay",
+              tabId: tab.id,
+              tabTitle: tab.title,
+              summary: publicSessionSummaryState(tab),
+              replayed: true,
+            });
+          }
+          replayPendingExtensionUiRequests(tab, client);
+        }
+      } finally {
+        if (typeof res.uncork === "function") res.uncork();
       }
-      replayExtensionStatuses(tab, client);
-      replayExtensionWidgets(tab, client);
-      replayGitWorkflowFallbackLifecycle(tab, client);
-      if (tab.sessionSummary) {
-        sendSseToClient(client, {
-          type: "webui_session_summary",
-          kind: "replay",
-          tabId: tab.id,
-          tabTitle: tab.title,
-          summary: publicSessionSummaryState(tab),
-          replayed: true,
-        });
-      }
-      replayPendingExtensionUiRequests(tab, client);
-      const keepAlive = setInterval(() => writeSseFrame(client, ": keepalive\n\n"), 15000);
-      req.on("close", () => {
-        clearInterval(keepAlive);
+      if (disconnected || client.evicted || req.destroyed || res.destroyed || res.writableEnded || !tabs.has(tab.id) || tab.closing || shutdownInProgress || admissionGeneration !== sseAdmissionGeneration) {
         evictSlowSseClient(client);
-      });
+        return;
+      }
+      client.keepAliveTimer = setInterval(() => writeSseFrame(client, ": keepalive\n\n"), 15000);
+      client.keepAliveTimer.unref?.();
       return;
     }
 
@@ -11486,7 +11989,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/themes" && req.method === "GET") {
-      const tab = tabs.size ? getRequestedTab(req, url) : null;
+      const tab = tabs.size && !isDraftRequestWithoutTab(req, url) ? getRequestedTab(req, url) : null;
       sendJson(res, 200, { ok: true, data: await readThemeCatalog(tab) });
       return;
     }
@@ -11576,7 +12079,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/update/startup-probe" && req.method === "GET" && process.env.PI_WEBUI_STARTUP_PROBE === "1") {
-      requireLocalhostRoute(req, url.pathname);
+      requireLocalhost(req, "Startup probes are only allowed from localhost");
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
       sendJson(res, 200, { ok: true, data: { schemaVersion: 1, packageName: WEBUI_PACKAGE, version: packageJson.version,
         bootIdentity, restoredTabCount: restoreTabs.length, runningTabCount: tabs.size,
@@ -12580,15 +13083,24 @@ const server = createServer(async (req, res) => {
           return;
         }
         const startsVisibleWork = commandStartsVisibleWork(command);
+        const wasWorkingBeforeSend = tab.activity?.isWorking === true;
         if (startsVisibleWork) {
           maybeNameTabForConversation(tab, command);
           markTabWorking(tab);
         }
-        let response = command.type === "set_thinking_level"
-          ? await setThinkingLevelForTab(tab, command.level)
-          : command.type === "bash"
-            ? await sendQueuedBashCommand(tab, command)
-            : await tab.rpc.send(command);
+        let response;
+        try {
+          response = command.type === "set_thinking_level"
+            ? await setThinkingLevelForTab(tab, command.level)
+            : command.type === "bash"
+              ? await sendQueuedBashCommand(tab, command)
+              : await tab.rpc.send(command);
+        } catch (error) {
+          if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+            markTabIdle(tab);
+          }
+          throw error;
+        }
         if (command.type === "bash" && response.success !== false) {
           const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
           if (trustWarning) response = { ...response, warnings: [trustWarning] };
@@ -12605,6 +13117,7 @@ const server = createServer(async (req, res) => {
           clearWebuiSubagents(tab);
           resetNaturalConversationMode(tab);
           resetCodexFastMode(tab);
+          await applyWebuiDefaultsToNewTab(tab);
         }
         sendJson(res, response.success === false ? 400 : 200, responseWithTab(response, tab));
         return;
@@ -12634,8 +13147,39 @@ function sweepWebuiTempArtifacts() {
   sweepStaleTempEntries(NATIVE_EXPORT_TEMP_ROOT, { ttlMs: NATIVE_EXPORT_TEMP_TTL_MS }).catch(() => {});
 }
 
+let shutdownInProgress = false;
+let nativeAdmissionPollStop = null;
+let nativeUpdateJobPollStop = null;
+
+function startNonOverlappingAsyncLoop(task, intervalMs) {
+  let stopped = false;
+  let timer = null;
+  const scheduleNext = () => {
+    if (stopped || shutdownInProgress) return;
+    timer = setTimeout(async () => {
+      timer = null;
+      if (stopped || shutdownInProgress) return;
+      try {
+        await task();
+      } finally {
+        scheduleNext();
+      }
+    }, intervalMs);
+    timer.unref?.();
+  };
+  scheduleNext();
+  return () => {
+    stopped = true;
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+}
+
 sweepWebuiTempArtifacts();
-setInterval(sweepWebuiTempArtifacts, TEMP_ARTIFACT_SWEEP_INTERVAL_MS).unref();
+const tempArtifactSweepTimer = setInterval(sweepWebuiTempArtifacts, TEMP_ARTIFACT_SWEEP_INTERVAL_MS);
+tempArtifactSweepTimer.unref?.();
 
 await listenWithRetry(server, { port: options.port, host: currentHost, attempts: 40, initialDelayMs: 250 });
 prewarmCriticalStaticAssets();
@@ -12660,7 +13204,8 @@ async function initializeNativeAdmission() {
   const participant = await registerUpdateParticipant(root, { kind: "server", roots });
   process.env.PI_WEBUI_UPDATE_EFFECT_ROOTS = JSON.stringify(participant.canonicalRoots);
   nativeAdmissionState = { root, participant };
-  setInterval(async () => {
+  nativeAdmissionPollStop?.();
+  nativeAdmissionPollStop = startNonOverlappingAsyncLoop(async () => {
     try {
       for (const effect of participant.canonicalRoots) {
         const lock = await effectLockForRoot(root, effect);
@@ -12671,7 +13216,7 @@ async function initializeNativeAdmission() {
         await acknowledgeUpdateFence(participant, { token: lock.token, effects: [effect] }, idle);
       }
     } catch (error) { console.warn(`update admission check failed: ${sanitizeError(error)}`); }
-  }, 250).unref();
+  }, 250);
 }
 await sweepRestoreFiles(agentDir).catch(() => {});
 // Startup package migrations need the same shared admission as interactive ones.
@@ -12728,29 +13273,38 @@ if (restartTransaction || restartToken) {
 }
 if (webuiStartupEnvelope) webuiStartupReadiness = await rpcSupervisor.request("startup_ready");
 startupProbeReady = true;
-setInterval(async () => {
-  try {
-    const jobsDir = path.join((await sharedUpdateRoot()), "jobs");
-    for (const entry of (await readdir(jobsDir).catch((error) => error.code === "ENOENT" ? [] : Promise.reject(error))).filter((name) => /^[a-f0-9-]{36}\.json$/.test(name))) {
-      await finalizeNativeJob(entry.slice(0, -5));
-    }
-  } catch (error) { console.warn(`Native update recovery needs attention: ${sanitizeError(error)}`); }
-}, 1_000).unref();
+if (options.agent !== "omp") {
+  nativeUpdateJobPollStop = startNonOverlappingAsyncLoop(async () => {
+    try {
+      const jobsDir = path.join((await sharedUpdateRoot()), "jobs");
+      for (const entry of (await readdir(jobsDir).catch((error) => error.code === "ENOENT" ? [] : Promise.reject(error))).filter((name) => /^[a-f0-9-]{36}\.json$/.test(name))) {
+        await finalizeNativeJob(entry.slice(0, -5));
+      }
+    } catch (error) { console.warn(`Native update recovery needs attention: ${sanitizeError(error)}`); }
+  }, 1_000);
+}
 const initialTab = initialTabs[0] || null;
 optionalFeatureStartupReady = true;
 if (initialTab) console.log(`Pi RPC: ${initialTab.rpc.displayCommand}`);
 else console.log("Pi RPC: waiting for CWD selection in the Web UI");
 if (restoreTabs.length) console.log(`Restored Web UI tabs: ${initialTabs.length}`);
 
-let shutdownInProgress = false;
-
 async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {}) {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
+  sseAdmissionGeneration += 1;
+  clearInterval(tempArtifactSweepTimer);
+  nativeAdmissionPollStop?.();
+  nativeAdmissionPollStop = null;
+  nativeUpdateJobPollStop?.();
+  nativeUpdateJobPollStop = null;
   console.log(`\n${signal}: shutting down Pi Web UI...`);
   gitLiveWatcher.closeAll();
   workspaceFilesLiveWatcher.closeAll();
-  for (const tab of tabs.values()) stopAppRunnerForTab(tab, "server shutdown", { force: true });
+  for (const tab of tabs.values()) {
+    for (const client of [...tab.sseClients]) evictSlowSseClient(client);
+    stopAppRunnerForTab(tab, "server shutdown", { force: true });
+  }
 
   const forceExit = setTimeout(() => process.exit(exitCode), 4000);
   forceExit.unref?.();

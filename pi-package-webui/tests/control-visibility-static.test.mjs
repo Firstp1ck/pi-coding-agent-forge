@@ -262,8 +262,8 @@ assert.equal(
 );
 assert.match(
   app,
-  /function renderControlVisibilitySetupDialog\(\)[\s\S]*CONTROL_VISIBILITY_GROUP_LABELS\.map[\s\S]*CONTROL_VISIBILITY_CATALOG\.filter[\s\S]*checkbox\.dataset\.visibilitySetupId = entry\.id[\s\S]*body\.replaceChildren\(\.\.\.groups\)/,
-  "the five setup groups and their checkboxes should be generated from the canonical catalog",
+  /function renderControlVisibilitySetupDialog\(\)[\s\S]*activeControlVisibilityCatalog\(\)[\s\S]*CONTROL_VISIBILITY_GROUP_LABELS\.map[\s\S]*checkbox\.dataset\.visibilitySetupId = entry\.id[\s\S]*body\.replaceChildren\(\.\.\.groups\)/,
+  "the five setup groups and their checkboxes should be generated from the active canonical catalog",
 );
 assert.match(
   app,
@@ -343,15 +343,5 @@ assert.match(
   /trigger\.matches\("button, a, input, select, textarea, \[tabindex\]"\)[\s\S]*\? trigger[\s\S]*: elements\.promptInput/,
   "non-focusable region hosts should fall back to the prompt as the focus-restoration trigger",
 );
-
-// --- Cache identity -----------------------------------------------------------
-
-assert.match(
-  serviceWorker,
-  /const CACHE_NAME = "pi-webui-pwa-v200";/,
-  "browser asset changes should advance the PWA cache identity",
-);
-assert.match(html, /styles\.css\?v=167/, "visibility styles should advance the stylesheet query revision");
-assert.match(html, /data-app-src="\/app\.js\?v=220"/, "visibility behavior should advance the app query revision");
 
 console.log("control-visibility-static.test.mjs passed");

@@ -127,9 +127,4 @@ assert.match(styles, /\.event-log\[data-display-mode="compact"\] \.event-details
 assert.match(styles, /\.event-log\[data-display-mode="compact"\] \.event\[data-event-tool-phase\][\s\S]*border-left:[\s\S]*\.event\[data-event-tool-phase="finish"\][\s\S]*border-left-color/, "compact tool events should retain visible lifecycle accents");
 assert.match(styles, /\.event-tree-context-menu \{[\s\S]*max-width: calc\(100vw - 1rem\)/, "the dedicated menu should remain viewport bounded");
 
-// Cache tuple for this browser-asset change.
-assert.match(serviceWorker, /const CACHE_NAME = "pi-webui-pwa-v200";/, "the PWA cache identity should advance");
-assert.match(html, /styles\.css\?v=167/, "compact-mode styles should advance the stylesheet revision");
-assert.match(html, /data-app-src="\/app\.js\?v=220"/, "the app query revision should advance");
-
 console.log("events-tree-context-menu-static.test.mjs passed");

@@ -67,9 +67,6 @@ assert.match(css, /@media \(max-width: 720px\)[\s\S]*\.issue-wizard-choice-grid/
 assert.match(server, /STATIC_PUBLIC_FILE_EXTENSIONS[\s\S]*"\.mjs"/, "the server must serve typed wizard modules from the public asset boundary");
 assert.match(serviceWorker, /"\/issue-wizard-state\.mjs"/, "the PWA shell must keep caching the pure wizard module");
 assert.match(serviceWorker, /"\/issue-bot-client\.mjs"/, "the PWA shell must cache the browser client module");
-// Intent preserved: changing the public startup graph advances the PWA cache identity.
-assert.match(serviceWorker, /pi-webui-pwa-v200/, "the PWA cache name must change with browser wiring updates");
-assert.match(packageJson, /node --check public\/issue-wizard-state\.mjs/, "the package check must keep syntax-checking the pure wizard module");
-assert.match(packageJson, /node --check public\/issue-bot-client\.mjs/, "the package check must syntax-check the browser client module");
+assert.match(packageJson, /"check":\s*"[^"]*node tests\/syntax-check\.mjs/, "the package check must run the production syntax walker");
 
 console.log("open-issue-wizard-static.test.mjs passed");

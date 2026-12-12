@@ -7,9 +7,12 @@ import path from "node:path";
 import { classifyGitPathFailure, findWindowsReservedGitPath, windowsReservedGitPathFailure } from "../git-command-errors.mjs";
 import { WORKTREE_ERROR_CODES, isGitLockFailure, listGitWorktrees, pathInside } from "../git-worktrees.mjs";
 import { gitMessageArtifactPairReadiness, readStableGitMessageArtifactPair, sameGitMessageArtifactPair } from "../git-message-artifacts.mjs";
+import { stopProcessTree } from "../process-tree.mjs";
 
 let activeGitWorkflowProcess = null;
 const GIT_PULL_TIMEOUT_MS = 15 * 60 * 1000;
+const GIT_WORKFLOW_TERMINATE_GRACE_MS = 2_000;
+const GIT_WORKFLOW_TERMINATE_KILL_TIMEOUT_MS = 3_000;
 // Must remain byte-for-byte aligned with pi-extension-aur-review/src/git.ts.
 const STAGED_CONTENT_HASH_DOMAIN = "firstpick/aur-review/staged-content/v1\0";
 const STAGED_CONTENT_HASH_TIMEOUT_MS = 10_000;
@@ -71,6 +74,7 @@ export function createGitMutationService({
         cwd: root,
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
+        detached: process.platform !== "win32",
         env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_CONFIG_NOSYSTEM: "1", LC_ALL: "C" },
       });
       const stdout = [];
@@ -86,7 +90,9 @@ export function createGitMutationService({
         else resolve(result);
       };
       const stop = (message) => {
-        try { child.kill("SIGKILL"); } catch { /* process already exited */ }
+        void stopProcessTree(child, { graceMs: 0, killTimeoutMs: 1_000 });
+        child.stdout?.destroy();
+        child.stderr?.destroy();
         finish(makeUserFacingError(message));
       };
       const timeout = setTimeout(() => stop(`git diff --cached timed out after ${STAGED_CONTENT_HASH_TIMEOUT_MS / 1000} seconds`), STAGED_CONTENT_HASH_TIMEOUT_MS);
@@ -291,8 +297,8 @@ export function createGitMutationService({
     let result;
     for (let attempt = 0; attempt < GIT_LOCK_RETRY_ATTEMPTS; attempt++) {
       result = await runGitWorkflowCommand(args, options);
-      const ok = result.exitCode === 0 && !result.timedOut && !result.cancelled && !result.error;
-      if (ok || !isGitLockFailure(result)) return result;
+      const ok = result.exitCode === 0 && !result.timedOut && !result.cancelled && !result.error && !result.cleanupIncomplete;
+      if (ok || result.timedOut || result.cancelled || result.cleanupIncomplete || !isGitLockFailure(result)) return result;
       if (attempt < GIT_LOCK_RETRY_ATTEMPTS - 1) await sleepMs(GIT_LOCK_RETRY_DELAY_MS * (attempt + 1));
     }
     return result;
@@ -1534,7 +1540,17 @@ export function createGitMutationService({
     return title.slice(0, 300);
   }
 
-  function runWorkflowCommand(command, args, { cwd, label = formatWorkflowCommand(command, args), timeoutMs = 10 * 60 * 1000 } = {}) {
+  function runWorkflowCommand(
+    command,
+    args,
+    {
+      cwd,
+      label = formatWorkflowCommand(command, args),
+      timeoutMs = 10 * 60 * 1000,
+      terminateGraceMs = GIT_WORKFLOW_TERMINATE_GRACE_MS,
+      terminateKillTimeoutMs = GIT_WORKFLOW_TERMINATE_KILL_TIMEOUT_MS,
+    } = {},
+  ) {
     if (activeGitWorkflowProcess) {
       return Promise.reject(new Error(`A git workflow command is already running: ${activeGitWorkflowProcess.label}`));
     }
@@ -1547,12 +1563,17 @@ export function createGitMutationService({
         env: { ...process.env, GIT_TERMINAL_PROMPT: process.env.GIT_TERMINAL_PROMPT || "0", GH_PROMPT_DISABLED: process.env.GH_PROMPT_DISABLED || "1", LC_ALL: "C" },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,
+        detached: process.platform !== "win32",
       });
       let stdout = "";
       let stderr = "";
       let timedOut = false;
       let cancelled = false;
       let settled = false;
+      let exitCodeSeen = null;
+      let signalSeen = null;
+      let closeResult = null;
+      let stopPromise = null;
 
       const finish = (result) => {
         if (settled) return;
@@ -1564,10 +1585,43 @@ export function createGitMutationService({
 
       const terminate = (reason) => {
         if (reason === "cancelled") cancelled = true;
-        if (child.exitCode === null) child.kill("SIGTERM");
-        setTimeout(() => {
-          if (child.exitCode === null) child.kill("SIGKILL");
-        }, 2000).unref();
+        if (settled || stopPromise) return;
+        clearTimeout(timeout);
+        stopPromise = stopProcessTree(child, {
+          graceMs: terminateGraceMs,
+          killTimeoutMs: terminateKillTimeoutMs,
+          waitForClose: true,
+        }).then((stopResult) => {
+          if (settled) return;
+          const exitCode = closeResult ? closeResult.exitCode : (exitCodeSeen ?? child.exitCode);
+          const signal = closeResult ? closeResult.signal : (signalSeen ?? child.signalCode ?? stopResult.signal);
+          if (stopResult.ok) {
+            finish({ exitCode, signal });
+            return;
+          }
+          // Bound pipe drain so an escaped descendant holding stdout/stderr cannot wedge the global Git slot.
+          child.stdout?.destroy();
+          child.stderr?.destroy();
+          const cleanupError = stopResult.error?.message || "Process tree cleanup did not complete";
+          const cleanupErrorCode = stopResult.error?.code || "PROCESS_TREE_STOP_INCOMPLETE";
+          const reasonLabel = cancelled ? "Cancelled" : timedOut ? "Command timed out" : "Command terminated";
+          finish({
+            exitCode,
+            signal,
+            error: `${reasonLabel}; ${cleanupError}`,
+            cleanupIncomplete: true,
+            cleanupError,
+            cleanupErrorCode,
+            processTreeStop: {
+              ok: false,
+              exited: stopResult.exited,
+              groupEmpty: stopResult.groupEmpty,
+              closed: stopResult.closed,
+              timedOut: stopResult.timedOut,
+              signal: stopResult.signal,
+            },
+          });
+        });
       };
 
       activeGitWorkflowProcess = { child, label, cancel: () => terminate("cancelled") };
@@ -1588,9 +1642,16 @@ export function createGitMutationService({
         const message = formatCommandSpawnError(command, error);
         finish({ exitCode: undefined, stderr: stderr || message, error: message, errorCode: error?.code });
       });
+      child.on("exit", (exitCode, signal) => {
+        exitCodeSeen = exitCode;
+        signalSeen = signal;
+      });
       // "close", not "exit": exit can fire before the stdio pipes flush,
       // intermittently truncating collected stdout/stderr.
-      child.on("close", (exitCode, signal) => finish({ exitCode, signal }));
+      child.on("close", (exitCode, signal) => {
+        closeResult = { exitCode, signal };
+        if (!stopPromise) finish({ exitCode, signal });
+      });
     });
   }
 
@@ -1603,10 +1664,11 @@ export function createGitMutationService({
   }
 
   function gitWorkflowCommandPayload(result) {
-    const ok = result.exitCode === 0 && !result.timedOut && !result.cancelled && !result.error;
+    const ok = result.exitCode === 0 && !result.timedOut && !result.cancelled && !result.error && !result.cleanupIncomplete;
     return {
       ok,
       error: ok ? undefined : result.error || (result.cancelled ? "Cancelled" : result.timedOut ? "Command timed out" : `Command failed with exit code ${result.exitCode ?? result.signal ?? "unknown"}`),
+      ...(result.cleanupIncomplete ? { cleanupIncomplete: true, cleanupErrorCode: result.cleanupErrorCode } : {}),
       data: result,
     };
   }

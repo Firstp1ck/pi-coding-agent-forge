@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { chmod, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, stat, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
 
 const MAX_BYTES = 2 * 1024 * 1024;
+const sha256Revision = (content) => `sha256:${createHash("sha256").update(content, "utf8").digest("hex")}`;
 
 async function fixture(t) {
   const temporary = await mkdtemp(path.join(tmpdir(), "pi-webui-w6-files-"));
@@ -237,7 +239,7 @@ test("content preserves text/image payloads, language metadata and binary/size r
   const info = await stat(path.join(root, "notes.MARKDOWN"));
   assert.deepEqual(await files.getFileContentData(tab, "notes.MARKDOWN"), {
     root, path: "notes.MARKDOWN", name: "notes.MARKDOWN", size: Buffer.byteLength(content), mtimeMs: info.mtimeMs,
-    extension: ".markdown", kind: "text", content, language: "markdown",
+    extension: ".markdown", kind: "text", content, revision: sha256Revision(content), language: "markdown",
   });
   await writeFile(path.join(root, "empty.txt"), "");
   assert.equal((await files.getFileContentData(undefined, "empty.txt")).content, "");
@@ -270,7 +272,10 @@ test("save replaces existing text through a sibling rename, preserves mode and e
   assert.equal(await readFile(target, "utf8"), "old");
   const result = await files.saveFileContentData(tab, { filePath: "note.md", content: "new λ\n", mtimeMs: before.mtimeMs - 5 });
   const after = await stat(target);
-  assert.deepEqual(result, { path: "note.md", name: "note.md", size: Buffer.byteLength("new λ\n"), mtimeMs: after.mtimeMs, extension: ".md", language: "markdown" });
+  assert.deepEqual(result, {
+    path: "note.md", name: "note.md", size: Buffer.byteLength("new λ\n"), mtimeMs: after.mtimeMs,
+    revision: sha256Revision("new λ\n"), extension: ".md", language: "markdown",
+  });
   assert.equal(await readFile(target, "utf8"), "new λ\n");
   if (process.platform !== "win32") {
     assert.equal(after.mode & 0o777, 0o640);
@@ -288,6 +293,274 @@ test("save replaces existing text through a sibling rename, preserves mode and e
   await expectError(files.saveFileContentData(tab, { path: "binary.png", content: "replacement" }), 415, "File appears to be binary; only text files and supported raster images can be opened in WebUI");
   await writeFile(path.join(root, "large"), Buffer.alloc(MAX_BYTES + 1, 0x61));
   await expectError(files.saveFileContentData(tab, { path: "large", content: "replacement" }), 413, `File is too large to save in WebUI (limit ${MAX_BYTES} bytes)`);
+});
+
+test("save serializes concurrent same-revision requests and rejects content drift with identical mtime", async (t) => {
+  const { base, root, tab, service } = await fixture(t);
+  const target = path.join(root, "shared.txt");
+  await writeFile(target, "initial\n");
+  let activeWrites = 0;
+  let maxConcurrentWrites = 0;
+  let releaseFirstWrite;
+  const firstWriteEntered = new Promise((resolve) => {
+    // Resolved when the first save enters its atomic temp write.
+    releaseFirstWrite = { markEntered: resolve };
+  });
+  const firstWriteGate = new Promise((resolve) => {
+    releaseFirstWrite.allow = resolve;
+  });
+  let openCount = 0;
+  const openedTempFiles = [];
+  const files = service({
+    fsOps: {
+      open: async (filePath, flags, mode) => {
+        openCount += 1;
+        openedTempFiles.push({ filePath, flags, mode });
+        activeWrites += 1;
+        maxConcurrentWrites = Math.max(maxConcurrentWrites, activeWrites);
+        try {
+          if (openCount === 1) {
+            releaseFirstWrite.markEntered();
+            await firstWriteGate;
+          }
+          return await open(filePath, flags, mode);
+        } finally {
+          activeWrites -= 1;
+        }
+      },
+    },
+  });
+
+  const opened = await files.getFileContentData(tab, "shared.txt");
+  assert.equal(opened.revision, sha256Revision("initial\n"));
+
+  const first = files.saveFileContentData(tab, {
+    path: "shared.txt",
+    content: "winner\n",
+    mtimeMs: opened.mtimeMs,
+    expectedRevision: opened.revision,
+  });
+  await firstWriteEntered;
+  const second = files.saveFileContentData(tab, {
+    path: "shared.txt",
+    content: "loser\n",
+    mtimeMs: opened.mtimeMs,
+    expectedRevision: opened.revision,
+  });
+  // Give the second call a turn to queue behind the first before releasing.
+  await delay(10);
+  assert.equal(openCount, 1, "second overlapping save must wait behind the first save's critical section");
+  releaseFirstWrite.allow();
+
+  const [firstResult, secondResult] = await Promise.allSettled([first, second]);
+  assert.equal(maxConcurrentWrites, 1);
+  assert.equal(firstResult.status, "fulfilled");
+  assert.equal(firstResult.value.revision, sha256Revision("winner\n"));
+  assert.equal(secondResult.status, "rejected");
+  assert.equal(secondResult.reason.statusCode, 409);
+  assert.equal(await readFile(target, "utf8"), "winner\n");
+
+  // External content edit with the exact same mtime must still conflict via expectedRevision.
+  await utimes(target, 1_700_000_000, 1_700_000_000);
+  const pinnedRead = await files.getFileContentData(tab, "shared.txt");
+  await writeFile(target, "drifted");
+  await utimes(target, 1_700_000_000, 1_700_000_000);
+  const afterExternal = await stat(target);
+  assert.equal(afterExternal.mtimeMs, pinnedRead.mtimeMs);
+  await expectError(
+    files.saveFileContentData(tab, {
+      path: "shared.txt",
+      content: "clobber",
+      mtimeMs: pinnedRead.mtimeMs,
+      expectedRevision: pinnedRead.revision,
+    }),
+    409,
+    "File changed on disk after it was opened. Reopen it before saving.",
+  );
+  assert.equal(await readFile(target, "utf8"), "drifted");
+
+  const refreshed = await files.getFileContentData(tab, "shared.txt");
+  const updated = await files.saveFileContentData(tab, {
+    path: "shared.txt",
+    content: "final\n",
+    mtimeMs: refreshed.mtimeMs,
+    expectedRevision: refreshed.revision,
+  });
+  assert.equal(updated.revision, sha256Revision("final\n"));
+  assert.equal(await readFile(target, "utf8"), "final\n");
+
+  // Canonical-path serialization also applies across workspace symlink aliases.
+  const aliasRoot = path.join(base, "workspace-save-alias");
+  if (await link(t, root, aliasRoot, "dir")) {
+    const rev = updated.revision;
+    const results = await Promise.allSettled([
+      files.saveFileContentData(tab, { path: "shared.txt", content: "from-root\n", expectedRevision: rev }),
+      files.saveFileContentData({ cwd: aliasRoot }, { path: "shared.txt", content: "from-alias\n", expectedRevision: rev }),
+    ]);
+    assert.equal(results.filter((entry) => entry.status === "fulfilled").length, 1);
+    assert.equal(results.filter((entry) => entry.status === "rejected" && entry.reason?.statusCode === 409).length, 1);
+  }
+});
+
+test("save preserves legacy mtime compatibility while catching overlapping same-ms conflicts", async (t) => {
+  const { root, tab, service } = await fixture(t);
+  const target = path.join(root, "legacy.txt");
+  await writeFile(target, "v0\n");
+  await utimes(target, 1_700_000_000, 1_700_000_000);
+
+  let pauseFirst = true;
+  let pinMtimeOnFirstRename = true;
+  let releaseFirst;
+  const firstEntered = new Promise((resolve) => { releaseFirst = { markEntered: resolve }; });
+  const firstGate = new Promise((resolve) => { releaseFirst.allow = resolve; });
+  const before = await stat(target);
+  const files = service({
+    fsOps: {
+      open: async (filePath, flags, mode) => {
+        if (pauseFirst) {
+          pauseFirst = false;
+          releaseFirst.markEntered();
+          await firstGate;
+        }
+        return open(filePath, flags, mode);
+      },
+      rename: async (src, dst) => {
+        await rename(src, dst);
+        if (pinMtimeOnFirstRename) {
+          pinMtimeOnFirstRename = false;
+          // Force the committed file's mtime to stay identical to `before` so
+          // only the in-process legacy revision guard (not the 5ms mtime check)
+          // can detect the overlapping stale save.
+          await utimes(dst, before.atime, before.mtime);
+        }
+      },
+    },
+  });
+
+  const first = files.saveFileContentData(tab, { path: "legacy.txt", content: "v1\n", mtimeMs: before.mtimeMs });
+  await firstEntered;
+  const second = files.saveFileContentData(tab, { path: "legacy.txt", content: "v2\n", mtimeMs: before.mtimeMs });
+  await delay(10);
+  releaseFirst.allow();
+
+  const [firstOutcome, secondOutcome] = await Promise.allSettled([first, second]);
+  assert.equal(firstOutcome.status, "fulfilled");
+  assert.ok(
+    Math.abs(firstOutcome.value.mtimeMs - before.mtimeMs) <= 5,
+    `expected pinned mtime within 5ms tolerance, got delta=${Math.abs(firstOutcome.value.mtimeMs - before.mtimeMs)}`,
+  );
+  assert.equal(secondOutcome.status, "rejected");
+  assert.equal(secondOutcome.reason.statusCode, 409);
+  assert.equal(await readFile(target, "utf8"), "v1\n");
+
+  // A sequential legacy caller that advances its mtimeMs succeeds normally.
+  const sequential = await files.saveFileContentData(tab, {
+    path: "legacy.txt",
+    content: "v3\n",
+    mtimeMs: firstOutcome.value.mtimeMs,
+  });
+  assert.equal(sequential.revision, sha256Revision("v3\n"));
+  assert.equal(await readFile(target, "utf8"), "v3\n");
+});
+
+test("queued save rejects workspace CWD drift instead of writing into another workspace", async (t) => {
+  const { root: rootA, service } = await fixture(t);
+  const rootB = await mkdtemp(path.join(tmpdir(), "pi-webui-ws-drift-b-"));
+  t.after(() => rm(rootB, { recursive: true, force: true }));
+  const fileA = path.join(rootA, "notes.txt");
+  const fileB = path.join(rootB, "notes.txt");
+  await writeFile(fileA, "shared initial\n");
+  await writeFile(fileB, "shared initial\n");
+
+  let pauseFirst = true;
+  let releaseFirst;
+  const firstEntered = new Promise((resolve) => { releaseFirst = { markEntered: resolve }; });
+  const firstGate = new Promise((resolve) => { releaseFirst.allow = resolve; });
+  const files = service({
+    fsOps: {
+      open: async (filePath, flags, mode) => {
+        if (pauseFirst) {
+          pauseFirst = false;
+          releaseFirst.markEntered();
+          await firstGate;
+        }
+        return open(filePath, flags, mode);
+      },
+    },
+  });
+
+  const sharedTab = { id: "tab-drift", cwd: rootA };
+  const opened = await files.getFileContentData(sharedTab, "notes.txt");
+  const first = files.saveFileContentData(sharedTab, {
+    path: "notes.txt",
+    content: "from-A-first\n",
+    expectedRevision: opened.revision,
+  });
+  await firstEntered;
+
+  const queued = files.saveFileContentData(sharedTab, {
+    path: "notes.txt",
+    content: "must-not-hit-B\n",
+    expectedRevision: opened.revision,
+  });
+  // Mutate the tab's CWD to workspace B before releasing the queued save.
+  sharedTab.cwd = rootB;
+  releaseFirst.allow();
+
+  const [firstOutcome, queuedOutcome] = await Promise.allSettled([first, queued]);
+  assert.equal(firstOutcome.status, "fulfilled");
+  assert.equal(queuedOutcome.status, "rejected");
+  assert.equal(queuedOutcome.reason.statusCode, 409);
+  assert.equal(await readFile(fileA, "utf8"), "from-A-first\n");
+  assert.equal(await readFile(fileB, "utf8"), "shared initial\n", "workspace B must remain untouched");
+});
+
+test("save uses unique exclusive wx temp files and preserves original content when rename fails", async (t) => {
+  const { root, tab, service } = await fixture(t);
+  const target = path.join(root, "atomic.txt");
+  await writeFile(target, "original content\n");
+  if (process.platform !== "win32") await chmod(target, 0o660);
+
+  const opens = [];
+  let failRename = false;
+  const files = service({
+    fsOps: {
+      open: async (filePath, flags, mode) => {
+        opens.push({ filePath, flags, mode });
+        return open(filePath, flags, mode);
+      },
+      rename: async (src, dst) => {
+        if (failRename) {
+          throw Object.assign(new Error("simulated rename failure"), { code: "EIO" });
+        }
+        return rename(src, dst);
+      },
+    },
+  });
+
+  const first = await files.saveFileContentData(tab, { path: "atomic.txt", content: "first update\n" });
+  const second = await files.saveFileContentData(tab, { path: "atomic.txt", content: "second update\n", expectedRevision: first.revision });
+  assert.equal(opens.length, 2);
+  assert.equal(opens[0].flags, "wx");
+  assert.equal(opens[1].flags, "wx");
+  assert.notEqual(opens[0].filePath, opens[1].filePath, "each save must allocate a unique random sibling temp file");
+  assert.match(path.basename(opens[0].filePath), /^atomic\.txt\.\d+\.[0-9a-f]{16}\.tmp$/);
+  if (process.platform !== "win32") {
+    assert.equal((await stat(target)).mode & 0o777, 0o660, "POSIX mode bits must be preserved across umask");
+  }
+
+  failRename = true;
+  await assert.rejects(
+    files.saveFileContentData(tab, { path: "atomic.txt", content: "must not replace\n", expectedRevision: second.revision }),
+    /simulated rename failure/,
+  );
+  assert.equal(await readFile(target, "utf8"), "second update\n", "failed rename must preserve existing file content");
+  assert.deepEqual(await readdir(root), ["atomic.txt"], "failed rename must clean up its temporary file");
+
+  failRename = false;
+  const recovered = await files.saveFileContentData(tab, { path: "atomic.txt", content: "recovered\n", expectedRevision: second.revision });
+  assert.equal(recovered.revision, sha256Revision("recovered\n"));
+  assert.equal(await readFile(target, "utf8"), "recovered\n");
 });
 
 test("create is exclusive, requires existing contained parents, and returns existing payloads", async (t) => {

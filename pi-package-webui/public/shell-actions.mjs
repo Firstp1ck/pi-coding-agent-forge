@@ -4,7 +4,7 @@ function paletteText(value) {
 
 function actionSearchText(item) {
   const aliases = Array.isArray(item.aliases) ? item.aliases.join(" ") : item.aliases;
-  return [item.label, item.description, item.kind, item.keywords, aliases].map(paletteText).join(" ");
+  return [item.label, item.description, item.category, item.kind, item.keywords, aliases].map(paletteText).join(" ");
 }
 
 function actionScore(item, tokens, boundaryRegexes) {
@@ -64,11 +64,29 @@ export function checkActionTarget(action, currentTarget) {
 
   const scope = action?.scope;
   if (scope === "browser" || scope === "server") return { ok: true, reason: "" };
-  if (scope !== "session" && scope !== "project" && scope !== "tab") {
+  if (scope !== "session" && scope !== "project" && scope !== "tab" && scope !== "draft-ok") {
     return { ok: false, reason: "This action has a missing or unknown scope." };
   }
 
   const target = action.target;
+  if (scope === "draft-ok" && !nonemptyString(target?.tabId)) {
+    if (!Number.isInteger(target?.generation) || target.generation < 0) {
+      return { ok: false, reason: "This action is missing a valid session generation." };
+    }
+    if (nonemptyString(currentTarget?.tabId)) {
+      return { ok: false, reason: "The active thread has changed. Choose the action again." };
+    }
+    if (target.generation !== currentTarget?.generation) {
+      return { ok: false, reason: "The session has changed. Choose the action again." };
+    }
+    if ((target?.draftId || null) !== (currentTarget?.draftId || null)) {
+      return { ok: false, reason: "The active draft has changed. Choose the action again." };
+    }
+    if ((target?.cwd || "") !== (currentTarget?.cwd || "")) {
+      return { ok: false, reason: "The working directory has changed. Choose the action again." };
+    }
+    return { ok: true, reason: "" };
+  }
   if (!nonemptyString(target?.tabId)) return { ok: false, reason: "This action is missing its target thread." };
 
   if (scope === "tab") {

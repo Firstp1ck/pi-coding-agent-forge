@@ -4,10 +4,11 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const [html, css, app, technical] = await Promise.all([
+const [html, css, app, gitFooterController, technical] = await Promise.all([
   readFile(join(root, "public", "index.html"), "utf8"),
   readFile(join(root, "public", "styles.css"), "utf8"),
   readFile(join(root, "public", "app.js"), "utf8"),
+  readFile(join(root, "public", "git-footer-controller.mjs"), "utf8"),
   readFile(join(root, "TECHNICAL.md"), "utf8"),
 ]);
 
@@ -21,7 +22,7 @@ assert.match(app, /node\.addEventListener\("pointerenter", \(event\) => \{\n\s+i
 assert.match(app, /node\.addEventListener\("focus", \(\) => \{\n\s+if \(!node\.matches\(":focus-visible"\)\) return;\n\s+showFooterTooltip\(node\);/, "touch focus should not open a floating tooltip while keyboard focus remains supported");
 assert.match(css, /@media \(hover: none\) and \(pointer: coarse\) \{[\s\S]*?\[data-tooltip\]:not\(:focus-visible\):not\(\.tooltip-open\)::before,[\s\S]*?::after \{[\s\S]*?display:\s*none !important;[\s\S]*?opacity:\s*0 !important;/, "coarse touch layouts should suppress hover-only pseudo tooltips");
 assert.match(app, /function setMobileFooterExpanded\(expanded, \{ restoreFocus = false \} = \{\}\)[\s\S]*?button\.textContent = mobileFooterExpanded \? "−" : "Details"[\s\S]*?"Minimize Git footer details"[\s\S]*?activateDrawerModal\(elements\.statusBar, button[\s\S]*?setMobileFooterExpanded\(false, \{ restoreFocus: true \}\)/, "expanded mobile footer details should use a modal top minimize control with focus restoration");
-assert.match(app, /const footerToggle = make\("button", "footer-details-toggle", mobileFooterExpanded \? "−" : "Details"\)[\s\S]*?aria-label[\s\S]*?setMobileFooterExpanded\(!mobileFooterExpanded, \{ restoreFocus: true \}\)/, "rendered footer details should expose only the minimize symbol while expanded");
+assert.match(gitFooterController, /const footerToggle = make\("button", "footer-details-toggle", expanded \? "−" : "Details"\)[\s\S]*?aria-label[\s\S]*?setMobileFooterExpanded\(!getMobileFooterExpanded\(\), \{ restoreFocus: true \}\)/, "rendered footer details should expose only the minimize symbol while expanded");
 assert.match(css, /html:not\(\[data-mobile-shell="v2"\]\):not\(\[data-tablet-shell="v2"\]\) body\.footer-details-expanded \.statusbar-git-footer \{[\s\S]*?position:\s*fixed;[\s\S]*?inset:\s*0;[\s\S]*?width:\s*100vw;[\s\S]*?height:\s*var\(--visual-viewport-height, 100dvh\);[\s\S]*?border-radius:\s*0;/, "legacy-mobile Git footer details should fill the complete visual viewport without owning v2 surfaces");
 assert.match(css, /body\.footer-details-expanded \.statusbar-git-footer \{[\s\S]*?align-content:\s*start;[\s\S]*?grid-auto-rows:\s*max-content;[\s\S]*?body\.footer-details-expanded \.footer-line-main,[\s\S]*?body\.footer-details-expanded \.footer-line-meta \{[\s\S]*?grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\);[\s\S]*?\.footer-line-main::before \{ content:\s*"Session"; \}[\s\S]*?\.footer-line-meta::before \{ content:\s*"Workspace, Git & runtime"; \}/, "expanded mobile Git details should pack compact two-column sections at the top of the overlay");
 assert.match(css, /body\.footer-details-expanded \.footer-line-main > \.footer-metric:nth-child\(odd\):last-child \{ grid-column:\s*1 \/ -1; \}[\s\S]*?body\.footer-details-expanded \.footer-workspace,[\s\S]*?body\.footer-details-expanded \.footer-context,[\s\S]*?body\.footer-details-expanded \.footer-model,[\s\S]*?grid-column:\s*1 \/ -1;/, "odd metrics and long footer metadata should span the mobile details grid without leaving holes");

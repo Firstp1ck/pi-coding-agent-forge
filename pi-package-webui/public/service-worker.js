@@ -1,9 +1,12 @@
-const CACHE_NAME = "pi-webui-pwa-v200";
+const CACHE_NAME = "pi-webui-pwa-v203";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/styles.css",
   "/app.js",
+  "/api-recovery.mjs",
+  "/tab-scoped-state.mjs",
+  "/git-footer-controller.mjs",
   "/issue-wizard-state.mjs",
   "/issue-bot-client.mjs",
   "/mobile-shell-state.mjs",

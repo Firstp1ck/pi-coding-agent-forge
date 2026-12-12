@@ -2,10 +2,12 @@ html[data-desktop-shell="focused"] .layout[hidden] { display: none !important; }
 .focused-composer-controls[hidden] { display: none; }
 /* Composer flyouts must clear both the sticky prompt and the floating overview. */
 html[data-desktop-shell="focused"] #focusedWorkspace .composer { z-index: 15; }
-html[data-desktop-shell="focused"] .control-row:has(#modelSelect),
-html[data-desktop-shell="focused"] .control-row:has(#thinkingSelect),
 html[data-desktop-shell="focused"] #busyPromptBehaviorTag,
 html[data-desktop-shell="focused"] #busyPromptBehaviorMenu { display: none !important; }
+html[data-desktop-shell="focused"] .terminal-tabs-layout-control-field,
+html[data-desktop-shell="focused"] .control-deck-placement-control-field { display: none; }
+html:not([data-desktop-shell="focused"]) .focused-navigation-control-field,
+html:not([data-desktop-shell="focused"]) .busy-prompt-behavior-control-field { display: none; }
 html[data-desktop-shell="focused"] #composerActionsButton { display: inline-flex; }
 html[data-desktop-shell="focused"] #focusedWorkspace .composer-row {
   position: relative;
@@ -31,20 +33,28 @@ html[data-desktop-shell="focused"] #focusedWorkspace #sendButton {
 html[data-desktop-shell="focused"] #focusedWorkspace #composerActionsButton {
   grid-column: 1;
   justify-self: start;
+  align-items: center;
   justify-content: center;
-  min-width: 64px;
-  gap: 8px;
+  min-width: 72px;
+  gap: 7px;
 }
 html[data-desktop-shell="focused"] #composerActionsButton[data-focused-disclosure]::after {
   content: "";
-  width: 6px;
-  height: 6px;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: translateY(-2px) rotate(45deg);
+  flex: 0 0 auto;
+  width: 5.5px;
+  height: 5.5px;
+  margin-top: -1px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  border-radius: 0.5px;
+  opacity: 0.78;
+  transform: translateY(-1px) rotate(45deg);
+  transition: transform 140ms ease, opacity 120ms ease;
 }
 html[data-desktop-shell="focused"] #composerActionsButton[data-focused-disclosure="open"]::after {
-  transform: translateY(2px) rotate(225deg);
+  margin-top: 2px;
+  opacity: 1;
+  transform: translateY(0) rotate(-135deg);
 }
 html[data-desktop-shell="focused"] #focusedWorkspace #sendButton {
   grid-column: 2;
@@ -159,26 +169,94 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 #focusedWorkspace .terminal-tab { flex: 0 0 auto; min-width: 0; width: 100%; max-width: none; }
 #focusedWorkspace .terminal-tab-group-menu { position: static; display: flex; width: 100%; min-width: 0; max-width: 100%; max-height: none; padding: 4px 0 0; overflow: visible; }
 #focusedWorkspace .terminal-tab-group { display: flex; flex-direction: column; }
-#focusedWorkspace .terminal-tab-group-item { border-radius: 5px; box-shadow: none; }
-#focusedWorkspace .terminal-sidebar-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-#focusedWorkspace .terminal-sidebar-actions > button { flex: 1 1 32px; min-width: 32px; max-width: 38px; width: 32px; padding-inline: 6px; }
+#focusedWorkspace .terminal-sidebar-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 3px; }
+#focusedWorkspace .terminal-sidebar-actions > button { flex: 1 1 30px; min-width: 30px; max-width: 40px; width: 34px; min-height: 36px; padding: 5px; }
+#focusedWorkspace .terminal-sidebar-actions > button,
+#focusedWorkspace .terminal-new-tab-button,
+#focusedWorkspace .terminal-close-all-button {
+  background: var(--panel);
+  border: 1px solid var(--focused-rule);
+  border-radius: 8px;
+  box-shadow: none;
+  transform: none;
+  color: var(--text);
+}
+#focusedWorkspace .terminal-new-tab-button,
+#focusedWorkspace .terminal-sidebar-actions > button:is([aria-expanded="true"], [aria-current="page"]) {
+  color: var(--focused-ink);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: var(--focused-selection);
+}
+#focusedWorkspace .terminal-sidebar-actions > button:hover,
+#focusedWorkspace .terminal-new-tab-button:hover {
+  border-color: var(--accent);
+  background: var(--focused-hover);
+}
+#focusedWorkspace .terminal-close-all-button {
+  color: color-mix(in srgb, var(--danger) 42%, var(--text));
+  font-size: var(--text-xs);
+  min-height: 34px;
+  background: transparent;
+}
+#focusedWorkspace .terminal-close-all-button:hover {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
 #focusedWorkspace .terminal-tabs button { min-height: 30px; padding-block: 4px; box-shadow: none; }
-#focusedWorkspace .terminal-close-all-button { font-size: 11px; min-height: 28px; }
+#focusedWorkspace .terminal-tabs-shell button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #focusedWorkspace[data-navigation="top"] .terminal-tabs-shell,
 #focusedWorkspace[data-navigation="top"] .terminal-tabs-drawer-content,
 #focusedWorkspace[data-navigation="top"] .terminal-tabs { flex-direction: row; height: auto; align-items: center; }
-#focusedWorkspace[data-navigation="top"] .terminal-tab { width: auto; min-width: 180px; }
+#focusedWorkspace[data-navigation="top"] .terminal-sidebar-actions { flex-wrap: nowrap; flex: 0 0 auto; }
+#focusedWorkspace[data-navigation="top"] .terminal-tab { flex: 0 1 16rem; width: auto; min-width: 180px; }
+#focusedWorkspace[data-navigation="top"] #newTabMenu.terminal-new-tab-menu { align-self: center; }
 #focusedWorkspace[data-navigation="top"] .terminal-tab-group-menu { max-height: 100px; overflow: auto; }
 
 .focused-modal-run-controls { display: flex; gap: 8px; flex-wrap: wrap; }
 .focused-modal-run-controls:has(> button:not([hidden])) { padding-block: 8px; border-top: 1px solid var(--border); }
 
 #focusedWorkspace .composer-row > button { min-height: 34px; padding-block: 5px; }
-#focusedWorkspace .terminal-tab-actions { flex: 0 0 40px; min-width: 40px; flex-direction: row; }
-#focusedWorkspace .terminal-tab-close { flex-basis: 22px; min-width: 22px; padding-inline: 3px; }
-#focusedWorkspace .terminal-tab-actions > button { min-height: 28px; }
-#focusedWorkspace .terminal-tab-button { padding: 5px 7px; }
-#focusedWorkspace .terminal-tab-title { font-size: 12px; letter-spacing: normal; }
+#focusedWorkspace :is(.terminal-tab, .terminal-tab-group-item):not(.terminal-tab-drag-over, .conversation-mode-running, .terminal-tab-subagent) {
+  border-color: var(--focused-rule, var(--border));
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: none;
+}
+#focusedWorkspace :is(.terminal-tab, .terminal-tab-group-item):hover:not(.active, .terminal-tab-drag-over, .conversation-mode-running, .terminal-tab-subagent) {
+  background: var(--focused-hover, var(--panel-2));
+}
+#focusedWorkspace :is(.terminal-tab, .terminal-tab-group-item).active:not(.terminal-tab-drag-over) {
+  background: var(--focused-selection, var(--panel-2));
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#focusedWorkspace .terminal-tab-button { padding: 6px 9px; gap: 2px; }
+#focusedWorkspace .terminal-tab-title { font-size: 0.8125rem; font-weight: 600; letter-spacing: normal; }
+#focusedWorkspace .active > .terminal-tab-button .terminal-tab-title { color: var(--text); text-shadow: none; font-weight: 700; }
+#focusedWorkspace .terminal-tab-activity-indicator { flex-basis: 8px; width: 8px; height: 8px; box-shadow: none; }
+#focusedWorkspace .activity-idle > .terminal-tab-button .terminal-tab-activity-indicator { background: var(--ctp-overlay); }
+#focusedWorkspace .terminal-tab-meta { color: color-mix(in srgb, var(--muted) 60%, var(--text)); font-family: inherit; }
+#focusedWorkspace .terminal-tab-title-row:has(.terminal-tab-activity-indicator) + .terminal-tab-meta { padding-inline-start: 14px; }
+#focusedWorkspace .terminal-tab-actions { flex-direction: row; min-height: 30px; border-color: var(--focused-rule); }
+#focusedWorkspace .terminal-tab-actions > button,
+#focusedWorkspace .terminal-tab-close {
+  min-width: 26px;
+  padding-inline: 3px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  transform: none;
+}
+#focusedWorkspace .terminal-tab-actions svg { width: 1rem; height: 1rem; }
+#focusedWorkspace .terminal-tab-actions > button:not(:disabled):is(:hover, :focus-visible, [aria-pressed="true"]) {
+  background: var(--focused-selection);
+  color: var(--focused-ink, var(--text));
+}
+#focusedWorkspace .terminal-tab-close:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: color-mix(in srgb, var(--danger) 65%, var(--text));
+}
 
 .focused-artifacts-host { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
 .focused-artifacts-host > .document-artifact-content { flex: 1; min-height: 0; }
@@ -217,15 +295,71 @@ html[data-desktop-shell="focused"] #focusedWorkspace { height: var(--visual-view
 /* The compact inspector owns panel navigation; Classic keeps its floating controls. */
 html[data-desktop-shell="focused"] .side-panel-expand-button { display: none !important; }
 
+#focusedWorkspace .focused-inspector {
+  --inspector-surface: color-mix(in srgb, var(--ctp-base) 70%, Canvas);
+  --inspector-edge: color-mix(in srgb, var(--text) 18%, transparent);
+  container: inspector / inline-size;
+  z-index: 1;
+  border-color: var(--focused-rule);
+  background: var(--ctp-mantle);
+}
+#focusedWorkspace .focused-inspector-navigation {
+  padding: 10px 10px 8px;
+  gap: 6px;
+  border: 0;
+}
+#focusedWorkspace .focused-inspector-destinations {
+  padding: 3px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 12px;
+  background: var(--inspector-surface);
+}
+#focusedWorkspace .focused-inspector-destinations .focused-button {
+  padding-inline: 3px;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+#focusedWorkspace .focused-inspector-destinations [aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  box-shadow: none;
+  font-weight: 700;
+}
+#focusedWorkspace .focused-inspector-header {
+  padding: 0 10px 10px;
+  border-color: var(--focused-rule);
+}
+#focusedWorkspace .focused-inspector-section {
+  min-height: 36px;
+  padding-left: 10px;
+  border-color: var(--inspector-edge);
+  border-radius: 9px;
+  background-color: var(--inspector-surface);
+}
+#focusedWorkspace .focused-inspector-section:is(:hover, :focus-visible, :open) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--focused-selection);
+}
+#focusedWorkspace .focused-inspector-content { padding: 12px 10px; }
+#focusedWorkspace .focused-inspector-resize::after {
+  content: "";
+  position: absolute;
+  inset: 50% 2px auto;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text) 26%, var(--ctp-mantle));
+}
+#focusedWorkspace .focused-inspector-resize:is(:hover, :focus-visible)::after,
+#focusedWorkspace.focused-inspector-resizing .focused-inspector-resize::after {
+  background: var(--accent);
+}
+
 .focused-inbox-button { position: relative; }
 .focused-inbox-button .focused-attention { position: static; }
 .focused-finished { color: var(--muted); font-size: 11px; }
 .focused-inbox-button [hidden] { display: none; }
 
-#focusedWorkspace .terminal-tab-settlement-button { color: var(--ctp-teal); padding-inline: 2px; border: 0; border-radius: 3px; background: transparent; }
 #focusedWorkspace .terminal-tab-settlement-button:disabled { color: var(--muted); opacity: .5; cursor: not-allowed; }
-#focusedWorkspace .terminal-tab-settlement-button:not(:disabled):hover { background: var(--hover-bg, rgba(148, 226, 213, .15)); }
-#focusedWorkspace .terminal-tab-settlement-button:focus-visible { outline: 2px solid var(--ctp-teal); outline-offset: -2px; }
 #focusedWorkspace .has-session-shelves .terminal-tab-group-menu[hidden] { display: none; }
 #focusedWorkspace[data-navigation="left"] .focused-navigation,
 #focusedWorkspace[data-navigation="left"] .terminal-tabs {
@@ -235,10 +369,9 @@ html[data-desktop-shell="focused"] .side-panel-expand-button { display: none !im
 #focusedWorkspace[data-navigation="left"] .focused-navigation::-webkit-scrollbar,
 #focusedWorkspace[data-navigation="left"] .terminal-tabs::-webkit-scrollbar { display: none; }
 
-#focusedWorkspace .terminal-settings-button { display: inline-grid; place-items: center; flex: 0 0 38px; width: 38px; min-height: 38px; padding: 8px; }
+#focusedWorkspace .terminal-settings-button { display: inline-grid; place-items: center; }
 #focusedWorkspace .terminal-settings-button[hidden] { display: none; }
 #focusedWorkspace .terminal-settings-button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#focusedWorkspace .terminal-settings-button[aria-current="page"] { color: var(--accent); border-color: var(--accent); }
 
 /* These controls move out of the input frame when More opens. */
 html[data-desktop-shell="focused"] #composerActionsPanel > .composer-workflow-mode-dock,

@@ -79,11 +79,12 @@ for (const layout of ['top', 'collapsed']) {
       await page.locator('#focusedNavigationSelect').selectOption('top');
       await expectDraftOnReturn(page);
       await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-navigation', 'top');
+      await expect(gear(page)).toBeVisible();
     } else {
       await rail(page).getByRole('button', { name: 'Collapse sessions', exact: true }).click();
       await expect(page.locator('#focusedWorkspace')).toHaveAttribute('data-nav-collapsed', 'true');
+      await expect(gear(page)).toBeHidden();
     }
-    await expect(gear(page)).toBeHidden();
     await expect(rail(page).getByRole('button', { name: 'Settings', exact: true })).toHaveCount(0);
     const tools = rail(page).getByRole('button', { name: 'All tools', exact: true });
     await tools.focus();
@@ -91,7 +92,9 @@ for (const layout of ['top', 'collapsed']) {
     const search = page.getByRole('searchbox', { name: 'Search all tools' });
     await expect(search).toBeFocused();
     await search.fill('Controls');
-    const controls = page.locator('#shellToolsLauncher').getByRole('button', { name: 'Controls', exact: true });
+    const controls = page.locator('#shellToolsLauncher .tools-launcher-action').getByRole('button', { name: 'Settings', exact: true }).or(page.locator('#shellToolsLauncher button.tools-launcher-action[aria-label="Settings"]'));
+    await expect(controls).toBeEnabled();
+    await search.fill('Settings');
     await expect(controls).toBeEnabled();
     await controls.focus();
     await page.keyboard.press('Enter');

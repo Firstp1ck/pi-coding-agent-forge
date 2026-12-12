@@ -109,3 +109,248 @@ html[data-desktop-shell="focused"] #focusedWorkspace :is(.focused-composer-descr
     min-height: 44px;
   }
 }
+
+/* The full Git footer and the extension-free footer share the same baseline. */
+#focusedWorkspace #statusBar {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--focused-rule);
+  border-bottom: 0;
+  background: var(--ctp-mantle);
+  box-shadow: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+#focusedWorkspace #statusBar::before { content: none; }
+#focusedWorkspace .footer-line { gap: 6px; }
+#focusedWorkspace .footer-line-meta { flex-wrap: wrap; }
+#focusedWorkspace .footer-line-tui { color: var(--muted); }
+#focusedWorkspace .footer-tui-item { font-weight: 550; }
+#focusedWorkspace .footer-tui-cwd { align-items: center; }
+#focusedWorkspace .footer-tui-status { color: color-mix(in srgb, var(--warning) 20%, var(--text)); }
+#focusedWorkspace .footer-tui-spacer { min-width: 0; }
+#focusedWorkspace :is(.footer-metric, .footer-meta, .footer-tui-action, .git-footer-refresh-button) {
+  min-height: 30px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  box-shadow: none;
+  transform: none;
+  color: var(--text);
+}
+#focusedWorkspace :is(.footer-metric, .footer-meta, .footer-tui-action) {
+  padding: 4px 9px;
+}
+#focusedWorkspace :is(.footer-meta-action, .footer-metric-action, .footer-tui-action) {
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
+  border-color: var(--focused-rule);
+}
+#focusedWorkspace :is(.footer-model, .footer-tui-model, .footer-thinking) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--focused-rule));
+}
+#focusedWorkspace :is(.footer-model, .footer-thinking) .footer-meta-label {
+  color: color-mix(in srgb, var(--text) 72%, var(--muted));
+}
+#focusedWorkspace .footer-metric-icon {
+  color: var(--focused-ink);
+  background: var(--focused-selection);
+  box-shadow: none;
+  font-weight: 650;
+}
+#focusedWorkspace :is(.footer-metric-label, .footer-meta-label) {
+  color: var(--muted);
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  text-shadow: none;
+  text-transform: none;
+}
+#focusedWorkspace :is(.footer-metric-value, .footer-meta-value) {
+  color: var(--text);
+  font-weight: 650;
+  text-shadow: none;
+}
+#focusedWorkspace :is(.footer-model, .footer-thinking) .footer-meta-value { color: var(--focused-ink); }
+#focusedWorkspace .footer-changes .footer-meta-value { color: color-mix(in srgb, var(--warning) 20%, var(--text)); }
+#focusedWorkspace .statusbar-git-footer:has(.git-footer-refresh-button) .footer-line-main { padding-right: 36px; }
+#focusedWorkspace .git-footer-refresh-button {
+  top: 6px;
+  right: 12px;
+  width: 30px;
+  background: var(--focused-hover);
+}
+
+/* The placement code measures the flyout twice in one frame. Even the global
+   1ms reduced-motion transition would give it stale coordinates. */
+#focusedWorkspace #composerActionsPanel .options-submenu-flyout { transition-property: none; }
+
+#focusedWorkspace #composerActionsPanel,
+#focusedWorkspace #composerActionsPanel .composer-publish-menu-panel,
+#focusedWorkspace #composerActionsPanel .options-submenu-flyout,
+#focusedWorkspace .footer-model-picker,
+#focusedWorkspace .footer-changed-files-popover {
+  border-color: color-mix(in srgb, var(--text) 20%, transparent);
+  border-radius: 12px;
+  background: var(--ctp-mantle);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--shadow) 40%, transparent),
+              0 12px 32px color-mix(in srgb, var(--shadow) 55%, transparent);
+}
+#focusedWorkspace #composerActionsButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px 0 13px;
+  border: 1px solid var(--focused-rule);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+#focusedWorkspace #composerActionsPanel {
+  --tray-target: 34px;
+  padding-block: 3px;
+}
+#focusedWorkspace #composerActionsPanel > button:not(.danger, .composer-conversation-end-button),
+#focusedWorkspace #composerActionsPanel .composer-publish-button,
+#focusedWorkspace #composerActionsPanel .composer-workflow-mode-button {
+  min-height: var(--tray-target);
+  padding-block: 4px;
+  border-color: transparent;
+  border-radius: 8px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  font-weight: 550;
+}
+body:not(.composer-action-drag-active) #focusedWorkspace #composerActionsPanel button:not(.danger, .composer-conversation-end-button) {
+  box-shadow: none;
+}
+#focusedWorkspace #composerActionsPanel .composer-app-runner-button {
+  color: color-mix(in srgb, var(--ok) 50%, var(--text));
+}
+#focusedWorkspace #composerActionsPanel :is(.composer-publish-menu-panel, .composer-options-submenu-panel) {
+  gap: 2px;
+}
+#focusedWorkspace #composerActionsPanel .composer-publish-menu-item,
+#focusedWorkspace .footer-model-option {
+  justify-content: flex-start;
+  min-height: max(36px, var(--tray-target, 36px));
+  padding: 7px 10px;
+  text-align: left;
+  border-color: transparent;
+  border-radius: 8px;
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+}
+#focusedWorkspace .footer-model-provider-column {
+  border-color: var(--focused-rule);
+  background: var(--panel);
+  box-shadow: none;
+}
+#focusedWorkspace :is(.footer-model-provider-title, .footer-model-picker-title) {
+  color: var(--focused-ink);
+  border-color: var(--focused-rule);
+  text-transform: none;
+  font-weight: 650;
+  letter-spacing: normal;
+}
+#focusedWorkspace .footer-model-picker-empty { color: var(--muted); border-color: var(--focused-rule); background: var(--panel); }
+#focusedWorkspace .footer-model-picker-empty strong { color: var(--text); }
+#focusedWorkspace .footer-model-picker-empty.error strong { color: color-mix(in srgb, var(--danger) 40%, var(--text)); }
+#focusedWorkspace .footer-model-option-main { font-weight: 600; }
+#focusedWorkspace :is(.footer-model-option-name, .footer-model-picker-source),
+#focusedWorkspace #composerActionsPanel .app-runner-menu-item-command {
+  color: color-mix(in srgb, var(--muted) 50%, var(--text));
+  font-weight: 500;
+}
+#focusedWorkspace #composerActionsButton:is(:hover, [aria-expanded="true"]),
+body:not(.composer-action-drag-active) #focusedWorkspace #composerActionsPanel
+  button:not(:disabled, .danger, .composer-conversation-end-button):is(:hover, :focus-visible, [aria-expanded="true"], [aria-pressed="true"], .active),
+#focusedWorkspace #statusBar button:not(:disabled):is(:hover, :focus-visible, [aria-expanded="true"], .active) {
+  color: var(--focused-ink);
+  background: var(--focused-selection);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  box-shadow: none;
+  transform: none;
+}
+#focusedWorkspace #statusBar button.footer-model-option.active {
+  box-shadow: inset 3px 0 var(--accent);
+}
+#focusedWorkspace :is(#composerActionsButton, #composerActionsPanel button, #statusBar button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+html[data-desktop-shell="focused"] #updateNotification .update-notification-card {
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  background: var(--ctp-mantle);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--shadow) 65%, transparent);
+  overflow-wrap: anywhere;
+}
+html[data-desktop-shell="focused"] #updateNotification .update-notification-card::before { box-shadow: none; }
+html[data-desktop-shell="focused"] #updateNotification .update-notification-kicker {
+  color: color-mix(in srgb, var(--ok) 45%, var(--text));
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+html[data-desktop-shell="focused"] #updateNotification button {
+  min-height: 44px;
+  background: var(--panel);
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  transform: none;
+}
+html[data-desktop-shell="focused"] #updateNotification button.primary {
+  color: color-mix(in srgb, var(--accent) 40%, var(--text));
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  font-weight: 650;
+}
+html[data-desktop-shell="focused"] #updateNotification button:is(:hover, :focus-visible) {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+/* Keep the notification beneath the composer (15) while its menus are open. */
+html[data-desktop-shell="focused"] body.composer-actions-open #updateNotification { z-index: 13; }
+
+@media (pointer: coarse) {
+  /* Compact keeps the anchored tray even when the mobile touch rules match. */
+  #focusedWorkspace #composerActionsButton { position: static; font-size: inherit; }
+  #focusedWorkspace #composerActionsPanel { --tray-target: 44px; height: auto; }
+  #focusedWorkspace #composerActionsPanel .composer-actions-heading { display: none; }
+  #focusedWorkspace #composerActionsPanel :is(.composer-workflow-mode-dock, .composer-context-tags) {
+    background: transparent;
+    padding: 0;
+    border: 0;
+  }
+  #focusedWorkspace #composerActionsPanel .composer-options-submenu-panel {
+    position: absolute;
+    inset: 0;
+    max-height: 100%;
+    padding: 6px;
+    overflow: auto;
+    background: var(--ctp-mantle);
+  }
+  #focusedWorkspace #composerActionsPanel .composer-options-submenu-back { background: var(--ctp-mantle); }
+  #focusedWorkspace .footer-line-tui { flex-wrap: nowrap; }
+  #focusedWorkspace .footer-tui-cwd { flex-basis: auto; max-width: 38%; }
+  #focusedWorkspace .footer-tui-model { flex-basis: auto; max-width: 46%; }
+  #focusedWorkspace .footer-tui-spacer { display: block; }
+  #focusedWorkspace #statusBar button,
+  #focusedWorkspace #composerActionsPanel button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  #focusedWorkspace .statusbar-git-footer:has(.git-footer-refresh-button) .footer-line-main { padding-right: 50px; }
+  #focusedWorkspace .git-footer-refresh-button { opacity: 1; pointer-events: auto; }
+}

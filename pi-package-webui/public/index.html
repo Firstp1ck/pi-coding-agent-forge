@@ -12,19 +12,19 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=167" />
-    <link rel="stylesheet" href="/shell-workspace.css?v=7" />
-    <link rel="stylesheet" href="/shell-tools-launcher.css?v=2" />
-    <link rel="stylesheet" href="/focused-shell-adapter.css?v=13" />
-    <link rel="stylesheet" href="/session-shelves.css?v=2" />
-    <link rel="stylesheet" href="/focused-composer-controls.css?v=2" />
-    <link rel="stylesheet" href="/shell-context-actions.css?v=1" />
-    <link rel="stylesheet" href="/shell-attention-inbox.css?v=1" />
-    <link rel="stylesheet" href="/settings-navigation.css?v=1" />
-    <link rel="stylesheet" href="/settings-workspace.css?v=1" />
-    <link rel="stylesheet" href="/sidebar-update-menu.css?v=3" />
-    <link rel="stylesheet" href="/conversation-overview.css?v=3" />
-    <link rel="stylesheet" href="/themed-selects.css?v=1" />
+    <link rel="stylesheet" href="/styles.css?v=170" />
+    <link rel="stylesheet" href="/shell-workspace.css?v=8" />
+    <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
+    <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
+    <link rel="stylesheet" href="/session-shelves.css?v=3" />
+    <link rel="stylesheet" href="/focused-composer-controls.css?v=3" />
+    <link rel="stylesheet" href="/shell-context-actions.css?v=2" />
+    <link rel="stylesheet" href="/shell-attention-inbox.css?v=2" />
+    <link rel="stylesheet" href="/settings-navigation.css?v=2" />
+    <link rel="stylesheet" href="/settings-workspace.css?v=3" />
+    <link rel="stylesheet" href="/sidebar-update-menu.css?v=4" />
+    <link rel="stylesheet" href="/conversation-overview.css?v=4" />
+    <link rel="stylesheet" href="/themed-selects.css?v=2" />
     <script>
       // Public-only issue-bot runtime configuration. Keep disabled unless the gateway,
       // Turnstile site key, exact CORS origin, and private-report destination are approved.
@@ -780,29 +780,30 @@
                 <section class="control-group" aria-labelledby="sessionControlsTitle">
                   <div class="control-group-header">
                     <div class="control-group-heading">
-                      <h3 id="sessionControlsTitle">Active session</h3>
+                      <h3 id="sessionControlsTitle">WebUI defaults</h3>
                     </div>
-                    <span class="control-scope-badge">This thread</span>
+                    <span class="control-scope-badge">New threads &amp; WebUI</span>
                   </div>
 
                   <div class="control-row">
-                    <span class="control-row-label" data-tooltip="Which AI model this thread uses for new messages. Click Model to search every available model, pick one, then press Apply." aria-label="Model. Which AI model this thread uses for new messages. Click Model to search every available model, pick one, then press Apply." role="button" tabindex="0">
-                      <label id="modelControlLabel" for="modelSelect">Model</label>
+                    <span class="control-row-label" data-tooltip="Default AI model for new WebUI threads. Open threads keep their own model; use the footer model picker to change a single thread. Click Default model to search, pick one, then press Apply." aria-label="Default model. Default AI model for new WebUI threads. Open threads keep their own model; use the footer model picker to change a single thread. Click Default model to search, pick one, then press Apply." role="button" tabindex="0">
+                      <label id="modelControlLabel" for="modelSelect">Default model</label>
                     </span>
                     <div class="control-action-row">
-                      <select id="modelSelect" title="Model"></select>
-                      <button id="setModelButton" class="control-apply-button" type="button" aria-label="Apply selected model">Apply</button>
+                      <select id="modelSelect" title="Default model for new WebUI threads"></select>
+                      <button id="setModelButton" class="control-apply-button" type="button" aria-label="Apply default WebUI model">Apply</button>
                     </div>
                     <input id="modelSearchInput" class="model-search-input control-row-full" type="search" placeholder="Search models…" autocomplete="off" spellcheck="false" hidden />
                     <div id="modelSearchResults" class="model-search-results control-row-full" role="listbox" aria-label="Model search results" hidden></div>
                   </div>
 
                   <div class="control-row">
-                    <span class="control-row-label" data-tooltip="How much hidden reasoning the model may use before answering. Higher levels help with hard problems but respond slower; off answers immediately. Press Apply to activate." aria-label="Thinking effort. How much hidden reasoning the model may use before answering. Higher levels help with hard problems but respond slower; off answers immediately. Press Apply to activate." role="button" tabindex="0">
-                      <label for="thinkingSelect">Thinking effort</label>
+                    <span class="control-row-label" data-tooltip="Default reasoning effort for new WebUI threads. Open threads keep their own effort; use the footer effort picker to change a single thread. Press Apply to save." aria-label="Default thinking effort. Default reasoning effort for new WebUI threads. Open threads keep their own effort; use the footer effort picker to change a single thread. Press Apply to save." role="button" tabindex="0">
+                      <label for="thinkingSelect">Default thinking effort</label>
                     </span>
                     <div class="control-action-row">
-                      <select id="thinkingSelect" title="Thinking effort">
+                      <select id="thinkingSelect" title="Default thinking effort for new WebUI threads">
+                        <option value="">Use Pi default</option>
                         <option value="off">off</option>
                         <option value="minimal">minimal</option>
                         <option value="low">low</option>
@@ -811,16 +812,16 @@
                         <option value="xhigh">xhigh</option>
                         <option value="max">max</option>
                       </select>
-                      <button id="setThinkingButton" class="control-apply-button" type="button" aria-label="Apply selected thinking effort">Apply</button>
+                      <button id="setThinkingButton" class="control-apply-button" type="button" aria-label="Apply default WebUI thinking effort">Apply</button>
                     </div>
                   </div>
 
                   <div class="control-row thinking-visibility-control-field">
-                    <span class="control-row-label" data-tooltip="Show or hide the model’s reasoning in the transcript. Answers stay visible either way. Shortcut: Ctrl+T." aria-label="Thinking output. Show or hide the model’s reasoning in the transcript. Answers stay visible either way. Shortcut: Ctrl+T." role="button" tabindex="0">
-                      <label for="thinkingVisibilityToggle">Thinking output</label>
+                    <span class="control-row-label" data-tooltip="Default visibility for model reasoning in WebUI transcripts. Saved as the WebUI default and applied immediately. Answers stay visible either way. Local shortcut: Ctrl+T." aria-label="Default thinking output. Default visibility for model reasoning in WebUI transcripts. Saved as the WebUI default and applied immediately. Answers stay visible either way. Local shortcut: Ctrl+T." role="button" tabindex="0">
+                      <label for="thinkingVisibilityToggle">Default thinking output</label>
                     </span>
                     <label class="toggle-control" for="thinkingVisibilityToggle">
-                      <input id="thinkingVisibilityToggle" type="checkbox" checked aria-label="Show thinking output" />
+                      <input id="thinkingVisibilityToggle" type="checkbox" checked aria-label="Show thinking output by default" />
                       <span>
                         <span id="thinkingVisibilityStatus" class="toggle-control-hint">Visible</span>
                       </span>
@@ -841,9 +842,18 @@
                     <select id="desktopShellSelect"><option value="classic">Classic</option><option value="focused">Compact preview</option></select>
                     <span id="desktopShellStatus" class="toggle-control-hint control-row-full">Saved in this browser. Phone and tablet preferences stay independent.</span>
                   </div>
-                  <div class="control-row">
-                    <span class="control-row-label" data-tooltip="Place compact session navigation at the left or above the conversation." role="button" tabindex="0"><label for="focusedNavigationSelect">Compact session navigation</label></span>
+                  <div class="control-row focused-navigation-control-field">
+                    <span class="control-row-label" data-tooltip="Place compact session navigation at the left or above the conversation." role="button" tabindex="0"><label for="focusedNavigationSelect">Session navigation</label></span>
                     <select id="focusedNavigationSelect"><option value="left">Sidebar</option><option value="top">Top bar</option></select>
+                  </div>
+                  <div class="control-row busy-prompt-behavior-control-field">
+                    <span class="control-row-label" data-tooltip="Choose what sending a normal message does while the current session is busy." aria-label="When sending while busy. Choose what sending a normal message does while the current session is busy." role="button" tabindex="0">
+                      <label for="busyPromptBehaviorSelect">When sending while busy</label>
+                    </span>
+                    <select id="busyPromptBehaviorSelect" title="When sending while busy">
+                      <option value="followUp">Queue message</option>
+                      <option value="steer">Steer run</option>
+                    </select>
                   </div>
                   <div class="control-row terminal-tabs-layout-control-field">
                     <span class="control-row-label" data-tooltip="Where your open threads are listed: in a bar above the chat or in a Sidebar on the right." aria-label="Thread placement. Where your open threads are listed: in a bar above the chat or in a Sidebar on the right." role="button" tabindex="0">
@@ -922,8 +932,8 @@
                     <span class="control-scope-badge">Server</span>
                   </div>
                   <div class="control-row">
-                    <span class="control-row-label" data-tooltip="Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Experimental and faster on slow devices." aria-label="Compact mode, experimental. Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Faster on slow devices." role="button" tabindex="0">
-                      <label for="fastOutputModeSelect">Compact mode (Experimental)</label>
+                    <span class="control-row-label" data-tooltip="Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Experimental and faster on slow devices." aria-label="Output mode, experimental. Lightweight browser rendering; Markdown final output; live thinking expanded; stored thinking grouped and collapsed. Faster on slow devices." role="button" tabindex="0">
+                      <label for="fastOutputModeSelect">Output mode (Experimental)</label>
                     </span>
                     <div class="control-action-row">
                       <select id="fastOutputModeSelect" title="Output processing mode" aria-describedby="fastOutputModeStatus">
@@ -1248,6 +1258,11 @@
                   <option value="tree">Tree available</option>
                 </select>
                 <span id="eventFilterStatus" class="event-filter-status" role="status" aria-live="polite">No events yet</span>
+                <label for="eventDisplayModeSelect">View</label>
+                <select id="eventDisplayModeSelect" aria-label="Event display mode">
+                  <option value="detailed">Detailed</option>
+                  <option value="compact">Compact</option>
+                </select>
               </div>
               <p id="eventFilterEmpty" class="event-filter-empty muted" hidden>No events match this filter.</p>
               <div id="eventLog" class="event-log"></div>
@@ -1952,7 +1967,7 @@
       </form>
     </dialog>
 
-    <script id="webuiBootLoader" data-app-src="/app.js?v=220">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=221">
       (() => {
         "use strict";
 

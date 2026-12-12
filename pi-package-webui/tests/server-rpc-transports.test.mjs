@@ -205,11 +205,16 @@ test("direct admission completes before bytes are written and refusal cleans pen
   });
   const pending = rpc.send({ type: "echo", id: "gated" });
   const raw = rpc.writeRaw({ type: "raw", id: "gated-raw" });
-  assert.deepEqual(admitted.map((command) => command.id), ["gated", "gated-raw"]);
   assert.equal(rpc.pending.size, 1);
+  await waitFor(() => admitted.length, "first admission");
+  await delay(20);
+  // Direct dispatch is FIFO like supervised dispatch: a later write is not
+  // admitted (or written) while an earlier admission is still pending.
+  assert.deepEqual(admitted.map((command) => command.id), ["gated"]);
   assert.equal(events.some((event) => event.type === "observed"), false);
   gate.resolve();
   await Promise.all([pending, raw]);
+  assert.deepEqual(admitted.map((command) => command.id), ["gated", "gated-raw"]);
   await waitFor(() => events.some((event) => event.command?.id === "gated-raw"), "admitted raw write");
   await assert.rejects(rpc.send({ type: "denied", id: "refused" }), /admission fenced/);
   await assert.rejects(rpc.writeRaw({ type: "denied", id: "refused-raw" }), /admission fenced/);

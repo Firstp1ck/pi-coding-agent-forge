@@ -9,15 +9,15 @@
   box-sizing: border-box;
   width: 19rem;
   margin: 0;
-  padding: 0.4rem;
+  padding: 8px;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: 0 12px 36px var(--shadow, #0006);
+  border-radius: 12px;
+  box-shadow: 0 3px 10px var(--shadow), 0 14px 36px var(--shadow);
   font: inherit;
   font-size: var(--text-sm, 0.875rem);
   line-height: 1.4;
@@ -49,7 +49,7 @@
   margin: 0;
   padding: 0.5rem;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 7px;
   color: var(--text);
   background: transparent;
   box-shadow: none;
@@ -63,9 +63,9 @@
   overflow-wrap: anywhere;
 }
 .sidebar-update-menu .sidebar-update-menu-choice:is(:hover, :focus-visible) { background: var(--panel-2); }
-.sidebar-update-menu .sidebar-update-menu-choice:focus-visible { outline: 2px solid var(--accent-2, var(--accent)); outline-offset: -2px; }
+.sidebar-update-menu .sidebar-update-menu-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sidebar-update-menu .sidebar-update-menu-choice[aria-disabled="true"] { cursor: default; }
-.sidebar-update-menu .sidebar-update-menu-label { display: block; font-weight: 550; }
+.sidebar-update-menu .sidebar-update-menu-label { display: block; font-weight: 600; }
 .sidebar-update-menu .sidebar-update-menu-description { display: block; margin-top: 0.15rem; color: var(--muted); font-size: var(--text-xs, 0.75rem); }
 
 @media (forced-colors: active) {
@@ -74,7 +74,7 @@
     --text: CanvasText;
     --muted: CanvasText;
     --border: CanvasText;
-    --accent-2: Highlight;
+    --accent: Highlight;
     --warning: CanvasText;
     --danger: CanvasText;
     --ok: CanvasText;
@@ -98,8 +98,8 @@
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  box-shadow: 0 8px 24px var(--shadow, #0006);
+  border-radius: 12px;
+  box-shadow: 0 3px 10px var(--shadow), 0 14px 36px var(--shadow);
   font: inherit;
   font-size: var(--text-sm, 0.875rem);
   line-height: 1.4;
@@ -134,7 +134,7 @@
   color: var(--text);
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 7px;
   box-shadow: none;
   transform: none;
   transition: none;
@@ -144,7 +144,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.sidebar-update-progress .sidebar-update-progress-actions button:focus-visible { outline: 2px solid var(--accent-2, var(--accent)); outline-offset: 1px; }
+.sidebar-update-progress .sidebar-update-progress-actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .sidebar-update-trigger-running svg { animation: none; }
 }
@@ -156,7 +156,6 @@
     --panel-2: Canvas;
     --border: CanvasText;
     --accent: Highlight;
-    --accent-2: Highlight;
     --warning: CanvasText;
     --danger: CanvasText;
     --ok: CanvasText;
@@ -171,11 +170,11 @@
   color: var(--text);
   background: var(--panel-2);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: 7px;
   font: inherit;
   white-space: normal;
 }
-.sidebar-update-menu .sidebar-update-menu-return:focus-visible { outline: 2px solid var(--accent-2, var(--accent)); outline-offset: -2px; }
+.sidebar-update-menu .sidebar-update-menu-return:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sidebar-update-progress[data-details="true"] { width: 30rem; }
 .sidebar-update-progress .sidebar-update-results-title { margin: 0.6rem 0 0; font-size: inherit; }
 .sidebar-update-progress .sidebar-update-job-identity { color: var(--muted); font-size: var(--text-xs, 0.75rem); }

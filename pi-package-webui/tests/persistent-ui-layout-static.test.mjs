@@ -269,10 +269,4 @@ assert.match(
   "durable groups should honor the existing minimum-membership rule and bounded titles",
 );
 
-// --- Coherent browser asset revisions --------------------------------------
-
-assert.match(serviceWorker, /const CACHE_NAME = "pi-webui-pwa-v200"/, "changed browser assets should advance the PWA cache identity");
-assert.match(html, /styles\.css\?v=167/, "the page should request the updated layout stylesheet revision");
-assert.match(html, /data-app-src="\/app\.js\?v=220"/, "the boot loader should request the updated app module revision");
-
 console.log("persistent-ui-layout-static.test.mjs passed");

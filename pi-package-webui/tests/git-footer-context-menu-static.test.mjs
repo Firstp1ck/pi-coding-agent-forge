@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createGitFooterController } from "../public/git-footer-controller.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const [html, app, css] = await Promise.all([
@@ -16,56 +17,213 @@ assert.match(
   "the page should provide both requested Git footer context-menu actions",
 );
 assert.match(
-  app,
-  /function bindGitFooterContextMenu\(node, chip\)[\s\S]*aria-keyshortcuts", "ContextMenu Shift\+F10"[\s\S]*addEventListener\("contextmenu"[\s\S]*event\.key !== "ContextMenu"[\s\S]*event\.shiftKey && event\.key === "F10"/,
-  "every bound footer box should support pointer and keyboard context-menu activation",
-);
-assert.match(
-  app,
-  /function renderGitFooterPayloadMetric\(chip, payload\)[\s\S]*return bindGitFooterContextMenu\(node, chip\);/,
-  "metric boxes should receive the context menu",
-);
-assert.match(
-  app,
-  /function renderGitFooterPayloadMeta\(chip, tab, payload\)[\s\S]*return bindGitFooterContextMenu\(node, chip\);/,
-  "metadata boxes should receive the context menu",
-);
-assert.match(
-  app,
-  /function showGitFooterContextMenu\(event, chip, trigger\)[\s\S]*disableButton\.textContent = `Disable \$\{label\} box`[\s\S]*window\.innerWidth[\s\S]*window\.innerHeight/,
-  "the menu should name the clicked box and remain inside the viewport",
-);
-assert.match(
-  app,
-  /async function disableGitFooterContextChip\(key, label\)[\s\S]*runGitFooterVisibilityCommand\("hide", \[key\], target, \{ dialogOwned: false \}\)[\s\S]*requestGitFooterWebuiPayload/,
-  "disabling a box should persist its matching WebUI visibility key and refresh the payload",
-);
-assert.match(
-  app,
-  /data-git-footer-menu-action[\s\S]*action === "disable"[\s\S]*disableGitFooterContextChip\(state\.key, state\.label\)[\s\S]*action === "visibility"[\s\S]*openGitFooterVisibilityDialog\(\)/,
-  "the menu should dispatch both requested actions",
-);
-assert.match(
-  app,
-  /gitFooterContextMenu[\s\S]*addEventListener\("keydown"[\s\S]*event\.key === "Escape"[\s\S]*event\.key === "ArrowDown" \|\| event\.key === "ArrowUp"[\s\S]*event\.key === "Home" \|\| event\.key === "End"/,
-  "the context menu should support standard keyboard navigation",
-);
-assert.match(
-  app,
-  /!elements\.gitFooterContextMenu\.hidden[\s\S]*!event\.target\?\.closest\?\.\("\.git-footer-context-menu"\)[\s\S]*closeGitFooterContextMenu\(\)/,
-  "clicking outside should close the Git footer context menu",
-);
-
-assert.match(
   html,
   /role="menuitemcheckbox"[^>]*aria-checked="false"[^>]*data-git-footer-menu-action="toggle-advanced"[^>]*hidden>Toggle advanced<\/button>/,
   "the advanced-layout action should be a hidden-by-default checkbox menu item",
 );
-assert.match(
-  app,
-  /function syncGitFooterAdvancedMenuItem\(key = gitFooterContextMenuState\?\.key\)[\s\S]*advancedButton\.hidden = key !== "model"[\s\S]*advancedButton\.textContent = footerScopedModelLayout === "advanced" \? "Toggle Simple" : "Toggle advanced"[\s\S]*advancedButton\.setAttribute\("aria-checked", footerScopedModelLayout === "advanced" \? "true" : "false"\)[\s\S]*function showGitFooterContextMenu\(event, chip, trigger\)[\s\S]*syncGitFooterAdvancedMenuItem\(key\)/,
-  "the Model-only layout action should show the destination label and expose its current checked state",
-);
+
+// Behavioral verification + negative controls for Git footer context menu on extracted controller.
+{
+  function makeNode(tag, className = "", text) {
+    const classes = new Set(String(className || "").split(/\s+/).filter(Boolean));
+    const attrs = new Map();
+    const listeners = new Map();
+    const node = {
+      tagName: tag.toUpperCase(),
+      children: [],
+      parentNode: null,
+      dataset: {},
+      style: { left: "", top: "", setProperty() {} },
+      hidden: false,
+      disabled: false,
+      focused: false,
+      isConnected: true,
+      _text: text !== undefined ? String(text) : "",
+      classList: {
+        add: (...c) => c.forEach((x) => x && classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (c) => classes.has(c),
+        toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)),
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      removeAttribute: (k) => attrs.delete(k),
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      dispatch(type, ev = {}) {
+        const event = { target: node, preventDefault() {}, stopPropagation() {}, ...ev };
+        for (const fn of listeners.get(type) || []) fn(event);
+      },
+      append(...items) {
+        for (const item of items) {
+          if (!item) continue;
+          item.parentNode = node;
+          node.children.push(item);
+        }
+      },
+      replaceChildren(...items) {
+        node.children = [];
+        node.append(...items);
+      },
+      get textContent() { return node.children.length ? node.children.map((c) => c.textContent).join("") : node._text; },
+      set textContent(v) { node.children = []; node._text = String(v ?? ""); },
+      focus() { node.focused = true; doc.activeElement = node; },
+      getBoundingClientRect() { return { left: 10, top: 20, width: 160, height: 80, bottom: 100 }; },
+      matches(sel) {
+        for (const part of sel.split(",").map((s) => s.trim())) {
+          let r = part;
+          if (r.includes(":not([disabled])")) { if (node.disabled) continue; r = r.replace(":not([disabled])", ""); }
+          if (r.includes(":not([hidden])")) { if (node.hidden) continue; r = r.replace(":not([hidden])", ""); }
+          let ok = true;
+          for (const m of r.matchAll(/\[([^\]=]+)(?:="([^"]*)")?\]/g)) {
+            const k = m[1];
+            const val = k.startsWith("data-")
+              ? node.dataset[k.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())]
+              : node.getAttribute(k);
+            if (m[2] === undefined ? val == null : String(val) !== m[2]) ok = false;
+            r = r.replace(m[0], "");
+          }
+          for (const m of r.matchAll(/\.([A-Za-z0-9_-]+)/g)) {
+            if (!node.classList.contains(m[1])) ok = false;
+            r = r.replace(m[0], "");
+          }
+          if (ok) return true;
+        }
+        return false;
+      },
+      closest(sel) {
+        let cur = node;
+        while (cur) {
+          if (cur.matches(sel)) return cur;
+          cur = cur.parentNode;
+        }
+        return null;
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const walk = (n) => {
+          for (const c of n.children) {
+            if (c.matches(sel)) out.push(c);
+            walk(c);
+          }
+        };
+        walk(node);
+        return out;
+      },
+      querySelector(sel) { return node.querySelectorAll(sel)[0] || null; },
+    };
+    return node;
+  }
+
+  const doc = { activeElement: null, body: makeNode("body") };
+  const menu = makeNode("div", "git-footer-context-menu");
+  menu.hidden = true;
+  const disableBtn = makeNode("button");
+  disableBtn.setAttribute("role", "menuitem");
+  disableBtn.dataset.gitFooterMenuAction = "disable";
+  const advancedBtn = makeNode("button");
+  advancedBtn.setAttribute("role", "menuitemcheckbox");
+  advancedBtn.setAttribute("aria-checked", "false");
+  advancedBtn.dataset.gitFooterMenuAction = "toggle-advanced";
+  advancedBtn.hidden = true;
+  const visibilityBtn = makeNode("button");
+  visibilityBtn.setAttribute("role", "menuitem");
+  visibilityBtn.dataset.gitFooterMenuAction = "visibility";
+  menu.append(disableBtn, advancedBtn, visibilityBtn);
+
+  const visibilityDialog = makeNode("dialog");
+  visibilityDialog.open = false;
+  visibilityDialog.showModal = () => { visibilityDialog.open = true; };
+  visibilityDialog.close = () => { visibilityDialog.open = false; };
+  const visibilityBody = makeNode("div");
+  const visibilityStatus = makeNode("div");
+
+  let layout = "flat";
+  const promptCalls = [];
+  const apiCalls = [];
+  const controller = createGitFooterController({
+    document: doc,
+    window: { innerWidth: 300, innerHeight: 200 },
+    elements: {
+      gitFooterContextMenu: menu,
+      gitFooterVisibilityDialog: visibilityDialog,
+      gitFooterVisibilityBody: visibilityBody,
+      gitFooterVisibilityStatus: visibilityStatus,
+    },
+    make: makeNode,
+    scheduleMicrotask: (fn) => fn(),
+    getContext: () => ({ tabId: "t1", generation: 1 }),
+    isCurrent: () => true,
+    isAlive: () => true,
+    captureProjectTarget: () => ({ tabId: "t1", generation: 1 }),
+    isCurrentProjectTarget: () => true,
+    getFooterScopedModelLayout: () => layout,
+    toggleFooterScopedModelLayout: () => { layout = layout === "advanced" ? "flat" : "advanced"; },
+    resolveAvailableCommandName: (name) => name,
+    sendPrompt: async (kind, text, opts) => { promptCalls.push({ kind, text, opts }); },
+    api: async (url, opts) => { apiCalls.push({ url, opts }); return { ok: true }; },
+  });
+
+  // Metric and metadata chips both bind context menu with pointer & keyboard shortcuts.
+  const metricNode = controller.renderPayloadMetric({ key: "tokens", label: "tokens", value: "1k" }, { main: [], meta: [] });
+  const metaNode = controller.renderPayloadMeta({ key: "model", label: "model", value: "opus" }, { id: "t1", title: "T1" }, { main: [], meta: [] });
+  assert.equal(metricNode.getAttribute("aria-keyshortcuts"), "ContextMenu Shift+F10");
+  assert.equal(metaNode.getAttribute("aria-keyshortcuts"), "ContextMenu Shift+F10");
+
+  // Pointer contextmenu clamps inside viewport and names the clicked box.
+  metricNode.dispatch("contextmenu", { clientX: 290, clientY: 190 });
+  assert.equal(menu.hidden, false);
+  assert.equal(disableBtn.textContent, "Disable tokens box");
+  assert.equal(advancedBtn.hidden, true, "negative control: Toggle advanced must stay hidden on non-model chips");
+  assert.equal(menu.style.left, "132px", "menu x must clamp inside viewport width");
+  assert.equal(menu.style.top, "112px", "menu y must clamp inside viewport height");
+
+  // Outside click closes menu; click inside does NOT close menu (negative control).
+  controller.handleDocumentPointerDown({ target: disableBtn });
+  assert.equal(menu.hidden, false, "negative control: pointerdown inside menu must not close it");
+  controller.handleDocumentPointerDown({ target: makeNode("div", "outside") });
+  assert.equal(menu.hidden, true, "clicking outside should close the Git footer context menu");
+
+  // Keyboard activation (ContextMenu & Shift+F10) on model chip reveals Toggle advanced checkbox.
+  metaNode.dispatch("keydown", { key: "ContextMenu" });
+  assert.equal(menu.hidden, false);
+  assert.equal(advancedBtn.hidden, false);
+  assert.equal(advancedBtn.textContent, "Toggle advanced");
+  assert.equal(advancedBtn.getAttribute("aria-checked"), "false");
+
+  // Keyboard navigation: ArrowDown, ArrowUp, End, Home, Escape.
+  controller.handleContextMenuKeydown({ key: "ArrowDown", preventDefault() {} });
+  assert.equal(doc.activeElement, advancedBtn);
+  controller.handleContextMenuKeydown({ key: "End", preventDefault() {} });
+  assert.equal(doc.activeElement, visibilityBtn);
+  controller.handleContextMenuKeydown({ key: "Home", preventDefault() {} });
+  assert.equal(doc.activeElement, disableBtn);
+  controller.handleContextMenuKeydown({ key: "ArrowUp", preventDefault() {} });
+  assert.equal(doc.activeElement, visibilityBtn);
+  controller.handleContextMenuKeydown({ key: "Escape", preventDefault() {} });
+  assert.equal(menu.hidden, true);
+
+  // Sync advanced menu item after layout flips to advanced -> "Toggle Simple" + aria-checked="true".
+  layout = "advanced";
+  metaNode.dispatch("keydown", { key: "F10", shiftKey: true });
+  assert.equal(advancedBtn.textContent, "Toggle Simple");
+  assert.equal(advancedBtn.getAttribute("aria-checked"), "true");
+
+  // Dispatch disable action -> persists hide key and requests forced payload refresh.
+  controller.handleContextMenuClick({ target: disableBtn });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(promptCalls.at(-1)?.text, "/git-footer-visibility hide webui model");
+  assert.equal(apiCalls.at(-1)?.url, "/api/prompt");
+
+  // Dispatch visibility action -> opens visibility dialog.
+  metaNode.dispatch("contextmenu", { clientX: 20, clientY: 20 });
+  controller.handleContextMenuClick({ target: visibilityBtn });
+  assert.equal(visibilityDialog.open, true);
+}
+
+// Scoped model picker & layout assertions (still in app.js + styles.css).
 assert.match(
   app,
   /const FOOTER_SCOPED_MODEL_LAYOUT_STORAGE_KEY = "pi-webui-footer-scoped-model-layout-v1"[\s\S]*function normalizeFooterScopedModelLayout\(value\)[\s\S]*value === "advanced" \? "advanced" : "flat"[\s\S]*localStorage\.setItem\(FOOTER_SCOPED_MODEL_LAYOUT_STORAGE_KEY, next\)/,

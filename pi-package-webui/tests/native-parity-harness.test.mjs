@@ -60,6 +60,22 @@ for (const pathname of LOCALHOST_ONLY_POST_ROUTES.keys()) {
   assert.match(pathname, /^\/api\//, `${pathname} should be an API route`);
 }
 
+assert.throws(() => requireLocalhostRoute(localReq, "/api/not-registered"), /not registered/, "unregistered localhost routes must fail closed, even for local clients");
+assert.throws(() => requireLocalhostRoute(remoteReq, "/api/update/startup-probe"), /not registered/, "GET-only probes must use requireLocalhost directly, not the POST route registry");
+for (const pathname of ["/api/files/create", "/api/optional-feature-migration/recheck", "/api/optional-feature-migration/dismiss"]) {
+  assert.ok(LOCALHOST_ONLY_POST_ROUTES.has(pathname), `${pathname} must be registered as a localhost-only route`);
+  assert.throws(() => requireLocalhostRoute(remoteReq, pathname), (error) => error.statusCode === 403, `${pathname} must reject remote clients`);
+}
+{
+  // Every route handler that delegates to the registry must have a registry entry, or it would throw at runtime.
+  const serverSource = await readFile(new URL("../bin/pi-webui.mjs", import.meta.url), "utf8");
+  const guardedRoutes = [...serverSource.matchAll(/if \(url\.pathname === "([^"]+)" && req\.method === "[A-Z]+"[^\n]*\{\n\s*requireLocalhostRoute\(req, url\.pathname\);/g)].map((match) => match[1]);
+  assert.ok(guardedRoutes.length >= 20, `expected to find the registry-guarded route handlers, found ${guardedRoutes.length}`);
+  for (const pathname of guardedRoutes) {
+    assert.ok(LOCALHOST_ONLY_POST_ROUTES.has(pathname), `${pathname} calls requireLocalhostRoute but is not registered`);
+  }
+}
+
 for (const guard of parity.guardTaxonomy) {
   assert.ok(TRUST_GUARD_TYPES.has(guard), `trust-boundaries should know parity guard ${guard}`);
 }

@@ -1,3 +1,7 @@
+> **Historical snapshot (`0.10.3` baseline):** This specification captures the `@firstpick/pi-package-webui` `0.10.3` implementation baseline and is no longer updated for every release.
+> For current user-facing features, configuration, and troubleshooting, see [TECHNICAL.md](TECHNICAL.md).
+> For current architecture, endpoints, and contributor contracts, see [DEVELOPMENT.md](DEVELOPMENT.md).
+
 # Pi Web UI current implementation specification
 
 This document describes the behavior implemented by `@firstpick/pi-package-webui` version `0.10.3`. It is a current-state specification, not a roadmap.

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, open, readFile, readdir, realpath, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { terminateProcessTree } from "../process-tree.mjs";
+import { stopProcessTree, terminateProcessTree } from "../process-tree.mjs";
 import { consumeAppRunnerTerminalChunk } from "../app-runner-terminal.mjs";
 
 const APP_RUNNER_CONFIG_FILE = ".pi-webui-runners.json";
@@ -62,10 +62,55 @@ export function createAppRunnerService({
   tabActivitySnapshot,
   recordEvent,
   sendWebuiHelperCommand,
+  spawnChild = spawn,
 }) {
   const appRunnerCommandAvailability = new Map();
+  const pendingStartups = new Map();
   let appRunnerPtyScriptAvailability = { available: false, expiresAt: 0 };
   let appRunnerNodePtyPromise = null;
+
+  function tabStartupKey(tab) {
+    if (!tab) return null;
+    return tab.id ? `id:${tab.id}` : tab;
+  }
+
+  function isStartupReservationCurrent(reservation) {
+    if (!reservation || reservation.cancelled) return false;
+    if (pendingStartups.get(reservation.key) !== reservation) return false;
+    if (reservation.tabId && !hasTab(reservation.tabId)) return false;
+    if ((reservation.tab?.cwd || defaultCwd) !== reservation.cwd) return false;
+    if (reservation.tab?.appRunner?.status === "running") return false;
+    return true;
+  }
+
+  function startupCancellationError(reservation) {
+    if (reservation?.cancelReason) {
+      return makeHttpError(409, `App runner start cancelled: ${reservation.cancelReason}`);
+    }
+    if (reservation?.tabId && !hasTab(reservation.tabId)) {
+      return makeHttpError(409, "App runner start cancelled: tab closed");
+    }
+    if ((reservation?.tab?.cwd || defaultCwd) !== reservation?.cwd) {
+      return makeHttpError(409, "App runner start cancelled: cwd changed");
+    }
+    return makeHttpError(409, "App runner start cancelled");
+  }
+
+  async function terminateOrphanedRunnerChild(run, child) {
+    if (!child) return;
+    if (run.executionMode === "conpty") {
+      try {
+        child.kill?.();
+      } catch {
+        // Best-effort cleanup for a ConPTY candidate that was never attached.
+      }
+      return;
+    }
+    child.on?.("error", () => {});
+    child.stdin?.on?.("error", () => {});
+    terminateProcessTree(child, "SIGKILL");
+    await stopProcessTree(child, { graceMs: 0, killTimeoutMs: 1_500 });
+  }
 
   async function fileStatsIfExists(filePath) {
     try {
@@ -226,7 +271,7 @@ export function createAppRunnerService({
     return [command, ...args].map(shellQuote).join(" ");
   }
 
-  async function spawnAppRunnerChild(run) {
+  async function spawnAppRunnerChild(run, reservation = null) {
     const baseOptions = {
       cwd: run.cwd,
       env: process.env,
@@ -238,6 +283,7 @@ export function createAppRunnerService({
     if (windowsPty) {
       run.executionMode = "conpty";
       const command = await resolveWindowsAppRunnerExecutable(run.command, run.cwd);
+      if (reservation && !isStartupReservationCurrent(reservation)) return null;
       return windowsPty.spawn(command, run.args || [], {
         name: process.env.TERM || "xterm-256color",
         cols: Math.max(20, Number.parseInt(process.env.COLUMNS || "120", 10) || 120),
@@ -248,8 +294,9 @@ export function createAppRunnerService({
       });
     }
     if (await appRunnerScriptPtyAvailable(run.cwd)) {
+      if (reservation && !isStartupReservationCurrent(reservation)) return null;
       run.executionMode = "pty";
-      return spawn("script", [
+      return spawnChild("script", [
         "-q",
         "-e",
         "-f",
@@ -266,8 +313,9 @@ export function createAppRunnerService({
         },
       });
     }
+    if (reservation && !isStartupReservationCurrent(reservation)) return null;
     run.executionMode = "pipe";
-    return spawn(run.command, run.args || [], baseOptions);
+    return spawnChild(run.command, run.args || [], baseOptions);
   }
 
   function appRunnerCandidate({ id, label, kind, command, args = [], projectFile = "", description = "", shortDisplayCommand = "", priority = 100, cwd = "", custom = false, configFile = "" }) {
@@ -1509,66 +1557,102 @@ export function createAppRunnerService({
   }
 
   async function startAppRunner(tab, runnerId) {
+    if (!tab) throw makeHttpError(400, "Active tab is required to start an app runner");
     if (tab.appRunner?.status === "running") throw makeHttpError(409, `App runner already running: ${tab.appRunner.displayCommand}`);
-    const runners = await detectAppRunners(tab);
-    const runner = runners.find((item) => item.id === runnerId) || (runners.length === 1 && !runnerId ? runners[0] : null);
-    if (!runner) throw makeHttpError(400, "Selected app runner is unavailable in this tab cwd");
-
-    const run = {
-      id: randomUUID(),
-      runnerId: runner.id,
-      kind: runner.kind,
-      label: runner.label,
-      command: runner.command,
-      args: runner.args || [],
-      displayCommand: runner.displayCommand,
-      cwd: runner.cwd || tab.cwd,
-      status: "running",
-      startedAt: new Date().toISOString(),
-      lines: [],
-      lineCount: 0,
-      outputChars: 0,
-      stdinClosed: false,
-      stdinWrites: 0,
-    };
-    appendAppRunnerLine(run, `$ ${run.displayCommand}`);
-    const child = await spawnAppRunnerChild(run);
-    run.child = child;
-    run.pid = child.pid;
-    tab.appRunner = run;
-
-    if (run.executionMode === "conpty") {
-      run.ptyDisposables = [
-        child.onData((chunk) => appendAppRunnerChunk(tab, run, chunk, "stdout")),
-        child.onExit(({ exitCode, signal }) => finishAppRunner(tab, run, { exitCode, signal })),
-      ];
-    } else {
-      child.stdin?.on("error", (error) => {
-        run.stdinClosed = true;
-        run.stdinError = sanitizeError(error);
-        if (run.status === "running") {
-          appendAppRunnerLine(run, `# stdin error: ${run.stdinError}`);
-          scheduleAppRunnerBroadcast(tab);
-        }
-      });
-      child.stdin?.on("close", () => {
-        run.stdinClosed = true;
-        if (run.status === "running") scheduleAppRunnerBroadcast(tab);
-      });
-      child.stdout.on("data", (chunk) => appendAppRunnerChunk(tab, run, chunk, "stdout"));
-      child.stderr.on("data", (chunk) => appendAppRunnerChunk(tab, run, chunk, "stderr"));
-      child.on("error", (error) => finishAppRunner(tab, run, { error: sanitizeError(error) }));
-      child.on("exit", (exitCode, signal) => finishAppRunner(tab, run, { exitCode, signal }));
+    const key = tabStartupKey(tab);
+    const existingReservation = pendingStartups.get(key);
+    if (existingReservation && !existingReservation.cancelled) {
+      throw makeHttpError(409, "App runner is already starting in this tab");
     }
+    const reservation = {
+      key,
+      tab,
+      tabId: tab.id || "",
+      cwd: tab.cwd || defaultCwd,
+      runnerId: String(runnerId || ""),
+      cancelled: false,
+      cancelReason: "",
+    };
+    pendingStartups.set(key, reservation);
 
-    recordEvent({ type: "webui_app_runner_start", tabId: tab.id, tabTitle: tab.title, command: run.displayCommand, cwd: run.cwd, pid: run.pid });
-    broadcastAppRunnerState(tab);
-    return { runners, customRunnerConfig: await getCustomAppRunnerConfigData(tab), activeRun: publicAppRunnerState(run), cwd: tab.cwd };
+    try {
+      const runners = await detectAppRunners(tab);
+      if (!isStartupReservationCurrent(reservation)) throw startupCancellationError(reservation);
+      const runner = runners.find((item) => item.id === runnerId) || (runners.length === 1 && !runnerId ? runners[0] : null);
+      if (!runner) throw makeHttpError(400, "Selected app runner is unavailable in this tab cwd");
+
+      const run = {
+        id: randomUUID(),
+        runnerId: runner.id,
+        kind: runner.kind,
+        label: runner.label,
+        command: runner.command,
+        args: runner.args || [],
+        displayCommand: runner.displayCommand,
+        cwd: runner.cwd || reservation.cwd,
+        status: "running",
+        startedAt: new Date().toISOString(),
+        lines: [],
+        lineCount: 0,
+        outputChars: 0,
+        stdinClosed: false,
+        stdinWrites: 0,
+      };
+      appendAppRunnerLine(run, `$ ${run.displayCommand}`);
+      const child = await spawnAppRunnerChild(run, reservation);
+      if (!isStartupReservationCurrent(reservation)) {
+        await terminateOrphanedRunnerChild(run, child);
+        throw startupCancellationError(reservation);
+      }
+      run.child = child;
+      run.pid = child.pid;
+      tab.appRunner = run;
+      if (pendingStartups.get(key) === reservation) pendingStartups.delete(key);
+
+      if (run.executionMode === "conpty") {
+        run.ptyDisposables = [
+          child.onData((chunk) => appendAppRunnerChunk(tab, run, chunk, "stdout")),
+          child.onExit(({ exitCode, signal }) => finishAppRunner(tab, run, { exitCode, signal })),
+        ];
+      } else {
+        child.stdin?.on("error", (error) => {
+          run.stdinClosed = true;
+          run.stdinError = sanitizeError(error);
+          if (run.status === "running") {
+            appendAppRunnerLine(run, `# stdin error: ${run.stdinError}`);
+            scheduleAppRunnerBroadcast(tab);
+          }
+        });
+        child.stdin?.on("close", () => {
+          run.stdinClosed = true;
+          if (run.status === "running") scheduleAppRunnerBroadcast(tab);
+        });
+        child.stdout.on("data", (chunk) => appendAppRunnerChunk(tab, run, chunk, "stdout"));
+        child.stderr.on("data", (chunk) => appendAppRunnerChunk(tab, run, chunk, "stderr"));
+        child.on("error", (error) => finishAppRunner(tab, run, { error: sanitizeError(error) }));
+        child.on("exit", (exitCode, signal) => finishAppRunner(tab, run, { exitCode, signal }));
+      }
+
+      recordEvent({ type: "webui_app_runner_start", tabId: tab.id, tabTitle: tab.title, command: run.displayCommand, cwd: run.cwd, pid: run.pid });
+      broadcastAppRunnerState(tab);
+      return { runners, customRunnerConfig: await getCustomAppRunnerConfigData(tab), activeRun: publicAppRunnerState(run), cwd: tab.cwd };
+    } finally {
+      if (pendingStartups.get(key) === reservation) pendingStartups.delete(key);
+    }
   }
 
   function stopAppRunnerForTab(tab, reason = "stop requested", { force = false } = {}) {
+    const key = tabStartupKey(tab);
+    const pending = key ? pendingStartups.get(key) : null;
+    let cancelledPending = false;
+    if (pending) {
+      pending.cancelled = true;
+      pending.cancelReason = reason;
+      pendingStartups.delete(key);
+      cancelledPending = true;
+    }
     const run = tab?.appRunner;
-    if (!run || run.status !== "running") return false;
+    if (!run || run.status !== "running") return cancelledPending;
     run.stopping = true;
     const action = run.executionMode === "conpty" && !force
       ? "sending Ctrl+C"
@@ -1591,6 +1675,8 @@ export function createAppRunnerService({
   }
 
   function clearAppRunnerForTab(tab) {
+    const key = tabStartupKey(tab);
+    if (key && pendingStartups.has(key)) return false;
     if (!tab?.appRunner || tab.appRunner.status === "running") return false;
     tab.appRunner = null;
     broadcastAppRunnerState(tab);

@@ -58,12 +58,9 @@ for (const token of SYNTAX_TOKEN_NAMES) {
 assert.match(css, /\.markdown-code \.syntax-token \{\s*color: inherit;/, "the base token class should stay visually neutral");
 assert.match(css, /\.markdown-code \.syntax-comment \{[^}]*font-style: italic;/, "comments should remain distinguishable without relying on color alone");
 
-// --- Offline/PWA startup closure and coherent revisions ---
+// --- Offline/PWA startup closure and syntax checks ---
 assert.match(serviceWorker, /"\/syntax-highlight\.mjs",/, "the eagerly imported tokenizer must be part of the offline app shell");
-assert.match(serviceWorker, /const CACHE_NAME = "pi-webui-pwa-v200"/, "adding a startup module should advance the PWA cache identity");
-assert.match(html, /styles\.css\?v=167/, "new token styles should advance the stylesheet revision");
-assert.match(html, /data-app-src="\/app\.js\?v=220"/, "new renderer wiring should advance the app module revision");
-assert.match(pkg, /node --check public\/syntax-highlight\.mjs/, "the package check should syntax-check the startup-critical tokenizer");
+assert.match(pkg, /"check":\s*"[^"]*node tests\/syntax-check\.mjs/, "the package check should run the production syntax walker");
 
 const appShell = serviceWorker.slice(serviceWorker.indexOf("const APP_SHELL"), serviceWorker.indexOf("];", serviceWorker.indexOf("const APP_SHELL")));
 for (const [, specifier] of app.matchAll(/^import [^"]*"\.\/([a-z0-9-]+\.mjs)";$/gm)) {

@@ -1,5 +1,6 @@
 import { watch as watchDirectory } from "node:fs";
 import path from "node:path";
+import { sharedDirectoryWatcherPool } from "./live-directory-watcher.mjs";
 
 export const WORKSPACE_FILES_LIVE_WATCH_DEBOUNCE_MS = 250;
 export const WORKSPACE_FILES_LIVE_WATCH_MAX_WAIT_MS = 2_000;
@@ -14,12 +15,13 @@ function canonicalRoot(value) {
 }
 
 export function createWorkspaceFilesLiveWatcher({
-  watch = watchDirectory,
+  watch: watchImpl = watchDirectory,
   debounceMs = WORKSPACE_FILES_LIVE_WATCH_DEBOUNCE_MS,
   maxWaitMs = WORKSPACE_FILES_LIVE_WATCH_MAX_WAIT_MS,
   onChange = () => {},
   onError = () => {},
 } = {}) {
+  const watch = sharedDirectoryWatcherPool(watchImpl).watch;
   const roots = new Map();
   const tabRoots = new Map();
   const delayMs = Math.max(0, Number(debounceMs) || 0);
@@ -89,6 +91,9 @@ export function createWorkspaceFilesLiveWatcher({
     try {
       record.watcher = watch(root, { recursive: true, persistent: false }, () => scheduleChange(root));
       record.watcher.on?.("error", (error) => failRoot(root, error));
+      record.watcher.on?.("close", () => {
+        if (roots.get(root) === record) closeRoot(root, { clearTabs: true });
+      });
       return record;
     } catch (error) {
       roots.delete(root);

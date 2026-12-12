@@ -180,3 +180,34 @@ test("same-tab session identity changes invalidate session and project actions",
     assertRejected({ ...action, target: { ...action.target, sessionIdentity: undefined } }, currentTarget, /session/i);
   }
 });
+
+test("category field is indexed by action search", () => {
+  const items = [
+    { label: "Controls", category: "Settings", description: "Open appearance" },
+    { label: "Files", category: "Project", description: "Browse workspace" },
+  ];
+  assert.deepEqual(filterActionItems(items, "settings"), [items[0]]);
+  assert.deepEqual(filterActionItems(items, "project"), [items[1]]);
+});
+
+test("draft-ok validates live tabs like session and validates drafts by generation, draftId, and cwd", () => {
+  const liveAction = { scope: "draft-ok", target: { ...sessionTarget, cwd: "/project", draftId: null } };
+  assert.deepEqual(checkActionTarget(liveAction, currentTarget), { ok: true, reason: "" });
+  assertRejected(liveAction, { ...currentTarget, tabId: "tab-b" }, /thread/i);
+  assertRejected(liveAction, { ...currentTarget, generation: 5 }, /session/i);
+  assertRejected(liveAction, { ...currentTarget, sessionIdentity: "session-b" }, /session/i);
+
+  const draftCurrent = Object.freeze({ tabId: null, generation: 2, sessionIdentity: "0:", cwd: "/project", draftId: "draft-1", liveTabIds: [] });
+  const draftAction = { scope: "draft-ok", target: { tabId: null, generation: 2, sessionIdentity: "0:", cwd: "/project", draftId: "draft-1" } };
+  assert.deepEqual(checkActionTarget(draftAction, draftCurrent), { ok: true, reason: "" });
+  // Same-folder switch to a different draft ID must reject
+  assertRejected(draftAction, { ...draftCurrent, draftId: "draft-2" }, /draft/i);
+  // Changed cwd on same draft ID must reject
+  assertRejected(draftAction, { ...draftCurrent, cwd: "/other" }, /directory/i);
+  // Switching from draft to a live tab must reject
+  assertRejected(draftAction, currentTarget, /thread/i);
+  // Generation change must reject
+  assertRejected(draftAction, { ...draftCurrent, generation: 3 }, /session/i);
+  // Invalid generation must reject
+  assertRejected({ scope: "draft-ok", target: { tabId: null, generation: -1, cwd: "/project", draftId: "draft-1" } }, draftCurrent, /generation/i);
+});

@@ -6,12 +6,13 @@ import { createServer } from "node:net";
 import { lstat, readFile, rename, rm, realpath } from "node:fs/promises";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { terminateProcessTree } from "../lib/process-tree.mjs";
+import { terminateProcessTree, stopProcessTree } from "../lib/process-tree.mjs";
 import { acknowledgeUpdateFence, assertEffectAdmission, effectLockForRoot, readSharedJob, registerUpdateParticipant, sharedUpdateRoot, unregisterUpdateParticipant } from "../lib/update/coordination.mjs";
 import {
   PI_RPC_JSONL_LINE_MAX_BYTES,
   RPC_SUPERVISOR_EVENT_RING_LIMIT,
   RPC_SUPERVISOR_EVENT_RING_MAX_BYTES,
+  RPC_SUPERVISOR_MAX_FRAME_BYTES,
   RPC_SUPERVISOR_PROTOCOL,
   RPC_SUPERVISOR_REQUEST_DEDUPE_LIMIT,
   RPC_SUPERVISOR_TAB_LIMIT,
@@ -27,8 +28,8 @@ import {
   appendSupervisorJournal,
   defaultAgentDir,
   ensureSupervisorRuntime,
+  inspectSupervisorState,
   newSupervisorToken,
-  readSupervisorState,
   removeSupervisorState,
   sanitizedSupervisorEnvironment,
   supervisorPaths,
@@ -41,6 +42,10 @@ const EMPTY_IDLE_GRACE_MS = 1_500;
 const CHILD_STOP_GRACE_MS = 3_000;
 const CHILD_STDIN_WRITE_TIMEOUT_MS = 2_000;
 const STARTUP_NATIVE_READINESS_TIMEOUT_MS = 5_000;
+// One legal frame may always be in flight; beyond that, a controller that does
+// not read is disconnected once its unflushed backlog would exceed one more
+// maximum frame. Supervised tabs keep running for the next controller.
+const DEFAULT_OUTBOUND_QUEUE_MAX_BYTES = 2 * RPC_SUPERVISOR_MAX_FRAME_BYTES;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const READ_ONLY_RPC_COMMANDS = new Set(["get_state", "get_messages", "get_session_stats", "get_available_models", "get_commands", "get_available_commands"]);
 
@@ -49,16 +54,21 @@ function requestIdForErrorFrame(frame) {
 }
 
 function cliOptions(argv) {
-  const options = { agentDir: defaultAgentDir(), port: undefined, runtimeDir: undefined };
+  const options = { agentDir: defaultAgentDir(), port: undefined, runtimeDir: undefined, outboundQueueMaxBytes: DEFAULT_OUTBOUND_QUEUE_MAX_BYTES };
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === "--agent-dir") options.agentDir = argv[++index];
     else if (value === "--port") options.port = Number(argv[++index]);
     else if (value === "--runtime-dir") options.runtimeDir = argv[++index];
+    // Diagnostic/test override; production launches use the default bound.
+    else if (value === "--outbound-queue-max-bytes") options.outboundQueueMaxBytes = Number(argv[++index]);
     else throw new Error(`Unknown option: ${value}`);
   }
   if (!options.agentDir || !Number.isInteger(options.port) || options.port < 1 || options.port > 65535) {
     throw new Error("Usage: pi-webui-rpc-supervisor --agent-dir <private-agent-dir> --port <1-65535> [--runtime-dir <private-dir>]");
+  }
+  if (!Number.isInteger(options.outboundQueueMaxBytes) || options.outboundQueueMaxBytes < 1) {
+    throw new Error("--outbound-queue-max-bytes must be a positive integer");
   }
   return options;
 }
@@ -92,7 +102,9 @@ function exitPromise(child, timeoutMs = CHILD_STOP_GRACE_MS) {
 }
 
 class SupervisorHost {
-  constructor(paths, port, agentDir) {
+  constructor(paths, port, agentDir, { outboundQueueMaxBytes = DEFAULT_OUTBOUND_QUEUE_MAX_BYTES } = {}) {
+    this.outboundQueueMaxBytes = outboundQueueMaxBytes;
+    this.admissionMonitor = null;
     this.port = port;
     this.agentDir = path.resolve(agentDir);
     this.childRecoveryUrl = process.env.PI_WEBUI_RECOVERY_URL;
@@ -122,7 +134,11 @@ class SupervisorHost {
 
   async start() {
     await ensureSupervisorRuntime(this.paths);
-    const current = await readSupervisorState(this.paths);
+    const inspected = await inspectSupervisorState(this.paths);
+    // An unreadable or corrupt descriptor may still describe a live owner.
+    // Never unlink its socket or start a competing host on a guess.
+    if (inspected.status === "corrupt" || inspected.status === "unreadable") throw inspected.error;
+    const current = inspected.state;
     if (current) {
       if (supervisorPidIsAlive(current.pid)) {
         throw Object.assign(new Error(`Refusing to replace live RPC supervisor ${current.pid}`), { code: "RPC_SUPERVISOR_LIVE_STATE" });
@@ -135,7 +151,8 @@ class SupervisorHost {
     } else if (process.platform !== "win32") {
       // No descriptor exists to identify an incumbent. This can only clean an
       // orphaned local socket; a recorded live supervisor is never removed.
-      await rm(this.paths.socketPath, { force: true }).catch(() => {});
+      const orphan = await lstat(this.paths.socketPath).catch(() => null);
+      if (orphan?.isSocket()) await rm(this.paths.socketPath, { force: true }).catch(() => {});
     }
     this.server = createServer((socket) => this.accept(socket));
     this.server.on("error", (error) => {
@@ -205,7 +222,17 @@ class SupervisorHost {
     // Frames from Pi are local transport data, not persisted metadata. Never
     // strip or truncate them here; explicit frame-size validation rejects an
     // oversized record instead of silently changing it.
-    try { client.socket.write(encodeFrame(frame)); } catch { client.socket.destroy(); }
+    let encoded;
+    try { encoded = encodeFrame(frame); } catch { client.socket.destroy(); return; }
+    const queued = client.socket.writableLength;
+    if (queued > 0 && queued + Buffer.byteLength(encoded) > this.outboundQueueMaxBytes) {
+      // A stalled controller must not grow supervisor memory without bound.
+      // Its replacement reattaches with a cursor and receives an honest gap.
+      client.evicted = true;
+      client.socket.destroy();
+      return;
+    }
+    try { client.socket.write(encoded); } catch { client.socket.destroy(); }
   }
 
   sendError(client, requestId, error) {
@@ -368,7 +395,13 @@ class SupervisorHost {
   }
 
   monitorUpdateAdmission() {
-    setInterval(async () => {
+    if (this.admissionMonitor) return;
+    let running = false;
+    this.admissionMonitor = setInterval(async () => {
+      // Filesystem acknowledgements can outlast the interval; overlapping
+      // ticks could publish a stale idle verdict after a newer busy one.
+      if (running) return;
+      running = true;
       try {
         for (const effect of this.updateParticipant.canonicalRoots) {
           const lock = await effectLockForRoot(this.updateStateRoot, effect);
@@ -378,7 +411,9 @@ class SupervisorHost {
           await acknowledgeUpdateFence(this.updateParticipant, { token: lock.token, effects: [effect] }, idle);
         }
       } catch (error) { console.warn(`Update admission acknowledgement failed: ${publicError(error)}`); }
-    }, 250).unref();
+      finally { running = false; }
+    }, 250);
+    this.admissionMonitor.unref();
   }
 
   replayFor(cursor) {
@@ -712,6 +747,10 @@ class SupervisorHost {
     }
     if (payload?.type === "agent_start" || payload?.type === "compaction_start") tab.working = true;
     if (payload?.type === "agent_settled" || payload?.type === "compaction_end") tab.working = false;
+    // OMP reports quiescence with session_settled, or with a prompt_result
+    // for input that never invoked the agent (lib/agent-backend.mjs).
+    if (payload?.type === "session_settled" ||
+        (payload?.type === "prompt_result" && payload.agentInvoked === false && payload.sessionSettled === true)) tab.working = false;
     if (payload?.type === "response" && payload.command === "get_state" && payload.success !== false) {
       tab.working = payload.data?.isStreaming === true || payload.data?.isCompacting === true;
     }
@@ -783,16 +822,18 @@ class SupervisorHost {
     if (!tab.child) return;
     const child = tab.child;
     this.emit(tab.id, { type: "pi_process_stopping", reason });
-    terminateProcessTree(child, "SIGTERM");
-    await exitPromise(child);
+    // Escalate on the whole owned group even after the Pi leader exits, so a
+    // descendant that ignores SIGTERM cannot outlive its tab.
+    const stopResult = await stopProcessTree(child, { graceMs: CHILD_STOP_GRACE_MS, killTimeoutMs: 1_000 });
     if (tabRunning(tab)) {
       terminateProcessTree(child, "SIGKILL");
       await exitPromise(child, 1_000);
     }
-    if (tabRunning(tab)) {
-      throw Object.assign(new Error(`Pi RPC process ${child.pid || "unknown"} did not stop for ${reason}`), {
-        code: "RPC_SUPERVISOR_CHILD_STOP_TIMEOUT",
-      });
+    if (tabRunning(tab) || stopResult?.ok === false) {
+      throw Object.assign(
+        new Error(stopResult?.error?.message || `Pi RPC process ${child.pid || "unknown"} did not stop for ${reason}`),
+        { code: stopResult?.error?.code || "RPC_SUPERVISOR_CHILD_STOP_TIMEOUT" },
+      );
     }
     this.rejectPending(tab, new Error(`Pi RPC process stopped for ${reason}`));
   }
@@ -830,9 +871,12 @@ class SupervisorHost {
   }
 }
 
+// The launcher reads stderr only until state is published, then closes its
+// end. Later diagnostics must not crash this detached owner with EPIPE.
+process.stderr.on("error", () => {});
 const options = cliOptions(process.argv.slice(2));
 const paths = await supervisorPaths(options);
-const host = new SupervisorHost(paths, options.port, options.agentDir);
+const host = new SupervisorHost(paths, options.port, options.agentDir, { outboundQueueMaxBytes: options.outboundQueueMaxBytes });
 const effects = (() => {
   try { return JSON.parse(process.env.PI_WEBUI_UPDATE_EFFECT_ROOTS || "[]"); } catch { return []; }
 })();
