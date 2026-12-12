@@ -92,12 +92,64 @@ test('message copy and edit retry cancellation retain draft', async ({ page, own
   await preserve(page, ownership);
 });
 
-test('focused split close preserves source and split sessions', async ({ page, ownership }, info) => {
+test('focused split keeps Compact controls and preserves source and split sessions', async ({ page, ownership }, info) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('pi-webui-mobile-shell-v2', 'preview');
+    localStorage.setItem('pi-webui-tablet-shell-v2', 'preview');
+    const raw = JSON.stringify({
+      type: 'firstpick.git-footer-status.footer', version: 1, generatedAt: Date.now(), visibility: {},
+      main: [{ key: 'tokens', label: 'tokens', value: '320' }, { key: 'context', label: 'context', value: '2%' }],
+      meta: [{ key: 'cwd', label: 'cwd', value: 'project' }, { key: 'model', label: 'model', value: 'fake/fake-model' },
+        { key: 'thinking', label: 'effort', value: 'off' }],
+    });
+    localStorage.setItem('pi-webui-git-footer-webui-payload-cache', JSON.stringify({ raw, cwd: '', savedAt: Date.now() }));
+  });
+  await page.route('**/api/commands*', route => route.fulfill({
+    json: { ok: true, data: { commands: [{ name: 'git-footer-refresh', source: 'extension' }] } },
+  }));
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await ready(page, ownership);
   await page.locator(`[data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-split-button`).click();
   await expect(page.locator('#terminalSplitShell')).toBeVisible();
   const splitId = await page.locator('#terminalSplitFrame').getAttribute('data-tab-id');
+  const split = page.frameLocator('#terminalSplitFrame');
+  await expect(split.locator('#chat')).toContainText('fake answer');
+  await page.mouse.move(500, 400);
+  await split.locator('#promptInput').fill('independent draft');
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await expect(split.locator('.footer-line-main')).toBeVisible();
+  await expect.poll(async () => (await split.locator('#chat').boundingBox()).y)
+    .toBe((await page.locator('#chat').boundingBox()).y);
   await page.screenshot({ path: info.outputPath('focused-split.png') });
+  const marker = await page.addStyleTag({ content: '#terminalSplitShell { outline: 3px solid #26baa9; outline-offset: -3px; }' });
+  await page.screenshot({ path: info.outputPath('focused-split-marked.png') });
+  await marker.evaluate(node => node.remove());
+  await expect(split.locator('#focusedWorkspace #chat')).toBeVisible();
+  await expect(split.locator('.focused-rail')).toBeHidden();
+  await expect(split.locator('#focusedWorkspaceNavigation')).toBeHidden();
+  await expect(split.locator('#busyPromptBehaviorTag')).toBeHidden();
+  await expect(split.locator('#composerActionsButton')).toHaveText('More');
+  await expect(split.locator('#composerActionsPanel')).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(split.locator('#focusedWorkspace #chat')).toBeVisible();
+  await expect(split.locator('#composerActionsButton')).toBeVisible();
+  await expect(split.locator('.footer-line-main')).toBeVisible();
+  await expect(split.locator('.footer-line-meta .footer-model')).toBeVisible();
+  await expect(split.locator('.footer-details-toggle')).toBeHidden();
+  await expect(split.locator('body')).not.toHaveClass(/mobile-keyboard-open/);
+  await page.screenshot({ path: info.outputPath('focused-split-narrow.png') });
+  await split.locator('#composerActionsButton').click({ timeout: 5000 });
+  await expect(split.locator('#composerActionsPanel')).toBeVisible();
+  await expect(page.locator('#composerActionsPanel')).toBeHidden();
+  await split.locator('#composerActionsButton').press('Escape');
+  await expect(split.locator('#composerActionsPanel')).toBeHidden();
+  const overview = split.getByRole('button', { name: 'Overview', exact: true });
+  await overview.click({ timeout: 5000 });
+  await expect(split.locator('.conversation-overview')).toBeVisible();
+  await expect(page.locator('.conversation-overview')).toBeHidden();
+  await overview.click({ timeout: 5000 });
+  await expect(split.locator('#promptInput')).toHaveValue('independent draft');
+  await expect(page.locator('#promptInput')).toHaveValue('original draft');
   await page.locator('#terminalSplitCloseButton').click();
   await expect(page.locator('#terminalSplitShell')).toBeHidden();
   expect((await ownership.api('/api/tabs')).tabs.map(tab => tab.id)).toContain(splitId);

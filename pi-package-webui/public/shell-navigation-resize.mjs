@@ -8,17 +8,38 @@ export function createNavigationResize({ element, handle, onCommit }) {
   let drag = null;
   let enabled = false;
   let disposed = false;
+  let observedWidth = null;
+  let lastWidth = null;
+  let lastMax = null;
   const removers = [];
-  const limit = () => Math.max(NAVIGATION_WIDTH_MIN,
-    Math.min(NAVIGATION_WIDTH_MAX, Math.floor(element.getBoundingClientRect().width - 46 - 480)));
-  const clamp = value => Math.max(NAVIGATION_WIDTH_MIN, Math.min(limit(), Math.round(value)));
-  const width = () => clamp(drag?.width ?? preferred);
-  function render() {
-    element.style.setProperty('--focused-navigation-width', `${width()}px`);
-    handle.setAttribute('aria-valuemin', String(NAVIGATION_WIDTH_MIN));
-    handle.setAttribute('aria-valuemax', String(limit()));
-    handle.setAttribute('aria-valuenow', String(width()));
-    handle.setAttribute('aria-valuetext', `${width()} pixels`);
+  const containerWidth = () => {
+    if (observedWidth !== null) return observedWidth;
+    const measured = element.getBoundingClientRect().width;
+    if (measured > 0) observedWidth = measured;
+    return measured;
+  };
+  const limitFor = (available) => Math.max(NAVIGATION_WIDTH_MIN,
+    Math.min(NAVIGATION_WIDTH_MAX, Math.floor(available - 46 - 480)));
+  const limit = () => limitFor(containerWidth());
+  const clamp = (value, max = limit()) => Math.max(NAVIGATION_WIDTH_MIN, Math.min(max, Math.round(value)));
+  const width = (max = limit()) => clamp(drag?.width ?? preferred, max);
+  function render({ measure = false } = {}) {
+    if (measure) {
+      const measured = element.getBoundingClientRect().width;
+      if (measured > 0) observedWidth = measured;
+    }
+    const max = limit();
+    const current = width(max);
+    if (current === lastWidth && max === lastMax) return;
+    if (current !== lastWidth) {
+      element.style.setProperty('--focused-navigation-width', `${current}px`);
+      handle.setAttribute('aria-valuenow', String(current));
+      handle.setAttribute('aria-valuetext', `${current} pixels`);
+    }
+    if (lastMax === null) handle.setAttribute('aria-valuemin', String(NAVIGATION_WIDTH_MIN));
+    if (max !== lastMax) handle.setAttribute('aria-valuemax', String(max));
+    lastWidth = current;
+    lastMax = max;
   }
   function listen(type, callback) {
     handle.addEventListener(type, callback);
@@ -50,7 +71,10 @@ export function createNavigationResize({ element, handle, onCommit }) {
     if (!enabled || event.button !== 0 || drag) return;
     event.preventDefault();
     handle.focus({ preventScroll: true });
-    drag = { pointerId: event.pointerId, x: event.clientX, start: width(), width: width() };
+    const measured = element.getBoundingClientRect().width;
+    if (measured > 0) observedWidth = measured;
+    const current = width();
+    drag = { pointerId: event.pointerId, x: event.clientX, start: current, width: current };
     handle.setPointerCapture(event.pointerId);
     element.ownerDocument.addEventListener('keydown', cancelDragOnEscape, true);
     element.classList.add('focused-navigation-resizing');
@@ -77,23 +101,33 @@ export function createNavigationResize({ element, handle, onCommit }) {
     if (!enabled) return;
     if (drag || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
+    const measured = element.getBoundingClientRect().width;
+    if (measured > 0) observedWidth = measured;
+    const max = limit();
     const step = event.shiftKey ? 50 : 10;
-    const next = event.key === 'Home' ? NAVIGATION_WIDTH_MIN : event.key === 'End' ? limit()
-      : width() + (event.key === 'ArrowLeft' ? -step : step);
-    save(clamp(next));
+    const next = event.key === 'Home' ? NAVIGATION_WIDTH_MIN : event.key === 'End' ? max
+      : width(max) + (event.key === 'ArrowLeft' ? -step : step);
+    save(clamp(next, max));
   });
-  const observer = new element.ownerDocument.defaultView.ResizeObserver(render);
+  const observer = new element.ownerDocument.defaultView.ResizeObserver((entries) => {
+    const entry = entries?.[entries.length - 1];
+    const nextWidth = entry?.borderBoxSize?.[0]?.inlineSize ?? entry?.contentRect?.width;
+    if (Number.isFinite(nextWidth) && nextWidth > 0) observedWidth = nextWidth;
+    render();
+  });
   observer.observe(element);
   return {
     update({ navigationWidth, active }) {
       if (disposed) return;
+      const nextPreferred = Number.isInteger(navigationWidth)
+        ? Math.max(NAVIGATION_WIDTH_MIN, Math.min(NAVIGATION_WIDTH_MAX, navigationWidth))
+        : NAVIGATION_WIDTH_DEFAULT;
+      const changed = enabled !== active || preferred !== nextPreferred;
       enabled = active;
       handle.hidden = !enabled;
       if (!enabled) finish(false);
-      preferred = Number.isInteger(navigationWidth)
-        ? Math.max(NAVIGATION_WIDTH_MIN, Math.min(NAVIGATION_WIDTH_MAX, navigationWidth))
-        : NAVIGATION_WIDTH_DEFAULT;
-      render();
+      preferred = nextPreferred;
+      if (changed || lastWidth === null) render();
     },
     dispose() {
       if (disposed) return;

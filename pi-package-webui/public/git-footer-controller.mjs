@@ -839,6 +839,8 @@ export function createGitFooterController(deps = {}) {
     getMobileShellState = () => ({ route: "chat", surface: "none" }),
     mobileNavigate = () => {},
     getFooterModelPickerOpen = () => false,
+    isOverviewPicker = () => false,
+    onBranchChanged = () => {},
     setFooterModelPickerOpen = () => {},
     setFooterModelPickerOpenRaw = () => {},
     getFooterThinkingPickerOpen = () => false,
@@ -2284,6 +2286,7 @@ export function createGitFooterController(deps = {}) {
       if (create) updateBranchCreateDraft({ name: "" });
       if (tabContext?.tabId) {
         applyOptimisticBranch(switchedBranch, tabContext);
+        onBranchChanged();
       } else {
         refreshDraftGitFooter(getActiveDraftContext()).catch(() => {});
       }
@@ -2941,10 +2944,11 @@ export function createGitFooterController(deps = {}) {
     const statusBar = elements.statusBar;
     if (!statusBar) return;
     const tab = getActiveTab();
+    const pickerVisible = key => isOverviewPicker() || gitFooterPayloadVisible(payload, key);
     if (!gitFooterPayloadVisible(payload, "webui-details-button")) setMobileFooterExpandedRaw(false);
-    if (!gitFooterPayloadVisible(payload, "webui-model-picker")) setFooterModelPickerOpenRaw(false);
-    if (!gitFooterPayloadVisible(payload, "webui-thinking-picker")) setFooterThinkingPickerOpenRaw(false);
-    if (!gitFooterPayloadVisible(payload, "webui-branch-picker")) footerBranchPickerOpen = false;
+    if (!pickerVisible("webui-model-picker")) setFooterModelPickerOpenRaw(false);
+    if (!pickerVisible("webui-thinking-picker")) setFooterThinkingPickerOpenRaw(false);
+    if (!pickerVisible("webui-branch-picker")) footerBranchPickerOpen = false;
     const pickerKey = pickerStateKey(payload);
     const mainKeys = payload.main.map(gitFooterChipShapeKey);
     const metaKeys = payload.meta.map(gitFooterChipShapeKey);
@@ -2998,9 +3002,9 @@ export function createGitFooterController(deps = {}) {
     const statusChildren = [row1, row2];
     if (gitFooterPayloadVisible(payload, "webui-refresh-button")) statusChildren.push(renderRefreshButton());
     statusBar.append(...statusChildren);
-    if (getFooterModelPickerOpen() && gitFooterPayloadVisible(payload, "webui-model-picker")) statusBar.append(renderFooterModelPicker());
-    if (getFooterThinkingPickerOpen() && gitFooterPayloadVisible(payload, "webui-thinking-picker")) statusBar.append(renderFooterThinkingPicker());
-    if (footerBranchPickerOpen && gitFooterPayloadVisible(payload, "webui-branch-picker")) statusBar.append(renderBranchPicker());
+    if (getFooterModelPickerOpen() && pickerVisible("webui-model-picker")) statusBar.append(renderFooterModelPicker());
+    if (getFooterThinkingPickerOpen() && pickerVisible("webui-thinking-picker")) statusBar.append(renderFooterThinkingPicker());
+    if (footerBranchPickerOpen && pickerVisible("webui-branch-picker")) statusBar.append(renderBranchPicker());
     gitFooterRenderCache = { pickerKey, mainKeys, metaKeys, mainNodes, metaNodes };
     setMobileFooterExpanded(getMobileFooterExpanded());
     updateFooterModelPickerPosition();

@@ -39,6 +39,7 @@ import { resolveScopedModelsFromPatterns } from "../lib/scoped-models.mjs";
 import { projectIntercomConversations } from "../lib/intercom-conversations.mjs";
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
+import { isCompletedAssistantReply } from "../public/assistant-replies.mjs";
 import {
   readSessionSummaryPreferences,
   supportedSessionSummaryThinkingLevels,
@@ -56,6 +57,7 @@ import { attachWebuiStartup, consumeWebuiStartupEnvironment, discoverStartAttach
 import { deriveSupervisorRecoveryToken } from "../lib/rpc-supervisor-protocol.mjs";
 import { readSupervisorState, supervisorPaths } from "../lib/rpc-supervisor-state.mjs";
 import {
+  canonicalSessionPath,
   collectOpenSessionFiles,
   deleteSessionFile,
   isSessionPathAllowed,
@@ -89,7 +91,9 @@ import { packageOwnerRoot } from "../lib/update/package-layout.mjs";
 import { updateStatePaths } from "../lib/update/journal.mjs";
 import { createRestoreFile, listenWithRetry, probeStartupRestore, readRestoreFileOnce, sweepRestoreFiles } from "../lib/update/supervisor.mjs";
 import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optional-feature-catalog.mjs";
+import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-editors.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
+import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
@@ -4769,6 +4773,16 @@ try {
 }
 
 const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
+const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
+  root: sessionStorageDir,
+  customDir: configuredSessionDir(),
+  findOpen: file => [...tabs.values()].find(tab => canonicalSessionPath(tabRestorableSessionFile(tab)) === file),
+  resume: (entry, { deferPrime }) => createTab({
+    deferPrime,
+    title: uniqueTabTitle(entry.title, null), titleSource: "auto",
+    conversationStarted: true, cwd: entry.cwd, sessionFile: entry.path,
+  }),
+}) : null;
 
 await initializeWebuiShellRollout({
   additionalEvidencePaths: [
@@ -6752,7 +6766,15 @@ async function reconcileWorkingTabActivity(tab) {
 
 async function listTabsWithReconciledActivity() {
   await Promise.all([...tabs.values()].map(reconcileWorkingTabActivity));
-  return listTabs();
+  const snapshot = listTabs();
+  // Pi assigns the next filename before the first turn. A reserved path
+  // alone does not establish that there is a saved conversation.
+  if (sessionHistory) await Promise.all(snapshot.map(async tab => {
+    if (!tab.sessionFile) return;
+    const info = await stat(tab.sessionFile).catch(() => null);
+    tab.hasSavedSession = Boolean(info?.isFile());
+  }));
+  return snapshot;
 }
 
 function updateTabActivityFromEvent(tab, event) {
@@ -6827,6 +6849,7 @@ async function primeTabRpc(tab, { strict = false } = {}) {
     if (response.success !== false) {
       rememberTabState(tab, response.data);
       reconcileTabActivityFromState(tab, response.data);
+      return response;
     }
   } catch (error) {
     if (strict || !/Timed out waiting for RPC response/i.test(sanitizeError(error))) throw error;
@@ -6919,7 +6942,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
@@ -6974,7 +6997,14 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       await rpc.start();
     }
     tab.prompt = launch.prompt;
-    await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    if (deferPrime && sessionFile && identity.workspaceKind !== "no-project") {
+      if (!tab.rpc.isRunning()) throw new Error("Pi RPC process exited during startup");
+      tab.startupPrime = primeTabRpc(tab).catch(error => {
+        console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
+      }).finally(() => { tab.startupPrime = null; });
+    } else {
+      await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+    }
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
     if (identity.workspaceKind === "no-project") {
@@ -7050,6 +7080,17 @@ async function hydrateManagedTabs(snapshot) {
   }
 
   for (const event of snapshot.replay || []) dispatchRpcSupervisorEvent(event);
+  // The handoff cursor may follow a still-open dialog, or a gap may
+  // replay a dialog whose one-way answer never appeared in the event ring.
+  for (const managed of managedTabs) {
+    if (!Array.isArray(managed.pendingInput)) continue;
+    const tab = tabs.get(managed.id);
+    if (!managed.pendingInputIncomplete) clearPendingExtensionUiRequests(tab);
+    else markRpcSupervisorDiscontinuity("input snapshot exceeded the supervisor handoff budget");
+    for (const request of managed.pendingInput) {
+      if (isPendingExtensionUiRequest(request)) tab.pendingExtensionUiRequests.set(String(request.id), request);
+    }
+  }
   return hydrated;
 }
 
@@ -7058,12 +7099,19 @@ function firstTab() {
 }
 
 function tabMeta(tab) {
+  const sessionFile = tabRestorableSessionFile(tab);
+  if (tab.historyFile !== sessionFile) {
+    tab.historyFile = sessionFile;
+    tab.historyPath = sessionHistory && sessionFile ? canonicalSessionPath(sessionFile) : undefined;
+  }
   return {
     id: tab.id,
     index: tab.index,
     title: tab.title,
     titleSource: tab.titleSource || "default",
     conversationStarted: !!tab.conversationStarted,
+    ...(tab.historyPath && tab.historyPath !== sessionFile && { historyPath: tab.historyPath }),
+    canForkReply: options.agent === "pi" && !options.noSession,
     cwd: tab.cwd,
     workspaceKind: tab.workspaceKind,
     noProjectId: tab.noProjectId,
@@ -7810,8 +7858,15 @@ async function spawnRestartServer(restorableTabs, supervisorCursor, updateRestar
 
 let updateStatusCache = null;
 let updateStatusCacheAt = 0;
+let updateStatusCacheGeneration = 0;
+function invalidateUpdateStatusCache() {
+  updateStatusCacheGeneration += 1;
+  updateStatusCache = null;
+  updateStatusCacheAt = 0;
+  invalidateCanonicalPiRuntime();
+}
 const componentUpdateState = new ComponentUpdateState();
-const packageUpdates = createPackageUpdates({ agentDir, cwd: options.cwd });
+const packageUpdates = createPackageUpdates({ agentDir, cwd: options.cwd, onComplete: invalidateUpdateStatusCache });
 
 async function canonicalUpdateIdentities({ forcePi = false } = {}) {
   const pi = await canonicalPiRuntimeIdentity({ force: forcePi });
@@ -8260,12 +8315,13 @@ async function updateStatusForRequest(status, req) {
 async function getUpdateStatus({ force = false } = {}) {
   const now = Date.now();
   if (!force && updateStatusCache && now - updateStatusCacheAt < UPDATE_STATUS_CACHE_MS) return updateStatusCache;
+  const generation = updateStatusCacheGeneration;
   const [piStatus, webuiStatus] = await Promise.all([
     checkLatestPiReleaseStatus({ force }),
     checkLatestNpmPackageStatus(WEBUI_PACKAGE, packageJson.version),
   ]);
   const updateAvailable = !!(piStatus.updateAvailable || webuiStatus.updateAvailable);
-  updateStatusCache = {
+  const status = {
     checkedAt: new Date(now).toISOString(),
     updateAvailable,
     restartRequired: false,
@@ -8279,8 +8335,11 @@ async function getUpdateStatus({ force = false } = {}) {
       note: "Updates use PATH Pi and detected npm-global or Pi-managed Web UI installations. Restart Web UI manually after updating."
     },
   };
-  updateStatusCacheAt = now;
-  return updateStatusCache;
+  if (generation === updateStatusCacheGeneration) {
+    updateStatusCache = status;
+    updateStatusCacheAt = now;
+  }
+  return status;
 }
 
 function exactUpdatePathInside(root, candidate) {
@@ -8733,16 +8792,18 @@ function fallbackRpcResponse(tab, command, error) {
   }
 }
 
+function transcriptResponse(tab, payload) {
+  const response = rewriteArtifactsForTab(tab, payload);
+  if (Array.isArray(response?.data?.messages)) {
+    response.data.messages = filterSessionSummaryTranscriptMessages(filterIntercomTranscriptMessages(response.data.messages));
+  }
+  return response;
+}
+
 async function safeRpcResponse(tab, command, timeoutMs = REQUEST_TIMEOUT_MS) {
   try {
-    const response = rewriteArtifactsForTab(tab, responseWithPendingThinking(tab, await tab.rpc.send(command, timeoutMs)));
-    if (command?.type === "get_messages" && Array.isArray(response?.data?.messages)) {
-      response.data = {
-        ...response.data,
-        messages: filterSessionSummaryTranscriptMessages(filterIntercomTranscriptMessages(response.data.messages)),
-      };
-    }
-    return response;
+    const response = responseWithPendingThinking(tab, await tab.rpc.send(command, timeoutMs));
+    return command?.type === "get_messages" ? transcriptResponse(tab, response) : rewriteArtifactsForTab(tab, response);
   } catch (error) {
     const message = sanitizeError(error);
     if (/Pi RPC process is not running/i.test(message)) return responseWithPendingThinking(tab, fallbackRpcResponse(tab, command, error));
@@ -9722,33 +9783,62 @@ async function writeForkedSessionFromEntries({ entries, targetLeafId, cwd, paren
   return sessionFile;
 }
 
-async function createForkedSessionFile(tab, entryId) {
+function findAssistantForkEntry(entries, leafId, timestamp) {
+  // Pi's transcript omits entry IDs and may have been compacted. Only a
+  // unique reply on the active path is a safe match for a message timestamp.
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
+  let match;
+  for (let id = leafId; id;) {
+    const entry = byId.get(id);
+    if (!entry) throw makeHttpError(409, "Could not verify the active session branch. Reload the thread before forking.");
+    byId.delete(id);
+    if (entry.type === "message" && entry.message?.timestamp === timestamp && isCompletedAssistantReply(entry.message)) {
+      if (match) throw makeHttpError(409, "More than one reply matches this fork point.");
+      match = entry;
+    }
+    id = entry.parentId;
+  }
+  if (!match) throw makeHttpError(409, "This reply is no longer on the active branch. Reload the thread before forking.");
+  return match;
+}
+
+async function createForkedSessionFile(tab, { entryId, afterAssistant }) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP cross-thread forking is unavailable in this Web UI version. Use OMP native branching instead.");
   requirePersistentSessions();
-  const targetEntryId = String(entryId || "").trim();
-  if (!targetEntryId) throw makeHttpError(400, "entryId is required");
+  const userEntryId = String(entryId || "").trim();
+  if (afterAssistant !== undefined) {
+    if (entryId !== undefined || !Number.isSafeInteger(afterAssistant?.timestamp) ||
+        typeof afterAssistant.sessionId !== "string" || !afterAssistant.sessionId) {
+      throw makeHttpError(400, "Expected a session and a completed reply to fork from.");
+    }
+  } else if (!userEntryId) throw makeHttpError(400, "entryId is required");
 
-  const state = await currentSessionState(tab).catch(() => tab.lastState || {});
+  const state = afterAssistant ? await currentSessionState(tab) : await currentSessionState(tab).catch(() => tab.lastState || {});
+  if (afterAssistant && state.sessionId !== afterAssistant.sessionId) {
+    throw makeHttpError(409, "The session changed. Reload the thread before forking.");
+  }
   if (state.isCompacting) throw makeHttpError(409, "Wait for compaction to finish before forking the session.");
   const parentSession = state.sessionFile || tabRestorableSessionFile(tab);
 
   const entriesResponse = await safeRpcResponse(tab, { type: "get_entries" }, REQUEST_TIMEOUT_MS);
   if (entriesResponse.success === false) throw makeHttpError(400, entriesResponse.error || "failed to load session entries");
   const entries = Array.isArray(entriesResponse.data?.entries) ? entriesResponse.data.entries : [];
-  const selectedEntry = entries.find((entry) => entry?.id === targetEntryId);
-  if (!selectedEntry) throw makeHttpError(400, `Fork target entry not found in the active session: ${targetEntryId}`);
-  if (selectedEntry.type !== "message" || selectedEntry.message?.role !== "user") {
+  const selectedEntry = afterAssistant
+    ? findAssistantForkEntry(entries, entriesResponse.data?.leafId, afterAssistant.timestamp)
+    : entries.find((entry) => entry?.id === userEntryId);
+  if (!selectedEntry) throw makeHttpError(400, `Fork target entry not found in the active session: ${userEntryId}`);
+  if (!afterAssistant && (selectedEntry.type !== "message" || selectedEntry.message?.role !== "user")) {
     throw makeHttpError(400, "Fork point must be a user message");
   }
 
-  const text = extractSessionTextContent(selectedEntry.message.content).trim();
+  const text = afterAssistant ? "" : extractSessionTextContent(selectedEntry.message.content).trim();
   const sessionFile = await writeForkedSessionFromEntries({
     entries,
-    targetLeafId: selectedEntry.parentId || null,
+    targetLeafId: afterAssistant ? selectedEntry.id : selectedEntry.parentId || null,
     cwd: tab.cwd,
     parentSession,
   });
-  return { sessionFile, text, parentSession, targetEntryId };
+  return { sessionFile, text, parentSession, targetEntryId: selectedEntry.id };
 }
 
 function sessionTreeEntryLabel(entry) {
@@ -9828,8 +9918,8 @@ async function requireIdleForSessionAction(tab, actionLabel) {
   if (state.isStreaming || state.isCompacting) throw makeHttpError(409, `Wait for the current agent run or compaction to finish before ${actionLabel}.`);
 }
 
-async function runForkCommand(tab, entryId) {
-  const fork = await createForkedSessionFile(tab, entryId);
+async function runForkCommand(tab, target) {
+  const fork = await createForkedSessionFile(tab, target);
   const title = uniqueTabTitle(generatedTabTitleFromPrompt(fork.text) || `${tab.title || "Session"} fork`, null);
   const forkTab = await createTab({
     title,
@@ -9868,6 +9958,10 @@ async function runCloneCommand(tab) {
   });
 }
 
+function openSessionOnce(sessionFile, launch) {
+  return sessionHistory ? sessionHistory.openOnce(sessionFile, launch) : launch();
+}
+
 async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requirePersistentSessions();
   const targetPath = resolveTabPath(sourceTab, sessionPath);
@@ -9876,23 +9970,25 @@ async function resumeSessionInNewTab(sourceTab, sessionPath) {
   requireAllowedSessionPath(targetPath);
   const targetStats = await stat(targetPath).catch(() => null);
   if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
-  let manager;
-  if (options.agent === "omp") {
-    const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
-    if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
-    manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
-  } else manager = SessionManager.open(targetPath, configuredSessionDir());
-  const sessionName = manager.getSessionName();
-  const resumedTab = await createTab({
-    title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
-    titleSource: sessionName ? "explicit" : undefined,
-    conversationStarted: true,
-    cwd: manager.getCwd(),
-    sessionFile: manager.getSessionFile(),
+  const resumedTab = await openSessionOnce(targetPath, async () => {
+    let manager;
+    if (options.agent === "omp") {
+      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
+      if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
+      manager = { getSessionName: () => info.name, getCwd: () => info.cwd, getSessionFile: () => info.path };
+    } else manager = SessionManager.open(targetPath, configuredSessionDir());
+    const sessionName = manager.getSessionName();
+    return createTab({
+      title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
+      titleSource: sessionName ? "explicit" : undefined,
+      conversationStarted: true,
+      cwd: manager.getCwd(),
+      sessionFile: manager.getSessionFile(),
+    });
   });
   return rpcSuccess("switch_session", {
-    message: "Resumed selected session in a new thread.",
-    result: { cancelled: false, sessionFile: manager.getSessionFile() },
+    message: "Opened the selected session.",
+    result: { cancelled: false, sessionFile: targetPath },
     tab: tabMeta(resumedTab),
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
@@ -11551,7 +11647,32 @@ const server = createServer(async (req, res) => {
       // Do not serve empty or partial tab catalogs during startup restoration,
       // or reconnecting browsers will retire live tabs' drafts and prompt history.
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
-      sendJson(res, 200, { ok: true, data: { tabs: await listTabsWithReconciledActivity() } });
+      sendJson(res, 200, { ok: true, data: {
+        tabs: await listTabsWithReconciledActivity(),
+        historyBoot: sessionHistory ? bootIdentity : null,
+      } });
+      return;
+    }
+
+    if (url.pathname === "/api/tabs/history" && (req.method === "GET" || req.method === "POST")) {
+      if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
+      if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
+      if (req.method === "GET") {
+        const sessions = await sessionHistory.list();
+        sendJson(res, 200, { ok: true, data: { sessions, historyBoot: bootIdentity } }, { "cache-control": "private, no-store" });
+      } else {
+        const body = await readJsonBody(req);
+        let messages;
+        const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
+          messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
+          return Boolean(messages?.length);
+        } : undefined);
+        const data = { tab: tabMeta(tab) };
+        if (messages?.length && tab.startupPrime) {
+          data.initialSnapshot = transcriptResponse(tab, { data: { messages } }).data;
+        }
+        sendJson(res, 200, { ok: true, data }, { "cache-control": "private, no-store" });
+      }
       return;
     }
 
@@ -11744,7 +11865,7 @@ const server = createServer(async (req, res) => {
       const index = closedRestorableTabs.findIndex((item) => item.id === wanted);
       if (!wanted || index === -1) throw makeHttpError(404, "That closed thread can no longer be reopened");
       const descriptor = closedRestorableTabs[index];
-      const tab = await createTab({
+      const tab = await openSessionOnce(descriptor.sessionFile, () => createTab({
         title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
         titleSource: descriptor.titleSource,
         conversationStarted: descriptor.conversationStarted,
@@ -11752,8 +11873,9 @@ const server = createServer(async (req, res) => {
         workspaceKind: descriptor.workspaceKind,
         noProjectId: descriptor.noProjectId,
         sessionFile: descriptor.sessionFile,
-      });
-      closedRestorableTabs.splice(index, 1);
+      }));
+      const position = closedRestorableTabs.indexOf(descriptor);
+      if (position !== -1) closedRestorableTabs.splice(position, 1);
       sendJson(res, 201, { ok: true, data: { tab: tabMeta(tab), tabs: listTabs() } });
       return;
     }
@@ -12354,6 +12476,23 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (url.pathname === "/api/files/workspace-editors" && req.method === "GET") {
+      const editors = await workspaceEditors();
+      sendJson(res, 200, { ok: true, data: editors.map(({ id, label }) => ({ id, label })) });
+      return;
+    }
+
+    if (url.pathname === "/api/files/open-workspace" && req.method === "POST") {
+      requireLocalhostRoute(req, url.pathname);
+      const body = await readJsonBody(req);
+      if (!requestedTabId(req, url, body) && !isDraftRequestWithoutTab(req, url, body)) {
+        throw makeHttpError(400, "Select a workspace first.");
+      }
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      sendJson(res, 200, { ok: true, data: await openWorkspaceEditor(target, body, makeHttpError) });
+      return;
+    }
+
     if (url.pathname === "/api/files/open-default" && req.method === "POST") {
       requireLocalhostRoute(req, url.pathname);
       const body = await readJsonBody(req);
@@ -12414,7 +12553,7 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session fork actions are blocked");
-      const response = await runForkCommand(tab, body.entryId);
+      const response = await runForkCommand(tab, body);
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }
@@ -13031,6 +13170,13 @@ const server = createServer(async (req, res) => {
     const getCommand = req.method === "GET" ? commandFromGet(url.pathname) : undefined;
     if (getCommand) {
       const tab = getRequestedTab(req, url);
+      if (url.pathname === "/api/state" && tab.startupPrime) {
+        const initialState = await tab.startupPrime;
+        if (initialState && tab.rpc.isRunning()) {
+          sendJson(res, 200, responseWithPendingThinking(tab, initialState));
+          return;
+        }
+      }
       const response = await safeRpcResponse(tab, getCommand);
       if (url.pathname === "/api/messages") applyMessagesSinceParam(response, url);
       sendJson(res, response.success === false ? 400 : 200, response);

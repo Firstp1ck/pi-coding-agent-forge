@@ -4,6 +4,10 @@ import { test } from './session-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', reducedMotion: 'reduce' });
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
+});
+
 for (const [width, height] of [[1440, 900], [1100, 500]]) {
   for (const theme of ['dark', 'light']) {
     test(`inspector tabs and floating overview at ${width}x${height} ${theme}`, async ({ page, ownership }, info) => {
@@ -21,7 +25,7 @@ for (const [width, height] of [[1440, 900], [1100, 500]]) {
       await toggle.click();
       await expect(overview).toBeVisible();
       await expect(overview).toContainText(ownership.cwd || '/project');
-      await expect(overview).toContainText('Not loaded');
+      await expect(overview).toContainText('Provider limits');
       const bounds = await overview.boundingBox();
       const chat = await page.locator('#chat').boundingBox();
       expect(bounds.y).toBeGreaterThanOrEqual(chat.y);
@@ -29,7 +33,7 @@ for (const [width, height] of [[1440, 900], [1100, 500]]) {
       const host = await page.locator('#focusedWorkspaceOverview').boundingBox();
       expect(host.y + host.height).toBeLessThanOrEqual(chat.y + chat.height);
       expect(await overview.locator('.conversation-overview-content').evaluate(node => node.scrollHeight <= node.clientHeight + 1)).toBe(true);
-      await overview.getByRole('button', { name: 'Open Folder', exact: true }).click();
+      await overview.getByRole('button', { name: 'Open files', exact: true }).click();
       const inspector = page.locator('#focusedWorkspaceInspector');
       await expect(inspector).toBeVisible();
       await expect(page.getByRole('combobox', { name: 'Project section' })).toHaveValue('files');
@@ -92,7 +96,7 @@ test('overview follows the active session without ending background work', async
   await expect(page.locator('.focused-run-controls #abortButton')).toBeVisible();
   await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).click();
   await expect(overview.locator('.conversation-overview-title')).toHaveText('Thread 2');
-  await overview.getByRole('button', { name: 'Open Folder', exact: true }).click();
+  await overview.getByRole('button', { name: 'Open files', exact: true }).click();
   await expect(page.locator('#fileTreeSearchInput')).toBeVisible();
   expect((await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).isStreaming).toBe(true);
   await overview.getByRole('button', { name: 'Close conversation overview' }).click();

@@ -2,23 +2,30 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
+import { overviewProviderLimits } from '../public/activity-usage-controller.mjs';
 import { checkActionTarget } from '../public/shell-actions.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const functions = ['threadDisplayTitle', 'focusedOverviewSnapshot', 'invokeOverviewAction'].map(name => {
+const functions = ['threadDisplayTitle', 'isOverviewRequested', 'gitWorkflowPrBranchAfterPush', 'overviewWorkspaceItems', 'focusedOverviewSnapshot', 'invokeOverviewAction'].map(name => {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0);
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }).join('\n');
 
 function fixture() {
-  const context = vm.createContext({ checkActionTarget });
+  const context = vm.createContext({ checkActionTarget, overviewProviderLimits });
   vm.runInContext(`
+const compactSplit = false;
 let shellPreferenceState = {value:{overviewOpen:true}};
 let enabled = true, dataReads = 0, focusedShellState = {destination:'conversation'};
 let tab = {id:'tab-a',title:'A',cwd:'/a',gitWorkspace:{branch:'feature'}};
 let target = {tabId:'tab-a',generation:1,sessionIdentity:'session-a',cwd:'/a'};
-let payload = null, currentState = {pendingMessageCount:2}, runner = null;
+let overviewGit;
+const overviewGitPanel = () => null;
+const activityUsage = {getSnapshot:() => ({})};
+const footerAutoCompactionEnabled = () => true;
+const footerThinkingDisplay = () => 'High';
+let payload = null, currentState = {pendingMessageCount:2,model:{provider:'anthropic'}}, runner = null;
 let agentState = {data:null}, usageContext = null, events = [], invoked = [];
 const activeTab = () => tab;
 const shellActionTarget = () => ({...target});
@@ -52,14 +59,15 @@ test('closed and noncompact overview read no feature data', () => {
 
 test('overview distinguishes unknown data and scopes agent counts to the selected session', () => {
   const run = fixture();
-  assert.equal(run("focusedOverviewSnapshot().sections[1].items.find(row=>row.id==='agents').value"), 'Not loaded');
-  assert.equal(run("focusedOverviewSnapshot().sections[2].items.find(row=>row.id==='usage-unknown').value"), 'Not loaded');
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='work').items.find(row=>row.id==='agents').value"), 'Not loaded');
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='limits').items.find(row=>row.id==='usage-unknown').value"), 'No limits reported');
   run("agentState.data={groups:[{groupKind:'tab',tabId:'tab-a',runningAgents:1,agentCount:3},{groupKind:'tab',tabId:'tab-b',runningAgents:9,agentCount:20}]}");
-  assert.equal(run("focusedOverviewSnapshot().sections[1].items.find(row=>row.id==='agents').value"), '1 running · 3 total');
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='work').items.find(row=>row.id==='agents').value"), '1 running · 3 total');
   run("payload={meta:[{key:'git',value:'main'},{key:'changes',value:'+3 -1'}],providerUsage:{provider:'anthropic',capturedAt:1700000000000,secondary:{label:'Weekly',usedPercent:42}}}; usageContext={percent:25}");
   assert.equal(run("focusedOverviewSnapshot().sections[0].items.find(row=>row.id==='branch').value"), 'main');
-  assert.equal(run("focusedOverviewSnapshot().sections[2].items.find(row=>row.id==='usage-secondary').progress"), 42);
-  assert.equal(run("focusedOverviewSnapshot().sections[2].items.find(row=>row.id==='usage-secondary').actionId"), 'view:claude-usage');
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='limits').items.find(row=>row.id==='usage-secondary').progress"), 42);
+  run("currentState.model.provider='openai-codex'");
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='limits').items.some(row=>row.progress===42)"), false);
 });
 
 for (const mutation of ["target.tabId='tab-b'", "target.generation=2", "target.sessionIdentity='replacement'", "target.cwd='/b'"]) {
@@ -73,20 +81,23 @@ for (const mutation of ["target.tabId='tab-b'", "target.generation=2", "target.s
   });
 }
 
-test('current overview actions use the canonical catalog; no-session actions are unavailable', () => {
+test('drafts keep workspace controls and omit actions that require a session', () => {
   const run = fixture();
   run("invokeOverviewAction('view:queue',focusedOverviewSnapshot().target)");
   assert.equal(run('invoked[0].id'), 'view:queue');
   run("invokeOverviewAction('made-up',focusedOverviewSnapshot().target)");
   assert.equal(run('invoked.length'), 1);
-  run("tab=null;target={tabId:null,generation:2,sessionIdentity:'',cwd:''}");
-  assert.equal(run('focusedOverviewSnapshot().sections.flatMap(section=>section.items).filter(row=>row.actionId).every(row=>row.disabled)'), true);
+  run("tab=null;target={tabId:null,draftId:'d',generation:2,sessionIdentity:'',cwd:'/draft'}");
+  assert.equal(run("focusedOverviewSnapshot().sections.find(s=>s.id==='work').items.some(row=>row.actionId)"), false);
+  assert.equal(run("focusedOverviewSnapshot().sections[0].items.map(row=>row.actionId).join()"), 'workspace:folder,workspace:branch,workspace:changes,workspace:commit');
+  run("const draft=focusedOverviewSnapshot().target; target.draftId='other'; invokeOverviewAction('workspace:branch',draft)");
+  assert.equal(run('events.length'), 1);
 });
 
 
 test('overview separates external agents, capability absence and stale observations', () => {
   const run = fixture();
-  const value = () => run("focusedOverviewSnapshot().sections[1].items.find(row=>row.id==='agents').value");
+  const value = () => run("focusedOverviewSnapshot().sections.find(s=>s.id==='work').items.find(row=>row.id==='agents').value");
   run("agentState.data={tabs:[{tabId:'tab-a',available:true},{tabId:'tab-b',available:false}],groups:[{groupKind:'external',tabId:'tab-a',runningAgents:4,agentCount:4}]}");
   assert.equal(value(), '0 running · 0 total');
   run("tab={id:'tab-b'}");
@@ -96,5 +107,25 @@ test('overview separates external agents, capability absence and stale observati
   run("tab={id:'tab-b'};agentState.data.groups.push({groupKind:'tab',tabId:'tab-b',runningAgents:1,agentCount:2})");
   assert.equal(value(), '1 running · 2 total');
   run("agentState.error='offline'");
-  assert.match(run("focusedOverviewSnapshot().sections[1].items.find(row=>row.id==='agents').detail"), /previous snapshot/);
+  assert.match(run("focusedOverviewSnapshot().sections.find(s=>s.id==='work').items.find(row=>row.id==='agents').detail"), /previous snapshot/);
+});
+
+test('changing the applied model selects fresh provider buckets and keeps stale refreshes explicit', () => {
+  const snapshot = {
+    codex: { data: { selected: { primary: { usedPercent: 12, windowDurationMins: 300 } } } },
+    claude: { data: { windows: [{ label: 'Weekly', usedPercent: 78 }] }, error: 'offline' },
+  };
+  assert.equal(overviewProviderLimits('openai-codex', snapshot).items[0].progress, 12);
+  const claude = overviewProviderLimits('anthropic', snapshot);
+  assert.equal(claude.items[0].progress, 78);
+  assert.equal(claude.items.at(-1).value, 'Refresh failed');
+  assert.equal(overviewProviderLimits('other', snapshot).items[0].value, 'Unsupported provider');
+});
+
+test('only a pushed feature branch offers a separate pull request', () => {
+  const run = fixture();
+  for (const result of [{}, { branch: 'main' }, { branch: 'master' }, { branch: 'trunk', protectedBranch: true }]) {
+    assert.equal(run(`gitWorkflowPrBranchAfterPush(${JSON.stringify(result)})`), '');
+  }
+  assert.equal(run("gitWorkflowPrBranchAfterPush({branch:'feature/overview'})"), 'feature/overview');
 });

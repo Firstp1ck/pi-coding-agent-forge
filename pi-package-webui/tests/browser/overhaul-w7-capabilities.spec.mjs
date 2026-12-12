@@ -184,9 +184,11 @@ test('queued feedback survives failure, offers retry and stays with its original
     await route.fulfill(fail ? { status: 503, json: { ok: false, error: 'W7 feedback service unavailable' } } : { json: { ok: true, data: {} } });
   });
   await open(page, ownership);
-  await page.locator('#chat .feedback-question').first().focus();
+  await page.locator('#chat .feedback-trigger').first().focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#feedbackTray')).toContainText('1 action reaction');
+  await page.locator('#feedbackMenu .feedback-question').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#feedbackTray')).toContainText('Explain this');
   await tab(page, ownership.tabs[1].id).click();
   await expect(page.locator('#feedbackTray')).toBeHidden();
   await tab(page, ownership.tabs[0].id).click();
@@ -276,9 +278,10 @@ test('Essential and Detailed change presentation without changing transport proc
 
 test('final-output question feedback accepts a pointer click without copy-button interception', async ({ page, ownership }, info) => {
   await open(page, ownership);
-  await page.locator('#chat .message').filter({ has: page.locator('.feedback-question') }).first().hover();
-  await page.locator('#chat .feedback-question').first().click();
-  await expect(page.locator('#feedbackTray')).toContainText('1 action reaction');
+  await page.locator('#chat .message').filter({ has: page.locator('.feedback-trigger') }).first().hover();
+  await page.locator('#chat .feedback-trigger').first().click();
+  await page.locator('#feedbackMenu .feedback-question').click();
+  await expect(page.locator('#feedbackTray')).toContainText('Explain this');
   await capture(page, info, 'pointer-feedback');
 });
 

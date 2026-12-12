@@ -67,12 +67,23 @@ export function createSessionShelves({ document, onToggle } = {}) {
     controls[section] = { header, count, toggle };
   }
 
-  function update({ counts = {}, expanded: nextExpanded = {} } = {}) {
+  function update({ counts = {}, expanded: nextExpanded = {}, historyStatus } = {}) {
     if (disposed) return;
     for (const section of SECTIONS) {
       const { header, count } = controls[section];
       const body = slots[section];
-      if (Object.hasOwn(counts, section)) count.textContent = countLabel(counts[section]);
+      if (Object.hasOwn(counts, section)) {
+        const waiting = section === 'settled' && historyStatus === 'loading' && counts.settled === 0;
+        const failed = section === 'settled' && historyStatus === 'failed';
+        count.textContent = waiting ? '…' : failed ? '!' : countLabel(counts[section]);
+        if (waiting || failed) {
+          header.title = waiting ? 'Loading saved sessions…' : 'Could not load saved sessions. Expand to retry.';
+          header.setAttribute('aria-label', LABELS[section] + ', ' + header.title);
+        } else {
+          header.removeAttribute('title');
+          header.removeAttribute('aria-label');
+        }
+      }
       if (typeof nextExpanded[section] !== 'boolean') continue;
       expanded[section] = nextExpanded[section];
       if (!expanded[section] && body.contains(document.activeElement)) header.focus({ preventScroll: true });

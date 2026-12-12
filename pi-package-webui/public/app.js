@@ -6,6 +6,8 @@ import {
   readJsonBodyWithDeadline,
   resolveApiTimeoutMs,
 } from "./api-recovery.mjs";
+import { installAssistantCitations, positionBeside } from "./assistant-citations.mjs";
+import { isCompletedAssistantReply } from "./assistant-replies.mjs";
 import { createTabScopedRegistry } from "./tab-scoped-state.mjs";
 import {
   GIT_FOOTER_WEBUI_STATUS_KEY,
@@ -28,7 +30,7 @@ import { createActivityQueueController, normalizeQueuedMessages, queueMessageCou
 import { createActivityAgentsController } from "./activity-agents-controller.mjs";
 import { createActivityTodoView } from "./activity-todo-view.mjs";
 import { createActivityIntercomController } from "./activity-intercom-controller.mjs";
-import { createActivityUsageController } from "./activity-usage-controller.mjs";
+import { createActivityUsageController, overviewProviderLimits } from "./activity-usage-controller.mjs";
 import { createProjectArtifactController } from "./project-artifact-controller.mjs";
 import { createProjectFileViewerController, gitFileDiffCategory, resolveFileViewerMode } from "./project-file-viewer-controller.mjs";
 import { createProjectGitToolsController, GIT_TOOLS_SECTIONS } from "./project-git-tools-controller.mjs";
@@ -155,6 +157,10 @@ const elements = {
   chatSearchPrevButton: $("#chatSearchPrevButton"),
   chatSearchNextButton: $("#chatSearchNextButton"),
   chatSearchCloseButton: $("#chatSearchCloseButton"),
+  feedbackMenu: $("#feedbackMenu"),
+  clearFeedbackButton: $("#clearFeedbackButton"),
+  steerFeedbackButton: $("#steerFeedbackButton"),
+  followFeedbackButton: $("#followFeedbackButton"),
   feedbackTray: $("#feedbackTray"),
   feedbackTraySummary: $("#feedbackTraySummary"),
   sendFeedbackButton: $("#sendFeedbackButton"),
@@ -278,6 +284,7 @@ const elements = {
   gitChangesSubtitle: $("#gitChangesSubtitle"),
   gitChangesStatus: $("#gitChangesStatus"),
   gitChangesBody: $("#gitChangesBody"),
+  gitChangesNav: $("#gitChangesNav"),
   gitChangesRefreshButton: $("#gitChangesRefreshButton"),
   gitChangesFetchButton: $("#gitChangesFetchButton"),
   gitChangesPullButton: $("#gitChangesPullButton"),
@@ -1389,6 +1396,7 @@ let piVersion = "";
 let agentBackend = "pi";
 let webuiDevServer = false;
 const activityUsage = createActivityUsageController({
+  onChange: () => { if (isOverviewRequested()) scheduleFocusedShellRender(); },
   document,
   nodes: elements,
   api,
@@ -1418,7 +1426,7 @@ const activityAgents = createActivityAgentsController({
     if (subagentOverviewViewsChanged) renderTabs();
     subagentOverviewViewsChanged = false;
   },
-  onChange() { renderSubagents(); syncSubagentCancelSubmitting(); if (shellPreferenceState.value.overviewOpen) scheduleFocusedShellRender(); },
+  onChange() { renderSubagents(); syncSubagentCancelSubmitting(); if (isOverviewRequested()) scheduleFocusedShellRender(); },
   onEvent: addEvent,
   onCancelStatus: setSubagentCancelStatus,
   onCancelClosed(selection) {
@@ -1481,6 +1489,8 @@ let nativeJobPollError = "";
 let backendOfflineNoticeShown = false;
 let latestMessages = [];
 let latestMessagesSessionKey = "";
+// A cached preview must still fetch the whole live transcript on a later switch.
+const provisionalTranscripts = new WeakSet();
 const tabMessagesCache = new Map();
 registerTabScoped(tabMessagesCache);
 let promptHistoryByTab = registerTabScoped(new Map(), { onDelete: () => persistPromptHistoryCache() });
@@ -1493,7 +1503,9 @@ let actionEntrySeenKeysByTab = registerTabScoped(new Map());
 let actionEntryAnimationPrimedTabs = registerTabScoped(new Set());
 let lastUserPromptByTab = registerTabScoped(new Map(), { onDelete: () => persistLastUserPromptCache() });
 let actionFeedbackByTab = registerTabScoped(new Map());
-let actionFeedbackSendBusy = false;
+const feedbackSending = registerTabScoped(new Set());
+let feedbackTrigger = null;
+let feedbackHidden = false;
 let blockedTabNotificationKeys = new Set();
 registerTabScoped((tabId) => clearBlockedTabNotificationKeys(tabId));
 let blockedTabNotificationPermissionRequested = false;
@@ -1625,6 +1637,7 @@ const COMPOSER_ACTION_ORDER_STORAGE_KEY = "pi-webui-composer-action-order-v1";
 const COMPOSER_ACTION_LAYOUT_STORAGE_KEY = "pi-webui-composer-action-layout-v2";
 const COMPOSER_ACTION_POINTER_DRAG_THRESHOLD_PX = 6;
 const TAB_STORAGE_KEY = "pi-webui-active-tab";
+const RELOAD_VIEW_KEY = "pi-webui-reload-view-v1";
 const PATH_FAST_PICKS_STORAGE_KEY = "pi-webui-path-fast-picks";
 const AGENT_DONE_NOTIFICATIONS_STORAGE_KEY = "pi-webui-agent-done-notifications";
 const UPDATE_NOTIFICATION_DISMISS_STORAGE_KEY = "pi-webui-update-notification-dismissed";
@@ -1795,17 +1808,28 @@ const sidePanelOverlayMedia = window.matchMedia?.(SIDE_PANEL_OVERLAY_QUERY) || m
 const colorSchemeMedia = window.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const initialUrlParams = new URLSearchParams(window.location.search);
 const embeddedSplitMode = initialUrlParams.get("embed") === "split";
+const reloadView = readReloadView();
+let startupViewReady = false;
 const forceClassicShell = initialUrlParams.get("shell") === "classic";
-let shellPreferenceRecord = (() => {
-  try { return readShellPreferences(window.localStorage); }
-  catch { return readShellPreferences(null); }
+// A split is a desktop pane even when its own viewport is phone-sized.
+// The host's mounted shell also respects Classic recovery and rollout defaults.
+const compactSplit = embeddedSplitMode && !forceClassicShell && !!window.frameElement?.closest("#focusedWorkspace");
+const browserStorage = (() => {
+  try { return window.localStorage; } catch { return null; }
 })();
+let shellPreferenceRecord = readShellPreferences(browserStorage);
 let shellRolloutCohort = null;
 let shellPreferenceState = { ...shellPreferenceRecord, value: effectiveShellPreferences(shellPreferenceRecord) };
-const sessionShelfState = createSessionShelfState({ storage: (() => {
-  try { return window.localStorage; } catch { return null; }
-})() });
+const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
+let historyBoot = null;
+let savedSessions = [];
+let historyRequest = 0;
+let previousLiveFiles = new Set();
+let historyStatus = "initial";
+const HISTORY_PAGE_SIZE = 50;
+let historyLimit = HISTORY_PAGE_SIZE;
+let openingSession = null;
 let renderedSessionShelves = false;
 let settledSessionIds = new Set();
 let focusedShell = null;
@@ -1849,11 +1873,13 @@ function readTabletShellPreference() {
 
 let mobileShellState = createMobileShellState({
   viewport: mobileShellViewport(),
+  route: reloadView?.mobileRoute,
   featureMode: resolveMobileShellFeatureMode({ urlValue: initialUrlParams.get("mobileShell"), storedValue: readMobileShellPreference() }),
   tabletFeatureMode: resolveTabletShellFeatureMode({ urlValue: initialUrlParams.get("tabletShell"), storedValue: readTabletShellPreference() }),
 });
 
 function isMobileShellV2Active() {
+  if (compactSplit) return false;
   const mode = resolveShellMode({
     recovery: forceClassicShell,
     viewportMode: mobileShellState.viewportMode,
@@ -1870,9 +1896,9 @@ function isTabletShellV2Active() {
 
 function syncMobileShellRoot() {
   const root = document.documentElement;
-  if (forceClassicShell || mobileShellState.featureMode === "legacy") root.removeAttribute("data-mobile-shell");
+  if (compactSplit || forceClassicShell || mobileShellState.featureMode === "legacy") root.removeAttribute("data-mobile-shell");
   else root.dataset.mobileShell = "v2";
-  if (forceClassicShell || mobileShellState.tabletFeatureMode === "legacy") root.removeAttribute("data-tablet-shell");
+  if (compactSplit || forceClassicShell || mobileShellState.tabletFeatureMode === "legacy") root.removeAttribute("data-tablet-shell");
   else root.dataset.tabletShell = "v2";
   root.dataset.mobileShellRoute = mobileShellState.route;
 }
@@ -1991,6 +2017,19 @@ const DESKTOP_DRAFT_STORAGE_KEY = "pi-webui-composer-drafts-v1";
 const DESKTOP_DRAFT_PERSIST_DEBOUNCE_MS = 500;
 const DESKTOP_DRAFT_MAX_TABS = 24;
 let desktopDraftPersistTimer = null;
+let lastDesktopDrafts = new Map();
+
+function readDesktopDrafts() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(DESKTOP_DRAFT_STORAGE_KEY) || "null");
+    if (stored?.v === 1 && stored.drafts && typeof stored.drafts === "object") {
+      return new Map(Object.entries(stored.drafts).filter(([, text]) => typeof text === "string" && text));
+    }
+  } catch {
+    // Unavailable browser storage leaves the current page's drafts in memory.
+  }
+  return new Map();
+}
 
 function persistDesktopDrafts() {
   clearTimeout(desktopDraftPersistTimer);
@@ -1998,16 +2037,20 @@ function persistDesktopDrafts() {
   if (isMobileShellV2Active()) return;
   if (activeTabId && elements.promptInput) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  const drafts = {};
-  let count = 0;
-  for (const [tabId, draft] of composerStore.draftEntries()) {
-    if (!liveIds.has(tabId) || !draft || count >= DESKTOP_DRAFT_MAX_TABS) continue;
-    drafts[tabId] = String(draft).slice(0, 200_000);
-    count += 1;
+  // Split panes share storage. Merge only edits from this document so its
+  // unload handler cannot overwrite text just saved by the other pane.
+  const stored = readDesktopDrafts();
+  const current = new Map(composerStore.draftEntries());
+  for (const [tabId, text] of current) {
+    if (text === (lastDesktopDrafts.get(tabId) || "")) continue;
+    if (text) stored.set(tabId, text.slice(0, 200_000));
+    else stored.delete(tabId);
   }
+  const entries = [...stored].filter(([id]) => liveIds.has(id)).slice(0, DESKTOP_DRAFT_MAX_TABS);
   try {
-    if (count === 0) localStorage.removeItem(DESKTOP_DRAFT_STORAGE_KEY);
-    else localStorage.setItem(DESKTOP_DRAFT_STORAGE_KEY, JSON.stringify({ v: 1, drafts, savedAt: Date.now() }));
+    if (!entries.length) localStorage.removeItem(DESKTOP_DRAFT_STORAGE_KEY);
+    else localStorage.setItem(DESKTOP_DRAFT_STORAGE_KEY, JSON.stringify({ v: 1, drafts: Object.fromEntries(entries), savedAt: Date.now() }));
+    lastDesktopDrafts = current;
   } catch {
     // Storage may be unavailable (private mode / quota); drafts then live for this page only.
   }
@@ -2020,17 +2063,11 @@ function scheduleDesktopDraftPersist() {
 
 function restoreDesktopDrafts() {
   if (isMobileShellV2Active()) return;
-  let stored = null;
-  try {
-    stored = JSON.parse(localStorage.getItem(DESKTOP_DRAFT_STORAGE_KEY) || "null");
-  } catch {
-    stored = null;
-  }
-  if (!stored || stored.v !== 1 || !stored.drafts || typeof stored.drafts !== "object") return;
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  for (const [tabId, draft] of Object.entries(stored.drafts)) {
-    if (liveIds.has(tabId) && !composerStore.getDraft(tabId) && typeof draft === "string" && draft) composerStore.setDraft(tabId, draft);
+  for (const [tabId, draft] of readDesktopDrafts()) {
+    if (liveIds.has(tabId) && !composerStore.getDraft(tabId)) composerStore.setDraft(tabId, draft);
   }
+  lastDesktopDrafts = new Map(composerStore.draftEntries());
 }
 
 function restoreMobileContinuityState() {
@@ -2051,7 +2088,7 @@ function restoreMobileContinuityState() {
     }));
     if (restored.length) composerStore.setAttachments(tabId, restored);
   }
-  if (!initialUrlParams.has("mobileRoute") && !pendingMobileNavigationTarget && ["chat", "sessions", "activity", "project"].includes(stored.route)) {
+  if (!reloadView?.mobileRoute && !initialUrlParams.has("mobileRoute") && !pendingMobileNavigationTarget && ["chat", "sessions", "activity", "project"].includes(stored.route)) {
     mobileShellState = reduceMobileShellState(mobileShellState, { type: "route", route: stored.route, replace: true });
   }
   const failed = stored.failedSend;
@@ -2216,7 +2253,8 @@ function mobileSwitchToTab(tabId, { route = "chat", focus = false } = {}) {
 }
 
 function isFocusedShellRequested() {
-  return !embeddedSplitMode && resolveShellMode({
+  if (embeddedSplitMode) return compactSplit;
+  return resolveShellMode({
     recovery: forceClassicShell,
     viewportMode: mobileShellState.viewportMode,
     desktopLayout: shellPreferenceState.value.desktopLayout,
@@ -2402,8 +2440,116 @@ async function openFocusedAttentionItem(item) {
   } catch (error) { addEvent(error.message || String(error), "error"); }
 }
 
+let splitOverviewOpen = false;
+
+function isOverviewRequested() {
+  return compactSplit ? splitOverviewOpen : !!shellPreferenceState.value.overviewOpen;
+}
+
+let overviewEditors = null;
+let overviewEditorPending = false;
+let overviewEditorNotice = null;
+
+async function discoverOverviewEditors() {
+  overviewEditors = [];
+  try {
+    const response = await api("/api/files/workspace-editors", { scoped: false, timeoutMs: 5000 });
+    overviewEditors = Array.isArray(response.data) ? response.data : [];
+  } catch (error) {
+    addEvent(`Could not detect workspace editors: ${error.message}`, "warn");
+  }
+  renderFocusedShell();
+}
+
+async function openOverviewEditor(id, target) {
+  if (overviewEditorPending || !overviewEditors?.some(editor => editor.id === id)) return;
+  overviewEditorPending = true;
+  overviewEditorNotice = null;
+  renderFocusedShell();
+  try {
+    await api("/api/files/open-workspace", {
+      method: "POST", tabId: target.tabId, cwd: target.cwd,
+      body: { editor: id, expectedCwd: target.cwd },
+    });
+    try { localStorage.setItem("pi-webui-workspace-editor", id); } catch {}
+  } catch (error) {
+    overviewEditorNotice = { target, text: error.message || "Could not open the workspace." };
+    addEvent(overviewEditorNotice.text, "error");
+    overviewEditors = null;
+  } finally {
+    overviewEditorPending = false;
+    renderFocusedShell();
+  }
+}
+
+function overviewEditorState(target) {
+  if (!target?.cwd || !isLocalhostWebui()) return null;
+  if (!overviewEditors) void discoverOverviewEditors();
+  let preferred;
+  try { preferred = localStorage.getItem("pi-webui-workspace-editor"); } catch {}
+  const error = overviewEditorNotice && checkActionTarget({
+    scope: overviewEditorNotice.target.tabId ? "project" : "draft-ok", target: overviewEditorNotice.target,
+  }, target).ok ? overviewEditorNotice.text : "";
+  return { choices: overviewEditors, preferred, busy: overviewEditorPending, error };
+}
+
+let overviewGit = null;
+let overviewPickerTrigger = null;
+
+function invalidateOverviewGit() {
+  if (!isOverviewRequested() || !isFocusedShellRequested()) return;
+  overviewGit = null;
+  if (!activeTabId && activeDraftCwd()) {
+    void refreshDraftGitFooter({ draftId: draftConversations.activeId, cwd: activeDraftCwd(), generation: activeTabGeneration });
+  } else scheduleFocusedShellRender();
+}
+
+function overviewGitPanel(target, branch, changes) {
+  if (!target.cwd) return null;
+  if (!target.tabId) return draftGitPanelByCwd.get(target.cwd);
+  const key = JSON.stringify([target.tabId, target.generation, target.cwd, branch, changes]);
+  if (overviewGit?.key !== key) {
+    const request = { key };
+    overviewGit = request;
+    api("/api/git-panel", { tabId: target.tabId, cwd: target.cwd }).then(response => {
+      request.result = response;
+    }, error => {
+      request.result = { error: error.message };
+    }).finally(() => {
+      if (overviewGit === request) scheduleFocusedShellRender();
+    });
+  }
+  return overviewGit.result;
+}
+
+function overviewWorkspaceItems(target, branch, changes) {
+  const folder = target.cwd.split(/[\\/]/).filter(Boolean).at(-1) || target.cwd;
+  const items = [{ id: "folder", label: "Folder", value: folder || "Choose folder", actionId: "workspace:folder", tooltip: target.cwd || "Choose folder" }];
+  if (!target.cwd) return items;
+  const panel = overviewGitPanel(target, branch, changes);
+  if (/not (?:inside )?a git repository/i.test(panel?.error || "")) {
+    items.push({ id: "init", label: "Initialize and publish repository", actionId: "workspace:init", primary: true });
+    return items;
+  }
+  const files = panel?.data?.changes;
+  const count = files?.length;
+  const stats = files?.reduce((totals, file) => ({
+    added: totals.added + (file.additions || 0), removed: totals.removed + (file.deletions || 0),
+  }), { added: 0, removed: 0 });
+  const head = panel?.data?.branch?.head || branch;
+  items.push(
+    { id: "branch", label: "Branch", value: head || "Choose branch", actionId: "workspace:branch", tooltip: head ? `${head} · Switch branches or open a worktree` : "Switch branches or open a worktree" },
+    { id: "changes", label: "Changes", value: count == null ? changes || "View changes" : `${count} file${count === 1 ? "" : "s"}`, stats, actionId: "workspace:changes" },
+    { id: "commit", label: "Commit and Push", actionId: "workspace:commit", primary: true, tooltip: "Review and commit files in Guided Git. Pushing is optional." },
+  );
+  return items;
+}
+
 function focusedOverviewSnapshot() {
-  if (!shellPreferenceState.value.overviewOpen || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) return { open: false };
+  if (!isOverviewRequested() || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) {
+    overviewGit = null;
+    return { open: false };
+  }
   const tab = activeTab();
   const target = shellActionTarget();
   const payload = parseGitFooterWebuiPayload();
@@ -2423,49 +2569,63 @@ function focusedOverviewSnapshot() {
     ? "Latest refresh failed; any displayed counts are from the previous snapshot. Open Agents to retry."
     : agentCapability === false && agentCount === 0 ? "Agent reporting is unavailable for this session." : "";
   const context = contextUsageSnapshot();
-  const usage = payload?.providerUsage;
-  const usageAction = usage?.provider === "anthropic" ? "view:claude-usage" : "view:codex-usage";
+  const model = currentState?.model;
+  const provider = model?.provider;
+  const contextWindow = (tab && context?.contextWindow) || model?.contextWindow || context?.contextWindow;
   const actions = new Map(focusedToolsActions().map(action => [action.id, action]));
   const item = (id, label, value, actionId, extra = {}) => {
     const action = actions.get(actionId);
+    if (!tab) return { id, label, value, ...extra };
     const availability = action && checkActionTarget({ ...action, scope: "project", target }, target);
     return { id, label, value, ...extra, ...(actionId ? {
       actionId, disabled: !availability?.ok,
       reason: availability?.reason || (!action ? "This action is unavailable." : ""),
     } : {}) };
   };
-  const usageItems = [item("context", "Context", contextUsageDisplay(context), "view:session", {
-    detail: contextUsageDetail(context), ...(context?.percent != null ? { progress: context.percent } : {}),
-  })];
-  for (const key of ["primary", "secondary"]) {
-    const window = usage?.[key];
-    if (window) usageItems.push(item(`usage-${key}`, window.label, `${window.usedPercent.toFixed(0)}% used`, usageAction, {
-      progress: window.usedPercent, detail: `${usage.provider} · captured ${new Date(usage.capturedAt).toLocaleTimeString()}`,
-    }));
-  }
-  if (!usage?.primary && !usage?.secondary) usageItems.push(item("usage-unknown", "Provider limits", "Not loaded", null));
   return {
-    open: true, target, title: threadDisplayTitle(tab?.title) || "No active session", context: tab?.cwd || "Choose a session to inspect its workspace.",
+    open: true, collapsible: true, target, title: threadDisplayTitle(tab?.title) || (tab ? "Session" : "Ready to start"),
+    context: tab ? target.cwd : "", contextAction: tab ? "view:files" : null,
     sections: [
-      { id: "workspace", label: "Workspace", items: [
-        item("folder", "Folder", tab?.cwd || "Not selected", "view:files"),
-        item("branch", "Branch", cleanStatusText(branch?.value) || workspace?.branch || "Not available", "view:git"),
-        item("changes", "Changes", cleanStatusText(changes?.value) || "Open Changes to inspect", "view:git"),
+      { id: "workspace", label: "Workspace", items: overviewWorkspaceItems(target, cleanStatusText(branch?.value) || workspace?.branch, cleanStatusText(changes?.value)) },
+      { id: "model", label: "Model", items: [
+        { id: "provider", label: "Provider", value: ({ "openai-codex": "OpenAI Codex", anthropic: "Anthropic" })[provider] || provider || "Select a model" },
+        { id: "model", label: "Model", value: model?.id || "Choose model", actionId: "workspace:model" },
+        { id: "effort", label: "Reasoning", value: footerThinkingDisplay().replace(/^./, char => char.toUpperCase()), actionId: "workspace:effort" },
+        { id: "context", label: "Context window", value: contextWindow ? `${formatFooterTokenCount(contextWindow)} tokens` : "Unknown" },
+        ...(tab && context?.percent != null ? [item("used", "Context used", contextUsageDisplay(context), "view:session", { progress: context.percent })] : []),
+        { id: "compaction", label: "Auto-compaction", value: footerAutoCompactionEnabled() ? "On" : "Off" },
       ] },
+      overviewProviderLimits(provider, activityUsage.getSnapshot(), payload),
       { id: "work", label: "Work", items: [
-        item("session", "Session", tab ? tabIndicator(tab).label : "No active session", "view:session"),
         item("runner", "Runner", runner ? cleanStatusText(runner.label || runner.displayCommand || runner.command || "App runner") : "No active runner", "view:runners", { detail: runner?.status || "" }),
-        item("agents", "Agents", agentValue, "view:subagents", { detail: agentDetail }),
+        item("agents", "Agents", tab ? agentValue : "No active agents", "view:subagents", { detail: tab ? agentDetail : "" }),
         item("queue", "Queue", `${Number(currentState?.pendingMessageCount || 0) || 0} pending`, "view:queue"),
       ] },
-      { id: "usage", label: "Usage", items: usageItems },
     ],
   };
 }
 
-function invokeOverviewAction(actionId, target) {
-  const availability = checkActionTarget({ scope: "project", target }, shellActionTarget());
+function invokeOverviewAction(actionId, target, trigger) {
+  const editor = actionId.startsWith("editor:");
+  const scope = editor || actionId.startsWith("workspace:") ? "draft-ok" : "project";
+  const availability = checkActionTarget({ scope, target }, shellActionTarget());
   if (!availability.ok) { addEvent(availability.reason, "warn"); return; }
+  if (editor) return openOverviewEditor(actionId.slice(7), target);
+  if (trigger?.dataset.picker) overviewPickerTrigger = trigger;
+  switch (actionId) {
+    case "workspace:folder":
+      if (target.tabId) return changeActiveTabCwd();
+      if (draftWorkspacePicker?.trigger === trigger) return closeDraftWorkspacePicker({ restoreFocus: true });
+      return openDraftWorkspacePicker(trigger);
+    case "workspace:branch": return openBranchWorktreePicker();
+    case "workspace:changes": return openGitChangesDialog(target.tabId);
+    case "workspace:commit": return launchGuidedGitWorkflow(target.tabId);
+    case "workspace:init": return startDraftGitInitWorkflow();
+    case "workspace:model": return setFooterModelPickerOpen(true);
+    case "workspace:effort": return setFooterThinkingPickerOpen(true);
+    case "workspace:codex": return activityUsage.refreshCodex({ forceAuthRefresh: true });
+    case "workspace:claude": return activityUsage.refreshClaude({ forceCli: true });
+  }
   const action = focusedToolsActions().find(candidate => candidate.id === actionId);
   if (action) return invokeFocusedTool({ ...action, target });
 }
@@ -2474,13 +2634,17 @@ function renderFocusedShell() {
   if (!focusedShell) return;
   const wasActive = focusedShell.active;
   const previousInspector = focusedShell.inspector;
+  const overview = focusedOverviewSnapshot();
+  if (overview.open) overview.editors = overviewEditorState(overview.target);
+  else if (!overviewEditorPending) overviewEditors = null;
   const active = activeTab();
   const record = focusedInspectorRecords().find(({ id }) => id === focusedShellState.inspector);
   focusedShell.update({
     ...shellPreferenceState.value,
     ...focusedShellState,
     enabled: isFocusedShellRequested(),
-    overviewOpen: !!shellPreferenceState.value.overviewOpen && !["home", "settings"].includes(focusedShellState.destination),
+    navCollapsed: compactSplit || shellPreferenceState.value.navCollapsed,
+    overviewOpen: overview.open,
     inspectorOpen: !!record && !["home", "settings"].includes(focusedShellState.destination),
     inspectorTitle: record?.label || record?.button?.querySelector(".side-panel-section-label")?.textContent || "",
     inspectorTopics: record && focusedShellState.destination !== "settings" ? focusedInspectorTopics(focusedShellState.destination) : [],
@@ -2489,7 +2653,7 @@ function renderFocusedShell() {
     attentionCount: focusedAttentionSnapshot().items.filter(item => item.state === "blocked").reduce((sum, item) => sum + item.decisionCount, 0),
     finishedCount: focusedAttentionSnapshot().items.filter(item => item.state === "done").length,
     homeCollapsed: workspaceDashboardCollapsed,
-    overview: focusedOverviewSnapshot(),
+    overview,
     composer: {
       runActive: isRunActive(), behavior: busyPromptBehavior,
       modelLabel: shortModelLabel(currentState?.model), effortLabel: footerThinkingDisplay(),
@@ -2594,6 +2758,11 @@ function applyShellRolloutCohort(cohort) {
 }
 
 function saveFocusedShellPreferences(patch) {
+  if (compactSplit && Object.hasOwn(patch, "overviewOpen")) {
+    splitOverviewOpen = patch.overviewOpen;
+    renderFocusedShell();
+    return true;
+  }
   const value = { ...shellPreferenceState.value, ...patch };
   let result;
   try { result = writeShellPreferences(window.localStorage, value); }
@@ -4479,7 +4648,7 @@ const gitFooterController = createGitFooterController({
   isCurrentDraftContext,
   document,
   window,
-  localStorage,
+  localStorage: browserStorage,
   elements,
   make,
   getActiveTabId: () => activeTabId,
@@ -4511,6 +4680,8 @@ const gitFooterController = createGitFooterController({
   getMobileShellState: () => mobileShellState,
   mobileNavigate,
   getFooterModelPickerOpen: () => footerModelPickerOpen,
+  isOverviewPicker: () => !!overviewPickerTrigger,
+  onBranchChanged: invalidateOverviewGit,
   setFooterModelPickerOpen,
   setFooterModelPickerOpenRaw: (open) => { footerModelPickerOpen = !!open; },
   getFooterThinkingPickerOpen: () => footerThinkingPickerOpen,
@@ -4631,7 +4802,7 @@ function resetGuidedGitReviewPatch({ retainDeclinedStagedContentHash = true } = 
 }
 
 function gitWorkflowManualCommitInputMessage(workflow) {
-  return String(workflow?.manualCommitMessage || "").trim() || String(workflow?.manualCommitMessageDefault || "").trim();
+  return String(workflow?.manualCommitMessage || "").trim();
 }
 
 function createGitWorkflowState() {
@@ -5136,7 +5307,7 @@ function restoreTooltipContinuity(root, snapshot) {
 }
 
 function isMobileView() {
-  return mobileViewMedia?.matches || false;
+  return !compactSplit && !!mobileViewMedia?.matches;
 }
 
 function isSidePanelOverlayView() {
@@ -5965,13 +6136,17 @@ function nearestAvailableComposerActionSlot(record, preferredSlot, layout, colum
 function restoreComposerActionSlotLayout() {
   if (isMobileView()) return;
   const stored = readStoredComposerActionLayout();
+  if (!stored) {
+    if (composerActionSlotLayout.size || composerActionLayoutColumns > 0) {
+      composerActionSlotLayout = new Map();
+      composerActionLayoutColumns = 0;
+      applyComposerActionSlotLayout();
+    }
+    return;
+  }
   const columns = composerActionGridColumnCount();
   composerActionSlotLayout = new Map();
   composerActionLayoutColumns = columns;
-  if (!stored) {
-    applyComposerActionSlotLayout();
-    return;
-  }
   const records = new Map(composerActionRecords().map((record) => [record.id, record]));
   const storedEntries = [...stored.positions]
     .sort((a, b) => a[1] - b[1])
@@ -6810,8 +6985,9 @@ async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
     return;
   }
   const tabContext = setActiveTabId(targetTabId, { remember: true });
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
@@ -7323,6 +7499,7 @@ function setThinkingOutputVisible(visible, { announce = false } = {}) {
 
 function applyToolOutputExpansionToDom(expanded = toolOutputGloballyExpanded) {
   for (const details of elements.chat.querySelectorAll(".tool-output-details, .tool-raw-details, .message.toolResult .message-collapse, .message.toolExecution details, .message.bashExecution .message-collapse")) {
+    if (expanded) hydrateLazyDetails(details);
     details.open = !!expanded;
   }
 }
@@ -8279,6 +8456,7 @@ function ensurePromptInputResizeObserver(input) {
 }
 
 function resizePromptInput() {
+  if (citations.sync()) return;
   const input = elements.promptInput;
   ensurePromptInputResizeObserver(input);
   const value = input.value;
@@ -8419,6 +8597,7 @@ function footerActivePickerTarget() {
 }
 
 function clearFooterPickerPosition() {
+  overviewPickerTrigger = null;
   document.documentElement.style.removeProperty("--footer-model-picker-bottom");
   document.documentElement.style.removeProperty("--footer-model-picker-left");
   document.documentElement.style.removeProperty("--footer-model-picker-right");
@@ -8442,7 +8621,18 @@ function updateFooterModelPickerPosition() {
   }
   document.documentElement.style.removeProperty("--footer-model-picker-bottom");
   const picker = elements.statusBar.querySelector(".footer-model-picker");
-  const target = footerActivePickerTarget();
+  const target = overviewPickerTrigger || footerActivePickerTarget();
+  if (picker && overviewPickerTrigger?.isConnected) {
+    const anchor = overviewPickerTrigger.getBoundingClientRect();
+    const card = overviewPickerTrigger.closest(".conversation-overview").getBoundingClientRect();
+    const status = elements.statusBar.getBoundingClientRect();
+    const left = card.left - picker.offsetWidth - 8;
+    const top = left > 8 ? anchor.top : anchor.bottom + 4;
+    picker.style.left = `${Math.max(8, left > 8 ? left : card.right - picker.offsetWidth) - status.left}px`;
+    picker.style.top = `${Math.max(8, Math.min(top, window.innerHeight - picker.offsetHeight - 8)) - status.top}px`;
+    picker.style.bottom = "auto";
+    return;
+  }
   if (!picker || !target) {
     document.documentElement.style.removeProperty("--footer-model-picker-left");
     document.documentElement.style.removeProperty("--footer-model-picker-right");
@@ -9038,7 +9228,7 @@ function installViewportHandlers() {
 
 function installMobileShellNavigationBridge() {
   const urlTarget = mobileNavigationTargetFromSearch(window.location.search);
-  if (urlTarget) receiveMobileNavigationTarget(urlTarget);
+  if (urlTarget && !reloadView) receiveMobileNavigationTarget(urlTarget);
   navigator.serviceWorker?.addEventListener("message", (event) => {
     if (event.data?.type === "pi-webui:navigate:v1") receiveMobileNavigationTarget(event.data.target);
   });
@@ -9241,7 +9431,7 @@ function attachMessageCopyButton(bubble, message, body) {
   if (!bubble || !body) return null;
   bubble._copyMessage = message;
   bubble._copyBody = body;
-  const existing = bubble.querySelector(":scope > .message-copy-button");
+  const existing = bubble.querySelector(":scope > .message-copy-button, :scope > .reply-actions > .message-copy-button");
   if (existing) return existing;
   const button = make("button", "message-copy-button");
   button.type = "button";
@@ -9255,6 +9445,47 @@ function attachMessageCopyButton(bubble, message, body) {
   bubble.classList.add("has-copy-action");
   bubble.append(button);
   return button;
+}
+
+async function forkAfterReply(button, timestamp) {
+  const context = captureTabContext();
+  const sessionId = currentState?.sessionId;
+  if (!context.tabId || !sessionId) return showNoticeToast("Wait for the session to load before forking.");
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  try {
+    const result = await api("/api/fork", {
+      method: "POST", tabId: context.tabId, body: { afterAssistant: { sessionId, timestamp } },
+    });
+    if (!isCurrentTabContext(context)) {
+      await refreshTabs();
+      return;
+    }
+    const tab = await switchToResponseTab(result);
+    if (tab?.id === activeTabId) focusPromptInput({ defer: true });
+  } catch (error) {
+    showNoticeToast(`Fork failed: ${error.message || error}`, "error");
+  } finally {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+  }
+}
+
+function attachReplyActions(bubble, original, output) {
+  if (!bubble || !isCompletedAssistantReply(original) || !bubble.dataset.messageIndex || bubble.classList.contains("has-reply-actions")) return;
+  const copy = attachMessageCopyButton(bubble, output, bubble.querySelector(":scope > .message-body"));
+  const actions = $("#replyActionsTemplate").content.firstElementChild.cloneNode(true);
+  const fork = actions.querySelector(".fork-reply-button");
+  const reply = actions.querySelector(".reply-button");
+  if (activeTab()?.canForkReply && Number.isSafeInteger(original.timestamp)) {
+    applyStyledTooltip(fork, "Fork from here");
+    fork.addEventListener("click", () => forkAfterReply(fork, original.timestamp));
+  } else fork.remove();
+  applyStyledTooltip(reply, "Reply to this message");
+  reply.addEventListener("click", () => citations.reply(bubble));
+  actions.append(copy);
+  bubble.classList.add("has-reply-actions");
+  bubble.append(actions);
 }
 
 function userMessageEditText(message) {
@@ -9932,7 +10163,9 @@ async function refreshUpdateStatus({ force = false, notify = true } = {}) {
   }
   if (latestUpdateStatus?.nativeJobs && !latestUpdateStatus.nativeJobDiscoveryError) nativeJobPollError = "";
   if (latestUpdateStatus?.pi?.activeRuntimeVersion && latestUpdateStatus.pi.activeRuntimeVersion !== "unknown") setPiVersion(latestUpdateStatus.pi.activeRuntimeVersion);
-  if (notify) renderUpdateNotification(latestUpdateStatus);
+  if (notify || (elements.updateNotification && !elements.updateNotification.hidden)) {
+    renderUpdateNotification(latestUpdateStatus);
+  }
   renderComponentUpdateIndicators();
   renderComponentUpdateDialogs();
   syncComponentUpdatePolling();
@@ -10092,6 +10325,29 @@ function renderComponentUpdatePanel(target, statusElement, buttonElement) {
   buttonElement.textContent = buttonState.label;
 }
 
+function sidebarUpgradableItems(status = latestUpdateStatus) {
+  const items = [];
+  if (status?.webui?.updateAvailable) {
+    items.push({
+      target: "webui",
+      label: "WebUI",
+      currentVersion: formatWebuiVersion(status.webui.currentVersion || webuiVersion || ""),
+      latestVersion: formatWebuiVersion(status.webui.latestVersion || ""),
+    });
+  }
+  if (status?.pi?.updateAvailable) {
+    const rawCurrent = [status.pi.pathInstallationVersion, status.pi.currentVersion, status.pi.activeRuntimeVersion, piVersion]
+      .find((value) => formatWebuiVersion(value));
+    items.push({
+      target: "pi",
+      label: "Pi",
+      currentVersion: formatWebuiVersion(rawCurrent || ""),
+      latestVersion: formatWebuiVersion(status.pi.latestVersion || ""),
+    });
+  }
+  return items;
+}
+
 function renderSidebarUpdateMenu() {
   if (!sidebarUpdateMenu) return;
   const mostRecent = [...COMPONENT_UPDATE_TARGETS].filter((key) => nativeUpdateJob(key))
@@ -10121,6 +10377,7 @@ function renderSidebarUpdateMenu() {
     disabledReason,
     statusText: sidebarUpdateError || resultText,
     statusTone: sidebarUpdateError ? "error" : status.level,
+    upgradable: sidebarUpgradableItems(latestUpdateStatus),
     progress: job ? {
       ...job.progress,
       jobId: job.transactionId,
@@ -10134,6 +10391,7 @@ function renderSidebarUpdateMenu() {
       completedSteps: job.progress?.completedSteps ?? job.receipts?.length ?? 0,
       startedAt: job.progress?.startedAt || job.startedAt,
       stepStartedAt: job.progress?.stepStartedAt || job.startedAt,
+      finishedAt: job.finishedAt || job.progress?.finishedAt || null,
     } : null,
   });
 }
@@ -13163,6 +13421,8 @@ function setActiveTabId(tabId, { remember = false } = {}) {
   if (nextTabId && draftConversations.activeId) draftConversations.select(null);
   const tabChanged = nextTabId !== activeTabId;
   if (tabChanged) {
+    closeFeedbackMenu();
+    citations.dismiss();
     closeFeatureDecisionDialog({ restoreFocus: false });
     closeSessionSummaryOverlay({ restoreFocus: false });
   }
@@ -13217,6 +13477,11 @@ function isCurrentTabContext(context) {
 }
 
 function reconcileReplacedSession(context) {
+  closeFeedbackMenu();
+  citations.dismiss();
+  actionFeedbackByTab.delete(context.tabId);
+  feedbackSending.delete(context.tabId);
+  renderFeedbackTray();
   activeTabGeneration = context.generation;
   sessionShelfState.restore(context.tabId);
   scheduleTabsRender();
@@ -14653,6 +14918,7 @@ const CONTROL_VISIBILITY_CATALOG = [
   { id: "workspace.command-palette", group: "workspace", label: "Command palette", selector: "#commandPaletteButton" },
   { id: "workspace.overview", group: "workspace", label: "Show workspace overview", selector: "#workspaceDashboardToggleButton" },
   { id: "workspace.close-all-tabs", group: "workspace", label: "Close all threads", selector: "#closeAllTabsButton" },
+  { id: "workspace.feedback", group: "workspace", label: "Message feedback", selector: ".action-feedback-controls" },
   { id: "control-deck.sponsor", group: "control-deck", label: "Sponsor", selector: ".sponsor-link" },
   { id: "control-deck.open-issue", group: "control-deck", label: "Open Issue", selector: "#openIssueButton" },
   { id: "composer.new", group: "composer", label: "New", selector: '[data-composer-action-id="new"]' },
@@ -14706,6 +14972,8 @@ function applyControlVisibility(hiddenIdsOverride) {
   // An explicit override lets this tab keep showing its own pending mutation
   // while another same-origin tab's cache value is still unacknowledged.
   const hiddenSet = new Set(hiddenIdsOverride === undefined ? userControlHiddenIds() : hiddenIdsOverride || []);
+  feedbackHidden = hiddenSet.has("workspace.feedback");
+  if (feedbackHidden) closeFeedbackMenu();
   let composerChanged = false;
   for (const entry of CONTROL_VISIBILITY_CATALOG) {
     const shouldHide = hiddenSet.has(entry.id);
@@ -14944,7 +15212,7 @@ function handleControlVisibilityContextMenu(event) {
     showControlVisibilityDirectMenu(entry, focusTrigger, { clientX: event.clientX, clientY: event.clientY });
     return;
   }
-  if (target.closest?.("button, input, textarea, select, [contenteditable='true'], a")) return;
+  if (target.isContentEditable || target.closest?.("button, input, textarea, select, a")) return;
   const region = target.closest?.("[data-visibility-region]");
   if (!region) return;
   event.preventDefault();
@@ -14964,7 +15232,7 @@ function handleControlVisibilityKeydown(event) {
   // every optional control is hidden. Pointer right-click on Send stays native.
   const sendAnchor = entry ? null : target.closest?.("#sendButton");
   const anchor = direct || sendAnchor || target.closest?.("[data-visibility-region]");
-  if (!anchor) return;
+  if (!anchor || target.isContentEditable) return;
   if (!entry && !sendAnchor && target.closest?.("button, input, textarea, select, [contenteditable='true'], a")) return;
   const rect = anchor.getBoundingClientRect();
   const position = { clientX: rect.left + Math.min(rect.width, 24), clientY: rect.bottom };
@@ -16793,6 +17061,85 @@ function trackAutoRetryStateFromEvent(event) {
   }
 }
 
+// A link chooses the initial session. Only a reload of this browser tab should
+// prefer the view the user subsequently navigated to, even with the old URL.
+function readReloadView() {
+  if (embeddedSplitMode) return null;
+  try {
+    if (performance.getEntriesByType("navigation")[0]?.type !== "reload") {
+      sessionStorage.removeItem(RELOAD_VIEW_KEY);
+      return null;
+    }
+    const view = JSON.parse(sessionStorage.getItem(RELOAD_VIEW_KEY) || "null");
+    const hasTab = typeof view?.tabId === "string" && !!view.tabId;
+    const hasDraft = typeof view?.draftId === "string" && !!view.draftId;
+    if (hasTab === hasDraft) return null;
+    return view;
+  } catch {
+    return null;
+  }
+}
+
+function saveReloadView() {
+  if (embeddedSplitMode || (!activeTabId && !draftConversations.activeId)) return;
+  const draft = draftConversations.get(draftConversations.activeId);
+  try {
+    sessionStorage.setItem(RELOAD_VIEW_KEY, JSON.stringify({
+      tabId: activeTabId,
+      draftId: draft && (draft.saved ? draft.id : "blank"),
+      blankCwd: draft && !draft.saved ? draft.cwd : undefined,
+      splitTabId,
+      mobileRoute: isMobileShellV2Active() ? mobileShellState.route : null,
+      mobileTabsExpanded,
+      historyLimit,
+      shelfTop: renderedSessionShelves ? sessionShelves.element.scrollTop : null,
+      tabBarTop: elements.tabBar.scrollTop,
+      tabBarLeft: elements.tabBar.scrollLeft,
+      chatTop: activeTabId && !autoFollowChat && elements.chat.clientHeight ? elements.chat.scrollTop : null,
+    }));
+  } catch {
+    // Browser storage is optional. The normal startup selection still works.
+  }
+}
+
+function initialTabId() {
+  if (!reloadView) return requestedTabIdFromUrl();
+  if (reloadView.draftId === "blank") {
+    const id = draftConversations.create();
+    if (reloadView.blankCwd) {
+      try { draftConversations.setCwd(id, reloadView.blankCwd); }
+      catch (error) { addEvent(error.message, "warn"); }
+    }
+    draftConversations.select(id);
+  } else if (reloadView.draftId && reloadView.draftId !== draftConversations.activeId) {
+    draftConversations.select(reloadView.draftId);
+  }
+  if (Number.isSafeInteger(reloadView.historyLimit) && reloadView.historyLimit > HISTORY_PAGE_SIZE) {
+    historyLimit = reloadView.historyLimit;
+  }
+  if (reloadView.mobileTabsExpanded === true) setMobileTabsExpanded(true);
+  const tab = tabs.find(tab => tab.id === reloadView.tabId);
+  if (!tab) return null;
+  if (reloadView.splitTabId !== tab.id && tabs.some(item => item.id === reloadView.splitTabId)) {
+    splitTabId = reloadView.splitTabId;
+  }
+  return tab.id;
+}
+
+function restoreReloadScroll() {
+  if (!reloadView || !startupViewReady) return;
+  if (Number.isFinite(reloadView.shelfTop) && renderedSessionShelves && sessionShelves.element.clientHeight
+    && (!historyBoot || historyStatus === "ready" || sessionShelves.slots.settled.hidden)) {
+    sessionShelves.element.scrollTop = reloadView.shelfTop;
+    reloadView.shelfTop = null;
+  }
+  if (Number.isFinite(reloadView.tabBarTop) && elements.tabBar.clientHeight) {
+    elements.tabBar.scrollTop = reloadView.tabBarTop;
+    elements.tabBar.scrollLeft = Number.isFinite(reloadView.tabBarLeft) ? reloadView.tabBarLeft : 0;
+    reloadView.tabBarTop = null;
+  }
+}
+
 function rememberActiveTab() {
   if (embeddedSplitMode) return;
   try {
@@ -17036,7 +17383,7 @@ function focusPromptInput({ defer = false } = {}) {
   const focus = () => {
     if (activeSubagentTerminalId || !elements.promptInput || elements.dialog.open || elements.issueWizardDialog?.open || elements.pathPickerDialog.open || elements.gitChangesDialog?.open || elements.commandPaletteDialog?.open || elements.editRetryDialog?.open || elements.nativeCommandDialog.open || elements.remoteQrDialog?.open || elements.appRunnerInfoDialog?.open || elements.gitFooterVisibilityDialog?.open || elements.statsOverlayDialog?.open || elements.promptListDialog?.open || elements.attachmentTextDialog?.open || elements.skillEditorDialog?.open || document.visibilityState === "hidden") return;
     try {
-      elements.promptInput.focus({ preventScroll: true });
+      citations.focus();
     } catch {
       elements.promptInput.focus();
     }
@@ -17176,7 +17523,7 @@ function cachedStateForTabSwitch(tabId = activeTabId) {
   };
 }
 
-function resetActiveTabUi({ preserveFileTree = false } = {}) {
+function resetActiveTabUi({ preserveFileTree = false, deferTranscriptRestore = false } = {}) {
   clearRefreshTimers();
   sessionEvents.close();
   currentState = cachedStateForTabSwitch(activeTabId);
@@ -17228,12 +17575,16 @@ function resetActiveTabUi({ preserveFileTree = false } = {}) {
   renderAppRunnerControls();
   renderWidgets();
   renderGitWorkflow();
-  // renderMessages() is transcript-only, so tab-level chrome is rendered here
-  // explicitly whether or not a cached transcript was restored.
-  if (!restoreCachedTranscriptDomForActiveTab() && !restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
   renderFooter();
   renderFeedbackTray();
   restoreComposerActionSlotLayout();
+  // renderMessages() is transcript-only, so tab-level chrome is rendered here
+  // explicitly whether or not a cached transcript was restored.
+  if (!deferTranscriptRestore) restoreActiveTabTranscript();
+}
+
+function restoreActiveTabTranscript() {
+  if (!restoreCachedTranscriptDomForActiveTab() && !restoreCachedMessagesForActiveTab() && !activeTabId) renderMessages([]);
 }
 
 function tabGroupStatusRank(state) {
@@ -18069,7 +18420,8 @@ function terminalTabWorkspaceName(tab) {
 }
 
 function terminalTabMeta(tab, indicator) {
-  const parts = [tab.running ? `${indicator.meta} · ${terminalTabWorkspaceName(tab)}` : "stopped"];
+  const status = indicator.state === "blocked" && usesSessionShelves() ? "Input needed" : indicator.meta;
+  const parts = [tab.running ? `${status} · ${terminalTabWorkspaceName(tab)}` : "stopped"];
   if (tabAppRunnerRunningRun(tab)) parts.push("app runner");
   if (tabConversationModeActive(tab)) parts.push("voice");
   if (tabWorkflowModeActive(tab)) parts.push("workflow mode");
@@ -18448,7 +18800,7 @@ function scheduleTabsRender() {
 }
 
 function usesSessionShelves() {
-  return Boolean(focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
+  return Boolean(!embeddedSplitMode && focusedShell?.active && (shellPreferenceState.value.navigation || "left") === "left");
 }
 
 function sessionShelfRecord(tab) {
@@ -18478,7 +18830,7 @@ function reportSessionShelfResult(result) {
   const messages = {
     working: "Finish the current work before settling this session.",
     input: "Respond to the pending input before settling this session.",
-    limit: "The Settled section is full. Restore a session before settling another.",
+    limit: "The Settled section is full. Unsettle a session before settling another.",
     unavailable: "Sidebar changes apply for this page, but browser storage could not save them.",
     "invalid-storage": "Saved sidebar preferences could not be read. Changes apply for this page only.",
     "future-storage": "Saved sidebar preferences belong to a newer version. Changes apply for this page only.",
@@ -18486,36 +18838,56 @@ function reportSessionShelfResult(result) {
   addEvent(messages[result.reason] || "The session changed. Choose the sidebar action again.", "error");
 }
 
+function unsettleSession(record) {
+  const section = record.state === "working" ? "working" : "inbox";
+  reportSessionShelfResult(sessionShelfState.restore(record.id));
+  reportSessionShelfResult(sessionShelfState.setExpanded(section, true));
+  return section;
+}
+
+function createUnsettleButton(title, targetKey) {
+  const button = make("button", "terminal-tab-settlement-button", "Unsettle");
+  button.type = "button";
+  button.draggable = false;
+  button.dataset.settlementAction = "restore";
+  applyStyledTooltip(button, "Move to Inbox or Working based on current activity.", {
+    ariaLabel: `Unsettle ${title || "session"}`, targetKey,
+  });
+  return button;
+}
+
 function createTerminalTabSettlementButton(tab) {
   const settled = settledSessionIds.has(tab.id);
   const record = sessionShelfRecord(tab);
   const lifetime = sessionContext.captureLifetime(tab.id);
-  const button = make("button", "terminal-tab-settlement-button", settled ? "↥" : "✓");
-  button.type = "button";
-  button.draggable = false;
-  button.dataset.settlementAction = settled ? "restore" : "settle";
-  const unavailable = !settled && ["input", "working"].includes(record.state);
-  button.disabled = unavailable;
-  const label = `${settled ? "Restore" : "Settle"} ${threadDisplayTitle(tab.title) || "session"}`;
-  applyStyledTooltip(button, unavailable
-    ? `Finish the current work or respond to pending input before settling ${threadDisplayTitle(tab.title) || "this session"}.`
-    : `${label}. ${settled ? "Return to Inbox." : "Move to Settled without closing or stopping it."}`,
-    { ariaLabel: label, targetKey: `terminal-tab:${tab.id}:settlement` });
+  const title = threadDisplayTitle(tab.title) || "session";
+  const targetKey = `terminal-tab:${tab.id}:settlement`;
+  const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button", "✓");
+  if (!settled) {
+    button.type = "button";
+    button.draggable = false;
+    button.dataset.settlementAction = "settle";
+    button.disabled = ["input", "working"].includes(record.state);
+    applyStyledTooltip(button, button.disabled
+      ? `Finish the current work or respond to pending input before settling ${title}.`
+      : `Settle ${title}. Move to Settled without closing or stopping it.`,
+      { ariaLabel: `Settle ${title}`, targetKey });
+  }
   button.addEventListener("click", event => {
     event.stopPropagation();
     const current = tabs.find(item => item.id === tab.id);
     const latest = current ? sessionShelfRecord(current) : null;
     if (!latest || !sessionContext.isLifetimeCurrent(lifetime) || latest.identity !== record.identity
       || (!settled && latest.completionSerial !== record.completionSerial)) {
-      addEvent("This session changed. Choose Settle or Restore again.", "error");
+      addEvent("This session changed. Choose Settle or Unsettle again.", "error");
       return;
     }
-    // Reconcile first: an old Restore control must never settle a newly woken session.
+    // Reconcile first: an old Unsettle control must never settle a newly woken session.
     reconcileSessionShelves();
-    const result = settled ? sessionShelfState.restore(tab.id) : sessionShelfState.settle(sessionShelfRecord(current));
-    reportSessionShelfResult(result);
+    const destination = settled ? unsettleSession(latest) : "settled";
+    if (!settled) reportSessionShelfResult(sessionShelfState.settle(latest));
     renderTabs();
-    sessionShelfHeader(settled ? "inbox" : "settled")?.focus();
+    sessionShelfHeader(destination)?.focus();
   });
   return button;
 }
@@ -18548,6 +18920,122 @@ function renderClientDraft(draft) {
   });
   row.append(button, close);
   return row;
+}
+
+async function refreshSavedSessions() {
+  if (!historyBoot) return;
+  if (!usesSessionShelves()) {
+    historyStatus = "initial";
+    historyRequest++;
+    return;
+  }
+  const serial = ++historyRequest;
+  historyStatus = "loading";
+  try {
+    const { data } = await api("/api/tabs/history", { scoped: false, timeoutMs: 60_000 });
+    if (serial !== historyRequest) return;
+    if (data?.historyBoot !== historyBoot || !Array.isArray(data.sessions)) {
+      throw new Error("The server changed while loading saved sessions.");
+    }
+    savedSessions = data.sessions;
+    historyStatus = "ready";
+  } catch (error) {
+    if (serial !== historyRequest) return;
+    historyStatus = "failed";
+    addEvent(`Could not load saved sessions: ${error.message || error}`, "error");
+  }
+  scheduleTabsRender();
+}
+
+async function resumeSavedSession(session, { unsettle = false } = {}) {
+  if (openingSession) return;
+  const context = activeTabContext();
+  const revision = draftNavigationRevision;
+  const boot = historyBoot;
+  openingSession = session.path;
+  scheduleTabsRender();
+  try {
+    const response = await api("/api/tabs/history", {
+      method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: !unsettle },
+    });
+    if (boot !== historyBoot) return;
+    const tab = response.data.tab;
+    // A saved row is implicitly settled. Carry that choice across the first
+    // live render, unless new activity already needs attention.
+    const record = sessionShelfRecord(tab);
+    const destination = unsettle ? unsettleSession(record) : null;
+    if (!unsettle && record.state === "idle") reportSessionShelfResult(sessionShelfState.settle(record));
+    applyTabMetadata(tab);
+    if (isCurrentTabContext(context) && revision === draftNavigationRevision) {
+      if (unsettle) sessionShelfHeader(destination)?.focus();
+      else if (response.data.initialSnapshot?.messages?.length) {
+        const { messages } = response.data.initialSnapshot;
+        provisionalTranscripts.add(messages);
+        cacheMessagesForTab(tab.id, messages, `${tab.id}|${session.id}`);
+        void switchTab(tab.id).catch(error => {
+          addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
+        });
+      } else await switchTab(tab.id);
+    }
+  } catch (error) {
+    addEvent(`Could not open saved session: ${error.message || error}`, "error");
+    void refreshSavedSessions();
+  } finally {
+    openingSession = null;
+    scheduleTabsRender();
+  }
+}
+
+function renderSavedSessions(slot, expanded) {
+  if (!historyBoot) return 0;
+  const live = new Set(tabs.map(tab => tab.historyPath || tab.sessionFile).filter(Boolean));
+  if (historyStatus === "initial" || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions();
+  previousLiveFiles = live;
+  const available = savedSessions.filter(session => !live.has(session.path));
+  if (!expanded) return available.length;
+  if (historyStatus === "failed") {
+    const retry = make("button", "terminal-tab-button", "Retry loading saved sessions");
+    retry.type = "button";
+    retry.addEventListener("click", refreshSavedSessions);
+    slot.append(retry);
+  } else if (historyStatus === "loading") {
+    slot.append(make("span", "terminal-tab-meta", "Loading saved sessions…"));
+  }
+  for (const session of available.slice(0, historyLimit)) {
+    const row = make("div", "terminal-tab activity-idle");
+    const button = make("button", "terminal-tab-button");
+    button.type = "button";
+    button.dataset.savedSession = session.path;
+    const title = threadDisplayTitle(session.title);
+    button.disabled = openingSession === session.path;
+    const modified = session.modified ? new Date(session.modified) : null;
+    const meta = button.disabled ? "Opening…" : [tabGroupTitle(session.cwd, "Saved"), modified?.toLocaleDateString()].filter(Boolean).join(" · ");
+    appendTerminalTabContent(button, { title, meta });
+    applyStyledTooltip(button, `${title}\n${session.cwd}\n${modified?.toLocaleString() || ""}`,
+      { ariaLabel: `Resume ${title} in ${session.cwd}`, targetKey: `saved:${session.path}` });
+    button.addEventListener("click", () => void resumeSavedSession(session));
+    const actions = make("div", "terminal-tab-actions");
+    const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
+    unsettle.dataset.savedUnsettle = session.path;
+    unsettle.disabled = button.disabled;
+    unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
+    actions.append(unsettle);
+    row.append(button, actions);
+    slot.append(row);
+  }
+  if (available.length > historyLimit) {
+    const more = make("button", "terminal-tab-button", "Show more saved sessions");
+    more.type = "button";
+    more.dataset.historyMore = "true";
+    more.addEventListener("click", () => {
+      const next = historyLimit;
+      historyLimit += HISTORY_PAGE_SIZE;
+      renderTabs();
+      slot.querySelectorAll("[data-saved-session]")[next]?.focus();
+    });
+    slot.append(more);
+  }
+  return available.length;
 }
 
 function renderSessionShelves(groups, subagentGroups, projection) {
@@ -18590,12 +19078,16 @@ function renderSessionShelves(groups, subagentGroups, projection) {
       } else if (views.length) slot.append(renderSubagentTerminalTab(views[0]));
     }
   }
-  sessionShelves.update({ counts, expanded: projection.expanded });
+  counts.settled += renderSavedSessions(sessionShelves.slots.settled, projection.expanded.settled);
+  sessionShelves.update({ counts, expanded: projection.expanded, historyStatus: historyBoot ? historyStatus : null });
   elements.tabBar.append(elements.newTabMenu, sessionShelves.element);
   return groupKeys;
 }
 
 function terminalTabControlKey(node) {
+  if (node?.dataset?.savedUnsettle) return `saved-unsettle:${node.dataset.savedUnsettle}`;
+  if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
+  if (node?.dataset?.historyMore) return "saved:more";
   if (node?.dataset?.sessionShelfToggle) return `session-shelf:${node.dataset.sessionShelfToggle}`;
   const draftId = node?.closest?.("[data-draft-id]")?.dataset?.draftId;
   if (draftId) return `client-${draftId}:${node.classList.contains("terminal-tab-close") ? "close" : "switch"}`;
@@ -18635,6 +19127,7 @@ function renderTabs() {
   applyStyledTooltip(elements.terminalTabsToggleButton, toggleTooltip, { ariaLabel: toggleTooltip, targetKey: "terminal-tabs-toggle" });
   if (footerTooltipTarget && elements.tabBar.contains(footerTooltipTarget) && !tooltipSnapshot) hideFooterTooltip();
   const previousScrollTop = elements.tabBar.scrollTop;
+  const previousScrollLeft = elements.tabBar.scrollLeft;
   const previousShelfScrollTop = sessionShelves?.element.scrollTop || 0;
   const previousShelfFocusOffset = focusSnapshot && sessionShelves?.element.contains(document.activeElement)
     ? document.activeElement.getBoundingClientRect().top - sessionShelves.element.getBoundingClientRect().top + previousShelfScrollTop
@@ -18684,6 +19177,7 @@ function renderTabs() {
   elements.tabBar.prepend(tabList);
   restoreScopedControlContinuity(elements.tabBar, continuityContextKey, focusSnapshot, (key) => [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === key));
   elements.tabBar.scrollTop = previousScrollTop;
+  elements.tabBar.scrollLeft = previousScrollLeft;
   if (sessionShelves && renderedSessionShelves) {
     sessionShelves.element.scrollTop = previousShelfScrollTop;
     const focused = document.activeElement;
@@ -18701,6 +19195,7 @@ function renderTabs() {
       }
     }
   }
+  restoreReloadScroll();
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
   if (elements.workspaceSaveButton) {
@@ -18816,7 +19311,20 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     syncBlockedTabNotificationsFromTabs(tabs, previousTabs);
     syncAgentDoneNotificationsFromTabs(tabs, previousTabs);
   }
-  const requested = selectStored ? requestedTabIdFromUrl() : null;
+  const historyChanged = historyBoot !== (response.data?.historyBoot || null);
+  if (historyChanged) {
+    historyBoot = response.data?.historyBoot || null;
+    historyRequest++;
+    historyStatus = "initial";
+    savedSessions = [];
+    historyLimit = HISTORY_PAGE_SIZE;
+    if (historyBoot) {
+      // A blank, newly created terminal has no saved conversation yet.
+      const previousSessions = tabs.filter(tab => tab.hasSavedSession);
+      reconcileSessionShelves(previousSessions, { initialBoot: historyBoot });
+    }
+  }
+  const requested = selectStored ? initialTabId() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
   if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
     setActiveTabId((requested && tabs.some((tab) => tab.id === requested) ? requested : stored && tabs.some((tab) => tab.id === stored) ? stored : tabs[0]?.id) || null, { remember: true });
@@ -18828,7 +19336,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     setWorkspaceDashboardCollapsed(false, { persist: false });
   }
   renderSessionSkillTags(activeTabId);
-  if (tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
+  if (historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   prefetchInactiveTabCommandCatalogs();
   return tabs;
@@ -18867,8 +19375,9 @@ async function switchTab(tabId) {
   if (activeTabId && latestWorkspace) tabWorkspaceCache.set(activeTabId, latestWorkspace);
   const tabContext = setActiveTabId(tabId, { remember: true });
   if (voiceConversation && voiceConversationTabId !== tabId) stopVoiceConversationLoop();
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   focusPromptInput({ defer: true });
   connectEvents(tabContext);
@@ -19017,8 +19526,9 @@ async function openClientDraft(id = null) {
   draftNavigationRevision += 1;
   draftConversations.select(id || draftConversations.create());
   setActiveTabId(null);
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   navigateFocusedShell("conversation", null);
   reportDraftStorageError();
@@ -19612,7 +20122,7 @@ async function refreshTabsDuringStartup({ selectStored = false } = {}) {
 
 async function initializeTabs() {
   const previousProject = projectTargetFromContext();
-  const loadedTabs = await refreshTabsDuringStartup({ selectStored: true });
+  const loadedTabs = await startupCatalog;
   // Durable groups can arrive before the initial tab catalog. Rehydrate them
   // after tabs load so valid memberships are not filtered against an empty set.
   restoreTerminalCustomGroups();
@@ -19621,6 +20131,7 @@ async function initializeTabs() {
   restoreDesktopDrafts();
   if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
   resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
+  startupViewReady = true;
   renderTabs();
   restoreActiveDraft();
   reportDraftStorageError();
@@ -19628,6 +20139,8 @@ async function initializeTabs() {
     refreshSavedWorkspaces().catch((error) => {
       addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
     });
+  }
+  if (!activeTabId) {
     refreshDraftContext().catch(() => {});
     focusPromptInput({ defer: true });
     await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
@@ -19636,16 +20149,14 @@ async function initializeTabs() {
   focusPromptInput({ defer: true });
   const tabContext = activeTabContext();
   connectEvents(tabContext);
-  if (activeTabId) {
-    await refreshAll(tabContext);
-    noteRecentFullRefresh();
-    if (isCurrentTabContext(tabContext)) markTabOutputSeen();
-    if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
-      loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
-    }
-    refreshSamplingParametersForTabContext(tabContext);
-    await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+  await refreshAll(tabContext);
+  noteRecentFullRefresh();
+  if (isCurrentTabContext(tabContext)) markTabOutputSeen();
+  if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
+    loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
   }
+  refreshSamplingParametersForTabContext(tabContext);
+  await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
 }
 
 function chatEventTargetForLine(line) {
@@ -20850,9 +21361,78 @@ function clearFooterTooltipHoverTimer(target) {
   footerTooltipHoverDeadline = 0;
 }
 
+// Keep title metadata available to the controls that read it at rest. While
+// hovered, suppress the whole ancestor chain because HTML titles inherit.
+const hoveredTitles = new Map();
+const tooltipSelector = '[data-tooltip], [title], button[aria-label], [role="button"][aria-label]';
+
+function tooltipText(target) {
+  return target?.getAttribute("data-tooltip") || hoveredTitles.get(target)
+    || target?.getAttribute("title") || target?.getAttribute("aria-label") || "";
+}
+
+function suppressTitle(node) {
+  const title = node.getAttribute("title");
+  if (!title) return;
+  hoveredTitles.set(node, title);
+  node.removeAttribute("title");
+}
+
+const hoveredTitleUpdates = new MutationObserver(records => {
+  for (const { target } of records) {
+    suppressTitle(target);
+    if (footerTooltipTarget === target) footerTooltipNode.textContent = tooltipText(target);
+  }
+});
+
+function releaseHoveredTitles() {
+  hoveredTitleUpdates.disconnect();
+  for (const [node, text] of hoveredTitles) {
+    if (!node.hasAttribute("title")) node.setAttribute("title", text);
+  }
+  hoveredTitles.clear();
+}
+
+function tooltipOwner(node) {
+  if (!node?.closest || node.closest('.sampling-parameter-control.unsupported')) return null;
+  const owner = node.closest(tooltipSelector);
+  if (!owner || !tooltipText(owner)) return null;
+  if (owner.hasAttribute("data-tooltip")) owner.dataset.tooltipFloating = "true";
+  return owner;
+}
+
+document.addEventListener("pointerover", event => {
+  if (event.pointerType === "touch") return;
+  releaseHoveredTitles();
+  const owner = tooltipOwner(event.target);
+  for (let node = event.target; node instanceof Element; node = node.parentElement) {
+    suppressTitle(node);
+    hoveredTitleUpdates.observe(node, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
+  }
+  if (!owner || owner._styledTooltipBound || owner === footerTooltipTarget || owner === footerTooltipPendingTarget) return;
+  scheduleFooterTooltip(owner);
+}, true);
+
+document.addEventListener("pointerout", event => {
+  if (event.pointerType === "touch") return;
+  releaseHoveredTitles();
+  const owner = footerTooltipPendingTarget || footerTooltipTarget;
+  if (owner && !owner.contains(event.relatedTarget)) hideFooterTooltip(owner);
+}, true);
+
+document.addEventListener("focusin", event => {
+  if (!event.target.matches?.(":focus-visible")) return;
+  const owner = tooltipOwner(event.target);
+  if (owner && !owner._styledTooltipBound) showFooterTooltip(owner);
+}, true);
+
+document.addEventListener("focusout", event => {
+  if (footerTooltipTarget?.contains(event.target)) hideFooterTooltip(footerTooltipTarget);
+}, true);
+
 function showFooterTooltip(target) {
   clearFooterTooltipHoverTimer();
-  const text = target?.getAttribute("data-tooltip");
+  const text = tooltipText(target);
   if (!text) return;
   footerTooltipTarget = target;
   const tooltip = ensureFooterTooltipNode();
@@ -20867,7 +21447,7 @@ function showFooterTooltip(target) {
 }
 
 function scheduleFooterTooltip(target, delay = TOOLTIP_HOVER_DELAY_MS) {
-  const text = target?.getAttribute("data-tooltip");
+  const text = tooltipText(target);
   if (!text) return;
   clearFooterTooltipHoverTimer();
   const boundedDelay = Math.max(0, Math.min(TOOLTIP_HOVER_DELAY_MS, Number(delay) || 0));
@@ -21197,19 +21777,25 @@ function gitChangesChip(label, value, className = "") {
 function renderGitChangesOverview(data) {
   const summary = data?.summary || {};
   const untrackedCount = Array.isArray(data?.untracked) ? data.untracked.length : Number(summary.untracked || 0);
-  const ahead = Number(summary.ahead || 0) || 0;
-  const behind = Number(summary.behind || 0) || 0;
   const overview = make("div", "git-changes-overview");
-  overview.append(
-    gitChangesChip("repo", data?.root || "—", "wide"),
-    gitChangesChip("branch", data?.branch || "detached"),
-    gitChangesChip("ahead", ahead > 0 ? `↑${ahead}` : 0, ahead > 0 ? "warning" : "muted"),
-    gitChangesChip("remote", behind > 0 ? `↓${behind}` : 0, behind > 0 ? "danger" : "muted"),
-    gitChangesChip("staged", summary.staged || 0, "success"),
-    gitChangesChip("modified", summary.unstaged || 0, "warning"),
-    gitChangesChip("untracked", untrackedCount, "muted"),
-    gitChangesChip("conflicts", summary.conflicted || 0, (summary.conflicted || 0) > 0 ? "danger" : "muted"),
-  );
+  const counts = [
+    ["Staged", summary.staged, "success"],
+    ["Unstaged", summary.unstaged, "warning"],
+    ["Untracked", untrackedCount],
+    ["Conflicts", summary.conflicted, "danger"],
+    ["Ahead", summary.ahead, "warning"],
+    ["Behind", summary.behind, "danger"],
+  ];
+  for (const [label, count, tone] of counts) {
+    if (count > 0) overview.append(gitChangesChip(label, count, tone));
+  }
+  const fetchStateLines = gitChangesFetchStateLines();
+  if (fetchStateLines.length) {
+    const fetchNote = make("details", "git-tools-note git-fetch-state-note");
+    fetchNote.append(make("summary", undefined, "Fetch details"));
+    for (const line of fetchStateLines) fetchNote.append(make("div", undefined, line));
+    overview.append(fetchNote);
+  }
   return overview;
 }
 
@@ -21382,18 +21968,16 @@ const gitChangesCollapsedFiles = new Set();
 
 function renderGitDiffFile(file, actions = []) {
   const details = make("details", `git-diff-file ${file.className || ""}`.trim());
-  const fileKey = file.path || "diff";
-  details.open = !gitChangesCollapsedFiles.has(fileKey);
-  details.addEventListener("toggle", () => {
-    if (details.open) gitChangesCollapsedFiles.delete(fileKey);
-    else gitChangesCollapsedFiles.add(fileKey);
-  });
+  details.open = true;
   details.dataset.gitDiffFile = file.path || "diff";
   const summary = make("summary", "git-diff-file-summary");
-  summary.append(
-    make("span", "git-diff-file-name", file.path || "diff"),
-    make("span", "git-diff-file-stats", file.statsText || `+${file.additions || 0} −${file.deletions || 0}`),
+  const stats = make("span", "git-diff-file-stats", file.statsText || "");
+  if (!file.statsText) stats.append(
+    make("span", "git-additions", `+${file.additions || 0}`),
+    " ",
+    make("span", "git-deletions", `−${file.deletions || 0}`),
   );
+  summary.append(make("span", "git-diff-file-name", file.path || "diff"), stats);
   const actionButtons = gitFileActionButtons(actions);
   if (actionButtons) summary.append(actionButtons);
   details.append(summary);
@@ -21408,6 +21992,7 @@ function renderGitDiffFile(file, actions = []) {
 function renderGitDiffSection(section, files) {
   const key = String(section?.key || "diff").replace(/[^a-z0-9_-]/gi, "-");
   const wrapper = make("section", `git-diff-section git-diff-section-${key}`);
+  wrapper.dataset.section = section?.key === "commit" ? gitChangesState.commit?.hash : key;
   const header = make("div", "git-diff-section-heading");
   header.append(
     make("div", "git-diff-section-title", section?.label || "Git diff"),
@@ -21541,9 +22126,9 @@ async function loadMissingGitUntrackedContent(entry, tabId = gitChangesState.tab
   }
 }
 
-function renderGitUntrackedSection(untracked) {
-  const entries = gitUntrackedEntries(untracked);
+function renderGitUntrackedSection(entries) {
   const wrapper = make("section", "git-diff-section git-diff-section-untracked");
+  wrapper.dataset.section = "untracked";
   const header = make("div", "git-diff-section-heading");
   header.append(
     make("div", "git-diff-section-title", "Untracked"),
@@ -21556,66 +22141,92 @@ function renderGitUntrackedSection(untracked) {
   return wrapper;
 }
 
-function renderGitChangesFileList(parsedSections, untracked) {
-  const items = [];
-  for (const entry of parsedSections || []) {
-    for (const file of entry.files || []) {
-      items.push({ path: file.path || "diff", stats: file.statsText || `+${file.additions || 0} −${file.deletions || 0}`, section: entry.section?.label || "Diff" });
-    }
-  }
-  for (const entry of untracked || []) {
-    items.push({ path: entry.path, stats: entry.binary ? "binary" : "new", section: "Untracked" });
-  }
-  if (!items.length) return null;
-  const list = make("nav", "git-changes-file-list");
-  list.setAttribute("aria-label", "Changed files");
-  list.append(make("span", "git-changes-file-list-label", `${items.length} file${items.length === 1 ? "" : "s"}`));
-  for (const item of items) {
-    const button = make("button", "git-changes-file-jump");
-    button.type = "button";
-    button.dataset.gitChangesJumpFile = item.path;
-    button.title = `${item.section}: ${item.path}`;
-    button.append(make("span", "git-changes-file-jump-name", item.path), make("span", "git-changes-file-jump-meta", `${item.section} · ${item.stats}`));
-    list.append(button);
-  }
-  return list;
+const gitFileOrder = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+function compareGitChangesFiles({ path: a }, { path: b }) {
+  const nameA = a.slice(a.lastIndexOf("/") + 1);
+  const nameB = b.slice(b.lastIndexOf("/") + 1);
+  return gitFileOrder.compare(nameA, nameB) || gitFileOrder.compare(a, b);
 }
 
-function renderGitCurrentFileHeader() {
-  const header = make("button", "git-current-file-header");
-  header.type = "button";
-  header.title = "Collapse or expand the current file diff";
-  header.append(make("span", "git-current-file-label", "Current file"), make("span", "git-current-file-name", "—"), make("span", "git-current-file-toggle", "Toggle"));
-  return header;
+function renderGitChangesFileList(body, nav) {
+  const entries = [];
+  const list = make("div", "git-changes-file-list");
+  list.id = "gitChangesFiles";
+  for (const section of body.querySelectorAll(".git-diff-section")) {
+    const label = section.querySelector(".git-diff-section-title").textContent;
+    const files = section.querySelectorAll(".git-diff-file");
+    const heading = make("h3", "git-changes-group", label);
+    heading.append(make("span", undefined, String(files.length)));
+    list.append(heading);
+    for (const file of files) {
+      const path = file.dataset.gitDiffFile;
+      const key = JSON.stringify([gitChangesState.tabId, section.dataset.section, path]);
+      file.open = !gitChangesCollapsedFiles.has(key);
+      file.addEventListener("toggle", () => {
+        if (!file.isConnected) return;
+        if (file.open) gitChangesCollapsedFiles.delete(key);
+        else gitChangesCollapsedFiles.add(key);
+      });
+      const button = make("button", "git-changes-file-jump");
+      button.type = "button";
+      button.title = label + ": " + path;
+      button.setAttribute("aria-label", button.title);
+      const split = path.lastIndexOf("/") + 1;
+      const name = make("span", "git-changes-file-path");
+      name.append(make("span", "git-changes-file-jump-name", path.slice(split)));
+      if (split) name.append(make("span", "git-changes-file-directory", path.slice(0, split - 1)));
+      button.append(name, file.querySelector(".git-diff-file-stats").cloneNode(true));
+      list.append(button);
+      entries.push({ file, button, path });
+    }
+  }
+
+  // A partially staged path has two distinct destinations but is only one file.
+  const count = new Set(entries.map(entry => entry.path)).size;
+  const caption = count === 1 ? "1 file" : count + " files";
+  const toggle = make("button", "git-changes-files-toggle", caption);
+  toggle.type = "button";
+  toggle.setAttribute("aria-controls", list.id);
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.addEventListener("click", () => {
+    toggle.setAttribute("aria-expanded", String(toggle.getAttribute("aria-expanded") !== "true"));
+  });
+  nav.append(make("div", "git-changes-file-list-label", caption), toggle, list);
+  nav.hidden = false;
+
+  linkGitChangesNavigation(body, list, toggle, entries);
 }
 
-function updateGitChangesCurrentFileHeader() {
-  const body = elements.gitChangesBody;
-  const header = body?.querySelector(".git-current-file-header");
-  const name = header?.querySelector(".git-current-file-name");
-  if (!body || !header || !name) return;
-  const files = Array.from(body.querySelectorAll(".git-diff-file[data-git-diff-file]"));
-  if (!files.length) {
-    name.textContent = "—";
-    return;
-  }
-  const bodyRect = body.getBoundingClientRect();
-  const headerRect = header.getBoundingClientRect();
-  const markerY = Math.min(bodyRect.bottom - 1, Math.max(bodyRect.top, headerRect.bottom + 8));
-  let current = files[0];
-  for (const file of files) {
-    const rect = file.getBoundingClientRect();
-    if (rect.top <= markerY && rect.bottom > markerY) {
-      current = file;
-      break;
+function linkGitChangesNavigation(body, list, toggle, entries) {
+  let current;
+  function markCurrent(entry) {
+    if (entry === current) return;
+    current?.button.removeAttribute("aria-current");
+    current = entry;
+    current.button.setAttribute("aria-current", "location");
+    if (list.clientHeight && !list.contains(document.activeElement)) {
+      current.button.scrollIntoView({ block: "nearest" });
     }
-    if (rect.top <= markerY) current = file;
-    else break;
   }
-  const currentPath = current?.dataset.gitDiffFile || "—";
-  name.textContent = currentPath;
-  header.dataset.gitCurrentFile = currentPath;
-  header.setAttribute("aria-expanded", String(current?.open !== false));
+  for (const entry of entries) {
+    entry.button.addEventListener("click", () => {
+      toggle.setAttribute("aria-expanded", "false");
+      entry.file.open = true;
+      entry.file.querySelector("summary").focus({ preventScroll: true });
+      entry.file.scrollIntoView({ block: "start" });
+      markCurrent(entry);
+    });
+  }
+  function followScroll() {
+    const top = body.getBoundingClientRect().top + 2;
+    // The last few summaries may never reach the top of a tall viewport.
+    if (current && body.scrollTop + body.clientHeight >= body.scrollHeight - 1 &&
+        current.file.getBoundingClientRect().bottom > top) return;
+    markCurrent(entries.find(entry => entry.file.getBoundingClientRect().bottom > top) || entries.at(-1));
+  }
+  body.onscroll = followScroll;
+  requestAnimationFrame(() => { if (list.isConnected) followScroll(); });
 }
 
 function gitChangesGeneratedLabel(data) {
@@ -21776,10 +22387,15 @@ function renderGitChangesDialog() {
   if (elements.gitChangesTitle) elements.gitChangesTitle.textContent = commitView ? "Git Commit" : "Git Changes";
   if (elements.gitChangesSubtitle) {
     const commitData = data?.commit || commit;
-    const base = commitView
-      ? [commitData?.shortHash || String(commitData?.hash || "").slice(0, 12), commitData?.subject, data?.root].filter(Boolean).join(" · ") || "Commit diff"
-      : data?.root ? `${data.branch || "detached"} · ${data.root}` : "Current thread git diff";
-    elements.gitChangesSubtitle.textContent = !commitView && data?.remote?.upstream ? `${base} · upstream ${data.remote.upstream}` : base;
+    if (commitView) {
+      elements.gitChangesSubtitle.textContent = [commitData?.shortHash || String(commitData?.hash || "").slice(0, 12), commitData?.subject, data?.root].filter(Boolean).join(" · ") || "Commit diff";
+    } else if (data?.root) {
+      const branch = make("strong", "git-changes-branch", data.branch || "detached");
+      elements.gitChangesSubtitle.replaceChildren(branch, " · " + data.root);
+      if (data.remote?.upstream) elements.gitChangesSubtitle.append(" · upstream " + data.remote.upstream);
+    } else {
+      elements.gitChangesSubtitle.textContent = "Current thread git diff";
+    }
   }
   if (elements.gitChangesRefreshButton) {
     elements.gitChangesRefreshButton.disabled = loading || busyAction;
@@ -21809,6 +22425,10 @@ function renderGitChangesDialog() {
   }
 
   const body = elements.gitChangesBody;
+  const nav = elements.gitChangesNav;
+  nav.replaceChildren();
+  nav.hidden = true;
+  body.onscroll = null;
   body.replaceChildren();
   if (loading && !data) {
     body.append(make("div", "git-changes-empty", "Loading git diff…"));
@@ -21829,25 +22449,15 @@ function renderGitChangesDialog() {
     if (panel) body.append(panel);
   }
   if (!commitView) {
-    body.append(renderGitChangesOverview(data));
-    const fetchStateLines = gitChangesFetchStateLines();
-    if (fetchStateLines.length) {
-      const fetchNote = make("div", "git-tools-note git-fetch-state-note");
-      for (const line of fetchStateLines) fetchNote.append(make("div", undefined, line));
-      body.append(fetchNote);
-    }
+    const overview = renderGitChangesOverview(data);
+    if (overview.childElementCount) body.append(overview);
     if (diverged && !hasOperation) body.append(renderGitDivergedBar(data));
   }
   const parsedSections = (Array.isArray(data.sections) ? data.sections : [])
-    .map((section) => ({ section, files: parseGitUnifiedDiff(section.diff || "") }))
+    .map((section) => ({ section, files: parseGitUnifiedDiff(section.diff || "").sort(compareGitChangesFiles) }))
     .filter((entry) => entry.files.length > 0);
-  const untracked = gitUntrackedEntries(data.untracked);
+  const untracked = gitUntrackedEntries(data.untracked).sort(compareGitChangesFiles);
   const hasVisibleFiles = parsedSections.length > 0 || untracked.length > 0;
-  if (hasVisibleFiles) {
-    const fileList = renderGitChangesFileList(parsedSections, untracked);
-    if (fileList) body.append(fileList);
-    body.append(renderGitCurrentFileHeader());
-  }
   for (const entry of parsedSections) body.append(renderGitDiffSection(entry.section, entry.files));
   if (untracked.length) body.append(renderGitUntrackedSection(untracked));
   if (!hasVisibleFiles && !hasOperation) {
@@ -21855,7 +22465,7 @@ function renderGitChangesDialog() {
     body.append(make("div", "git-changes-empty success", emptyMessage));
   }
   if (!commitView) body.append(renderGitToolsSection());
-  if (hasVisibleFiles) requestAnimationFrame(updateGitChangesCurrentFileHeader);
+  if (hasVisibleFiles) renderGitChangesFileList(body, nav);
 }
 
 async function loadGitChangesDialog(tabContext = activeTabContext()) {
@@ -22117,7 +22727,7 @@ async function runGitFileAction(action, path) {
     const candidates = [...(elements.gitChangesBody?.querySelectorAll(`.git-file-action[data-git-file-action-path="${CSS.escape(path)}"]`) || [])];
     const target = candidates.find((node) => node.textContent === focusedActionLabel) || candidates[0]
       || elements.gitChangesBody?.querySelector(".git-file-action") || elements.gitChangesDialog?.querySelector("button");
-    target?.focus?.({ preventScroll: true });
+    target?.focus?.();
   };
   gitChangesState = { ...gitChangesState, busyPath: path };
   renderGitChangesDialog();
@@ -24249,8 +24859,9 @@ async function changeActiveTabCwd() {
 
   if (response.data?.changed !== false) closeFileViewer();
   const nextContext = setActiveTabId(response.data?.tab?.id || activeTabId);
-  resetActiveTabUi();
+  resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
+  restoreActiveTabTranscript();
   restoreActiveDraft();
   connectEvents(nextContext);
   await refreshAll(nextContext);
@@ -24291,7 +24902,7 @@ function renderFooter() {
     footerThinkingPickerFocusTarget = null;
   }
   restoreTooltipContinuity(elements.statusBar, tooltipSnapshot);
-  if (shellPreferenceState.value.overviewOpen) scheduleFocusedShellRender();
+  if (isOverviewRequested()) scheduleFocusedShellRender();
 }
 
 function scheduleRefreshMessages(delay = 120, tabContext = activeTabContext()) {
@@ -31223,6 +31834,7 @@ function setGitWorkflow(patch, { tabId = activeTabId } = {}) {
   workflow.actionsDone = createGitWorkflowActionsDone(workflow.actionsDone);
   if (patch.step && !("process" in patch)) workflow.process = gitWorkflowProcessForStep(workflow.step, workflow.process);
   if (tabId === activeTabId) {
+    if (["done", "push", "mainBranch"].includes(patch.step)) invalidateOverviewGit();
     gitWorkflow = workflow;
     renderGitWorkflow();
   }
@@ -31619,18 +32231,26 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
   input.id = "gitWorkflowManualCommitMessage";
   input.type = "text";
   input.value = workflow?.manualCommitMessage || "";
-  input.placeholder = defaultCommitMessage || "Type a commit message to use instead of short/long";
+  input.placeholder = "Leave blank to generate a message";
+  const profile = gitWorkflowPreferences?.generation || workflow.preferences?.generation;
+  const hint = make("span", "muted", profile?.provider && profile.modelId
+    ? `Press Enter to generate a message with ${gitWorkflowGenerationProfileText(profile)}. Review it before committing.`
+    : "Choose a Git-writing model in Guided Git Setup to generate a message.");
+  hint.id = "gitWorkflowGenerationHint";
   input.autocomplete = "off";
   input.spellcheck = true;
 
+  const suggestion = defaultCommitMessage ? make("button", "", "Use file summary") : null;
   const commitButton = make("button", "git-workflow-message-input-commit", "Commit input");
   commitButton.type = "button";
   const updateCommitState = () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
-    const message = String(input.value || "").trim() || String(currentWorkflow?.manualCommitMessageDefault || "").trim();
-    commitButton.disabled = !currentWorkflow || !!currentWorkflow.busy || !message;
-    if (message && !String(input.value || "").trim()) commitButton.title = `Use default commit message: ${message}`;
-    else commitButton.removeAttribute("title");
+    const typed = !!input.value.trim();
+    hint.hidden = typed;
+    if (typed) input.removeAttribute("aria-describedby");
+    else input.setAttribute("aria-describedby", hint.id);
+    if (suggestion) suggestion.hidden = typed;
+    commitButton.disabled = !currentWorkflow || !!currentWorkflow.busy || !typed;
   };
   input.addEventListener("input", () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
@@ -31638,9 +32258,11 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
     updateCommitState();
   });
   input.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing) return;
     event.preventDefault();
-    if (!commitButton.disabled) commitGitWorkflow("input", tabId);
+    if (event.repeat || workflow.busy) return;
+    if (input.value.trim()) commitButton.click();
+    else if (profile?.provider && profile.modelId) runGitMessagePrompt(tabId);
   });
   commitButton.addEventListener("click", () => {
     const currentWorkflow = gitWorkflowForTab(tabId, { create: false });
@@ -31650,8 +32272,18 @@ function renderGitWorkflowManualCommitInput({ appendCommitButton = true } = {}) 
   updateCommitState();
   loadGitWorkflowDefaultCommitMessage({ runId: workflow?.runId, tabId });
 
-  field.append(input);
+  field.append(input, hint);
   row.append(field);
+  if (suggestion) {
+    suggestion.type = "button";
+    suggestion.title = defaultCommitMessage;
+    suggestion.addEventListener("click", () => {
+      input.value = defaultCommitMessage;
+      input.dispatchEvent(new Event("input"));
+      input.focus();
+    });
+    row.append(suggestion);
+  }
   if (appendCommitButton) row.append(commitButton);
   elements.gitWorkflowActions.append(row);
   return commitButton;
@@ -32114,6 +32746,9 @@ function renderGitWorkflow() {
     addGitWorkflowAction("Creating PR…", () => {}, "primary", true);
   } else if (gitWorkflow.step === "done") {
     addGitWorkflowAction("Close", () => setGitWorkflow({ active: false }), "primary", false);
+    if (!gitWorkflow.prMode && !gitWorkflow.pr && gitWorkflow.prBranch && gitWorkflow.actionsDone.push) {
+      addGitWorkflowAction("Create PR", () => runGitPrPrompt(), "", false);
+    }
     addGitWorkflowAction("Start another", () => launchGuidedGitWorkflow(gitWorkflowActionTabId()), "", false);
   } else if (["cancelled", "error"].includes(gitWorkflow.step)) {
     addGitWorkflowAction("Close", () => setGitWorkflow({ active: false }), "primary", false);
@@ -32438,6 +33073,22 @@ function guidedGitLaunchAdmitted(tabId) {
 }
 
 async function launchGuidedGitWorkflow(tabId = activeTabId) {
+  if (!tabId && !activeTabId) {
+    if (draftSubmissions.has(draftConversations.activeId)) {
+      addEvent("This thread is already starting. Wait for it to open before starting Guided Git.", "warn");
+      return;
+    }
+    try {
+      tabId = await startActiveDraftThread();
+    } catch (error) {
+      addEvent(`Guided Git could not start the thread: ${error?.message || String(error)}`, "error");
+      return;
+    }
+    if (!tabId) {
+      addEvent("Guided Git did not start. Select the intended thread and try again.", "warn");
+      return;
+    }
+  }
   if (!tabId || !guidedGitLaunchAdmitted(tabId)) return;
   const launchMode = guidedGitLaunchModeForTabCatalog(commandCatalogForTab(tabId), { disabled: isOptionalFeatureDisabled("gitWorkflow") });
   if (launchMode !== "extension") {
@@ -33339,7 +33990,7 @@ async function commitGitWorkflow(variant, tabId = gitWorkflowActionTabId()) {
     workflow.verificationConfirmed = true;
   }
   if (variant === "input" && !inputMessage) {
-    failGitWorkflow(new Error("Type a commit message, or stage exactly one created/updated/deleted file to use the default."), failureStep, { tabId });
+    failGitWorkflow(new Error("Type a commit message or generate one to review."), failureStep, { tabId });
     return;
   }
   const preview = variant === "input" ? formatInputCommitMessagePreview(inputMessage) : formatCommitMessagePreview(workflow.message);
@@ -33438,6 +34089,10 @@ async function publishGitWorkflowRepository(tabId, failure) {
   return true;
 }
 
+function gitWorkflowPrBranchAfterPush(result) {
+  return result?.branch && !result.protectedBranch && !["main", "master"].includes(result.branch) ? result.branch : "";
+}
+
 async function pushGitWorkflow(tabId = gitWorkflowActionTabId()) {
   const tabContext = activeTabContext(tabId);
   const workflow = gitWorkflowForTab(tabId, { create: false });
@@ -33448,7 +34103,8 @@ async function pushGitWorkflow(tabId = gitWorkflowActionTabId()) {
   try {
     const result = await gitWorkflowRequest("/api/git-workflow/push", { runId, tabId });
     if (!result) return;
-    setGitWorkflow({ step: "done", busy: false, ...gitWorkflowActionDonePatch(workflow, "push"), output: formatGitCommandResult(result) || "git push finished." }, { tabId });
+    const prBranch = gitWorkflowPrBranchAfterPush(result);
+    setGitWorkflow({ step: "done", busy: false, prBranch, ...gitWorkflowActionDonePatch(workflow, "push"), output: formatGitCommandResult(result) || "git push finished." }, { tabId });
     if (isCurrentTabContext(tabContext)) scheduleRefreshFooter();
   } catch (error) {
     if (!isCurrentGitWorkflowRun(runId, tabId)) return;
@@ -34478,11 +35134,79 @@ function appendMarkdownMermaidBlock(parent, code) {
   queueMicrotask(() => renderMermaidDiagram(diagram, status, source));
 }
 
+const TRANSCRIPT_EAGER_TAIL_COUNT = 12;
+let deferOffTailHeavyDom = false;
+let deferredTranscriptObserver = null;
+
+function ensureDeferredTranscriptObserver() {
+  if (deferredTranscriptObserver || typeof IntersectionObserver !== "function" || !elements.chat) return deferredTranscriptObserver;
+  deferredTranscriptObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const node = entry.target;
+      deferredTranscriptObserver.unobserve(node);
+      const hydrate = node._deferredHydrate;
+      if (typeof hydrate !== "function" || !node.isConnected) continue;
+      node._deferredHydrate = null;
+      delete node.dataset.deferredHydrate;
+      hydrate();
+    }
+  }, { root: elements.chat, rootMargin: "600px 0px" });
+  return deferredTranscriptObserver;
+}
+
+function observeDeferredTranscriptNode(node, hydrate) {
+  const observer = ensureDeferredTranscriptObserver();
+  if (!observer) {
+    hydrate();
+    return;
+  }
+  node._deferredHydrate = hydrate;
+  node.dataset.deferredHydrate = "1";
+  observer.observe(node);
+}
+
+function reobserveDeferredTranscriptNodes(root = elements.chat) {
+  const observer = ensureDeferredTranscriptObserver();
+  if (!observer || !root) return;
+  for (const node of root.querySelectorAll("[data-deferred-hydrate]")) {
+    if (typeof node._deferredHydrate === "function") observer.observe(node);
+  }
+}
+
+function hydrateLazyDetails(details) {
+  const hydrate = details?._hydrateLazyBody;
+  if (typeof hydrate !== "function") return;
+  details._hydrateLazyBody = null;
+  hydrate();
+}
+
+function attachLazyDetailsBody(details, hydrate) {
+  if (details.open || !deferOffTailHeavyDom) {
+    hydrate();
+    return;
+  }
+  details._hydrateLazyBody = hydrate;
+  details.addEventListener("toggle", () => {
+    if (details.open) hydrateLazyDetails(details);
+  });
+}
+
 // Fenced code is rendered from the pure tokenizer as text nodes and span
 // textContent only. Source never reaches innerHTML, concatenated token text
 // reproduces the source exactly, and unknown/oversized blocks fall back to one
 // plain token so copy, selection, and transcript search stay unchanged.
-function appendMarkdownCodeTokens(codeNode, source, language) {
+function appendMarkdownCodeTokens(codeNode, source, language, { immediate = false } = {}) {
+  if (deferOffTailHeavyDom && !immediate && normalizedMarkdownLanguage(language)) {
+    codeNode.append(document.createTextNode(source));
+    observeDeferredTranscriptNode(codeNode, () => {
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && (codeNode.contains(sel.anchorNode) || codeNode.contains(sel.focusNode))) return;
+      codeNode.replaceChildren();
+      appendMarkdownCodeTokens(codeNode, source, language, { immediate: true });
+    });
+    return;
+  }
   const profileStart = streamIsolationDebugLedger ? performance.now() : 0;
   const tokens = tokenizeCode(source, normalizedMarkdownLanguage(language));
   if (streamIsolationDebugLedger) {
@@ -34975,18 +35699,12 @@ function queuedActionFeedback(tabId = activeTabId) {
 
 function actionFeedbackSteerMessage(item) {
   const comment = item.comment ? `\nUser comment: ${item.comment}` : "";
-  const snippet = item.snippet ? `\nAction excerpt:\n${item.snippet}` : "";
-  const target = item.kind || "action";
-  if (item.reaction === "up") return `Direct feedback: 👍 Good job! Keep this kind of ${target}.\nTarget (${target}): ${item.title}${snippet}`;
-  if (item.reaction === "down") return `Direct feedback: 👎 Avoid or reconsider this ${target} and similar future patterns.\nTarget (${target}): ${item.title}${comment}${snippet}`;
-  return `Direct feedback: ? Please explain this ${target} in detail in your final output.\nTarget (${target}): ${item.title}${snippet}`;
-}
-
-async function sendLiveActionFeedback(item) {
-  const tabContext = activeTabContext(item.tabId);
-  if (!isRunActive()) return;
-  await api("/api/steer", { method: "POST", body: { message: actionFeedbackSteerMessage(item) }, tabId: item.tabId });
-  if (isCurrentTabContext(tabContext)) addEvent(`sent ${ACTION_FEEDBACK_REACTIONS[item.reaction]?.icon || "feedback"} action feedback as live steering`);
+  const target = item.kind === "final output" ? "Assistant reply" : item.title;
+  const excerpt = item.snippet ? "\n" + item.snippet : "";
+  const request = item.reaction === "up" ? "Good job! Keep using this approach."
+    : item.reaction === "down" ? "Avoid this approach in future work."
+    : "Please explain this in detail in your final response.";
+  return `Direct feedback: ${request}${comment}\n${target} (quoted for reference):${excerpt}`;
 }
 
 async function setActionFeedback(message, messageIndex, reaction) {
@@ -34995,10 +35713,21 @@ async function setActionFeedback(message, messageIndex, reaction) {
   const key = actionFeedbackKey(message, messageIndex);
   const map = feedbackMapForTab(tabId);
   const existing = map.get(key);
-  let comment = existing?.comment || "";
+  if (feedbackSending.has(tabId)) return;
+  if (existing?.reaction === reaction) {
+    map.delete(key);
+    refreshFeedback();
+    return;
+  }
+  if (!existing && map.size >= 20) {
+    addTransientMessage({ role: "notice", content: "Send or remove some feedback before adding more (20 drafts per batch)." });
+    return;
+  }
+  let comment = "";
   if (reaction === "down") {
-    const nextComment = await appPromptText({ title: "What should Pi avoid?", summary: "Optional note sent with the thumbs-down feedback.", defaultValue: comment, confirmLabel: "Send feedback" });
-    if (nextComment === null) return;
+    const context = activeTabContext();
+    const nextComment = await appPromptText({ title: "What should Pi avoid?", summary: "Optional note for this feedback draft.", defaultValue: "", confirmLabel: "Add to tray" });
+    if (nextComment === null || !isCurrentTabContext(context) || feedbackSending.has(tabId)) return;
     comment = nextComment.trim();
   }
   const summary = actionFeedbackSummary(message);
@@ -35014,10 +35743,7 @@ async function setActionFeedback(message, messageIndex, reaction) {
     createdAt: new Date().toISOString(),
   };
   map.set(key, item);
-  renderAllMessages({ preserveScroll: true });
-  renderFeedbackTray();
-  if (isRunActive()) sendLiveActionFeedback(item).catch((error) => addEvent(error.message, "error"));
-  else addEvent("feedback queued; send it after the agent has finished to create a LEARNING");
+  refreshFeedback();
 }
 
 function serializeActionFeedback(item) {
@@ -35079,79 +35805,154 @@ async function postQueuedFeedback(tabId, items, tabContext = activeTabContext(ta
   }
 }
 
-function renderActionFeedbackControls(bubble, message, messageIndex) {
-  if (!isActionFeedbackMessage(message) || messageIndex < 0) return;
-  const key = actionFeedbackKey(message, messageIndex);
-  const selected = actionFeedbackByTab.get(activeTabId)?.get(key)?.reaction;
-  const controls = make("div", "action-feedback-controls");
-  controls.setAttribute("role", "group");
-  controls.setAttribute("aria-label", message?.role === "assistant" ? "Final output feedback" : "Action feedback");
+function closeFeedbackMenu(restoreFocus = false) {
+  const trigger = feedbackTrigger;
+  feedbackTrigger = null;
+  elements.feedbackMenu.hidden = true;
+  elements.feedbackMenu.replaceChildren();
+  trigger?.setAttribute("aria-expanded", "false");
+  if (restoreFocus && trigger?.isConnected) trigger.focus({ preventScroll: true });
+}
+
+function openFeedbackMenu(trigger, message, messageIndex) {
+  const wasOpen = feedbackTrigger === trigger;
+  closeFeedbackMenu();
+  if (wasOpen || feedbackSending.has(activeTabId)) return;
+  const context = activeTabContext();
+  const menu = elements.feedbackMenu;
+  const selected = actionFeedbackByTab.get(activeTabId)?.get(actionFeedbackKey(message, messageIndex));
   for (const [reaction, meta] of Object.entries(ACTION_FEEDBACK_REACTIONS)) {
-    const button = make("button", `action-feedback-button feedback-${reaction}${selected === reaction ? " active" : ""}`, meta.icon);
+    const button = make("button", "action-feedback-button feedback-" + reaction, meta.icon + "  " + meta.label);
     button.type = "button";
     button.title = meta.title;
-    button.setAttribute("aria-label", meta.title);
-    button.setAttribute("aria-pressed", selected === reaction ? "true" : "false");
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      setActionFeedback(message, messageIndex, reaction).catch((error) => addEvent(error.message || String(error), "error"));
+    button.setAttribute("aria-label", meta.label);
+    button.setAttribute("aria-pressed", String(selected?.reaction === reaction));
+    button.classList.toggle("active", selected?.reaction === reaction);
+    button.addEventListener("click", () => {
+      closeFeedbackMenu(true);
+      if (!isCurrentTabContext(context)) return;
+      setActionFeedback(message, messageIndex, reaction).catch(error => addEvent(error.message, "error"));
     });
-    controls.append(button);
+    menu.append(button);
   }
+  feedbackTrigger = trigger;
+  trigger.setAttribute("aria-expanded", "true");
+  menu.hidden = false;
+  positionBeside(menu, trigger.getBoundingClientRect());
+  menu.firstElementChild.focus({ preventScroll: true });
+}
+
+function renderActionFeedbackControls(bubble, message, messageIndex) {
+  if (!isActionFeedbackMessage(message) || messageIndex < 0) return;
+  const selected = actionFeedbackByTab.get(activeTabId)?.get(actionFeedbackKey(message, messageIndex));
+  const controls = $("#feedbackTemplate").content.firstElementChild.cloneNode(true);
+  controls.classList.toggle("webui-user-hidden", feedbackHidden);
+  const button = controls.firstElementChild;
+  if (selected) {
+    button.prepend(ACTION_FEEDBACK_REACTIONS[selected.reaction].icon + " ");
+    button.classList.add("active");
+  }
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    openFeedbackMenu(button, message, messageIndex);
+  });
   bubble.classList.add("has-action-feedback");
   bubble.append(controls);
 }
 
-function renderFeedbackTray() {
-  if (deferUiRenderDuringPointerActivation("feedback-tray", renderFeedbackTray)) return;
-  const items = queuedActionFeedback();
-  const hasItems = items.length > 0;
-  elements.feedbackTray.hidden = !hasItems;
-  if (!hasItems) return;
-  const questions = items.filter((item) => item.reaction === "question").length;
-  const downs = items.filter((item) => item.reaction === "down").length;
-  const ups = items.filter((item) => item.reaction === "up").length;
-  const parts = [ups ? `${ups} 👍` : "", downs ? `${downs} 👎` : "", questions ? `${questions} ?` : ""].filter(Boolean).join(" · ");
-  elements.feedbackTraySummary.textContent = `${items.length} action reaction${items.length === 1 ? "" : "s"} queued${parts ? ` (${parts})` : ""}.`;
-  const runActive = isRunActive();
-  elements.sendFeedbackButton.disabled = actionFeedbackSendBusy || runActive;
-  elements.sendFeedbackButton.textContent = actionFeedbackSendBusy ? "Sending…" : runActive ? "Send after finish" : "Send & create LEARNING";
+function refreshFeedback() {
+  const follow = autoFollowChat && isChatNearBottom();
+  renderAllMessages({ preserveScroll: true });
+  renderFeedbackTray();
+  if (follow) scrollChatToBottom();
 }
 
-async function submitQueuedActionFeedback() {
+function renderFeedbackTray() {
+  if (deferUiRenderDuringPointerActivation("feedback-tray", renderFeedbackTray)) return;
   const tabId = activeTabId;
-  const tabContext = activeTabContext(tabId);
   const items = queuedActionFeedback(tabId);
-  if (!tabId || items.length === 0 || actionFeedbackSendBusy) return;
-  if (isRunActive()) {
-    addEvent("wait for the agent to finish before sending queued action feedback", "warn");
+  const tray = elements.feedbackTray;
+  tray.hidden = !items.length;
+  const busy = feedbackSending.has(tabId);
+  const active = isRunActive();
+  const list = elements.feedbackTraySummary;
+  if ((list.feedbackItems?.length ?? 0) !== items.length || items.some((item, index) => list.feedbackItems[index] !== item)) {
+    list.feedbackItems = items;
+    elements.clearFeedbackButton.textContent = items.length > 1 ? "Clear all" : "Clear";
+    list.replaceChildren(...items.map(item => {
+      const meta = ACTION_FEEDBACK_REACTIONS[item.reaction];
+      const row = make("div", "feedback-item");
+      const excerpt = item.kind === "final output" ? speakableTextFromMarkdown(item.snippet) || item.title : item.snippet || item.title;
+      const description = make("span", "feedback-description");
+      description.append(make("strong", "", meta.icon + " " + meta.label), make("span", "", item.comment || excerpt));
+      description.title = [item.comment, excerpt].filter(Boolean).join("\n");
+      const remove = make("button", "feedback-remove", "×");
+      remove.type = "button";
+      remove.dataset.tooltip = "Remove only this feedback item";
+      remove.setAttribute("aria-label", "Remove " + meta.label + " from message " + (item.messageIndex + 1));
+      remove.addEventListener("click", () => {
+        const map = actionFeedbackByTab.get(tabId);
+        if (tabId !== activeTabId || feedbackSending.has(tabId) || map?.get(item.key) !== item) return;
+        map.delete(item.key);
+        refreshFeedback();
+      });
+      row.append(description, remove);
+      return row;
+    }));
+  }
+  if (!items.length) return;
+  elements.sendFeedbackButton.hidden = active;
+  elements.steerFeedbackButton.hidden = !active;
+  elements.followFeedbackButton.hidden = !active;
+  tray.setAttribute("aria-busy", String(busy));
+  for (const button of tray.querySelectorAll("button")) button.disabled = busy;
+}
+
+async function submitQueuedActionFeedback(mode) {
+  const tabId = activeTabId;
+  const tabContext = activeTabContext();
+  const map = actionFeedbackByTab.get(tabId);
+  const items = queuedActionFeedback(tabId);
+  if (!tabId || !items.length || feedbackSending.has(tabId)) return;
+  const learning = mode === "learning";
+  // A run can finish between pointer-down and activation. Never reinterpret the click.
+  if (learning === isRunActive()) {
     renderFeedbackTray();
     return;
   }
-
-  actionFeedbackSendBusy = true;
-  markTabWorkingLocally(tabId);
-  setRunIndicatorActivity("Sending action feedback to Pi…");
+  const lifetime = sessionContext.captureLifetime(tabId);
+  feedbackSending.add(tabId);
+  closeFeedbackMenu();
+  if (learning) {
+    markTabWorkingLocally(tabId);
+    setRunIndicatorActivity("Sending action feedback to Pi…");
+  }
   renderFeedbackTray();
   try {
-    await postQueuedFeedback(tabId, items, tabContext);
-    actionFeedbackByTab.get(tabId)?.clear();
+    if (learning) {
+      await postQueuedFeedback(tabId, items, tabContext);
+    } else {
+      const message = items.map(actionFeedbackSteerMessage).join("\n\n");
+      await api(mode === "steer" ? "/api/steer" : "/api/follow-up", { method: "POST", body: { message }, tabId });
+    }
+    for (const item of items) if (map.get(item.key) === item) map.delete(item.key);
     if (!isCurrentTabContext(tabContext)) return;
     renderAllMessages({ preserveScroll: true });
-    addEvent("feedback sent; Pi will create a LEARNING");
+    const status = learning ? "Feedback sent for a LEARNING" : mode === "steer" ? "Feedback sent as steering" : "Feedback queued as a follow-up";
+    addEvent(status);
+    if (!learning && isRunActive()) setRunIndicatorActivity(status);
     scheduleRefreshState(120, tabContext);
     scheduleRefreshMessages(120, tabContext);
     scheduleRefreshFooter(300, tabContext);
   } catch (error) {
-    markTabIdleLocally(tabId);
+    if (learning && sessionContext.isLifetimeCurrent(lifetime)) markTabIdleLocally(tabId);
     if (isCurrentTabContext(tabContext)) {
-      clearRunIndicatorActivity();
+      if (learning) clearRunIndicatorActivity();
       addEvent(error.message, "error");
       addTransientMessage({ role: "error", title: "feedback", content: error.message, level: "error" });
     }
   } finally {
-    actionFeedbackSendBusy = false;
+    if (sessionContext.isLifetimeCurrent(lifetime)) feedbackSending.delete(tabId);
     renderFeedbackTray();
   }
 }
@@ -36044,7 +36845,21 @@ function findStickyUserPromptTarget(targets = null) {
   };
 }
 
+let stickyUserPromptFrame = null;
+
+function scheduleStickyUserPromptUpdate() {
+  if (stickyUserPromptFrame !== null) return;
+  stickyUserPromptFrame = requestAnimationFrame(() => {
+    stickyUserPromptFrame = null;
+    updateStickyUserPromptButton();
+  });
+}
+
 function updateStickyUserPromptButton() {
+  if (stickyUserPromptFrame !== null) {
+    cancelAnimationFrame(stickyUserPromptFrame);
+    stickyUserPromptFrame = null;
+  }
   if (deferUiRenderDuringPointerActivation("sticky-user-prompt", updateStickyUserPromptButton)) return;
   const button = elements.stickyUserPromptButton;
   if (!button) return;
@@ -36095,13 +36910,20 @@ function toolResultCallId(message) {
   return id === undefined || id === null ? "" : String(id);
 }
 
+const toolResultMapCache = new WeakMap();
+
 function buildToolResultMap(messages = latestMessages) {
+  if (Array.isArray(messages)) {
+    const cached = toolResultMapCache.get(messages);
+    if (cached) return cached;
+  }
   const results = new Map();
   for (const message of messages || []) {
     if (message?.role !== "toolResult") continue;
     const id = toolResultCallId(message);
     if (id && !results.has(id)) results.set(id, message);
   }
+  if (Array.isArray(messages)) toolResultMapCache.set(messages, results);
   return results;
 }
 
@@ -36121,10 +36943,7 @@ function buildAssistantToolCallIdSet(messages = latestMessages) {
 function toolResultForCallId(toolCallId, messages = latestMessages) {
   const id = String(toolCallId || "");
   if (!id) return null;
-  for (const message of messages || []) {
-    if (message?.role === "toolResult" && toolResultCallId(message) === id) return message;
-  }
-  return null;
+  return buildToolResultMap(messages).get(id) || null;
 }
 
 function cleanupLiveToolRunsForMessages(messages = latestMessages) {
@@ -36239,8 +37058,10 @@ function appendToolOutput(parent, text, { label = "output", previewLines = 10, p
     const details = make("details", "tool-output-details");
     details.open = open || toolOutputGloballyExpanded;
     details.append(make("summary", "tool-output-summary", `${label} (${lines.length} lines; expand)`));
-    const output = appendText(details, clean, "code-block tool-output-code");
-    bindToolDetailsScrollMode(output);
+    attachLazyDetailsBody(details, () => {
+      const output = appendText(details, clean, "code-block tool-output-code");
+      bindToolDetailsScrollMode(output);
+    });
     parent.append(details);
 
     const preview = make("div", "tool-output-preview");
@@ -36274,11 +37095,10 @@ function appendToolWarnings(parent, details = {}) {
   parent.append(box);
 }
 
-function appendToolDiff(parent, diff) {
-  const value = String(diff || "").replace(/\s+$/g, "");
-  if (!value) return false;
-  const block = make("div", "tool-diff");
-  for (const line of value.split(/\r?\n/)) {
+function renderToolDiffLines(block, lines) {
+  const fragment = document.createDocumentFragment();
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
     const cls = /^@@/.test(line)
       ? "diff-hunk"
       : /^\+/.test(line) && !/^\+\+\+/.test(line)
@@ -36288,7 +37108,26 @@ function appendToolDiff(parent, diff) {
           : /^(?:\+\+\+|---)/.test(line)
             ? "diff-file"
             : "diff-context";
-    block.append(make("div", cls, line || " "));
+    fragment.append(make("div", cls, line || " "));
+  }
+  block.append(fragment);
+}
+
+function appendToolDiff(parent, diff) {
+  const value = String(diff || "").replace(/\s+$/g, "");
+  if (!value) return false;
+  const block = make("div", "tool-diff");
+  const lines = value.split(/\r?\n/);
+  if (deferOffTailHeavyDom && lines.length > 24) {
+    block.append(make("div", "diff-context", value));
+    observeDeferredTranscriptNode(block, () => {
+      const sel = window.getSelection?.();
+      if (sel && !sel.isCollapsed && (block.contains(sel.anchorNode) || block.contains(sel.focusNode))) return;
+      block.replaceChildren();
+      renderToolDiffLines(block, lines);
+    });
+  } else {
+    renderToolDiffLines(block, lines);
   }
   parent.append(block);
   return true;
@@ -36341,12 +37180,14 @@ function toolRawDetailsReplacer(key, value) {
 }
 
 function appendToolRawDetails(parent, tool) {
-  const raw = JSON.stringify({ arguments: tool.args ?? {}, result: tool.result ?? null, details: tool.details ?? {} }, toolRawDetailsReplacer, 2);
   const details = make("details", "tool-raw-details");
   details.open = toolOutputGloballyExpanded;
   details.append(make("summary", "tool-raw-summary", "raw tool data"));
-  const output = appendText(details, raw, "code-block tool-raw-code");
-  bindToolDetailsScrollMode(output);
+  attachLazyDetailsBody(details, () => {
+    const raw = JSON.stringify({ arguments: tool.args ?? {}, result: tool.result ?? null, details: tool.details ?? {} }, toolRawDetailsReplacer, 2);
+    const output = appendText(details, raw, "code-block tool-raw-code");
+    bindToolDetailsScrollMode(output);
+  });
   parent.append(details);
 }
 
@@ -36694,6 +37535,7 @@ function restoreToolDetailsInteractionState(root, state) {
   for (const details of root.querySelectorAll("details")) {
     const snapshot = state.get(toolDetailsStateKey(details, counts));
     if (!snapshot) continue;
+    if (snapshot.open) hydrateLazyDetails(details);
     details.open = snapshot.open;
     const summary = details.querySelector(":scope > summary");
     if (snapshot.summaryFocused && document.activeElement !== summary && !isMeaningfulConnectedFocus(document.activeElement)) {
@@ -36852,6 +37694,9 @@ function updateLiveToolCard(bubble, message) {
   const timestamp = header?.querySelector(".muted");
   if (timestamp) timestamp.textContent = formatDate(message.timestamp);
   const nextRenderSignature = toolExecutionRenderSignature(message);
+  if (bubble._toolRenderSignature === undefined && bubble._toolMessage) {
+    bubble._toolRenderSignature = toolExecutionRenderSignature(bubble._toolMessage);
+  }
   if (bubble._toolRenderSignature === nextRenderSignature && body.childElementCount > 0) return true;
   const messageKey = bubble.dataset.transcriptMessageKey || bubble.dataset.itemKey || `live:tool:${message.toolCallId || "output"}`;
   transcriptRenderer.ownMessage(bubble, { key: messageKey, role: "toolExecution" });
@@ -37065,13 +37910,14 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
     if (message.isError) bubble.classList.add("error");
   } else if (message.role === "toolExecution") {
     renderToolExecution(body, message);
-    bubble._toolRenderSignature = toolExecutionRenderSignature(message);
+    bubble._toolMessage = message;
+    if (streaming || message.live === true) bubble._toolRenderSignature = toolExecutionRenderSignature(message);
   } else if (message.role === "workflowStatusStack") {
     renderToolExecution(body, message);
     if (message.isError) bubble.classList.add("error");
   } else if (message.role === "thinking") {
     const thinkingText = visibleThinkingText(message.thinking || textFromContent(message.content));
-    if (thinkingOutputVisible && thinkingText) appendThinkingMarkdown(body, thinkingText);
+    if (thinkingOutputVisible && thinkingText && !collapsibleThinking) appendThinkingMarkdown(body, thinkingText);
   } else if (message.role === "toolCall") {
     renderToolCallMessageBody(body, message);
   } else if (message.role === "assistantEvent") {
@@ -37080,6 +37926,7 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
     renderContent(body, message.content, { markdown: message.role === "assistant" || message.role === "custom" });
   }
 
+  if (role === "user") citations.renderSent(body);
   if (isCollapsibleOutput) {
     const details = make("details", `message-collapse${compactThinkingAggregate ? " compact-thinking-disclosure" : ""}`);
     bindToolDetailsScrollMode(body);
@@ -37096,6 +37943,10 @@ function createMessageBubble(message, { streaming = false, messageIndex = -1, tr
       details.addEventListener("toggle", () => setCompactThinkingDisclosureExpanded(thinkingKey, details.open, false));
       const previewText = thinkingDisclosurePreviewText(message);
       if (previewText) header.append(make("span", "thinking-disclosure-preview", previewText));
+      const thinkingText = visibleThinkingText(message.thinking || textFromContent(message.content));
+      if (thinkingOutputVisible && thinkingText) {
+        attachLazyDetailsBody(details, () => appendThinkingMarkdown(body, thinkingText));
+      }
     } else if (shouldOpenMessageCollapseByDefault(message)) details.open = true;
     details.append(header, body);
     bubble.append(details);
@@ -37231,7 +38082,10 @@ function appendTranscriptMessage(message, { streaming = false, messageIndex = -1
       itemKey,
       segmentId: String(segmentIndex),
     });
-    if (transcriptMessage.role === "assistant") finalOutput = created;
+    if (transcriptMessage.role === "assistant") {
+      finalOutput = created;
+      attachReplyActions(created.bubble, message, transcriptMessage);
+    }
   });
   return finalOutput;
 }
@@ -37801,6 +38655,7 @@ function messageStaticSignature(message) {
   const sig = [
     message.role || "",
     String(message.timestamp || ""),
+    message.stopReason || "",
     message.level || "",
     String(message.title || ""),
     contentSignature(message.content),
@@ -38093,16 +38948,21 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       const batchAppendCount = nextEntries.length - prefixLength;
       const useBatch = batchAppendCount > 1;
       const previousBatch = chatBubbleBatchFragment;
+      const previousDeferHeavy = deferOffTailHeavyDom;
+      const eagerTailStart = batchAppendCount > TRANSCRIPT_EAGER_TAIL_COUNT ? nextEntries.length - TRANSCRIPT_EAGER_TAIL_COUNT : 0;
       if (useBatch) chatBubbleBatchFragment = document.createDocumentFragment();
       try {
         for (let index = prefixLength; index < nextEntries.length; index += 1) {
           const entry = nextEntries[index];
+          deferOffTailHeavyDom = index < eagerTailStart && !entry.item.transient;
           const adoptedBubble = pendingTranscriptAdoptions.get(entry.key);
           if (adoptedBubble?.isConnected && adoptedBubble.parentElement === elements.chat) {
             adoptedBubble.classList.remove("streaming");
             adoptedBubble.dataset.itemKey = entry.key;
             if (entry.item.messageIndex >= 0) adoptedBubble.dataset.messageIndex = String(entry.item.messageIndex);
             finalizeAdoptedAssistantBubble(adoptedBubble, entry.item.message, entry.key);
+            const output = assistantDisplayMessages(entry.item.message).find(part => part.role === "assistant");
+            if (output) attachReplyActions(adoptedBubble, entry.item.message, output);
             ownTranscriptBubble(adoptedBubble, adoptedBubble.querySelector(":scope > .message-body"), entry.item.message, { itemKey: entry.key });
             if (!entry.item.transient && entry.item.messageIndex >= 0) renderActionFeedbackControls(adoptedBubble, entry.item.message, entry.item.messageIndex);
             appendChatMessageBubble(adoptedBubble);
@@ -38118,6 +38978,7 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
           });
         }
       } finally {
+        deferOffTailHeavyDom = previousDeferHeavy;
         const flushed = useBatch ? chatBubbleBatchFragment : null;
         chatBubbleBatchFragment = previousBatch;
         if (flushed && flushed.childNodes.length) {
@@ -38134,13 +38995,15 @@ function renderAllMessages({ preserveScroll = false, forceRebuild = false } = {}
       restoreInteractedToolInteractionState(toolInteractionSnapshots);
       runIndicatorRemovalDeferred = false;
       renderRunIndicator({ scroll: false });
-      if (shouldFollow) scrollChatToBottom({ force: true });
-      else {
+      if (shouldFollow) {
+        scrollChatToBottom({ force: true });
+        if (chatFollowFrame === null) scheduleStickyUserPromptUpdate();
+      } else {
         lastChatProgrammaticScrollAt = performance.now();
         setChatScrollTopInstant(Math.min(previousScrollTop, elements.chat.scrollHeight));
         updateJumpToLatestButton();
+        scheduleStickyUserPromptUpdate();
       }
-      updateStickyUserPromptButton();
     },
   });
   if (commit.deferred) return;
@@ -42684,6 +43547,7 @@ async function openNativeGitWorkflowSetupDialog({ onSaved, tabId = activeTabId, 
         return;
       }
       gitWorkflowPreferences = response.data?.preferences || null;
+      if (gitWorkflow.active) renderGitWorkflow();
       addTransientMessage({
         role: "native",
         title: "/git-workflow-setup",
@@ -43170,6 +44034,7 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-rename", { method: "POST", body: { sessionPath: selectedItem.session.path, name: nextName } });
+        void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Renamed session metadata.", level: "info" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
       } catch (error) {
@@ -43189,6 +44054,7 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       setNativeCommandError("");
       try {
         const result = await nativeCommandApi("/api/session-delete", { method: "POST", body: { sessionPath: selectedItem.session.path, confirmed: true } });
+        void refreshSavedSessions();
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Session deleted.", level: "warn" });
         await openNativeResumeSelector(selectedScope, { query: elements.nativeCommandSearch.value });
       } catch (error) {
@@ -44767,6 +45633,7 @@ function restoreCachedTranscriptDomForActiveTab() {
   const tailAnchor = findLiveTranscriptTailAnchor();
   if (tailAnchor) elements.chat.insertBefore(cached.fragment, tailAnchor);
   else elements.chat.append(cached.fragment);
+  reobserveDeferredTranscriptNodes(elements.chat);
   if (!focusedShell?.active && elements.workspaceDashboard) elements.workspaceDashboard.hidden = workspaceDashboardCollapsed;
   // Defer layout-reading scroll/sticky updates to the animation frame so
   // renderTabs() and restoreActiveDraft() complete before a single layout pass.
@@ -44798,7 +45665,6 @@ function restoreCachedMessagesForActiveTab() {
   latestMessages = cached.messages;
   latestMessagesSessionKey = cached.sessionKey || resolveMessagesSessionKey(activeTabId);
   renderMessages(latestMessages);
-  if (autoFollowChat) setChatScrollTopInstant(elements.chat.scrollHeight);
   return true;
 }
 
@@ -44878,7 +45744,7 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
   if (!tabContext.tabId) return;
   const previousMessages = latestMessages;
   const sessionKey = resolveMessagesSessionKey(tabContext.tabId);
-  const loadDelta = !authoritative && previousMessages.length > 1 && sessionKey === latestMessagesSessionKey;
+  const loadDelta = !authoritative && !provisionalTranscripts.has(previousMessages) && previousMessages.length > 1 && sessionKey === latestMessagesSessionKey;
   const loadingRequest = beginMainOutputLoading(tabContext, loadDelta ? "Checking for new messages…" : "Loading conversation history…");
   try {
     let nextMessages = null;
@@ -44910,6 +45776,15 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
     if (preserveCompactStream) restoreCompactLiveOutputAfterChatRebuild();
     else if (preserveNormalStream) restoreStreamRenderAfterChatRebuild();
     restoreChatTextSelection(selectionSnapshot);
+    if (Number.isFinite(reloadView?.chatTop)) {
+      if (reloadView.tabId === tabContext.tabId && elements.chat.clientHeight && !isChatUserScrollIntentActive()) {
+        autoFollowChat = false;
+        setChatScrollTopInstant(reloadView.chatTop);
+        updateJumpToLatestButton();
+        updateStickyUserPromptButton();
+      }
+      reloadView.chatTop = null;
+    }
     markTabOutputSeen();
     // Authoritative content just landed: derive the todo-progress record once
     // here instead of from raw token cadence, and let the coalesced semantic
@@ -46240,6 +47115,8 @@ function ensureActiveEventStream(tabContext = activeTabContext()) {
 }
 
 async function reconcileForegroundState(reason = "resume") {
+  // A pageshow or focus refresh must not invalidate the startup selection.
+  await startupCatalog.catch(() => {});
   if (document.visibilityState === "hidden") return;
 
   const wasAway = mobileConnectionState === "away";
@@ -47069,6 +47946,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   const rawMessage = usesPromptInput ? elements.promptInput.value : explicitMessage;
   const inputMessage = String(rawMessage || "");
   const originalMessage = inputMessage.trim();
+  if (/^[!/]/.test(originalMessage) && originalMessage.includes("\n<assistant_citations>\n")) {
+    addTransientMessage({ role: "notice", content: "Citations belong in a prompt. Remove the leading ! or / before sending." });
+    return;
+  }
   if (!targetTabId) {
     if (usesPromptInput && kind === "prompt" && originalMessage) await sendEmptyStartPrompt(inputMessage);
     return;
@@ -48547,7 +49428,29 @@ elements.featureDecisionDialog?.addEventListener("close", () => {
   featureDecisionDialogTabId = null;
   if (elements.featureDecisionDialogOutput) elements.featureDecisionDialogOutput.textContent = "";
 });
-elements.sendFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback());
+elements.sendFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("learning"));
+elements.steerFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("steer"));
+elements.followFeedbackButton.addEventListener("click", () => submitQueuedActionFeedback("follow-up"));
+elements.clearFeedbackButton.addEventListener("click", () => {
+  if (feedbackSending.has(activeTabId)) return;
+  actionFeedbackByTab.get(activeTabId)?.clear();
+  refreshFeedback();
+});
+document.addEventListener("pointerdown", event => {
+  if (feedbackTrigger && !elements.feedbackMenu.contains(event.target) && !feedbackTrigger.contains(event.target)) closeFeedbackMenu();
+}, true);
+elements.feedbackMenu.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeFeedbackMenu(true);
+  }
+});
+elements.feedbackMenu.addEventListener("focusout", event => {
+  if (feedbackTrigger && event.relatedTarget !== feedbackTrigger && !elements.feedbackMenu.contains(event.relatedTarget)) closeFeedbackMenu();
+});
+elements.chat.addEventListener("scroll", () => { if (feedbackTrigger) closeFeedbackMenu(); });
+window.addEventListener("resize", () => { if (feedbackTrigger) closeFeedbackMenu(); });
 elements.composer.addEventListener("submit", (event) => {
   event.preventDefault();
   sendPrompt("prompt");
@@ -49480,8 +50383,14 @@ elements.remoteQrDialog?.addEventListener("close", () => {
 });
 elements.serverActionSelect.addEventListener("change", updateServerActionButton);
 elements.runServerActionButton.addEventListener("click", () => runSelectedServerAction().catch((error) => addEvent(error.message || String(error), "error")));
-elements.updateNotificationUpdateButton?.addEventListener("click", () => startComponentUpdate("pi").catch((error) => addEvent(error.message || String(error), "error")));
-elements.updateNotificationUpdateAllButton?.addEventListener("click", () => startComponentUpdate("webui").catch((error) => addEvent(error.message || String(error), "error")));
+elements.updateNotificationUpdateButton?.addEventListener("click", () => {
+  hideUpdateNotification();
+  startComponentUpdate("pi").catch((error) => addEvent(error.message || String(error), "error"));
+});
+elements.updateNotificationUpdateAllButton?.addEventListener("click", () => {
+  hideUpdateNotification();
+  startComponentUpdate("webui").catch((error) => addEvent(error.message || String(error), "error"));
+});
 elements.updateNotificationDismissButton?.addEventListener("click", () => hideUpdateNotification({ remember: true }));
 updateServerActionButton();
 elements.agentDoneNotificationsToggle.addEventListener("change", () => {
@@ -50145,10 +51054,12 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   if (isFooterPickerOpen()) {
+    const overviewTrigger = overviewPickerTrigger;
     const restoreThinkingFocus = footerThinkingPickerOpen;
     setFooterModelPickerOpen(false, { restoreFocus: footerModelPickerOpen });
     setFooterThinkingPickerOpen(false, { restoreFocus: restoreThinkingFocus });
     setFooterBranchPickerOpen(false);
+    if (overviewTrigger) queueMicrotask(() => overviewTrigger.focus({ preventScroll: true }));
     return;
   }
   if (!elements.commandSuggest.hidden) {
@@ -50199,31 +51110,13 @@ elements.gitChangesRefreshButton?.addEventListener("click", refreshGitChangesDia
 elements.gitChangesFetchButton?.addEventListener("click", () => fetchGitChangesDialog().catch((error) => addEvent(error.message || String(error), "error")));
 elements.gitChangesPullButton?.addEventListener("click", () => pullGitChangesDialog().catch((error) => addEvent(error.message || String(error), "error")));
 elements.gitChangesCloseButton?.addEventListener("click", closeGitChangesDialog);
-elements.gitChangesBody?.addEventListener("scroll", updateGitChangesCurrentFileHeader, { passive: true });
-elements.gitChangesBody?.addEventListener("click", (event) => {
-  const currentHeader = event.target.closest(".git-current-file-header[data-git-current-file]");
-  if (currentHeader) {
-    const path = currentHeader.dataset.gitCurrentFile || "";
-    const file = elements.gitChangesBody?.querySelector(`.git-diff-file[data-git-diff-file=\"${CSS.escape(path)}\"]`);
-    if (!file) return;
-    file.open = !file.open;
-    updateGitChangesCurrentFileHeader();
-    return;
-  }
-  const button = event.target.closest("[data-git-changes-jump-file]");
-  if (!button) return;
-  const path = button.dataset.gitChangesJumpFile || "";
-  const file = elements.gitChangesBody?.querySelector(`.git-diff-file[data-git-diff-file=\"${CSS.escape(path)}\"]`);
-  if (!file) return;
-  file.open = true;
-  file.scrollIntoView({ block: "start", behavior: "smooth" });
-  requestAnimationFrame(updateGitChangesCurrentFileHeader);
-});
 elements.gitChangesDialog?.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeGitChangesDialog();
 });
+window.addEventListener("focus", invalidateOverviewGit);
 elements.gitChangesDialog?.addEventListener("close", () => {
+  invalidateOverviewGit();
   if (elements.gitChangesDialog.open) return;
   gitToolsDialogEpoch += 1;
   projectGitTools.reset(null);
@@ -50463,11 +51356,18 @@ elements.fileViewerCloseButton?.addEventListener("click", async () => {
   if (projectFiles.viewer?.dirty && !(await confirmDiscardEdits({ what: "unsaved file edits", target: projectFiles.viewer.path }))) return;
   closeFileViewer();
 });
-// Reload/close with unsaved file edits or a non-empty composer asks first (browser-native prompt).
-window.addEventListener("pagehide", () => { saveClientDraft(); persistDesktopDrafts(); });
-window.addEventListener("beforeunload", (event) => {
+// A second refresh during startup must not replace saved text with an empty composer.
+function flushDraftsBeforeUnload() {
+  if (!startupViewReady) return;
   saveClientDraft();
   persistDesktopDrafts();
+}
+window.addEventListener("pagehide", () => {
+  flushDraftsBeforeUnload();
+  if (startupViewReady) saveReloadView();
+});
+window.addEventListener("beforeunload", (event) => {
+  flushDraftsBeforeUnload();
   // Text drafts are persisted above; only unsaved file edits and file attachments would be lost.
   const attachmentsPending = activeTabId ? attachmentsForTab(activeTabId).some((attachment) => attachment?.file) : false;
   if (!projectFiles.viewer?.dirty && !attachmentsPending) return;
@@ -50574,6 +51474,12 @@ if (elements.attachButton && elements.attachmentInput) {
     delete elements.attachmentInput.dataset.mobileAttachmentSource;
   });
 }
+const citations = installAssistantCitations({
+  chat: elements.chat, input: elements.promptInput, getTab: () => activeTabId,
+  replyText: source => messageCopyText(source._copyMessage, source._copyBody) || "[Image in assistant reply]",
+  offsetOf: chatTextSelectionOffset, pointAt: chatTextSelectionPoint,
+  send: () => sendPrompt("prompt"), shouldSend: shouldSendPromptFromEnter, paste: handleAttachmentPaste,
+});
 elements.promptInput.addEventListener("paste", handleAttachmentPaste);
 elements.composer.addEventListener("dragover", handleComposerDragOver);
 elements.composer.addEventListener("dragleave", handleComposerDragLeave);
@@ -50811,6 +51717,7 @@ function runDeferredStartupTasksOnce() {
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
 refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
+const startupCatalog = refreshTabsDuringStartup({ selectStored: true });
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());

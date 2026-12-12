@@ -81,6 +81,14 @@ export const ROUTE_POLICIES = Object.freeze([
     localhostOnly: true,
     localhostMessage: "Moving files from the Web UI is only allowed from localhost",
   }),
+  policy({
+    method: "GET", path: "/api/files/workspace-editors", group: "files",
+    localhostOnly: true, localhostMessage: "Editor discovery is only allowed from localhost",
+  }),
+  policy({
+    method: "POST", path: "/api/files/open-workspace", group: "files", tab: "draft-ok",
+    localhostOnly: true, localhostMessage: "Opening a workspace is only allowed from localhost",
+  }),
   policy({ method: "GET", path: "/api/files/search", group: "files", tab: "draft-ok" }),
   policy({ method: "GET", path: "/api/files/content", group: "files", tab: "draft-ok" }),
   policy({
@@ -135,6 +143,8 @@ export const ROUTE_POLICIES = Object.freeze([
   // --- Tabs & Workspaces ---
   policy({ method: "GET", path: "/api/tabs", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs", group: "tabs", tab: "none" }),
+  policy({ method: "GET", path: "/api/tabs/history", group: "tabs", tab: "none" }),
+  policy({ method: "POST", path: "/api/tabs/history", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/close", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/reopen", group: "tabs", tab: "none" }),
   policy({

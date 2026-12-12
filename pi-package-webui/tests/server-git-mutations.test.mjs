@@ -457,9 +457,13 @@ test("workflow pushes preserve exact flags, guard order and protected-branch met
   assert.equal((await api.pushInitialGitMain(fake.root)).ok, true);
   assert.deepEqual((await fake.log()).at(-1).args, ["push", "-u", "origin", "main"]);
   await fake.configure({ branch: "feature/x", remotes: ["backup"] });
+  git(fake.root, "init", "-q");
+  git(fake.root, "symbolic-ref", "refs/remotes/backup/HEAD", "refs/remotes/backup/trunk");
   const ordinary = await api.pushGitWorkflow(fake.root);
   assert.equal(ordinary.data.protectedBranch, false);
   assert.deepEqual((await fake.log()).at(-1).args, ["push", "-u", "backup", "HEAD"]);
+  await fake.configure({ branch: "trunk", remotes: ["backup"] });
+  assert.equal((await api.pushGitWorkflow(fake.root)).data.protectedBranch, true);
   for (const [failure, code] of [
     ["fatal: No configured push destination.", "NO_REMOTE"],
     ["Authentication failed", "AUTH"],

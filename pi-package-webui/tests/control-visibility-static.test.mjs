@@ -19,6 +19,7 @@ const catalog = [
   ["workspace.command-palette", "Command palette", "#commandPaletteButton"],
   ["workspace.overview", "Show workspace overview", "#workspaceDashboardToggleButton"],
   ["workspace.close-all-tabs", "Close all tabs", "#closeAllTabsButton"],
+  ["workspace.feedback", "Message feedback", ".action-feedback-controls"],
   // Control Deck
   ["control-deck.sponsor", "Sponsor", ".sponsor-link"],
   ["control-deck.open-issue", "Open Issue", "#openIssueButton"],
@@ -248,7 +249,7 @@ assert.match(
 
 // --- Catalog-driven setup dialog -----------------------------------------------
 
-assert.equal(catalog.length, 24, "the approved visibility catalog should contain 24 entries");
+assert.equal(catalog.length, 25, "the approved visibility catalog should contain 25 entries");
 assert.equal(groupLabels.length, 5, "the setup should retain the five approved groups");
 assert.match(
   html,

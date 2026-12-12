@@ -588,14 +588,16 @@ function handleTranscriptContinuityPrompt(command, base) {
 }
 
 function handleMobileBlockerPrompt(command, base) {
-  if (String(command.message || "").trim() !== "fixture mobile blocker") return false;
+  const large = command.message === "fixture large editor blocker";
+  if (!large && String(command.message || "").trim() !== "fixture mobile blocker") return false;
   respond({ ...base, data: { output: "mobile blocker fixture accepted" } });
   // Model a handled extension command: it opens a dialog without starting an
   // agent turn, so the browser must settle from the accepted prompt response.
   emitEvent({
     type: "extension_ui_request",
     id: "fixture_blocker_12345678",
-    method: "confirm",
+    method: large ? "editor" : "confirm",
+    ...(large && { prefill: "x".repeat(17 * 1024 * 1024) }),
     title: "Fixture blocker",
     message: "Confirm the background-tab blocker.",
   });

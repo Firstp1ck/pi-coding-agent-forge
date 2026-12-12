@@ -7,7 +7,9 @@ Run Pi or OMP in a local browser with multi-session tabs, streaming output, mode
 [![Node.js 22.19+](https://img.shields.io/badge/Node.js-22.19%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Pi package](https://img.shields.io/badge/Pi-package-6c5ce7)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
-![Pi Web UI main window showing multi-tab chat, streaming output, footer status, composer, and side controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_MainWindow_v0.4.8.png)
+## Main Window
+
+![Pi Web UI in Compact with a thread list, a coding conversation, and project files open in the Inspector](images/compact/main-window.png)
 
 **Optional feature needed:** None — the main window is included in Pi Web UI core. Companion widgets appear only when their packages are installed.
 
@@ -17,19 +19,22 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 
 | Area | Highlights |
 | --- | --- |
-| **Sessions and workspaces** | Start a No Project conversation in its own folder, run several isolated Pi sessions, resume prior work in a new terminal without replacing the current one, switch projects, save unfinished No Project conversations as browser drafts, preserve per-tab drafts, add another tab directly from the tab strip, and create branch worktrees. Organize the compact sidebar into Inbox, Working, and Settled. |
+| **Sessions and workspaces** | Start a No Project conversation in its own folder, run several isolated Pi sessions, resume prior work in a new terminal without replacing the current one, switch projects, save unfinished No Project conversations as browser drafts, preserve per-tab drafts, add another tab directly from the tab strip, and create branch worktrees. Pick up saved Pi threads from the compact sidebar after a restart. |
 | **Live agent work** | Follow streaming Markdown with syntax highlighting for code blocks, grouped consecutive thinking, tool output, queues, todo progress, managed agent runs, and direct agent-to-agent conversations without leaving the browser. |
 | **Managed startup** | Launch integrations can prepare a startup receipt, confirm matching backend readiness, and cancel provisional sessions after a failed start. Existing sessions stay retained. |
 | **Agent choice** | Keep Pi as the default, or start an OMP backend explicitly with `pi-webui --agent omp`. |
 | **Models and controls** | Change models and thinking effort, check Codex CLI subscription usage, manage scoped models, configure tools and skills, and use the command palette. |
 | **Files and prompts** | Upload or paste files and images, edit text attachments, use slash-command suggestions, browse project files, and reference project paths with `@`. |
-| **Git workflows** | Inspect changes, switch branches, review diffs, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
-| **Project utilities** | Inspect Project and Activity from one right panel, open a floating session overview, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
+| **Replies and feedback** | Fork a thread from an answer, quote it in your draft, or collect reactions to replies and tool results. |
+| **Git workflows** | Review diffs by file, switch branches, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
+| **Project utilities** | Inspect Project and Activity from one right panel, manage a workspace from Overview before the first message, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
 | **Companion features** | Add stats, remote access, voice, `/btw`, richer Git status, themes, release tools, and other supported Pi packages. |
-| **Desktop and mobile** | Use a full desktop workspace with resizable left and right side panels, or a compact phone layout with touch-friendly navigation and controls. |
+| **Desktop and mobile** | Use resizable desktop panels or a compact phone layout. Refresh the page to return to your thread, sidebar and reading position. |
 | **Customizable controls** | Hide optional workspace, Control Deck, composer, workflow, attachment, and input-tag controls while keeping Send available. |
 
-In the compact layout, use **Inspector** in the conversation header to open Project or Activity. Use **Overview** for a floating summary of the current session and its work.
+In the compact layout, open **Overview** in the conversation header. Before sending a message, choose a folder, select **Branch** to switch branches or open a worktree, or select **Changes** to inspect the diff. Pick a model and reasoning level to see the context window and available provider limits. **Work** shows **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose an editor or **Files**. Use **Inspector** for the full Project and Activity views.
+
+Use the split button on a thread to open a second conversation beside it. In Compact, both panes have a **More** menu and share one session list.
 
 ## Quick start
 
@@ -90,11 +95,13 @@ Fresh installations start with the compact desktop layout when the Web UI can co
 
 Press **Pi** at the top left, or press the **New thread** (pencil) button and choose **No project**, to open an empty conversation. Its thread and folder are created when you send the first message. If you type and switch away, your text appears as a **Draft** in Inbox. Reopen it to continue, or close it to discard the text. Drafts cannot be settled. Existing sessions stay open; resuming one reuses its folder. From the empty screen, **Open workspace** or a recent folder chooses where your first prompt will run without opening a terminal. A saved Draft keeps both its text and selected folder.
 
-The **New thread** button opens a searchable folder list: the current folder, No project, pinned and recent folders, **Browse…** and **Branch worktree…**. Picking a folder opens an empty draft there; nothing starts until your first prompt. On the empty screen, click the **Workspace** value to switch the draft's folder from the same list. The footer already shows the draft folder's Git status, model and effort. Branch worktree still creates its thread right away.
+The **New thread** button opens a searchable folder list: the current folder, No project, pinned and recent folders, **Browse…** and **Branch worktree…**. Picking a folder opens an empty draft there. Sending a prompt, starting Guided Git or opening a worktree starts a thread. On the empty screen, click the **Workspace** value to switch the draft's folder from the same list. The footer already shows the draft folder's Git status, model and effort. Branch worktree still creates its thread right away.
 
 In the folder picker, **Pinned folders** appears above **Current location**, and **Create a folder** appears above the folder list. Both sections start expanded and can be collapsed.
 
-The compact left sidebar keeps idle, finished, and input-waiting sessions in **Inbox**, with active work in **Working**. Choose **Settle** (✓) on a finished session to move it into **Settled**, collapsed by default. Expand it and choose **Restore** (↥) to bring a session back. New work or a request for input brings it back automatically. Settling does not close the session.
+In the compact left sidebar, expand **Settled** and click a Pi thread’s title to open it without moving it. Saved threads reopen in their original folders, even after a restart. You can start reading a saved conversation and drafting a reply while Pi starts. Choose **Unsettle** to move a thread back to **Inbox**. Active work appears in **Working**, and threads waiting for your input appear in **Inbox** with an **Input needed** label.
+
+Choose **Settle** (✓) to move an idle or finished thread out of Inbox without closing it. Choose **Restore** (↥) to bring it back. New work or a request for input brings it back automatically.
 
 In the compact layout, **Ctrl/Cmd+K** opens the same **All tools** search. Session and Project menus offer a short list of actions; **More actions** opens the full catalog. The **Attention** button separates decisions waiting for you, running sessions, and finished work. Select a decision to open its session's response dialog.
 
@@ -115,7 +122,15 @@ Choose **Classic** in Settings to return. Your open sessions, drafts, and saved 
 5. In the compact layout, use **Project**, **Activity**, **Settings**, or **All tools**. In Classic, open the Control Deck for sessions, Git, app runners, themes, updates, and optional features. Under **Controls → Interface**, choose **Top bar** or **Sidebar** for threads, then choose **Right**, **Left**, or **Both** for the Control Deck. In **Sidebar**, **Both** is unavailable; choosing **Right** or **Left** swaps the Control Deck and terminal/tabs rails across the chat.
 6. In Classic on desktop, drag the workspace-facing edge of any visible Control Deck—or the terminal/tabs rail in **Sidebar**—to choose a comfortable width. In **Both**, resize the left and right Control Decks independently; widths return on your next visit.
 
+Try opening a second thread, collapsing the sidebar and refreshing the page. The same thread stays selected and the sidebar stays collapsed. If you scroll up to read an earlier reply, refreshing keeps your place. Choose **Latest** to follow new messages again.
+
 The completed response replaces the live draft, including thinking the provider corrects or removes. On older Pi releases, tool arguments may appear only after the tool is identified, so Intercom content stays out of the main transcript.
+
+Beside **Copy** on a completed answer, choose **Fork from here** to try a different approach in a new Pi thread. The new thread includes that answer and skips later turns. To stay in the same thread, choose **Reply to this message**, type your question after the quote, and send it when ready.
+
+To ask about a specific passage, select text in one assistant reply and choose **Cite**. Add an optional comment such as “Why 60 seconds?” and choose **Save**. The quote appears in your draft. Use the pencil to edit the comment or select the quote to revisit the passage.
+
+To react to a whole reply or tool result, select the **Feedback** speech bubble and choose **Good job**, **Avoid this**, or **Explain this**. Review the drafts in the tray. **Steer** guides the current run. **Follow-up** waits until Pi finishes. When Pi is idle, **Send & create LEARNING** asks Pi to record the feedback for future work. Use **Clear** to discard unsent feedback.
 
 When session history is loading, a small status overlay floats directly above the Git footer without resizing the transcript. It names the current step, such as **Checking for new messages…**, **Loading conversation history…**, or **Preparing your conversation…**. Existing transcript content and controls remain available; no popup interrupts your work.
 
@@ -148,29 +163,29 @@ Useful shortcuts:
 
 ## Feature gallery
 
-Screenshots below show the v0.4.8 interface. Newer releases may contain additional controls while keeping the same core workflows.
+These screenshots show the [Compact desktop layout](#choose-your-desktop-layout) with a sample project and example usage data.
 
 ### Sessions and workspace
 
-#### Workspace dashboard
+#### Workspace overview
 
-![Pi Web UI workspace dashboard showing the active project, model, session cards, and quick actions](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Workspace_v0.4.8.png)
+![Overview beside a conversation with the project folder, Git changes, model, context usage, and work status](images/compact/overview.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
-See the active project, model, context, Git state, queue, sessions, and common actions in one place.
+Open **Overview** in the conversation header to check the project folder, Git changes, model, context usage, and queue without leaving the thread.
 
-#### Control panel
+#### Settings
 
-![Pi Web UI side control panel with model, session, workspace, theme, update, optional feature, and usage controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ControlPanel_v0.4.8.png)
+![Appearance settings with Compact preview selected, sidebar navigation, and theme controls](images/compact/settings.png)
 
-**Optional feature needed:** None — the control panel is included in Pi Web UI core. Companion-specific sections require their corresponding packages.
+**Optional feature needed:** None for Settings. Companion-specific sections require their corresponding packages.
 
-Manage the current session, workspace, model, theme, notifications, updates, usage, and optional packages. The **Controls** section keeps each setting on one compact name/value row; point to or focus a setting name for plain-language help.
+Open **Settings → Appearance** to change the desktop layout, session navigation, theme, and notifications. Search Settings to find a control or choose a category such as **Models and resources** or **Features**. In Classic, point to a setting name in **Controls** or focus it with the keyboard to see what it does.
 
 #### Working-directory picker
 
-![Pi Web UI working-directory picker with recent paths, saved directories, and create-directory action](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_CWDpicker_v0.4.8.png)
+![Folder picker with pinned projects, the current path, and options to browse or create a folder](images/compact/folder-picker.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -184,7 +199,7 @@ Browse and search the files of the active project, open them in the viewer, and 
 
 #### Queue manager
 
-![Pi Web UI queue panel with prompt-list controls and queued-message status](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Queues_v0.4.8.png)
+![Activity panel showing one steering message and two queued follow-ups beside the conversation](images/compact/queues.png)
 
 **Optional feature needed:** None — queues and prompt lists are included in Pi Web UI core.
 
@@ -194,7 +209,7 @@ Review follow-ups, steering messages, user-bash work, and prompt lists while a t
 
 #### Thinking effort
 
-![Pi Web UI thinking effort picker showing off, minimal, low, medium, high, and xhigh choices](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Effort_v0.4.8.png)
+![Thinking effort menu above the footer with high selected for this thread](images/compact/thinking-effort.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -202,7 +217,7 @@ Choose the supported reasoning effort for the current thread from the footer bef
 
 #### Scoped models
 
-![Pi Web UI scoped models picker listing provider models and the current effective model](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ScopedModels_v0.4.8.png)
+![Scoped models grouped by provider with the current model highlighted](images/compact/scoped-models.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -212,7 +227,7 @@ For a long scoped-model list, right-click the Git footer **Model** box and choos
 
 #### Tools setup
 
-![Pi Web UI tools setup dialog listing available tools with enable and disable controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ToolsSetup_v0.4.8.png)
+![Tools Setup showing session access to tools for reading and searching files](images/compact/tools-setup.png)
 
 **Optional feature needed:** None — the browser tools setup is included in Pi Web UI core.
 
@@ -220,7 +235,7 @@ Enable tools for the current session, save a global default, or configure an exa
 
 #### Skills setup
 
-![Pi Web UI skills setup dialog listing installed skills and activation controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_SkillSetup_v0.4.8.png)
+![Skills Setup showing the session scope, skill descriptions, and enabled skills](images/compact/skills-setup.png)
 
 **Optional feature needed:** None — the browser skills setup is included in Pi Web UI core.
 
@@ -240,7 +255,7 @@ Hover a terminal tab to see the effective WebUI-selected non-default `APPEND_SYS
 
 #### App runners
 
-![Pi Web UI app runner selector showing detected project runners and custom runner creation](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_AppRunner_v0.4.8.png)
+![Project panel listing a custom preview command and detected development scripts under Runners](images/compact/app-runners.png)
 
 **Optional feature needed:** None — app runners are included in Pi Web UI core.
 
@@ -248,19 +263,19 @@ Launch detected development servers, tests, builds, scripts, and project-defined
 
 #### Guided Git workflow
 
-![Pi Web UI guided Git workflow showing staged changes, generated commit messages, and PR controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitWorkflow_v0.4.8.png)
+![Guided Git at the staging step with two modified files in the Changes panel](images/compact/guided-git.png)
 
 **Optional features needed:** `@firstpick/pi-extension-git-guided-workflow` provides `/git-guided-workflow` plus native `/git-staged-msg`, `/git-branch-name`, and `/pr` generation commands. `@firstpick/pi-extension-aur-review` optionally adds the staged-review gate. The Optional features panel installs and audits the Guided Git extension as one complete feature.
 
-Run `/git-guided-workflow` in the browser composer or use the **Guided Git workflow** button. The extension starts the workflow in the originating tab without sending a repository path, diff, or Git data in its activation request. Browser generation requires the extension-owned RPC commands and does not fall back to same-named prompt templates.
+Run `/git-guided-workflow` in the browser composer or use the **Guided Git workflow** button. You can click it before your first message. It opens a thread in the selected workspace and keeps your draft unsent. The extension starts the workflow in the originating tab without sending a repository path, diff, or Git data in its activation request. Browser generation requires the extension-owned RPC commands and does not fall back to same-named prompt templates.
 
 Move through review, staging, commit-message generation, commit, push, and pull-request steps with explicit confirmations. If a repository has no remote, choose **Public** or **Private** from the visibility dropdown and confirm publication. Guided Git uses the local Git root directory name, runs the authenticated system `gh` command, adds `origin`, and pushes the current branch.
 
-In **Guided Git Setup**, choose the model and reasoning effort used for generated Git text. Guided Git calls that model independently without changing the parent tab’s active model or effort. You can optionally choose a fallback model and its own reasoning effort; after a final primary generation failure, Guided Git tries the fallback once and reports the change in the workflow. Large staged diffs use multiple model requests; a fallback attempt sends the complete staged evidence again to the configured fallback provider and can nearly double the request count and cost. Validation failures, cancellation, Git command failures, and a stopped Pi process do not trigger fallback.
+At the message step, leave the field empty and press **Enter** to generate a message for review, or type your own. The empty field shows the model and effort you chose in **Guided Git Setup**. Guided Git calls that model independently without changing the parent tab’s active model or effort. You can optionally choose a fallback model and its own reasoning effort; after a final primary generation failure, Guided Git tries the fallback once and reports the change in the workflow. Large staged diffs use multiple model requests; a fallback attempt sends the complete staged evidence again to the configured fallback provider and can nearly double the request count and cost. Validation failures, cancellation, Git command failures, and a stopped Pi process do not trigger fallback.
 
 #### Git branch picker
 
-![Pi Web UI git branch picker showing the current branch and create-branch action](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitBranches_v0.4.8.png)
+![Branch picker showing the current branch, other local branches, and a form to create a worktree](images/compact/git-branches.png)
 
 **Optional feature needed:** None — branch and worktree controls are included in Pi Web UI core.
 
@@ -268,17 +283,17 @@ Switch branches, create a branch, or create a parallel branch worktree for isola
 
 #### Git diff viewer
 
-![Pi Web UI Git Changes dialog showing repository status, file list, and side-by-side diff rows](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitDiff_v0.4.8.png)
+![Git Changes showing two unstaged files and their side-by-side diffs](images/compact/git-diff.png)
 
 **Optional feature needed:** None — the Git status and diff viewer are included in Pi Web UI core.
 
-Inspect staged, unstaged, untracked, and incoming changes before asking Pi to commit or publish them.
+Open **Overview → Changes** or choose **Changes** in the Git footer. Each group lists files alphabetically by filename. Pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
 
 ### Optional companions and usage
 
 #### Optional features
 
-![Pi Web UI optional features list showing companion packages and install or update states](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_OptionalFeatures_v0.4.8.png)
+![Features in Settings showing which companions are enabled, need installation, or need a reload](images/compact/features.png)
 
 **Optional feature needed:** None — the package manager panel is included in Pi Web UI core; each listed companion is installed separately.
 
@@ -286,7 +301,7 @@ Install, update, enable, disable, or configure supported companion packages from
 
 #### `/btw` side questions
 
-![Pi Web UI BTW widget showing a side-question input and live side-thread output](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_BTW_v0.4.8.png)
+![A /btw question and answer in Activity beside the main conversation, with options to transfer or summarize the answer](images/compact/btw.png)
 
 **Optional feature needed:** `@firstpick/pi-extension-btw`.
 
@@ -294,7 +309,7 @@ Ask a quick side question without derailing the main agent flow, then transfer u
 
 #### Codex usage
 
-![Pi Web UI Codex usage widget showing subscription usage windows and reset timers](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_CodexUsage_v0.4.8.png)
+![Codex usage in Activity showing five-hour and weekly limits with reset times](images/compact/codex-usage.png)
 
 **Optional feature needed:** No Pi companion package for usage reporting. Install [Codex CLI](https://developers.openai.com/codex/cli) and sign in with ChatGPT to use the preferred usage source. The Normal/Fast/Ultrafast selector requires `@firstpick/pi-extension-codex-fast-mode`.
 
@@ -308,7 +323,7 @@ With the companion enabled, choose a speed under Codex Usage and click Apply. Ul
 
 #### Pi stats
 
-![Pi Web UI stats dashboard showing token, cost, cache, model, and daily usage analytics](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Pistats_v0.4.8.png)
+![Pi stats dashboard with token counts, costs, cache usage, and a daily usage chart](images/compact/pi-stats.png)
 
 **Optional feature needed:** `@firstpick/pi-extension-stats`.
 
@@ -316,7 +331,7 @@ Explore token, cost, cache, model, session, and daily usage through the optional
 
 ## Optional features
 
-Open **Optional features** in the side panel to discover Web UI-aware companions. Configurable companions expose separate **Enable/Disable** and **Setup** actions, so configuration remains available without forcing a feature on. The loaded **TUI Skills command** and **TUI Tools command** rows provide **Setup** buttons for the browser-native Skills Setup and Tools Setup dialogs.
+Open **Settings → Features** in Compact or **Optional features** in the Classic side panel to discover Web UI-aware companions. Configurable companions expose separate **Enable/Disable** and **Setup** actions, so configuration remains available without forcing a feature on. The loaded **TUI Skills command** and **TUI Tools command** rows provide **Setup** buttons for the browser-native Skills Setup and Tools Setup dialogs.
 
 Popular additions include:
 

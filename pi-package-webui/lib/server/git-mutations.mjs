@@ -1766,6 +1766,9 @@ export function createGitMutationService({
     if (forceWithLease) requireConfirmed(body, `Force-pushing ${currentBranch} (--force-with-lease) rewrites the remote branch and`);
     const remotes = await gitRemoteNames(root);
     const remote = remotes.includes("origin") ? "origin" : remotes[0];
+    const defaultRef = remote && !protectedBranch
+      ? await runGitReadCommand(root, ["symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`]).catch(() => "")
+      : "";
     const args = remote
       ? ["push", "-u", ...(forceWithLease ? ["--force-with-lease"] : []), remote, "HEAD"]
       : ["push", ...(forceWithLease ? ["--force-with-lease"] : [])];
@@ -1775,7 +1778,7 @@ export function createGitMutationService({
     const payload = await runGuardedGitMutation(args, { cwd: root, label, timeoutMs: 15 * 60 * 1000 });
     if (payload.data) {
       payload.data.branch = currentBranch;
-      payload.data.protectedBranch = protectedBranch;
+      payload.data.protectedBranch = protectedBranch || defaultRef.trim() === `refs/remotes/${remote}/${currentBranch}`;
       payload.data.forceWithLease = forceWithLease;
       if (remote) payload.data.remote = remote;
       else payload.data.repoName = path.basename(root);

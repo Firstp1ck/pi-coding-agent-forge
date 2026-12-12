@@ -142,6 +142,8 @@ test('recent choice saves cwd with its browser draft through navigation and relo
 test('blank folder choice stays out of Inbox; cancellation preserves the chosen folder and text', async ({ page, emptyStartup }) => {
   await ready(page, emptyStartup);
   await choose(page, emptyStartup.root);
+  await page.reload();
+  await expectWorkspace(page, emptyStartup.root);
   await expect(page.locator('[data-draft-id]')).toHaveCount(0);
   await page.locator('#promptInput').fill('Retain selected workspace');
   await openPicker(page);

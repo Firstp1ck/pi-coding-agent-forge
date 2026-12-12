@@ -117,6 +117,8 @@ async function dispatchAreaMenuAt(page, clientX, clientY) {
 
 async function suppressUnrelatedOverlays(page) {
   await page.addStyleTag({ content: "#optionalFeatureMigrationSurface, #updateNotification { display: none !important; }" });
+  // The boot loader installs menu listeners after DOMContentLoaded.
+  await expect(page.locator("#chat")).toContainText("fake answer");
 }
 
 async function openSetupFromDirect(page, selector) {
@@ -194,7 +196,7 @@ test("setup dialog covers the catalog, immediate durability, quick actions, focu
 
   // A direct visibility menu opens the generated setup and transfers focus.
   dialog = await openSetupFromDirect(page, "#newSessionButton");
-  await expect(dialog.getByRole("checkbox")).toHaveCount(24);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(25);
   await expect(dialog.getByRole("group")).toHaveCount(5);
   assert.deepEqual(
     await dialog.getByRole("group").evaluateAll((groups) => groups.map((group) => group.querySelector("legend")?.textContent?.trim())),
@@ -315,8 +317,8 @@ test("grouped area menu, direct hide, recovery, persistence, gating, Send exclus
   await openAreaMenu(page);
   await expect(menu).toBeVisible();
   const checkboxes = menu.locator('[role="menuitemcheckbox"]');
-  await expect(checkboxes).toHaveCount(24);
-  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(24).fill("true"));
+  await expect(checkboxes).toHaveCount(25);
+  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(25).fill("true"));
   await expect(menu.getByRole("menuitem", { name: "Show all" })).toHaveCount(1);
   await expect(menu.getByRole("menuitem", { name: "Reset defaults" })).toHaveCount(1);
   await expect(menu.locator('[data-visibility-menu-toggle="composer.send"]')).toHaveCount(0);
@@ -420,15 +422,15 @@ test("keyboard-only recovery from Send after every catalog item is hidden", asyn
   await openAreaMenu(page);
   await expect(menu).toBeVisible();
   const checkboxes = menu.locator('[role="menuitemcheckbox"]');
-  await expect(checkboxes).toHaveCount(24);
-  for (let index = 0; index < 24; index += 1) {
+  await expect(checkboxes).toHaveCount(25);
+  for (let index = 0; index < 25; index += 1) {
     const item = checkboxes.nth(index);
     // Hiding controls can shift the layout and legitimately auto-dismiss the
     // menu on the resulting scroll, so drive the same click handler directly.
     if ((await item.getAttribute("aria-checked")) === "true") await item.dispatchEvent("click");
   }
-  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(24).fill("false"));
-  await expect.poll(async () => (await hiddenIdsInLocal(page))?.length).toBe(24);
+  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(25).fill("false"));
+  await expect.poll(async () => (await hiddenIdsInLocal(page))?.length).toBe(25);
   if (!(await menu.isHidden())) await page.keyboard.press("Escape");
   await expect(page.locator("#attachButton")).toHaveClass(/webui-user-hidden/);
   await expect(page.locator("#newSessionButton")).toHaveClass(/webui-user-hidden/);
@@ -439,7 +441,7 @@ test("keyboard-only recovery from Send after every catalog item is hidden", asyn
   await page.locator("#sendButton").focus();
   await page.keyboard.press("ContextMenu");
   await expect(menu).toBeVisible();
-  await expect(menu.locator('[role="menuitemcheckbox"]')).toHaveCount(24);
+  await expect(menu.locator('[role="menuitemcheckbox"]')).toHaveCount(25);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(page.locator("#sendButton")).toBeFocused();
@@ -461,7 +463,7 @@ test("keyboard-only recovery from Send after every catalog item is hidden", asyn
   await expect(page.locator("#newSessionButton")).not.toHaveClass(/webui-user-hidden/);
   await expect(page.locator("#sessionSkillTags")).not.toHaveClass(/webui-user-hidden/);
   await openAreaMenu(page);
-  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(24).fill("true"));
+  await expect.poll(async () => checkboxes.evaluateAll((items) => items.map((item) => item.getAttribute("aria-checked")))).toEqual(Array(25).fill("true"));
   await page.keyboard.press("Escape");
   // The next serial case reads the same server settings. Do not close this
   // page while its final Show all write is still queued behind earlier toggles.

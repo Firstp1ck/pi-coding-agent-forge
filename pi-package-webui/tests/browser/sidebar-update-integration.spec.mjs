@@ -275,3 +275,112 @@ test('read-only guidance requires failed command output', async ({ page, emptySt
   await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'partial', { timeout: 10_000 });
   await expect(page.locator('.sidebar-update-progress-result')).not.toContainText('read-only');
 });
+
+test('completed update preserves elapsed duration and dismissal across page reload and hides update banner', async ({ page, emptyStartup }) => {
+  const jobs = { all: null, pi: null, webui: null };
+  let piUpdated = false;
+  const respond = (route, data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ ok: true, data }) });
+  await page.route('**/api/update-status*', (route) => respond(route, {
+    updateAvailable: !piUpdated,
+    canRunUpdate: !Object.values(jobs).some((job) => job?.phase === 'running'),
+    updateInProgress: Object.values(jobs).some((job) => job?.phase === 'running'),
+    nativeJobs: jobs,
+    nativeJobDiscoveryError: '',
+    pi: piUpdated
+      ? { checked: true, currentVersion: '1.10.0', activeRuntimeVersion: '1.10.0', pathInstallationVersion: '1.10.0', latestVersion: '1.10.0', updateAvailable: false }
+      : { checked: true, currentVersion: '1.9.1', activeRuntimeVersion: '1.9.1', pathInstallationVersion: '1.9.1', latestVersion: '1.10.0', updateAvailable: true },
+    webui: { checked: true, currentVersion: '0.11.7', latestVersion: '0.11.7', updateAvailable: false },
+  }));
+  await page.route('**/api/update/plan', (route) => respond(route, { plan: planFor('pi') }, 201));
+  await page.route('**/api/update/apply', (route) => {
+    const body = route.request().postDataJSON();
+    const startedAt = new Date(Date.now() - 99_000).toISOString();
+    jobs.pi = {
+      transactionId: body.transactionId,
+      plan: planFor('pi'),
+      phase: 'running',
+      receipts: [],
+      progress: { totalSteps: 1, completedSteps: 0, currentTargetId: 'pi', startedAt, stepStartedAt: startedAt, stdout: '', stderr: '' },
+    };
+    return respond(route, { transactionId: body.transactionId, phase: 'running' }, 202);
+  });
+  await page.route('**/api/update/transactions/*', (route) => respond(route, jobs.pi));
+  await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+  await page.goto(emptyStartup.baseURL);
+  await expect(page.locator('#updateNotification')).toBeVisible({ timeout: 10_000 });
+  await page.locator('#updateNotificationUpdateButton').click();
+  await expect(page.locator('#updateNotification')).toBeHidden();
+  await expect.poll(() => jobs.pi?.transactionId).toBe('menu-pi');
+  const finishedAt = new Date(Date.parse(jobs.pi.progress.startedAt) + 15_000).toISOString();
+  piUpdated = true;
+  jobs.pi = {
+    ...jobs.pi,
+    phase: 'success',
+    finishedAt,
+    restartRequired: true,
+    progress: { ...jobs.pi.progress, completedSteps: 1, currentTargetId: null },
+    receipts: [{ id: 'pi', status: 'success', stdout: 'Updated Pi to v1.10.0' }],
+  };
+  await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
+  await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
+  await page.reload();
+  await expect(page.locator('.sidebar-update-progress')).toHaveAttribute('data-state', 'success', { timeout: 10_000 });
+  await expect(page.locator('.sidebar-update-progress-timing')).toHaveText('Elapsed 15s');
+  await expect(page.locator('#updateNotification')).toBeHidden();
+  await page.getByRole('button', { name: 'Dismiss update result' }).click();
+  await expect(page.locator('.sidebar-update-progress')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#emptyStartTitle')).toBeVisible();
+  await page.locator('#sidebarUpdateButton').click();
+  await expect(page.locator('.sidebar-update-menu-status')).toContainText('Update commands completed');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sidebar-update-progress')).toBeHidden();
+  await expect(page.locator('#updateNotification')).toBeHidden();
+});
+
+test('sidebar update icon shows upgradable count and menu lists upgradable targets', async ({ page, emptyStartup }, info) => {
+  const status = {
+    updateAvailable: true,
+    canRunUpdate: true,
+    updateInProgress: false,
+    nativeJobs: { all: null, pi: null, webui: null },
+    nativeJobDiscoveryError: '',
+    pi: { checked: true, currentVersion: '1.9.1', activeRuntimeVersion: '1.9.1', pathInstallationVersion: '1.9.1', latestVersion: '1.10.0', updateAvailable: true },
+    webui: { checked: true, currentVersion: '0.11.7', latestVersion: '0.12.0', updateAvailable: true },
+  };
+  await page.route('**/api/update-status*', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ ok: true, data: status }),
+  }));
+  await page.addInitScript(() => {
+    localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' }));
+    localStorage.setItem('pi-webui-update-notification-dismissed', '1.10.0|0.12.0');
+  });
+  await page.goto(emptyStartup.baseURL);
+  const triggerBadge = page.locator('#sidebarUpdateButton .sidebar-update-trigger-badge');
+  await expect(triggerBadge).toHaveText('2', { timeout: 10_000 });
+  await page.locator('#sidebarUpdateButton').click();
+  await expect(page.locator('.sidebar-update-menu-count')).toHaveText('2 available');
+  await expect(page.locator('.sidebar-update-menu-choice[data-mode="all"] .sidebar-update-menu-badge')).toHaveText('2 updates');
+  await expect(page.locator('.sidebar-update-menu-choice[data-mode="webui"] .sidebar-update-menu-badge')).toHaveText('v0.11.7 → v0.12.0');
+  await expect(page.locator('.sidebar-update-menu-choice[data-mode="pi"] .sidebar-update-menu-badge')).toHaveText('v1.9.1 → v1.10.0');
+  const bothShot = info.outputPath('sidebar-updates-upgradable-both.png');
+  await page.screenshot({ path: bothShot });
+  await info.attach('Sidebar updates menu with two upgradable items', { path: bothShot, contentType: 'image/png' });
+  await page.keyboard.press('Escape');
+  // Simulate Pi updated while WebUI remains upgradable.
+  status.pi = { checked: true, currentVersion: '1.10.0', activeRuntimeVersion: '1.10.0', pathInstallationVersion: '1.10.0', latestVersion: '1.10.0', updateAvailable: false };
+  await page.locator('#sidebarUpdateButton').click();
+  await expect(triggerBadge).toHaveText('1');
+  await expect(page.locator('.sidebar-update-menu-count')).toHaveText('1 available');
+  await expect(page.locator('.sidebar-update-menu-choice[data-mode="webui"] .sidebar-update-menu-badge')).toHaveText('v0.11.7 → v0.12.0');
+  await expect(page.locator('.sidebar-update-menu-choice[data-mode="pi"] .sidebar-update-menu-badge')).toBeHidden();
+  await page.keyboard.press('Escape');
+  // Simulate everything up to date.
+  status.webui = { checked: true, currentVersion: '0.12.0', latestVersion: '0.12.0', updateAvailable: false };
+  status.updateAvailable = false;
+  await page.locator('#sidebarUpdateButton').click();
+  await expect(triggerBadge).toBeHidden();
+  await expect(page.locator('.sidebar-update-menu-count')).toBeHidden();
+});

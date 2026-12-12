@@ -15,7 +15,9 @@ function fixture() {
   const context = vm.createContext({ assert, AbortController });
   vm.runInContext(`
 let tabs=[{id:'a',title:'A',running:true,activity:{isWorking:false}},{id:'b',title:'B',running:true,activity:{isWorking:false}}];
-let activeTabId='a',tabsRefreshSerial=0;
+let activeTabId='a',tabsRefreshSerial=0,historyBoot=null,historyRequest=0,historyStatus='initial',savedSessions=[],historyLimit=0;
+const HISTORY_PAGE_SIZE=50, seeded=[];
+const reconcileSessionShelves=(items, options)=>seeded.push([items.map(tab=>tab.id),options.initialBoot]);
 const oldSnapshot=tabs.map(tab=>({...tab,activity:{isWorking:true}}));
 const closingTerminalTabIds=new Set(), activityIntercom={prune(){}},subagentTerminalViews=new Map();
 const commandCatalogsByTab=new Map(),appRunnerDataByTab=new Map(),tabMessagesCache=new Map(),fileViewersByTab=new Map(),fileViewerSelectionsByTab=new Map(),btwWidgetDismissedIdsByTab=new Map();
@@ -96,4 +98,18 @@ test('all authoritative collection writers use the invalidating boundary', () =>
   const apply = functions.slice(functions.indexOf('function applyAuthoritativeTabSnapshot'), functions.indexOf('\n}', functions.indexOf('function applyAuthoritativeTabSnapshot')) + 2);
   const remaining = source.replace(refresh, '').replace(apply, '');
   assert.doesNotMatch(remaining, /^\s*tabs =/m, 'new collection writers must invalidate in-flight snapshots');
+});
+
+test('only persisted sessions seed the first complete catalog for each boot', async () => {
+  await fixture()(`(async()=>{
+    const snapshot=[{id:'a',sessionFile:'reserved.jsonl',conversationStarted:true,hasSavedSession:false},
+      {id:'b',sessionFile:'saved.jsonl',hasSavedSession:true}];
+    for (const [boot,complete] of [['one',false],['one',true],['one',true],['two',true]]) {
+      const pending=refreshTabs();
+      polls.shift()({data:{historyBoot:boot,tabs:snapshot,complete}});
+      await pending;
+      if (!complete) assert.equal(seeded.length,0);
+    }
+    assert.deepEqual(seeded,[[['b'],'one'],[['b'],'two']]);
+  })()`);
 });

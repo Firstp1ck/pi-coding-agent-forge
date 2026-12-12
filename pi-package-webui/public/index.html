@@ -12,18 +12,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=170" />
-    <link rel="stylesheet" href="/shell-workspace.css?v=8" />
+    <link rel="stylesheet" href="/styles.css?v=174" />
+    <link rel="stylesheet" href="/shell-workspace.css?v=9" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
-    <link rel="stylesheet" href="/session-shelves.css?v=3" />
+    <link rel="stylesheet" href="/session-shelves.css?v=4" />
     <link rel="stylesheet" href="/focused-composer-controls.css?v=3" />
     <link rel="stylesheet" href="/shell-context-actions.css?v=2" />
     <link rel="stylesheet" href="/shell-attention-inbox.css?v=2" />
     <link rel="stylesheet" href="/settings-navigation.css?v=2" />
     <link rel="stylesheet" href="/settings-workspace.css?v=3" />
     <link rel="stylesheet" href="/sidebar-update-menu.css?v=4" />
-    <link rel="stylesheet" href="/conversation-overview.css?v=4" />
+    <link rel="stylesheet" href="/conversation-overview.css?v=6" />
     <link rel="stylesheet" href="/themed-selects.css?v=2" />
     <script>
       // Public-only issue-bot runtime configuration. Keep disabled unless the gateway,
@@ -313,8 +313,13 @@
         </div>
         <div id="runIndicatorHost" class="run-indicator-host"></div>
         <div id="feedbackTray" class="feedback-tray" aria-live="polite" hidden>
-          <span id="feedbackTraySummary">No action feedback queued.</span>
-          <button id="sendFeedbackButton" type="button">Send &amp; create LEARNING</button>
+          <div id="feedbackTraySummary" aria-label="Feedback drafts"></div>
+          <div class="feedback-actions">
+            <button id="clearFeedbackButton" type="button" data-tooltip="Remove all unsent feedback from this thread">Clear</button>
+            <button id="steerFeedbackButton" type="button" title="Guide Pi during the current run" hidden>Steer</button>
+            <button id="followFeedbackButton" type="button" title="Queue feedback for after Pi finishes this run" hidden>Follow-up</button>
+            <button id="sendFeedbackButton" type="button">Send &amp; create LEARNING</button>
+          </div>
         </div>
         <div class="footer-status-host">
           <div id="mainOutputLoading" class="main-output-loading" role="status" aria-live="polite" aria-atomic="true" aria-controls="chat" hidden>
@@ -393,6 +398,7 @@
                 <span class="composer-busy-mode-menu-description">Guide the active run immediately.</span>
               </button>
             </div>
+            <div id="citationEditor" contenteditable="plaintext-only" role="textbox" aria-label="Prompt with citations" aria-multiline="true" hidden></div>
             <textarea id="promptInput" rows="1" enterkeyhint="enter" placeholder="Ask Pi…" role="combobox" aria-autocomplete="list" aria-controls="commandSuggest" aria-expanded="false" autofocus></textarea>
             <button id="followUpQueueTrigger" class="follow-up-queue-trigger" type="button" aria-controls="followUpQueueOverlay" aria-expanded="false" hidden>
               <span>Queue</span><span id="followUpQueueTriggerCount" class="follow-up-queue-trigger-count">0</span>
@@ -1666,22 +1672,20 @@
     <dialog id="gitChangesDialog" class="extension-dialog git-changes-dialog" aria-labelledby="gitChangesTitle">
       <form method="dialog">
         <div class="git-changes-header">
-          <div>
-            <span class="git-changes-kicker">Git diff</span>
-            <h2 id="gitChangesTitle">Uncommitted Changes</h2>
-            <p id="gitChangesSubtitle" class="muted">Current thread git diff</p>
-          </div>
+          <h2 id="gitChangesTitle">Git Changes</h2>
+          <p id="gitChangesSubtitle" class="muted">Current thread git diff</p>
+          <p id="gitChangesStatus" class="git-changes-status muted" role="status" aria-live="polite"></p>
           <div class="git-changes-actions">
             <button id="gitChangesRefreshButton" type="button">Refresh</button>
             <button id="gitChangesFetchButton" type="button">Fetch</button>
-            <button id="gitChangesPullButton" class="primary" type="button" disabled>Pull</button>
+            <button id="gitChangesPullButton" type="button" disabled>Pull</button>
           </div>
+          <button id="gitChangesCloseButton" type="button" aria-label="Close" title="Close">×</button>
         </div>
-        <p id="gitChangesStatus" class="git-changes-status muted" role="status" aria-live="polite"></p>
-        <div id="gitChangesBody" class="git-changes-body"></div>
-        <menu>
-          <button id="gitChangesCloseButton" type="button">Close</button>
-        </menu>
+        <div class="git-changes-workspace">
+          <nav id="gitChangesNav" aria-label="Changed files" hidden></nav>
+          <div id="gitChangesBody" class="git-changes-body"></div>
+        </div>
       </form>
     </dialog>
 
@@ -1967,7 +1971,35 @@
       </form>
     </dialog>
 
-    <script id="webuiBootLoader" data-app-src="/app.js?v=221">
+    <template id="replyActionsTemplate">
+      <div class="reply-actions">
+        <button type="button" class="fork-reply-button" aria-label="Fork from here">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/>
+            <path d="M6 7.5v9M18 7.5v1A3.5 3.5 0 0 1 14.5 12h-5A3.5 3.5 0 0 0 6 15.5"/>
+          </svg>
+        </button>
+        <button type="button" class="reply-button" aria-label="Reply to this message">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 6 7 6v-4c5 0 9 1 11 6 0-7-4-10-11-10Z"/></svg>
+        </button>
+      </div>
+    </template>
+    <template id="feedbackTemplate">
+      <div class="action-feedback-controls" data-visibility-key="workspace.feedback">
+        <button type="button" class="feedback-trigger" aria-label="Feedback" title="Feedback" aria-expanded="false" aria-controls="feedbackMenu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8l-6 4v-5a3 3 0 0 1-1-2V7a3 3 0 0 1 3-3Z" />
+            <path d="M8 11h.01M12 11h.01M16 11h.01" />
+          </svg>
+        </button>
+      </div>
+    </template>
+    <div id="feedbackMenu" class="transcript-popover" role="group" aria-label="Add or remove feedback" hidden></div>
+    <div id="citationComment" class="transcript-popover" role="group" aria-label="Citation comment" hidden>
+      <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
+      <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
+    </div>
+    <script id="webuiBootLoader" data-app-src="/app.js?v=228">
       (() => {
         "use strict";
 
