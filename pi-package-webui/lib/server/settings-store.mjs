@@ -522,7 +522,10 @@ function mergeWebuiSettings(rawCurrent, patch) {
   }
   const settings = normalizeWebuiSettings(source);
   const rawLayoutVersion = Number.isInteger(raw.uiLayout?.version) ? raw.uiLayout.version : 0;
-  const persistedUiLayout = !Object.hasOwn(patchValue, "uiLayout") && rawLayoutVersion > settings.uiLayout.version
+  if (Object.hasOwn(patchValue, "uiLayout") && rawLayoutVersion > settings.uiLayout.version) {
+    throw Object.assign(new TypeError("Update Web UI before changing a newer layout."), { code: "UI_LAYOUT_INVALID" });
+  }
+  const persistedUiLayout = rawLayoutVersion > settings.uiLayout.version
     ? raw.uiLayout
     : settings.uiLayout;
   return { settings, persistLaunchSlots, persistedUiLayout };

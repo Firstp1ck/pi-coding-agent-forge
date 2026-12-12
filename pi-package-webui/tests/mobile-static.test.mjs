@@ -1,3 +1,4 @@
+import { WEBUI_SESSION_DEFAULT_THINKING_LEVELS } from "../lib/server/settings-store.mjs";
 import { createActivityAgentsController } from "../public/activity-agents-controller.mjs";
 import { createTabScopedRegistry } from "../public/tab-scoped-state.mjs";
 import * as gitFooterModule from "../public/git-footer-controller.mjs";
@@ -122,7 +123,8 @@ assert.match(html, /id="thinkingVisibilityStatus"/, "thinking-output visibility 
 assert.match(html, /<option value="xhigh">xhigh<\/option>\s*<option value="max">max<\/option>/, "side panel should expose Pi's max thinking effort after xhigh");
 assert.match(app, /const SETTINGS_THINKING_OPTIONS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "native settings should expose every Pi thinking effort");
 assert.match(app, /const FOOTER_THINKING_LEVELS = Object\.freeze\(\["off", "minimal", "low", "medium", "high", "xhigh", "max"\]\)/, "footer thinking picker levels should include max effort");
-assert.match(server, /const THINKING_LEVELS = \["off", "minimal", "low", "medium", "high", "xhigh", "max"\]/, "server should accept Pi's max thinking effort");
+assert.match(server, /WEBUI_SESSION_DEFAULT_THINKING_LEVELS as THINKING_LEVELS/, "server should share the saved thinking levels");
+assert.deepEqual(WEBUI_SESSION_DEFAULT_THINKING_LEVELS, ["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 assert.match(html, /id="terminalTabsLayoutSelect"[\s\S]*<option value="left">Sidebar<\/option>/, "side panel controls should expose a terminal-tabs layout selector");
 assert.match(html, /id="terminalTabsLayoutStatus"/, "terminal-tabs layout selector should expose status text");
 assert.match(html, /id="nativeCommandDialog"/, "native slash selector UI should have a dedicated dialog");

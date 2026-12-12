@@ -1668,6 +1668,20 @@ rl.on("line", (line) => {
       return;
     }
     case "prompt":
+      if (command.message === "fixture save Web UI preferences" && process.env.FAKE_PI_SETTINGS_TOOLS === "1") {
+        import("../../lib/helper/settings-tools.mjs").then(async ({ registerSettingsTools }) => {
+          const tools = new Map();
+          registerSettingsTools({ registerTool: (tool) => tools.set(tool.name, tool) });
+          const { details } = await tools.get("webui_get_settings").execute("get", {});
+          const result = await tools.get("webui_set_settings").execute("save", {
+            sessionDefaults: { thinkingLevel: "low" }, outputModeDefault: "compact-v1",
+            layout: { sidePanel: { placement: "left" } }, expectedLayoutRevision: details.layoutRevision,
+          });
+          emitEvent({ type: "tool_execution_end", toolName: "webui_set_settings", toolCallId: "save", result, isError: false });
+          respond(base);
+        }).catch((error) => respond({ ...base, success: false, error: error.message }));
+        return;
+      }
       if (handleGuidedGitActivationPrompt(command, base)) return;
       if (handleIntercomLivePrompt(command, base)) return;
       if (handleFeatureDecisionFixturePrompt(command, base)) return;
