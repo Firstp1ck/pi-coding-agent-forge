@@ -4797,12 +4797,14 @@ button.subagent-gate-attempt:focus-visible {
   position: relative;
   overflow: visible;
 }
-.usage-paced::before {
+/* Floating tooltips hide pseudo-elements on the meter. Keep the fill
+   unpositioned so its marker still measures from the full track. */
+.usage-paced > span::before {
   content: "";
   position: absolute;
   inset: -5px 0;
 }
-.usage-paced::after {
+.usage-paced > span::after {
   content: "";
   position: absolute;
   inset-block: -4px;

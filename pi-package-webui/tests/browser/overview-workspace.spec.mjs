@@ -61,16 +61,27 @@ test('drafts and sessions share folder, branches and worktrees, changes, model a
       await expect(short).toHaveAttribute('aria-valuetext', /Under pace .*55% of the window elapsed/);
       await expect(weekly).toHaveAttribute('aria-valuetext', /Ahead of pace .*54% of the window elapsed/);
       await limits.screenshot({ path: info.outputPath('pace.png') });
-      const frame = await page.addStyleTag({ content: '.usage-paced::after {outline:2px solid #ff635e; outline-offset:3px}' });
-      await limits.screenshot({ path: info.outputPath('pace-marked.png') });
-      await frame.evaluate(node => node.remove());
+      const markerPosition = bar => bar.evaluate(node => {
+        const line = getComputedStyle(node.firstElementChild, '::after');
+        if (line.content === 'none' || line.display === 'none' || line.visibility !== 'visible'
+            || Number(line.opacity) === 0 || parseFloat(line.height) <= node.clientHeight) return null;
+        return Math.round(100 * parseFloat(line.left) / node.clientWidth);
+      });
+      expect(await markerPosition(weekly)).toBe(54);
       await weekly.hover();
       await expect(page.getByRole('tooltip')).toContainText('The line marks even usage');
+      const bounds = await limits.boundingBox();
+      await page.screenshot({ path: info.outputPath('pace-hover.png'), clip: {
+        ...bounds, width: page.viewportSize().width - bounds.x,
+      } });
+      expect(await markerPosition(weekly)).toBe(54);
       await page.mouse.move(0, 0);
+      expect(await markerPosition(weekly)).toBe(54);
       await card.getByRole('button', { name: 'Refresh provider limits' }).focus();
       await page.keyboard.press('Tab');
       await expect(short).toBeFocused();
       await expect(page.getByRole('tooltip')).toContainText('Under pace');
+      expect(await markerPosition(short)).toBe(55);
       await short.blur();
       await card.screenshot({ path: info.outputPath('draft.png') });
       const style = await page.addStyleTag({ content: '.overview-section-body {outline:2px solid #20baa6;outline-offset:3px;border-radius:6px}' });

@@ -347,8 +347,8 @@ test("pace moves on the local clock and clears when a refresh loses timing data"
   await page.evaluate(() => { clockNow += 1800000; tick(); });
   for (const bar of [codex, claude]) {
     const marker = await bar.evaluate(node => {
-      const style = getComputedStyle(node, "::after");
-      return { position: parseFloat(style.left) / node.clientWidth, visible: style.content !== "none"
+      const style = getComputedStyle(node.firstElementChild, "::after");
+      return { position: parseFloat(style.left) / node.clientWidth, visible: style.content !== "none" && style.display !== "none"
         && parseFloat(style.height) > node.clientHeight && getComputedStyle(node).overflow === "visible" };
     });
     expect(marker.visible).toBe(true);
@@ -366,6 +366,19 @@ test("pace moves on the local clock and clears when a refresh loses timing data"
   await expect(codex).not.toHaveAttribute("data-tooltip");
   await expect(codex).not.toHaveAttribute("tabindex");
   await expect(codex).toHaveAttribute("aria-valuenow", "35");
+});
+
+test.describe("touch usage bars", () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 800 } });
+
+  test("the marker stays visible when hover tooltips are suppressed", async ({ page }) => {
+    await loadBoth(page);
+    const bar = page.locator(".codex-usage-meter").first();
+    expect(await bar.evaluate(node => {
+      const marker = getComputedStyle(node.firstElementChild, "::after");
+      return marker.content !== "none" && marker.display !== "none" && Number(marker.opacity) > 0;
+    })).toBe(true);
+  });
 });
 
 test("read projections are frozen and cannot mutate owned nested values", async ({ page }) => {
