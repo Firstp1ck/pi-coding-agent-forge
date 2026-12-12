@@ -35675,6 +35675,7 @@ function renderFeedbackTray() {
       description.title = [item.comment, excerpt].filter(Boolean).join("\n");
       const remove = make("button", "feedback-remove", "×");
       remove.type = "button";
+      remove.dataset.tooltip = "Remove only this feedback item";
       remove.setAttribute("aria-label", "Remove " + meta.label + " from message " + (item.messageIndex + 1));
       remove.addEventListener("click", () => {
         const map = actionFeedbackByTab.get(tabId);

@@ -412,7 +412,7 @@ Hover over a completed assistant reply or tool result, or tab to the **Feedback*
 
 - During a run, **Steer** lets Pi act at the next opportunity, usually after a tool call. **Follow-up** queues one message for after the run finishes. Both send the tray independently of the prompt you are editing.
 - When idle, **Send & create LEARNING** asks Pi to create or update a learning note. Pi never submits drafts automatically when a run finishes.
-- Use **×** to remove one draft or **Clear all** to discard the batch. Successful delivery removes the submitted items. If delivery fails, check the queue before retrying, especially after a connection loss.
+- Use **×** to remove one draft. **Clear** removes all unsent feedback in this thread and reads **Clear all** when you have multiple drafts. Hover over either button or focus it with Tab to see what it removes. Successful delivery removes the submitted items. If delivery fails, check the queue before retrying, especially after a connection loss.
 
 Right-click **Feedback** and choose **Hide Message feedback** to hide the controls across threads. Restore them in **Control visibility** under **Workspace toolbar**. Existing drafts remain accessible in the tray.
 

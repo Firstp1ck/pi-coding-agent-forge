@@ -145,6 +145,13 @@ test("feedback can be toggled, cleared or hidden without sending", async ({ page
   await react(page);
   await expect(tray).toContainText("fake answer");
   await expect(tray.getByRole("button", { name: "Send & create LEARNING" })).toBeVisible();
+  const tooltip = page.locator("#footerFloatingTooltip");
+  await tray.getByRole("button", { name: /Remove Explain this from message/ }).hover();
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toHaveText("Remove only this feedback item");
+  await tray.getByRole("button", { name: "Clear", exact: true }).hover();
+  await expect(tooltip).toHaveText("Remove all unsent feedback from this thread");
+  await expect(tooltip).toBeVisible();
   await react(page);
   await expect(tray).toBeHidden();
   await react(page, "Good job");
