@@ -129,3 +129,27 @@ test('only a pushed feature branch offers a separate pull request', () => {
   }
   assert.equal(run("gitWorkflowPrBranchAfterPush({branch:'feature/overview'})"), 'feature/overview');
 });
+
+test('provider pace compares used quota to elapsed time and needs both a duration and a reset', (t) => {
+  const now = Date.parse('2030-01-02T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const primary = { windowDurationMins: 300, resetsAt: '2030-01-02T14:00:00Z', usedPercent: 80 };
+  const limits = (overrides = {}) => overviewProviderLimits('openai-codex', {
+    codex: { data: { fetchedAt: '2030-01-02T11:30:00Z', selected: { primary: { ...primary, ...overrides } } } },
+  }).items[0];
+  assert.equal(limits().progress, 80);
+  assert.equal(limits().pace.percent, 60);
+  assert.match(limits().pace.tooltip, /Ahead of pace/);
+  for (const usedPercent of [55, 65]) assert.match(limits({ usedPercent }).pace.tooltip, /On pace/);
+  assert.match(limits({ usedPercent: 54 }).pace.tooltip, /Under pace/);
+  assert.equal(limits({ resetsAt: undefined, resetAfterSeconds: 9000 }).pace.percent, 60);
+  assert.equal(limits({ resetsAt: now - 1 }).pace.percent, 100);
+  assert.equal(limits({ resetsAt: now + 86400000 }).pace.percent, 0);
+  for (const invalid of [{ resetsAt: 'invalid' }, { resetsAt: null, resetAfterSeconds: null },
+    { windowDurationMins: 0 }, { windowDurationMins: undefined }]) {
+    assert.equal(limits(invalid).pace, null);
+  }
+  const headers = { provider: 'anthropic', capturedAt: now - 3600000,
+    secondary: { label: 'Weekly', windowMinutes: 10080, resetAfterSeconds: 306000, usedPercent: 23 } };
+  assert.equal(overviewProviderLimits('anthropic', {}, { providerUsage: headers }).items[0].pace.percent, 50);
+});

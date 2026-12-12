@@ -7,7 +7,7 @@ if (process.env.PI_WEBUI_TEST_CHROMIUM) {
 }
 
 const sources = new Map(await Promise.all([
-  'conversation-overview.mjs', 'conversation-overview.css', 'styles.css',
+  'activity-usage-controller.mjs', 'conversation-overview.mjs', 'conversation-overview.css', 'styles.css',
 ].map(async name => [`/${name}`, await readFile(new URL(`../../public/${name}`, import.meta.url), 'utf8')])));
 
 const fixture = `<!doctype html><html lang="en"><head><title>Conversation overview component fixture</title>

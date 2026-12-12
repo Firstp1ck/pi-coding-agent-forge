@@ -4793,6 +4793,32 @@ button.subagent-gate-attempt:focus-visible {
   background: linear-gradient(90deg, var(--ctp-green), var(--ctp-yellow), var(--ctp-peach));
   box-shadow: 0 0 0.85rem rgba(148, 226, 213, 0.20);
 }
+.usage-paced[role="progressbar"] {
+  position: relative;
+  overflow: visible;
+}
+.usage-paced::before {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}
+.usage-paced::after {
+  content: "";
+  position: absolute;
+  inset-block: -4px;
+  left: var(--usage-pace);
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--bg);
+  opacity: 0.8;
+  pointer-events: none;
+}
+.usage-paced:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
 .optional-feature-prompt-impact {
   display: inline-grid;
   place-items: center;

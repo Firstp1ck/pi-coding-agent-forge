@@ -1,3 +1,5 @@
+import { applyUsagePace } from './activity-usage-controller.mjs';
+
 /** Creates a nonmodal summary. The caller supplies snapshots and authorizes actions. */
 export function createConversationOverview({ document, onClose, onAction }) {
   let disposed = false;
@@ -219,6 +221,7 @@ export function createConversationOverview({ document, onClose, onAction }) {
     else item.action.removeAttribute('aria-description');
     const hasProgress = Number.isFinite(snapshot.progress);
     item.progress.hidden = !hasProgress;
+    applyUsagePace(item.progress, snapshot.pace);
     if (hasProgress) {
       const percent = Math.min(100, Math.max(0, snapshot.progress));
       item.progress.setAttribute('aria-label', item.label.textContent);

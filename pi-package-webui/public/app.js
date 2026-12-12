@@ -1396,6 +1396,11 @@ let piVersion = "";
 let agentBackend = "pi";
 let webuiDevServer = false;
 const activityUsage = createActivityUsageController({
+  onRenderTick: (provider) => {
+    if (!focusedShell?.active || !isOverviewRequested()) return;
+    const selected = provider === "codex" ? "openai-codex" : "anthropic";
+    if (currentState?.model?.provider === selected) scheduleFocusedShellRender();
+  },
   onChange: () => { if (isOverviewRequested()) scheduleFocusedShellRender(); },
   document,
   nodes: elements,
