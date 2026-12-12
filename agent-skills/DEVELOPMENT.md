@@ -1,0 +1,64 @@
+# Development guide: Firstpick Agent Skills
+
+Contributor-only implementation, API, architecture, testing, and maintenance information.
+
+[Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
+
+## Build and verify
+
+Use a Git checkout of this monorepo, Node.js 22.20+, npm and Python 3.10+. From this directory on Linux, run the following commands.
+
+```sh
+npm ci --ignore-scripts
+npm run catalog:check
+npm test
+npm pack
+```
+
+The last command produces the archive used in the README. Packing requires the prepack script. Consumer installs can disable lifecycle scripts. Never install the checkout globally. The CLI dependency is pinned for tests only.
+
+## Source ownership
+
+The original packages own Pi and OMP discovery, tools and instructions. The companion package has no host manifest. Its read-only catalog command lists the shipped skills. Vercel's skills CLI owns project links and its lockfile. The package has no install hook and does not discover or edit user configuration.
+
+## How a change reaches npm
+
+Edit a skill in its original package. Stage new files before running checks. The builder reads working copies of Git-tracked files, so it sees edits to tracked files immediately. It discovers direct `skills/<name>/SKILL.md` entries in public first-party skill, package and extension directories. Keep helper files inside the skill or add an explicit copy rule. Check new skills for host dependencies before shipping.
+
+Packing regenerates `dist/catalog.json` and the skill folders from scratch. The catalog maps source directories to shipped skills. Never edit the generated files. Private packages, deprecated entries, the summary alias, native-only editors, tests and duplicate vendor trees stay out. Duplicate names and unexpected licenses stop the build. The archive has no runtime dependency on source packages.
+
+## Review adapted workflows
+
+Use existing skill instructions whenever possible. For a workflow tied to host tools, put the portable description on the first line of `adapters/<name>.md`, then the body after a blank line. The builder adds explicit invocation metadata. Local documentation skills share a file-search workflow. Writer references, scanner documentation and helper scripts ship inside each selected folder so copying one skill preserves its resources. The nested authoring guide is a reference. Keep it out of skill discovery.
+
+Each replacement has a source in `adapters.lock.json`. For a new adapter, add its source path and stage the adapter. Use the original SKILL.md for a replacement or the extension directory for a standalone workflow. The check covers the original instructions, including the canonical Pi versions of generated lifecycle skills. For standalone extensions it covers README, TECHNICAL and tracked JavaScript, TypeScript, Python and shell code outside tests, fixtures and vendor trees. Package version bumps alone need no review.
+
+Run `npm run catalog:check` to see which sources changed. Compare the named workflows with the originals and update the adapters where needed. After reviewing, record only those names and commit the lock changes with the source edits. For example, after checking the search workflow, run the following commands.
+
+```sh
+npm run adapters:accept -- brave-search
+npm run catalog:check
+npm test
+```
+
+Each acknowledgement updates just the named entries. Any outstanding reviews keep the check red. A digest detects changed inputs. It cannot tell whether a workflow is equivalent.
+
+## Release
+
+From the repository root, the normal Pi or OMP `/release-npm` selection includes `agent-skills`. Keep it selected when releasing a source package. A narrow target list stays exact. For a bundle-only preview, use `npm run release:plan` here. To check a specific source with the bundle, run this from the repository root.
+
+```sh
+dev/scripts/release-workflow.sh --plan --targets pi-skill-architecture-review,agent-skills
+```
+
+The coordinator explicitly runs `prepublishOnly` in its temporary workspace even when npm suppresses implicit hooks. The same builder runs at `prepack` for ordinary npm archives. Both check adapter drift before replacing any output. Review failures block the bundle. Other independent candidates can proceed.
+
+On first publication the coordinator uses the manifest version. Later it compares the packed contents against npm and prepares the next version only for a changed archive. A source-only change can trigger that comparison. A review acknowledgement alone stays out of the archive. The checkout version and local links remain untouched. Review the proposed version and approve the exact packages through the normal release flow.
+
+## Compatibility checks
+
+The consumer test installs the real archive offline in a temporary project with a private home. It exercises filtered sync, dry run, a pre-existing skill, removal, copy mode, invocation policies, local references, CLI inspection and representative Node and Python helpers. It checks that every top-level skill is selected or explicitly excluded. The excluded names cover retired skills, duplicate aliases and editors requiring native safety tools. Native provider integrations, session controls, UI extensions and the shared runtime library have no standalone skill entry.
+
+The release tests run the repository workflow against a disposable Git repository and a local registry fixture. They cover initial release, unchanged content, sibling changes, scoped adapter review, blocked packaging and the absence of uploads.
+
+When adding a package, verify the helper paths after installation and keep credentials and writable state outside the installed tree. Preserve package and upstream licenses. The frontend-design skill uses Apache-2.0. Review manual workflow differences against the source extension. Installation tests cannot establish model compliance or host-specific approval enforcement.

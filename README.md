@@ -14,6 +14,19 @@ pi install npm:@firstpick/<package-name>
 
 Open a package below for its exact install command and a short usage guide.
 
+## Use skills in Codex, Claude Code and Antigravity
+
+[Firstpick Agent Skills](agent-skills/README.md) bundles portable workflows for project-local npm installation. Start with one skill and inspect it before enabling it. The bundle is available as a local archive pending publication.
+
+You can also use an already published, self-contained skill directly. From a project with a package.json, these commands install the architecture review skill and link it for the three agents.
+
+```bash
+npm install -D --ignore-scripts skills@1.10.1 @firstpick/pi-skill-architecture-review
+npx --offline skills sync -a codex claude-code antigravity --include '@firstpick/pi-skill-architecture-review' --no-remote --no-cleanup -y
+```
+
+Restart the agent in the project and ask it to use `architecture-review` to check one design decision. Agents that share the project skills directory may also discover it. Skip this step if you already use the same skill through Pi or OMP. Native extension tools and session controls still need their supported host.
+
 ## Use this checkout with OMP
 
 Pi and Oh My Pi maintain separate package links. Linking a package in Pi does not make it available in OMP. From this repository root, link each package that documents OMP support. For example:

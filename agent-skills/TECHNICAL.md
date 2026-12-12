@@ -1,0 +1,48 @@
+# Firstpick Agent Skills reference
+
+[Back to README](README.md) · [Development guide](DEVELOPMENT.md)
+
+## Scope and requirements
+
+The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted project with a package.json. The bundle has no runtime npm dependencies. The separate [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync) handles project installation. The commands here use version 1.10.1.
+
+- Codex, Antigravity, Cursor and OpenCode share `.agents/skills/`. Claude Code also uses `.claude/skills/`. The agent selector controls destinations. It cannot hide a shared directory from another reader, including Pi.
+- Project links point into node_modules. Keep dependencies installed. For a checkout that cannot use symlinks to node_modules, add `--copy` to sync and verify your host's directory. A shared directory may still have agent-specific links.
+- The standalone Pi and OMP installation paths are unchanged. Avoid selecting the same workflow here and in an existing installation. Some hosts display duplicate names.
+- Host support for explicit invocation varies. A manual skill's instructions and metadata guide selection. They cannot enforce permissions. Use the host's access controls.
+
+In local checks of the initial bundle on Linux, Codex 0.177.3 and Claude Code 2.1.346 listed all 123 names during discovery. The installer populated the shared directory for Antigravity, Cursor and OpenCode. Discovery by those clients and execution of every workflow remain unverified.
+
+## Select and inspect
+
+The installed package includes `dist/catalog.json` if you want to trace a workflow back to its original package. Each release contains a snapshot. Edits in a Pi or OMP checkout do not update your installed npm dependency.
+
+Run `npx --offline firstpick-skills` for all names and descriptions. An optional name fragment filters the list. `--show <name>` prints the complete instructions. Inspect any helper scripts in the installed dependency before running them.
+
+For a dry run with two skills, use the following command. Remove `--dry-run` and add `-y` to apply the selection. You can replace the agent names with others from the [CLI agent list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md).
+
+```sh
+npx --offline skills sync -a codex claude-code antigravity --no-remote --no-cleanup --include '@firstpick/agent-skills#fix' '@firstpick/agent-skills#writer-novel' --dry-run
+```
+
+The filter matches the npm name and optionally one skill after `#`. Using just `@firstpick/agent-skills` selects the whole bundle. Quote filters to protect them from shell expansion. The CLI records project selections in skills-lock.json. Keep the npm lockfile and the exact selection command for repeatable setup. An unrestricted future sync can expand that selection. No automatic sync is needed.
+
+`--no-remote` excludes Git skill sources. `--no-cleanup` leaves previously installed skills in place. `--offline` tells npm to use the local CLI. These flags do not limit a workflow's network access once invoked.
+
+## What carries over
+
+- Use the maintained names for merged skills and the short names for former prompt aliases. For example, use `review`, `pr`, `summary` and `performance-boost`. The Rust skill is `rewrite-in-rust`.
+- The writer skills use ordinary project files. Select `writer-workflow` and any specialties you want. The guided Pi menu and project manager stay in Pi.
+- For local documentation, provide a readable corpus. The skills search files and cite headings. They do not set up or update the corpus.
+- `repo-explorer`, `skill-evaluator` and archive maintenance need Python 3.10+. Use a dedicated private archive for `LEARNINGS_DIR`. Refreshing it copies Markdown notes and rebuilds indexes. Memory skills ask for a separate private root containing MEMORY.md and memory/. T3 registry commands require an explicit private `--env-file` path.
+- `brave-search` sends queries to Brave using an existing `BRAVE_SEARCH_API_KEY`. It can incur charges. Model comparisons, web research, GUI checks and media generation require the corresponding tools and permissions. Do not assume a provider, browser or sandbox is available.
+- Git review, release planning, questionnaires, interviews and checklist execution use the host's conversation and tools. They do not provide automatic enforcement, unattended continuation or Pi dialogs. Native DOCX and workbook editors require their original validation and commit tools. The bundle excludes both.
+- Provider authentication, model controls, tool restrictions, rollback history, session interfaces, voice, themes and Web UIs require host-specific integrations. Keep those in their supported hosts.
+
+## Updates, removal and troubleshooting
+
+Update the dependency to a reviewed archive or registry version. Run the same filtered sync again to refresh links, copies and the lockfile. To roll back, install the previous version and repeat its sync. This does not undo changes made by running a skill.
+
+Before removing a skill, check that the project lock lists this package as its source. A named removal can also target a hand-written skill. To remove only the example from the README, run `npx --offline skills remove architecture-review -a codex claude-code antigravity -y`. Remove the dependency with `npm uninstall -D @firstpick/agent-skills` only after removing the skills you selected from it.
+
+If a skill is missing, check the spelling with `firstpick-skills`, confirm the dependency is installed directly in the current project and inspect the dry run for collisions. The CLI skips a directory it does not manage. Preserve custom work and choose one source. Restart the agent in the project after changes. For a remote session, ensure the remote checkout has the same files and dependencies.
