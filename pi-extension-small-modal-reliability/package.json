@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-small-modal-reliability",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Task-state, loop-detection, scratchpad, and verification harness for improving small-LLM reliability in Pi.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-small-modal-reliability#readme",
@@ -35,7 +35,7 @@
     "typecheck": "tsc --project tsconfig.typecheck.json"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

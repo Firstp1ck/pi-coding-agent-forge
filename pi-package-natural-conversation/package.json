@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-package-natural-conversation",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Safe per-process Natural Conversation Mode for Pi, with /talk commands and read-only tool constraints.",
   "license": "MIT",
   "type": "module",
@@ -36,7 +36,7 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.3"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"

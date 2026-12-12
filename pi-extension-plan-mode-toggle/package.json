@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-plan-mode-toggle",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Toggleable planning mode extension for Pi with model switching, mandatory planning survey, and PLAN.md quality guards.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-plan-mode-toggle#readme",
@@ -35,6 +35,6 @@
     "!**/.pytest_cache"
   ],
   "dependencies": {
-    "@firstpick/pi-utils": "^0.1.3"
+    "@firstpick/pi-utils": "^0.3.3"
   }
 }

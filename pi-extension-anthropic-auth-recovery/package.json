@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-anthropic-auth-recovery",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Offer a plan-only Pi recovery flow for classified Anthropic compatibility errors.",
   "type": "module",
   "license": "MIT",
@@ -31,7 +31,7 @@
     "postpack": "node scripts/stage-runtime-resources.mjs --clean"
   },
   "dependencies": {
-    "@firstpick/pi-skill-patch-md": "^0.1.4"
+    "@firstpick/pi-skill-patch-md": "^0.1.8"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*"
