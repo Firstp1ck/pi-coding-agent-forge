@@ -28,6 +28,14 @@ You can ask for a comparison of architectures and the technologies they require.
 
 Supply a design, implementation area, or concrete change that has become difficult. Relevant callers, tests, glossary entries, and existing decisions help establish the actual contract. For an existing codebase without a named area, the skill looks for recurring changes and files that change together, discounting mechanical churn. If history is unavailable or inconclusive, it follows a core user or data workflow and explains the chosen scope.
 
+## Checking a design against the next change
+
+Share a likely change and one outcome that must stay the same. For example, if a new shipping threshold applies only to new orders, give the charge a customer should still see on an older order. A hypothetical follow-up can help explore the design without committing you to a feature.
+
+For a new app, the skill traces where that decision belongs and which callers can ignore the change. For existing code, it compares active paths and checks whether similar behavior has the same meaning. A shipping estimate and a settled invoice may need different rules.
+
+Expect an example of a shortcut that could pass the obvious test, a way to catch it and a starting point for the next maintainer. Where a dependency restriction helps, the review explains which changes it should block, which it should allow and what it cannot detect. A proposed failure case still needs to be checked against your system. Routine local edits need no extra walkthrough.
+
 ## How recommendations are assessed
 
 An interface includes ordering, invariants, failure behavior, configuration, and side effects as well as types. Recommendations explain which knowledge moves, what callers can stop knowing, and which real change becomes easier. Retaining the current design is a valid alternative.

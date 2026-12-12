@@ -1,6 +1,6 @@
 ---
 name: architecture-review
-description: Design a new project's architecture from requirements or review a proposed design or existing codebase. Choose the structure, technology stack, data ownership and contracts for a system. Review module boundaries and dependencies when changes or testing are difficult. Choose design patterns, traits, interfaces, components or dependency injection in Rust, TypeScript/React or Django.
+description: Design a new project's architecture from requirements or review a proposed design or existing codebase. Choose the structure, technology stack, data ownership and contracts for a system. Review module boundaries and dependencies when changes or testing are difficult. Check whether a design can survive repeated changes by coding agents. Choose design patterns, traits, interfaces, components or dependency injection in Rust, TypeScript/React or Django.
 ---
 
 # Architecture design and review

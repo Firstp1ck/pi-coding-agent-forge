@@ -7,6 +7,7 @@ Design a new system from a brief or review how an existing design handles change
 - You're starting a project and need to choose a structure, technology stack and first feature.
 - You're reviewing a plan before implementation or adding a subsystem to an existing product.
 - Changing or testing one behavior means understanding several unrelated modules.
+- Different agents keep adding their own versions of a business rule, even though the tests pass.
 - You're choosing a pattern, interface or dependency injection approach in Rust, TypeScript/React or Django.
 
 ## What to share with Pi
@@ -19,7 +20,7 @@ For a review, share the plan or relevant files and an example of a change or tes
 
 > Design an offline desktop app for importing lab readings. A batch must be saved in full or rejected, and importing it twice must never duplicate readings. Show who owns the data, what happens after a crash and what to build first.
 
-> Review our order-processing design. What do callers have to know today? Show which change would help most and what should stay as it is.
+> Our checkout and invoice agree on shipping charges today. Next month, free shipping starts at CHF 80 for new orders only. Where should that rule live? Show how both could agree on the wrong price and how we'd catch it.
 
 > Our Rust sync engine has three storage backends. Should we use trait objects, generics or an enum? Explain when we'd revisit that choice.
 

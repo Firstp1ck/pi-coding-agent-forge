@@ -6,6 +6,8 @@
     "Design a sync subsystem that preserves our existing desktop client's file format",
     "Review this proposed component diagram before we write any code",
     "Review the module boundaries of our order-processing service before we add refunds",
+    "Design a booking app that future agents can extend without changing the terms of existing bookings",
+    "Our agents keep copying the fee rule into new callers and the tests still pass. Where should the rule live?",
     "Callers keep repeating our retry policy; should ownership move into the client module?",
     "Should our Rust storage backends use trait objects, generics, or an enum?",
     "Pick a state management approach for this React dashboard and explain the trade-offs"
@@ -14,6 +16,7 @@
     "Interview the dispatchers and agree on requirements for a scheduling tool",
     "Extract this repeated parser branch without changing behavior",
     "Fix the failing date parsing test in tests/dates.test.ts",
+    "Change the reminder label from Late fee to Overdue fee without changing the calculation",
     "Compare SQLite and PostgreSQL for our offline desktop app and recommend one",
     "Find why this Django endpoint takes two seconds per request"
   ],

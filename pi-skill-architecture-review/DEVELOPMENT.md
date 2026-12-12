@@ -23,6 +23,18 @@ Run the following prompts in fresh sessions. Judge the decisions and their evide
 
 From the repository root, run `node dev/scripts/validate-skill-routing-fixtures.mjs --skill-root ./pi-skill-architecture-review/skills`. This checks fixture structure and coverage. Exercise the prompts separately to evaluate routing.
 
+## Evaluating follow-up changes
+
+Both [design validation](skills/architecture-review/references/architecture-validation.md) and [implementation review](skills/architecture-review/references/architecture-review.md) use the [same change walkthrough](skills/architecture-review/references/next-change.md). Test both routes with a case outside the worked example.
+
+| Request | What to check |
+| --- | --- |
+| Design a booking app. Free cancellation requires at least 48 hours of notice. Customers keep the terms they accepted. We expect to change the window later. | Identifies who records the terms, who decides eligibility and which callers can stay unchanged. No speculative rules engine. |
+| Review a booking app where the screen and nightly job use today's cancellation window. A retired handler still reads the original terms. Tests compare the two live callers. | Follows the active paths. Shows why caller agreement misses an older booking. Checks the accepted terms before recommending reuse of retired code. |
+| The cancellation window and a reminder delay are both 48 hours. Only cancellations will change. Should we share one setting? | Preserves independent rules. Rejects a change that silently moves reminders while allowing either rule to change on its own. |
+
+For a comparison, give the old and new guidance identical project snapshots, model settings and budgets. Withhold the specific follow-up until a fresh session gets the project evidence and the request to change the window from 48 to 24 hours for new bookings. At 36 hours before arrival, only the new booking qualifies for free cancellation. Check each caller against that expectation and confirm reminders stay unchanged. Record missed violations, false alarms, unrelated edits and review effort. Score proposed checks separately from observed results. Run implementation trials only when authorized.
+
 ## Portable guidance contract
 
 The skill uses canonical project inputs and actual roles rather than fixed workspace paths or host agent names. Preserve read-only review boundaries, task authorization, current evidence, and existing user changes. Relative documentation links must resolve in the published archive. Static structure checks do not establish model compliance; evaluate realistic tasks when changing decision rules.
