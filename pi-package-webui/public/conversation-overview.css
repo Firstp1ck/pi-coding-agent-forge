@@ -68,6 +68,7 @@
 .conversation-overview-content { min-height: 0; overflow: visible; }
 .conversation-overview-wide .conversation-overview-content { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .conversation-overview-wide .conversation-overview-section { border-top: 0; }
+.conversation-overview-wide .conversation-overview-section:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .conversation-overview-wide .conversation-overview-section:nth-child(even) { border-left: 1px solid var(--overview-rule); }
 /* Only screen constraints may scroll the whole card; its rows have no height cap. */
 html[data-desktop-shell="focused"] #focusedWorkspace .focused-overview-host { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
@@ -244,4 +245,48 @@ html[data-desktop-shell="focused"] #focusedWorkspace .focused-overview-host::-we
     min-width: 44px;
     min-height: 44px;
   }
+}
+
+.overview-launcher { margin-top: 10px; }
+.overview-editor-split, .overview-editor-choices {
+  display: flex;
+  border-radius: 9px;
+  border: 1px solid var(--overview-rule);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.overview-editor-choices { margin-top: 4px; flex-direction: column; background: var(--panel-2); }
+.overview-launcher button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 34px;
+  min-width: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border: 0;
+  box-shadow: none;
+  text-align: left;
+  font: inherit;
+  font-weight: 550;
+  color: var(--text);
+}
+.overview-launcher button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.overview-editor-open { flex: 1; }
+.overview-launcher .overview-editor-toggle {
+  justify-content: center;
+  border-left: 1px solid var(--overview-rule);
+  border-radius: 0 8px 8px 0;
+  width: 36px;
+  font-size: 1rem;
+}
+.overview-editor-name { display: inline-flex; align-items: center; gap: 9px; }
+.overview-editor-name::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='1.8' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 7l-5 5 5 5m8-10 5 5-5 5m-3-14-4 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.overview-launcher [data-editor="files"] .overview-editor-name::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='1.8' fill='none' stroke-linejoin='round'%3E%3Cpath d='M2 5h8l3 3h9v12H2zM2 11h20'/%3E%3C/svg%3E");
 }

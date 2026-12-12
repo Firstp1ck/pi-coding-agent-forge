@@ -90,6 +90,7 @@ import { packageOwnerRoot } from "../lib/update/package-layout.mjs";
 import { updateStatePaths } from "../lib/update/journal.mjs";
 import { createRestoreFile, listenWithRetry, probeStartupRestore, readRestoreFileOnce, sweepRestoreFiles } from "../lib/update/supervisor.mjs";
 import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optional-feature-catalog.mjs";
+import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-editors.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
 import { createSessionHistory } from "../lib/server/session-history.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
@@ -12410,6 +12411,23 @@ const server = createServer(async (req, res) => {
       const tab = getRequestedTab(req, url, body);
       if (isNaturalConversationActive(tab)) throw makeHttpError(409, "file edits are blocked");
       sendJson(res, 200, { ok: true, data: await saveFileContentData(tab, body) });
+      return;
+    }
+
+    if (url.pathname === "/api/files/workspace-editors" && req.method === "GET") {
+      const editors = await workspaceEditors();
+      sendJson(res, 200, { ok: true, data: editors.map(({ id, label }) => ({ id, label })) });
+      return;
+    }
+
+    if (url.pathname === "/api/files/open-workspace" && req.method === "POST") {
+      requireLocalhostRoute(req, url.pathname);
+      const body = await readJsonBody(req);
+      if (!requestedTabId(req, url, body) && !isDraftRequestWithoutTab(req, url, body)) {
+        throw makeHttpError(400, "Select a workspace first.");
+      }
+      const target = await requestedTabOrDraftTarget(req, url, body);
+      sendJson(res, 200, { ok: true, data: await openWorkspaceEditor(target, body, makeHttpError) });
       return;
     }
 

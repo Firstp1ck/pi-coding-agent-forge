@@ -4,6 +4,10 @@ import { test } from './session-fixture.mjs';
 
 test.use({ video: 'off', serviceWorkers: 'block', reducedMotion: 'reduce' });
 
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
+});
+
 for (const [width, height] of [[1440, 900], [1100, 500]]) {
   for (const theme of ['dark', 'light']) {
     test(`inspector tabs and floating overview at ${width}x${height} ${theme}`, async ({ page, ownership }, info) => {

@@ -2417,6 +2417,53 @@ async function openFocusedAttentionItem(item) {
   } catch (error) { addEvent(error.message || String(error), "error"); }
 }
 
+let overviewEditors = null;
+let overviewEditorPending = false;
+let overviewEditorNotice = null;
+
+async function discoverOverviewEditors() {
+  overviewEditors = [];
+  try {
+    const response = await api("/api/files/workspace-editors", { scoped: false, timeoutMs: 5000 });
+    overviewEditors = Array.isArray(response.data) ? response.data : [];
+  } catch (error) {
+    addEvent(`Could not detect workspace editors: ${error.message}`, "warn");
+  }
+  renderFocusedShell();
+}
+
+async function openOverviewEditor(id, target) {
+  if (overviewEditorPending || !overviewEditors?.some(editor => editor.id === id)) return;
+  overviewEditorPending = true;
+  overviewEditorNotice = null;
+  renderFocusedShell();
+  try {
+    await api("/api/files/open-workspace", {
+      method: "POST", tabId: target.tabId, cwd: target.cwd,
+      body: { editor: id, expectedCwd: target.cwd },
+    });
+    try { localStorage.setItem("pi-webui-workspace-editor", id); } catch {}
+  } catch (error) {
+    overviewEditorNotice = { target, text: error.message || "Could not open the workspace." };
+    addEvent(overviewEditorNotice.text, "error");
+    overviewEditors = null;
+  } finally {
+    overviewEditorPending = false;
+    renderFocusedShell();
+  }
+}
+
+function overviewEditorState(target) {
+  if (!target?.cwd || !isLocalhostWebui()) return null;
+  if (!overviewEditors) void discoverOverviewEditors();
+  let preferred;
+  try { preferred = localStorage.getItem("pi-webui-workspace-editor"); } catch {}
+  const error = overviewEditorNotice && checkActionTarget({
+    scope: overviewEditorNotice.target.tabId ? "project" : "draft-ok", target: overviewEditorNotice.target,
+  }, target).ok ? overviewEditorNotice.text : "";
+  return { choices: overviewEditors, preferred, busy: overviewEditorPending, error };
+}
+
 function focusedOverviewSnapshot() {
   if (!shellPreferenceState.value.overviewOpen || !isFocusedShellRequested() || ["home", "settings"].includes(focusedShellState.destination)) return { open: false };
   const tab = activeTab();
@@ -2443,6 +2490,7 @@ function focusedOverviewSnapshot() {
   const actions = new Map(focusedToolsActions().map(action => [action.id, action]));
   const item = (id, label, value, actionId, extra = {}) => {
     const action = actions.get(actionId);
+    if (!tab) return { id, label, value, ...extra };
     const availability = action && checkActionTarget({ ...action, scope: "project", target }, target);
     return { id, label, value, ...extra, ...(actionId ? {
       actionId, disabled: !availability?.ok,
@@ -2460,17 +2508,16 @@ function focusedOverviewSnapshot() {
   }
   if (!usage?.primary && !usage?.secondary) usageItems.push(item("usage-unknown", "Provider limits", "Not loaded", null));
   return {
-    open: true, target, title: threadDisplayTitle(tab?.title) || "No active session", context: tab?.cwd || "Choose a session to inspect its workspace.",
+    open: true, target, title: threadDisplayTitle(tab?.title) || (tab ? "Session" : "Ready to start"), context: target.cwd,
     sections: [
       { id: "workspace", label: "Workspace", items: [
-        item("folder", "Folder", tab?.cwd || "Not selected", "view:files"),
+        item("folder", "Folder", target.cwd.split(/[\\/]/).filter(Boolean).at(-1) || target.cwd || "No project", "view:files"),
         item("branch", "Branch", cleanStatusText(branch?.value) || workspace?.branch || "Not available", "view:git"),
-        item("changes", "Changes", cleanStatusText(changes?.value) || "Open Changes to inspect", "view:git"),
+        item("changes", "Changes", cleanStatusText(changes?.value) || (tab ? "Open Changes to inspect" : "Not available"), "view:git"),
       ] },
       { id: "work", label: "Work", items: [
-        item("session", "Session", tab ? tabIndicator(tab).label : "No active session", "view:session"),
         item("runner", "Runner", runner ? cleanStatusText(runner.label || runner.displayCommand || runner.command || "App runner") : "No active runner", "view:runners", { detail: runner?.status || "" }),
-        item("agents", "Agents", agentValue, "view:subagents", { detail: agentDetail }),
+        item("agents", "Agents", tab ? agentValue : "No active agents", "view:subagents", { detail: tab ? agentDetail : "" }),
         item("queue", "Queue", `${Number(currentState?.pendingMessageCount || 0) || 0} pending`, "view:queue"),
       ] },
       { id: "usage", label: "Usage", items: usageItems },
@@ -2479,8 +2526,11 @@ function focusedOverviewSnapshot() {
 }
 
 function invokeOverviewAction(actionId, target) {
-  const availability = checkActionTarget({ scope: "project", target }, shellActionTarget());
+  const editor = actionId.startsWith("editor:");
+  const scope = editor && !target.tabId ? "draft-ok" : "project";
+  const availability = checkActionTarget({ scope, target }, shellActionTarget());
   if (!availability.ok) { addEvent(availability.reason, "warn"); return; }
+  if (editor) return openOverviewEditor(actionId.slice(7), target);
   const action = focusedToolsActions().find(candidate => candidate.id === actionId);
   if (action) return invokeFocusedTool({ ...action, target });
 }
@@ -2489,6 +2539,9 @@ function renderFocusedShell() {
   if (!focusedShell) return;
   const wasActive = focusedShell.active;
   const previousInspector = focusedShell.inspector;
+  const overview = focusedOverviewSnapshot();
+  if (overview.open) overview.editors = overviewEditorState(overview.target);
+  else if (!overviewEditorPending) overviewEditors = null;
   const active = activeTab();
   const record = focusedInspectorRecords().find(({ id }) => id === focusedShellState.inspector);
   focusedShell.update({
@@ -2504,7 +2557,7 @@ function renderFocusedShell() {
     attentionCount: focusedAttentionSnapshot().items.filter(item => item.state === "blocked").reduce((sum, item) => sum + item.decisionCount, 0),
     finishedCount: focusedAttentionSnapshot().items.filter(item => item.state === "done").length,
     homeCollapsed: workspaceDashboardCollapsed,
-    overview: focusedOverviewSnapshot(),
+    overview,
     composer: {
       runActive: isRunActive(), behavior: busyPromptBehavior,
       modelLabel: shortModelLabel(currentState?.model), effortLabel: footerThinkingDisplay(),

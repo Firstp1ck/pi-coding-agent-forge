@@ -26,7 +26,60 @@ export function createConversationOverview({ document, onClose, onAction }) {
   const close = node('button', 'conversation-overview-close', '×');
   close.type = 'button';
   close.setAttribute('aria-label', 'Close conversation overview');
+  close.dataset.tooltip = 'Close conversation overview';
   header.append(heading, close);
+  const launcher = node('div', 'overview-launcher');
+  const split = node('div', 'overview-editor-split');
+  const launch = node('button', 'overview-editor-open');
+  const launchLabel = node('span', 'overview-editor-name');
+  launch.append(launchLabel);
+  const toggle = node('button', 'overview-editor-toggle', '⌄');
+  launch.type = toggle.type = 'button';
+  toggle.setAttribute('aria-label', 'Choose a workspace application');
+  toggle.dataset.tooltip = 'Choose an editor or file manager';
+  const choices = node('div', 'overview-editor-choices');
+  choices.id = 'overviewEditorChoices';
+  toggle.setAttribute('aria-controls', choices.id);
+  const notice = node('div', 'conversation-overview-detail');
+  notice.setAttribute('role', 'status');
+  split.append(launch, toggle);
+  launcher.append(split, choices, notice);
+  let lastEditors;
+
+  function expandEditors(expand) {
+    choices.hidden = !expand;
+    toggle.setAttribute('aria-expanded', String(expand));
+  }
+  expandEditors(false);
+
+  function updateEditors(state) {
+    setOptionalText(notice, state?.error);
+    launcher.hidden = !state?.choices?.length && !state?.error;
+    split.hidden = !state?.choices?.length;
+    if (split.hidden) return expandEditors(false);
+    const selected = state.choices.find(choice => choice.id === state.preferred) || state.choices[0];
+    launchLabel.textContent = state.busy ? 'Opening…' : `Open in ${selected.label}`;
+    launch.dataset.editor = selected.id;
+    launch.dataset.tooltip = `Open the workspace folder in ${selected.label}`;
+    launch.disabled = toggle.disabled = !!state.busy;
+    toggle.hidden = state.choices.length < 2;
+    if (lastEditors === state.choices) return;
+    lastEditors = state.choices;
+    expandEditors(false);
+    choices.replaceChildren();
+    for (const { id, label } of state.choices) {
+      const option = node('button', 'overview-editor-option');
+      option.append(node('span', 'overview-editor-name', label));
+      option.type = 'button';
+      option.dataset.editor = id;
+      option.dataset.tooltip = `Open the workspace folder in ${label}`;
+      choices.append(option);
+    }
+  }
+
+  function dismissEditors(event) {
+    if (!choices.hidden && !launcher.contains(event.target)) expandEditors(false);
+  }
   const content = node('div', 'conversation-overview-content');
   element.append(header, content);
 
@@ -36,6 +89,7 @@ export function createConversationOverview({ document, onClose, onAction }) {
 
   function hide() {
     open = false;
+    expandEditors(false);
     element.hidden = true;
     element.inert = true;
   }
@@ -51,6 +105,12 @@ export function createConversationOverview({ document, onClose, onAction }) {
     const button = event.target.closest('button');
     if (!button || button.disabled || button.closest('[hidden], [inert]')) return;
     if (button === close) return requestClose();
+    if (button === toggle) return expandEditors(choices.hidden);
+    if (button.dataset.editor && launcher.contains(button)) {
+      expandEditors(false);
+      if (button !== launch) launch.focus({ preventScroll: true });
+      return onAction?.(`editor:${button.dataset.editor}`, target);
+    }
     const item = actions.get(button);
     if (item?.actionId) onAction?.(item.actionId, target);
   }
@@ -63,11 +123,18 @@ export function createConversationOverview({ document, onClose, onAction }) {
     if (!element.contains(active) && !onTrigger) return;
     event.preventDefault();
     event.stopPropagation();
+    if (!choices.hidden) {
+      expandEditors(false);
+      toggle.focus({ preventScroll: true });
+      return;
+    }
     requestClose();
   }
 
   element.addEventListener('click', handleClick);
   document.addEventListener('keydown', handleKeydown);
+  document.addEventListener('pointerdown', dismissEditors, true);
+  document.addEventListener('focusin', dismissEditors, true);
 
   function createItem() {
     const row = node('div', 'conversation-overview-item');
@@ -105,6 +172,7 @@ export function createConversationOverview({ document, onClose, onAction }) {
     item.action.hidden = !snapshot.actionId;
     item.action.disabled = !!snapshot.disabled;
     item.action.setAttribute('aria-label', `Open ${item.label.textContent}`);
+    item.action.dataset.tooltip = snapshot.reason || `Open ${item.label.textContent}`;
     if (snapshot.disabled && snapshot.reason) item.action.setAttribute('aria-description', snapshot.reason);
     else item.action.removeAttribute('aria-description');
     const hasProgress = Number.isFinite(snapshot.progress);
@@ -131,7 +199,10 @@ export function createConversationOverview({ document, onClose, onAction }) {
   function update(snapshot = {}) {
     if (disposed) return;
     const focused = element.contains(document.activeElement) ? document.activeElement : null;
+    if (!snapshot.open || target?.cwd !== snapshot.target?.cwd || target?.tabId !== snapshot.target?.tabId
+        || target?.draftId !== snapshot.target?.draftId || target?.generation !== snapshot.target?.generation) expandEditors(false);
     target = snapshot.target;
+    updateEditors(snapshot.editors);
     title.textContent = snapshot.title || 'Overview';
     setOptionalText(context, snapshot.context);
     const activeSections = new Set();
@@ -143,6 +214,7 @@ export function createConversationOverview({ document, onClose, onAction }) {
         const label = node('h3', 'conversation-overview-section-title');
         const items = node('div', 'conversation-overview-items');
         root.append(label, items);
+        if (data.id === 'workspace') root.append(launcher);
         section = { root, label, items, entries: new Map() };
         sections.set(data.id, section);
       }
@@ -188,6 +260,8 @@ export function createConversationOverview({ document, onClose, onAction }) {
     target = undefined;
     element.removeEventListener('click', handleClick);
     document.removeEventListener('keydown', handleKeydown);
+    document.removeEventListener('pointerdown', dismissEditors, true);
+    document.removeEventListener('focusin', dismissEditors, true);
     sections.clear();
     element.remove();
   }

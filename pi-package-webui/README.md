@@ -30,7 +30,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Desktop and mobile** | Use a full desktop workspace with resizable left and right side panels, or a compact phone layout with touch-friendly navigation and controls. |
 | **Customizable controls** | Hide optional workspace, Control Deck, composer, workflow, attachment, and input-tag controls while keeping Send available. |
 
-In the compact layout, use **Inspector** in the conversation header to open Project or Activity. Use **Overview** for a floating summary of the current session and its work.
+In the compact layout, use **Inspector** in the conversation header to open Project or Activity. Open **Overview** to check **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose a detected editor or **Files**. This also works before you send your first message.
 
 ## Quick start
 
