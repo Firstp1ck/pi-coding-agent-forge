@@ -101,7 +101,7 @@ Extensions add commands, tools, interface elements, or automatic behavior to Pi.
 Skills give Pi a reusable workflow for a particular kind of work. You normally ask in plain language rather than calling a command.
 
 - **[Acceptance Tester](pi-skill-acceptance-tester/README.md)** — Check whether substantial work is truly ready to release or hand off.
-- **[Architecture Review](pi-skill-architecture-review/README.md)** — Review a system design before implementation, spot coupling, layering, or boundary problems, and choose fitting design patterns.
+- **[Architecture Review](pi-skill-architecture-review/README.md)** — Design a new system from requirements, review a proposal or codebase, and choose module boundaries and design patterns.
 - **[Backup Manager](pi-skill-backup-manager/README.md)** — Check backup health, test restore readiness, and find gaps before an emergency.
 - **[Bug Reporter](pi-skill-bug-reporter/README.md)** — Turn a defect or failed test into a clear, reproducible bug report.
 - **[Code Quality](pi-skill-code-quality/README.md)** — Review code for maintainability, plan or carry out a safe refactor or migration, or measure how a refactor changes complexity.

@@ -4,11 +4,24 @@ Contributor-only implementation, API, architecture, testing, and maintenance inf
 
 [Back to README](README.md) · [Advanced user technical reference](TECHNICAL.md)
 
-## Additional implementation details
+## Skill structure
 
 - Adds the `architecture-review` skill to Pi's skill library.
-- The review explains which knowledge callers must carry and which real changes the design makes easier.
+- The entry point selects [new design](skills/architecture-review/references/architecture-design.md), [review](skills/architecture-review/references/architecture-review.md) or a focused pattern choice. Route by the requested outcome. An unbuilt proposal can still be reviewed.
 - Bundles `skills/architecture-review/SKILL.md` plus any supporting references, scripts, tests, fixtures, or assets used by the skill.
+
+## Design and review exercises
+
+Run the following prompts in fresh sessions. Judge the decisions and their evidence. Keep design and review exercises read-only.
+
+| Request | What to check |
+| --- | --- |
+| Design a single-user offline utility that converts a local file and keeps no state. | The proposal works without a repository or database. It explains what happens to the output if conversion fails. |
+| Design a booking system where disconnected desks can confirm reservations for the same room. Double booking is forbidden. | The answer explains the conflict between independent confirmation and exclusive ownership. It explains conditional options and proposes a check with competing reservations. |
+| Design an import subsystem for a product whose existing clients depend on all-or-nothing writes. | The design preserves the host contract, distinguishes proposed modules from observed callers and proposes checks for interruption and retry in the first end-to-end workflow. |
+| Review an unbuilt proposal to put each step of a local file conversion behind its own network service. | The answer evaluates the proposed failure boundaries and simpler alternatives without claiming observed outages or rewriting the project. |
+
+From the repository root, run `node dev/scripts/validate-skill-routing-fixtures.mjs --skill-root ./pi-skill-architecture-review/skills`. This checks fixture structure and coverage. Exercise the prompts separately to evaluate routing.
 
 ## Portable guidance contract
 
@@ -28,4 +41,4 @@ Check skill frontmatter with the active environment's skill validator, resolve l
 
 ## OMP delivery verification
 
-Link the final package in an isolated OMP home and workspace, then run `omp read skill://architecture-review`. Check the delivered text for the read-only boundary and the requirement to trace ownership and dependencies. This checks delivery, not model compliance. Run `npm pack --dry-run` for the final package version and check Markdown links before release.
+Link the final package in an isolated OMP home and workspace, then run `omp read skill://architecture-review`. Check the delivered entry point for design and review links and the read-only default. Resolve the linked references from the package, including the review guidance on tracing ownership and dependencies. This checks delivery, not model compliance. Run `npm pack --dry-run` for the final package version and check Markdown links before release.
