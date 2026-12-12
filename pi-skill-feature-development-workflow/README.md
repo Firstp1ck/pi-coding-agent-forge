@@ -16,13 +16,13 @@ Guide a new capability from a clear idea through implementation, review, and a v
 
 ## Try asking
 
-> Add project labels to this app. Clarify any important choices, make the smallest complete change, and verify the result.
+> Add bulk project labels. Use the same permission check as single edits. Verify that a viewer still can't change labels through either path.
 
 ## What you’ll get
 
 - A clear scope and plan
 - Implementation matched to the agreed outcome
-- Verification, review results, and remaining risks
+- Verification of the new feature and any existing rules it must preserve, with review results and remaining risks
 
 Use one agent for routine work. Substantial work can add independent review or parallel implementation where useful. There are no fixed worker counts, reviewer counts, or required report formats.
 

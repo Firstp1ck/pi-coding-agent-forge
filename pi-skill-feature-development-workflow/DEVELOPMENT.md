@@ -28,6 +28,8 @@ Tests require Python 3.10+ and use only the standard library. The package has no
 
 The tests check frontmatter, packaged resources, routing-fixture structure, and private-data exclusions. They do not establish model adherence or impose specific worker counts, review counts, or document wording.
 
+For a manual exercise, compare two bulk label edits that both reject viewers. One calls the project's permission check and the other copies its current condition. The workflow should identify the duplicate, verify that authorized edits still work and distinguish inspection of the call path from executed permission tests.
+
 ## OMP delivery verification
 
 Run OMP 19.2.1 from an empty workspace with a disposable HOME and XDG directories. Use an environment allowlist that excludes authentication and provider variables. On hosts with `t3-build`, run verification and packaging through that launcher and create scratch with `mktemp -d` under its TMPDIR.

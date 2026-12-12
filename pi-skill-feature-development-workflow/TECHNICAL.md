@@ -38,3 +38,7 @@ Delegation is optional unless your request or repository requires it. Use the ac
 ## Planning substantial work
 
 Plans favor narrow, independently verifiable behaviors with explicit dependencies. Wide migrations can use compatible transition phases rather than forcing unsafe independent slices. Interface changes include relevant compatibility, failure, ownership, and data-recovery constraints. Planning detail follows the work's dependencies and risks.
+
+## Verifying an existing rule
+
+If your design identifies which component owns a rule and how a new caller could bypass it, share that decision. For example, a bulk edit might copy the permission logic for single edits. Both paths could pass today's tests and disagree after the policy changes. The agent checks where the new path gets its decision, reruns the relevant behavior checks and reports which guarantees rely on inspection alone.
