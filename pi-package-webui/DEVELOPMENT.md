@@ -1377,6 +1377,10 @@ Source references: [plan and launch](lib/update/native-jobs.mjs), [detached runn
 
 ## Session continuity
 
+On `pagehide`, the top-level page saves its selection, split ID, blank workspace path, mobile navigation and scroll offsets in `sessionStorage`. Only a reload reads this snapshot. A fresh navigation still honors URL targets. The first complete tab catalog validates both IDs before the split frame mounts. Foreground reconciliation waits for that catalog so it cannot supersede the startup request. Sidebar restoration waits for the saved-session rows, and the first matching transcript refresh applies a paused scroll offset.
+
+Desktop panes share the existing composer store in `localStorage`. Each document merges edits since its last successful save so a split frame unloading later cannot replace the other pane’s draft with an older copy. Run `npm run test:browser -- refresh-view.spec.mjs workspace-draft-selection.spec.mjs` to exercise reloads with live threads, drafts, split panes, pending startup and unavailable storage.
+
 Restarting only the Web UI normally keeps managed Pi tabs, working directories, session files, and active work connected. A machine restart, power loss, supervisor failure, or explicit shutdown cannot preserve an in-progress model request; the saved transcript can still be reopened afterward.
 
 ## Settings and private data

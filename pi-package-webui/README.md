@@ -27,7 +27,7 @@ Pi Web UI keeps the normal Pi agent experience while giving you more room to man
 | **Git workflows** | Review diffs by file, switch branches, stage work, generate commit messages with an optional one-shot fallback model, push, and prepare pull requests through guided steps. |
 | **Project utilities** | Inspect Project and Activity from one right panel, manage a workspace from Overview before the first message, launch detected app runners, manage working directories, search files and transcripts, and customize themes. |
 | **Companion features** | Add stats, remote access, voice, `/btw`, richer Git status, themes, release tools, and other supported Pi packages. |
-| **Desktop and mobile** | Use a full desktop workspace with resizable left and right side panels, or a compact phone layout with touch-friendly navigation and controls. |
+| **Desktop and mobile** | Use resizable desktop panels or a compact phone layout. Refresh the page to return to your thread, sidebar and reading position. |
 | **Customizable controls** | Hide optional workspace, Control Deck, composer, workflow, attachment, and input-tag controls while keeping Send available. |
 
 In the compact layout, open **Overview** in the conversation header. Before sending a message, choose a folder, select **Branch** to switch branches or open a worktree, or select **Changes** to inspect the diff. Pick a model and reasoning level to see the context window and available provider limits. **Work** shows **Runner**, **Agents**, and **Queue**. On the local machine, use the arrow beside **Open in** to choose an editor or **Files**. Use **Inspector** for the full Project and Activity views.
@@ -119,6 +119,8 @@ Choose **Classic** in Settings to return. Your open sessions, drafts, and saved 
 4. Enter a prompt, attach context if needed, and follow the live response. The prompt grows to a bounded height, then scrolls vertically so every line stays reachable.
 5. In the compact layout, use **Project**, **Activity**, **Settings**, or **All tools**. In Classic, open the Control Deck for sessions, Git, app runners, themes, updates, and optional features. Under **Controls → Interface**, choose **Top bar** or **Sidebar** for threads, then choose **Right**, **Left**, or **Both** for the Control Deck. In **Sidebar**, **Both** is unavailable; choosing **Right** or **Left** swaps the Control Deck and terminal/tabs rails across the chat.
 6. In Classic on desktop, drag the workspace-facing edge of any visible Control Deck—or the terminal/tabs rail in **Sidebar**—to choose a comfortable width. In **Both**, resize the left and right Control Decks independently; widths return on your next visit.
+
+Try opening a second thread, collapsing the sidebar and refreshing the page. The same thread stays selected and the sidebar stays collapsed. If you scroll up to read an earlier reply, refreshing keeps your place. Choose **Latest** to follow new messages again.
 
 The completed response replaces the live draft, including thinking the provider corrects or removes. On older Pi releases, tool arguments may appear only after the tool is identified, so Intercom content stays out of the main transcript.
 

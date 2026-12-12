@@ -1637,6 +1637,7 @@ const COMPOSER_ACTION_ORDER_STORAGE_KEY = "pi-webui-composer-action-order-v1";
 const COMPOSER_ACTION_LAYOUT_STORAGE_KEY = "pi-webui-composer-action-layout-v2";
 const COMPOSER_ACTION_POINTER_DRAG_THRESHOLD_PX = 6;
 const TAB_STORAGE_KEY = "pi-webui-active-tab";
+const RELOAD_VIEW_KEY = "pi-webui-reload-view-v1";
 const PATH_FAST_PICKS_STORAGE_KEY = "pi-webui-path-fast-picks";
 const AGENT_DONE_NOTIFICATIONS_STORAGE_KEY = "pi-webui-agent-done-notifications";
 const UPDATE_NOTIFICATION_DISMISS_STORAGE_KEY = "pi-webui-update-notification-dismissed";
@@ -1807,19 +1808,19 @@ const sidePanelOverlayMedia = window.matchMedia?.(SIDE_PANEL_OVERLAY_QUERY) || m
 const colorSchemeMedia = window.matchMedia?.("(prefers-color-scheme: dark)") || null;
 const initialUrlParams = new URLSearchParams(window.location.search);
 const embeddedSplitMode = initialUrlParams.get("embed") === "split";
+const reloadView = readReloadView();
+let startupViewReady = false;
 const forceClassicShell = initialUrlParams.get("shell") === "classic";
 // A split is a desktop pane even when its own viewport is phone-sized.
 // The host's mounted shell also respects Classic recovery and rollout defaults.
 const compactSplit = embeddedSplitMode && !forceClassicShell && !!window.frameElement?.closest("#focusedWorkspace");
-let shellPreferenceRecord = (() => {
-  try { return readShellPreferences(window.localStorage); }
-  catch { return readShellPreferences(null); }
+const browserStorage = (() => {
+  try { return window.localStorage; } catch { return null; }
 })();
+let shellPreferenceRecord = readShellPreferences(browserStorage);
 let shellRolloutCohort = null;
 let shellPreferenceState = { ...shellPreferenceRecord, value: effectiveShellPreferences(shellPreferenceRecord) };
-const sessionShelfState = createSessionShelfState({ storage: (() => {
-  try { return window.localStorage; } catch { return null; }
-})() });
+const sessionShelfState = createSessionShelfState({ storage: browserStorage });
 let sessionShelves = null;
 let historyBoot = null;
 let savedSessions = [];
@@ -1872,6 +1873,7 @@ function readTabletShellPreference() {
 
 let mobileShellState = createMobileShellState({
   viewport: mobileShellViewport(),
+  route: reloadView?.mobileRoute,
   featureMode: resolveMobileShellFeatureMode({ urlValue: initialUrlParams.get("mobileShell"), storedValue: readMobileShellPreference() }),
   tabletFeatureMode: resolveTabletShellFeatureMode({ urlValue: initialUrlParams.get("tabletShell"), storedValue: readTabletShellPreference() }),
 });
@@ -2015,6 +2017,19 @@ const DESKTOP_DRAFT_STORAGE_KEY = "pi-webui-composer-drafts-v1";
 const DESKTOP_DRAFT_PERSIST_DEBOUNCE_MS = 500;
 const DESKTOP_DRAFT_MAX_TABS = 24;
 let desktopDraftPersistTimer = null;
+let lastDesktopDrafts = new Map();
+
+function readDesktopDrafts() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(DESKTOP_DRAFT_STORAGE_KEY) || "null");
+    if (stored?.v === 1 && stored.drafts && typeof stored.drafts === "object") {
+      return new Map(Object.entries(stored.drafts).filter(([, text]) => typeof text === "string" && text));
+    }
+  } catch {
+    // Unavailable browser storage leaves the current page's drafts in memory.
+  }
+  return new Map();
+}
 
 function persistDesktopDrafts() {
   clearTimeout(desktopDraftPersistTimer);
@@ -2022,16 +2037,20 @@ function persistDesktopDrafts() {
   if (isMobileShellV2Active()) return;
   if (activeTabId && elements.promptInput) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  const drafts = {};
-  let count = 0;
-  for (const [tabId, draft] of composerStore.draftEntries()) {
-    if (!liveIds.has(tabId) || !draft || count >= DESKTOP_DRAFT_MAX_TABS) continue;
-    drafts[tabId] = String(draft).slice(0, 200_000);
-    count += 1;
+  // Split panes share storage. Merge only edits from this document so its
+  // unload handler cannot overwrite text just saved by the other pane.
+  const stored = readDesktopDrafts();
+  const current = new Map(composerStore.draftEntries());
+  for (const [tabId, text] of current) {
+    if (text === (lastDesktopDrafts.get(tabId) || "")) continue;
+    if (text) stored.set(tabId, text.slice(0, 200_000));
+    else stored.delete(tabId);
   }
+  const entries = [...stored].filter(([id]) => liveIds.has(id)).slice(0, DESKTOP_DRAFT_MAX_TABS);
   try {
-    if (count === 0) localStorage.removeItem(DESKTOP_DRAFT_STORAGE_KEY);
-    else localStorage.setItem(DESKTOP_DRAFT_STORAGE_KEY, JSON.stringify({ v: 1, drafts, savedAt: Date.now() }));
+    if (!entries.length) localStorage.removeItem(DESKTOP_DRAFT_STORAGE_KEY);
+    else localStorage.setItem(DESKTOP_DRAFT_STORAGE_KEY, JSON.stringify({ v: 1, drafts: Object.fromEntries(entries), savedAt: Date.now() }));
+    lastDesktopDrafts = current;
   } catch {
     // Storage may be unavailable (private mode / quota); drafts then live for this page only.
   }
@@ -2044,17 +2063,11 @@ function scheduleDesktopDraftPersist() {
 
 function restoreDesktopDrafts() {
   if (isMobileShellV2Active()) return;
-  let stored = null;
-  try {
-    stored = JSON.parse(localStorage.getItem(DESKTOP_DRAFT_STORAGE_KEY) || "null");
-  } catch {
-    stored = null;
-  }
-  if (!stored || stored.v !== 1 || !stored.drafts || typeof stored.drafts !== "object") return;
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  for (const [tabId, draft] of Object.entries(stored.drafts)) {
-    if (liveIds.has(tabId) && !composerStore.getDraft(tabId) && typeof draft === "string" && draft) composerStore.setDraft(tabId, draft);
+  for (const [tabId, draft] of readDesktopDrafts()) {
+    if (liveIds.has(tabId) && !composerStore.getDraft(tabId)) composerStore.setDraft(tabId, draft);
   }
+  lastDesktopDrafts = new Map(composerStore.draftEntries());
 }
 
 function restoreMobileContinuityState() {
@@ -2075,7 +2088,7 @@ function restoreMobileContinuityState() {
     }));
     if (restored.length) composerStore.setAttachments(tabId, restored);
   }
-  if (!initialUrlParams.has("mobileRoute") && !pendingMobileNavigationTarget && ["chat", "sessions", "activity", "project"].includes(stored.route)) {
+  if (!reloadView?.mobileRoute && !initialUrlParams.has("mobileRoute") && !pendingMobileNavigationTarget && ["chat", "sessions", "activity", "project"].includes(stored.route)) {
     mobileShellState = reduceMobileShellState(mobileShellState, { type: "route", route: stored.route, replace: true });
   }
   const failed = stored.failedSend;
@@ -4635,7 +4648,7 @@ const gitFooterController = createGitFooterController({
   isCurrentDraftContext,
   document,
   window,
-  localStorage,
+  localStorage: browserStorage,
   elements,
   make,
   getActiveTabId: () => activeTabId,
@@ -9209,7 +9222,7 @@ function installViewportHandlers() {
 
 function installMobileShellNavigationBridge() {
   const urlTarget = mobileNavigationTargetFromSearch(window.location.search);
-  if (urlTarget) receiveMobileNavigationTarget(urlTarget);
+  if (urlTarget && !reloadView) receiveMobileNavigationTarget(urlTarget);
   navigator.serviceWorker?.addEventListener("message", (event) => {
     if (event.data?.type === "pi-webui:navigate:v1") receiveMobileNavigationTarget(event.data.target);
   });
@@ -17015,6 +17028,85 @@ function trackAutoRetryStateFromEvent(event) {
   }
 }
 
+// A link chooses the initial session. Only a reload of this browser tab should
+// prefer the view the user subsequently navigated to, even with the old URL.
+function readReloadView() {
+  if (embeddedSplitMode) return null;
+  try {
+    if (performance.getEntriesByType("navigation")[0]?.type !== "reload") {
+      sessionStorage.removeItem(RELOAD_VIEW_KEY);
+      return null;
+    }
+    const view = JSON.parse(sessionStorage.getItem(RELOAD_VIEW_KEY) || "null");
+    const hasTab = typeof view?.tabId === "string" && !!view.tabId;
+    const hasDraft = typeof view?.draftId === "string" && !!view.draftId;
+    if (hasTab === hasDraft) return null;
+    return view;
+  } catch {
+    return null;
+  }
+}
+
+function saveReloadView() {
+  if (embeddedSplitMode || (!activeTabId && !draftConversations.activeId)) return;
+  const draft = draftConversations.get(draftConversations.activeId);
+  try {
+    sessionStorage.setItem(RELOAD_VIEW_KEY, JSON.stringify({
+      tabId: activeTabId,
+      draftId: draft && (draft.saved ? draft.id : "blank"),
+      blankCwd: draft && !draft.saved ? draft.cwd : undefined,
+      splitTabId,
+      mobileRoute: isMobileShellV2Active() ? mobileShellState.route : null,
+      mobileTabsExpanded,
+      historyLimit,
+      shelfTop: renderedSessionShelves ? sessionShelves.element.scrollTop : null,
+      tabBarTop: elements.tabBar.scrollTop,
+      tabBarLeft: elements.tabBar.scrollLeft,
+      chatTop: activeTabId && !autoFollowChat && elements.chat.clientHeight ? elements.chat.scrollTop : null,
+    }));
+  } catch {
+    // Browser storage is optional. The normal startup selection still works.
+  }
+}
+
+function initialTabId() {
+  if (!reloadView) return requestedTabIdFromUrl();
+  if (reloadView.draftId === "blank") {
+    const id = draftConversations.create();
+    if (reloadView.blankCwd) {
+      try { draftConversations.setCwd(id, reloadView.blankCwd); }
+      catch (error) { addEvent(error.message, "warn"); }
+    }
+    draftConversations.select(id);
+  } else if (reloadView.draftId && reloadView.draftId !== draftConversations.activeId) {
+    draftConversations.select(reloadView.draftId);
+  }
+  if (Number.isSafeInteger(reloadView.historyLimit) && reloadView.historyLimit > HISTORY_PAGE_SIZE) {
+    historyLimit = reloadView.historyLimit;
+  }
+  if (reloadView.mobileTabsExpanded === true) setMobileTabsExpanded(true);
+  const tab = tabs.find(tab => tab.id === reloadView.tabId);
+  if (!tab) return null;
+  if (reloadView.splitTabId !== tab.id && tabs.some(item => item.id === reloadView.splitTabId)) {
+    splitTabId = reloadView.splitTabId;
+  }
+  return tab.id;
+}
+
+function restoreReloadScroll() {
+  if (!reloadView || !startupViewReady) return;
+  if (Number.isFinite(reloadView.shelfTop) && renderedSessionShelves && sessionShelves.element.clientHeight
+    && (!historyBoot || historyStatus === "ready" || sessionShelves.slots.settled.hidden)) {
+    sessionShelves.element.scrollTop = reloadView.shelfTop;
+    reloadView.shelfTop = null;
+  }
+  if (Number.isFinite(reloadView.tabBarTop) && elements.tabBar.clientHeight) {
+    elements.tabBar.scrollTop = reloadView.tabBarTop;
+    elements.tabBar.scrollLeft = Number.isFinite(reloadView.tabBarLeft) ? reloadView.tabBarLeft : 0;
+    reloadView.tabBarTop = null;
+  }
+}
+
 function rememberActiveTab() {
   if (embeddedSplitMode) return;
   try {
@@ -18998,6 +19090,7 @@ function renderTabs() {
   applyStyledTooltip(elements.terminalTabsToggleButton, toggleTooltip, { ariaLabel: toggleTooltip, targetKey: "terminal-tabs-toggle" });
   if (footerTooltipTarget && elements.tabBar.contains(footerTooltipTarget) && !tooltipSnapshot) hideFooterTooltip();
   const previousScrollTop = elements.tabBar.scrollTop;
+  const previousScrollLeft = elements.tabBar.scrollLeft;
   const previousShelfScrollTop = sessionShelves?.element.scrollTop || 0;
   const previousShelfFocusOffset = focusSnapshot && sessionShelves?.element.contains(document.activeElement)
     ? document.activeElement.getBoundingClientRect().top - sessionShelves.element.getBoundingClientRect().top + previousShelfScrollTop
@@ -19047,6 +19140,7 @@ function renderTabs() {
   elements.tabBar.prepend(tabList);
   restoreScopedControlContinuity(elements.tabBar, continuityContextKey, focusSnapshot, (key) => [...elements.tabBar.querySelectorAll("button")].find((node) => terminalTabControlKey(node) === key));
   elements.tabBar.scrollTop = previousScrollTop;
+  elements.tabBar.scrollLeft = previousScrollLeft;
   if (sessionShelves && renderedSessionShelves) {
     sessionShelves.element.scrollTop = previousShelfScrollTop;
     const focused = document.activeElement;
@@ -19064,6 +19158,7 @@ function renderTabs() {
       }
     }
   }
+  restoreReloadScroll();
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
   if (elements.workspaceSaveButton) {
@@ -19192,7 +19287,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
       reconcileSessionShelves(previousSessions, { initialBoot: historyBoot });
     }
   }
-  const requested = selectStored ? requestedTabIdFromUrl() : null;
+  const requested = selectStored ? initialTabId() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
   if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
     setActiveTabId((requested && tabs.some((tab) => tab.id === requested) ? requested : stored && tabs.some((tab) => tab.id === stored) ? stored : tabs[0]?.id) || null, { remember: true });
@@ -19988,7 +20083,7 @@ async function refreshTabsDuringStartup({ selectStored = false } = {}) {
 
 async function initializeTabs() {
   const previousProject = projectTargetFromContext();
-  const loadedTabs = await refreshTabsDuringStartup({ selectStored: true });
+  const loadedTabs = await startupCatalog;
   // Durable groups can arrive before the initial tab catalog. Rehydrate them
   // after tabs load so valid memberships are not filtered against an empty set.
   restoreTerminalCustomGroups();
@@ -19997,6 +20092,7 @@ async function initializeTabs() {
   restoreDesktopDrafts();
   if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
   resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
+  startupViewReady = true;
   renderTabs();
   restoreActiveDraft();
   reportDraftStorageError();
@@ -20004,6 +20100,8 @@ async function initializeTabs() {
     refreshSavedWorkspaces().catch((error) => {
       addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
     });
+  }
+  if (!activeTabId) {
     refreshDraftContext().catch(() => {});
     focusPromptInput({ defer: true });
     await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
@@ -20012,16 +20110,14 @@ async function initializeTabs() {
   focusPromptInput({ defer: true });
   const tabContext = activeTabContext();
   connectEvents(tabContext);
-  if (activeTabId) {
-    await refreshAll(tabContext);
-    noteRecentFullRefresh();
-    if (isCurrentTabContext(tabContext)) markTabOutputSeen();
-    if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
-      loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
-    }
-    refreshSamplingParametersForTabContext(tabContext);
-    await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+  await refreshAll(tabContext);
+  noteRecentFullRefresh();
+  if (isCurrentTabContext(tabContext)) markTabOutputSeen();
+  if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
+    loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
   }
+  refreshSamplingParametersForTabContext(tabContext);
+  await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
 }
 
 function chatEventTargetForLine(line) {
@@ -45517,6 +45613,15 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
     if (preserveCompactStream) restoreCompactLiveOutputAfterChatRebuild();
     else if (preserveNormalStream) restoreStreamRenderAfterChatRebuild();
     restoreChatTextSelection(selectionSnapshot);
+    if (Number.isFinite(reloadView?.chatTop)) {
+      if (reloadView.tabId === tabContext.tabId && elements.chat.clientHeight && !isChatUserScrollIntentActive()) {
+        autoFollowChat = false;
+        setChatScrollTopInstant(reloadView.chatTop);
+        updateJumpToLatestButton();
+        updateStickyUserPromptButton();
+      }
+      reloadView.chatTop = null;
+    }
     markTabOutputSeen();
     // Authoritative content just landed: derive the todo-progress record once
     // here instead of from raw token cadence, and let the coalesced semantic
@@ -46847,6 +46952,8 @@ function ensureActiveEventStream(tabContext = activeTabContext()) {
 }
 
 async function reconcileForegroundState(reason = "resume") {
+  // A pageshow or focus refresh must not invalidate the startup selection.
+  await startupCatalog.catch(() => {});
   if (document.visibilityState === "hidden") return;
 
   const wasAway = mobileConnectionState === "away";
@@ -51080,11 +51187,18 @@ elements.fileViewerCloseButton?.addEventListener("click", async () => {
   if (projectFiles.viewer?.dirty && !(await confirmDiscardEdits({ what: "unsaved file edits", target: projectFiles.viewer.path }))) return;
   closeFileViewer();
 });
-// Reload/close with unsaved file edits or a non-empty composer asks first (browser-native prompt).
-window.addEventListener("pagehide", () => { saveClientDraft(); persistDesktopDrafts(); });
-window.addEventListener("beforeunload", (event) => {
+// A second refresh during startup must not replace saved text with an empty composer.
+function flushDraftsBeforeUnload() {
+  if (!startupViewReady) return;
   saveClientDraft();
   persistDesktopDrafts();
+}
+window.addEventListener("pagehide", () => {
+  flushDraftsBeforeUnload();
+  if (startupViewReady) saveReloadView();
+});
+window.addEventListener("beforeunload", (event) => {
+  flushDraftsBeforeUnload();
   // Text drafts are persisted above; only unsaved file edits and file attachments would be lost.
   const attachmentsPending = activeTabId ? attachmentsForTab(activeTabId).some((attachment) => attachment?.file) : false;
   if (!projectFiles.viewer?.dirty && !attachmentsPending) return;
@@ -51434,6 +51548,7 @@ function runDeferredStartupTasksOnce() {
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
 refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
+const startupCatalog = refreshTabsDuringStartup({ selectStored: true });
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());

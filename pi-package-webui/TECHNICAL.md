@@ -6,7 +6,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 ## Workspace selection before the first prompt
 
-On an empty conversation, Open workspace selects a folder without starting Pi. The first nonempty prompt creates the session in that folder. Leaving typed text saves a browser Draft with its selected folder, including across reloads. A blank folder selection stays in the current page only until you type or send. Pinned folders and folder creation work before any terminal exists. Existing-session, split and restore actions keep their current behavior.
+On an empty conversation, Open workspace selects a folder without starting Pi. The first nonempty prompt creates the session in that folder. Leaving typed text saves a browser Draft with its selected folder, including across reloads. A blank conversation keeps its folder when you refresh the same browser tab. It appears in Inbox only once you save text by leaving or refreshing the conversation. Pinned folders and folder creation work before any terminal exists. Existing-session, split and restore actions keep their current behavior.
 
 Before the first message, the footer shows the Git footer chips for the draft: the folder (or **No Project**, which opens the folder picker), its Git branch and changes, the model, and the effort. Clicking **no repo** asks for confirmation, starts the draft's thread in that folder without sending your typed text, and then opens Git repository setup, because setup runs inside a live session. Optional features whose packages are registered with Pi show as **Enabled** on a draft: they load when the first message starts the thread. Tool access for tool-managed features can be changed only after the thread starts.
 
@@ -220,6 +220,12 @@ The server stays running during the commands. Restart WebUI after successful upd
 Only localhost can start updates. Package lifecycle scripts run with your existing configuration and are not sandboxed. The updater does not elevate permissions, and native package updates cannot be automatically rolled back. Review command output for private information before sharing it. If a command reports `EROFS`, its installation is on a read-only filesystem. Use a writable installation or run outside the read-only sandbox; the updater does not change mounts or permissions.
 
 ## Session continuity
+
+Each browser tab remembers its own active thread or draft on refresh. Opening a session link still selects the linked thread. If you switch threads afterward, refreshing returns to the one you selected. A split reopens only while both threads are still available. Refreshing never creates a replacement thread or sends a prompt.
+
+The compact sidebar remembers how many saved sessions you revealed and restores its scroll position once the list loads. Width and section preferences still apply across the browser. The phone layout returns to your last destination. The transcript keeps following new output if you were at the bottom. If you scrolled up, it restores the previous scroll offset, which can shift relative to a message if the layout changes.
+
+This requires browser storage. The browser tab temporarily stores view details, including the folder of a blank conversation. If storage is blocked, the Web UI uses its usual startup selection. Save file edits and keep the original attachment files available before refreshing.
 
 The working-directory picker accepts a direct path for first, new, and split terminals and for cwd changes. On Windows, enter a rooted drive path such as `C:/` or `D:/project` to switch drives. From a drive root, **Parent** opens a **This PC** view listing ready filesystem drives; choose a drive to browse its root. **This PC** is navigation-only, so search and direct path entry remain available while selecting, creating, or pinning that virtual location is disabled. Web UI loads and validates a directory before it can be selected; an invalid or unavailable path remains in the field so you can correct it.
 
