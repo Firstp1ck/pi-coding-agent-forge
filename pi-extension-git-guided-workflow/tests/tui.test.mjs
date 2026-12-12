@@ -2873,7 +2873,7 @@ test("package metadata and documentation expose only the approved package contra
   assert.equal(pkg.pi.prompts, undefined);
   assert.equal(pkg.dependencies?.["@firstpick/pi-prompts-git-pr"], undefined);
   assert.equal(pkg.bundledDependencies, undefined);
-  assert.deepEqual(pkg.files, [
+  assert.deepEqual(pkg.files.filter((entry) => !entry.startsWith("!")), [
     "index.ts",
     "src/core.ts",
     "src/native-generation.ts",

@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-git-footer-status",
-  "version": "0.5.7",
+  "version": "0.5.8",
   "description": "Enhanced Pi footer with git status, token usage, context usage, and model telemetry.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-git-footer-status#readme",
@@ -25,7 +25,7 @@
     "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.4"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
@@ -37,6 +37,39 @@
     "provider-usage.ts",
     "images",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache",
+    "!**/.mypy_cache",
+    "!**/.ruff_cache",
+    "!**/.cache",
+    "!**/.eslintcache",
+    "!**/*.tsbuildinfo",
+    "!**/.nyc_output",
+    "!**/.coverage",
+    "!**/.coverage.*",
+    "!**/coverage",
+    "!**/coverage.xml",
+    "!**/test-results",
+    "!**/playwright-report",
+    "!**/*.bak",
+    "!**/*.tmp",
+    "!**/*~",
+    "!**/.*.swo",
+    "!**/*.rej",
+    "!**/*.log",
+    "!**/Thumbs.db",
+    "!**/desktop.ini",
+    "!**/.idea",
+    "!**/.vscode",
+    "!**/.venv",
+    "!**/.tox",
+    "!**/.env",
+    "!**/.env.local",
+    "!**/.env.*.local",
+    "!**/handoffs",
+    "!**/plans/archive"
   ]
 }

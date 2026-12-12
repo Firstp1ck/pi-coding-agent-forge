@@ -32,7 +32,7 @@ class FeatureDevelopmentWorkflowContractTests(unittest.TestCase):
         self.assertEqual(package["pi"]["skills"], ["./skills"])
         self.assertNotIn("extensions", package["pi"])
         self.assertEqual(
-            package["files"],
+            [entry for entry in package["files"] if not entry.startswith("!")],
             [
                 "skills/feature-development-workflow/SKILL.md",
                 "skills/feature-development-workflow/references/COMPLEX-FEATURE-CONTRACT.md",

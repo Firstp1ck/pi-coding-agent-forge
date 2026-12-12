@@ -118,7 +118,7 @@ async function packageManifest() {
 
 test("package manifest preserves the exact publish allowlist and a full package test command", async () => {
   const manifest = await packageManifest();
-  assert.deepEqual(manifest.files, publishAllowlist);
+  assert.deepEqual(manifest.files.filter((entry) => !entry.startsWith("!")), publishAllowlist);
   assert.equal(typeof manifest.scripts?.test, "string");
   for (const filename of ["contract.test.mjs", "packaging.test.mjs", "evaluation.test.mjs", "core.test.mjs", "adapters.test.mjs"]) {
     assert.match(manifest.scripts.test, new RegExp(filename.replace(".", "\\."), "u"));

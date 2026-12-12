@@ -120,7 +120,18 @@ try {
       const b = JSON.parse(remote.toString("utf8"));
       delete a.version;
       delete b.version;
-      changed = JSON.stringify(a) !== JSON.stringify(b);
+      function stable(value) {
+        if (Array.isArray(value)) return value.map(stable);
+        if (value && typeof value === "object") {
+          return Object.fromEntries(Object.keys(value).sort().map(key => [
+            key,
+            // Node resolves conditional entry points in their declared order.
+            key === "exports" || key === "imports" ? value[key] : stable(value[key]),
+          ]));
+        }
+        return value;
+      }
+      changed = JSON.stringify(stable(a)) !== JSON.stringify(stable(b));
     } else {
       changed = !local.equals(remote);
     }

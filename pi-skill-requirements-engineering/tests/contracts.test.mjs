@@ -155,6 +155,7 @@ test('dry-run archive has exactly declared resources and no source PDF or fixtur
   const pack = Array.isArray(parsed) ? parsed[0] : parsed[manifest.name];
   assert(pack && Array.isArray(pack.files), 'unexpected npm pack report shape');
   const files = pack.files.map((entry) => entry.path).sort();
-  assert.deepEqual(files, [...manifest.files, 'package.json'].sort());
+  const included = manifest.files.filter((entry) => !entry.startsWith('!'));
+  assert.deepEqual(files, [...included, 'package.json'].sort());
   assert(!files.some((filename) => /\.pdf$|(?:^|\/)tests\//i.test(filename)));
 });

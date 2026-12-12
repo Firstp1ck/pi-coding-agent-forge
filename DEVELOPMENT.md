@@ -304,6 +304,20 @@ Reusable scaffold for local documentation/wiki extensions analogous to the ArchW
 
 The installer selection prompt uses Bash Readline, so you can use arrow keys, Backspace, and Delete to edit package numbers before submitting. Run `node dev/scripts/install-pi-add.test.mjs` to check registration, install failures, and interactive selection. The interactive checks require the util-linux `script` command for a pseudo-terminal and report a skip when it is unavailable.
 
+## Publishable artifact checks
+
+First-party package manifests exclude generated caches, coverage and test reports, logs, editor settings, backups, local Python environments, local environment files, agent handoffs, and archived plans. These paths belong to local work. Keep shipped fixtures and resources outside the excluded paths, and use names such as `.env.example` for environment templates. The exclusion patterns live in each package's `files` array.
+
+Both copies of `package-publishable-changes.sh` ignore the root manifest version and ordinary JSON object key order. Arrays and conditional `exports`/`imports` retain their declared order because reordering can change package behavior. Other file contents remain byte-sensitive, including Markdown and line endings. Dependency values, scripts, and other metadata remain significant.
+
+Run the comparison and packaging regressions from the repository root.
+
+```bash
+node --test dev/scripts/package-publishable-changes.test.mjs
+```
+
+The tests exercise both shell helpers against real npm tarballs. They also copy tracked package sources into temporary directories, seed disposable files throughout the shipped directories, and require every package's tarball contents to match its clean copy. Lifecycle hooks stay disabled during this repository-wide exclusion check. The separate lifecycle fixture verifies that generated publishable resources still count as changes.
+
 ## Publish model
 
 - Registry: **npm**

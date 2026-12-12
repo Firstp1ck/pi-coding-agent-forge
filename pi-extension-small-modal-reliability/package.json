@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-small-modal-reliability",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Task-state, loop-detection, scratchpad, and verification harness for improving small-LLM reliability in Pi.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-small-modal-reliability#readme",
@@ -35,7 +35,7 @@
     "typecheck": "tsc --project tsconfig.typecheck.json"
   },
   "dependencies": {
-    "@firstpick/pi-utils": "^0.2.7"
+    "@firstpick/pi-utils": "^0.3.3"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
@@ -60,10 +60,43 @@
     "README.md",
     "TECHNICAL.md",
     "DEVELOPMENT.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__",
+    "!**/*.py[cod]",
+    "!**/*$py.class",
+    "!**/.pytest_cache",
+    "!**/.mypy_cache",
+    "!**/.ruff_cache",
+    "!**/.cache",
+    "!**/.eslintcache",
+    "!**/*.tsbuildinfo",
+    "!**/.nyc_output",
+    "!**/.coverage",
+    "!**/.coverage.*",
+    "!**/coverage",
+    "!**/coverage.xml",
+    "!**/test-results",
+    "!**/playwright-report",
+    "!**/*.bak",
+    "!**/*.tmp",
+    "!**/*~",
+    "!**/.*.swo",
+    "!**/*.rej",
+    "!**/*.log",
+    "!**/Thumbs.db",
+    "!**/desktop.ini",
+    "!**/.idea",
+    "!**/.vscode",
+    "!**/.venv",
+    "!**/.tox",
+    "!**/.env",
+    "!**/.env.local",
+    "!**/.env.*.local",
+    "!**/handoffs",
+    "!**/plans/archive"
   ],
   "devDependencies": {
-    "@earendil-works/pi-ai": "0.85.1",
+    "@earendil-works/pi-ai": "1.8.0",
     "@earendil-works/pi-coding-agent": "1.8.0",
     "@types/node": "22.19.19",
     "jiti": "2.7.0",

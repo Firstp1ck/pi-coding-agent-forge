@@ -281,7 +281,7 @@ class SubagentGovernanceContractTests(unittest.TestCase):
         self.assertIn("pi-package", package["keywords"])
         self.assertEqual(package["pi"], {"skills": ["./skills"]})
         self.assertEqual(
-            package["files"],
+            [entry for entry in package["files"] if not entry.startswith("!")],
             [
                 "skills/subagent-governance/SKILL.md",
                 "skills/subagent-governance/references/PI-EXECUTION-ADAPTER.md",
