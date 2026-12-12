@@ -1,6 +1,6 @@
 # Design patterns
 
-Pattern recommendations for Rust, TypeScript/React, and Django/Python. Every recommendation includes when to use the pattern, when to avoid it, and the trade-offs. Use this catalogue together with the review process in the architecture-review skill: a pattern still needs a concrete benefit for the callers and changes at hand.
+Pattern recommendations for Rust, TypeScript/React, and Django/Python. Every recommendation includes when to use the pattern, when to avoid it, and the trade-offs. Show what each pattern buys an existing caller or a proposed caller in a representative workflow.
 
 ## Choosing a pattern
 

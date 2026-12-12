@@ -1,40 +1,37 @@
 # Architecture Review
 
-Review how a software system is organized before its structure becomes difficult to change.
+Design a new system from a brief or review how an existing design handles changes and failures.
 
 ## Helpful when
 
-- You are planning a new system or large feature.
-- Parts of a project feel too dependent on each other.
-- Changes or tests require understanding too many unrelated parts of the project.
-- You need to pick a design pattern, interface shape, or dependency-injection approach in Rust, TypeScript/React, or Django.
+- You're starting a project and need to choose a structure, technology stack and first feature.
+- You're reviewing a plan before implementation or adding a subsystem to an existing product.
+- Changing or testing one behavior means understanding several unrelated modules.
+- You're choosing a pattern, interface or dependency injection approach in Rust, TypeScript/React or Django.
 
 ## What to share with Pi
 
-- A diagram, plan, or relevant project files
-- The main goals and constraints
-- Expected users, scale, or future changes
+For a new project, describe who uses it, one task they need to complete and what must hold if something goes wrong. Mention fixed technology choices, where the system runs and any limits on cost or scale. You can start without code.
+
+For a review, share the plan or relevant files and an example of a change or test that's difficult today.
 
 ## Try asking
 
-> Review the order-processing design. Show what callers must understand today, which structural change would help most, and what should stay as it is. Explain the trade-offs and show a before/after sketch if useful.
+> Design an offline desktop app for importing lab readings. A batch must be saved in full or rejected, and importing it twice must never duplicate readings. Show who owns the data, what happens after a crash and what to build first.
 
-For a pattern choice:
+> Review our order-processing design. What do callers have to know today? Show which change would help most and what should stay as it is.
 
-> Our Rust sync engine needs pluggable storage backends. Should we use trait objects, generics, or an enum? Compare the options for our three backends and tell me when we should revisit the choice.
+> Our Rust sync engine has three storage backends. Should we use trait objects, generics or an enum? Explain when we'd revisit that choice.
 
-## What you’ll get
+## What you'll get
 
-- Strengths and problem areas
-- Important trade-offs in everyday language
-- A recommended next action, with concrete benefits, costs, and uncertainty
-- For pattern questions, two or three options with when to use or avoid each, and a recommendation
-
-The review explains what callers could stop knowing and which real changes become easier. For an open-ended review, it first identifies a bounded area to investigate.
+- For a new system, a recommended structure, the trade-offs behind it and a first workflow to build and test.
+- For a review, concrete examples of what works, what can fail and which changes are worth making.
+- For a pattern choice, two or three options and a recommendation tied to your use case.
 
 ## Keep in mind
 
-Keeping the current design is a valid recommendation. A review does not authorize code changes or saved reports; ask for those explicitly.
+Pi flags assumptions that could change the design. It can recommend keeping the current structure. Ask explicitly if you want it to save a design or implement a change.
 
 ## Install
 
@@ -44,7 +41,7 @@ pi install npm:@firstpick/pi-skill-architecture-review
 
 Restart Pi if the skill does not appear in your current session.
 
-For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-architecture-review`, then start a fresh session and ask it to review a specific design or module boundary.
+For OMP, link a local checkout with `omp plugin link /path/to/pi-skill-architecture-review`, then start a fresh session and ask it to design a system or review a specific boundary.
 
 ## Replaces Design Patterns
 
