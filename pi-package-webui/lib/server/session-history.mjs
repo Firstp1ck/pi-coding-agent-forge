@@ -1,7 +1,7 @@
 import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { canonicalSessionPath, isSessionPathAllowed } from "../session-actions.mjs";
-import { scanSessionHistory } from "./session-history-scanner.mjs";
+import { scanSessionHistory, sessionFolderMissing } from "./session-history-scanner.mjs";
 
 function historyError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -46,6 +46,9 @@ export function createSessionHistory({ root, customDir, findOpen, resume }) {
       }
     } finally {
       await file.close();
+    }
+    if (await sessionFolderMissing(entry.cwd)) {
+      throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.");
     }
     return findOpen(entry.path) || resume(entry);
   }

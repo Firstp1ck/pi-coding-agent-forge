@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -63,6 +63,46 @@ test("missing or replaced sessions never create a new conversation", async t => 
   await assert.rejects(history.open(selection), { statusCode: 404 });
   assert.deepEqual(await history.list(), []);
   assert.deepEqual(opened, []);
+});
+
+test("history rechecks shared working folders on warm scans without changing saved files", async t => {
+  const { history, header, opened } = await fixture(t);
+  const cwd = path.join(header.cwd, "scratch");
+  const files = ["first", "second"].map(id => ({
+    file: path.join(header.cwd, id + ".jsonl"),
+    contents: JSON.stringify({ ...header, id, cwd }),
+  }));
+  for (const { file, contents } of files) await writeFile(file, contents);
+  await delay(40); // Make the unchanged session headers eligible for caching.
+  const ids = async () => (await history.list()).map(entry => entry.id).sort();
+  assert.deepEqual(await ids(), ["saved"]);
+  await mkdir(cwd);
+  assert.deepEqual(await ids(), ["first", "saved", "second"]);
+  await rm(cwd, { recursive: true });
+  await writeFile(cwd, "a regular file");
+  assert.deepEqual(await ids(), ["saved"]);
+  await rm(cwd);
+  await mkdir(cwd);
+  assert.deepEqual(await ids(), ["first", "saved", "second"]);
+  for (const { file, contents } of files) assert.equal(await readFile(file, "utf8"), contents);
+  assert.deepEqual(opened, []);
+});
+
+test("a working folder removed after listing cannot start Pi or silently redirect the session", async t => {
+  const { history, header, file, opened, selection } = await fixture(t);
+  const cwd = path.join(header.cwd, "scratch");
+  await mkdir(cwd);
+  await writeFile(file, JSON.stringify({ ...header, cwd }));
+  assert.equal((await history.list()).length, 1);
+  await rm(cwd, { recursive: true });
+  await assert.rejects(history.open(selection), { statusCode: 404, message: /working folder/ });
+  assert.deepEqual(opened, []);
+  assert.deepEqual(await history.list(), []);
+  await assert.rejects(history.open(selection), { statusCode: 409 });
+  await mkdir(cwd);
+  assert.equal((await history.list()).length, 1);
+  await history.open(selection);
+  assert.equal(opened.length, 1);
 });
 
 test("a malformed message date does not hide other saved sessions", async t => {

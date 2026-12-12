@@ -144,6 +144,15 @@ function matches(a, b) {
     a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 
+export async function sessionFolderMissing(cwd) {
+  try {
+    return !(await stat(cwd)).isDirectory();
+  } catch (error) {
+    // Permission and transient I/O failures do not establish that a folder is gone.
+    return error.code === "ENOENT" || error.code === "ENOTDIR";
+  }
+}
+
 export async function scanSessionHistory({ root, customDir, cache, onFileScan }) {
   const directory = await realpath(root).catch(() => null);
   if (!directory) {
@@ -184,5 +193,14 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan })
     for (const key of cache.keys()) if (!paths.has(key)) cache.delete(key);
     while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
   }
-  return entries.filter(Boolean).sort((a, b) => b.sortTime - a.sortTime).map(({ sortTime, ...entry }) => entry);
+  // Scratch folders can disappear or return independently of cached JSONL files.
+  const sessions = entries.filter(Boolean);
+  const folders = [...new Set(sessions.map(entry => entry.cwd))];
+  const missing = new Set();
+  await mapConcurrent(folders, SCAN_CONCURRENCY, async cwd => {
+    if (await sessionFolderMissing(cwd)) missing.add(cwd);
+  });
+  return sessions.filter(entry => !missing.has(entry.cwd))
+    .sort((a, b) => b.sortTime - a.sortTime)
+    .map(({ sortTime, ...entry }) => entry);
 }
