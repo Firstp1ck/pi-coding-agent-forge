@@ -1,0 +1,31 @@
+{
+  "name": "@firstpick/agent-skills",
+  "version": "0.1.0",
+  "description": "Project-local Agent Skills for Codex, Claude Code, Antigravity and other coding agents.",
+  "license": "(MIT AND Apache-2.0)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firstp1ck/pi-coding-agent-forge.git",
+    "directory": "agent-skills"
+  },
+  "keywords": [
+    "agent-skills",
+    "codex",
+    "claude-code",
+    "antigravity"
+  ],
+  "scripts": {
+    "prepack": "node build.mjs",
+    "test": "node --test test.mjs"
+  },
+  "bin": { "firstpick-skills": "./list.mjs" },
+  "files": [
+    "list.mjs",
+    "dist/skills",
+    "TECHNICAL.md",
+    "DEVELOPMENT.md"
+  ],
+  "devDependencies": {
+    "skills": "1.10.1"
+  }
+}
