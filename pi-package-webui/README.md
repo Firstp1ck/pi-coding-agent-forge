@@ -7,7 +7,9 @@ Run Pi or OMP in a local browser with multi-session tabs, streaming output, mode
 [![Node.js 22.19+](https://img.shields.io/badge/Node.js-22.19%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Pi package](https://img.shields.io/badge/Pi-package-6c5ce7)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
-![Pi Web UI main window showing multi-tab chat, streaming output, footer status, composer, and side controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_MainWindow_v0.4.8.png)
+## Main Window
+
+![Pi Web UI in Compact with a thread list, a coding conversation, and project files open in the Inspector](images/compact/main-window.png)
 
 **Optional feature needed:** None — the main window is included in Pi Web UI core. Companion widgets appear only when their packages are installed.
 
@@ -161,29 +163,29 @@ Useful shortcuts:
 
 ## Feature gallery
 
-Screenshots below show the v0.4.8 interface. Newer releases may contain additional controls while keeping the same core workflows.
+These screenshots show the [Compact desktop layout](#choose-your-desktop-layout) with a sample project and example usage data.
 
 ### Sessions and workspace
 
-#### Workspace dashboard
+#### Workspace overview
 
-![Pi Web UI workspace dashboard showing the active project, model, session cards, and quick actions](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Workspace_v0.4.8.png)
+![Overview beside a conversation with the project folder, Git changes, model, context usage, and work status](images/compact/overview.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
-See the active project, model, context, Git state, queue, sessions, and common actions in one place.
+Open **Overview** in the conversation header to check the project folder, Git changes, model, context usage, and queue without leaving the thread.
 
-#### Control panel
+#### Settings
 
-![Pi Web UI side control panel with model, session, workspace, theme, update, optional feature, and usage controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ControlPanel_v0.4.8.png)
+![Appearance settings with Compact preview selected, sidebar navigation, and theme controls](images/compact/settings.png)
 
-**Optional feature needed:** None — the control panel is included in Pi Web UI core. Companion-specific sections require their corresponding packages.
+**Optional feature needed:** None for Settings. Companion-specific sections require their corresponding packages.
 
-Manage the current session, workspace, model, theme, notifications, updates, usage, and optional packages. The **Controls** section keeps each setting on one compact name/value row; point to or focus a setting name for plain-language help.
+Open **Settings → Appearance** to change the desktop layout, session navigation, theme, and notifications. Search Settings to find a control or choose a category such as **Models and resources** or **Features**. In Classic, point to a setting name in **Controls** or focus it with the keyboard to see what it does.
 
 #### Working-directory picker
 
-![Pi Web UI working-directory picker with recent paths, saved directories, and create-directory action](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_CWDpicker_v0.4.8.png)
+![Folder picker with pinned projects, the current path, and options to browse or create a folder](images/compact/folder-picker.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -197,7 +199,7 @@ Browse and search the files of the active project, open them in the viewer, and 
 
 #### Queue manager
 
-![Pi Web UI queue panel with prompt-list controls and queued-message status](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Queues_v0.4.8.png)
+![Activity panel showing one steering message and two queued follow-ups beside the conversation](images/compact/queues.png)
 
 **Optional feature needed:** None — queues and prompt lists are included in Pi Web UI core.
 
@@ -207,7 +209,7 @@ Review follow-ups, steering messages, user-bash work, and prompt lists while a t
 
 #### Thinking effort
 
-![Pi Web UI thinking effort picker showing off, minimal, low, medium, high, and xhigh choices](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Effort_v0.4.8.png)
+![Thinking effort menu above the footer with high selected for this thread](images/compact/thinking-effort.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -215,7 +217,7 @@ Choose the supported reasoning effort for the current thread from the footer bef
 
 #### Scoped models
 
-![Pi Web UI scoped models picker listing provider models and the current effective model](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ScopedModels_v0.4.8.png)
+![Scoped models grouped by provider with the current model highlighted](images/compact/scoped-models.png)
 
 **Optional feature needed:** None — included in Pi Web UI core.
 
@@ -225,7 +227,7 @@ For a long scoped-model list, right-click the Git footer **Model** box and choos
 
 #### Tools setup
 
-![Pi Web UI tools setup dialog listing available tools with enable and disable controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_ToolsSetup_v0.4.8.png)
+![Tools Setup showing session access to tools for reading and searching files](images/compact/tools-setup.png)
 
 **Optional feature needed:** None — the browser tools setup is included in Pi Web UI core.
 
@@ -233,7 +235,7 @@ Enable tools for the current session, save a global default, or configure an exa
 
 #### Skills setup
 
-![Pi Web UI skills setup dialog listing installed skills and activation controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_SkillSetup_v0.4.8.png)
+![Skills Setup showing the session scope, skill descriptions, and enabled skills](images/compact/skills-setup.png)
 
 **Optional feature needed:** None — the browser skills setup is included in Pi Web UI core.
 
@@ -253,7 +255,7 @@ Hover a terminal tab to see the effective WebUI-selected non-default `APPEND_SYS
 
 #### App runners
 
-![Pi Web UI app runner selector showing detected project runners and custom runner creation](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_AppRunner_v0.4.8.png)
+![Project panel listing a custom preview command and detected development scripts under Runners](images/compact/app-runners.png)
 
 **Optional feature needed:** None — app runners are included in Pi Web UI core.
 
@@ -261,7 +263,7 @@ Launch detected development servers, tests, builds, scripts, and project-defined
 
 #### Guided Git workflow
 
-![Pi Web UI guided Git workflow showing staged changes, generated commit messages, and PR controls](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitWorkflow_v0.4.8.png)
+![Guided Git at the staging step with two modified files in the Changes panel](images/compact/guided-git.png)
 
 **Optional features needed:** `@firstpick/pi-extension-git-guided-workflow` provides `/git-guided-workflow` plus native `/git-staged-msg`, `/git-branch-name`, and `/pr` generation commands. `@firstpick/pi-extension-aur-review` optionally adds the staged-review gate. The Optional features panel installs and audits the Guided Git extension as one complete feature.
 
@@ -273,7 +275,7 @@ At the message step, leave the field empty and press **Enter** to generate a mes
 
 #### Git branch picker
 
-![Pi Web UI git branch picker showing the current branch and create-branch action](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitBranches_v0.4.8.png)
+![Branch picker showing the current branch, other local branches, and a form to create a worktree](images/compact/git-branches.png)
 
 **Optional feature needed:** None — branch and worktree controls are included in Pi Web UI core.
 
@@ -281,17 +283,17 @@ Switch branches, create a branch, or create a parallel branch worktree for isola
 
 #### Git diff viewer
 
-![Pi Web UI Git Changes dialog showing repository status, file list, and side-by-side diff rows](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_GitDiff_v0.4.8.png)
+![Git Changes showing two unstaged files and their side-by-side diffs](images/compact/git-diff.png)
 
 **Optional feature needed:** None — the Git status and diff viewer are included in Pi Web UI core.
 
-Open **Changes** in the footer. Each group lists files alphabetically by filename. Pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
+Open **Overview → Changes** or choose **Changes** in the Git footer. Each group lists files alphabetically by filename. Pick a file to jump to its diff. On a narrow screen, tap the file count to open the list. If you staged only part of a file, choose **Staged** to see what would go into the commit or **Unstaged** to see what you left out.
 
 ### Optional companions and usage
 
 #### Optional features
 
-![Pi Web UI optional features list showing companion packages and install or update states](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_OptionalFeatures_v0.4.8.png)
+![Features in Settings showing which companions are enabled, need installation, or need a reload](images/compact/features.png)
 
 **Optional feature needed:** None — the package manager panel is included in Pi Web UI core; each listed companion is installed separately.
 
@@ -299,7 +301,7 @@ Install, update, enable, disable, or configure supported companion packages from
 
 #### `/btw` side questions
 
-![Pi Web UI BTW widget showing a side-question input and live side-thread output](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_BTW_v0.4.8.png)
+![A /btw question and answer in Activity beside the main conversation, with options to transfer or summarize the answer](images/compact/btw.png)
 
 **Optional feature needed:** `@firstpick/pi-extension-btw`.
 
@@ -307,7 +309,7 @@ Ask a quick side question without derailing the main agent flow, then transfer u
 
 #### Codex usage
 
-![Pi Web UI Codex usage widget showing subscription usage windows and reset timers](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_CodexUsage_v0.4.8.png)
+![Codex usage in Activity showing five-hour and weekly limits with reset times](images/compact/codex-usage.png)
 
 **Optional feature needed:** No Pi companion package for usage reporting. Install [Codex CLI](https://developers.openai.com/codex/cli) and sign in with ChatGPT to use the preferred usage source. The Normal/Fast/Ultrafast selector requires `@firstpick/pi-extension-codex-fast-mode`.
 
@@ -321,7 +323,7 @@ With the companion enabled, choose a speed under Codex Usage and click Apply. Ul
 
 #### Pi stats
 
-![Pi Web UI stats dashboard showing token, cost, cache, model, and daily usage analytics](https://raw.githubusercontent.com/Firstp1ck/pi-coding-agent-forge/main/pi-package-webui/images/Webui_Pistats_v0.4.8.png)
+![Pi stats dashboard with token counts, costs, cache usage, and a daily usage chart](images/compact/pi-stats.png)
 
 **Optional feature needed:** `@firstpick/pi-extension-stats`.
 
@@ -329,7 +331,7 @@ Explore token, cost, cache, model, session, and daily usage through the optional
 
 ## Optional features
 
-Open **Optional features** in the side panel to discover Web UI-aware companions. Configurable companions expose separate **Enable/Disable** and **Setup** actions, so configuration remains available without forcing a feature on. The loaded **TUI Skills command** and **TUI Tools command** rows provide **Setup** buttons for the browser-native Skills Setup and Tools Setup dialogs.
+Open **Settings → Features** in Compact or **Optional features** in the Classic side panel to discover Web UI-aware companions. Configurable companions expose separate **Enable/Disable** and **Setup** actions, so configuration remains available without forcing a feature on. The loaded **TUI Skills command** and **TUI Tools command** rows provide **Setup** buttons for the browser-native Skills Setup and Tools Setup dialogs.
 
 Popular additions include:
 
