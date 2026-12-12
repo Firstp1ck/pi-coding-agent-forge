@@ -138,6 +138,7 @@ Skills give Pi a reusable workflow for a particular kind of work. You normally a
 - **[Tauri Django React](pi-skill-tauri-django-react/README.md)** — Build and troubleshoot desktop apps that combine Tauri, Django, and React.
 - **[Tech Debt Tracker](pi-skill-tech-debt-tracker/README.md)** — Find, group, and prioritize technical debt so cleanup work becomes actionable.
 - **[Test Plan Generator](pi-skill-test-plan-generator/README.md)** — Turn a change or specification into a prioritized, practical test plan.
+- **[UI Comparison](pi-skill-ui-comparison/README.md)** — Compare screens across apps, versions, themes, sizes or designs and verify UI fixes with an independent reviewer.
 - **[Unslop](pi-skill-unslop/README.md)** — Strip AI writing tells from prose and restore a human voice.
 - **[Vulnerability Scanner](pi-skill-vulnerability-scanner/README.md)** — Check software, containers, and services for known vulnerabilities and explain the risk.
 
