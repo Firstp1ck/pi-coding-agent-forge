@@ -15,7 +15,11 @@
 
 Select a page and the available filters. In a two-way comparison, use the left and right selectors to pick the two sides. In a paired report, select Old or New to compare apps or conditions at the same stage.
 
-Select a screenshot to expand it. Use the left and right arrow keys to switch versions while the image fits the dialog. Click again for actual size, then press Escape to close. **Highlight changes** shows optional outlines over the updated images. The original images stay intact.
+Open a screenshot and use **‹** and **›** or the **←** and **→** keys to browse the filtered results in order. The counter shows your position. Moving past either end wraps around. Each Old/New pair counts as one result, and browsing keeps your selected version.
+
+Use **Old** and **New** or **Shift+←** and **Shift+→** to switch versions. With just one pair, the plain arrow keys also switch versions. Click the image to toggle actual size. At actual size the arrow keys scroll the image. Press **Escape** to close.
+
+**Highlight changes** shows optional outlines over the updated images. The original images stay intact.
 
 ## Requirements and limits
 

@@ -41,7 +41,7 @@ The [gallery recipe](references/gallery.md) covers comparison modes, manifests a
 
 ## Verification
 
-Open the saved report offline where permitted. Inspect actual images, filters, pair labels, full-size view and any highlights. Reconcile expected and captured cases. Completion criterion: link the final self-contained HTML in the response. Summarize what changed, reviewer dispositions, checks, intentional differences and gaps. A screenshot cannot establish keyboard behavior, persistence or recovery.
+Open the saved report offline where permitted. Inspect actual images, filters, pair labels, full-size view and any highlights. In the expanded view, check that the arrows follow the filtered order and keep the selected revision. Reconcile expected and captured cases. Completion criterion: link the final self-contained HTML in the response. Summarize what changed, reviewer dispositions, checks, intentional differences and gaps. A screenshot cannot establish keyboard behavior, persistence or recovery.
 
 ## Quality Review
 

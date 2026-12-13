@@ -208,12 +208,48 @@
         max-height: 97%;
         width: max-content;
       }
+      dialog[open] {
+        display: flex;
+        flex-direction: column;
+      }
       dialog::backdrop {
         background: #000b;
       }
       dialog .row {
         margin-bottom: 10px;
         font-size: 13px;
+      }
+      #caption {
+        flex: 1;
+        overflow-wrap: anywhere;
+      }
+      #navigation, #version {
+        flex-wrap: nowrap;
+      }
+      #navigation button {
+        display: grid;
+        place-items: center;
+        padding: 0;
+        width: 36px;
+        height: 34px;
+      }
+      #navigation button:hover {
+        background: var(--card);
+        color: var(--ring);
+      }
+      #position {
+        min-width: 4em;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      @media (max-width: 680px) {
+        #caption {
+          order: -2;
+          flex-basis: calc(100% - 85px);
+        }
+        dialog .close {
+          order: -1;
+        }
       }
       #detail {
         overflow: auto;
@@ -343,8 +379,24 @@
     </main>
     <dialog aria-label="Expanded screenshot">
       <div class="row">
-        <strong id="caption"></strong>
-        <div class="group" id="version" role="group" aria-label="Version"></div>
+        <div class="group" id="navigation" role="group" aria-label="Browse images">
+          <button id="previous" aria-label="Previous image" title="Previous image (←)">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M12.5 4.5 7 10l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <span id="position"></span>
+          <button id="next" aria-label="Next image" title="Next image (→)">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m7.5 4.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+        <strong id="caption" aria-live="polite" aria-atomic="true"></strong>
+        <div class="group" id="version" role="group" aria-label="Version">
+          <button value="Old" title="Old (Shift + ←)">Old</button>
+          <button value="New" title="New (Shift + →)">New</button>
+        </div>
         <button class="close">Close ×</button>
       </div>
       <div id="detail"></div>
@@ -365,7 +417,7 @@
       const versions = currentOnly ? ["Current"] : ["Old", "New"];
       const fields = ["page", "size", "theme", "variant", "app"];
       const dimensions = new Map();
-      let version, focusPair;
+      let version, visibleRows, position;
 
       function describe(pair) {
         return [pair.app, pair.page, pair.size, pair.theme, pair.variant]
@@ -410,22 +462,6 @@
         select.hidden = values.length <= 1;
         return select.value;
       }
-      function choices(id, values, active, select) {
-        const box = $("#" + id);
-        box.replaceChildren();
-        box.hidden = values.length < 2;
-        for (const value of values) {
-          const b = make("button", value);
-          b.setAttribute("aria-pressed", value === active);
-          b.onclick = () => {
-            select(value);
-            $("#" + id + " [aria-pressed=true]")?.focus({
-              preventScroll: true,
-            });
-          };
-          box.append(b);
-        }
-      }
       function shot(pair, v) {
         const button = make("button"),
           img = make("img");
@@ -459,16 +495,31 @@
         return button;
       }
       function expand() {
-        $("#caption").textContent = describe(focusPair);
-        choices("version", versions, version, (v) => {
-          version = v;
-          expand();
-        });
-        const b = shot(focusPair, version);
+        const pair = visibleRows[position];
+        $("#navigation").hidden = visibleRows.length < 2;
+        $("#position").textContent = (position + 1) + " / " + visibleRows.length;
+        $("#caption").textContent = describe(pair);
+        for (const button of document.querySelectorAll("#version button"))
+          button.setAttribute("aria-pressed", button.value === version);
+        const b = shot(pair, version);
         b.onclick = () => b.classList.toggle("actual");
         $("#detail").replaceChildren(b);
+        $("#detail").scrollTo(0, 0);
         if (!dialog.open) dialog.showModal();
       }
+      function move(step) {
+        position = (position + step + visibleRows.length) % visibleRows.length;
+        expand();
+      }
+      function switchVersion(value) {
+        version = value;
+        expand();
+      }
+      $("#version").hidden = currentOnly;
+      for (const button of document.querySelectorAll("#version button"))
+        button.onclick = () => switchVersion(button.value);
+      $("#previous").onclick = () => move(-1);
+      $("#next").onclick = () => move(1);
       function render(event) {
         const axis = mode.value;
         const comparing = axes.has(axis);
@@ -521,7 +572,8 @@
             const b = shot(pair, v);
             if (history) fig.append(make("figcaption", v));
             b.onclick = () => {
-              focusPair = pair;
+              visibleRows = rows;
+              position = rows.indexOf(pair);
               version = v;
               expand();
             };
@@ -542,13 +594,17 @@
       };
       dialog.onkeydown = (e) => {
         if (
-          !currentOnly && ["ArrowLeft", "ArrowRight"].includes(e.key) &&
-          !$("#detail .actual")
-        ) {
-          e.preventDefault();
-          version = e.key === "ArrowLeft" ? "Old" : "New";
-          expand();
+          e.altKey || e.ctrlKey || e.metaKey || $("#detail .actual") ||
+          !["ArrowLeft", "ArrowRight"].includes(e.key)
+        ) return;
+        const left = e.key === "ArrowLeft";
+        if (e.shiftKey || visibleRows.length === 1) {
+          if (currentOnly) return;
+          switchVersion(left ? "Old" : "New");
+        } else {
+          move(left ? -1 : 1);
         }
+        e.preventDefault();
       };
       render();
     </script>

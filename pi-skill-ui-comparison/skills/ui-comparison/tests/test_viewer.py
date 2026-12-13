@@ -47,13 +47,51 @@ class ViewerTest(unittest.TestCase):
                 if (images.length !== parts.length ||
                     parts.some((part, i) => !images[i].alt.includes(part))) throw Error(parts);
               }
+              function expectDetail(app, revision, position) {
+                const alt = document.querySelector("#detail img").alt;
+                if (!document.querySelector("dialog").open || !alt.startsWith(app + " · ") ||
+                    !alt.endsWith(" · " + revision) ||
+                    document.getElementById("position").textContent !== position)
+                  throw Error(alt);
+              }
+              function arrow(key, shiftKey = false) {
+                document.querySelector("dialog").dispatchEvent(
+                  new KeyboardEvent("keydown", {key, shiftKey, cancelable: true}));
+              }
               expectImages("Reference", "Dispatch");
+              document.querySelector("#grid .shot").click();
+              expectDetail("Reference", "New", "1 / 2");
+              document.querySelector('[aria-label="Previous image"]').click();
+              expectDetail("Dispatch", "New", "2 / 2");
+              arrow("ArrowLeft", true);
+              document.querySelector('[aria-label="Next image"]').click();
+              expectDetail("Reference", "Old", "1 / 2");
+              arrow("ArrowRight");
+              expectDetail("Dispatch", "Old", "2 / 2");
+              document.querySelector("#detail .shot").click();
+              arrow("ArrowLeft");
+              expectDetail("Dispatch", "Old", "2 / 2");
+              document.querySelector(".close").click();
               pick("mode", "history");
+              document.querySelectorAll("#grid .shot")[2].click();
+              expectDetail("Dispatch", "Old", "2 / 2");
+              arrow("ArrowLeft");
+              expectDetail("Reference", "Old", "1 / 2");
+              document.querySelector(".close").click();
               pick("app", "Dispatch");
               expectImages("Old", "New");
+              document.querySelector("#grid .shot").click();
+              if (document.querySelector("#next").getClientRects().length) throw Error("Single pair");
+              arrow("ArrowRight");
+              expectDetail("Dispatch", "New", "1 / 1");
+              document.querySelector(".close").click();
               pick("mode", "app");
               pick("left", "Dispatch");
               expectImages("Dispatch", "Reference");
+              document.querySelector("#grid .shot").click();
+              arrow("ArrowRight");
+              expectDetail("Reference", "New", "2 / 2");
+              document.querySelector(".close").click();
               pick("revision", "Old");
               expectImages("Old", "Old");
               pick("mode", "size");

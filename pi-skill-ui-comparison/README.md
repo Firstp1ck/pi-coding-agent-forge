@@ -18,7 +18,7 @@ Name the apps or revisions, the reference screen and the differences you want to
 
 ## What you’ll get
 
-- An offline HTML gallery with options to compare apps, versions, themes, screen sizes or design variants.
+- An offline HTML gallery with options to compare apps, versions, themes, screen sizes or design variants. Open a screenshot and use the arrows to browse the filtered results.
 - Findings tied to specific screenshots from an independent reviewer when your agent supports delegation.
 - For requested fixes, a refreshed comparison and a summary of what changed and what remains unverified.
 

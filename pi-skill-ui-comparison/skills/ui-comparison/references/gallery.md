@@ -19,7 +19,7 @@ Append `--inline` for a compact copy in a host that supplies theme colors. Keep 
 | Does the toolbar reflow? | Viewport ↔ Viewport | Keep app, page, theme and variant fixed. Expect different image sizes. |
 | Which option works better? | Variant ↔ Variant | Give every capture a variant label. Match the other fields. Use this for multiple revisions, locales or states too. |
 
-Only supported modes appear. Choose the two sides in the dropdowns. For paired data, choose Old or New to compare the same revision across apps or conditions. Use Overview or Old ↔ New for all apps together. Open a screenshot to expand it, click again for actual pixels and use the arrow keys in fitted view to switch revisions.
+Only supported modes appear. Choose the two sides in the dropdowns. For paired data, choose Old or New to compare the same revision across apps or conditions. Use Overview or Old ↔ New for all apps together. Open a screenshot to expand it. Browse with the previous and next buttons or ← and →. The counter follows the filtered order and wraps at either end. Each pair counts once. Keep the same revision while browsing, or switch with Old and New or Shift+← and Shift+→. With one pair, plain arrow keys also switch revisions. Click the screenshot again for actual pixels, where the keys scroll the image.
 
 ## Capture manifests
 
