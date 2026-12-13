@@ -1,8 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pi Web UI">
-  <rect width="64" height="64" rx="14" fill="#11111b"/>
-  <rect x="5" y="5" width="54" height="54" rx="12" fill="#1e1e2e" stroke="#89b4fa" stroke-width="3"/>
-  <path d="M17 20h31" fill="none" stroke="#f5c2e7" stroke-width="8" stroke-linecap="round"/>
-  <path d="M24 21v27" fill="none" stroke="#94e2d5" stroke-width="8" stroke-linecap="round"/>
-  <path d="M43 21v27" fill="none" stroke="#94e2d5" stroke-width="8" stroke-linecap="round"/>
-  <path d="M17 48h10" fill="none" stroke="#cba6f7" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Pi Web UI">
+  <defs>
+    <linearGradient id="tile" x2="0" y2="1">
+      <stop stop-color="#2b1b64"/>
+      <stop offset=".55" stop-color="#100639"/>
+      <stop offset="1" stop-color="#09032d"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#6e56b7"/>
+      <stop offset="1" stop-color="#493a83"/>
+    </linearGradient>
+    <linearGradient id="pi" x1=".1" y1=".05" x2=".9" y2=".95">
+      <stop stop-color="#91ffd3"/>
+      <stop offset=".34" stop-color="#84d0fa"/>
+      <stop offset=".61" stop-color="#99a8ff"/>
+      <stop offset="1" stop-color="#f49ff8"/>
+    </linearGradient>
+  </defs>
+  <rect x="3" y="3" width="506" height="506" rx="121" fill="url(#tile)" stroke="url(#rim)" stroke-width="6"/>
+  <path fill="url(#pi)" d="
+    M 180 122 H 384
+    C 433 122 433 184 384 184
+    H 347
+    C 340 222 336 249 336 276
+    C 336 319 351 335 371 335
+    C 386 335 397 326 407 313
+    C 411 307 417 309 417 320
+    C 417 352 391 390 348 390
+    C 303 390 282 356 282 309
+    C 282 270 288 224 294 184
+    H 232 Q 227 184 226 191
+    L 216 288
+    C 209 359 182 390 137 390
+    C 117 390 99 383 88 374
+    Q 84 370 90 368
+    C 154 342 166 285 180 184
+    C 157 182 140 186 123 196
+    C 109 204 96 195 96 178
+    C 96 154 130 122 180 122 Z"/>
 </svg>
