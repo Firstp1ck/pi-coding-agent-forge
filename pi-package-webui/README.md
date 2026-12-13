@@ -1,13 +1,38 @@
 # Pi Web UI
 
-Use Pi or OMP in a local browser to chat about your code and review changes alongside the conversation.
+<p align="center">
+  <img src="public/icon-192.png" alt="Pi Web UI logo" width="128" height="128" />
+</p>
 
 [![npm version](https://img.shields.io/npm/v/%40firstpick%2Fpi-package-webui?color=cb3837&logo=npm)](https://www.npmjs.com/package/@firstpick/pi-package-webui)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Node.js 22.19+](https://img.shields.io/badge/Node.js-22.19%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Pi package](https://img.shields.io/badge/Pi-package-6c5ce7)](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
 
-**[Quick start](#quick-start)** · [Standalone launcher](#standalone-launcher) · [Use OMP](#use-omp) · [Troubleshooting](TECHNICAL.md#troubleshooting)
+[![Repository activity for all packages in Pi Coding Agent Forge](https://oss-health-monitor.vercel.app/api/badge/Firstp1ck/pi-coding-agent-forge)](https://github.com/Firstp1ck/pi-coding-agent-forge/commits/main/ "Activity across all packages in Pi Coding Agent Forge")
+
+Use Pi or OMP in a local browser to chat about your code and review changes alongside the conversation.
+
+**[Quick start](#quick-start)** · [General usage](#general-usage) · [Feature gallery](#feature-gallery) · [Troubleshooting](TECHNICAL.md#troubleshooting)
+
+## Community
+
+<p align="center">
+  <a href="https://github.com/Firstp1ck/pi-coding-agent-forge/issues/new">Report a bug</a> ·
+  <a href="https://github.com/Firstp1ck/pi-coding-agent-forge/discussions/categories/ideas">Share an idea</a> ·
+  <a href="https://github.com/Firstp1ck/pi-coding-agent-forge/discussions/categories/q-a">Ask a question</a>
+</p>
+
+Mention Pi Web UI and include your browser, agent, and the steps that led to the problem. Remove private paths and conversation details. [Report security concerns privately](https://github.com/Firstp1ck/pi-coding-agent-forge/security/policy).
+
+## Supported platforms
+
+| Component | Requirements and compatibility |
+| --- | --- |
+| Agent | [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent) by default, or [OMP](TECHNICAL.md#omp-backend) (tested with 19.2.1 on Linux) |
+| Runtime | Node.js 22.19 or newer on the machine running the agent |
+| Browser | A modern browser. The [Compact desktop layout](TECHNICAL.md#compact-desktop-preview) was tested in Chromium on Linux. |
+| Interface | English, with separate [phone and tablet layouts](TECHNICAL.md#mobile-layout) |
 
 ## What you can do
 
@@ -19,40 +44,94 @@ Use Pi or OMP in a local browser to chat about your code and review changes alon
 
 ## Quick start
 
-You’ll need Node.js 22.19 or newer, a configured [Pi coding agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), and a modern browser.
+Configure your agent’s model and credentials, then choose **one** way to start the Web UI. Start [inside Pi](#install-into-pi), [from your shell](#standalone-launcher), or [inside OMP](#use-omp).
 
 > [!WARNING]
 > Anyone with access to the Web UI can see saved session details and use your agent’s permissions to read files, change them, or run commands. Keep the default local address (`127.0.0.1`). Never expose the Web UI directly to an untrusted network.
 
 ### Install into Pi
 
-Install the package from your terminal.
+If you already use Pi in a terminal, install the package from your shell.
 
 ```bash
 pi install npm:@firstpick/pi-package-webui
 ```
 
-Restart Pi and start the Web UI from the Pi prompt.
+Restart Pi and enter this command at the Pi prompt.
 
 ```text
 /webui-start
 ```
 
-Your browser usually opens automatically. Otherwise, open the address Pi prints, typically <http://127.0.0.1:31415/>. Run `/webui-status` in Pi to check the address or `/webui-status detailed` if a thread won’t reconnect.
+Your browser usually opens automatically. Run `/webui-status` in Pi to check the address or `/webui-status detailed` if a thread won’t reconnect.
+
+### Standalone launcher
+
+To start from your shell without opening Pi first, install the launcher globally. It still uses your installed agent.
+
+```bash
+npm install -g @firstpick/pi-package-webui
+pi-webui
+```
+
+The launcher uses Pi by default. Run `pi-webui --agent omp` to use OMP instead.
+
+### Use OMP
+
+If you prefer to start from inside OMP, install the plugin from your shell.
+
+```bash
+omp plugin install @firstpick/pi-package-webui
+```
+
+Restart OMP and run `/webui-start --no-open`. Pi and OMP keep separate sessions but share Web UI defaults. See [OMP compatibility](TECHNICAL.md#omp-backend) for limitations.
 
 ### Your first session
 
+Open the printed address, usually <http://127.0.0.1:31415/>, if the browser hasn’t opened yet.
+
 1. When **Choose your desktop layout** appears, select **Use Compact** to follow this example. **Use Classic** puts the Control Deck beside your chat. You can [switch layouts later](TECHNICAL.md#compact-desktop-preview).
-2. On **Start a conversation**, choose **Open workspace** and pick a project with a `README.md` in its top folder. Check the folder, model, and effort in the footer. Pi starts the thread when you send your first message.
-3. Ask Pi to check the project’s setup instructions.
+2. On **Start a conversation**, choose **Open workspace** and pick a project with a `README.md` in its top folder. Check the folder, model, and effort in the footer. Your first message starts the thread.
+3. Ask your agent to check the project’s setup instructions.
 
    > Read README.md. What’s the first command a new user should run, and what should they see if it works? Flag anything the guide leaves unclear. Don’t run commands or change files.
 
-4. Open **Inspector → Project → Files** and select `README.md` to compare Pi’s answer with the instructions. Select a passage in the reply and choose [**Cite**](TECHNICAL.md#cite-an-assistant-reply) to ask about it.
+4. Open **Inspector → Project → Files** and select `README.md` to compare the answer with the instructions. Select a passage in the reply and choose [**Cite**](TECHNICAL.md#cite-an-assistant-reply) to ask about it.
 
 On Windows, enter `C:/` or `D:/project` in the folder picker. From a drive root, **Parent** opens **This PC** so you can switch drives.
 
 **No project handy?** Leave [**No Project**](TECHNICAL.md#no-project-conversations) selected and ask a question. Your first message creates a folder for that conversation. Files stay there after you close the thread. Pi still has its usual permissions.
+
+## General usage
+
+### Manage threads and drafts
+
+To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `pi-webui --cwd ~/src/my-project` in your shell.
+
+- **Working** lists active threads. Check **Inbox** for **Input needed** or open **Attention** to review pending decisions.
+- Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft** in Inbox. Closing the draft discards it.
+- Choose **Settle** to put an idle thread away. After a restart, look in **Settled** for saved Pi threads. Select a title to reopen it or **Unsettle** to move it back. You can draft a reply while **Loading conversation history…** appears.
+- Use **Stop** to end managed sessions. A [Web UI restart](TECHNICAL.md#session-continuity) normally keeps them running.
+
+### Tools and settings
+
+Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinking for new sessions. Keep my current model.” [Settings changed in chat](TECHNICAL.md#settings-in-chat) apply across projects. Changing the default model requires confirmation.
+
+- **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. [App runners](TECHNICAL.md#app-runners) show live output from project commands.
+- The [**Subagents** panel](TECHNICAL.md#subagent-observability) groups each workflow under a collapsible heading. When agents exchange messages, one compact tag per conversation appears beneath the composer. Select it to [read the exchange](TECHNICAL.md#agent-conversation-viewer).
+- **Tools and skills** can apply to a [session, model, or all sessions](TECHNICAL.md#tool-and-skill-scopes). Only select trusted [append-system prompts](TECHNICAL.md#append-system-prompt-selection). Linked files can come from outside your project and change Pi’s instructions across projects.
+
+### Optional features
+
+Open **Settings → Features** in Compact or **Optional features** in Classic to add Pi stats, voice, or `/btw` side questions. The **TUI Skills command** and **TUI Tools command** rows offer **Setup** when loaded.
+
+The [feature list](TECHNICAL.md#optional-features) shows how each package affects Pi’s instructions. `+` adds text to the initial system prompt, `+...` can add text while a session is running, and `-` means no measured system-prompt text.
+
+### Guided Git
+
+For guided staging, commits, pushes, and pull requests, install `@firstpick/pi-extension-git-guided-workflow` and run [`/git-guided-workflow`](TECHNICAL.md#guided-git-launcher). Check repository visibility before confirming publication.
+
+[Guided Git Setup](TECHNICAL.md#guided-git-generation-profiles) lets you choose a fallback model and its own reasoning effort. If message generation fails, Guided Git tries the fallback once. **This can send the full staged diff to another provider and nearly double the cost.** Cancellation, Git errors, and a stopped Pi process do not trigger fallback.
 
 ## Main Window
 
@@ -91,54 +170,6 @@ Open **Overview → Changes** and pick a file. If you staged only part of it, co
 
 </details>
 
-## Pick up where you left off
-
-- **Working** lists active threads. Check **Inbox** for **Input needed** or open **Attention** to review pending decisions.
-- Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft** in Inbox. Closing the draft discards it.
-- Choose **Settle** to put an idle thread away. After a restart, look in **Settled** for saved Pi threads. Select a title to reopen it or **Unsettle** to move it back. You can draft a reply while **Loading conversation history…** appears.
-- Use **Stop** to end managed sessions. A [Web UI restart](TECHNICAL.md#session-continuity) normally keeps them running.
-
-## Tools and settings
-
-Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinking for new sessions. Keep my current model.” [Settings changed in chat](TECHNICAL.md#settings-in-chat) apply across projects. Changing the default model requires confirmation.
-
-- **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. [App runners](TECHNICAL.md#app-runners) show live output from project commands.
-- The [**Subagents** panel](TECHNICAL.md#subagent-observability) groups each workflow under a collapsible heading. When agents exchange messages, one compact tag per conversation appears beneath the composer. Select it to [read the exchange](TECHNICAL.md#agent-conversation-viewer).
-- **Tools and skills** can apply to a [session, model, or all sessions](TECHNICAL.md#tool-and-skill-scopes). Only select trusted [append-system prompts](TECHNICAL.md#append-system-prompt-selection). Linked files can come from outside your project and change Pi’s instructions across projects.
-
-### Optional features
-
-Open **Settings → Features** in Compact or **Optional features** in Classic to add Pi stats, voice, or `/btw` side questions. The **TUI Skills command** and **TUI Tools command** rows offer **Setup** when loaded.
-
-The [feature list](TECHNICAL.md#optional-features) shows how each package affects Pi’s instructions. `+` adds text to the initial system prompt, `+...` can add text while a session is running, and `-` means no measured system-prompt text.
-
-### Guided Git
-
-For guided staging, commits, pushes, and pull requests, install `@firstpick/pi-extension-git-guided-workflow` and run [`/git-guided-workflow`](TECHNICAL.md#guided-git-launcher). Check repository visibility before confirming publication.
-
-[Guided Git Setup](TECHNICAL.md#guided-git-generation-profiles) lets you choose a fallback model and its own reasoning effort. If message generation fails, Guided Git tries the fallback once. **This can send the full staged diff to another provider and nearly double the cost.** Cancellation, Git errors, and a stopped Pi process do not trigger fallback.
-
-## Standalone launcher
-
-To launch from your shell without opening Pi first, install the launcher globally. Pi must still be installed and configured.
-
-```bash
-npm install -g @firstpick/pi-package-webui
-pi-webui
-```
-
-A fresh launch opens **No Project**. To start in a specific folder, use `pi-webui --cwd ~/src/my-project` or `/webui-start --cwd ~/src/my-project` from Pi.
-
-## Use OMP
-
-Configure OMP’s models and credentials, keep Node.js on your `PATH`, and install the plugin.
-
-```bash
-omp plugin install @firstpick/pi-package-webui
-```
-
-Restart OMP, run `/webui-start --no-open`, and open the printed address. With the standalone launcher, use `pi-webui --agent omp`. Pi and OMP keep separate sessions but share Web UI defaults. See [OMP compatibility](TECHNICAL.md#omp-backend) for limitations.
-
 ## Keep it private
 
 For another device on a trusted network, use [Remote Web UI](TECHNICAL.md#remote-access) and enable PIN protection. Everyone with access shares the agent’s permissions. Close network access when you finish. For a reverse proxy, check [allowed host names](TECHNICAL.md#allowed-host-names).
@@ -153,4 +184,4 @@ Before downgrading, stop Web UI and back up `~/.pi/webui/settings.json`. Older v
 
 See [TECHNICAL.md](TECHNICAL.md) for commands, [keyboard shortcuts](TECHNICAL.md#keyboard-shortcuts), [mobile layouts](TECHNICAL.md#mobile-layout), and troubleshooting. For integrations, see [managed startup](TECHNICAL.md#managed-startup-and-retained-sessions) and the [contributor guide](DEVELOPMENT.md#managed-startup-api).
 
-[MIT license](LICENSE) · [Report a security concern privately](https://github.com/Firstp1ck/pi-coding-agent-forge/security/policy)
+[MIT license](LICENSE)
