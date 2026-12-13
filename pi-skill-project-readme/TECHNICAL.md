@@ -60,7 +60,11 @@ Repository-local policy takes precedence. The profile guides section selection; 
 
 ## How the README is organized
 
-The opening highlights one first action. By default, the quick start comes before the feature list. It separates commands for different shells and explains the starting conditions, any warnings, what success looks like and how to stop or reset. Alternatives and links to individual task guides follow. For a starter template, readers try the sample before choosing what to keep, replace and validate.
+The opening highlights one first action. Pi keeps a verified logo and useful badges near the title. For a package in a shared repository, an activity badge may cover the whole repository. **Community** links to the project’s actual support and feedback channels. **Supported platforms** can compare operating systems, browsers, runtimes or interface languages. Pi distinguishes tested combinations from declared support and skips sections without evidence.
+
+By default, **Quick start** comes before the feature list. It groups common choices such as an in-app command and a standalone launcher under separate headings. Each path gives its own requirements, warnings and commands. A shared example shows how to check the result and stop or reset.
+
+**General usage** covers recurring tasks after setup. For example, a photo organizer might show how to save a naming rule, apply it to another folder and check the preview. A small tool may need only the walkthrough. For a starter template, readers try the sample before choosing what to keep, replace and validate.
 
 For a full project, Pi aims for about 870 words across the whole README, including headings, commands and links. This leaves room for a worked example, setup choices and practical next steps. You can ask for a different length. Small tools can take less. Local rules, safety information and useful existing details can justify more. In a review, Pi checks whether a newcomer can find the first action and help by scanning the page.
 

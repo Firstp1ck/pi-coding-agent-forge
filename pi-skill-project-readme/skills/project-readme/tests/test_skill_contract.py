@@ -370,23 +370,42 @@ class ProjectReadmeContractTests(unittest.TestCase):
         self.assertEqual(re.findall(r"^# (.+)$", outline, re.M), ["{{PROJECT_NAME}}"])
         self.assertEqual(
             re.findall(r"^## (.+)$", outline, re.M),
-            ["Quick start", "What you can do", "Next steps", "License"],
+            ["Community", "Supported platforms", "Quick start", "General usage", "What you can do", "Next steps", "License"],
         )
-        self.assertNotIn("![", outline)
         opening, rest = outline.split("## Quick start", 1)
-        start = rest.split("## What you can do", 1)[0]
+        start, after_start = rest.split("## General usage", 1)
+        usage = after_start.split("## What you can do", 1)[0]
+        self.assertNotIn("![", rest, "Workflow screenshots belong in the separate visual guide")
         sequence = [
             "Before you start", "{{PRIMARY_INSTALL_COMMAND}}", "{{PRIMARY_RUN_COMMAND}}",
+            "{{ALTERNATIVE_LAUNCH_COMMAND}}",
             "{{FIRST_TASK}}", "{{EXPECTED_RESULT}}", "{{FOLLOW_UP_ACTION}}", "{{VISIBLE_CHANGE}}", "{{STOP_OR_RESET}}",
         ]
         positions = [start.index(item) for item in sequence]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("**[Quick start](#quick-start)**", opening)
         self.assertIn("```bash\n{{PRIMARY_INSTALL_COMMAND}}\n{{PRIMARY_RUN_COMMAND}}\n```", start)
+        self.assertIn("```bash\n{{ALTERNATIVE_LAUNCH_COMMAND}}\n```", start)
+        self.assertIn("{{COMMON_TASK}}", usage)
+        self.assertIn("{{ACTION}}", usage)
+        self.assertIn("{{RESULT}}", usage)
         self.assertRegex(opening, r"(?mi)^> .*status.*omit if none")
         before_license, license_section = outline.split("## License", 1)
         self.assertNotIn("{{VERIFIED_LICENSE}}", before_license)
         self.assertIn("[{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})", license_section)
+
+    def test_project_opening_and_usage_adapt_to_available_evidence(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        opening = template.split("````markdown\n", 1)[1].split("## Quick start", 1)[0]
+        for marker in ["LOGO_PATH", "BADGE_URL", "BADGE_TARGET", "ISSUE_URL", "DISCUSSION_URL", "SUPPORTED_ENVIRONMENT"]:
+            self.assertIn("{{" + marker + "}}", opening)
+        self.assertLess(opening.index("**[Quick start]"), opening.index("## Community"))
+        self.assertNotIn("https://", opening, "Do not copy a reference project's links")
+        for path in [SKILL, TEMPLATE, SECTION_DECISIONS, TECHNICAL]:
+            with self.subTest(document=path.name):
+                guidance = path.read_text(encoding="utf-8").lower()
+                for term in ["logo", "badges", "community", "supported platforms", "general usage", "standalone"]:
+                    self.assertIn(term, guidance)
 
     def test_readme_design_guidance_is_self_contained(self):
         for path in [SKILL, TEMPLATE, SECTION_DECISIONS]:

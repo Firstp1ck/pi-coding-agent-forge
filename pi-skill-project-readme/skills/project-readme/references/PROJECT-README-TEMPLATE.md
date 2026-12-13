@@ -13,13 +13,32 @@ Use the space for decisions and examples. A reader should be able to choose the 
 ````markdown
 # {{PROJECT_NAME}}
 
+<!-- Optional. Reuse the project's logo and verified badges. Remove unused markup and comments. -->
+<p align="center">
+  <img src="{{LOGO_PATH}}" alt="{{PROJECT_NAME}} logo" width="128" />
+</p>
+
+[![{{BADGE_DESCRIPTION}}]({{BADGE_URL}})]({{BADGE_TARGET}})
+
 {{Who can do what with this project, and why it matters.}}
 
 > **{{Status or limit — omit if none}}** — {{How this affects the reader's decision.}}
 
-**[Quick start](#quick-start)** · [{{Useful next task}}]({{VERIFIED_LINK}}) · [{{Guide or demo}}]({{VERIFIED_GUIDE}})
+**[Quick start](#quick-start)** · [General usage](#general-usage) · [{{Guide or demo}}]({{VERIFIED_GUIDE}})
 
-{{One short example of the task and its result, if useful.}}
+<!-- Optional. Keep only the channels the project uses. -->
+## Community
+
+[Report a bug]({{ISSUE_URL}}) · [Share an idea]({{DISCUSSION_URL}})
+
+{{What to include and where to report sensitive issues privately.}}
+
+<!-- Optional. Adapt the dimensions or give a single requirement in Quick start. -->
+## Supported platforms
+
+| Environment | Compatibility |
+| --- | --- |
+| {{SUPPORTED_ENVIRONMENT}} | {{REQUIREMENT_OR_TESTED_LIMIT}} |
 
 ## Quick start
 
@@ -34,6 +53,14 @@ Use the space for decisions and examples. A reader should be able to choose the 
 {{PRIMARY_RUN_COMMAND}}
 ```
 
+### {{Alternative launch method, if available}}
+
+{{Who should use this instead, what they need and any extra precautions.}}
+
+```bash
+{{ALTERNATIVE_LAUNCH_COMMAND}}
+```
+
 ### {{Try a specific task}}
 
 {{Starting state, sample data or language choice needed to follow the example.}}
@@ -44,9 +71,11 @@ Use the space for decisions and examples. A reader should be able to choose the 
 
 {{STOP_OR_RESET}} {{What persists, if relevant.}}
 
-### {{Another setup path, if needed}}
+## General usage
 
-{{Who needs it, how the steps differ and what to check.}}
+### {{COMMON_TASK}}
+
+{{ACTION}} {{RESULT}} {{How to resume or undo it, if relevant.}}
 
 ## What you can do
 
@@ -66,12 +95,20 @@ Use the space for decisions and examples. A reader should be able to choose the 
 [{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})
 ````
 
-Keep the opening short enough that readers can spot the first action without scrolling past a gallery. If setup is already obvious, skip the link row. Preserve existing heading anchors that other documents link to. Check incoming links before renaming a heading. Use a few descriptive links, with the primary action first. A download that bypasses an essential warning should point to the safe setup instructions instead.
+Keep the opening short enough that readers can spot the first action without scrolling past a gallery. Drop optional sections and their navigation links when they add no value. Preserve incoming links to existing headings. A download that bypasses an essential warning should point to the safe setup instructions instead.
+
+## Adapt the opening
+
+- **Logo and badges.** Use an existing project logo where the host can display it. Keep useful verified badges together beneath the title, for example the published version, license, required runtime or package ecosystem. Link each to its source or a useful destination. A repository activity badge describes the whole repository, which can include many packages. Verify its scope and avoid sending private repository names to outside services.
+- **Community.** Link to the project’s actual issue tracker, feedback channel or Q&A space. Use a private reporting route for sensitive issues when available. If the project has one contact, a single link may suffice. Avoid repeating the same links in Next steps.
+- **Supported platforms.** Choose the details readers need to decide whether the project will work for them. A desktop app might list operating systems, processor architectures and interface languages. A browser extension might list browsers and minimum versions. Distinguish tested combinations from declared support. Give independent lists separate rows so a language never looks exclusive to one platform.
 
 ## Choose what earns space
 
 - **Fit.** Name the project once. Put a decision-changing limit beside the outcome. For a broad project, choose four to six distinct tasks. Give each a bold lead and one or two sentences with a concrete benefit. For a single-purpose tool, fold the benefit into the opening and go straight to setup.
 - **First use.** Give one recommended path. Use exact button labels for apps, a copyable command block without prompts for terminals, or a direct link for a hosted service. Skip installation when unnecessary. Split steps when readers must make a choice or heed a warning between them. Show what changes on screen, in a file or in the output.
+- **Launch choices.** Put common alternatives such as a standalone launcher inside Quick start. Label each by who needs it. Keep mutually exclusive commands in separate blocks and bring the paths together at the first shared task.
+- **General usage.** Show how to repeat everyday tasks after setup. Use short examples with the action, expected result and any useful recovery step. For example, “Open **Recent**, select a saved project and check that the last folder reopens.” Keep long option lists in the reference. Merge overlapping feature bullets or skip this section if the first task covers the entire tool.
 - **Depth.** Show the next likely task and one common first-run fix if warranted. Group verified links for help, security reporting, contributing and support. Omit the entire status callout unless a verified limit affects adoption. Keep verified license terms and required credits separate from task links. Omit the license heading when there is no supported content. Preserve relevant licensing warnings. Link alternatives and long references where possible. Preserve useful existing material when a move is blocked.
 - **Scale.** If the first action already proves success, combine the steps. Expand with a second action when it demonstrates a useful consequence. Never add filler or cut unique details to match a word count.
 
@@ -83,7 +120,7 @@ Keep the first command close to the opening. Label shell alternatives above sepa
 
 ### Optional workflow diagram
 
-Use one compact visual between the task links and quick start when it makes the example easier to predict. Choose it over a decorative banner or a row of badges. If a main view already does the job, keep that view alone. Skip the diagram when the text is enough.
+Use one compact visual near the worked task when it makes the example easier to predict. If a main view already does the job, keep that view alone. Skip the diagram when the text is enough.
 
 - Sketch the input, action and result using the same verified names and values as the walkthrough. Check existing images against current defaults. If an older video shows different data, link it separately for the task it still demonstrates.
 - When an asset is in scope, use a relative path in the project's documentation assets. For a self-contained static SVG, use a scalable `viewBox`, the project's colors, a quiet background and one accent on the changed row or output. Use spacing or overlap to show the relationship. Avoid scripts, remote fonts, imitation controls and details that disappear in dark mode.
