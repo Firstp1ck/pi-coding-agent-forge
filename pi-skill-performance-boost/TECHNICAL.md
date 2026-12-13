@@ -31,9 +31,11 @@ Without an explicit scope, the skill uses the active task's identified workflow 
 
 Gemini Neon investigates and implements the changes. The host's model guidance sets the Neon version and effort, unless you name another model. A session already using the selected model works directly; another model needs the host's supported delegation. Missing access is reported without a silent substitution. Consequential changes retain the host's independent review requirements.
 
+After implementation and measurement, the ambitious mode requires an independent review by your environment's configured default reviewer. The reviewer checks that behavior is preserved and the evidence supports the speedup. Material findings are addressed, and affected checks and measurements are rerun after fixes. The host's review limits still apply. If no default reviewer is configured or available, the skill reports the review as blocked and the workflow remains incomplete.
+
 ## Results
 
-The final report includes the original bottleneck, what changed and why, reproducible commands, baseline and final timings, the speedup as baseline time divided by final time, relevant resource use, checks, and remaining limits. Cold and warm results are reported separately where they differ. Faster individual steps and reduced operation counts are reported separately from the complete workflow's elapsed time.
+The final report includes the original bottleneck, what changed and why, reproducible commands, baseline and final timings, the speedup as baseline time divided by final time, relevant resource use, checks, review evidence, and remaining limits. Cold and warm results are reported separately where they differ. Faster individual steps and reduced operation counts are reported separately from the complete workflow's elapsed time.
 
 ## Safety and operational limits
 
