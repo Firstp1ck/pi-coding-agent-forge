@@ -12,16 +12,17 @@ Help new readers see what your project does, try it safely and tell when it work
 
 - The repository and whether you want a review or edits
 - Who will read the README and what they should try first
+- Your logo, badges, community links and supported platforms
 - Any required warnings, style rules or screenshots
 
 ## Try asking
 
-> Expand the README for our photo organizer. Lead with a preview of a rename on one folder. Show how to check that the originals are unchanged. Explain when to use the desktop app or the command line. Keep the backup warning above the command. Link to the full options guide.
+> Update our photo organizer’s README. Keep the release badges and link to our support forum. Put the desktop and command-line options together in Quick start. Show how to preview a rename without changing any photos. Under General usage, explain how to save a naming rule and reuse it on another folder.
 
 ## What you’ll get
 
-- A clear first action above the feature list, with links to setup alternatives and help
-- A worked quick start, a result readers can check and guidance on what to try next
+- A clear first action alongside verified project details and links to help
+- A quick start that groups launch options and shows a result readers can check, followed by examples of everyday use
 - A layout checked on desktop and phone when previews are available, with any gaps reported
 
 ## Keep in mind

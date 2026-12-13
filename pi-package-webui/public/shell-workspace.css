@@ -106,7 +106,8 @@
 }
 
 #focusedWorkspace .focused-rail > .focused-button { width: 36px; min-height: 36px; }
-#focusedWorkspace .focused-brand { font-size: 24px; font-weight: 650; color: var(--accent); }
+#focusedWorkspace .focused-brand { padding: 3px; }
+#focusedWorkspace .focused-brand img { width: 28px; height: 28px; }
 #focusedWorkspace .focused-rail-spacer { flex: 1; min-height: 12px; }
 #focusedWorkspace .focused-attention {
   position: absolute;

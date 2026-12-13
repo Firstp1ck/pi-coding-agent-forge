@@ -66,7 +66,10 @@ export function createFocusedWorkspace({
   rail.setAttribute('aria-label', 'Workspace destinations');
   const homeButton = button(onHome ? 'New No Project conversation' : 'Home', null, () => onHome ? onHome() : onNavigate?.('home'));
   homeButton.classList.add('focused-brand');
-  homeButton.append(node('span', '', 'π'));
+  const logo = node('img');
+  logo.src = '/favicon.svg';
+  logo.alt = '';
+  homeButton.append(logo);
   const destinationButtons = new Map([['home', homeButton]]);
   rail.append(homeButton);
   const conversationButton = button('Conversation', 'conversation', () => onNavigate?.('conversation'));

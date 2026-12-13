@@ -715,6 +715,12 @@ function createHarness(overrides = {}) {
   const payload = parseGitFooterWebuiPayloadRaw(makeSamplePayloadRaw());
   h.controller.renderPayload(payload);
 
+  const [tokensIcon, piIcon] = h.elements.statusBar.querySelectorAll(".footer-metric-icon");
+  assert.equal(tokensIcon.textContent, "⚡");
+  assert.equal(piIcon.tagName, "IMG");
+  assert.equal(piIcon.src, "/favicon.svg");
+  assert.equal(piIcon.alt, "");
+
   const metaNodes = h.elements.statusBar.querySelectorAll(".footer-meta");
   const cwdNode = metaNodes.find((n) => n.classList.contains("footer-workspace"));
   const gitNode = metaNodes.find((n) => n.classList.contains("footer-branch"));

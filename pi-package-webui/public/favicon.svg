@@ -1,8 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pi Web UI">
-  <rect width="64" height="64" rx="14" fill="#11111b"/>
-  <rect x="5" y="5" width="54" height="54" rx="12" fill="#1e1e2e" stroke="#89b4fa" stroke-width="3"/>
-  <path d="M17 20h31" fill="none" stroke="#f5c2e7" stroke-width="8" stroke-linecap="round"/>
-  <path d="M24 21v27" fill="none" stroke="#94e2d5" stroke-width="8" stroke-linecap="round"/>
-  <path d="M43 21v27" fill="none" stroke="#94e2d5" stroke-width="8" stroke-linecap="round"/>
-  <path d="M17 48h10" fill="none" stroke="#cba6f7" stroke-width="6" stroke-linecap="round" opacity="0.95"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 48 416 416" role="img" aria-label="Pi Web UI">
+  <defs>
+    <linearGradient id="mocha" x1=".05" y1=".2" x2=".95" y2=".8">
+      <stop stop-color="#f5c2e7"/>
+      <stop offset=".32" stop-color="#cba6f7"/>
+      <stop offset=".66" stop-color="#89b4fa"/>
+      <stop offset="1" stop-color="#94e2d5"/>
+    </linearGradient>
+    <linearGradient id="latte" x1=".05" y1=".2" x2=".95" y2=".8">
+      <stop stop-color="#ea76cb"/>
+      <stop offset=".32" stop-color="#8839ef"/>
+      <stop offset=".66" stop-color="#1e66f5"/>
+      <stop offset="1" stop-color="#179299"/>
+    </linearGradient>
+  </defs>
+  <style>
+    @media (prefers-color-scheme: light) {
+      path { fill: url(#latte); }
+    }
+  </style>
+  <path fill="url(#mocha)" d="
+    M 180 122 H 384
+    C 433 122 433 184 384 184
+    H 347
+    C 340 222 336 249 336 276
+    C 336 319 351 335 371 335
+    C 386 335 397 326 407 313
+    C 411 307 417 309 417 320
+    C 417 352 391 390 348 390
+    C 303 390 282 356 282 309
+    C 282 270 288 224 294 184
+    H 232 Q 227 184 226 191
+    L 216 288
+    C 209 359 182 390 137 390
+    C 117 390 99 383 88 374
+    Q 84 370 90 368
+    C 154 342 166 285 180 184
+    C 157 182 140 186 123 196
+    C 109 204 96 195 96 178
+    C 96 154 130 122 180 122 Z"/>
 </svg>

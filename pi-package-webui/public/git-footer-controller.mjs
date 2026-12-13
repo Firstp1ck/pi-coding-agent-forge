@@ -2624,7 +2624,12 @@ export function createGitFooterController(deps = {}) {
       if (options.ariaPressed !== undefined) node.setAttribute("aria-pressed", options.ariaPressed ? "true" : "false");
       if (options.ariaBusy) node.setAttribute("aria-busy", "true");
     }
-    node.append(make("span", "footer-metric-icon", icon), make("span", "footer-metric-label", label), make("span", "footer-metric-value", value));
+    const badge = options.piLogo ? make("img", "footer-metric-icon") : make("span", "footer-metric-icon", icon);
+    if (options.piLogo) {
+      badge.src = "/favicon.svg";
+      badge.alt = "";
+    }
+    node.append(badge, make("span", "footer-metric-label", label), make("span", "footer-metric-value", value));
     return applyFooterTooltip(node, options.title || `${label}: ${value}`, { align: options.tooltipAlign, targetKey: options.targetKey });
   }
 
@@ -2762,7 +2767,7 @@ export function createGitFooterController(deps = {}) {
   }
 
   function renderPayloadMetric(chip, payload) {
-    const options = { tooltipAlign: gitFooterTooltipAlign(chip), targetKey: `git-footer:metric:${chip.key}` };
+    const options = { tooltipAlign: gitFooterTooltipAlign(chip), targetKey: `git-footer:metric:${chip.key}`, piLogo: chip.key === "pi" };
     const piAction = gitFooterPayloadVisible(payload, "webui-pi-calibration") ? applyPiCalibrationOptions(chip, options) : "";
     const contextAction = gitFooterPayloadVisible(payload, "webui-context-auto-compaction") ? applyContextToggleOptions(chip, options) : "";
     const action = piAction || contextAction;

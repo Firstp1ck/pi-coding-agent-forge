@@ -46,7 +46,7 @@ These examples informed the default outline. They are design references only. Th
 
 | Example | Pattern to reuse |
 | --- | --- |
-| [Pacsea](https://github.com/Firstp1ck/Pacsea#readme) | Show the main interface and explain what a reader can do in a specific view. |
+| [Pacsea](https://github.com/Firstp1ck/Pacsea#readme) | Group the logo and verified badges near the title. Adapt community links and the compatibility table to the target project. Explain what a reader can do in each featured view. |
 | [DocPilot](https://github.com/Firstp1ck/docpilot#readme) | Explain what happens to the original document and flag prerelease limits early. |
 | [T3 Code](https://github.com/pingdotgg/t3code#readme) | Use the full page as a guide to length. Group action links under a centered title, explain benefits and give setup choices distinct headings. |
 | [Heretic](https://github.com/p-e-w/heretic#readme) | Make project status hard to miss and keep the first command close to its prerequisites. |
@@ -54,6 +54,8 @@ These examples informed the default outline. They are design references only. Th
 | [Pi](https://github.com/earendil-works/pi#readme) | Walk from installation to an actual task and link to deeper guidance. |
 
 Check the default outline separately from the optional sections. The length guidance applies to the whole Markdown file. The contract tests check that the workflow, template and technical reference agree on the target. They impose no word count on individual projects. The default outline puts a worked quick start before the capability list and gallery. Keep alternative shell commands separate and include the exit or reset step when relevant. For a library, substitute a public example and its result. For a small tool, check that the opening and first action can stand alone. The contract tests check the scaffold, not the quality of generated prose.
+
+The outline tests check for optional project identity, community links and platform information before Quick start. They also check that alternative launch commands have their own block before the shared task and that General usage pairs a recurring action with its result. Keep project-specific URLs and compatibility claims out of the reusable outline.
 
 The Items example pairs two sample records with one matching CSV row. Keep that input, search and result consistent across the prose, alt text and any optional diagram. For a layout check, follow the primary link by keyboard at a narrow width, then hide images and verify the instructions still explain the result. The skill ships its own design guidance and requires no external skill.
 

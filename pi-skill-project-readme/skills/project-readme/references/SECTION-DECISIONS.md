@@ -9,9 +9,10 @@ Start with the [project outline and length guidance](PROJECT-README-TEMPLATE.md)
 | Reader question | Give it space here |
 | --- | --- |
 | Is this useful to me? | Name the reader, the outcome and any decisive limitation in the opening. |
-| Where do I start? | Lead with a prominent link to the safe quick start. Put setup and one worked task before the feature list. |
-| What happens next? | A worked task with an observable result. Show risks before the affected step and explain what to try once it works. |
-| Where can I go deeper? | Explain other setup choices and adoption steps after first use. Link tasks to the relevant sections of complete guides. |
+| Will it work for me? | Give the relevant requirements and known limits. Keep the first action easy to find. |
+| Where do I start? | Link to Quick start. Group common launch choices there and walk through one shared task before the feature list. |
+| What happens next? | Show how to repeat common tasks, check results and recover. |
+| Where can I go deeper? | Link to the relevant task guides, uncommon setup options and support channels. |
 
 ## Inspected heading inventory
 
@@ -71,19 +72,21 @@ A decision applies to content, not merely a heading. Existing projects may use d
 | Section or content | Default decision | Audience/profile | Reason and adaptation |
 | --- | --- | --- | --- |
 | Project name and one-sentence outcome | Include | Both | Gives readers immediate identity, audience, and purpose. Use repository evidence; do not invent positioning. |
-| Badges or trust strip | Conditional | Both | Useful only when targets and status are verified and meaningful. Exclude decorative, stale, or unverifiable badges. |
+| Logo and badges | Conditional | Both | Reuse the project logo and preserve useful version, license, runtime and platform badges. Check the source, target and alt text. Label repository activity at its actual scope. Avoid third-party badges for private repositories. |
+| Community | Conditional | Both | Verify the actual bug, idea, discussion or help channels. Use the project’s private reporting instructions for sensitive issues. A single link can live beside other help. |
+| Supported platforms | Conditional | Both | Choose relevant constraints such as operating systems, runtimes, clients, architectures or interface languages. A small table can distinguish declared support from tested combinations. Keep a single requirement near installation. |
 | Status and limitations | Conditional | Both | Move near the top for prototypes, rewrites, archived or deprecated projects, and migrations whose state affects adoption. Exclude when there is no material status to report. |
 | Workflow diagram | Conditional | Both | A compact illustration may follow the opening links when it makes a verified input, action and result clear. Keep the example in text. Diagrams never count as screenshots. |
 | Main Window | Conditional with required gate | User-oriented visual products | Search verified assets first. For missing views, offer agent capture of the running app with explicit approval, supplied images or paths, or explicit opt-out. Skip capture during review. |
 | What you can do | Include | User-oriented; often useful for developer/library | After first use, group verified capabilities by task and link to relevant guides. Fold a single benefit into the opening for small tools. |
 | Common feature previews | Conditional with required gate | User-oriented visual products | Show two to four representative workflows after first use. Ask the user to name unclear features. Apply the Main Window screenshot choices to missing previews. Omit empty placeholders after opt-out. |
-| Quick start | Include | Both | Use the shortest safe path. Separate shell alternatives, show the expected result and explain how to exit or undo a filter when applicable. |
+| Quick start | Include | Both | Put alternatives such as a standalone launcher beside the primary path. Separate shell commands, show the expected result and explain how to exit or undo a filter when applicable. |
 | Adopting a starter | Conditional | Developer/library | Show what remains reusable, what to replace, how to avoid conflicting identities and how to validate the changes. |
 | Requirements | Include when prerequisites exist | Both | Prevents predictable setup failure. State only verified platforms, runtimes, tools, services, or access needs. |
 | Install | Include when installation is part of normal use | Both | Supports first use. For projects that need no installation, replace with the verified preparation step rather than retaining an empty heading. |
 | Run | Include for runnable projects | User-oriented and runnable developer tools | Defines first execution and expected success. Libraries normally replace it with a minimal integration example. |
 | Minimal code example | Include for normal library integration; otherwise exclude | Developer/library only | Demonstrates the public integration surface. User-oriented product READMEs exclude code-level integration material. |
-| How to use | Conditional | Both | Add when first success requires a workflow beyond quick start. For CLI/TUI projects, a short command or keyboard reference may fit here. |
+| General usage | Include for recurring tasks | Both | After first use, show how to perform everyday tasks and recognize the result. Include a shortcut or recovery step where useful. Fold this into the walkthrough when it covers the whole tool. |
 | Configuration and data | Conditional | Both, with profile-specific depth | Include user-editable settings, storage, backup, reset, credentials, and operational consequences. In user-oriented READMEs, relocate endpoints, payloads, schemas, and implementation configuration. |
 | Safety and privacy | Conditional but mandatory when material risk exists | Both | Essential warnings must remain visible before risky steps even when fuller security documentation exists. Never hide destructive, privilege, credential, or privacy consequences in contributor docs. |
 | Compatibility | Conditional | Both | Include when platform, runtime, language, version, architecture, or interoperability boundaries affect adoption. Exclude unsupported guesses. |
