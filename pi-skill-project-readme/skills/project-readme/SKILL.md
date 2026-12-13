@@ -7,7 +7,7 @@ compatibility: Portable Agent Skills-style skill. The core requires repository r
 
 # Project README
 
-Write or review a concise README that helps someone decide whether the project fits, try it safely and recognize success. Use repository evidence for every claim. Adapt the bundled templates to the project's readers and local rules rather than treating them as mandatory section checklists. Offer companion documents when evidence supports them, and ask the user before creating either file. This skill is guidance, not a runtime guard, and loading it does not install, enable, publish, or modify anything by itself.
+Write or review an easy-to-scan README that helps someone decide whether the project fits, try it safely and recognize success. Use repository evidence for every claim. Adapt the bundled templates to the project's readers and local rules rather than treating them as mandatory section checklists. Offer companion documents when evidence supports them, and ask the user before creating either file. This skill is guidance, not a runtime guard, and loading it does not install, enable, publish, or modify anything by itself.
 
 ## When to Use
 
@@ -125,9 +125,10 @@ If a companion is declined or unanswered, keep verified content reachable in its
 3. **Plan the reader path**
    - Read `references/PROJECT-README-TEMPLATE.md` and `references/SECTION-DECISIONS.md`.
    - Apply the companion document consent step before adding missing destinations to the write plan. For approved creations, read `references/PROJECT-TECHNICAL-TEMPLATE.md` or `references/PROJECT-DEVELOPMENT-TEMPLATE.md` as appropriate.
-   - Start with the project name and a one-sentence outcome. Make the first action easy to find. Show a few distinct tasks in short, parallel bullets only when they add to the opening.
+   - Use T3 Code's README as a guide to depth. Aim for about 870 words for a full project, including headings, examples and links. Follow an explicit length request or local format first. Scale down for a simple tool or limited evidence. Never pad the page or discard useful content to hit a count.
+   - Open with the project name, a one-sentence outcome and direct links to the quick start and key tasks. A compact logo and centered heading can help where supported. Follow with a concrete example of who uses the project and what they accomplish. Group capabilities by task and explain why each matters.
    - Give one safe quick start with prerequisites, any essential warnings before the affected step, a real task and an observable result. For libraries, use a minimal public example. Link to deeper help and verified support and license information.
-   - Use the template's length guidance as a prompt to trim repetition. Group related steps under short headings, reserve tables for choices, and keep essential text readable on narrow screens without images. Preserve local conventions and useful details.
+   - Walk through one realistic example far enough for readers to check the result. Then explain the choices they face next, such as desktop setup after a browser demo, or what to customize in a starter project. Use short headings and narrow tables for real choices. Keep essential text readable without images.
    - For a prototype, archive, migration, or incomplete rewrite, place status and limitations near the top. Do not imply unfinished behavior exists.
    - Completion criterion: the outline fits the audience, local policy, project maturity, and evidence without empty or ceremonial sections; each missing companion has a recorded creation decision and only approved destinations are in scope.
 
@@ -161,6 +162,7 @@ If a companion is declined or unanswered, keep verified content reachable in its
    - Completion criterion: findings are reproducible, prioritized, and distinguish policy violations, factual gaps, broken paths, and preferences.
 
 6. **Verify the result**
+   - Check the draft's length against the requested depth. If a substantial project reads like a summary, restore useful examples, setup differences or practical next steps before trimming anything else. If it runs long, cut repetition first. In a review, explain the reader impact of missing or excessive detail.
    - Skim the opening, headings and links alone. Can a new reader identify the outcome and find the first action and help? Follow the quick start against the evidence. Can they see the risks in time and tell when it worked? In review mode, flag obstacles with locations. In write modes, shorten detours and merge repetition without losing distinct facts.
    - Check heading flow, balanced fences, local links and image paths, descriptive image alt text, commands against evidence, and absence of unresolved placeholders, private paths, or secret-like values.
    - For user-oriented output, scan again for all prohibited development and implementation categories. Scan `TECHNICAL.md` for contributor-only content, and confirm `DEVELOPMENT.md` holds relocated implementation material. Confirm essential warnings remain in the README before risky steps.

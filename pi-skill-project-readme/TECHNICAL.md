@@ -62,7 +62,7 @@ Repository-local policy takes precedence. The profile guides section selection; 
 
 The opening tells you who the project helps and flags limitations that affect your decision. A short list of tasks can show what you can do. The quick start covers one recommended route, any warnings you need before taking it, and a result you can check. Other installation methods and detailed settings can follow as links.
 
-For a typical project, Pi aims for about 200–400 words of prose. A small tool can take less. Local rules, safety information and useful existing details can justify more. In a review, Pi checks whether a newcomer can find the first action and help by scanning the page.
+For a full project, Pi aims for about 870 words across the whole README, including headings, commands and links. This leaves room for a worked example, setup choices and practical next steps. You can ask for a different length. Small tools can take less. Local rules, safety information and useful existing details can justify more. In a review, Pi checks whether a newcomer can find the first action and help by scanning the page.
 
 For a visual app, you can feature one main view near the top with a shortcut to setup. Other workflow screenshots follow the quick start. For a library, ask for a short example that shows what a successful call returns.
 
@@ -118,6 +118,7 @@ Always review a proposed README before accepting broad restructuring, especially
 
 - **The result contains unresolved placeholders or gaps:** provide the requested project evidence, or explicitly approve omission where the section is optional.
 - **A visual section is blocked.** If the app cannot run safely with demo data, provide an image or path, or explicitly skip that view.
+- **The README feels too short.** Name a task readers should be able to complete and ask for a walkthrough with a visible result. For a starter project, ask what to keep and what to replace.
 - **The README is too long:** restate the primary audience and ask Pi to relocate nonessential depth to an existing in-scope document, or approve a suitable companion when Pi asks.
 - **A companion was not created:** give an explicit creation decision for that exact path and provide substantive content or repository evidence. Declined, unanswered, review-only, empty, and duplicate destinations are not created.
 - **A local rule conflicts with the generic structure:** follow the repository-local rule and record the adaptation.

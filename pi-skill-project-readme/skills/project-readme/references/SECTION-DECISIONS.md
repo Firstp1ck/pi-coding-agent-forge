@@ -4,14 +4,14 @@ This catalog explains how the `project-readme` skill decides whether common proj
 
 ## Start with the reader
 
-Use the [short outline](PROJECT-README-TEMPLATE.md) first. Consult the catalog below only for a real content decision. An included fact may need just a phrase or a link. It rarely needs its own heading.
+Start with the [project outline and length guidance](PROJECT-README-TEMPLATE.md). Consult the catalog below only for a real content decision. An included fact may need just a phrase or a link. It rarely needs its own heading.
 
 | Reader question | Give it space here |
 | --- | --- |
 | Is this useful to me? | One outcome, any decisive limitation and a few concrete tasks at the top. |
 | Where do I start? | A visible quick start or a direct link to it before large media or secondary options. |
-| What happens next? | One first task with a recognizable result. Show risks before the step that creates them. |
-| Where can I go deeper? | Workflow previews and descriptive links to existing guides, alternatives and support after first use. |
+| What happens next? | A worked task with an observable result. Show risks before the affected step and explain what to try once it works. |
+| Where can I go deeper? | Explain common setup choices and adoption steps on the page. Follow with workflow previews and descriptive links to complete guides and support. |
 
 ## Inspected heading inventory
 
@@ -96,7 +96,7 @@ A decision applies to content, not merely a heading. Existing projects may use d
 | Support and issue reporting | Include when a verified channel exists | Both | Gives readers a next step. Adapt the heading and links to the project's actual support model. |
 | Contributing | Conditional | Both | Link a contribution guide when it exists. Keep user-oriented READMEs free of contributor setup and implementation detail. |
 | Security reporting | Conditional but mandatory when a verified route exists and risk warrants it | Both | Link the safe reporting route without exposing secrets or replacing fuller security guidance. |
-| License | Include when verified | Both | State the verified license and link its file. Never infer a license from package metadata alone when repository evidence conflicts or is absent. |
+| License | Include when verified | Both | Give the verified license its own closing section and link its file. Never infer a license from package metadata alone when repository evidence conflicts or is absent. |
 | Acknowledgments and attribution | Conditional | Both | Include when credit is useful or legally required. Exclude generic ceremony and unverified claims. |
 | Table of contents | Conditional | Both | Useful for a long README; unnecessary in a short, scannable document. Do not add by habit. |
 | FAQ | Conditional | Both | Include only for repeated user questions supported by evidence. Merge isolated first-run issues into troubleshooting when clearer. |

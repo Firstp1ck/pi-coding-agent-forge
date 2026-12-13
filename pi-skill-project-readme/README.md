@@ -16,12 +16,12 @@ Help new readers see what your project does, try it safely and tell when it work
 
 ## Try asking
 
-> Shorten the README for our photo organizer. Show how to preview a rename on one folder and how to tell that the originals are unchanged. Keep the backup warning above the command. Link to the full options guide.
+> Expand the README for our photo organizer. Walk me through previewing a rename on one folder and checking that the originals are unchanged. Explain when to use the desktop app or the command line. Keep the backup warning above the command. Link to the full options guide.
 
 ## What you’ll get
 
-- A short opening with the main benefit and any important limits
-- One quick start with a result readers can check
+- A clear opening with the main benefit, important limits and links to key tasks
+- A worked quick start, a result readers can check and guidance on what to try next
 - Links to deeper help and a report of anything Pi couldn't verify
 
 ## Keep in mind
