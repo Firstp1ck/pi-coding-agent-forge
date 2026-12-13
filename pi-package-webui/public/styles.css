@@ -7047,6 +7047,8 @@ body.footer-model-picker-open .statusbar {
 .tone-yellow .footer-metric-icon { background: linear-gradient(135deg, var(--ctp-yellow), var(--ctp-peach)); }
 .tone-green .footer-metric-icon { background: linear-gradient(135deg, var(--ctp-green), var(--ctp-teal)); }
 .tone-teal .footer-metric-icon { background: linear-gradient(135deg, var(--ctp-teal), var(--ctp-sky)); }
+#focusedWorkspace img.footer-metric-icon,
+.footer-metric img.footer-metric-icon { background: none; border-radius: 0; box-shadow: none; }
 
 .extension-dialog.git-changes-dialog {
   --git-changes-dialog-width: min(96rem, calc(100vw - 1.5rem));
@@ -19421,16 +19423,8 @@ html[data-density="compact"] .composer { padding-block: 0.5rem; }
   overflow-wrap: anywhere;
 }
 .empty-start-mark {
-  display: grid;
-  place-items: center;
   width: 3.25rem;
   height: 3.25rem;
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--accent) 10%, var(--bg));
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--shadow) 45%, transparent);
-  font: 700 2rem/1 Georgia, serif;
 }
 .empty-start-heading { display: grid; gap: 0.55rem; }
 .empty-start-state h1 {
@@ -19483,10 +19477,12 @@ html[data-density="compact"] .composer { padding-block: 0.5rem; }
   box-shadow: 0 4px 12px color-mix(in srgb, var(--shadow) 45%, transparent);
 }
 .empty-start-action-icon {
-  display: grid;
-  place-items: center;
   width: 2.25rem;
   height: 2.25rem;
+}
+span.empty-start-action-icon {
+  display: grid;
+  place-items: center;
   color: color-mix(in srgb, var(--accent) 75%, var(--text));
   border-radius: 0.7rem;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -19799,7 +19795,7 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   .undo-toast { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "message dismiss" "time dismiss" "undo undo"; }
   .undo-toast-button { width: 100%; margin-top: 0.35rem; }
   .empty-start-state { align-self: start; gap: 1rem; margin-block: 0.5rem; padding: 1rem; }
-  .empty-start-mark { width: 2.75rem; height: 2.75rem; border-radius: 0.82rem; }
+  .empty-start-mark { width: 2.75rem; height: 2.75rem; }
   .empty-start-actions,
   .empty-start-recent-list { grid-template-columns: 1fr; }
   .empty-start-action { min-height: 0; padding: 0.7rem; gap: 0.55rem; }

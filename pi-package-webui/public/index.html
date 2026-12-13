@@ -12,8 +12,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="stylesheet" href="/styles.css?v=178" />
-    <link rel="stylesheet" href="/shell-workspace.css?v=9" />
+    <link rel="stylesheet" href="/styles.css?v=179" />
+    <link rel="stylesheet" href="/shell-workspace.css?v=10" />
     <link rel="stylesheet" href="/shell-tools-launcher.css?v=3" />
     <link rel="stylesheet" href="/focused-shell-adapter.css?v=16" />
     <link rel="stylesheet" href="/session-shelves.css?v=4" />
@@ -150,7 +150,7 @@
       <p id="mobileLifecycleAnnouncer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
       <p id="mobileContinuityNotice" class="mobile-continuity-notice" role="status" hidden></p>
       <header class="mobile-shell-appbar" aria-label="Phone app bar">
-        <button id="mobileSessionButton" class="mobile-shell-session-button" type="button" aria-label="Open Sessions"><span id="mobileSessionStatus" aria-hidden="true">○</span><span id="mobileSessionTitle">Session</span></button>
+        <button id="mobileSessionButton" class="mobile-shell-session-button" type="button" aria-label="Open Sessions"><img src="/favicon.svg" width="22" height="22" alt="" /><span id="mobileSessionStatus" aria-hidden="true">○</span><span id="mobileSessionTitle">Session</span></button>
         <div id="mobileShellIndicators" class="mobile-shell-indicators" role="group" aria-label="Connection and attention status"></div>
         <button id="mobileSearchButton" class="mobile-shell-icon-button" type="button" aria-label="Open command palette">Search</button>
         <button id="mobileMoreButton" class="mobile-shell-icon-button" type="button" aria-expanded="false" aria-controls="mobileShellSurface">More</button>
@@ -231,7 +231,7 @@
       <aside id="sidePanelLeft" class="side-panel side-panel-left" aria-label="Left Control Deck" data-control-deck-shell="left" hidden>
         <div id="sidePanelLeftResizeHandle" class="side-panel-resize-handle side-panel-resize-handle-left" role="separator" aria-orientation="vertical" aria-label="Resize left Control Deck width" tabindex="0" title="Drag to resize left Control Deck"></div>
         <div class="side-panel-header">
-          <div class="side-panel-heading"><div class="side-panel-brand-row"><span class="side-panel-kicker">Pi Web UI</span></div><strong class="side-panel-title">Left Control Deck</strong><div data-control-deck-version-slot="left"></div></div>
+          <div class="side-panel-heading"><div class="side-panel-brand-row"><img src="/favicon.svg" width="20" height="20" alt="" /> <span class="side-panel-kicker">Pi Web UI</span></div><strong class="side-panel-title">Left Control Deck</strong><div data-control-deck-version-slot="left"></div></div>
           <div class="side-panel-header-actions"><span data-control-deck-edit-slot="left"></span><button id="toggleSidePanelLeftButton" class="side-panel-toggle-button" type="button" aria-controls="sidePanelLeft" aria-expanded="true" aria-label="Collapse left Control Deck" title="Collapse left Control Deck"><span class="side-panel-button-icon" aria-hidden="true"><span></span><span></span><span></span></span><span class="side-panel-button-chevron" aria-hidden="true">‹</span></button></div>
         </div>
         <div id="sidePanelBodyLeft" class="side-panel-body" data-control-deck-body="left"><div class="side-panel-empty-drop-target" data-control-deck-drop-target="left">Drop sections here for the left Control Deck</div></div>
@@ -279,7 +279,7 @@
           <footer id="subagentTerminalCards" class="subagent-terminal-cards" aria-label="Subagent session telemetry">
             <dl class="subagent-terminal-card-list">
               <div class="subagent-terminal-card" data-subagent-card="pi" title="Initial Pi prompt tokens injected into this child session.">
-                <span class="subagent-terminal-card-icon" aria-hidden="true">π</span>
+                <img class="subagent-terminal-card-icon" src="/favicon.svg" width="18" height="18" alt="" />
                 <dt class="subagent-terminal-card-label">PI</dt>
                 <dd id="subagentTerminalCardPi" class="subagent-terminal-card-value">—</dd>
               </div>
@@ -763,7 +763,7 @@
         <div class="side-panel-header" data-visibility-region="control-deck">
           <div class="side-panel-heading">
             <div class="side-panel-brand-row">
-              <span class="side-panel-kicker">Pi Web UI</span>
+              <img src="/favicon.svg" width="20" height="20" alt="" /> <span class="side-panel-kicker">Pi Web UI</span>
               <a class="sponsor-link" data-visibility-key="control-deck.sponsor" href="https://github.com/sponsors/Firstp1ck" target="_blank" rel="noopener noreferrer" aria-label="Sponsor Firstp1ck on GitHub" title="Sponsor Firstp1ck on GitHub">♡</a>
             </div>
             <strong class="side-panel-title">Control Deck</strong>
@@ -2017,7 +2017,7 @@
       <textarea rows="2" aria-label="Comment on selected text" placeholder="Add an optional comment…"></textarea>
       <div><button type="button">Cancel</button><button type="button" class="primary">Save</button></div>
     </div>
-    <script id="webuiBootLoader" data-app-src="/app.js?v=232">
+    <script id="webuiBootLoader" data-app-src="/app.js?v=233">
       (() => {
         "use strict";
 

@@ -76,6 +76,12 @@ async function holdFirstCreation(page) {
 test("initial load, reload, and empty activations allocate nothing", async ({ page, emptyStartup }, info) => {
   const requests = trackMutations(page);
   await ready(page, emptyStartup);
+  const home = page.getByRole("button", { name: "New No Project conversation", exact: true });
+  for (const logo of [home.locator("img"), page.locator(".empty-start-mark")]) {
+    await expect(logo).toHaveAttribute("src", "/favicon.svg");
+    await expect(logo).toHaveAttribute("alt", "");
+    await expect.poll(() => logo.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+  }
   await expectUnallocated(emptyStartup);
   await capture(page, info, "empty-no-project");
   await page.reload();

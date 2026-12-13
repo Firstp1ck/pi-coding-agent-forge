@@ -966,10 +966,12 @@ function sendRemoteAuthPage(res, returnPath = "/") {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pi Web UI Remote PIN</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0f172a; color: #e5e7eb; }
     body { min-height: 100vh; display: grid; place-items: center; margin: 0; padding: 24px; box-sizing: border-box; }
-    main { width: min(420px, 100%); padding: 28px; border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 20px; background: rgba(15, 23, 42, 0.92); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35); }
+    main { box-sizing: border-box; width: min(478px, 100%); min-width: 0; padding: 28px; border: 1px solid rgba(148, 163, 184, 0.28); border-radius: 20px; background: rgba(15, 23, 42, 0.92); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35); }
+    main img { display: block; margin-bottom: 16px; }
     h1 { margin: 0 0 8px; font-size: 1.45rem; }
     p { margin: 0 0 20px; color: #94a3b8; line-height: 1.5; }
     label { display: block; margin-bottom: 8px; color: #cbd5e1; font-weight: 650; }
@@ -981,6 +983,7 @@ function sendRemoteAuthPage(res, returnPath = "/") {
 </head>
 <body>
   <main>
+    <img src="/favicon.svg" width="48" height="48" alt="Pi Web UI">
     <h1>Remote PIN required</h1>
     <p>Scan a trusted /remote QR code to unlock automatically, or enter the 4-digit PIN shown in the local Pi terminal or local Web UI.</p>
     <form id="pinForm" autocomplete="off">

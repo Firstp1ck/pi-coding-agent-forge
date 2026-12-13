@@ -36862,10 +36862,17 @@ function emptyStartRecentWorkspaces() {
   }).filter(Boolean).slice(0, 4);
 }
 
+function emptyStartLogo(className) {
+  const logo = make("img", className);
+  logo.src = "/favicon.svg";
+  logo.alt = "";
+  return logo;
+}
+
 function emptyStartAction({ title, description, symbol, className = "", onClick }) {
   const button = make("button", `empty-start-action ${className}`.trim());
   button.type = "button";
-  const icon = make("span", "empty-start-action-icon", symbol);
+  const icon = symbol ? make("span", "empty-start-action-icon", symbol) : emptyStartLogo("empty-start-action-icon");
   icon.setAttribute("aria-hidden", "true");
   const copy = make("span", "empty-start-action-copy");
   copy.append(make("strong", undefined, title), make("span", undefined, description));
@@ -36890,8 +36897,7 @@ function renderEmptyStartState() {
   card.setAttribute("aria-labelledby", "emptyStartTitle");
 
   const intro = make("header", "empty-start-intro");
-  const mark = make("span", "empty-start-mark", "π");
-  mark.setAttribute("aria-hidden", "true");
+  const mark = emptyStartLogo("empty-start-mark");
   const heading = make("div", "empty-start-heading");
   const title = make("h1", undefined, noProject ? "Start a conversation" : "Choose where to work");
   title.id = "emptyStartTitle";
@@ -36910,7 +36916,6 @@ function renderEmptyStartState() {
     ...(!noProject ? [emptyStartAction({
       title: "No Project",
       description: "Start a conversation in its own folder",
-      symbol: "π",
       onClick: (button) => openNoProjectConversation({ triggerButton: button }),
     })] : []),
     emptyStartAction({
