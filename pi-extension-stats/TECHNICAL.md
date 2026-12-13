@@ -20,7 +20,7 @@ No configuration is required.
 - `/stats tokens` — show what is using the current conversation space.
 - `/stats-pi` — estimate the size of Pi’s starting instructions, tools, and context.
 - `/stats-pi detailed` — include the main sources that contribute to that estimate.
-- `/calibrate` — improve the estimate using an isolated sample.
+- `/calibrate` — send a probe in the unused current branch, or use an isolated session when conversation context exists.
 - `/calibrate current` — use the current branch when it already has a suitable sample.
 - `/stats-last [days|all]` — show days with recorded usage.
 - `/stats-most-expense [days|all]` — show the most expensive sessions.
@@ -68,7 +68,9 @@ OMP estimates use its current native prompt blocks and active tool schemas. Its 
 
 History comes from the active host's workspace session directory. Daily totals include recorded assistant usage throughout those session files, including other branches that incurred usage. Current-context reconstruction and `/calibrate current` use only the active branch. Changing branches clears pending calibration and closes an open package view.
 
-`/calibrate` preserves the current conversation as a separate saved session, then opens a clean session. OMP keeps the selected model; Pi uses its configured session default. In OMP the new session refers back to the source conversation. With `--no-session`, OMP refuses isolated calibration before changing the current conversation. A cancelled transition sends no probe. The sample uses recorded first-response input and cache tokens, with a sanity bound; images, custom starts and native revived runs do not train automatic text calibration. A failed sanity check leaves the estimate uncalibrated. The command sends a real request outside fixtures, so normal provider charges apply.
+`/calibrate` uses the current session when its active branch has no conversation context, preserving the selected model and thinking level. Changing the model, thinking level, session name, or extension settings does not require a separate session. Existing user, assistant, shell, or extension messages and conversation summaries require an isolated probe, even if no assistant response has finished. The in-place probe and response remain in the current conversation.
+
+For isolated calibration, your original conversation stays available as a saved session. OMP keeps the selected model; Pi uses its configured session default. In OMP the new session refers back to the source conversation. With `--no-session`, OMP can calibrate an unused session but refuses isolated calibration before changing an existing conversation. A cancelled transition sends no probe. The sample uses recorded first-response input and cache tokens, with a sanity bound; images, custom starts and native revived runs do not train automatic text calibration. A failed sanity check leaves the estimate uncalibrated. The command sends a real request outside fixtures, so normal provider charges apply.
 
 The utility dependency is at least `@firstpick/pi-utils` 0.3.3. That version is currently unpublished; fresh npm installation is not verified. The local source and archive paths are tested separately. Existing Pi storage and browser data remain supported. OMP terminal operation and payload production do not establish browser overlay support: a real Stats browser integration has not been executed. Noninteractive hosts use text notifications for focused commands; the view chooser requires the interactive terminal. RPC, ACP, Windows and macOS operation have not been verified.
 

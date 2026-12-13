@@ -1899,7 +1899,7 @@ function buildCacheEfficiencyLines(totals: Totals): string[] {
   });
 
   registerCommand("calibrate", {
-    description: "Start an isolated calibration turn to calibrate PI initial prompt token estimates.",
+    description: "Calibrate PI initial prompt token estimates; reuse an unused session or start an isolated probe.",
     handler: async (args, ctx) => {
       const mode = args.trim().toLowerCase();
       if (mode === "current" || mode === "here") {
@@ -1921,6 +1921,15 @@ function buildCacheEfficiencyLines(totals: Totals): string[] {
 
       if (!ctx.isIdle()) {
         ctx.ui.notify("Calibration needs an idle agent so it can start a clean probe turn.", "warning");
+        return;
+      }
+
+      const hasConversation = ctx.sessionManager.getBranch().some((entry) =>
+        entry.type === "message" || entry.type === "custom_message" || entry.type === "compaction" || entry.type === "branch_summary",
+      );
+      if (!hasConversation) {
+        ctx.ui.notify("Starting calibration in the current session…", "info");
+        await pi.sendUserMessage(CALIBRATION_PROMPT);
         return;
       }
 

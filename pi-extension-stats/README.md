@@ -47,7 +47,7 @@ Focused views:
 
 The focused command names are the same in both hosts. OMP analyzes its native prompt blocks and active tools; Pi keeps its export-backed estimate. These are estimates, separate from recorded provider usage.
 
-`/calibrate` opens a separate session and sends one probe using OMP's selected model or Pi's configured session default. Your original conversation stays available. OMP requires a saved session and refuses this command under `--no-session`. This can incur a model charge. `/calibrate current` uses existing suitable usage without sending a new probe.
+`/calibrate` sends one probe to improve the starting-prompt estimate. If the current branch has no conversation messages or summaries, it uses that session and keeps your selected model. Otherwise, it opens a separate session using OMP's selected model or Pi's configured session default; your original conversation stays available. OMP requires a saved session for a separate probe, but can calibrate an unused session under `--no-session`. This can incur a model charge. `/calibrate current` uses existing suitable usage without sending a new probe.
 
 ## Cost estimates
 
