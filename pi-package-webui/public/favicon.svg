@@ -1,23 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Pi Web UI">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 48 416 416" role="img" aria-label="Pi Web UI">
   <defs>
-    <linearGradient id="tile" x2="0" y2="1">
-      <stop stop-color="#2b1b64"/>
-      <stop offset=".55" stop-color="#100639"/>
-      <stop offset="1" stop-color="#09032d"/>
+    <linearGradient id="mocha" x1=".05" y1=".2" x2=".95" y2=".8">
+      <stop stop-color="#f5c2e7"/>
+      <stop offset=".32" stop-color="#cba6f7"/>
+      <stop offset=".66" stop-color="#89b4fa"/>
+      <stop offset="1" stop-color="#94e2d5"/>
     </linearGradient>
-    <linearGradient id="rim" x2="0" y2="1">
-      <stop stop-color="#6e56b7"/>
-      <stop offset="1" stop-color="#493a83"/>
-    </linearGradient>
-    <linearGradient id="pi" x1=".1" y1=".05" x2=".9" y2=".95">
-      <stop stop-color="#91ffd3"/>
-      <stop offset=".34" stop-color="#84d0fa"/>
-      <stop offset=".61" stop-color="#99a8ff"/>
-      <stop offset="1" stop-color="#f49ff8"/>
+    <linearGradient id="latte" x1=".05" y1=".2" x2=".95" y2=".8">
+      <stop stop-color="#ea76cb"/>
+      <stop offset=".32" stop-color="#8839ef"/>
+      <stop offset=".66" stop-color="#1e66f5"/>
+      <stop offset="1" stop-color="#179299"/>
     </linearGradient>
   </defs>
-  <rect x="3" y="3" width="506" height="506" rx="121" fill="url(#tile)" stroke="url(#rim)" stroke-width="6"/>
-  <path fill="url(#pi)" d="
+  <style>
+    @media (prefers-color-scheme: light) {
+      path { fill: url(#latte); }
+    }
+  </style>
+  <path fill="url(#mocha)" d="
     M 180 122 H 384
     C 433 122 433 184 384 184
     H 347
