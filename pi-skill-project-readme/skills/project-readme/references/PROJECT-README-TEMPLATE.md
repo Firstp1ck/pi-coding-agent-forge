@@ -17,16 +17,9 @@ Use the space for decisions and examples. A reader should be able to choose the 
 
 > **{{Status or limit — omit if none}}** — {{How this affects the reader's decision.}}
 
-[Quick start](#quick-start) · [{{Useful next task}}]({{VERIFIED_LINK}}) · [{{Guide or demo}}]({{VERIFIED_GUIDE}})
+**[Quick start](#quick-start)** · [{{Useful next task}}]({{VERIFIED_LINK}}) · [{{Guide or demo}}]({{VERIFIED_GUIDE}})
 
-{{A short scenario showing the starting problem and the result.}}
-
-## What you can do
-
-- **{{Action}}** {{Concrete benefit or decision.}}
-- **{{Action}}** {{Another distinct outcome.}}
-- **{{Action}}** {{A useful choice, default or limitation.}}
-- **{{Action}}** {{What the reader can do with the result.}}
+{{One short example of the task and its result, if useful.}}
 
 ## Quick start
 
@@ -43,13 +36,23 @@ Use the space for decisions and examples. A reader should be able to choose the 
 
 ### {{Try a specific task}}
 
+{{Starting state, sample data or language choice needed to follow the example.}}
+
 1. {{FIRST_TASK}}
 2. {{EXPECTED_RESULT}}
 3. {{FOLLOW_UP_ACTION}} {{VISIBLE_CHANGE}}
 
-### {{Another setup or adoption path, if needed}}
+{{STOP_OR_RESET}} {{What persists, if relevant.}}
+
+### {{Another setup path, if needed}}
 
 {{Who needs it, how the steps differ and what to check.}}
+
+## What you can do
+
+- **[{{Task}}]({{VERIFIED_TASK_GUIDE}})** {{Concrete benefit or decision.}}
+- **{{Task}}** {{Another distinct outcome.}}
+- **{{Task}}** {{A useful choice, default or limitation.}}
 
 ## Next steps
 
@@ -63,7 +66,7 @@ Use the space for decisions and examples. A reader should be able to choose the 
 [{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})
 ````
 
-Keep the opening short enough that readers can spot the first action without scrolling past a gallery. If setup is already obvious, skip the link row. When headings change, update their anchors. Use a few descriptive links, with the primary action first. A download that bypasses an essential warning should point to the safe setup instructions instead.
+Keep the opening short enough that readers can spot the first action without scrolling past a gallery. If setup is already obvious, skip the link row. Preserve existing heading anchors that other documents link to. Check incoming links before renaming a heading. Use a few descriptive links, with the primary action first. A download that bypasses an essential warning should point to the safe setup instructions instead.
 
 ## Choose what earns space
 
@@ -74,9 +77,18 @@ Keep the opening short enough that readers can spot the first action without scr
 
 ## Make the page easy to scan
 
-When the renderer supports it, center a verified project icon, title, one-line purpose and short row of action links. Keep the body left-aligned. Otherwise use the plain Markdown opening above. Use one H1, short task headings, blank space between blocks and parallel bullets. Bold only the words someone would skim for. Keep a verified logo or a single row of useful badges small enough to leave the purpose prominent. Omit decorative badges, repeated navigation and a table of contents on short pages.
+Use one H1. Where supported, center the title, a short outcome and a row of task links. Keep the instructions left-aligned. Give the first link a specific verb and the strongest emphasis. A starter might lead with **Run the demo**, followed by Desktop setup, Adopt the template and User guide. Let the row wrap between links on phones. If a short label breaks across lines, keep its words together with `&nbsp;` where supported. Avoid fixed widths. Use plain Markdown when the host strips HTML.
 
-Prefer plain Markdown that still reads well on a phone and as source. Use a narrow table only for a real choice, such as platform and download. Keep commands copyable outside wide tables. Never put an essential instruction only in an image, color, badge or collapsed section.
+Keep the first command close to the opening. Label shell alternatives above separate fenced blocks so copying one block cannot run both. Leave prompts, sample output and explanatory prose outside the command. Show the working directory when it matters. Reserve tables for short comparisons and keep essential instructions out of collapsed sections.
+
+### Optional workflow diagram
+
+Use one compact visual between the task links and quick start when it makes the example easier to predict. Choose it over a decorative banner or a row of badges. If a main view already does the job, keep that view alone. Skip the diagram when the text is enough.
+
+- Sketch the input, action and result using the same verified names and values as the walkthrough. Check existing images against current defaults. If an older video shows different data, link it separately for the task it still demonstrates.
+- When an asset is in scope, use a relative path in the project's documentation assets. For a self-contained static SVG, use a scalable `viewBox`, the project's colors, a quiet background and one accent on the changed row or output. Use spacing or overlap to show the relationship. Avoid scripts, remote fonts, imitation controls and details that disappear in dark mode.
+- Describe the result in alt text. Keep the complete example in selectable text. Check at phone width and zoom. Enlarge key labels or drop redundant words if they become too small. If assets are out of scope or the host cannot show the diagram, use the text alone.
+- A diagram explains a relationship. It cannot stand in for an actual screen or satisfy the screenshot approval rules below. In review mode, describe the opportunity without writing an asset.
 
 ## Adapt to the reader
 
@@ -84,7 +96,7 @@ Prefer plain Markdown that still reads well on a phone and as source. Use a narr
 
 **Developer/library-oriented.** State the supported runtime. Replace the run step with one minimal working example that uses the public interface, show its result and link to the full public API. Skip a second tutorial and internal architecture.
 
-**Starter projects.** Show the sample in use before explaining what to keep and replace. Give the most important adoption decisions their own section when needed. Link to detailed setup and module contracts.
+**Starter projects.** Show readers how to run the sample first. Explain which features carry over and which sample records or branding to replace. Group adoption steps in order, put identity or data-sharing risks before configuration and give a copyable validation command when one exists. Link to the detailed checklist.
 
 **Visual products.** Follow the visual asset gate in `../SKILL.md`. By default, place the following after the first success and before next steps. A single compact Main Window view can sit earlier if it explains the product better than prose and the quick start remains easy to reach. Keep the other previews after setup.
 
@@ -110,15 +122,19 @@ These excerpts illustrate different levels of detail. Use only examples verified
 
 ### Application walkthrough
 
-A list of supported formats tells readers little about which records they will export. This example from the template app uses two known demo records and a result the reader can check.
+A list of supported formats tells readers little about which records they will export. For this demo, a compact diagram could highlight the notebook in a two-row list and connect the search term to the exported file. Suitable alt text would be “Searching for notebook exports one CSV data row, Sample notebook with quantity 5.” The same result appears in the instructions.
 
 ```markdown
 ### Try a filtered export
 
-1. In a fresh demo, open **Items** and search for `notebook`.
+Choose **EN** on the sign-in screen to follow these labels. Start with a fresh demo.
+
+1. Open **Items** and search for `notebook`. **Sample notebook** has a quantity of **5**.
 2. Choose **Export → As CSV**. Check that the file contains one data row for **Sample notebook**.
-3. Clear the search. Under **Filters**, set the minimum **Quantity** to **10**. Only **Sample folder**, with a quantity of **12**, should remain.
-4. Choose **Clear filters** to see both rows again.
+3. Clear the search. Open **Filters** and enter `10` in **Quantity → from**. Only **Sample folder**, with a quantity of **12**, should remain.
+4. Choose **Clear filters** to see both rows again. Your account remembers column filters between visits.
+
+Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to stop both servers. The next demo run keeps edited quantities.
 ```
 
 ### Smaller first task
@@ -129,9 +145,6 @@ This excerpt shows how to turn a list of features into a first task for someone 
 # Pacsea
 
 Search Arch Linux packages from the terminal and review changes before installing.
-
-- **Find packages** across the official repositories and the AUR.
-- **Check updates** alongside Arch news and security advisories.
 
 ## Try a search
 

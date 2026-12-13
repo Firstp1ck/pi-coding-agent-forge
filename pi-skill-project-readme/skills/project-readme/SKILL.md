@@ -87,7 +87,7 @@ Choose one profile from evidence about the project's normal reader, not merely i
 
 A user-oriented README must not contain development or implementation information. Prohibited inline content includes API calls or endpoints, request/response examples, schemas, architecture, technology stack, repository or source layout, internal algorithms, test commands or fixtures, benchmarks, contributor setup, source-build instructions, packaging or publication internals, and release-maintenance procedures. Link to an existing `TECHNICAL.md`, `DEVELOPMENT.md`, `CONTRIBUTING.md`, API reference, wiki, or generated help instead of summarizing that material inline.
 
-**Developer/library-oriented** applies to libraries, SDKs, APIs, frameworks, reusable modules, and repositories whose normal reader integrates or extends code. Its README may include the public integration surface: installation, one minimal working code example, supported runtimes, public API or documentation links, compatibility, verification, and concise technical orientation. Keep internal algorithms, exhaustive architecture, source maps, fixtures, benchmarks, publication internals, and detailed contributor setup in dedicated documentation.
+**Developer/library-oriented** applies to libraries, SDKs, APIs, frameworks, starter templates, reusable modules, and repositories whose normal reader integrates or extends code. Its README may include the public integration surface: installation, one minimal working code example, supported runtimes, public API or documentation links, compatibility, verification, and concise technical orientation. Keep internal algorithms, exhaustive architecture, source maps, fixtures, benchmarks, publication internals, and detailed contributor setup in dedicated documentation.
 
 If evidence supports both audiences, identify the primary reader and give that reader the direct path; link the secondary reader to a dedicated destination. If classification remains genuinely unclear and changes what the README may contain, ask before drafting the disputed sections.
 
@@ -126,9 +126,11 @@ If a companion is declined or unanswered, keep verified content reachable in its
    - Read `references/PROJECT-README-TEMPLATE.md` and `references/SECTION-DECISIONS.md`.
    - Apply the companion document consent step before adding missing destinations to the write plan. For approved creations, read `references/PROJECT-TECHNICAL-TEMPLATE.md` or `references/PROJECT-DEVELOPMENT-TEMPLATE.md` as appropriate.
    - Use T3 Code's README as a guide to depth. Aim for about 870 words for a full project, including headings, examples and links. Follow an explicit length request or local format first. Scale down for a simple tool or limited evidence. Never pad the page or discard useful content to hit a count.
-   - Open with the project name, a one-sentence outcome and direct links to the quick start and key tasks. A compact logo and centered heading can help where supported. Follow with a concrete example of who uses the project and what they accomplish. Group capabilities by task and explain why each matters.
-   - Give one safe quick start with prerequisites, any essential warnings before the affected step, a real task and an observable result. For libraries, use a minimal public example. Link to deeper help and verified support and license information.
-   - Walk through one realistic example far enough for readers to check the result. Then explain the choices they face next, such as desktop setup after a browser demo, or what to customize in a starter project. Use short headings and narrow tables for real choices. Keep essential text readable without images.
+   - Write the opening before choosing a layout. Name the project, who it helps and the outcome. Give one first action priority, such as **Run the demo**. Link it to the safe setup steps. Keep alternative setup, adoption and help links short and secondary.
+   - Put the quick start before the feature list by default. State prerequisites and warnings before the affected step. Separate mutually exclusive commands by shell or platform in labeled, copyable blocks. For a library, show one minimal public example and its result.
+   - Walk through one real task from a known starting state. Check defaults such as language and sample data, use exact labels and show the result readers can verify. Explain how to stop, clear or recover where relevant and what persists on the next run.
+   - Follow with alternative setup and a short list of capabilities grouped by task. Link each to its guide where useful. For starters, explain what to keep, replace and validate. Link to verified support and license information.
+   - Consider one compact workflow diagram when it explains the first task better than prose alone. Follow the bundled README template for layout and accessible artwork. Keep the steps and result usable without images. A diagram never replaces a required screenshot.
    - For a prototype, archive, migration, or incomplete rewrite, place status and limitations near the top. Do not imply unfinished behavior exists.
    - Completion criterion: the outline fits the audience, local policy, project maturity, and evidence without empty or ceremonial sections; each missing companion has a recorded creation decision and only approved destinations are in scope.
 
@@ -164,7 +166,8 @@ If a companion is declined or unanswered, keep verified content reachable in its
 6. **Verify the result**
    - Check the draft's length against the requested depth. If a substantial project reads like a summary, restore useful examples, setup differences or practical next steps before trimming anything else. If it runs long, cut repetition first. In a review, explain the reader impact of missing or excessive detail.
    - Skim the opening, headings and links alone. Can a new reader identify the outcome and find the first action and help? Follow the quick start against the evidence. Can they see the risks in time and tell when it worked? In review mode, flag obstacles with locations. In write modes, shorten detours and merge repetition without losing distinct facts.
-   - Check heading flow, balanced fences, local links and image paths, descriptive image alt text, commands against evidence, and absence of unresolved placeholders, private paths, or secret-like values.
+   - Check heading order, balanced fences, local files, links and fragments, including incoming links to renamed headings. Compare copyable commands, example values and diagram labels with the evidence. Check alt text and remove placeholders, private paths and secret-like values.
+   - When a local renderer is available, inspect the opening at desktop and phone widths in light and dark themes where supported. Try the primary link by keyboard, check the destination and return path, and inspect zoom, wrapping and contrast. Distinguish local previews from the actual host. Report unavailable checks without requiring new tools.
    - For user-oriented output, scan again for all prohibited development and implementation categories. Scan `TECHNICAL.md` for contributor-only content, and confirm `DEVELOPMENT.md` holds relocated implementation material. Confirm essential warnings remain in the README before risky steps.
    - Check the recorded decision for each companion against the actual changed files. Declined, unanswered, and review-only destinations must have no task-owned writes. Verify navigation after the final set of approved files exists; never leave a link to a declined or absent companion.
    - Inspect the actual diff in write modes and ensure no file outside scope changed.
@@ -183,7 +186,7 @@ For create, update, or harmonize work, return:
 - each companion's creation decision, with declined, unanswered, existing, or empty-content destinations left unchanged unless an existing document edit was separately authorized;
 - a concise summary of preserved, added, removed, and relocated material, including blocked moves;
 - the evidence sources supporting important claims;
-- local-policy decisions and which visuals came from repository assets, the user, or agent capture, plus any explicit opt-outs;
+- local-policy decisions, visual sources (repository assets, user submissions, agent capture or original diagrams), evidence for diagram content and any explicit opt-outs;
 - validation commands or checks, omissions, and residual risks.
 
 For review work, return prioritized findings and evidence without changing files. Never represent a draft containing placeholders, unresolved required visuals, unverified risky instructions, broken destinations, or a failed required check as complete.
@@ -199,7 +202,7 @@ Bundled resources relative to this skill directory:
 - `tests/test_skill_contract.py` — standard-library contract tests for routing, policy, portability, packaging, and bundled resources.
 - A package-root routing fixture provides positive, negative, and ambiguous examples for repository quality checks; it is not a skill-root-relative runtime dependency.
 
-No runtime package dependency is required. The core workflow is harness-neutral and uses no harness-specific tool contract.
+No runtime package dependency is required. All README design guidance is bundled here. No other skill, renderer or design service is required.
 
 ## Verification
 

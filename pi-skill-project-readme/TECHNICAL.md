@@ -54,17 +54,21 @@ Example:
 The skill distinguishes two primary profiles:
 
 - **User-oriented:** applications, CLI/TUI tools, setup repositories, and installable products. The README stays focused on choosing, installing, configuring, using, updating, recovering, and safely removing the product. Advanced user detail belongs in `TECHNICAL.md`; development and implementation material belongs in linked API or contributor documentation.
-- **Developer/library-oriented:** libraries, SDKs, APIs, frameworks, and reusable modules. The README may include the public integration surface, a minimal code example, supported runtimes, concise technical orientation, verification, and links to complete API or contributor documentation.
+- **Developer/library-oriented:** libraries, SDKs, APIs, frameworks, starter templates and reusable modules. The README may include the public integration surface, a minimal code example, supported runtimes, concise technical orientation, verification, and links to complete API or contributor documentation.
 
 Repository-local policy takes precedence. The profile guides section selection; it does not override project-specific requirements.
 
 ## How the README is organized
 
-The opening tells you who the project helps and flags limitations that affect your decision. A short list of tasks can show what you can do. The quick start covers one recommended route, any warnings you need before taking it, and a result you can check. Other installation methods and detailed settings can follow as links.
+The opening highlights one first action. By default, the quick start comes before the feature list. It separates commands for different shells and explains the starting conditions, any warnings, what success looks like and how to stop or reset. Alternatives and links to individual task guides follow. For a starter template, readers try the sample before choosing what to keep, replace and validate.
 
 For a full project, Pi aims for about 870 words across the whole README, including headings, commands and links. This leaves room for a worked example, setup choices and practical next steps. You can ask for a different length. Small tools can take less. Local rules, safety information and useful existing details can justify more. In a review, Pi checks whether a newcomer can find the first action and help by scanning the page.
 
 For a visual app, you can feature one main view near the top with a shortcut to setup. Other workflow screenshots follow the quick start. For a library, ask for a short example that shows what a successful call returns.
+
+A compact workflow diagram can illustrate a verified example, such as a two-row list filtered to one exported row. The instructions still work without the image. A diagram cannot replace a requested screenshot. If you want only the README edited, Pi can keep the example in text.
+
+When a preview is available, Pi checks narrow and wide layouts, light and dark themes, keyboard navigation and readable labels. It reports what it could verify locally and any gaps. No separate design skill is required.
 
 ## Companion documents
 

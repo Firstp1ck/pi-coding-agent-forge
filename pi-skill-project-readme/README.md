@@ -4,7 +4,7 @@ Help new readers see what your project does, try it safely and tell when it work
 
 ## Helpful when
 
-- Your install command is buried below a screenshot gallery.
+- Readers have to scroll past a feature list or screenshots to find the first command.
 - Your library lists every option but lacks a working example.
 - You want someone to check the README against the project before a release.
 
@@ -16,19 +16,19 @@ Help new readers see what your project does, try it safely and tell when it work
 
 ## Try asking
 
-> Expand the README for our photo organizer. Walk me through previewing a rename on one folder and checking that the originals are unchanged. Explain when to use the desktop app or the command line. Keep the backup warning above the command. Link to the full options guide.
+> Expand the README for our photo organizer. Lead with a preview of a rename on one folder. Show how to check that the originals are unchanged. Explain when to use the desktop app or the command line. Keep the backup warning above the command. Link to the full options guide.
 
 ## What you’ll get
 
-- A clear opening with the main benefit, important limits and links to key tasks
+- A clear first action above the feature list, with links to setup alternatives and help
 - A worked quick start, a result readers can check and guidance on what to try next
-- Links to deeper help and a report of anything Pi couldn't verify
+- A layout checked on desktop and phone when previews are available, with any gaps reported
 
 ## Keep in mind
 
 Pi follows local documentation rules. Reviews are read-only. Creating each companion guide or overwriting existing work requires your permission.
 
-For missing screenshots, choose agent capture with demo data, supply your own images or skip those views.
+You can ask for a small diagram showing the task and its result. For missing screenshots, choose agent capture with demo data, supply your own images or skip those views.
 
 ## Install
 

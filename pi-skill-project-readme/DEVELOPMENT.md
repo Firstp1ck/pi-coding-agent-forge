@@ -53,7 +53,9 @@ These examples informed the default outline. They are design references only. Th
 | [Nitter](https://github.com/zedeus/nitter#readme) | State the purpose plainly and use short, scannable feature bullets. |
 | [Pi](https://github.com/earendil-works/pi#readme) | Walk from installation to an actual task and link to deeper guidance. |
 
-Check the default outline separately from the optional sections. The length guidance applies to the whole Markdown file. The contract tests check that the workflow, template and technical reference agree on the target. They impose no word count on individual projects. A reader should be able to follow the first task before reaching the gallery. For a library, substitute a public example and its result. For a small tool, check that the opening and first action can stand alone. The contract tests check the scaffold, not the quality of generated prose.
+Check the default outline separately from the optional sections. The length guidance applies to the whole Markdown file. The contract tests check that the workflow, template and technical reference agree on the target. They impose no word count on individual projects. The default outline puts a worked quick start before the capability list and gallery. Keep alternative shell commands separate and include the exit or reset step when relevant. For a library, substitute a public example and its result. For a small tool, check that the opening and first action can stand alone. The contract tests check the scaffold, not the quality of generated prose.
+
+The Items example pairs two sample records with one matching CSV row. Keep that input, search and result consistent across the prose, alt text and any optional diagram. For a layout check, follow the primary link by keyboard at a narrow width, then hide images and verify the instructions still explain the result. The skill ships its own design guidance and requires no external skill.
 
 ## Companion template evidence
 

@@ -8,10 +8,10 @@ Start with the [project outline and length guidance](PROJECT-README-TEMPLATE.md)
 
 | Reader question | Give it space here |
 | --- | --- |
-| Is this useful to me? | One outcome, any decisive limitation and a few concrete tasks at the top. |
-| Where do I start? | A visible quick start or a direct link to it before large media or secondary options. |
+| Is this useful to me? | Name the reader, the outcome and any decisive limitation in the opening. |
+| Where do I start? | Lead with a prominent link to the safe quick start. Put setup and one worked task before the feature list. |
 | What happens next? | A worked task with an observable result. Show risks before the affected step and explain what to try once it works. |
-| Where can I go deeper? | Explain common setup choices and adoption steps on the page. Follow with workflow previews and descriptive links to complete guides and support. |
+| Where can I go deeper? | Explain other setup choices and adoption steps after first use. Link tasks to the relevant sections of complete guides. |
 
 ## Inspected heading inventory
 
@@ -73,10 +73,12 @@ A decision applies to content, not merely a heading. Existing projects may use d
 | Project name and one-sentence outcome | Include | Both | Gives readers immediate identity, audience, and purpose. Use repository evidence; do not invent positioning. |
 | Badges or trust strip | Conditional | Both | Useful only when targets and status are verified and meaningful. Exclude decorative, stale, or unverifiable badges. |
 | Status and limitations | Conditional | Both | Move near the top for prototypes, rewrites, archived or deprecated projects, and migrations whose state affects adoption. Exclude when there is no material status to report. |
+| Workflow diagram | Conditional | Both | A compact illustration may follow the opening links when it makes a verified input, action and result clear. Keep the example in text. Diagrams never count as screenshots. |
 | Main Window | Conditional with required gate | User-oriented visual products | Search verified assets first. For missing views, offer agent capture of the running app with explicit approval, supplied images or paths, or explicit opt-out. Skip capture during review. |
-| What you can do | Include | User-oriented; often useful for developer/library | Helps readers judge fit through verified capabilities. Keep concise and audience-facing rather than listing implementation components. |
+| What you can do | Include | User-oriented; often useful for developer/library | After first use, group verified capabilities by task and link to relevant guides. Fold a single benefit into the opening for small tools. |
 | Common feature previews | Conditional with required gate | User-oriented visual products | Show two to four representative workflows after first use. Ask the user to name unclear features. Apply the Main Window screenshot choices to missing previews. Omit empty placeholders after opt-out. |
-| Quick start | Include | Both | Provides the shortest verified path to first success. Adapt the steps to install-and-run or install-and-integrate. |
+| Quick start | Include | Both | Use the shortest safe path. Separate shell alternatives, show the expected result and explain how to exit or undo a filter when applicable. |
+| Adopting a starter | Conditional | Developer/library | Show what remains reusable, what to replace, how to avoid conflicting identities and how to validate the changes. |
 | Requirements | Include when prerequisites exist | Both | Prevents predictable setup failure. State only verified platforms, runtimes, tools, services, or access needs. |
 | Install | Include when installation is part of normal use | Both | Supports first use. For projects that need no installation, replace with the verified preparation step rather than retaining an empty heading. |
 | Run | Include for runnable projects | User-oriented and runnable developer tools | Defines first execution and expected success. Libraries normally replace it with a minimal integration example. |
