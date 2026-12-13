@@ -140,17 +140,33 @@ class ProjectReadmeContractTests(unittest.TestCase):
             "user-oriented product with a meaningful visual interface",
             "Search verified repository assets and user-visible behavior",
             "**Main Window** image",
-            "existing path, a capture, or an explicit opt-out",
             "exact `Main Window` heading",
             "two to four representative common visualizable features",
             "ask the user to name them",
-            "request an image path or capture",
-            "Never invent, generate, capture, or silently substitute a feature or image.",
+            "capture screenshots of the running app",
+            "provide images or paths",
+            "omit the missing visuals",
+            "Honor an explicit choice already made",
+            "Capture only with explicit user approval",
+            "isolated demo or test data",
+            "Inspect each screenshot",
+            "If capture is unavailable or unsafe",
+            "In review-only mode, report missing views without capturing",
+            "Never fabricate screenshots",
             "descriptive alt text",
             "non-visual project or explicit user opt-out",
             "record that reason",
         ]:
             self.assertIn(phrase, gate)
+
+    def test_screenshot_option_is_consistent_across_guidance(self):
+        for path in [SKILL, TEMPLATE, SECTION_DECISIONS, README, TECHNICAL, DEVELOPMENT]:
+            with self.subTest(document=path.name):
+                text = path.read_text(encoding="utf-8").lower()
+                self.assertIn("agent capture", text)
+                self.assertNotIn("generate, capture, or silently substitute", text)
+                self.assertNotIn("does not invent or capture", text)
+                self.assertNotIn("deployment, capture, generation", text)
 
     def test_update_branch_preserves_content_and_handles_missing_destinations_safely(self):
         text = SKILL.read_text(encoding="utf-8")

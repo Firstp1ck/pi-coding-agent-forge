@@ -43,7 +43,7 @@ Ask Pi to create, harmonize, restructure, audit, review, or update a project REA
 - repository-local documentation or writing rules;
 - the requested write scope and any existing companion documents;
 - verified install, run, configuration, update, rollback, and support information; and
-- verified image paths or an explicit visual opt-out when relevant.
+- verified image paths, permission for agent capture, or an explicit visual opt-out when relevant.
 
 Example:
 
@@ -77,13 +77,15 @@ Example:
 
 ## Visual products
 
-For a user-oriented project with a meaningful visual interface, Pi first looks for verified repository images and user-visible behavior:
+For apps with a visual interface, Pi checks the repository for screenshots of the **Main Window** and two to four common workflows. If the workflows are unclear, Pi asks you to name them.
 
-1. It looks for a **Main Window** image. If none is available, it asks you for an image path or capture, or for explicit permission to continue without one.
-2. It identifies two to four common visualizable features. If they are missing or unclear, it asks you to name them.
-3. It requests paths or captures for missing feature images and uses descriptive alternative text.
+For missing views, you can choose any of the following options.
 
-Pi does not invent, generate, capture, or silently substitute visuals. Non-visual projects and explicit opt-outs omit empty image sections and retain the reason in the work record.
+- Let the agent capture the running app using isolated demo or test data.
+- Provide your own images or file paths.
+- Explicitly skip some or all missing views.
+
+Pi honors choices in your original request. Review-only work reports gaps without taking screenshots. Capture requires explicit approval and does not authorize installation or deployment. Pi checks screenshots for accuracy, legibility and private information before linking them with descriptive alternative text. It records the reason for omitting visuals on non-visual projects or after an opt-out.
 
 ## Evidence and write safety
 
@@ -107,7 +109,7 @@ Always review a proposed README before accepting broad restructuring, especially
 - **OMP cannot find the skill:** check that the linked checkout still exists, rerun the link command if it moved, and start a fresh session. The link applies across projects.
 
 - **The result contains unresolved placeholders or gaps:** provide the requested project evidence, or explicitly approve omission where the section is optional.
-- **A visual section is blocked:** provide verified image paths or captures, identify the common features, or explicitly opt out.
+- **A visual section is blocked.** If the app cannot run safely with demo data, provide an image or path, or explicitly skip that view.
 - **The README is too long:** restate the primary audience and ask Pi to relocate nonessential depth to an existing in-scope document, or approve a suitable companion when Pi asks.
 - **A companion was not created:** give an explicit creation decision for that exact path and provide substantive content or repository evidence. Declined, unanswered, review-only, empty, and duplicate destinations are not created.
 - **A local rule conflicts with the generic structure:** follow the repository-local rule and record the adaptation.

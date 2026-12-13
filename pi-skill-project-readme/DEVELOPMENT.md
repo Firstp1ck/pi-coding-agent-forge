@@ -31,7 +31,7 @@ The implementation must keep these behaviors aligned across the skill, template,
 - preserve useful verified content in update mode;
 - keep development and implementation information out of user-oriented READMEs;
 - retain essential safety, privacy, destructive-operation, and compatibility warnings near affected user steps;
-- require the visual-assets gate for visual user products without inventing images or features;
+- offer agent capture of the running app with explicit approval, user-supplied images or an explicit opt-out for missing visuals. Keep review-only runs read-only and reject fabricated screenshots;
 - ask independently for exact-path creation consent for each missing companion and record approved, declined, or unanswered decisions;
 - create no declined, unanswered, empty, duplicate, or review-only companion, and preserve existing files unless their edits are authorized;
 - keep advanced user operations in `TECHNICAL.md` and implementation, API/tool contracts, schemas, tests, and maintenance in `DEVELOPMENT.md`;

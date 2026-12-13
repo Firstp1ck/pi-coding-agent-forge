@@ -11,7 +11,7 @@ Use this adaptive template only after inspecting repository-local rules and evid
 
 <!-- Conditional trust strip. Include only badges whose target and current status are verified, such as CI, release, package, platform, or license status. -->
 
-<!-- USER-ORIENTED VISUAL PRODUCTS: use the exact heading "Main Window". Search verified repository assets first. If no suitable image exists, ask the user for a path/capture or explicit permission to continue without it. Omit for non-visual projects or explicit opt-out; never invent, generate, capture, or silently substitute an image. -->
+<!-- USER-ORIENTED VISUAL PRODUCTS: use the exact heading "Main Window". Search verified repository assets first. For missing views, ask the user to choose agent capture of the running app, a supplied image or path, or explicit opt-out. Follow the visual asset gate before capture. Omit for non-visual projects or explicit opt-out. -->
 ## Main Window
 
 ![Main window of {{PROJECT_NAME}}]({{MAIN_WINDOW_IMAGE_PATH}})
@@ -24,7 +24,7 @@ Use this adaptive template only after inspecting repository-local rules and evid
 - {{VERIFIED_CAPABILITY_2}}
 - {{VERIFIED_CAPABILITY_3}}
 
-<!-- USER-ORIENTED VISUAL PRODUCTS: identify two to four common user-visible features or workflows that can be shown clearly. If evidence does not establish them, ask the user to name them. Reuse verified images; request paths/captures for missing images. Use descriptive alt text and short outcome-focused captions. Omit empty previews when the user declines. -->
+<!-- USER-ORIENTED VISUAL PRODUCTS: identify two to four common user-visible features or workflows. Ask the user to name unclear features. Include missing previews in the same screenshot choice as the Main Window. Use descriptive alt text and short outcome-focused captions. Omit empty previews after opt-out. -->
 ## Common feature previews
 
 ### {{COMMON_FEATURE_1}}
@@ -191,7 +191,7 @@ Recommended flow:
 
 Include only what helps someone choose, install, configure, use, update, recover, or safely remove the product. Do **not** include development or implementation information: API calls or endpoints, request/response examples, schemas, architecture, technology stack, repository/source layout, internal algorithms, test commands or fixtures, benchmarks, contributor setup, source-build instructions, packaging/publication internals, or release-maintenance procedures. Link to appropriate technical, API, or contributor documentation without summarizing prohibited detail inline.
 
-For a meaningful visual interface, search repository assets and verified user-visible behavior first. If the Main Window image is absent, ask for a path/capture or explicit opt-out. Identify two to four common visualizable features; if evidence does not establish them, ask the user to name them. Request missing feature-image paths or captures. Never invent, generate, capture, or silently substitute features or visuals.
+For a meaningful visual interface, check for verified images of the Main Window and two to four common workflows. Follow the visual asset gate for missing views. With explicit permission, capture the running app using demo data and inspect the results before inclusion. Never fabricate images. In review-only mode, report missing visuals without taking screenshots.
 
 ### Developer/library-oriented
 

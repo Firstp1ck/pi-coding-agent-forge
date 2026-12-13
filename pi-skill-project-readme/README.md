@@ -30,7 +30,11 @@ Create or improve a project README that matches its audience, uses verified repo
 
 Pi follows repository-local documentation rules first. A README request does not approve companion-file creation. You can approve either companion, both, or neither; existing documents are not overwritten without permission.
 
-For visual user products, Pi asks for missing Main Window and common-feature images or an explicit choice to continue without them. It does not invent or capture visuals. Review proposed changes before applying them to important documentation.
+For apps with a visual interface, Pi looks for existing screenshots of the main window and common workflows. If any are missing, you can let the agent capture them, provide images or paths yourself, or skip them. You can make that choice in your first request.
+
+> Update the README and capture screenshots of the main window and two common workflows using demo data.
+
+Review proposed changes before applying them to important documentation.
 
 This package is not installed automatically and is not enabled automatically. Installation requires explicit authorization. There are no runtime package dependencies.
 
