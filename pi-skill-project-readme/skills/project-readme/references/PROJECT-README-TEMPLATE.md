@@ -1,223 +1,100 @@
 # Project README template
 
-Use this adaptive template only after inspecting repository-local rules and evidence. Classify the primary audience as **user-oriented** or **developer/library-oriented**, then keep only sections that help that audience. Replace verified placeholders, remove instructional comments, and omit unused conditional sections rather than publishing empty scaffolding.
+Start with the shortest useful answer to three questions. **Is this for me? How do I start? What should I see?** Adapt the order to repository-local rules and the primary reader. Replace every placeholder with evidence and drop unused lines.
 
-## Canonical template
+## Default outline
 
 ````markdown
 # {{PROJECT_NAME}}
 
-{{ONE_SENTENCE_OUTCOME: say what the project does, who it helps, and the result it provides.}}
+{{Who can do what with this project, and why it matters.}}
 
-<!-- Conditional trust strip. Include only badges whose target and current status are verified, such as CI, release, package, platform, or license status. -->
+> **{{Status or limit}}** — {{What this means for the reader, if relevant.}}
 
-<!-- USER-ORIENTED VISUAL PRODUCTS: use the exact heading "Main Window". Search verified repository assets first. For missing views, ask the user to choose agent capture of the running app, a supplied image or path, or explicit opt-out. Follow the visual asset gate before capture. Omit for non-visual projects or explicit opt-out. -->
-## Main Window
-
-![Main window of {{PROJECT_NAME}}]({{MAIN_WINDOW_IMAGE_PATH}})
-
-{{OPTIONAL_ONE_SENTENCE_CAPTION}}
+[Quick start](#quick-start) · [{{Useful next task}}]({{VERIFIED_LINK}})
 
 ## What you can do
 
-- {{VERIFIED_CAPABILITY_1}}
-- {{VERIFIED_CAPABILITY_2}}
-- {{VERIFIED_CAPABILITY_3}}
-
-<!-- USER-ORIENTED VISUAL PRODUCTS: identify two to four common user-visible features or workflows. Ask the user to name unclear features. Include missing previews in the same screenshot choice as the Main Window. Use descriptive alt text and short outcome-focused captions. Omit empty previews after opt-out. -->
-## Common feature previews
-
-### {{COMMON_FEATURE_1}}
-
-![{{DESCRIPTIVE_ALT_TEXT_1}}]({{FEATURE_IMAGE_PATH_1}})
-
-{{SHORT_USER_OUTCOME_CAPTION_1}}
-
-### {{COMMON_FEATURE_2}}
-
-![{{DESCRIPTIVE_ALT_TEXT_2}}]({{FEATURE_IMAGE_PATH_2}})
-
-{{SHORT_USER_OUTCOME_CAPTION_2}}
-
-<!-- Conditional: put Status near the top for an experimental, incomplete, archived, deprecated, or migrating project. State only verified limitations and migration paths. -->
-## Status
-
-{{CURRENT_STATUS_AND_USER_IMPACT}}
+- **{{Action}}** {{Concrete benefit or decision.}}
+- **{{Action}}** {{Another distinct outcome.}}
 
 ## Quick start
 
-### Requirements
+{{Only the requirements for this path.}}
 
-- {{VERIFIED_RUNTIME_OR_PLATFORM_REQUIREMENT}}
-- {{VERIFIED_REQUIRED_TOOL_OR_SERVICE}}
-
-### Install
+> **Before you start** — {{Material risk and how to avoid it, when applicable.}}
 
 ```bash
 {{PRIMARY_INSTALL_COMMAND}}
-```
-
-### Run
-
-```bash
 {{PRIMARY_RUN_COMMAND}}
 ```
 
-{{FIRST_SUCCESS: tell the reader what to open, expect, or do to confirm the project works.}}
+{{FIRST_TASK}} {{EXPECTED_RESULT}}
 
-<!-- DEVELOPER/LIBRARY PROFILE: replace or supplement Run with a minimal working integration example when that is the normal first success. Keep the example on the public integration surface. -->
-### Minimal example
+## Next steps
 
-```{{LANGUAGE}}
-{{MINIMAL_WORKING_EXAMPLE}}
-```
-
-{{EXPECTED_RESULT}}
-
-<!-- Conditional: include when the first successful workflow needs more than Quick start. For CLI/TUI projects, a concise command or keyboard reference may fit here. -->
-## How to use
-
-1. {{USER_STEP_1}}
-2. {{USER_STEP_2}}
-3. {{USER_STEP_3}}
-
-<!-- Conditional: user-editable configuration and user-relevant data behavior only. Put this before affected steps when credentials, privilege elevation, destructive actions, privacy, storage, or recovery are involved. USER-ORIENTED PROFILE: do not include internal endpoints, calls, payloads, schemas, or implementation configuration. -->
-## Configuration and data
-
-| Setting | Required | Purpose |
-| --- | --- | --- |
-| `{{SETTING}}` | {{YES_OR_NO}} | {{USER_VISIBLE_PURPOSE}} |
-
-{{WHERE_USER_DATA_IS_STORED_AND_HOW_TO_BACK_UP_RESET_OR_REMOVE_IT}}
-
-<!-- Conditional: preserve essential warnings here even when fuller security documentation exists. Place warnings before readers encounter the risk. -->
-## Safety and privacy
-
-- {{IMPORTANT_SAFETY_OR_PRIVACY_BEHAVIOR}}
-- {{SAFE_DEFAULT_CONFIRMATION_OR_RECOVERY_BOUNDARY}}
-- {{VERIFIED_SECURITY_REPORTING_ROUTE}}
-
-<!-- Conditional: use when platform, runtime, architecture, language, version, or interoperability boundaries affect adoption. -->
-## Compatibility
-
-| Area | Supported |
-| --- | --- |
-| Platforms or runtimes | {{SUPPORTED_PLATFORMS_OR_RUNTIMES}} |
-| Languages | {{SUPPORTED_LANGUAGES_IF_RELEVANT}} |
-| Important limits | {{VERIFIED_LIMITS}} |
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include concise technology orientation only when it helps integration or contribution. Keep internal architecture and exhaustive implementation detail elsewhere. -->
-## Technology
-
-| Layer | Technology |
-| --- | --- |
-| {{RELEVANT_LAYER}} | {{VERIFIED_TECHNOLOGY}} |
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include only paths normal integrators or contributors need for orientation. Link to deeper contributor documentation rather than reproducing a source map. -->
-## Project structure
-
-```text
-{{RELEVANT_PATH}}/    {{PURPOSE}}
-{{RELEVANT_PATH}}/    {{PURPOSE}}
-```
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: concise verification may appear here. USER-ORIENTED PROFILE: never include contributor setup, test commands, fixtures, benchmarks, source-build instructions, or source details; link to an existing in-scope contributor document instead. -->
-## Development and verification
-
-```bash
-{{PRIMARY_VERIFICATION_COMMAND}}
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) or [DEVELOPMENT.md](DEVELOPMENT.md) for contributor setup and the complete verification matrix.
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include only when normal readers build or release the project. USER-ORIENTED PROFILE: releases may be linked for installation, but source builds, packaging, publication, and release-maintenance instructions belong elsewhere. -->
-## Build and release
-
-```bash
-{{PRIMARY_BUILD_COMMAND}}
-```
-
-{{VERIFIED_ARTIFACT_LOCATION_OR_RELEASE_DOCUMENTATION_LINK}}
-
-<!-- Conditional: include concise, evidence-backed fixes for likely first-run or operational failures. Link to longer troubleshooting documentation when needed. -->
-## Troubleshooting
-
-- **{{SYMPTOM_1}}:** {{VERIFIED_CHECK_OR_FIX_1}}
-- **{{SYMPTOM_2}}:** {{VERIFIED_CHECK_OR_FIX_2}}
-
-<!-- Conditional: keep short and current. Prefer an issue tracker or roadmap document for a long backlog. -->
-## Roadmap
-
-See [the project roadmap]({{VERIFIED_ROADMAP_LINK}}).
-
-<!-- Conditional: link to existing companion documents or separately approved companions after they are created and verified. Follow the consent step in ../SKILL.md before creating TECHNICAL.md or DEVELOPMENT.md. Approval for one file does not approve the other. Omit each missing or declined destination; never leave a broken link. -->
-## Further reading
-
-- [Advanced usage, configuration, and troubleshooting](TECHNICAL.md)
-- [Contributor and implementation guide](DEVELOPMENT.md)
-
-## Contributing and support
-
-<!-- Keep only links that exist and serve this audience. For a user-oriented README, support may be the heading if contribution is not relevant. -->
-- Report bugs or request features: {{VERIFIED_ISSUE_OR_SUPPORT_LINK}}
-- Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Security reports: [SECURITY.md](SECURITY.md)
-
-## License
-
-{{VERIFIED_LICENSE_SUMMARY}} See [LICENSE](LICENSE).
-
-<!-- Conditional: credit upstream projects, data providers, sponsors, or assets when attribution is useful or required. -->
-## Acknowledgments
-
-- {{VERIFIED_CREDIT_OR_ATTRIBUTION}}
+- [{{Solve a common problem}}]({{VERIFIED_HELP_LINK}})
+- [{{Get support}}]({{VERIFIED_SUPPORT_LINK}})
+- [{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})
 ````
 
-## Profile rules
+Keep the opening short enough that readers can spot the first action without scrolling past a gallery. If setup is already obvious, skip the link row. When headings change, update their anchors. Use a few descriptive links, with the primary action first. A download that bypasses an essential warning should point to the safe setup instructions instead.
 
-### User-oriented
+## Choose what earns space
 
-Use for applications, desktop or web products, CLI/TUI tools, setup repositories, and installable packages whose primary reader wants to use the result.
+- **Fit.** Name the project once. Put a decision-changing limit beside the outcome. Pick two to four distinct tasks in a natural order. For a single-purpose tool, fold the benefit into the opening and go straight to setup.
+- **First use.** Give one recommended path. Use exact button labels for apps, a copyable command block without prompts for terminals, or a direct link for a hosted service. Skip installation when unnecessary. Split steps when readers must make a choice or heed a warning between them. Show what changes on screen, in a file or in the output.
+- **Depth.** Show the next likely task and one common first-run fix if warranted. Group verified links for help, security reporting, contributing and support. Include the license and required credits when applicable. Link alternatives and long references where possible. Preserve useful existing material when a move is blocked.
+- **Length.** Aim for roughly 200–400 words of prose for a typical project. Smaller tools can be much shorter. This is an editing aid, never a quota or a reason to drop safety, recovery, attribution, local requirements or verified content. Cut repeated explanations and empty headings first.
 
-Recommended flow:
+## Make the page easy to scan
 
-1. outcome and verified status, when important;
-2. **Main Window** and common-feature previews for visual products;
-3. capabilities;
-4. quick start and the first normal workflow;
-5. user-editable configuration and user-relevant data behavior;
-6. safety, privacy, compatibility, and troubleshooting; and
-7. support and license.
+Use one H1, short task headings, blank space between blocks and parallel bullets. Bold only the words someone would skim for. Keep a verified logo or a single row of useful badges small enough to leave the purpose prominent. Omit decorative badges, repeated navigation and a table of contents on short pages.
 
-Include only what helps someone choose, install, configure, use, update, recover, or safely remove the product. Do **not** include development or implementation information: API calls or endpoints, request/response examples, schemas, architecture, technology stack, repository/source layout, internal algorithms, test commands or fixtures, benchmarks, contributor setup, source-build instructions, packaging/publication internals, or release-maintenance procedures. Link to appropriate technical, API, or contributor documentation without summarizing prohibited detail inline.
+Prefer plain Markdown that still reads well on a phone and as source. Use a narrow table only for a real choice, such as platform and download. Keep commands copyable outside wide tables. Never put an essential instruction only in an image, color, badge or collapsed section.
 
-For a meaningful visual interface, check for verified images of the Main Window and two to four common workflows. Follow the visual asset gate for missing views. With explicit permission, capture the running app using demo data and inspect the results before inclusion. Never fabricate images. In review-only mode, report missing visuals without taking screenshots.
+## Adapt to the reader
 
-### Developer/library-oriented
+**User-oriented.** Help readers choose and use the product. Keep implementation and contributor instructions out. For a system setup, put backup and recovery guidance before changes. For a prototype or archive, explain the limitation and the safest available next step up front.
 
-Use for libraries, SDKs, APIs, frameworks, reusable modules, and repositories whose normal reader integrates or extends code.
+**Developer/library-oriented.** State the supported runtime. Replace the run step with one minimal working example that uses the public interface, show its result and link to the full public API. Skip a second tutorial and internal architecture.
 
-Recommended flow:
+**Visual products.** Follow the visual asset gate in `../SKILL.md`. By default, place the following after the first success and before next steps. A single compact Main Window view can sit earlier if it explains the product better than prose and the quick start remains easy to reach. Keep the other previews after setup.
 
-1. outcome and verified status, when important;
-2. supported runtimes and installation;
-3. a minimal working public integration example;
-4. links to complete public API or integration documentation;
-5. compatibility and verification;
-6. concise technical or project orientation only when useful; and
-7. support, contribution, and license.
+```markdown
+## Main Window
 
-Keep internal algorithms, exhaustive source maps, fixtures, benchmark methods, publication internals, and detailed contributor setup in dedicated documentation.
+![{{Screen and visible task}}]({{MAIN_WINDOW_IMAGE_PATH}})
 
-## Project-type refinements
+## Common feature previews
 
-- **CLI/TUI:** prioritize install, run, concise commands or keyboard controls, configuration, safety, and troubleshooting. Include images only when the interface is meaningfully visual and the gate is satisfied.
-- **System or configuration repository:** prioritize prerequisites, safe installation, backup, rollback or removal, customization, and troubleshooting. Put destructive or privilege-related warnings before commands.
-- **Early rewrite or prototype:** put status and limitations near the top, avoid claims not yet implemented, and direct readers to verified next steps.
-- **Small internal tool:** omit ceremony, but retain requirements, run instructions, ownership or support, and material safety notes.
+### {{Workflow name}}
 
-## Ordering and adaptation
+![{{Visible change}}]({{WORKFLOW_IMAGE_PATH}})
 
-Lead with the outcome and the fastest verified path to success. Put configuration and warnings before their consequences. Place deeper orientation after normal use. Finish with support and legal information.
+{{Short caption explaining the result.}}
+```
 
-Repository-local policy and existing security, contribution, license, and technical documents take precedence. In update mode, preserve useful verified material. Ask the user separately before creating a missing `TECHNICAL.md` or `DEVELOPMENT.md`; creation requires an explicit decision for each exact path and substantive evidence for that file. Use the matching companion template only after approval. Relocate detail only when policy calls for it and a destination exists and is within the authorized write scope. Write and verify an approved new destination before removing original content. A declined or unanswered creation keeps the file absent, the content reachable, and the blocked move visible in the handoff. Record why conditional sections were included or omitted, and never infer absent project facts from this template.
+Under one preview heading, repeat the third-level heading, image and caption for two to four representative tasks. Use descriptive alt text. Check existing assets first. Ask the user about unclear workflows and offer agent capture with explicit approval, supplied images or paths, or explicit opt-out for missing views. Review only reports gaps. Omit empty visual sections for a non-visual project or explicit opt-out.
+
+## Worked example
+
+This excerpt shows how to turn a list of features into a first task for someone who already has Pacsea installed. Verify the target project's own commands and behavior each time.
+
+```markdown
+# Pacsea
+
+Search Arch Linux packages from the terminal and review changes before installing.
+
+- **Find packages** across the official repositories and the AUR.
+- **Check updates** alongside Arch news and security advisories.
+
+## Try a search
+
+Open `pacsea` and type `firefox`. Matching packages appear in the results list.
+Select a result to see its details.
+```
+
+## Further reading and moves
+
+Use `SECTION-DECISIONS.md` for conditional sections. Follow the consent step in ../SKILL.md before creating either companion. Use links such as `[Advanced settings](TECHNICAL.md)` or `[Contributor guide](DEVELOPMENT.md)` only when the corresponding file exists and has been verified. Omit each missing or declined destination. Keep the original information reachable until any authorized move is complete and checked.

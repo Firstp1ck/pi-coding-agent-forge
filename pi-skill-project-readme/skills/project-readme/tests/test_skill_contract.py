@@ -357,6 +357,24 @@ class ProjectReadmeContractTests(unittest.TestCase):
         self.assertIn("omit", decisions.lower())
         self.assertTrue("relocate" in decisions.lower() or "move" in decisions.lower())
 
+    def test_default_outline_reaches_first_use_before_optional_detail(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        outline = template.split("````markdown\n", 1)[1].split("\n````", 1)[0]
+        self.assertEqual(re.findall(r"^# (.+)$", outline, re.M), ["{{PROJECT_NAME}}"])
+        self.assertIn("[Quick start](#quick-start)", outline)
+        self.assertEqual(
+            re.findall(r"^## (.+)$", outline, re.M),
+            ["What you can do", "Quick start", "Next steps"],
+        )
+        self.assertNotIn("![", outline)
+        start = outline.split("## Quick start", 1)[1].split("## Next steps", 1)[0]
+        sequence = [
+            "Before you start", "{{PRIMARY_INSTALL_COMMAND}}", "{{PRIMARY_RUN_COMMAND}}",
+            "{{FIRST_TASK}}", "{{EXPECTED_RESULT}}",
+        ]
+        positions = [start.index(item) for item in sequence]
+        self.assertEqual(positions, sorted(positions))
+
     def test_template_visual_contract_and_markdown_structure(self):
         template = TEMPLATE.read_text(encoding="utf-8")
         lower = template.lower()

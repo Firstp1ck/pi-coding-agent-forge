@@ -58,6 +58,14 @@ The skill distinguishes two primary profiles:
 
 Repository-local policy takes precedence. The profile guides section selection; it does not override project-specific requirements.
 
+## How the README is organized
+
+The opening tells you who the project helps and flags limitations that affect your decision. A short list of tasks can show what you can do. The quick start covers one recommended route, any warnings you need before taking it, and a result you can check. Other installation methods and detailed settings can follow as links.
+
+For a typical project, Pi aims for about 200–400 words of prose. A small tool can take less. Local rules, safety information and useful existing details can justify more. In a review, Pi checks whether a newcomer can find the first action and help by scanning the page.
+
+For a visual app, you can feature one main view near the top with a shortcut to setup. Other workflow screenshots follow the quick start. For a library, ask for a short example that shows what a successful call returns.
+
 ## Companion documents
 
 When a README task has enough material for a deeper reference, Pi explains the proposed contents and asks separately whether to create each missing file at its exact path:

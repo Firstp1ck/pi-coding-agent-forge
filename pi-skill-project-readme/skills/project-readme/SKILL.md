@@ -7,7 +7,7 @@ compatibility: Portable Agent Skills-style skill. The core requires repository r
 
 # Project README
 
-Create or assess a useful project entry point from repository evidence. Adapt the bundled templates to the project's readers and local rules rather than treating them as mandatory section checklists. Offer companion documents when evidence supports them, and ask the user before creating either file. This skill is guidance, not a runtime guard, and loading it does not install, enable, publish, or modify anything by itself.
+Write or review a concise README that helps someone decide whether the project fits, try it safely and recognize success. Use repository evidence for every claim. Adapt the bundled templates to the project's readers and local rules rather than treating them as mandatory section checklists. Offer companion documents when evidence supports them, and ask the user before creating either file. This skill is guidance, not a runtime guard, and loading it does not install, enable, publish, or modify anything by itself.
 
 ## When to Use
 
@@ -125,7 +125,9 @@ If a companion is declined or unanswered, keep verified content reachable in its
 3. **Plan the reader path**
    - Read `references/PROJECT-README-TEMPLATE.md` and `references/SECTION-DECISIONS.md`.
    - Apply the companion document consent step before adding missing destinations to the write plan. For approved creations, read `references/PROJECT-TECHNICAL-TEMPLATE.md` or `references/PROJECT-DEVELOPMENT-TEMPLATE.md` as appropriate.
-   - Select only relevant sections. Lead with outcome and capabilities, then the fastest safe first success. Put configuration and warnings before their effects; finish with support and license information where evidence exists.
+   - Start with the project name and a one-sentence outcome. Make the first action easy to find. Show a few distinct tasks in short, parallel bullets only when they add to the opening.
+   - Give one safe quick start with prerequisites, any essential warnings before the affected step, a real task and an observable result. For libraries, use a minimal public example. Link to deeper help and verified support and license information.
+   - Use the template's length guidance as a prompt to trim repetition. Group related steps under short headings, reserve tables for choices, and keep essential text readable on narrow screens without images. Preserve local conventions and useful details.
    - For a prototype, archive, migration, or incomplete rewrite, place status and limitations near the top. Do not imply unfinished behavior exists.
    - Completion criterion: the outline fits the audience, local policy, project maturity, and evidence without empty or ceremonial sections; each missing companion has a recorded creation decision and only approved destinations are in scope.
 
@@ -136,6 +138,7 @@ If a companion is declined or unanswered, keep verified content reachable in its
    - If a draft or update needs images, list the missing views together. Honor an explicit choice already made for those views. Otherwise ask once, “Should I capture screenshots of the running app, would you like to provide images or paths, or should I omit the missing visuals?” Allow different choices per view.
    - Capture only with explicit user approval. Use permitted tools to show the real application with isolated demo or test data. Keep the capture limited to the requested views. If capture is unavailable or unsafe, explain why and ask for supplied images or an explicit opt-out.
    - Inspect each screenshot for accuracy, legibility, secrets, private paths, and personal data. Save only verified captures in the project’s documentation image directory without overwriting unrelated files. Never fabricate screenshots or silently substitute another feature or image. Use relative paths where suitable, descriptive alt text, and short outcome-focused captions.
+   - Keep workflow previews after the quick start. If a compact Main Window image helps readers decide, it may come earlier with a visible link to setup. Avoid repeating the same image.
    - Omit empty visual sections only for a non-visual project or explicit user opt-out, and record that reason in the handoff or review.
    - Completion criterion: verified visuals are accessible and representative, or omission has one of the two allowed recorded reasons; unresolved required visual requests block final write delivery rather than producing placeholders.
 
@@ -158,6 +161,7 @@ If a companion is declined or unanswered, keep verified content reachable in its
    - Completion criterion: findings are reproducible, prioritized, and distinguish policy violations, factual gaps, broken paths, and preferences.
 
 6. **Verify the result**
+   - Skim the opening, headings and links alone. Can a new reader identify the outcome and find the first action and help? Follow the quick start against the evidence. Can they see the risks in time and tell when it worked? In review mode, flag obstacles with locations. In write modes, shorten detours and merge repetition without losing distinct facts.
    - Check heading flow, balanced fences, local links and image paths, descriptive image alt text, commands against evidence, and absence of unresolved placeholders, private paths, or secret-like values.
    - For user-oriented output, scan again for all prohibited development and implementation categories. Scan `TECHNICAL.md` for contributor-only content, and confirm `DEVELOPMENT.md` holds relocated implementation material. Confirm essential warnings remain in the README before risky steps.
    - Check the recorded decision for each companion against the actual changed files. Declined, unanswered, and review-only destinations must have no task-owned writes. Verify navigation after the final set of approved files exists; never leave a link to a declined or absent companion.

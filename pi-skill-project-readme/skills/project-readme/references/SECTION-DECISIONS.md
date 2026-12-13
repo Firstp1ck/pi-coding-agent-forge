@@ -2,6 +2,17 @@
 
 This catalog explains how the `project-readme` skill decides whether common project README material belongs in the root README. Its starting point is a recorded heading inventory from 14 non-forge README files across 12 project directories, with this repository and two representative skill packages used only for secondary package conventions. Repository evidence and local documentation rules remain authoritative for every project.
 
+## Start with the reader
+
+Use the [short outline](PROJECT-README-TEMPLATE.md) first. Consult the catalog below only for a real content decision. An included fact may need just a phrase or a link. It rarely needs its own heading.
+
+| Reader question | Give it space here |
+| --- | --- |
+| Is this useful to me? | One outcome, any decisive limitation and a few concrete tasks at the top. |
+| Where do I start? | A visible quick start or a direct link to it before large media or secondary options. |
+| What happens next? | One first task with a recognizable result. Show risks before the step that creates them. |
+| Where can I go deeper? | Workflow previews and descriptive links to existing guides, alternatives and support after first use. |
+
 ## Inspected heading inventory
 
 The source corpus was inspected before package implementation. Project identifiers below are repository-relative labels; private host paths are deliberately omitted. Short stubs remain in the inventory because they show that the template must scale down. Test fixtures, vendored documentation, command templates, copied third-party READMEs, memory files, and narrow operational notes were excluded because they are not project landing pages.
@@ -64,7 +75,7 @@ A decision applies to content, not merely a heading. Existing projects may use d
 | Status and limitations | Conditional | Both | Move near the top for prototypes, rewrites, archived or deprecated projects, and migrations whose state affects adoption. Exclude when there is no material status to report. |
 | Main Window | Conditional with required gate | User-oriented visual products | Search verified assets first. For missing views, offer agent capture of the running app with explicit approval, supplied images or paths, or explicit opt-out. Skip capture during review. |
 | What you can do | Include | User-oriented; often useful for developer/library | Helps readers judge fit through verified capabilities. Keep concise and audience-facing rather than listing implementation components. |
-| Common feature previews | Conditional with required gate | User-oriented visual products | Choose two to four representative workflows. Ask the user to name unclear features. Apply the Main Window screenshot choices to missing previews. Omit empty placeholders after opt-out. |
+| Common feature previews | Conditional with required gate | User-oriented visual products | Show two to four representative workflows after first use. Ask the user to name unclear features. Apply the Main Window screenshot choices to missing previews. Omit empty placeholders after opt-out. |
 | Quick start | Include | Both | Provides the shortest verified path to first success. Adapt the steps to install-and-run or install-and-integrate. |
 | Requirements | Include when prerequisites exist | Both | Prevents predictable setup failure. State only verified platforms, runtimes, tools, services, or access needs. |
 | Install | Include when installation is part of normal use | Both | Supports first use. For projects that need no installation, replace with the verified preparation step rather than retaining an empty heading. |

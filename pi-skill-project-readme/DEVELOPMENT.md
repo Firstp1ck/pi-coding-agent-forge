@@ -40,6 +40,21 @@ The implementation must keep these behaviors aligned across the skill, template,
 
 Changes to package naming, routing boundaries, profiles, required visual behavior, or documentation-layer policy are product-contract changes and should be reviewed together with the contract tests.
 
+## README design references
+
+These examples informed the default outline. They are design references only. The skill works offline and must verify every claim against the target project.
+
+| Example | Pattern to reuse |
+| --- | --- |
+| [Pacsea](https://github.com/Firstp1ck/Pacsea#readme) | Show the main interface and explain what a reader can do in a specific view. |
+| [DocPilot](https://github.com/Firstp1ck/docpilot#readme) | Explain what happens to the original document and flag prerelease limits early. |
+| [T3 Code](https://github.com/pingdotgg/t3code#readme) | Put useful action links together and lead feature bullets with a short benefit. |
+| [Heretic](https://github.com/p-e-w/heretic#readme) | Make project status hard to miss and keep the first command close to its prerequisites. |
+| [Nitter](https://github.com/zedeus/nitter#readme) | State the purpose plainly and use short, scannable feature bullets. |
+| [Pi](https://github.com/earendil-works/pi#readme) | Walk from installation to an actual task and link to deeper guidance. |
+
+Check the default outline separately from the optional sections. A reader should be able to follow the first task before reaching the gallery. For a library, substitute a public example and its result. For a small tool, check that the opening and first action can stand alone. The contract tests check the scaffold, not the quality of generated prose.
+
 ## Companion template evidence
 
 The companion templates use the repository documentation layers in [AGENTS.md](https://github.com/Firstp1ck/pi-coding-agent-forge/blob/main/AGENTS.md) and these inspected package examples:
