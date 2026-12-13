@@ -1,223 +1,157 @@
 # Project README template
 
-Use this adaptive template only after inspecting repository-local rules and evidence. Classify the primary audience as **user-oriented** or **developer/library-oriented**, then keep only sections that help that audience. Replace verified placeholders, remove instructional comments, and omit unused conditional sections rather than publishing empty scaffolding.
+Give readers a quick answer to three questions, then enough detail to try the project. **Is this for me? How do I start? What should I see?** Adapt the order to repository-local rules and the primary reader. Replace every placeholder with evidence and drop unused lines.
 
-## Canonical template
+## Length and depth
+
+For a full project, aim for about **870 words** of Markdown, roughly the length of the T3 Code README used as a reference. Count the whole file, including headings, links and examples, when comparing drafts. No external lookup is needed. Treat this as a guide. Honor the reader's requested length and local rules, keep small tools shorter and allow more space for essential warnings or recovery steps.
+
+Use the space for decisions and examples. A reader should be able to choose the right setup, complete a real task, check what changed and decide what to do next without opening a separate manual. Skip any section the evidence cannot support.
+
+## Default outline
 
 ````markdown
 # {{PROJECT_NAME}}
 
-{{ONE_SENTENCE_OUTCOME: say what the project does, who it helps, and the result it provides.}}
+{{Who can do what with this project, and why it matters.}}
 
-<!-- Conditional trust strip. Include only badges whose target and current status are verified, such as CI, release, package, platform, or license status. -->
+> **{{Status or limit — omit if none}}** — {{How this affects the reader's decision.}}
 
-<!-- USER-ORIENTED VISUAL PRODUCTS: use the exact heading "Main Window". Search verified repository assets first. For missing views, ask the user to choose agent capture of the running app, a supplied image or path, or explicit opt-out. Follow the visual asset gate before capture. Omit for non-visual projects or explicit opt-out. -->
-## Main Window
+**[Quick start](#quick-start)** · [{{Useful next task}}]({{VERIFIED_LINK}}) · [{{Guide or demo}}]({{VERIFIED_GUIDE}})
 
-![Main window of {{PROJECT_NAME}}]({{MAIN_WINDOW_IMAGE_PATH}})
-
-{{OPTIONAL_ONE_SENTENCE_CAPTION}}
-
-## What you can do
-
-- {{VERIFIED_CAPABILITY_1}}
-- {{VERIFIED_CAPABILITY_2}}
-- {{VERIFIED_CAPABILITY_3}}
-
-<!-- USER-ORIENTED VISUAL PRODUCTS: identify two to four common user-visible features or workflows. Ask the user to name unclear features. Include missing previews in the same screenshot choice as the Main Window. Use descriptive alt text and short outcome-focused captions. Omit empty previews after opt-out. -->
-## Common feature previews
-
-### {{COMMON_FEATURE_1}}
-
-![{{DESCRIPTIVE_ALT_TEXT_1}}]({{FEATURE_IMAGE_PATH_1}})
-
-{{SHORT_USER_OUTCOME_CAPTION_1}}
-
-### {{COMMON_FEATURE_2}}
-
-![{{DESCRIPTIVE_ALT_TEXT_2}}]({{FEATURE_IMAGE_PATH_2}})
-
-{{SHORT_USER_OUTCOME_CAPTION_2}}
-
-<!-- Conditional: put Status near the top for an experimental, incomplete, archived, deprecated, or migrating project. State only verified limitations and migration paths. -->
-## Status
-
-{{CURRENT_STATUS_AND_USER_IMPACT}}
+{{One short example of the task and its result, if useful.}}
 
 ## Quick start
 
-### Requirements
+### {{Start with the recommended setup}}
 
-- {{VERIFIED_RUNTIME_OR_PLATFORM_REQUIREMENT}}
-- {{VERIFIED_REQUIRED_TOOL_OR_SERVICE}}
+{{Only the requirements for this path.}}
 
-### Install
+> **Before you start** — {{Material risk and how to avoid it, when applicable.}}
 
 ```bash
 {{PRIMARY_INSTALL_COMMAND}}
-```
-
-### Run
-
-```bash
 {{PRIMARY_RUN_COMMAND}}
 ```
 
-{{FIRST_SUCCESS: tell the reader what to open, expect, or do to confirm the project works.}}
+### {{Try a specific task}}
 
-<!-- DEVELOPER/LIBRARY PROFILE: replace or supplement Run with a minimal working integration example when that is the normal first success. Keep the example on the public integration surface. -->
-### Minimal example
+{{Starting state, sample data or language choice needed to follow the example.}}
 
-```{{LANGUAGE}}
-{{MINIMAL_WORKING_EXAMPLE}}
-```
+1. {{FIRST_TASK}}
+2. {{EXPECTED_RESULT}}
+3. {{FOLLOW_UP_ACTION}} {{VISIBLE_CHANGE}}
 
-{{EXPECTED_RESULT}}
+{{STOP_OR_RESET}} {{What persists, if relevant.}}
 
-<!-- Conditional: include when the first successful workflow needs more than Quick start. For CLI/TUI projects, a concise command or keyboard reference may fit here. -->
-## How to use
+### {{Another setup path, if needed}}
 
-1. {{USER_STEP_1}}
-2. {{USER_STEP_2}}
-3. {{USER_STEP_3}}
+{{Who needs it, how the steps differ and what to check.}}
 
-<!-- Conditional: user-editable configuration and user-relevant data behavior only. Put this before affected steps when credentials, privilege elevation, destructive actions, privacy, storage, or recovery are involved. USER-ORIENTED PROFILE: do not include internal endpoints, calls, payloads, schemas, or implementation configuration. -->
-## Configuration and data
+## What you can do
 
-| Setting | Required | Purpose |
-| --- | --- | --- |
-| `{{SETTING}}` | {{YES_OR_NO}} | {{USER_VISIBLE_PURPOSE}} |
+- **[{{Task}}]({{VERIFIED_TASK_GUIDE}})** {{Concrete benefit or decision.}}
+- **{{Task}}** {{Another distinct outcome.}}
+- **{{Task}}** {{A useful choice, default or limitation.}}
 
-{{WHERE_USER_DATA_IS_STORED_AND_HOW_TO_BACK_UP_RESET_OR_REMOVE_IT}}
+## Next steps
 
-<!-- Conditional: preserve essential warnings here even when fuller security documentation exists. Place warnings before readers encounter the risk. -->
-## Safety and privacy
+{{A practical next decision or common first-run fix, if useful.}}
 
-- {{IMPORTANT_SAFETY_OR_PRIVACY_BEHAVIOR}}
-- {{SAFE_DEFAULT_CONFIRMATION_OR_RECOVERY_BOUNDARY}}
-- {{VERIFIED_SECURITY_REPORTING_ROUTE}}
-
-<!-- Conditional: use when platform, runtime, architecture, language, version, or interoperability boundaries affect adoption. -->
-## Compatibility
-
-| Area | Supported |
-| --- | --- |
-| Platforms or runtimes | {{SUPPORTED_PLATFORMS_OR_RUNTIMES}} |
-| Languages | {{SUPPORTED_LANGUAGES_IF_RELEVANT}} |
-| Important limits | {{VERIFIED_LIMITS}} |
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include concise technology orientation only when it helps integration or contribution. Keep internal architecture and exhaustive implementation detail elsewhere. -->
-## Technology
-
-| Layer | Technology |
-| --- | --- |
-| {{RELEVANT_LAYER}} | {{VERIFIED_TECHNOLOGY}} |
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include only paths normal integrators or contributors need for orientation. Link to deeper contributor documentation rather than reproducing a source map. -->
-## Project structure
-
-```text
-{{RELEVANT_PATH}}/    {{PURPOSE}}
-{{RELEVANT_PATH}}/    {{PURPOSE}}
-```
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: concise verification may appear here. USER-ORIENTED PROFILE: never include contributor setup, test commands, fixtures, benchmarks, source-build instructions, or source details; link to an existing in-scope contributor document instead. -->
-## Development and verification
-
-```bash
-{{PRIMARY_VERIFICATION_COMMAND}}
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) or [DEVELOPMENT.md](DEVELOPMENT.md) for contributor setup and the complete verification matrix.
-
-<!-- DEVELOPER/LIBRARY PROFILE ONLY: include only when normal readers build or release the project. USER-ORIENTED PROFILE: releases may be linked for installation, but source builds, packaging, publication, and release-maintenance instructions belong elsewhere. -->
-## Build and release
-
-```bash
-{{PRIMARY_BUILD_COMMAND}}
-```
-
-{{VERIFIED_ARTIFACT_LOCATION_OR_RELEASE_DOCUMENTATION_LINK}}
-
-<!-- Conditional: include concise, evidence-backed fixes for likely first-run or operational failures. Link to longer troubleshooting documentation when needed. -->
-## Troubleshooting
-
-- **{{SYMPTOM_1}}:** {{VERIFIED_CHECK_OR_FIX_1}}
-- **{{SYMPTOM_2}}:** {{VERIFIED_CHECK_OR_FIX_2}}
-
-<!-- Conditional: keep short and current. Prefer an issue tracker or roadmap document for a long backlog. -->
-## Roadmap
-
-See [the project roadmap]({{VERIFIED_ROADMAP_LINK}}).
-
-<!-- Conditional: link to existing companion documents or separately approved companions after they are created and verified. Follow the consent step in ../SKILL.md before creating TECHNICAL.md or DEVELOPMENT.md. Approval for one file does not approve the other. Omit each missing or declined destination; never leave a broken link. -->
-## Further reading
-
-- [Advanced usage, configuration, and troubleshooting](TECHNICAL.md)
-- [Contributor and implementation guide](DEVELOPMENT.md)
-
-## Contributing and support
-
-<!-- Keep only links that exist and serve this audience. For a user-oriented README, support may be the heading if contribution is not relevant. -->
-- Report bugs or request features: {{VERIFIED_ISSUE_OR_SUPPORT_LINK}}
-- Contribution guide: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Security reports: [SECURITY.md](SECURITY.md)
+- [{{Solve a common problem}}]({{VERIFIED_HELP_LINK}})
+- [{{Get support}}]({{VERIFIED_SUPPORT_LINK}})
 
 ## License
 
-{{VERIFIED_LICENSE_SUMMARY}} See [LICENSE](LICENSE).
-
-<!-- Conditional: credit upstream projects, data providers, sponsors, or assets when attribution is useful or required. -->
-## Acknowledgments
-
-- {{VERIFIED_CREDIT_OR_ATTRIBUTION}}
+[{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})
 ````
 
-## Profile rules
+Keep the opening short enough that readers can spot the first action without scrolling past a gallery. If setup is already obvious, skip the link row. Preserve existing heading anchors that other documents link to. Check incoming links before renaming a heading. Use a few descriptive links, with the primary action first. A download that bypasses an essential warning should point to the safe setup instructions instead.
 
-### User-oriented
+## Choose what earns space
 
-Use for applications, desktop or web products, CLI/TUI tools, setup repositories, and installable packages whose primary reader wants to use the result.
+- **Fit.** Name the project once. Put a decision-changing limit beside the outcome. For a broad project, choose four to six distinct tasks. Give each a bold lead and one or two sentences with a concrete benefit. For a single-purpose tool, fold the benefit into the opening and go straight to setup.
+- **First use.** Give one recommended path. Use exact button labels for apps, a copyable command block without prompts for terminals, or a direct link for a hosted service. Skip installation when unnecessary. Split steps when readers must make a choice or heed a warning between them. Show what changes on screen, in a file or in the output.
+- **Depth.** Show the next likely task and one common first-run fix if warranted. Group verified links for help, security reporting, contributing and support. Omit the entire status callout unless a verified limit affects adoption. Keep verified license terms and required credits separate from task links. Omit the license heading when there is no supported content. Preserve relevant licensing warnings. Link alternatives and long references where possible. Preserve useful existing material when a move is blocked.
+- **Scale.** If the first action already proves success, combine the steps. Expand with a second action when it demonstrates a useful consequence. Never add filler or cut unique details to match a word count.
 
-Recommended flow:
+## Make the page easy to scan
 
-1. outcome and verified status, when important;
-2. **Main Window** and common-feature previews for visual products;
-3. capabilities;
-4. quick start and the first normal workflow;
-5. user-editable configuration and user-relevant data behavior;
-6. safety, privacy, compatibility, and troubleshooting; and
-7. support and license.
+Use one H1. Where supported, center the title, a short outcome and a row of task links. Keep the instructions left-aligned. Give the first link a specific verb and the strongest emphasis. A starter might lead with **Run the demo**, followed by Desktop setup, Adopt the template and User guide. Let the row wrap between links on phones. If a short label breaks across lines, keep its words together with `&nbsp;` where supported. Avoid fixed widths. Use plain Markdown when the host strips HTML.
 
-Include only what helps someone choose, install, configure, use, update, recover, or safely remove the product. Do **not** include development or implementation information: API calls or endpoints, request/response examples, schemas, architecture, technology stack, repository/source layout, internal algorithms, test commands or fixtures, benchmarks, contributor setup, source-build instructions, packaging/publication internals, or release-maintenance procedures. Link to appropriate technical, API, or contributor documentation without summarizing prohibited detail inline.
+Keep the first command close to the opening. Label shell alternatives above separate fenced blocks so copying one block cannot run both. Leave prompts, sample output and explanatory prose outside the command. Show the working directory when it matters. Reserve tables for short comparisons and keep essential instructions out of collapsed sections.
 
-For a meaningful visual interface, check for verified images of the Main Window and two to four common workflows. Follow the visual asset gate for missing views. With explicit permission, capture the running app using demo data and inspect the results before inclusion. Never fabricate images. In review-only mode, report missing visuals without taking screenshots.
+### Optional workflow diagram
 
-### Developer/library-oriented
+Use one compact visual between the task links and quick start when it makes the example easier to predict. Choose it over a decorative banner or a row of badges. If a main view already does the job, keep that view alone. Skip the diagram when the text is enough.
 
-Use for libraries, SDKs, APIs, frameworks, reusable modules, and repositories whose normal reader integrates or extends code.
+- Sketch the input, action and result using the same verified names and values as the walkthrough. Check existing images against current defaults. If an older video shows different data, link it separately for the task it still demonstrates.
+- When an asset is in scope, use a relative path in the project's documentation assets. For a self-contained static SVG, use a scalable `viewBox`, the project's colors, a quiet background and one accent on the changed row or output. Use spacing or overlap to show the relationship. Avoid scripts, remote fonts, imitation controls and details that disappear in dark mode.
+- Describe the result in alt text. Keep the complete example in selectable text. Check at phone width and zoom. Enlarge key labels or drop redundant words if they become too small. If assets are out of scope or the host cannot show the diagram, use the text alone.
+- A diagram explains a relationship. It cannot stand in for an actual screen or satisfy the screenshot approval rules below. In review mode, describe the opportunity without writing an asset.
 
-Recommended flow:
+## Adapt to the reader
 
-1. outcome and verified status, when important;
-2. supported runtimes and installation;
-3. a minimal working public integration example;
-4. links to complete public API or integration documentation;
-5. compatibility and verification;
-6. concise technical or project orientation only when useful; and
-7. support, contribution, and license.
+**User-oriented.** Help readers choose and use the product. Keep implementation and contributor instructions out. For a system setup, put backup and recovery guidance before changes. For a prototype or archive, explain the limitation and the safest available next step up front.
 
-Keep internal algorithms, exhaustive source maps, fixtures, benchmark methods, publication internals, and detailed contributor setup in dedicated documentation.
+**Developer/library-oriented.** State the supported runtime. Replace the run step with one minimal working example that uses the public interface, show its result and link to the full public API. Skip a second tutorial and internal architecture.
 
-## Project-type refinements
+**Starter projects.** Show readers how to run the sample first. Explain which features carry over and which sample records or branding to replace. Group adoption steps in order, put identity or data-sharing risks before configuration and give a copyable validation command when one exists. Link to the detailed checklist.
 
-- **CLI/TUI:** prioritize install, run, concise commands or keyboard controls, configuration, safety, and troubleshooting. Include images only when the interface is meaningfully visual and the gate is satisfied.
-- **System or configuration repository:** prioritize prerequisites, safe installation, backup, rollback or removal, customization, and troubleshooting. Put destructive or privilege-related warnings before commands.
-- **Early rewrite or prototype:** put status and limitations near the top, avoid claims not yet implemented, and direct readers to verified next steps.
-- **Small internal tool:** omit ceremony, but retain requirements, run instructions, ownership or support, and material safety notes.
+**Visual products.** Follow the visual asset gate in `../SKILL.md`. By default, place the following after the first success and before next steps. A single compact Main Window view can sit earlier if it explains the product better than prose and the quick start remains easy to reach. Keep the other previews after setup.
 
-## Ordering and adaptation
+```markdown
+## Main Window
 
-Lead with the outcome and the fastest verified path to success. Put configuration and warnings before their consequences. Place deeper orientation after normal use. Finish with support and legal information.
+![{{Screen and visible task}}]({{MAIN_WINDOW_IMAGE_PATH}})
 
-Repository-local policy and existing security, contribution, license, and technical documents take precedence. In update mode, preserve useful verified material. Ask the user separately before creating a missing `TECHNICAL.md` or `DEVELOPMENT.md`; creation requires an explicit decision for each exact path and substantive evidence for that file. Use the matching companion template only after approval. Relocate detail only when policy calls for it and a destination exists and is within the authorized write scope. Write and verify an approved new destination before removing original content. A declined or unanswered creation keeps the file absent, the content reachable, and the blocked move visible in the handoff. Record why conditional sections were included or omitted, and never infer absent project facts from this template.
+## Common feature previews
+
+### {{Workflow name}}
+
+![{{Visible change}}]({{WORKFLOW_IMAGE_PATH}})
+
+{{Short caption explaining the result.}}
+```
+
+Under one preview heading, repeat the third-level heading, image and caption for two to four representative tasks. Use descriptive alt text. Check existing assets first. Ask the user about unclear workflows and offer agent capture with explicit approval, supplied images or paths, or explicit opt-out for missing views. Review only reports gaps. Omit empty visual sections for a non-visual project or explicit opt-out.
+
+## Worked examples
+
+These excerpts illustrate different levels of detail. Use only examples verified in the target repository.
+
+### Application walkthrough
+
+A list of supported formats tells readers little about which records they will export. For this demo, a compact diagram could highlight the notebook in a two-row list and connect the search term to the exported file. Suitable alt text would be “Searching for notebook exports one CSV data row, Sample notebook with quantity 5.” The same result appears in the instructions.
+
+```markdown
+### Try a filtered export
+
+Choose **EN** on the sign-in screen to follow these labels. Start with a fresh demo.
+
+1. Open **Items** and search for `notebook`. **Sample notebook** has a quantity of **5**.
+2. Choose **Export → As CSV**. Check that the file contains one data row for **Sample notebook**.
+3. Clear the search. Open **Filters** and enter `10` in **Quantity → from**. Only **Sample folder**, with a quantity of **12**, should remain.
+4. Choose **Clear filters** to see both rows again. Your account remembers column filters between visits.
+
+Press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to stop both servers. The next demo run keeps edited quantities.
+```
+
+### Smaller first task
+
+This excerpt shows how to turn a list of features into a first task for someone who already has Pacsea installed. Verify the target project's own commands and behavior each time.
+
+```markdown
+# Pacsea
+
+Search Arch Linux packages from the terminal and review changes before installing.
+
+## Try a search
+
+Open `pacsea` and type part of a package name. Matching packages appear in the results list.
+Select a result to see its details.
+```
+
+## Further reading and moves
+
+Use `SECTION-DECISIONS.md` for conditional sections. Follow the consent step in ../SKILL.md before creating either companion. Use links such as `[Advanced settings](TECHNICAL.md)` or `[Contributor guide](DEVELOPMENT.md)` only when the corresponding file exists and has been verified. Omit each missing or declined destination. Keep the original information reachable until any authorized move is complete and checked.

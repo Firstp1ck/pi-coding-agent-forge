@@ -357,6 +357,50 @@ class ProjectReadmeContractTests(unittest.TestCase):
         self.assertIn("omit", decisions.lower())
         self.assertTrue("relocate" in decisions.lower() or "move" in decisions.lower())
 
+    def test_project_length_guidance_agrees_across_documents(self):
+        for path in [SKILL, TEMPLATE, TECHNICAL]:
+            with self.subTest(document=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertIn("870 words", text)
+                self.assertNotRegex(text, r"200[-–]400 words")
+
+    def test_default_outline_reaches_first_use_before_optional_detail(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        outline = template.split("````markdown\n", 1)[1].split("\n````", 1)[0]
+        self.assertEqual(re.findall(r"^# (.+)$", outline, re.M), ["{{PROJECT_NAME}}"])
+        self.assertEqual(
+            re.findall(r"^## (.+)$", outline, re.M),
+            ["Quick start", "What you can do", "Next steps", "License"],
+        )
+        self.assertNotIn("![", outline)
+        opening, rest = outline.split("## Quick start", 1)
+        start = rest.split("## What you can do", 1)[0]
+        sequence = [
+            "Before you start", "{{PRIMARY_INSTALL_COMMAND}}", "{{PRIMARY_RUN_COMMAND}}",
+            "{{FIRST_TASK}}", "{{EXPECTED_RESULT}}", "{{FOLLOW_UP_ACTION}}", "{{VISIBLE_CHANGE}}", "{{STOP_OR_RESET}}",
+        ]
+        positions = [start.index(item) for item in sequence]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("**[Quick start](#quick-start)**", opening)
+        self.assertIn("```bash\n{{PRIMARY_INSTALL_COMMAND}}\n{{PRIMARY_RUN_COMMAND}}\n```", start)
+        self.assertRegex(opening, r"(?mi)^> .*status.*omit if none")
+        before_license, license_section = outline.split("## License", 1)
+        self.assertNotIn("{{VERIFIED_LICENSE}}", before_license)
+        self.assertIn("[{{VERIFIED_LICENSE}}]({{LICENSE_PATH}})", license_section)
+
+    def test_readme_design_guidance_is_self_contained(self):
+        for path in [SKILL, TEMPLATE, SECTION_DECISIONS]:
+            with self.subTest(document=path.name):
+                text = path.read_text(encoding="utf-8").lower()
+                self.assertNotIn("frontend-design", text)
+                self.assertIn("workflow diagram", text)
+        references = re.findall(r"`(references/[^`]+\.md)`", SKILL.read_text(encoding="utf-8"))
+        self.assertIn("references/PROJECT-README-TEMPLATE.md", references)
+        for reference in references:
+            target = (SKILL_DIR / reference).resolve()
+            self.assertTrue(target.is_relative_to(SKILL_DIR) and target.is_file(), reference)
+            self.assertIn(target.relative_to(PACKAGE_ROOT).as_posix(), EXPECTED_FILES)
+
     def test_template_visual_contract_and_markdown_structure(self):
         template = TEMPLATE.read_text(encoding="utf-8")
         lower = template.lower()
