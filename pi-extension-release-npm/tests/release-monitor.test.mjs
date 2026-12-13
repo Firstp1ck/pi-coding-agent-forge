@@ -29,6 +29,22 @@ await test('monitor retries absence and transient errors but rejects authenticat
   }
 });
 
+await test('monitor retries npm ETARGET until the uploaded tarball becomes available or the deadline expires', async () => {
+  for (const availableAfter of [3, Infinity]) {
+    let elapsed = 0, checks = 0;
+    const verified = await monitorPublication(async () => {
+      if (++checks < availableAfter) throw registryError('ETARGET');
+      return true;
+    }, {
+      timeout: 1000, now: () => elapsed,
+      wait: async pause => { elapsed += pause; },
+    });
+    assert.equal(verified, Number.isFinite(availableAfter));
+    if (verified) assert.equal(checks, availableAfter);
+    else { assert.equal(elapsed, 1000); assert.ok(checks < 10); }
+  }
+});
+
 await test('monitor deadline includes in-flight registry work and user cancellation remains distinct', async () => {
   const blocked = signal => new Promise((resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });

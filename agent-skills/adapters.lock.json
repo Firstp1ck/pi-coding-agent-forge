@@ -69,7 +69,7 @@
   },
   "release-npm": {
     "source": "pi-extension-release-npm",
-    "sha256": "41abf358a34cbd5576ccb83f929090d36ac285d4bfab86d3898a0ddc45a0987b"
+    "sha256": "029e3878b776a057dbfdb5514534f3a50f02aad673c7e81e1851d6dc6aadcc27"
   },
   "repo-explorer": {
     "source": "pi-skill-repo-explorer/skills/repo-explorer/SKILL.md",

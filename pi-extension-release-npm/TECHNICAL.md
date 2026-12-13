@@ -152,6 +152,7 @@ Nothing can unpublish a package automatically. A cancellation during upload may 
 
 - Browser approval: approve in the Chromium-based browser opened on the system. An expired challenge or ten-minute timeout requires a fresh attempt. Install a supported browser if none is found.
 - Verification timeout: the upload is still unverified. Rerun the workflow to resume monitoring, or increase `--verify-timeout` for a slower registry. Do not delete its receipt or manually republish while its outcome is uncertain.
+- New version visible but download unavailable: npm metadata can appear before its tarball. Verification retries `ETARGET` download errors within the same deadline and still requires the downloaded artifact to match the upload receipt.
 - Sign-in failure during publication: run `/release-npm-setup` or npm login for the configured registry. Disabling the sign-in check does not grant permissions.
 - Missing Pi resource or bundle: inspect the package log, ensure the resource is included in the published files, and repair dependency preparation before retrying.
 - Unexpected skip: check private/exclusion settings and the actual packed content. Version-only changes do not require publication.

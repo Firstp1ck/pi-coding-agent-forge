@@ -3,8 +3,9 @@ import { performance } from 'node:perf_hooks';
 import { failureCode } from './auth.mjs';
 import { missing } from './process.mjs';
 
+// npm pack can report ETARGET while a submitted version's tarball is still propagating.
 const transient = error => error.timedOut || missing(error)
-  || /^(ECONN|ETIMEDOUT$|EAI_AGAIN$|ENOTFOUND$|EHOSTUNREACH$|EPIPE$|E408$|E429$|E5\d\d$)/.test(failureCode(error) ?? '');
+  || /^(ETARGET$|ECONN|ETIMEDOUT$|EAI_AGAIN$|ENOTFOUND$|EHOSTUNREACH$|EPIPE$|E408$|E429$|E5\d\d$)/.test(failureCode(error) ?? '');
 
 /** Poll visibility and artifact checks within one cancellable verification window. */
 export async function monitorPublication(check, {
