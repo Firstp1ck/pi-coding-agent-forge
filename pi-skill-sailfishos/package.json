@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-sailfishos",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Portable Agent Skill for safe Sailfish OS diagnostics, packages, repositories, services, apps, and SDK workflows.",
   "license": "MIT",
   "author": "Firstpick",
@@ -13,9 +13,23 @@
   "bugs": {
     "url": "https://github.com/Firstp1ck/pi-coding-agent-forge/issues"
   },
-  "keywords": ["pi-package", "pi", "pi-coding-agent", "agent-skill", "skill", "sailfishos", "sailfish", "mobile-linux", "rpm", "pkcon", "ssu"],
+  "keywords": [
+    "pi-package",
+    "pi",
+    "pi-coding-agent",
+    "agent-skill",
+    "skill",
+    "sailfishos",
+    "sailfish",
+    "mobile-linux",
+    "rpm",
+    "pkcon",
+    "ssu"
+  ],
   "pi": {
-    "skills": ["./skills"]
+    "skills": [
+      "./skills"
+    ]
   },
   "publishConfig": {
     "access": "public"

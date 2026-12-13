@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-bang-command-autocomplete",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Shell command autocomplete for Pi and OMP, with optional shell-history indexing.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-bang-command-autocomplete#readme",

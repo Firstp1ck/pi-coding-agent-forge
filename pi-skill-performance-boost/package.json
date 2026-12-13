@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-skill-performance-boost",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Diagnose and fix slow code, high CPU/memory, latency or poor scaling; profile first, weigh trade-offs, and on explicit request pursue multi-x measured speedups.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-skill-performance-boost#readme",

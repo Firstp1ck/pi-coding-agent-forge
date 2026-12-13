@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/pi-extension-tech-news",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Tech news tools and commands for Pi and OMP using Hacker News, Reddit, Socket.dev, and daily.dev sources.",
   "license": "MIT",
   "homepage": "https://github.com/Firstp1ck/pi-coding-agent-forge/tree/main/pi-extension-tech-news#readme",
