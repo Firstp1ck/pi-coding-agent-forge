@@ -390,7 +390,11 @@ A scope is Pi's `enabledModels` list: the models the footer picker offers and `C
 
 **When changes apply.** Saving updates the footer picker and Web UI model cycling immediately. Pi reads `enabledModels` when it creates a session, so open terminal sessions keep their own list until they restart; Web UI never restarts them for you. If the session was started with `--models`, the editor says so and saved changes apply to launches without that argument.
 
-**Safety.** Saves replace only `enabledModels` and keep every other setting. If the settings changed in another window since the editor loaded, the save is refused and your edits stay in the editor; choose **Refresh** to load the latest list. With the OMP backend the list cannot be edited from Web UI.
+**Large catalogs.** A saved list can contain up to 1,000 entries, each up to 512 characters. Choose **Use all models** to include the whole catalog, including models added later. A pattern like `anthropic/*` includes current and future models from one provider.
+
+**Saving and recovery.** WebUI changes only `enabledModels`. If someone else changes the saved scope, your edits stay in the editor. Choose **Refresh** to load the latest list. Fix malformed Pi settings in a text editor before trying again. WebUI can follow a linked Global settings file, but it refuses to write through a linked project `.pi` folder or settings file. OMP sessions are read-only.
+
+WebUI keeps the three most recent backups of each settings file under `settings-backups` beside the WebUI settings file. Each backup folder contains a `source.json` that identifies the original file. To recover a list, copy just `enabledModels` from the desired backup into the original file so you keep later changes to other settings. Backups contain the full settings file. Keep them private.
 
 ## Footer scoped-model layouts
 
