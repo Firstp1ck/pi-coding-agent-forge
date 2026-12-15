@@ -1,6 +1,6 @@
 {
   "name": "@firstpick/agent-skills",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Project-local Agent Skills for Codex, Claude Code, Antigravity and other coding agents.",
   "license": "(MIT AND Apache-2.0)",
   "repository": {
