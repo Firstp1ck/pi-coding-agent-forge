@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { forwardedPiAgentDir, piProfileAgentDir } from "../lib/agent-backend.mjs";
+import { noProjectPiArgs } from "../lib/server/no-project-workspaces.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const STARTUP_TIMEOUT_MS = 90_000;
@@ -15,6 +16,9 @@ const STARTUP_TIMEOUT_MS = 90_000;
 // home directory and a relative value is relative to the directory Pi runs in.
 const home = resolve("/home/user");
 const spawnCwd = resolve("/work/project");
+const forwarded = noProjectPiArgs(["--agent-dir", "../shared", "--", "ignored"], spawnCwd);
+assert.equal(forwardedPiAgentDir(forwarded, resolve("/private/new-tab")), resolve(spawnCwd, "../shared"));
+assert.deepEqual(noProjectPiArgs(["--agent-dir", "~/shared"], spawnCwd), ["--agent-dir", "~/shared"]);
 assert.equal(forwardedPiAgentDir([], spawnCwd, home), "");
 assert.equal(forwardedPiAgentDir(["--agent-dir=x"], spawnCwd, home), "", "Pi has no --agent-dir=value form");
 assert.equal(forwardedPiAgentDir(["--agent-dir", "first", "--model", "m", "--agent-dir", "../second"], spawnCwd, home), resolve("/work/second"));
@@ -166,6 +170,13 @@ try {
   assert.equal(cycled.json.data.scopeSource, "global");
   assert.equal(cycled.json.data.count, 2, "cycling uses the forwarded profile's two models, not the environment's one");
 
+  const noProjectDraft = await requestJson("/api/scoped-models?draft=1");
+  const created = await requestJson("/api/tabs", { method: "POST", body: { workspaceKind: "no-project" } });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const noProject = await requestJson(`/api/scoped-models?tab=${encodeURIComponent(created.json.data.tab.id)}`);
+  assert.equal(noProject.json.data.projectAvailable, false);
+  assert.deepEqual(noProjectDraft.json.data.globalPatterns, ["fake/fake-model-alt", "fake/fake-model"]);
+  assert.deepEqual(noProject.json.data.globalPatterns, noProjectDraft.json.data.globalPatterns);
   console.log("scoped-models-agent-dir.test.mjs passed");
 } finally {
   await stopServer(child);

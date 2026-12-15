@@ -3318,9 +3318,10 @@ async function scopedModelsContext(req, url, body = {}) {
   return { tab: null, cwd: target.cwd || "", projectCwd: target.cwd || "" };
 }
 
-/** Pi spawns a context's process in its cwd, which anchors a relative --agent-dir. */
+// A No Project draft has no working folder yet. Its later private folder must
+// not change which profile the user has already inspected or edited.
 function scopedModelsSettingsForContext(context) {
-  return scopedModelsSettings(context.cwd || options.cwd);
+  return scopedModelsSettings(context.projectCwd || options.cwd);
 }
 
 async function resolveScopedModelLayers(context) {
@@ -5533,7 +5534,7 @@ async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, worksp
   // Keep tab naming inside Web UI metadata. Some bundled Pi CLI versions do not
   // support --name, and passing Web UI-generated tab titles through to child
   // RPC processes makes every tab after the first exit immediately.
-  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs) : options.piArgs));
+  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs, options.cwd) : options.piArgs));
   return { args, prompt: appendSystemPromptDescriptor(appendSystemPromptPath) };
 }
 

@@ -2801,7 +2801,7 @@ assert.match(server, /\["\.webmanifest", "application\/manifest\+json; charset=u
 assert.match(server, /\["\.png", "image\/png"\]/, "server should serve PWA PNG icons with the correct MIME type");
 assert.match(server, /\["\.webp", "image\/webp"\]/, "server should serve Matrix WebP backgrounds with the correct MIME type");
 assert.match(server, /projectCwd: projectAvailable \? tab\.cwd : ""/, "only project tabs should supply their cwd for model scope");
-assert.match(server, /scopedModelsSettings\(\)\.readLayers\(context\.projectCwd\)/, "server should read both saved layers for the selected workspace");
+assert.match(server, /scopedModelsSettingsForContext\(context\)\.readLayers\(context\.projectCwd\)/, "server should read both saved layers for the selected workspace and Pi profile");
 assert.match(scopedSettings, /path\.join\(path\.resolve\(cwd\), "\.pi", "settings\.json"\)/, "project scopes should use the project's Pi settings");
 assert.match(scopedSettings, /readLayerSnapshot\(projectKey \? projectFileFor\(projectKey\) : ""\)/, "No Project should skip project settings");
 assert.match(server, /resolveModels: resolveScopedModelsFromPatterns/, "the scope view should use Pi's model resolver");
