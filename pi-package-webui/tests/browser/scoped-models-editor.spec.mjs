@@ -236,6 +236,8 @@ test('a pending save blocks edits, closing and repeated saves', async ({ page, o
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+s');
   await editor.locator('input[data-scoped-key="fake/fake-model-alt"]').dispatchEvent('click');
+  await expect(editor).toHaveAttribute('aria-busy', 'true');
+  await expect(dialog(page).locator('#nativeCommandSearch')).toBeDisabled();
   await expect(dialog(page)).toBeVisible();
   await expect(editor.locator('.scoped-models-order-row')).toHaveCount(1);
   expect(puts).toHaveLength(1);

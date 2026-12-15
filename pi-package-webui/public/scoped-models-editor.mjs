@@ -151,7 +151,6 @@ export function createScopedEditorDraft({ scope, catalog, target }) {
     mode: needsPatterns ? "patterns" : "visual",
     selected,
     unknown: [...classified.unknown],
-    convertedFrom: needsPatterns ? [...classified.patterns] : [],
     patternsText: (saved || []).join("\n"),
     savedPatterns: [...classified.patterns],
     dirty: false,
@@ -193,7 +192,7 @@ export function convertDraftToVisual(draft, { catalog, resolved = [] }) {
     }
   }
   const selected = [...keys];
-  return { ...draft, mode: "visual", selected, unknown: [...classified.unknown], convertedFrom: classified.patterns, dirty: true };
+  return { ...draft, mode: "visual", selected, unknown: [...classified.unknown], dirty: true };
 }
 
 /** Moves `key` by `offset` within an ordered list; returns the same array when nothing moves. */
@@ -321,8 +320,10 @@ export function createScopedModelsEditor({
     if (!dialog.isOwned(current.generation)) return;
     const busy = Boolean(reason);
     dialog.setBusy(busy);
+    dialog.search.disabled = busy;
     const editor = editorElement();
     if (editor) {
+      editor.inert = busy;
       editor.toggleAttribute("data-busy", busy);
       if (busy) editor.setAttribute("aria-busy", "true");
       else editor.removeAttribute("aria-busy");
@@ -382,6 +383,7 @@ export function createScopedModelsEditor({
     dialog.setError("");
     dialog.loading("Loading models…");
     current.draft = null;
+    dialog.setDirty(false);
     renderActions(current, { loading: true });
     try {
       const { catalog, scope } = await loadEditorData(current.target);
@@ -393,7 +395,7 @@ export function createScopedModelsEditor({
       const nextTarget = target && (target === "global" || current.scope.projectAvailable) ? target : defaultScopedTarget(current.scope);
       current.draft = createScopedEditorDraft({ scope: current.scope, catalog: current.catalog, target: nextTarget });
       setDirty(current, false);
-      dialog.search.oninput = () => render(current);
+      dialog.search.oninput = () => { if (!current.busy) render(current); };
       render(current);
     } catch (error) {
       if (!owns(current)) return;
@@ -647,9 +649,10 @@ export function createScopedModelsEditor({
     modeButton.disabled = Boolean(readOnly);
     modeButton.addEventListener("click", () => void switchMode(current));
     modeRow.append(modeButton);
-    if (draft.mode === "visual" && draft.convertedFrom.length) {
+    const dropped = scopedSaveDroppedPatterns(draft, { body: { patterns: draft.selected } });
+    if (draft.mode === "visual" && dropped.length) {
       modeRow.append(node(document, "span", "scoped-models-notice scoped-models-notice-warn",
-        `Saving replaces ${draft.convertedFrom.join(", ")} with the explicit models below. You will be asked to confirm.`));
+        `Saving replaces ${dropped.join(", ")} with the explicit models below. You will be asked to confirm.`));
     }
     body.append(modeRow);
 
@@ -658,6 +661,7 @@ export function createScopedModelsEditor({
     else renderChecklist(current, body, readOnly);
 
     dialog.body.replaceChildren(body);
+    if (current.busy) return setBusy(current, current.busy);
     renderActions(current);
     restoreFocus(focusKey, fallbacks);
   }

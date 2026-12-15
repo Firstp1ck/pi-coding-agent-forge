@@ -115,7 +115,7 @@ const converted = convertDraftToVisual(edited, { catalog, resolved: [catalog[1],
 assert.equal(converted.mode, "visual");
 assert.deepEqual(converted.selected, ["retired/model-x", "anthropic/claude-haiku-5", "anthropic/claude-fable-5", "openai/gpt-5"], "resolver order is kept where the pattern was; unavailable exact IDs stay");
 assert.deepEqual(converted.unknown, ["retired/model-x"]);
-assert.deepEqual(converted.convertedFrom, ["anthropic/*"]);
+assert.deepEqual(scopedSaveDroppedPatterns(converted, buildScopedSaveRequest(converted)), ["anthropic/*"]);
 const mixed = convertDraftToVisual({ ...edited, patternsText: "anthropic/*fable*\nopenai/gpt-5\nretired/x\nanthropic/*haiku*" }, {
   catalog, resolved: [{ ...catalog[0], scopePattern: "anthropic/*fable*" }, { ...catalog[1], scopePattern: "anthropic/*haiku*" }],
 });

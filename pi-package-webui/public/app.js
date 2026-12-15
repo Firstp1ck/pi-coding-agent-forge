@@ -17319,7 +17319,7 @@ async function refreshDraftModels(draftContext) {
   try {
     const response = await api("/api/models", { tabId: null, cwd: draftContext?.cwd || "" });
     const scoped = await scopedRequest;
-    if (!isCurrentDraftContext(draftContext)) return;
+    if (!isCurrentDraftContext(draftContext) || serial !== footerScopedModelRequestSerial) return;
     const data = response.data || {};
     const models = Array.isArray(data.models) ? data.models : [];
     availableModels = models;
@@ -46386,7 +46386,7 @@ async function refreshModels(tabContext = activeTabContext()) {
   }
   const models = response.data?.models || [];
   const scoped = await scopedRequest;
-  if (!isCurrentTabContext(tabContext)) return;
+  if (!isCurrentTabContext(tabContext) || serial !== footerScopedModelRequestSerial) return;
   availableModels = models;
   if (serial === footerScopedModelRequestSerial) footerModelCatalogError = "";
   applyFooterScopedModelsResult(serial, scoped);
