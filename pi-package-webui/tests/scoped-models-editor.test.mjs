@@ -116,6 +116,13 @@ assert.equal(converted.mode, "visual");
 assert.deepEqual(converted.selected, ["retired/model-x", "anthropic/claude-haiku-5", "anthropic/claude-fable-5", "openai/gpt-5"], "resolver order is kept where the pattern was; unavailable exact IDs stay");
 assert.deepEqual(converted.unknown, ["retired/model-x"]);
 assert.deepEqual(converted.convertedFrom, ["anthropic/*"]);
+const mixed = convertDraftToVisual({ ...edited, patternsText: "anthropic/*fable*\nopenai/gpt-5\nretired/x\nanthropic/*haiku*" }, {
+  catalog, resolved: [{ ...catalog[0], scopePattern: "anthropic/*fable*" }, { ...catalog[1], scopePattern: "anthropic/*haiku*" }],
+});
+assert.deepEqual(mixed.selected, ["anthropic/claude-fable-5", "openai/gpt-5", "retired/x", "anthropic/claude-haiku-5"]);
+const maxDraft = createScopedEditorDraft({ scope: { ...full, globalPatterns: ["openai/gpt-5:max"] }, catalog, target: "global" });
+const maxVisual = convertDraftToVisual(maxDraft, { catalog, resolved: [catalog[3]] });
+assert.deepEqual(scopedSaveDroppedPatterns(maxVisual, buildScopedSaveRequest(maxVisual)), ["openai/gpt-5:max"]);
 assert.deepEqual(convertDraftToVisual(edited, { catalog }).selected, ["retired/model-x", "openai/gpt-5"], "no stale effective-scope models are used");
 assert.deepEqual(scopedSaveDroppedPatterns(converted, buildScopedSaveRequest(converted)), ["anthropic/*"]);
 assert.deepEqual(scopedSaveDroppedPatterns(converted, buildScopedSaveRequest(converted, { action: "use-all" }), "use-all"), []);

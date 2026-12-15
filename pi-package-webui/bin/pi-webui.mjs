@@ -3312,6 +3312,7 @@ async function resolveScopedModelLayers(context) {
 async function scopedModelCatalogForContext(context) {
   if (!context.tab) return { models: (await getDraftModelData(context.cwd)).models || [], rpcRunning: undefined };
   const response = await safeRpcResponse(context.tab, { type: "get_available_models" });
+  if (response.rpcRunning === false) throw makeHttpError(503, response.error || rpcUnavailableMessage(context.tab));
   if (response.success === false) throw makeHttpError(400, response.error || "failed to load available models");
   return { models: response.data?.models || [], rpcRunning: response.rpcRunning !== false };
 }
@@ -3337,7 +3338,16 @@ async function resolveScopedModelPatternsPreview(context, body) {
   const patterns = normalizeScopedModelPatternsInput(body.patterns);
   if (!patterns.length) return { models: [] };
   const catalog = await scopedModelCatalogForContext(context);
-  return { models: await resolveScopedModelsFromPatterns(patterns, catalog.models) };
+  // The checklist interleaves expansions with exact and unavailable IDs.
+  // Retain the first matching line for each model, as Pi does when cycling.
+  const matches = new Map();
+  for (const pattern of patterns) {
+    for (const model of await resolveScopedModelsFromPatterns([pattern], catalog.models)) {
+      const key = modelKey(model);
+      if (!matches.has(key)) matches.set(key, { ...model, scopePattern: pattern });
+    }
+  }
+  return { models: [...matches.values()] };
 }
 
 async function saveScopedModelData(context, body) {

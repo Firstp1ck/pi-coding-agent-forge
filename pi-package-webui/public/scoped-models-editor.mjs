@@ -2,7 +2,7 @@ import { groupModelCatalog } from "./model-catalog-order.mjs";
 
 // "unknown" comes from a committed save whose model-list refresh failed.
 const SCOPE_STATES = new Set(["unconfigured", "matched", "unmatched", "unknown"]);
-const EFFORT_SUFFIXES = new Set(["off", "minimal", "low", "medium", "high", "xhigh"]);
+const EFFORT_SUFFIXES = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const WILDCARD_PATTERN = /[*?[\]]/;
 
 /** Stable `provider/id` key for a catalog model, or "" when either part is missing. */
@@ -170,24 +170,29 @@ export function scopedPatternsToResolve(text, catalog) {
 
 /**
  * Switches a pattern-mode draft to the checklist. Exact catalog entries and
- * unknown IDs keep their line position. `resolved` are the models Pi's resolver
- * matched for the remaining patterns; they are inserted, in resolver order, where
- * the first such pattern was, so the checklist shows exactly what the text matched.
+ * unknown IDs keep their line position. Each expansion belongs to the first
+ * pattern that matched it, including when exact IDs separate two wildcards.
  */
 export function convertDraftToVisual(draft, { catalog, resolved = [] }) {
   const lines = scopedPatternLines(draft.patternsText);
   const classified = classifyScopedPatterns(lines, catalog);
-  const selected = [];
-  const push = (key) => { if (key && !selected.includes(key)) selected.push(key); };
-  let insertedResolved = false;
+  const byPattern = new Map();
+  for (const model of resolved) {
+    const key = scopedModelKey(model);
+    if (!key) continue;
+    const pattern = model.scopePattern ?? classified.patterns[0];
+    if (!byPattern.has(pattern)) byPattern.set(pattern, []);
+    byPattern.get(pattern).push(key);
+  }
+  const keys = new Set();
   for (const entry of lines) {
     if (classified.explicit.includes(entry) || classified.unknown.includes(entry)) {
-      push(entry);
-    } else if (!insertedResolved) {
-      insertedResolved = true;
-      for (const model of resolved) push(scopedModelKey(model));
+      keys.add(entry);
+    } else {
+      for (const key of byPattern.get(entry) || []) keys.add(key);
     }
   }
+  const selected = [...keys];
   return { ...draft, mode: "visual", selected, unknown: [...classified.unknown], convertedFrom: classified.patterns, dirty: true };
 }
 

@@ -269,6 +269,7 @@ try {
   assert.deepEqual(wildcard.json.data.models.map((model) => `${model.provider}/${model.id}`), ["fake/fake-model", "fake/fake-model-alt"]);
   const withEffort = await preview({ patterns: ["fake/fake-model-alt:high", "gone/model", " fake/fake-model "] });
   assert.equal(withEffort.status, 200, JSON.stringify(withEffort.json));
+  assert.deepEqual(withEffort.json.data.models.map((model) => model.scopePattern), ["fake/fake-model-alt:high", "fake/fake-model"]);
   assert.deepEqual(withEffort.json.data.models.map((model) => `${model.provider}/${model.id}`), ["fake/fake-model-alt", "fake/fake-model"]);
   assert.deepEqual((await preview({ patterns: [] })).json, { ok: true, data: { models: [] } });
   assert.deepEqual((await preview({ patterns: ["nobody/*"] })).json.data.models, []);

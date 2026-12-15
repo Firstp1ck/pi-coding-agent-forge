@@ -46374,6 +46374,7 @@ async function refreshModels(tabContext = activeTabContext()) {
   let response;
   try {
     response = await api("/api/models", { tabId: tabContext.tabId });
+    if (response.rpcRunning === false) throw new Error(response.error || "Pi is not running.");
   } catch (error) {
     const scoped = await scopedRequest;
     if (isCurrentTabContext(tabContext)) {
