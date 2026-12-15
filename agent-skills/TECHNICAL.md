@@ -4,7 +4,7 @@
 
 ## Scope and requirements
 
-The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted project with a package.json. The bundle has no runtime npm dependencies. The separate [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync) handles project installation. The commands here use version 1.11.0.
+The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted project with a package.json. The bundle has no runtime npm dependencies. The separate [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync) handles project installation.
 
 - Codex, Antigravity, Cursor and OpenCode share `.agents/skills/`. Claude Code also uses `.claude/skills/`. The agent selector controls destinations. It cannot hide a shared directory from another reader, including Pi.
 - Project links point into node_modules. Keep dependencies installed. For a checkout that cannot use symlinks to node_modules, add `--copy` to sync and verify your host's directory. A shared directory may still have agent-specific links.
