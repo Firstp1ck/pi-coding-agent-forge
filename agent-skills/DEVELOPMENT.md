@@ -22,7 +22,7 @@ The last command produces a local npm archive. Packing requires the prepack scri
 To check an unpublished build, start in a separate test project with a package.json. Install the archive and the skills CLI as development dependencies. Replace the example path and version with the archive produced by `npm pack`.
 
 ```sh
-npm install -D --ignore-scripts skills@1.10.1 /path/to/firstpick-agent-skills-0.1.1.tgz
+npm install -D --ignore-scripts skills@1.11.0 /path/to/firstpick-agent-skills-0.1.1.tgz
 ```
 
 Installation alone does not enable skills. Follow [Try one skill](README.md#try-one-skill) to inspect and enable a selected workflow.

@@ -14,7 +14,7 @@ Pick reusable coding and writing workflows for a project and share them across C
 Use Node.js 22.20 or newer and start in a project with a package.json. Install the published bundle and the skills CLI as development dependencies.
 
 ```sh
-npm install -D --ignore-scripts skills@1.10.1 @firstpick/agent-skills
+npm install -D --ignore-scripts skills@1.11.0 @firstpick/agent-skills
 ```
 
 This downloads the bundle without running lifecycle scripts. Enable the skills you want in the next step.

@@ -4,7 +4,7 @@
 
 ## Scope and requirements
 
-The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted project with a package.json. The bundle has no runtime npm dependencies. The separate [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync) handles project installation. The commands here use version 1.10.1.
+The project needs npm and Node.js 22.20 or newer for the examples. Use a trusted project with a package.json. The bundle has no runtime npm dependencies. The separate [skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-sync) handles project installation. The commands here use version 1.11.0.
 
 - Codex, Antigravity, Cursor and OpenCode share `.agents/skills/`. Claude Code also uses `.claude/skills/`. The agent selector controls destinations. It cannot hide a shared directory from another reader, including Pi.
 - Project links point into node_modules. Keep dependencies installed. For a checkout that cannot use symlinks to node_modules, add `--copy` to sync and verify your host's directory. A shared directory may still have agent-specific links.
@@ -45,4 +45,4 @@ Update the dependency to a reviewed archive or registry version. Run the same fi
 
 Before removing a skill, check that the project lock lists this package as its source. A named removal can also target a hand-written skill. To remove only the example from the README, run `npx --offline skills remove architecture-review -a codex claude-code antigravity -y`. Remove the dependency with `npm uninstall -D @firstpick/agent-skills` only after removing the skills you selected from it.
 
-If a skill is missing, check the spelling with `firstpick-skills`, confirm the dependency is installed directly in the current project and inspect the dry run for collisions. The CLI skips a directory it does not manage. Preserve custom work and choose one source. Restart the agent in the project after changes. For a remote session, ensure the remote checkout has the same files and dependencies.
+If a skill is missing, check the spelling with `npx --offline firstpick-skills`, confirm the dependency is installed directly in the current project and inspect the dry run for collisions. The CLI skips a directory it does not manage. Preserve custom work and choose one source. Restart the agent in the project after changes. For a remote session, ensure the remote checkout has the same files and dependencies.
