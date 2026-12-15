@@ -15,7 +15,17 @@ npm test
 npm pack
 ```
 
-The last command produces the archive used in the README. Packing requires the prepack script. Consumer installs can disable lifecycle scripts. Never install the checkout globally. The CLI dependency is pinned for tests only.
+The last command produces a local npm archive. Packing requires the prepack script. Consumer installs can disable lifecycle scripts. Never install the checkout globally. The CLI dependency is pinned for tests only.
+
+## Try a local archive
+
+To check an unpublished build, start in a separate test project with a package.json. Install the archive and the skills CLI as development dependencies. Replace the example path and version with the archive produced by `npm pack`.
+
+```sh
+npm install -D --ignore-scripts skills /path/to/firstpick-agent-skills-VERSION.tgz
+```
+
+Installation alone does not enable skills. Follow [Try one skill](README.md#try-one-skill) to inspect and enable a selected workflow.
 
 ## Source ownership
 
