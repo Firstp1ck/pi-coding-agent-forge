@@ -14,23 +14,52 @@ function scopeData(overrides = {}) {
   };
 }
 
-/** Routes GET/PUT /api/scoped-models through `state`, recording PUT bodies. */
+const CONFLICT = { status: 409, json: { ok: false, code: 'CONFLICT', error: 'The saved model scope changed since it was loaded. Reload and try again.' } };
+
+/**
+ * Routes GET/PUT /api/scoped-models and POST /api/scoped-models/resolve through
+ * `state`, recording PUT bodies on the returned array and resolve calls on
+ * `state.resolves`. `state.putResponse` overrides a PUT reply; `state.holdPut`
+ * (a promise) delays it; `state.resolveModels(patterns)` answers resolves.
+ */
 async function routeScope(page, state) {
   const puts = [];
-  await page.route('**/api/scoped-models*', async route => {
+  state.resolves = [];
+  state.gets = [];
+  await page.route(apiPath('/api/scoped-models/resolve'), async route => {
+    const request = route.request();
+    const body = request.postDataJSON();
+    state.resolves.push({ query: new URL(request.url()).search, patterns: body.patterns });
+    if (state.holdResolve) await state.holdResolve;
+    return route.fulfill({ json: { ok: true, data: { models: state.resolveModels ? state.resolveModels(body.patterns) : [] } } });
+  });
+  await page.route(apiPath('/api/scoped-models'), async route => {
     const request = route.request();
     if (request.method() === 'PUT') {
       const body = request.postDataJSON();
       puts.push(body);
-      if (state.conflict) return route.fulfill({ status: 409, json: { ok: false, error: 'revision mismatch' } });
+      if (state.holdPut) await state.holdPut;
+      if (state.conflict) return route.fulfill(CONFLICT);
+      if (state.putResponse) return route.fulfill(state.putResponse);
       const key = body.target === 'project' ? 'projectPatterns' : 'globalPatterns';
       state.data = { ...state.data, [key]: body.patterns, revision: `rev-${puts.length + 1}` };
-      return route.fulfill({ json: { ok: true, data: state.data } });
+      return route.fulfill({ json: { ok: true, data: { ...state.data, ...(state.refreshError ? { models: [], scopeState: 'unknown', refreshError: state.refreshError } : {}) } } });
     }
+    state.gets.push(new URL(request.url()).search);
     if (state.fail) return route.fulfill({ status: 500, json: { ok: false, error: 'Fixture scope failure' } });
     return route.fulfill({ json: { ok: true, data: state.data } });
   });
   return puts;
+}
+
+function apiPath(pathname) {
+  return url => url.pathname === pathname;
+}
+
+function deferred() {
+  let release;
+  const promise = new Promise(resolve => { release = resolve; });
+  return { promise, release };
 }
 
 async function ready(page, ownership) {
@@ -98,12 +127,14 @@ test('editor saves an ordered explicit list with Ctrl+S and closing without savi
   await openEditor(page);
   const editor = dialog(page).locator('.scoped-models-editor');
   await expect(editor.getByRole('radio', { name: /^Project/ })).toBeChecked();
-  await editor.locator('[data-scoped-key="fake/fake-model"]').check();
+  await editor.locator('input[data-scoped-key="fake/fake-model"]').check();
   await page.locator('#nativeCommandSearch').fill('alt');
-  await editor.locator('[data-scoped-key="fake/fake-model-alt"]').check();
+  await editor.locator('input[data-scoped-key="fake/fake-model-alt"]').check();
   await page.locator('#nativeCommandSearch').fill('');
   await editor.getByRole('button', { name: 'Move fake/fake-model-alt up' }).click();
   await expect(editor.getByRole('button', { name: 'Move fake/fake-model-alt up' })).toBeDisabled();
+  // The disabled button cannot keep focus; its enabled neighbour takes it inside the dialog.
+  await expect(editor.getByRole('button', { name: 'Move fake/fake-model-alt down' })).toBeFocused();
 
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard changes' }).click();
@@ -111,8 +142,10 @@ test('editor saves an ordered explicit list with Ctrl+S and closing without savi
   expect(puts).toEqual([]);
 
   await openEditor(page);
-  await editor.locator('[data-scoped-key="fake/fake-model-alt"]').check();
-  await editor.locator('[data-scoped-key="fake/fake-model"]').check();
+  await editor.locator('input[data-scoped-key="fake/fake-model"]').check();
+  await editor.locator('input[data-scoped-key="fake/fake-model-alt"]').check();
+  await editor.getByRole('button', { name: 'Move fake/fake-model-alt up' }).click();
+  await expect(editor.getByRole('button', { name: 'Move fake/fake-model-alt down' })).toBeFocused();
   await page.keyboard.press('Control+s');
   await expect(dialog(page)).toBeHidden();
   expect(puts).toEqual([{ target: 'project', patterns: ['fake/fake-model-alt', 'fake/fake-model'], revision: 'rev-1' }]);
@@ -137,7 +170,8 @@ test('project Use all and Inherit Global are distinct, and clear selection never
 });
 
 test('pattern layers are preserved and conversion asks first; conflicts keep edits', async ({ page, ownership }) => {
-  const state = { data: scopeData({ source: 'global', scopeState: 'matched', globalPatterns: ['fake/*'], patterns: ['fake/*'], models: [{ provider: 'fake', id: 'fake-model' }, { provider: 'fake', id: 'fake-model-alt' }] }) };
+  const resolved = [{ provider: 'fake', id: 'fake-model' }, { provider: 'fake', id: 'fake-model-alt' }];
+  const state = { data: scopeData({ source: 'global', scopeState: 'matched', globalPatterns: ['fake/*'], patterns: ['fake/*'], models: resolved }), resolveModels: () => resolved };
   const puts = await routeScope(page, state);
   await ready(page, ownership);
   await openEditor(page);
@@ -150,9 +184,109 @@ test('pattern layers are preserved and conversion asks first; conflicts keep edi
   state.conflict = true;
   await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
   await page.locator('#confirmationDialog').getByRole('button', { name: 'Save explicit list' }).click();
-  await expect(page.locator('#nativeCommandError')).toContainText('changed elsewhere');
+  await expect(page.locator('#nativeCommandError')).toContainText('The saved model scope changed since it was loaded.');
+  await expect(page.locator('#nativeCommandError')).toContainText('Refresh');
   await expect(dialog(page)).toBeVisible();
   expect(puts.at(-1)).toEqual({ target: 'global', patterns: ['fake/fake-model', 'fake/fake-model-alt'], revision: 'rev-1' });
+});
+
+test('checklist conversion resolves the current text for an inactive layer and keeps unavailable IDs', async ({ page, ownership }) => {
+  const state = {
+    data: scopeData({ source: 'global', scopeState: 'matched', globalPatterns: ['fake/fake-model'], projectPatterns: ['fake/*:high'], patterns: ['fake/fake-model'], models: [{ provider: 'fake', id: 'fake-model' }] }),
+    resolveModels: patterns => patterns.includes('fake/*-alt') ? [{ provider: 'fake', id: 'fake-model-alt' }] : [],
+  };
+  const puts = await routeScope(page, state);
+  await ready(page, ownership);
+  await openEditor(page);
+  const editor = dialog(page).locator('.scoped-models-editor');
+  await expect(editor.getByRole('radio', { name: /^Global/ })).toBeChecked();
+  await editor.getByRole('radio', { name: /^Project/ }).check();
+  const patterns = editor.locator('.scoped-models-patterns');
+  await expect(patterns).toHaveValue('fake/*:high');
+  await patterns.fill('retired/model-x\nfake/*-alt');
+  await editor.getByRole('button', { name: 'Use checklist' }).click();
+  await expect(editor).toHaveAttribute('data-mode', 'visual');
+  expect(state.resolves).toEqual([{ query: state.gets.at(-1), patterns: ['fake/*-alt'] }]);
+  await expect(editor.locator('.scoped-models-order-row')).toHaveText([/retired\/model-x.*unavailable/, /fake\/fake-model-alt/]);
+
+  // Back to text and saving still asks, because the saved wildcard and effort are gone.
+  await editor.getByRole('button', { name: 'Edit as patterns' }).click();
+  await expect(patterns).toHaveValue('retired/model-x\nfake/fake-model-alt');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('#confirmationDialog')).toContainText('fake/*:high');
+  // A second Ctrl+S while the confirmation is open never stacks another request.
+  await page.keyboard.press('Control+s');
+  await page.locator('#confirmationDialog').getByRole('button', { name: 'Save explicit list' }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(puts).toEqual([{ target: 'project', patterns: ['retired/model-x', 'fake/fake-model-alt'], revision: 'rev-1' }]);
+});
+
+test('a pending save blocks edits, closing and repeated saves', async ({ page, ownership }) => {
+  const hold = deferred();
+  const state = { data: scopeData(), holdPut: hold.promise };
+  const puts = await routeScope(page, state);
+  await ready(page, ownership);
+  await openEditor(page);
+  const editor = dialog(page).locator('.scoped-models-editor');
+  await editor.locator('input[data-scoped-key="fake/fake-model"]').check();
+  await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog(page).getByRole('button', { name: 'Saving…' })).toBeDisabled();
+  await expect(dialog(page).getByRole('button', { name: 'Cancel' })).toBeDisabled();
+  await expect(editor).toHaveAttribute('aria-busy', 'true');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+s');
+  await editor.locator('input[data-scoped-key="fake/fake-model-alt"]').dispatchEvent('click');
+  await expect(dialog(page)).toBeVisible();
+  await expect(editor.locator('.scoped-models-order-row')).toHaveCount(1);
+  expect(puts).toHaveLength(1);
+  hold.release();
+  await expect(dialog(page)).toBeHidden();
+  expect(puts).toEqual([{ target: 'project', patterns: ['fake/fake-model'], revision: 'rev-1' }]);
+});
+
+test('a committed save with a failed refresh and settings-file errors are reported as they are', async ({ page, ownership }) => {
+  const state = { data: scopeData(), putResponse: { status: 409, json: { ok: false, code: 'MALFORMED', error: 'The project Pi settings file is not a valid JSON object. Fix it before saving from Web UI.' } } };
+  const puts = await routeScope(page, state);
+  await ready(page, ownership);
+  await openEditor(page);
+  const editor = dialog(page).locator('.scoped-models-editor');
+  await editor.locator('input[data-scoped-key="fake/fake-model"]').check();
+  await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('#nativeCommandError')).toHaveText('Could not save scoped models: The project Pi settings file is not a valid JSON object. Fix it before saving from Web UI.');
+  await expect(dialog(page)).toBeVisible();
+
+  state.putResponse = null;
+  state.refreshError = 'Saved, but the model list could not be refreshed: catalog offline';
+  await dialog(page).getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(puts).toHaveLength(2);
+  state.data = { ...state.data, scopeState: 'matched', source: 'project', models: [{ provider: 'fake', id: 'fake-model' }], patterns: ['fake/fake-model'] };
+  await footerModel(page).click();
+  const picker = page.locator('#statusBar .footer-model-picker');
+  await expect(picker).toHaveAttribute('data-scope-state', 'error');
+  await expect(picker).toContainText('catalog offline');
+  await picker.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker).toHaveAttribute('data-scope-state', 'matched');
+});
+
+test('a failed live catalog shows Retry even without a scope, and never offers another thread\'s catalog', async ({ page, ownership }) => {
+  const state = { data: scopeData() };
+  await routeScope(page, state);
+  await ready(page, ownership);
+  let failModels = true;
+  await page.route(apiPath('/api/models'), route => failModels
+    ? route.fulfill({ status: 500, json: { ok: false, error: 'Fixture catalog failure' } })
+    : route.fallback());
+  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).click();
+  await footerModel(page).click();
+  const picker = page.locator('#statusBar .footer-model-picker');
+  await expect(picker).toHaveAttribute('data-scope-state', 'error');
+  await expect(picker).toContainText('Could not load models.');
+  await expect(picker).toContainText('Fixture catalog failure');
+  await expect(picker.getByRole('button', { name: 'Browse all models' })).toHaveCount(0);
+  failModels = false;
+  await picker.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker).toHaveAttribute('data-scope-state', 'unconfigured');
 });
 
 test('no project and --models overrides are explained; touch targets stay usable', async ({ page, ownership }) => {

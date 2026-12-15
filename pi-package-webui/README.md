@@ -120,7 +120,7 @@ Press `Ctrl/Cmd+K` for **All tools** in Compact. Try asking “Use medium thinki
 
 - **Files** lets you edit text, preview Markdown, and view PNG, JPEG, GIF, WebP, and AVIF images. [App runners](TECHNICAL.md#app-runners) show live output from project commands.
 - The [**Subagents** panel](TECHNICAL.md#subagent-observability) groups each workflow under a collapsible heading. When agents exchange messages, one compact tag per conversation appears beneath the composer. Select it to [read the exchange](TECHNICAL.md#agent-conversation-viewer).
-- **Scoped models** saves the models the footer offers and `Ctrl/Cmd+P` cycles through. Open it with `/scoped-models`, **Settings → Models and resources → Model cycling**, or **Edit scoped models…** in the footer picker. It writes Pi's `enabledModels` in your Global or Project settings, which new and reloaded sessions read. See [Scoped models](TECHNICAL.md#scoped-models).
+- **Scoped models** saves the models the footer offers and `Ctrl/Cmd+P` cycles through. Open it with `/scoped-models`, **Settings → Models and resources → Model cycling**, or **Edit scoped models…** in the footer picker. It writes Pi's `enabledModels` in your Global or Project settings. The Web UI footer and `Ctrl/Cmd+P` use a saved list right away; Pi's own model cycling picks it up the next time a session starts. See [Scoped models](TECHNICAL.md#scoped-models).
 - **Tools and skills** can apply to a [session, model, or all sessions](TECHNICAL.md#tool-and-skill-scopes). Only select trusted [append-system prompts](TECHNICAL.md#append-system-prompt-selection). Linked files can come from outside your project and change Pi’s instructions across projects.
 
 ### Optional features

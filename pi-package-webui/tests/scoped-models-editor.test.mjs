@@ -12,8 +12,12 @@ import {
   moveScopedKey,
   normalizeScopedModelsResponse,
   scopedLayerSummary,
+  filterScopedGroups,
+  groupScopedCatalog,
+  scopedActiveSummary,
+  scopedPatternsToResolve,
   scopedPickerMode,
-  scopedSaveNeedsConversion,
+  scopedSaveDroppedPatterns,
   toggleScopedKeys,
 } from "../public/scoped-models-editor.mjs";
 
@@ -51,6 +55,18 @@ assert.equal(scopedPickerMode({ status: "ready", scope: normalizeScopedModelsRes
 assert.equal(scopedPickerMode({ status: "ready", scope: normalizeScopedModelsResponse({ patterns: ["x/*"] }), catalogCount: 3 }), "unmatched");
 assert.equal(scopedPickerMode({ status: "ready", scope: full, catalogCount: 3 }), "matched");
 
+// A committed save whose refresh failed is reported as unknown, not as an unmatched scope.
+const refreshFailed = normalizeScopedModelsResponse({ ...full, models: [], scopeState: "unknown", refreshError: "Saved, but the model list could not be refreshed: offline" });
+assert.equal(refreshFailed.scopeState, "unknown");
+assert.equal(refreshFailed.refreshError, "Saved, but the model list could not be refreshed: offline");
+assert.equal(normalizeScopedModelsResponse({ patterns: ["a/*"], refreshError: "x" }).scopeState, "unknown");
+assert.equal(scopedPickerMode({ status: "ready", scope: refreshFailed, catalogCount: 3 }), "error");
+
+// The summary never repeats "all models" for an unscoped session.
+assert.equal(scopedActiveSummary(normalizeScopedModelsResponse({})), "All models (no scope saved)");
+assert.equal(scopedActiveSummary(full), "Project settings · 1 model");
+assert.doesNotMatch(scopedActiveSummary(normalizeScopedModelsResponse({ source: "none" })), /all models.*all models/i);
+
 assert.equal(scopedLayerSummary(null, "project"), "Inherits Global");
 assert.equal(scopedLayerSummary([], "project"), "All models (overrides Global)");
 assert.equal(scopedLayerSummary(null, "global"), "Not set: all models");
@@ -83,22 +99,34 @@ assert.deepEqual(visual.selected, ["openai/gpt-5", "retired/model-x", "anthropic
 assert.deepEqual(buildScopedSaveRequest(visual, { revision: "r1" }).body, {
   target: "global", patterns: ["openai/gpt-5", "retired/model-x", "anthropic/claude-fable-5"], revision: "r1",
 });
-assert.equal(scopedSaveNeedsConversion(visual), false);
+assert.deepEqual(scopedSaveDroppedPatterns(visual, buildScopedSaveRequest(visual, { revision: "r1" })), []);
 
 // Pattern layers open in pattern mode and saving them keeps the text as written.
 const patternScope = { ...full, source: "project", projectPatterns: ["anthropic/*", "openai/gpt-5"], models: catalog.slice(0, 2) };
 const patterned = createScopedEditorDraft({ scope: patternScope, catalog, target: "project" });
 assert.equal(patterned.mode, "patterns");
 assert.deepEqual(buildScopedSaveRequest(patterned, { revision: "r2" }).body.patterns, ["anthropic/*", "openai/gpt-5"]);
-assert.equal(scopedSaveNeedsConversion(patterned), false, "pattern mode never converts");
+assert.deepEqual(scopedSaveDroppedPatterns(patterned, buildScopedSaveRequest(patterned)), [], "saving the patterns as written drops nothing");
 
-// Converting to the checklist seeds from the resolved scope and requires confirmation.
-const converted = convertDraftToVisual(patterned, { scope: patternScope, catalog });
+// Conversion resolves only the current pattern lines, through the server, for any layer.
+assert.deepEqual(scopedPatternsToResolve("anthropic/*\nopenai/gpt-5\n\n retired/x \nopenai/gpt-5:high", catalog), ["anthropic/*", "openai/gpt-5:high"]);
+const edited = { ...patterned, patternsText: "retired/model-x\nanthropic/*\nopenai/gpt-5" };
+const converted = convertDraftToVisual(edited, { catalog, resolved: [catalog[1], catalog[0], { provider: "", id: "bad" }] });
 assert.equal(converted.mode, "visual");
-assert.deepEqual(converted.selected, ["anthropic/claude-fable-5", "anthropic/claude-haiku-5", "openai/gpt-5"]);
+assert.deepEqual(converted.selected, ["retired/model-x", "anthropic/claude-haiku-5", "anthropic/claude-fable-5", "openai/gpt-5"], "resolver order is kept where the pattern was; unavailable exact IDs stay");
+assert.deepEqual(converted.unknown, ["retired/model-x"]);
 assert.deepEqual(converted.convertedFrom, ["anthropic/*"]);
-assert.equal(scopedSaveNeedsConversion(converted), true);
-assert.equal(scopedSaveNeedsConversion(converted, "use-all"), false);
+assert.deepEqual(convertDraftToVisual(edited, { catalog }).selected, ["retired/model-x", "openai/gpt-5"], "no stale effective-scope models are used");
+assert.deepEqual(scopedSaveDroppedPatterns(converted, buildScopedSaveRequest(converted)), ["anthropic/*"]);
+assert.deepEqual(scopedSaveDroppedPatterns(converted, buildScopedSaveRequest(converted, { action: "use-all" }), "use-all"), []);
+
+// Patterns -> checklist -> patterns still asks, because the saved wildcard is gone from the text.
+const roundTrip = { ...converted, mode: "patterns", patternsText: converted.selected.join("\n") };
+assert.deepEqual(scopedSaveDroppedPatterns(roundTrip, buildScopedSaveRequest(roundTrip)), ["anthropic/*"]);
+const effortDraft = createScopedEditorDraft({ scope: { ...full, globalPatterns: ["openai/gpt-5:high"] }, catalog, target: "global" });
+assert.deepEqual(effortDraft.savedPatterns, ["openai/gpt-5:high"]);
+const effortVisual = convertDraftToVisual(effortDraft, { catalog, resolved: [catalog[3]] });
+assert.deepEqual(scopedSaveDroppedPatterns(effortVisual, buildScopedSaveRequest(effortVisual)), ["openai/gpt-5:high"], "effort suffixes are confirmed before they are dropped");
 
 // Clear selection never saves as "all models"; Use all and Inherit are explicit.
 const cleared = { ...visual, selected: [] };
@@ -124,6 +152,9 @@ const large = Array.from({ length: 5000 }, (_, index) => ({ provider: `p${index 
 const started = performance.now();
 for (const query of ["model-49", "p3", "Model 4999", ""]) filterScopedCatalog(large, query);
 assert.ok(performance.now() - started < 1500, "searching a 5000-model catalog should stay interactive");
+const grouped = groupScopedCatalog(catalog);
+assert.equal(filterScopedGroups(grouped, ""), grouped, "an empty query reuses the grouped catalog");
+assert.deepEqual(filterScopedGroups(grouped, "haiku"), filterScopedCatalog(catalog, "haiku"));
 
 // Browser wiring: unscoped pickers open the catalog, drafts keep choices local,
 // the editor is reachable from every entry point and stale results are dropped.
