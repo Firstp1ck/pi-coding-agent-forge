@@ -215,8 +215,9 @@ export function scopedPatternLines(text) {
  * Sending them in one request keeps conversion to a single round trip.
  */
 export function scopedPatternsToResolve(text, catalog) {
-  const classified = classifyScopedPatterns(scopedPatternLines(text), catalog);
-  return [...classified.patterns, ...classified.unknown];
+  const lines = scopedPatternLines(text);
+  const explicit = new Set(classifyScopedPatterns(lines, catalog).explicit);
+  return lines.filter((line) => !explicit.has(line));
 }
 
 /** Saved lines of both layers that only Pi's resolver can classify. */

@@ -118,7 +118,7 @@ assert.deepEqual(scopedSaveDroppedPatterns(patterned, buildScopedSaveRequest(pat
 
 // Conversion resolves the current pattern lines and the provider/model lines missing
 // from the catalog in one request, for any layer; exact catalog keys need no request.
-assert.deepEqual(scopedPatternsToResolve("anthropic/*\nopenai/gpt-5\n\n retired/x \nopenai/gpt-5:high", catalog), ["anthropic/*", "openai/gpt-5:high", "retired/x"]);
+assert.deepEqual(scopedPatternsToResolve("anthropic/*\nopenai/gpt-5\n\n retired/x \nopenai/gpt-5:high", catalog), ["anthropic/*", "retired/x", "openai/gpt-5:high"]);
 const edited = { ...patterned, patternsText: "retired/model-x\nanthropic/*\nopenai/gpt-5" };
 const converted = convertDraftToVisual(edited, { catalog, resolved: [catalog[1], catalog[0], { provider: "", id: "bad" }] });
 assert.equal(converted.mode, "visual");

@@ -206,7 +206,7 @@ test('checklist conversion resolves the current text for an inactive layer and k
   await patterns.fill('retired/model-x\nfake/*-alt');
   await editor.getByRole('button', { name: 'Use checklist' }).click();
   await expect(editor).toHaveAttribute('data-mode', 'visual');
-  expect(state.resolves).toEqual([{ query: state.gets.at(-1), patterns: ['fake/*-alt'] }]);
+  expect(state.resolves).toEqual([{ query: state.gets.at(-1), patterns: ['retired/model-x', 'fake/*-alt'] }]);
   await expect(editor.locator('.scoped-models-order-row')).toHaveText([/retired\/model-x.*unavailable/, /fake\/fake-model-alt/]);
 
   // Back to text and saving still asks, because the saved wildcard and effort are gone.
