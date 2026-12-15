@@ -294,6 +294,42 @@ try {
   const unconfiguredView = await buildScopedModelsView({ layers: { ...viewLayers, globalPatterns: null }, loadCatalog: failingCatalog, resolveModels: resolveAll });
   assert.equal(unconfiguredView.scopeState, "unconfigured", "an empty scope never loads the catalog");
 
+  // Many saves in one second keep the newest three backups; pruned names are not reused.
+  const burstProject = join(root, "burst-project");
+  await mkdir(join(burstProject, ".pi"), { recursive: true });
+  const burstFile = join(burstProject, ".pi", "settings.json");
+  await writeFile(burstFile, JSON.stringify({ enabledModels: ["fixture/initial"] }));
+  const fixedNow = new Date(Date.UTC(2026, 11, 15, 12, 0, 0));
+  const burstSettings = createScopedModelsSettings({ agentDir, backupRoot, now: () => fixedNow });
+  for (let index = 0; index <= 6; index += 1) {
+    const burstLayers = await burstSettings.readLayers(burstProject);
+    await burstSettings.writeLayer({ projectCwd: burstProject, target: "project", patterns: [`fixture/model-${index}`], revision: burstLayers.revision });
+  }
+  const burstBackupDir = burstSettings.backupDirectoryFor("project", burstFile);
+  const burstBackups = (await readdir(burstBackupDir)).filter((name) => name.startsWith(SCOPED_MODELS_BACKUP_PREFIX)).sort();
+  const burstVersions = [];
+  for (const name of burstBackups) burstVersions.push(JSON.parse(await readFile(join(burstBackupDir, name), "utf8")).enabledModels[0]);
+  assert.deepEqual(burstVersions, ["fixture/model-3", "fixture/model-4", "fixture/model-5"]);
+
+  // A stale lock that cannot be removed (it holds a file) fails within the deadline instead of spinning.
+  const stuckLock = `${burstFile}.lock`;
+  await mkdir(stuckLock);
+  await writeFile(join(stuckLock, "unrelated.txt"), "keep");
+  const stuckOld = new Date(Date.now() - 60_000);
+  await utimes(stuckLock, stuckOld, stuckOld);
+  let guardTimer;
+  const guard = new Promise((_, reject) => {
+    guardTimer = setTimeout(() => reject(new Error("lock wait did not stop at its deadline")), 2_000);
+  });
+  const stuckStarted = Date.now();
+  try {
+    await expectStatus(Promise.race([withPiSettingsFileLock(burstFile, async () => "ran", { timeoutMs: 100 }), guard]), 503, /busy/);
+  } finally {
+    clearTimeout(guardTimer);
+  }
+  assert.ok(Date.now() - stuckStarted >= 90, "the lock wait honours its timeout");
+  assert.equal(await readFile(join(stuckLock, "unrelated.txt"), "utf8"), "keep", "files inside a lock are never deleted");
+
   console.log("scoped-models-settings.test.mjs passed");
 } finally {
   await rm(root, { recursive: true, force: true });
