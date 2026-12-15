@@ -1,6 +1,7 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 export function agentBackend(value = "pi") {
   if (value !== "pi" && value !== "omp") throw new Error("--agent must be pi or omp");
@@ -9,6 +10,19 @@ export function agentBackend(value = "pi") {
 
 export function backendAgentDir(backend, env = process.env, home = homedir()) {
   return env.PI_CODING_AGENT_DIR || path.join(home, backend === "omp" ? env.PI_CONFIG_DIR || ".omp" : ".pi", "agent");
+}
+
+// Pi normalizes file URLs and Windows shell drive paths before resolving
+// relative arguments. A different interpretation writes to another profile.
+export function normalizePiProfilePath(value, home = homedir()) {
+  if (value.startsWith("file://")) return fileURLToPath(value);
+  if (value === "~") return home;
+  if (value.startsWith("~/") || (process.platform === "win32" && value.startsWith("~\\"))) return path.join(home, value.slice(2));
+  if (process.platform === "win32" && !value.includes("\\")) {
+    const drive = value.match(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i);
+    if (drive) return path.join(drive[1].toUpperCase() + ":\\", drive[2] || "");
+  }
+  return value;
 }
 
 /**
@@ -32,10 +46,7 @@ export function forwardedPiAgentDir(piArgs, spawnCwd, home = homedir()) {
     index++;
   }
   if (!selected) return "";
-  let expanded = selected;
-  if (expanded === "~") expanded = home;
-  else if (expanded.startsWith("~/") || (process.platform === "win32" && expanded.startsWith("~\\"))) expanded = path.join(home, expanded.slice(2));
-  return path.resolve(spawnCwd || process.cwd(), expanded);
+  return path.resolve(spawnCwd || process.cwd(), normalizePiProfilePath(selected, home));
 }
 
 /**
@@ -48,8 +59,7 @@ export function piProfileAgentDir({ piArgs, spawnCwd, env = process.env, home = 
   if (forwarded) return forwarded;
   const fromEnv = String(env.PI_CODING_AGENT_DIR || "").trim();
   if (!fromEnv) return path.join(home, ".pi", "agent");
-  const expanded = fromEnv === "~" ? home : fromEnv.startsWith("~/") || fromEnv.startsWith("~\\") ? path.join(home, fromEnv.slice(2)) : fromEnv;
-  return path.resolve(expanded);
+  return path.resolve(normalizePiProfilePath(fromEnv, home));
 }
 
 export function backendSessionDir(backend, agentDir, env = process.env, home = homedir()) {

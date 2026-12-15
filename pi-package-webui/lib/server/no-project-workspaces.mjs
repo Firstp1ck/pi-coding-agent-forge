@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, realpath } from "node:fs/promises";
 import path from "node:path";
+import { normalizePiProfilePath } from "../agent-backend.mjs";
 
 const LEAF_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -97,8 +98,8 @@ export function noProjectPiArgs(args, profileBase) {
     retained.push(arg);
     if (arg === "--agent-dir" && profileBase && args[i + 1]) {
       const value = args[++i];
-      // Pi expands ~ itself. Anchor relative paths before the private folder exists.
-      retained.push(/^~(?:[\\/]|$)/.test(value) || path.isAbsolute(value) ? value : path.resolve(profileBase, value));
+      // Leave absolute Pi inputs intact and anchor only relative paths.
+      retained.push(path.isAbsolute(normalizePiProfilePath(value)) ? value : path.resolve(profileBase, value));
       continue;
     }
     if (!arg.includes("=") && (VALUE_OPTIONS.has(arg) || (!BOOLEAN_OPTIONS.has(arg) && arg.startsWith("--") && args[i + 1] && !/^(?:-|@)/.test(args[i + 1])))) {

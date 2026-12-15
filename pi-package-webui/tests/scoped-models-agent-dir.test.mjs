@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { forwardedPiAgentDir, piProfileAgentDir } from "../lib/agent-backend.mjs";
 import { noProjectPiArgs } from "../lib/server/no-project-workspaces.mjs";
 
@@ -16,6 +16,18 @@ const STARTUP_TIMEOUT_MS = 90_000;
 // home directory and a relative value is relative to the directory Pi runs in.
 const home = resolve("/home/user");
 const spawnCwd = resolve("/work/project");
+const urlProfile = resolve("/profiles/with spaces #1");
+const profilePaths = [[pathToFileURL(urlProfile).href, urlProfile]];
+if (process.platform === "win32") {
+  for (const prefix of ["/c", "/mnt/c", "/cygdrive/c"]) profilePaths.push([prefix + "/profiles/x", "C:\\profiles\\x"]);
+}
+for (const [value, expected] of profilePaths) {
+  const cwd = process.platform === "win32" ? "D:\\work\\project" : spawnCwd;
+  const args = ["--agent-dir", value];
+  assert.equal(forwardedPiAgentDir(args, cwd), expected);
+  assert.equal(piProfileAgentDir({ piArgs: [], spawnCwd: cwd, env: { PI_CODING_AGENT_DIR: value } }), expected);
+  assert.equal(forwardedPiAgentDir(noProjectPiArgs(args, cwd), resolve("/private/tab")), expected);
+}
 const forwarded = noProjectPiArgs(["--agent-dir", "../shared", "--", "ignored"], spawnCwd);
 assert.equal(forwardedPiAgentDir(forwarded, resolve("/private/new-tab")), resolve(spawnCwd, "../shared"));
 assert.deepEqual(noProjectPiArgs(["--agent-dir", "~/shared"], spawnCwd), ["--agent-dir", "~/shared"]);
