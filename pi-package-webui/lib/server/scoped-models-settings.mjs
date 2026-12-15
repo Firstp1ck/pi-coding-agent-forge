@@ -211,8 +211,10 @@ export async function withPiSettingsFileLock(file, operation, { timeoutMs = PI_L
     }
     const info = await stat(lockDirectory).catch(() => null);
     if (info && Date.now() - info.mtimeMs > PI_LOCK_STALE_MS) {
-      await rmdir(lockDirectory).catch(() => {});
-      continue;
+      // rmdir only removes an empty directory, so files someone left inside the
+      // lock survive; when removal fails, wait and honour the deadline below.
+      const removed = await rmdir(lockDirectory).then(() => true, () => false);
+      if (removed) continue;
     }
     if (Date.now() >= deadline) {
       throw scopedModelsError(503, "The Pi settings file is busy. Try saving again.", "SETTINGS_LOCKED");
@@ -329,10 +331,19 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
       });
     }
     const stamp = backupTimestamp(now());
+    const stampName = `${SCOPED_MODELS_BACKUP_PREFIX}${stamp}`;
+    // Start after the highest name already used in this second: a free lower
+    // name was pruned, and reusing it would sort the new backup as the oldest.
+    let firstAttempt = 0;
+    for (const name of await readdir(directory)) {
+      if (name === stampName) firstAttempt = Math.max(firstAttempt, 1);
+      const match = name.startsWith(`${stampName}-`) ? /^\d{3}$/.exec(name.slice(stampName.length + 1)) : null;
+      if (match) firstAttempt = Math.max(firstAttempt, Number(match[0]) + 1);
+    }
     let backupFile;
-    for (let attempt = 0; attempt < 1_000; attempt += 1) {
+    for (let attempt = firstAttempt; attempt < 1_000; attempt += 1) {
       const suffix = attempt === 0 ? "" : `-${String(attempt).padStart(3, "0")}`;
-      const candidate = path.join(directory, `${SCOPED_MODELS_BACKUP_PREFIX}${stamp}${suffix}`);
+      const candidate = path.join(directory, `${stampName}${suffix}`);
       try {
         await writeExclusive(candidate, text, 0o600);
         backupFile = candidate;
