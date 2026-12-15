@@ -64,6 +64,8 @@ assert.equal(scopedPickerMode({ status: "ready", scope: refreshFailed, catalogCo
 
 // The summary never repeats "all models" for an unscoped session.
 assert.equal(scopedActiveSummary(normalizeScopedModelsResponse({})), "All models (no scope saved)");
+assert.equal(scopedActiveSummary(normalizeScopedModelsResponse({ source: "project", projectPatterns: [] })), "Project settings · all models");
+assert.match(scopedActiveSummary(normalizeScopedModelsResponse({ source: "global", patterns: ["gone/*"] })), /no matches.*cycles through all/);
 assert.equal(scopedActiveSummary(full), "Project settings · 1 model");
 assert.doesNotMatch(scopedActiveSummary(normalizeScopedModelsResponse({ source: "none" })), /all models.*all models/i);
 

@@ -71,9 +71,11 @@ export function scopedActiveSummary(scope) {
   const count = scope?.models?.length || 0;
   const models = `${count} ${count === 1 ? "model" : "models"}`;
   switch (scope?.scopeState) {
-    case "unconfigured": return "All models (no scope saved)";
+    case "unconfigured": return scope.source && scope.source !== "none"
+      ? `${scopedSourceLabel(scope.source)} · all models`
+      : "All models (no scope saved)";
     case "unknown": return `${scopedSourceLabel(scope.source)} · model list could not be loaded`;
-    case "unmatched": return `${scopedSourceLabel(scope.source)} · matches no available model, so all models are offered`;
+    case "unmatched": return `${scopedSourceLabel(scope.source)} · no matches. Ctrl/Cmd+P cycles through all available models.`;
     default: return `${scopedSourceLabel(scope?.source)} · ${models}`;
   }
 }
