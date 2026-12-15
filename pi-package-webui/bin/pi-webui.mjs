@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { agentBackend, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
+import { agentBackend, backendAgentDir, backendSessionDir, piProfileAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -3270,21 +3270,36 @@ async function getClaudeCodeUsageStatus() {
   };
 }
 
-let scopedModelsSettingsAccessor = null;
+const scopedModelsSettingsAccessors = new Map();
 
 /**
- * Shared accessor for Pi's saved model scope. Under OMP it still reads Pi's
- * agent directory, as before, and writes are refused by the route policy.
+ * Pi profile directory a process spawned in `spawnCwd` reads: a forwarded
+ * `--agent-dir` wins over PI_CODING_AGENT_DIR. Under OMP the forwarded flag
+ * has no Pi meaning, so the configured backend directory stays in use.
  */
-function scopedModelsSettings() {
-  if (!scopedModelsSettingsAccessor) {
-    const piAgentDir = process.env.PI_CODING_AGENT_DIR ? path.resolve(expandUserPath(process.env.PI_CODING_AGENT_DIR)) : path.join(homedir(), ".pi", "agent");
-    scopedModelsSettingsAccessor = createScopedModelsSettings({
+function piProfileAgentDirFor(spawnCwd) {
+  if (options.agent !== "pi") return agentDir;
+  return piProfileAgentDir({ piArgs: options.piArgs, spawnCwd: spawnCwd || options.cwd });
+}
+
+/**
+ * Accessor for Pi's saved model scope in the profile a process spawned in
+ * `spawnCwd` uses. Under OMP it still reads Pi's agent directory, as before,
+ * and writes are refused by the route policy.
+ */
+function scopedModelsSettings(spawnCwd) {
+  const piAgentDir = options.agent === "pi"
+    ? piProfileAgentDirFor(spawnCwd)
+    : process.env.PI_CODING_AGENT_DIR ? path.resolve(expandUserPath(process.env.PI_CODING_AGENT_DIR)) : path.join(homedir(), ".pi", "agent");
+  let accessor = scopedModelsSettingsAccessors.get(piAgentDir);
+  if (!accessor) {
+    accessor = createScopedModelsSettings({
       agentDir: piAgentDir,
       backupRoot: path.join(path.dirname(webuiSettingsFile()), "settings-backups"),
     });
+    scopedModelsSettingsAccessors.set(piAgentDir, accessor);
   }
-  return scopedModelsSettingsAccessor;
+  return accessor;
 }
 
 /**
@@ -3303,8 +3318,13 @@ async function scopedModelsContext(req, url, body = {}) {
   return { tab: null, cwd: target.cwd || "", projectCwd: target.cwd || "" };
 }
 
+/** Pi spawns a context's process in its cwd, which anchors a relative --agent-dir. */
+function scopedModelsSettingsForContext(context) {
+  return scopedModelsSettings(context.cwd || options.cwd);
+}
+
 async function resolveScopedModelLayers(context) {
-  const layers = await scopedModelsSettings().readLayers(context.projectCwd);
+  const layers = await scopedModelsSettingsForContext(context).readLayers(context.projectCwd);
   const effective = effectiveScopedModelPatterns({ cliPatterns: parseCliScopedModelPatterns(), ...layers });
   return { layers, ...effective };
 }
@@ -3319,7 +3339,7 @@ async function scopedModelCatalogForContext(context) {
 
 async function getScopedModelData(context, { tolerateRefreshFailure = false } = {}) {
   const view = await buildScopedModelsView({
-    layers: await scopedModelsSettings().readLayers(context.projectCwd),
+    layers: await scopedModelsSettingsForContext(context).readLayers(context.projectCwd),
     cliPatterns: parseCliScopedModelPatterns(),
     loadCatalog: () => scopedModelCatalogForContext(context),
     resolveModels: resolveScopedModelsFromPatterns,
@@ -3336,24 +3356,29 @@ async function resolveScopedModelPatternsPreview(context, body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object");
   if (!Array.isArray(body.patterns)) throw makeHttpError(400, "patterns must be an array of strings");
   const patterns = normalizeScopedModelPatternsInput(body.patterns);
-  if (!patterns.length) return { models: [] };
+  if (!patterns.length) return { models: [], matchedPatterns: [] };
   const catalog = await scopedModelCatalogForContext(context);
   // The checklist interleaves expansions with exact and unavailable IDs.
   // Retain the first matching line for each model, as Pi does when cycling.
+  // matchedPatterns also names lines whose models an earlier line claimed, so
+  // a fuzzy provider/model line is never mistaken for an unavailable ID.
   const matches = new Map();
+  const matchedPatterns = [];
   for (const pattern of patterns) {
-    for (const model of await resolveScopedModelsFromPatterns([pattern], catalog.models)) {
+    const resolved = await resolveScopedModelsFromPatterns([pattern], catalog.models);
+    if (resolved.length) matchedPatterns.push(pattern);
+    for (const model of resolved) {
       const key = modelKey(model);
       if (!matches.has(key)) matches.set(key, { ...model, scopePattern: pattern });
     }
   }
-  return { models: [...matches.values()] };
+  return { models: [...matches.values()], matchedPatterns };
 }
 
 async function saveScopedModelData(context, body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object");
   const target = normalizeScopedModelsTarget(body.target);
-  const saved = await scopedModelsSettings().writeLayer({
+  const saved = await scopedModelsSettingsForContext(context).writeLayer({
     projectCwd: context.projectCwd,
     target,
     patterns: body.patterns,
@@ -9693,11 +9718,11 @@ const draftModelsCache = { key: "", expiresAt: 0, data: null };
 const draftCommandsCache = new Map();
 const DRAFT_CATALOG_CACHE_TTL_MS = 10_000;
 
-async function draftModelCacheSignature(cwd) {
+async function draftModelCacheSignature(cwd, profileDir = agentDir) {
   const files = [
-    path.join(agentDir, "auth.json"),
-    path.join(agentDir, "models.json"),
-    path.join(agentDir, "settings.json"),
+    path.join(profileDir, "auth.json"),
+    path.join(profileDir, "models.json"),
+    path.join(profileDir, "settings.json"),
     cwd ? path.join(cwd, ".pi", "settings.json") : "",
   ].filter(Boolean);
   const stamps = await Promise.all(files.map(async (file) => {
@@ -9715,18 +9740,20 @@ async function getDraftModelData(cwd = "") {
   const effectiveCwd = cwd || options.cwd;
   const now = Date.now();
   const defaultsSignature = JSON.stringify(persistedSessionDefaults);
-  const signature = `${await draftModelCacheSignature(effectiveCwd)}|webuiDefaults:${defaultsSignature}`;
+  // A draft's Pi process would read the profile a forwarded --agent-dir selects.
+  const profileDir = piProfileAgentDirFor(effectiveCwd);
+  const signature = `${await draftModelCacheSignature(effectiveCwd, profileDir)}|webuiDefaults:${defaultsSignature}`;
   if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
     return draftModelsCache.data;
   }
-  const settingsManager = SettingsManager.create(effectiveCwd, agentDir);
+  const settingsManager = SettingsManager.create(effectiveCwd, profileDir);
   let models = [];
   if (options.agent === "pi" && typeof piCodingAgentSdk.ModelRuntime?.create === "function") {
     let runtime = null;
     try {
       runtime = await piCodingAgentSdk.ModelRuntime.create({
-        authPath: path.join(agentDir, "auth.json"),
-        modelsPath: path.join(agentDir, "models.json"),
+        authPath: path.join(profileDir, "auth.json"),
+        modelsPath: path.join(profileDir, "models.json"),
       });
       const available = typeof runtime.getAvailable === "function"
         ? await runtime.getAvailable()
@@ -11247,7 +11274,7 @@ function cliSessionDefaultOverrides(piArgs = options.piArgs) {
 }
 
 function webuiDefaultsPayload(cwd = options.cwd, settingsManager = null) {
-  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, agentDir);
+  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, piProfileAgentDirFor(cwd || options.cwd));
   const piProvider = typeof manager?.getDefaultProvider === "function" ? String(manager.getDefaultProvider() || "").trim() : "";
   const piModelId = typeof manager?.getDefaultModel === "function" ? String(manager.getDefaultModel() || "").trim() : "";
   const piModel = piProvider && piModelId ? { provider: piProvider, modelId: piModelId } : null;

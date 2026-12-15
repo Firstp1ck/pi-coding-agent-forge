@@ -15,13 +15,19 @@ import {
   filterScopedGroups,
   groupScopedCatalog,
   scopedActiveSummary,
+  scopedLinesNeedingResolution,
+  scopedMatchedLines,
   scopedPatternsToResolve,
   scopedPickerMode,
   scopedSaveDroppedPatterns,
+  scopedStartupModel,
+  scopeSensitiveRequestKey,
+  tabScopedModelsOwnerKeyFor,
   toggleScopedKeys,
 } from "../public/scoped-models-editor.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const app = await readFile(join(root, "public", "app.js"), "utf8");
 const catalog = [
   { provider: "anthropic", id: "claude-fable-5", name: "Claude Fable 5" },
   { provider: "anthropic", id: "claude-haiku-5", name: "Claude Haiku 5" },
@@ -110,8 +116,9 @@ assert.equal(patterned.mode, "patterns");
 assert.deepEqual(buildScopedSaveRequest(patterned, { revision: "r2" }).body.patterns, ["anthropic/*", "openai/gpt-5"]);
 assert.deepEqual(scopedSaveDroppedPatterns(patterned, buildScopedSaveRequest(patterned)), [], "saving the patterns as written drops nothing");
 
-// Conversion resolves only the current pattern lines, through the server, for any layer.
-assert.deepEqual(scopedPatternsToResolve("anthropic/*\nopenai/gpt-5\n\n retired/x \nopenai/gpt-5:high", catalog), ["anthropic/*", "openai/gpt-5:high"]);
+// Conversion resolves the current pattern lines and the provider/model lines missing
+// from the catalog in one request, for any layer; exact catalog keys need no request.
+assert.deepEqual(scopedPatternsToResolve("anthropic/*\nopenai/gpt-5\n\n retired/x \nopenai/gpt-5:high", catalog), ["anthropic/*", "openai/gpt-5:high", "retired/x"]);
 const edited = { ...patterned, patternsText: "retired/model-x\nanthropic/*\nopenai/gpt-5" };
 const converted = convertDraftToVisual(edited, { catalog, resolved: [catalog[1], catalog[0], { provider: "", id: "bad" }] });
 assert.equal(converted.mode, "visual");
@@ -136,6 +143,67 @@ const effortDraft = createScopedEditorDraft({ scope: { ...full, globalPatterns: 
 assert.deepEqual(effortDraft.savedPatterns, ["openai/gpt-5:high"]);
 const effortVisual = convertDraftToVisual(effortDraft, { catalog, resolved: [catalog[3]] });
 assert.deepEqual(scopedSaveDroppedPatterns(effortVisual, buildScopedSaveRequest(effortVisual)), ["openai/gpt-5:high"], "effort suffixes are confirmed before they are dropped");
+
+// Pi matches provider/model prefixes: openai/gpt-5 selects openai/gpt-5-mini when no
+// exact gpt-5 exists. The resolver's answer makes such lines patterns, in any layer,
+// while IDs it cannot match stay unavailable entries.
+const miniCatalog = [
+  { provider: "openai", id: "gpt-5-mini", name: "GPT-5 mini" },
+  { provider: "anthropic", id: "claude-haiku-5", name: "Claude Haiku 5" },
+];
+const fuzzyScope = normalizeScopedModelsResponse({
+  ...full,
+  globalPatterns: ["anthropic/claude-haiku-5", "openai/gpt-5", "retired/model-x"],
+  projectPatterns: ["retired/model-x", "openai/gpt-5", "anthropic/*"],
+  projectAvailable: true,
+});
+assert.deepEqual(scopedLinesNeedingResolution(fuzzyScope, miniCatalog), ["openai/gpt-5", "retired/model-x"], "both layers are checked in one request, without duplicates");
+assert.deepEqual(scopedLinesNeedingResolution(normalizeScopedModelsResponse({ ...full, globalPatterns: ["anthropic/claude-haiku-5"], projectPatterns: null }), miniCatalog), [], "exact keys need no request");
+const fuzzyMatched = scopedMatchedLines({ models: [{ ...miniCatalog[0], scopePattern: "openai/gpt-5" }], matchedPatterns: ["openai/gpt-5"] });
+assert.deepEqual([...scopedMatchedLines({ models: [{ ...miniCatalog[1], scopePattern: "anthropic/*" }], matchedPatterns: ["anthropic/*", "anthropic/claude-h"] })], ["anthropic/*", "anthropic/claude-h"], "a line whose models an earlier line claimed still counts as matched");
+assert.deepEqual(classifyScopedPatterns(["openai/gpt-5", "retired/model-x"], miniCatalog), { explicit: [], unknown: ["openai/gpt-5", "retired/model-x"], patterns: [] });
+assert.deepEqual(classifyScopedPatterns(["openai/gpt-5", "retired/model-x"], miniCatalog, fuzzyMatched), { explicit: [], unknown: ["retired/model-x"], patterns: ["openai/gpt-5"] });
+const fuzzyGlobal = createScopedEditorDraft({ scope: fuzzyScope, catalog: miniCatalog, target: "global", matched: fuzzyMatched });
+assert.equal(fuzzyGlobal.mode, "patterns", "a fuzzy line opens in pattern mode instead of reading as unavailable");
+assert.deepEqual(fuzzyGlobal.unknown, ["retired/model-x"]);
+assert.deepEqual(fuzzyGlobal.savedPatterns, ["openai/gpt-5"]);
+const fuzzyProject = createScopedEditorDraft({ scope: fuzzyScope, catalog: miniCatalog, target: "project", matched: fuzzyMatched });
+assert.deepEqual(fuzzyProject.savedPatterns, ["openai/gpt-5", "anthropic/*"], "the inactive layer uses the same classification");
+const fuzzyVisual = convertDraftToVisual(fuzzyProject, {
+  catalog: miniCatalog,
+  resolved: [{ ...miniCatalog[0], scopePattern: "openai/gpt-5" }, { ...miniCatalog[1], scopePattern: "anthropic/*" }],
+  matched: new Set(["openai/gpt-5", "anthropic/*"]),
+});
+assert.deepEqual(fuzzyVisual.selected, ["retired/model-x", "openai/gpt-5-mini", "anthropic/claude-haiku-5"], "interleaved order is kept and the missing ID stays");
+assert.deepEqual(fuzzyVisual.unknown, ["retired/model-x"]);
+assert.deepEqual(scopedSaveDroppedPatterns(fuzzyVisual, buildScopedSaveRequest(fuzzyVisual)), ["openai/gpt-5", "anthropic/*"], "replacing the fuzzy line asks first");
+const editedFuzzy = convertDraftToVisual({ ...fuzzyGlobal, patternsText: "openai/gpt-5\nretired/model-x" }, {
+  catalog: miniCatalog, resolved: [{ ...miniCatalog[0], scopePattern: "openai/gpt-5" }], matched: new Set(["openai/gpt-5"]),
+});
+assert.deepEqual(editedFuzzy.selected, ["openai/gpt-5-mini", "retired/model-x"], "edited fuzzy lines resolve as patterns too");
+
+// Draft preview: Pi starts with its saved default when the scope contains it,
+// otherwise the first scoped model; explicit WebUI or --model overrides decide instead.
+const scopeOrder = [miniCatalog[1], miniCatalog[0]];
+assert.equal(scopedStartupModel({ scopedModels: scopeOrder, piDefault: { provider: "openai", modelId: "gpt-5-mini" }, modelSource: "pi" }), miniCatalog[0]);
+assert.equal(scopedStartupModel({ scopedModels: scopeOrder, piDefault: { provider: "fake", modelId: "outside" }, modelSource: "pi" }), miniCatalog[1], "a default outside the scope falls back to the first scoped model");
+assert.equal(scopedStartupModel({ scopedModels: scopeOrder, piDefault: null, modelSource: "none" }), miniCatalog[1]);
+assert.equal(scopedStartupModel({ scopedModels: scopeOrder, piDefault: null, modelSource: "webui" }), null);
+assert.equal(scopedStartupModel({ scopedModels: scopeOrder, piDefault: null, modelSource: "cli" }), null);
+assert.equal(scopedStartupModel({ scopedModels: [], piDefault: { provider: "openai", modelId: "gpt-5-mini" }, modelSource: "pi" }), null, "without a scope the normal defaults apply");
+assert.match(app, /function resolveDraftPreviewModel\(models = availableModels\) \{[\s\S]{0,400}scopedStartupModel\(\{[\s\S]{0,300}footerScopedModelScope\.models/, "the draft preview uses the resolved scope in Pi order");
+assert.match(app, /onSaved\(scope, target\) \{[\s\S]{0,400}applyFooterScopedModelsResult\(serial, \{ scope \}\);[\s\S]{0,200}if \(!target\.tabId\) syncDraftPreviewState\(\);/, "a save updates the draft preview before the change event arrives");
+
+// A tab keeps its ID across a workspace change; its cwd separates scope owners and in-flight GETs.
+assert.notEqual(tabScopedModelsOwnerKeyFor("t1", "/work/a"), tabScopedModelsOwnerKeyFor("t1", "/work/b"));
+assert.match(app, /function tabScopedModelsOwnerKey\(tabId\) \{\s*return tabScopedModelsOwnerKeyFor\(tabId, tabs\.find/);
+assert.match(app, /case "webui_cwd_changed":[\s\S]{0,1200}changedTab\.cwd = event\.cwd;[\s\S]{0,300}refreshModels\(tabContext\)/, "a workspace change drops the old list and reloads it");
+assert.notEqual(scopeSensitiveRequestKey("/api/scoped-models", { revision: 0, cwd: "/a" }), scopeSensitiveRequestKey("/api/scoped-models", { revision: 0, cwd: "/b" }));
+assert.notEqual(scopeSensitiveRequestKey("/api/models?x=1", { revision: 0 }), scopeSensitiveRequestKey("/api/models?x=1", { revision: 1 }), "a scope save starts a new catalog request");
+assert.equal(scopeSensitiveRequestKey("/api/commands", { revision: 3, cwd: "/a" }), "", "other endpoints keep their coalescing");
+assert.equal(scopeSensitiveRequestKey("/api/models-extra", { revision: 3 }), "");
+assert.match(app, /function scopedModelsGetKey\(path, tabId\) \{\s*return scopeSensitiveRequestKey\(path, \{\s*revision: scopedModelsRequestRevision,/);
+assert.match(app, /const requestKey = .*\$\{scopedModelsGetKey\(path, scoped \? tabId : null\)\}`;/, "GET coalescing includes the scope revision and tab cwd");
 
 // Clear selection never saves as "all models"; Use all and Inherit are explicit.
 const cleared = { ...visual, selected: [] };
@@ -167,7 +235,6 @@ assert.deepEqual(filterScopedGroups(grouped, "haiku"), filterScopedCatalog(catal
 
 // Browser wiring: unscoped pickers open the catalog, drafts keep choices local,
 // the editor is reachable from every entry point and stale results are dropped.
-const app = await readFile(join(root, "public", "app.js"), "utf8");
 const settings = await readFile(join(root, "public", "settings-workspace.mjs"), "utf8");
 const worker = await readFile(join(root, "public", "service-worker.js"), "utf8");
 assert.match(app, /from "\.\/scoped-models-editor\.mjs"/);
@@ -180,7 +247,7 @@ assert.match(app, /function footerScopedPickerMode\(\) \{\s*if \(footerScopedMod
 assert.match(app, /onSelect: draft \? item => \{\s*if \(!owner\.isCurrent\(\)\) return;\s*setActiveDraftSelection\(\{ model: item\.model \}\);/, "draft catalog choices stay on the draft until the first prompt");
 assert.match(app, /case "scoped-models":\s*openScopedModelsEditor\(\);/);
 assert.match(app, /id: "native:scoped-models"[^\n]*available: agentBackend !== "omp"[^\n]*run: \(\) => openScopedModelsEditor\(\)/);
-assert.match(app, /event\?\.type === "scoped_models_changed"\) \{\s*refreshScopedModelsAfterChange\(\);/);
+assert.match(app, /event\?\.type === "scoped_models_changed"\) \{\s*scopedModelsRequestRevision \+= 1;\s*refreshScopedModelsAfterChange\(\);/, "a scope change must not join a GET started before the save");
 assert.match(app, /method: "PUT", body, \.\.\.scopedModelsRequestOptions\(target\)/);
 assert.match(settings, /\['models', 'resources', 'Model cycling', 'native:scoped-models'/);
 assert.doesNotMatch(app, /editing remains TUI-only|full native scoped-models editor is still TUI-only/);

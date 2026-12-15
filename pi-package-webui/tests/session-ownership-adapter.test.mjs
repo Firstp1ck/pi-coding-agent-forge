@@ -34,6 +34,7 @@ let latestMessagesSessionKey='tab-a|session-a', transientMessages=[], latestStat
 const tabMessagesCache=new Map([[activeTabId,{messages:latestMessages}]]);
 const tabStatsCache=new Map([[activeTabId,latestStats]]), tabStateCache=new Map();
 const liveToolRuns=new Map(), inFlightGetRequests=new Map();
+const scopedModelsGetKey=()=>"";
 const fileViews=new Map([[activeTabId,{dirty:true,text:'unsaved file'}]]);
 const queued=[], connected=[], refreshed=[], errors=[], network=[];
 const queueMicrotask=fn=>queued.push(fn);

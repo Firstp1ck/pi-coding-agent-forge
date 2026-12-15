@@ -232,6 +232,7 @@ test("app.js api() + apiUncached() evict hung GET dedup entries on header and bo
     activeTabId: "tab-1",
     activeTabGeneration: 1,
     inFlightGetRequests: new Map(),
+    scopedModelsGetKey: () => "",
     scopedApiPath: (path, tabId) => `${path}?tab=${tabId}`,
     setBackendOffline: (offline, err) => offlineCalls.push({ offline, err }),
     fetch: (url, init) => {

@@ -19,7 +19,7 @@ import {
 } from "./git-footer-controller.mjs";
 import { createSidebarUpdateMenu } from "./sidebar-update-menu.mjs";
 import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
-import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMode, scopedSourceLabel } from "./scoped-models-editor.mjs";
+import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMode, scopedSourceLabel, scopedStartupModel, scopeSensitiveRequestKey, tabScopedModelsOwnerKeyFor } from "./scoped-models-editor.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
 import { createSessionShelves } from "./session-shelves.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
@@ -9862,12 +9862,27 @@ function scopedApiPath(path, tabId = activeTabId, cwd) {
 // Identical GET requests that overlap in time (boot fans out several refresh paths that ask for
 // the same catalogs) share one in-flight fetch. Callers still get their own resolved value.
 const inFlightGetRequests = new Map();
+// Bumped when a saved model scope changes, so a refresh never joins a GET that
+// started before the save and can still return the old list.
+let scopedModelsRequestRevision = 0;
+
+/**
+ * Coalescing suffix for GETs that depend on the saved scope or the tab's
+ * workspace. A tab keeps its ID when its workspace changes, so its cwd keeps a
+ * request for the new workspace from joining one for the old.
+ */
+function scopedModelsGetKey(path, tabId) {
+  return scopeSensitiveRequestKey(path, {
+    revision: scopedModelsRequestRevision,
+    cwd: tabId ? tabs.find((tab) => tab.id === tabId)?.cwd || "" : "",
+  });
+}
 
 async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scoped = true, signal, timeoutMs } = {}) {
   const url = scoped ? scopedApiPath(path, tabId, cwd) : path;
   const normalizedMethod = String(method || "GET").toUpperCase();
   if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
-    const requestKey = scoped ? `${activeTabGeneration}:${url}` : url;
+    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}`;
     const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
     const request = apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs }).finally(() => {
@@ -17262,11 +17277,23 @@ function setActiveDraftSelection(patch = {}) {
   return next;
 }
 
+/**
+ * The model a draft's Pi process starts with. Without a selection or a WebUI or
+ * --model override, Pi starts with its saved default when the scope contains
+ * it, otherwise with the first model of the resolved scope.
+ */
 function resolveDraftPreviewModel(models = availableModels) {
   const selected = activeDraftSelection()?.model;
   if (selected?.provider && selected?.id) {
     return models.find((m) => m?.provider === selected.provider && m?.id === selected.id) || selected;
   }
+  const startup = scopedStartupModel({
+    // footerScopedModelScope keeps the server's Pi order; the footer may show a custom order.
+    scopedModels: footerScopedModelOwnerKey === activeScopedModelsOwnerKey() && footerScopedModelStatus === "ready" ? footerScopedModelScope.models : [],
+    piDefault: webuiDefaults.piDefaults?.model,
+    modelSource: webuiDefaults.sources?.model,
+  });
+  if (startup) return models.find((m) => m?.provider === startup.provider && m?.id === startup.id) || startup;
   if (draftModelDefaults.provider && draftModelDefaults.model) {
     return models.find((m) => m?.provider === draftModelDefaults.provider && m?.id === draftModelDefaults.model)
       || { provider: draftModelDefaults.provider, id: draftModelDefaults.model, name: draftModelDefaults.model };
@@ -23961,7 +23988,7 @@ function footerModelPickerRenderKey() {
 }
 
 function tabScopedModelsOwnerKey(tabId) {
-  return `tab:${tabId}`;
+  return tabScopedModelsOwnerKeyFor(tabId, tabs.find((tab) => tab.id === tabId)?.cwd || "");
 }
 
 function draftScopedModelsOwnerKey(draftContext) {
@@ -44720,6 +44747,8 @@ const scopedModelsEditor = createScopedModelsEditor({
     if (!isCurrentTabOrDraftTarget(target)) return;
     const serial = beginFooterScopedModelsLoad(target.tabId ? tabScopedModelsOwnerKey(target.tabId) : draftScopedModelsOwnerKey(target));
     applyFooterScopedModelsResult(serial, { scope });
+    // The draft's startup model follows the scope; do not wait for the change event.
+    if (!target.tabId) syncDraftPreviewState();
     renderFooter();
     if (scope.refreshError) {
       addEvent(scope.refreshError, "warn");
@@ -49365,6 +49394,7 @@ function handleEvent(event) {
     return;
   }
   if (event?.type === "scoped_models_changed") {
+    scopedModelsRequestRevision += 1;
     refreshScopedModelsAfterChange();
     return;
   }
@@ -49584,8 +49614,16 @@ function handleEvent(event) {
       resetFileTreeState();
       renderAppRunnerControls();
       renderWidgets();
+      {
+        // The tab keeps its ID, so record the new cwd now: the scoped list of the
+        // old workspace stops matching the owner key even if the reload fails.
+        const changedTab = tabs.find((tab) => tab.id === (event.tabId || activeTabId));
+        if (changedTab && event.cwd) changedTab.cwd = event.cwd;
+      }
       renderTabs();
-      refreshTabs().catch((error) => addEvent(error.message, "error"));
+      refreshTabs()
+        .then(() => (isCurrentTabContext(tabContext) ? refreshModels(tabContext) : undefined))
+        .catch((error) => addEvent(error.message, "error"));
       refreshFileTreeRoot(tabContext).catch((error) => addEvent(error.message, "error"));
       refreshAppRunners(tabContext).catch((error) => addEvent(error.message, "error"));
       scheduleRefreshFooter();

@@ -271,7 +271,15 @@ try {
   assert.equal(withEffort.status, 200, JSON.stringify(withEffort.json));
   assert.deepEqual(withEffort.json.data.models.map((model) => model.scopePattern), ["fake/fake-model-alt:high", "fake/fake-model"]);
   assert.deepEqual(withEffort.json.data.models.map((model) => `${model.provider}/${model.id}`), ["fake/fake-model-alt", "fake/fake-model"]);
-  assert.deepEqual((await preview({ patterns: [] })).json, { ok: true, data: { models: [] } });
+  assert.deepEqual((await preview({ patterns: [] })).json, { ok: true, data: { models: [], matchedPatterns: [] } });
+  // Pi matches provider/model prefixes, so fake/fake-model-al names fake-model-alt. The
+  // preview reports it as matched even when an earlier wildcard already claimed the model.
+  const fuzzy = await preview({ patterns: ["fake/*", "fake/fake-model-al", "gone/model"] });
+  assert.equal(fuzzy.status, 200, JSON.stringify(fuzzy.json));
+  assert.deepEqual(fuzzy.json.data.matchedPatterns, ["fake/*", "fake/fake-model-al"]);
+  assert.deepEqual(fuzzy.json.data.models.map((model) => model.scopePattern), ["fake/*", "fake/*"]);
+  const fuzzyAlone = await preview({ patterns: ["fake/fake-model-al"] });
+  assert.deepEqual(fuzzyAlone.json.data.models.map((model) => `${model.provider}/${model.id}:${model.scopePattern}`), ["fake/fake-model-alt:fake/fake-model-al"]);
   assert.deepEqual((await preview({ patterns: ["nobody/*"] })).json.data.models, []);
   for (const body of [{ patterns: null }, { patterns: "fake/*" }, { patterns: [42] }, { patterns: ["a\nb"] }, {}]) {
     assert.equal((await preview(body)).status, 400, JSON.stringify(body));

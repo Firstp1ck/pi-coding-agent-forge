@@ -11,6 +11,47 @@ export function backendAgentDir(backend, env = process.env, home = homedir()) {
   return env.PI_CODING_AGENT_DIR || path.join(home, backend === "omp" ? env.PI_CONFIG_DIR || ".omp" : ".pi", "agent");
 }
 
+/**
+ * The agent directory a forwarded `--agent-dir <dir>` selects, as Pi's own
+ * argument parser reads it: only the separate-value form, the last occurrence
+ * before `--` wins, `~` expands to the home directory and a relative value
+ * resolves against the directory Pi is spawned in.
+ *
+ * @param {string[]} piArgs Arguments WebUI forwards to Pi.
+ * @param {string} spawnCwd Working directory of the Pi process.
+ * @param {string} [home] Home directory for `~` expansion.
+ * @returns {string} Absolute directory, or "" when the flag is absent or has no value.
+ */
+export function forwardedPiAgentDir(piArgs, spawnCwd, home = homedir()) {
+  let selected = "";
+  const args = Array.isArray(piArgs) ? piArgs : [];
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--") break;
+    if (args[index] !== "--agent-dir") continue;
+    selected = typeof args[index + 1] === "string" ? args[index + 1] : "";
+    index++;
+  }
+  if (!selected) return "";
+  let expanded = selected;
+  if (expanded === "~") expanded = home;
+  else if (expanded.startsWith("~/") || (process.platform === "win32" && expanded.startsWith("~\\"))) expanded = path.join(home, expanded.slice(2));
+  return path.resolve(spawnCwd || process.cwd(), expanded);
+}
+
+/**
+ * Pi's effective profile directory for a process spawned in `spawnCwd`:
+ * a forwarded `--agent-dir` overrides PI_CODING_AGENT_DIR, which overrides
+ * the default `~/.pi/agent`.
+ */
+export function piProfileAgentDir({ piArgs, spawnCwd, env = process.env, home = homedir() }) {
+  const forwarded = forwardedPiAgentDir(piArgs, spawnCwd, home);
+  if (forwarded) return forwarded;
+  const fromEnv = String(env.PI_CODING_AGENT_DIR || "").trim();
+  if (!fromEnv) return path.join(home, ".pi", "agent");
+  const expanded = fromEnv === "~" ? home : fromEnv.startsWith("~/") || fromEnv.startsWith("~\\") ? path.join(home, fromEnv.slice(2)) : fromEnv;
+  return path.resolve(expanded);
+}
+
 export function backendSessionDir(backend, agentDir, env = process.env, home = homedir()) {
   const local = path.join(agentDir, "sessions");
   if (backend !== "omp" || process.platform !== "linux" || !path.isAbsolute(env.XDG_DATA_HOME || "")) return local;

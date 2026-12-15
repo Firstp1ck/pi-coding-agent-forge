@@ -42,6 +42,44 @@ export function normalizeScopedModelsResponse(data) {
 }
 
 /**
+ * The model Pi starts a new session with when nothing selects one explicitly:
+ * the saved Pi default if the resolved scope contains it, otherwise the first
+ * scoped model in Pi's cycle order. Returns null without a scope, or when a
+ * WebUI default or a --model launch argument decides instead.
+ *
+ * @param {object} options
+ * @param {Array} options.scopedModels Resolved scope in Pi's order.
+ * @param {{provider: string, modelId: string}|null} options.piDefault Pi's saved default.
+ * @param {string} options.modelSource Where the effective default comes from: cli, webui, pi or none.
+ */
+export function scopedStartupModel({ scopedModels, piDefault, modelSource } = {}) {
+  if (modelSource === "cli" || modelSource === "webui") return null;
+  const scoped = Array.isArray(scopedModels) ? scopedModels.filter((model) => scopedModelKey(model)) : [];
+  if (!scoped.length) return null;
+  const saved = piDefault?.provider && piDefault?.modelId
+    ? scoped.find((model) => model.provider === piDefault.provider && model.id === piDefault.modelId)
+    : null;
+  return saved || scoped[0];
+}
+
+/** Footer scope owner of a tab. A tab keeps its ID across a workspace change, so its cwd is part of the owner. */
+export function tabScopedModelsOwnerKeyFor(tabId, cwd = "") {
+  return `tab:${tabId}:${cwd || ""}`;
+}
+
+const SCOPE_SENSITIVE_GET_PATH = /^\/api\/(?:models|scoped-models)(?:[?#]|$)/;
+
+/**
+ * Extra coalescing key for GETs whose answer depends on the saved scope or the
+ * tab's workspace; "" for any other path, so their coalescing is unchanged.
+ * `revision` changes on every scope save, and `cwd` on a workspace change.
+ */
+export function scopeSensitiveRequestKey(path, { revision = 0, cwd = "" } = {}) {
+  if (!SCOPE_SENSITIVE_GET_PATH.test(String(path || ""))) return "";
+  return `|scope:${revision}:${cwd || ""}`;
+}
+
+/**
  * Chooses what the footer model picker shows.
  * Returns one of loading, error, no-models, unconfigured, unmatched, matched or empty.
  */
@@ -104,8 +142,11 @@ export function defaultScopedTarget(scope) {
  * `explicit` are exact catalog keys, `unknown` look like provider/model IDs that are
  * missing from the catalog (kept unless removed), and `patterns` need pattern mode:
  * wildcards, bare model IDs and effort suffixes such as `provider/model:high`.
+ * `matched` holds provider/model lines Pi's resolver matched although they are not
+ * catalog keys (Pi matches `openai/gpt-5` to `openai/gpt-5-mini`); they are
+ * patterns, not unavailable IDs.
  */
-export function classifyScopedPatterns(patterns, catalog) {
+export function classifyScopedPatterns(patterns, catalog, matched = null) {
   const keys = new Set((Array.isArray(catalog) ? catalog : []).map(scopedModelKey).filter(Boolean));
   const result = { explicit: [], unknown: [], patterns: [] };
   for (const raw of Array.isArray(patterns) ? patterns : []) {
@@ -124,6 +165,10 @@ export function classifyScopedPatterns(patterns, catalog) {
       result.patterns.push(entry);
       continue;
     }
+    if (matched?.has(entry)) {
+      result.patterns.push(entry);
+      continue;
+    }
     result.unknown.push(entry);
   }
   return result;
@@ -137,9 +182,9 @@ function layerPatterns(scope, target) {
  * Builds editor state for one target layer. A layer that uses patterns the
  * checklist cannot express opens in pattern mode so nothing is converted silently.
  */
-export function createScopedEditorDraft({ scope, catalog, target }) {
+export function createScopedEditorDraft({ scope, catalog, target, matched = null }) {
   const saved = layerPatterns(scope, target);
-  const classified = classifyScopedPatterns(saved || [], catalog);
+  const classified = classifyScopedPatterns(saved || [], catalog, matched);
   const needsPatterns = classified.patterns.length > 0;
   const selected = [];
   for (const entry of saved || []) {
@@ -164,9 +209,31 @@ export function scopedPatternLines(text) {
   return String(text ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
 }
 
-/** Pattern lines the checklist cannot express and that need Pi's resolver to expand. */
+/**
+ * Lines that need Pi's resolver: patterns the checklist cannot express, and
+ * provider/model lines missing from the catalog, which Pi may still match.
+ * Sending them in one request keeps conversion to a single round trip.
+ */
 export function scopedPatternsToResolve(text, catalog) {
-  return classifyScopedPatterns(scopedPatternLines(text), catalog).patterns;
+  const classified = classifyScopedPatterns(scopedPatternLines(text), catalog);
+  return [...classified.patterns, ...classified.unknown];
+}
+
+/** Saved lines of both layers that only Pi's resolver can classify. */
+export function scopedLinesNeedingResolution(scope, catalog) {
+  const lines = [...(scope?.globalPatterns || []), ...(scope?.projectPatterns || [])];
+  const unknown = classifyScopedPatterns(lines, catalog).unknown;
+  return unknown.filter((entry, index) => unknown.indexOf(entry) === index);
+}
+
+/**
+ * Lines the resolver matched to at least one model: its `matchedPatterns`, which
+ * also names lines whose models an earlier line claimed, plus `scopePattern` tags.
+ */
+export function scopedMatchedLines(result) {
+  const models = Array.isArray(result) ? result : Array.isArray(result?.models) ? result.models : [];
+  const named = Array.isArray(result?.matchedPatterns) ? result.matchedPatterns : [];
+  return new Set([...named, ...models.map((model) => model?.scopePattern)].filter((pattern) => typeof pattern === "string" && pattern));
 }
 
 /**
@@ -174,9 +241,9 @@ export function scopedPatternsToResolve(text, catalog) {
  * unknown IDs keep their line position. Each expansion belongs to the first
  * pattern that matched it, including when exact IDs separate two wildcards.
  */
-export function convertDraftToVisual(draft, { catalog, resolved = [] }) {
+export function convertDraftToVisual(draft, { catalog, resolved = [], matched = scopedMatchedLines(resolved) }) {
   const lines = scopedPatternLines(draft.patternsText);
-  const classified = classifyScopedPatterns(lines, catalog);
+  const classified = classifyScopedPatterns(lines, catalog, matched);
   const byPattern = new Map();
   for (const model of resolved) {
     const key = scopedModelKey(model);
@@ -361,7 +428,7 @@ export function createScopedModelsEditor({
       message: "Choose the models the footer offers and Ctrl/Cmd+P cycles through. Web UI uses a saved list right away; Pi's own model cycling picks it up when a session starts.",
       searchPlaceholder: "Search models or providers…",
     });
-    const current = { generation, target, scope: null, catalog: [], groups: [], draft: null, busy: null, conflict: false, focusFallbacks: [], keydown: null };
+    const current = { generation, target, scope: null, catalog: [], groups: [], matched: new Set(), draft: null, busy: null, conflict: false, focusFallbacks: [], keydown: null };
     session = current;
     // Listen on the document so Ctrl/Cmd+S still saves when a re-render or a
     // disabled control has moved focus to <body>.
@@ -394,8 +461,10 @@ export function createScopedModelsEditor({
       current.groups = groupScopedCatalog(current.catalog);
       current.scope = normalizeScopedModelsResponse(scope);
       current.conflict = false;
+      current.matched = await matchedSavedLines(current);
+      if (!owns(current)) return;
       const nextTarget = target && (target === "global" || current.scope.projectAvailable) ? target : defaultScopedTarget(current.scope);
-      current.draft = createScopedEditorDraft({ scope: current.scope, catalog: current.catalog, target: nextTarget });
+      current.draft = createScopedEditorDraft({ scope: current.scope, catalog: current.catalog, target: nextTarget, matched: current.matched });
       setDirty(current, false);
       dialog.search.oninput = () => { if (!current.busy) render(current); };
       render(current);
@@ -404,6 +473,22 @@ export function createScopedModelsEditor({
       dialog.setError(`Could not load scoped models: ${error?.message || String(error)}`);
       dialog.body.replaceChildren(node(document, "div", "native-command-empty muted", "Models could not be loaded."));
       renderActions(current, { failed: true });
+    }
+  }
+
+  /**
+   * Asks Pi's resolver once about saved provider/model lines of both layers that
+   * are not catalog keys, so fuzzy matches open as patterns. Without an answer
+   * they stay unavailable entries, which saving still preserves.
+   */
+  async function matchedSavedLines(current) {
+    const lines = scopedLinesNeedingResolution(current.scope, current.catalog);
+    if (!lines.length) return new Set();
+    try {
+      return scopedMatchedLines(await resolvePatterns(current.target, lines));
+    } catch (error) {
+      if (owns(current)) dialog.setError(`Could not check unavailable entries against Pi's matching; they are kept as saved: ${error?.message || String(error)}`);
+      return new Set();
     }
   }
 
@@ -444,7 +529,7 @@ export function createScopedModelsEditor({
         return;
       }
     }
-    current.draft = createScopedEditorDraft({ scope: current.scope, catalog: current.catalog, target });
+    current.draft = createScopedEditorDraft({ scope: current.scope, catalog: current.catalog, target, matched: current.matched });
     setDirty(current, false);
     render(current);
   }
@@ -467,18 +552,24 @@ export function createScopedModelsEditor({
     }
     const pending = scopedPatternsToResolve(text, current.catalog);
     let resolved = [];
+    let matched = new Set();
     if (pending.length) {
       dialog.setError("");
       try {
         const result = await whileBusy(current, "converting", () => resolvePatterns(current.target, pending));
         resolved = Array.isArray(result?.models) ? result.models.filter((model) => scopedModelKey(model)) : [];
+        matched = scopedMatchedLines(result);
       } catch (error) {
-        if (owns(current)) dialog.setError(`Could not resolve the patterns, so the list stays as text: ${error?.message || String(error)}`);
-        return;
+        // Unavailable-looking IDs alone can stay unavailable entries; real patterns need the resolver.
+        if (owns(current) && classifyScopedPatterns(scopedPatternLines(text), current.catalog).patterns.length) {
+          dialog.setError(`Could not resolve the patterns, so the list stays as text: ${error?.message || String(error)}`);
+          return;
+        }
+        if (!owns(current)) return;
       }
       if (!owns(current) || currentPatternText(current) !== text) return;
     }
-    current.draft = convertDraftToVisual(current.draft, { catalog: current.catalog, resolved });
+    current.draft = convertDraftToVisual(current.draft, { catalog: current.catalog, resolved, matched });
     setDirty(current, true);
     current.focusFallbacks = ["mode"];
     render(current);
