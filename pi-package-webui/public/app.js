@@ -9862,8 +9862,7 @@ function scopedApiPath(path, tabId = activeTabId, cwd) {
 // Identical GET requests that overlap in time (boot fans out several refresh paths that ask for
 // the same catalogs) share one in-flight fetch. Callers still get their own resolved value.
 const inFlightGetRequests = new Map();
-// Bumped when a saved model scope changes, so a refresh never joins a GET that
-// started before the save and can still return the old list.
+// A save or folder change invalidates requests started against the old scope.
 let scopedModelsRequestRevision = 0;
 
 /**
@@ -49619,11 +49618,11 @@ function handleEvent(event) {
         // old workspace stops matching the owner key even if the reload fails.
         const changedTab = tabs.find((tab) => tab.id === (event.tabId || activeTabId));
         if (changedTab && event.cwd) changedTab.cwd = event.cwd;
+        scopedModelsRequestRevision += 1;
       }
       renderTabs();
-      refreshTabs()
-        .then(() => (isCurrentTabContext(tabContext) ? refreshModels(tabContext) : undefined))
-        .catch((error) => addEvent(error.message, "error"));
+      refreshTabs().catch((error) => addEvent(error.message, "error"));
+      if (isCurrentTabContext(tabContext)) refreshModels(tabContext).catch((error) => addEvent(error.message, "error"));
       refreshFileTreeRoot(tabContext).catch((error) => addEvent(error.message, "error"));
       refreshAppRunners(tabContext).catch((error) => addEvent(error.message, "error"));
       scheduleRefreshFooter();

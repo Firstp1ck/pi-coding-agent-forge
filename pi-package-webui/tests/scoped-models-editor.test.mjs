@@ -200,6 +200,8 @@ assert.match(app, /function tabScopedModelsOwnerKey\(tabId\) \{\s*return tabScop
 assert.match(app, /case "webui_cwd_changed":[\s\S]{0,1200}changedTab\.cwd = event\.cwd;[\s\S]{0,300}refreshModels\(tabContext\)/, "a workspace change drops the old list and reloads it");
 assert.notEqual(scopeSensitiveRequestKey("/api/scoped-models", { revision: 0, cwd: "/a" }), scopeSensitiveRequestKey("/api/scoped-models", { revision: 0, cwd: "/b" }));
 assert.notEqual(scopeSensitiveRequestKey("/api/models?x=1", { revision: 0 }), scopeSensitiveRequestKey("/api/models?x=1", { revision: 1 }), "a scope save starts a new catalog request");
+assert.notEqual(scopeSensitiveRequestKey("/api/tabs", { revision: 0 }), scopeSensitiveRequestKey("/api/tabs", { revision: 1 }), "a folder change cannot reuse the old tabs snapshot");
+assert.match(app, /case "webui_cwd_changed":[\s\S]{0,950}scopedModelsRequestRevision \+= 1;[\s\S]{0,100}refreshTabs\(\)/);
 assert.equal(scopeSensitiveRequestKey("/api/commands", { revision: 3, cwd: "/a" }), "", "other endpoints keep their coalescing");
 assert.equal(scopeSensitiveRequestKey("/api/models-extra", { revision: 3 }), "");
 assert.match(app, /function scopedModelsGetKey\(path, tabId\) \{\s*return scopeSensitiveRequestKey\(path, \{\s*revision: scopedModelsRequestRevision,/);

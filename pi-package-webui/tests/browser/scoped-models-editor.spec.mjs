@@ -30,6 +30,7 @@ async function routeScope(page, state) {
     const request = route.request();
     const body = request.postDataJSON();
     state.resolves.push({ query: new URL(request.url()).search, patterns: body.patterns });
+    if (state.resolveError) return route.fulfill({ status: 500, json: { ok: false, error: 'Resolver offline' } });
     if (state.holdResolve) await state.holdResolve;
     return route.fulfill({ json: { ok: true, data: { models: state.resolveModels ? state.resolveModels(body.patterns) : [] } } });
   });
@@ -219,6 +220,28 @@ test('checklist conversion resolves the current text for an inactive layer and k
   await page.locator('#confirmationDialog').getByRole('button', { name: 'Save explicit list' }).click();
   await expect(dialog(page)).toBeHidden();
   expect(puts).toEqual([{ target: 'project', patterns: ['retired/model-x', 'fake/fake-model-alt'], revision: 'rev-1' }]);
+});
+
+test('a failed initial lookup still protects a fuzzy ID when the resolver recovers', async ({ page, ownership }) => {
+  const prefix = 'fake/fake-model-a';
+  const state = {
+    data: scopeData({ source: 'global', globalPatterns: [prefix], patterns: [prefix] }),
+    resolveError: true,
+    resolveModels: () => [{ provider: 'fake', id: 'fake-model-alt', scopePattern: prefix }],
+  };
+  const puts = await routeScope(page, state);
+  await ready(page, ownership);
+  await openEditor(page);
+  await expect(dialog(page)).toContainText('Resolver offline');
+  state.resolveError = false;
+  await dialog(page).getByRole('button', { name: 'Use checklist' }).click();
+  await expect(dialog(page).locator('.scoped-models-order-row')).toContainText('fake/fake-model-alt');
+  await page.keyboard.press('Control+s');
+  await expect(page.locator('#confirmationDialog')).toContainText(prefix);
+  expect(puts).toHaveLength(0);
+  await page.locator('#confirmationDialog').getByRole('button', { name: 'Save explicit list' }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(puts[0].patterns).toEqual(['fake/fake-model-alt']);
 });
 
 test('a pending save blocks edits, closing and repeated saves', async ({ page, ownership }) => {

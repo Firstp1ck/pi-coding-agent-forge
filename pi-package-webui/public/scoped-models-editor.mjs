@@ -67,12 +67,12 @@ export function tabScopedModelsOwnerKeyFor(tabId, cwd = "") {
   return `tab:${tabId}:${cwd || ""}`;
 }
 
-const SCOPE_SENSITIVE_GET_PATH = /^\/api\/(?:models|scoped-models)(?:[?#]|$)/;
+const SCOPE_SENSITIVE_GET_PATH = /^\/api\/(?:tabs|models|scoped-models)(?:[?#]|$)/;
 
 /**
  * Extra coalescing key for GETs whose answer depends on the saved scope or the
- * tab's workspace; "" for any other path, so their coalescing is unchanged.
- * `revision` changes on every scope save, and `cwd` on a workspace change.
+ * tab's workspace. Include the tabs snapshot itself so an older response
+ * cannot restore the previous folder after a workspace change.
  */
 export function scopeSensitiveRequestKey(path, { revision = 0, cwd = "" } = {}) {
   if (!SCOPE_SENSITIVE_GET_PATH.test(String(path || ""))) return "";
@@ -479,8 +479,8 @@ export function createScopedModelsEditor({
 
   /**
    * Asks Pi's resolver once about saved provider/model lines of both layers that
-   * are not catalog keys, so fuzzy matches open as patterns. Without an answer
-   * they stay unavailable entries, which saving still preserves.
+   * are not catalog keys, so fuzzy matches open as patterns. If Pi cannot
+   * classify them, require confirmation before dropping any of those lines.
    */
   async function matchedSavedLines(current) {
     const lines = scopedLinesNeedingResolution(current.scope, current.catalog);
@@ -488,8 +488,8 @@ export function createScopedModelsEditor({
     try {
       return scopedMatchedLines(await resolvePatterns(current.target, lines));
     } catch (error) {
-      if (owns(current)) dialog.setError(`Could not check unavailable entries against Pi's matching; they are kept as saved: ${error?.message || String(error)}`);
-      return new Set();
+      if (owns(current)) dialog.setError(`Pi could not check some saved entries. They will be treated as patterns until you refresh. ${error?.message || String(error)}`);
+      return new Set(lines);
     }
   }
 
