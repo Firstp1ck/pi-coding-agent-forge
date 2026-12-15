@@ -212,15 +212,23 @@ function backupTimestamp(date) {
   return `${date.getUTCFullYear()}${pad(date.getUTCMonth() + 1)}${pad(date.getUTCDate())}-${pad(date.getUTCHours())}${pad(date.getUTCMinutes())}${pad(date.getUTCSeconds())}`;
 }
 
-async function renameWithWindowsRetry(source, target) {
+export async function replaceUnchangedSettings(source, target, expectedText, {
+  renameFile = rename, retryBusy = process.platform === "win32",
+} = {}) {
   let lastError;
   for (let attempt = 0; attempt < 12; attempt += 1) {
+    // An external editor can save during the backoff without taking Pi's lock.
+    const currentText = await readFile(target, "utf8").catch((error) => {
+      if (error?.code === "ENOENT") return undefined;
+      throw error;
+    });
+    if (currentText !== expectedText) throw scopedModelsError(409, "The settings file changed while saving. Reload and try again.", "CONFLICT");
     try {
-      await rename(source, target);
+      await renameFile(source, target);
       return;
     } catch (error) {
       lastError = error;
-      if (process.platform !== "win32" || !WINDOWS_RENAME_RETRY_CODES.has(error?.code)) throw error;
+      if (!retryBusy || !WINDOWS_RENAME_RETRY_CODES.has(error?.code)) throw error;
       await delay(25 * (attempt + 1));
     }
   }
@@ -442,12 +450,7 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
     );
     try {
       await writeExclusive(temporaryFile, text, mode);
-      const currentText = await readFile(file, "utf8").catch((error) => {
-        if (error?.code === "ENOENT") return undefined;
-        throw error;
-      });
-      if (currentText !== expectedText) throw scopedModelsError(409, "The settings file changed while saving. Reload and try again.", "CONFLICT");
-      await renameWithWindowsRetry(temporaryFile, file);
+      await replaceUnchangedSettings(temporaryFile, file, expectedText);
       await syncDirectoryBestEffort(path.dirname(file));
     } finally {
       await rm(temporaryFile, { force: true }).catch(() => {});

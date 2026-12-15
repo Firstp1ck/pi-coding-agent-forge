@@ -9,6 +9,7 @@ import {
   createScopedModelsSettings,
   effectiveScopedModelPatterns,
   normalizeScopedModelPatternsInput,
+  replaceUnchangedSettings,
   scopedModelsScopeState,
   withPiSettingsFileLock,
 } from "../lib/server/scoped-models-settings.mjs";
@@ -183,6 +184,22 @@ try {
     );
     assert.equal(await readFile(projectFile, "utf8"), invalidText);
   }
+
+  const retryTarget = join(root, "retry-settings.json");
+  const external = JSON.stringify({ enabledModels: ["other/model"], unrelated: "preserve" });
+  await writeFile(retryTarget, "{}");
+  let attempts = 0;
+  await expectStatus(replaceUnchangedSettings("temporary", retryTarget, "{}", {
+    retryBusy: true,
+    async renameFile() {
+      attempts++;
+      if (attempts > 1) return;
+      await writeFile(retryTarget, external);
+      throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    },
+  }), 409, /changed while saving/);
+  assert.equal(attempts, 1, "a changed target must never reach the retry rename");
+  assert.equal(await readFile(retryTarget, "utf8"), external);
 
   // An edit made after the save read the file is a conflict, even when it keeps the size and modification time.
   const sneakyText = JSON.stringify({ enabledModels: ["aa/one"] });
