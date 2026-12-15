@@ -11,13 +11,13 @@ Pick reusable coding and writing workflows for a project and share them across C
 
 ## Install
 
-Use Node.js 22.20 or newer and start in a project with a package.json. The bundle is available as a local npm archive until its first registry release. Replace the path with the archive you received.
+Use Node.js 22.20 or newer and start in a project with a package.json. Install the published bundle and the skills CLI as development dependencies.
 
 ```sh
-npm install -D --ignore-scripts skills@1.10.1 /path/to/firstpick-agent-skills-0.1.0.tgz
+npm install -D --ignore-scripts skills@1.10.1 @firstpick/agent-skills
 ```
 
-Once published, the equivalent registry command is `npm install -D --ignore-scripts skills@1.10.1 @firstpick/agent-skills`. Neither command enables skills by itself.
+This downloads the bundle without running lifecycle scripts. Enable the skills you want in the next step.
 
 ## Try one skill
 
@@ -46,4 +46,4 @@ This bundle supplies instructions and selected helpers. Native Pi and OMP comman
 
 ## Technical details
 
-See the [advanced user reference](TECHNICAL.md) for selection, updates, compatibility and removal, or the [development guide](DEVELOPMENT.md) to build the archive.
+See the [advanced user reference](TECHNICAL.md) for selection, updates, compatibility and removal, or the [development guide](DEVELOPMENT.md) for local packaging and contributor details.
