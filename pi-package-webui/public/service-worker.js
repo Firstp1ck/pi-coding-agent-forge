@@ -1,4 +1,4 @@
-const CACHE_NAME = "pi-webui-pwa-v218";
+const CACHE_NAME = "pi-webui-pwa-v219";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -50,6 +50,7 @@ const APP_SHELL = [
   "/shell-navigation-resize.mjs",
   "/shell-inspector-resize.mjs",
   "/model-catalog-order.mjs",
+  "/scoped-models-editor.mjs",
   "/shell-preferences.mjs",
   "/shell-view-host.mjs",
   "/shell-surfaces.mjs",

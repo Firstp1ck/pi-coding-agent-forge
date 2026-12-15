@@ -978,7 +978,7 @@ An existing same-scope target requires a second confirmation naming the exact sc
 | Status | Commands and behavior |
 | --- | --- |
 | Implemented | `/model`, `/settings`, `/summary`, `/summary-setup`, `/safety-guard-setup`, `/git-workflow-setup`, `/tools`, `/skills`, `/copy`, `/name`, `/session`, `/clone`, `/logout`, `/new`, `/compact`, and `/reload` use browser-native dialogs, the summary overlay, or structured native-command cards. |
-| Degraded / browser-specific | `/theme` changes the browser Web UI theme only; `/scoped-models` points to the footer scoped-model picker; `/export` supports no-path HTML downloads plus explicit new `.html`/`.jsonl` server paths; `/hotkeys` lists Web UI shortcuts; `/fork`, `/tree`, `/login`, and `/resume` have browser flows with documented gaps. |
+| Degraded / browser-specific | `/theme` changes the browser Web UI theme only; `/export` supports no-path HTML downloads plus explicit new `.html`/`.jsonl` server paths; `/hotkeys` lists Web UI shortcuts; `/fork`, `/tree`, `/login`, and `/resume` have browser flows with documented gaps. |
 | Unsupported in Web UI | `/import`, `/share`, `/changelog`, and `/quit` return structured unavailable output instead of raw HTTP errors. |
 
 Sensitive native flows use shared trust-boundary guards: localhost-only APIs, trusted-context checks for LAN clients, confirmation-oriented dialogs, and session-directory confinement for session file operations.
@@ -1061,6 +1061,10 @@ Product screenshots are maintained in the [user-facing README](README.md#feature
 
 - **What it is:** A Web UI editor for `/scoped-models`, project/global model scope rules, and model cycling order.
 - **What you can do:** Search available models, enable or disable scoped entries, inspect the effective model source, and save model choices so future prompts and tabs use the intended provider/model.
+- **Browser implementation:** `public/scoped-models-editor.mjs` holds the pure state helpers (`normalizeScopedModelsResponse`, `scopedPickerMode`, `classifyScopedPatterns`, `createScopedEditorDraft`, `convertDraftToVisual`, `buildScopedSaveRequest`) and `createScopedModelsEditor`, which renders into the shared native command dialog through an injected adapter. `normalizeScopedModelsResponse` accepts the older `{models, patterns, source}` shape and marks it read-only because it has no `revision`. Absent layers stay `null`; an explicit Project `[]` stays `[]`.
+- **Footer ownership:** `app.js` keys the footer scope by owner (`tab:<id>` or `draft:<draftId>:<cwd>`). `beginFooterScopedModelsLoad` clears the list when the owner changes, `applyFooterScopedModelsResult` ignores any response older than the latest request serial, and `footerScopedPickerMode` reports `loading` while the active owner differs from the loaded one. `setFooterModelPickerOpen(true)` redirects the `unconfigured` mode to `openModelCatalogPicker`, whose draft branch stores the choice with `setActiveDraftSelection` instead of calling `/api/model`.
+- **Requests:** the editor loads `GET /api/models` and `GET /api/scoped-models` for the captured tab or draft (`draft=1` plus `cwd`) and saves with `PUT /api/scoped-models` `{target, patterns, revision}`. A `409` keeps the edits and offers Refresh. `scoped_models_changed` events refresh the active tab or draft.
+- **Validation:** `node tests/scoped-models-editor.test.mjs` and `npx playwright test --project=chromium tests/browser/scoped-models-editor.spec.mjs`.
 
 ### Tools setup
 

@@ -114,11 +114,11 @@
       "category": "native-command",
       "title": "Scoped model editor",
       "command": { "name": "scoped-models", "description": "Enable/disable models for Ctrl+P cycling" },
-      "webStatus": "degraded",
+      "webStatus": "implemented",
       "priority": "P1",
       "sensitive": false,
       "guards": ["none"],
-      "currentBehavior": "Informational dialog plus footer scoped picker.",
+      "currentBehavior": "Browser editor from /scoped-models, Settings and the model pickers: searchable provider groups, provider and individual toggles, select all, clear selection, reorder, advanced patterns with conversion confirmation, and revision-guarded Global/Project saves to enabledModels. Unscoped drafts and threads open the full model catalog directly; OMP sessions cannot edit the list.",
       "targetBehavior": "Searchable model table, provider toggles, ordered explicit provider/model IDs, advanced patterns, and safe global/project persistence."
     },
     {
