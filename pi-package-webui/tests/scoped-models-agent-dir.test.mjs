@@ -170,6 +170,12 @@ try {
   assert.equal(cycled.json.data.scopeSource, "global");
   assert.equal(cycled.json.data.count, 2, "cycling uses the forwarded profile's two models, not the environment's one");
 
+  await mkdir(join(project, ".pi"), { recursive: true });
+  await writeFile(join(project, ".pi", "settings.json"), JSON.stringify({ defaultProvider: "fake", defaultModel: "fake-model" }));
+  const launchDraft = await requestJson(`/api/models?draft=1&cwd=${encodeURIComponent(project)}`);
+  assert.equal(launchDraft.json.data.defaultModel, "fake-model");
+  const privateDraft = await requestJson("/api/models?draft=1");
+  assert.equal(privateDraft.json.data.defaultModel, "fake-model-alt", "No Project ignores the launch folder's project settings and cached defaults");
   const noProjectDraft = await requestJson("/api/scoped-models?draft=1");
   const created = await requestJson("/api/tabs", { method: "POST", body: { workspaceKind: "no-project" } });
   assert.equal(created.status, 201, JSON.stringify(created.json));

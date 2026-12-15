@@ -9743,11 +9743,12 @@ async function getDraftModelData(cwd = "") {
   const defaultsSignature = JSON.stringify(persistedSessionDefaults);
   // A draft's Pi process would read the profile a forwarded --agent-dir selects.
   const profileDir = piProfileAgentDirFor(effectiveCwd);
-  const signature = `${await draftModelCacheSignature(effectiveCwd, profileDir)}|webuiDefaults:${defaultsSignature}`;
+  const signature = `${await draftModelCacheSignature(cwd, profileDir)}|webuiDefaults:${defaultsSignature}`;
   if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
     return draftModelsCache.data;
   }
-  const settingsManager = SettingsManager.create(effectiveCwd, profileDir);
+  // A No Project draft shares the launch profile but starts in a fresh folder.
+  const settingsManager = SettingsManager.create(effectiveCwd, profileDir, { projectTrusted: Boolean(cwd) });
   let models = [];
   if (options.agent === "pi" && typeof piCodingAgentSdk.ModelRuntime?.create === "function") {
     let runtime = null;
