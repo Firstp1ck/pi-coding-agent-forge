@@ -46374,7 +46374,6 @@ async function refreshModels(tabContext = activeTabContext()) {
   let response;
   try {
     response = await api("/api/models", { tabId: tabContext.tabId });
-    if (response.rpcRunning === false) throw new Error(response.error || "Pi is not running.");
   } catch (error) {
     const scoped = await scopedRequest;
     if (isCurrentTabContext(tabContext)) {
@@ -46384,11 +46383,12 @@ async function refreshModels(tabContext = activeTabContext()) {
     }
     throw error;
   }
-  const models = response.data?.models || [];
+  const stopped = response.rpcRunning === false;
+  const models = stopped ? [] : response.data?.models || [];
   const scoped = await scopedRequest;
   if (!isCurrentTabContext(tabContext) || serial !== footerScopedModelRequestSerial) return;
   availableModels = models;
-  if (serial === footerScopedModelRequestSerial) footerModelCatalogError = "";
+  footerModelCatalogError = stopped ? response.error || "Pi is not running." : "";
   applyFooterScopedModelsResult(serial, scoped);
   populateModelSelect(models, elements.modelSearchInput?.value || "");
   syncModelSelectToState();

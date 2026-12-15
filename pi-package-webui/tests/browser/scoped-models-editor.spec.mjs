@@ -287,6 +287,12 @@ test('a failed live catalog shows Retry even without a scope, and never offers a
   await expect(picker).toContainText('Fixture catalog failure');
   await expect(picker.getByRole('button', { name: 'Browse all models' })).toHaveCount(0);
   failModels = false;
+  await page.route(apiPath('/api/models'), route => route.fulfill({
+    json: { success: true, rpcRunning: false, error: 'Fixture Pi stopped', data: { models: [] } },
+  }), { times: 1 });
+  await picker.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker).toContainText('Fixture Pi stopped');
+  await expect(page.locator('#modelSelect option').filter({ hasText: 'fake-model-alt' })).toHaveCount(0);
   await picker.getByRole('button', { name: 'Retry' }).click();
   await expect(picker).toHaveAttribute('data-scope-state', 'unconfigured');
 });
