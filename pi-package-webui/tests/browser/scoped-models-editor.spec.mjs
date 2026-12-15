@@ -320,6 +320,33 @@ test('a failed live catalog shows Retry even without a scope, and never offers a
   await expect(picker).toHaveAttribute('data-scope-state', 'unconfigured');
 });
 
+test('stopped Pi clears a previously matched shortlist until Retry succeeds', async ({ page, ownership }) => {
+  const models = [{ provider: 'fake', id: 'fake-model-alt' }];
+  const patterns = ['fake/fake-model-alt'];
+  await routeScope(page, { data: scopeData({ models, patterns, source: 'project', scopeState: 'matched', projectPatterns: patterns }) });
+  await ready(page, ownership);
+  await footerModel(page).click();
+  const picker = page.locator('#statusBar .footer-model-picker');
+  await expect(picker.locator('[data-footer-model-key]')).toHaveCount(1);
+  let stopped = true;
+  let stoppedMessage = 'Fixture Pi stopped';
+  await page.route(apiPath('/api/models'), route => stopped
+    ? route.fulfill({ json: { success: true, rpcRunning: false, error: stoppedMessage, data: { models: [] } } })
+    : route.fallback());
+  await page.route(apiPath('/api/scoped-models'), route => stopped
+    ? route.fulfill({ status: 503, json: { ok: false, error: 'RPC unavailable' } })
+    : route.fallback());
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(picker).toContainText('Fixture Pi stopped');
+  await expect(picker.locator('[data-footer-model-key]')).toHaveCount(0);
+  stoppedMessage = 'Fixture Pi still stopped';
+  await picker.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker).toContainText(stoppedMessage);
+  stopped = false;
+  await picker.getByRole('button', { name: 'Retry' }).click();
+  await expect(picker.locator('[data-footer-model-key]')).toHaveCount(1);
+});
+
 test('no project and --models overrides are explained; touch targets stay usable', async ({ page, ownership }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await routeScope(page, { data: scopeData({ source: 'cli', scopeState: 'matched', projectAvailable: false, models: [{ provider: 'fake', id: 'fake-model' }], patterns: ['fake/fake-model'] }) });

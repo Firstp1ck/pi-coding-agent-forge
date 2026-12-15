@@ -46417,7 +46417,9 @@ async function refreshModels(tabContext = activeTabContext()) {
   if (!isCurrentTabContext(tabContext) || serial !== footerScopedModelRequestSerial) return;
   availableModels = models;
   footerModelCatalogError = stopped ? response.error || "Pi is not running." : "";
-  applyFooterScopedModelsResult(serial, scoped);
+  // A stopped process cannot use its cached shortlist. The catalog error
+  // supplies Retry without also logging the expected scope lookup failure.
+  applyFooterScopedModelsResult(serial, stopped ? { scope: null } : scoped);
   populateModelSelect(models, elements.modelSearchInput?.value || "");
   syncModelSelectToState();
   syncThinkingSelectSupport();
