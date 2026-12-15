@@ -21197,6 +21197,16 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
 .scoped-models-available-head h3 {
   margin: 0 auto 0 0;
 }
+/* A pending confirmation, conversion or save: the form stays visible but cannot change. */
+.scoped-models-editor[data-busy] {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+.scoped-models-editor[data-busy] :is(input, button, textarea, label) {
+  pointer-events: none;
+}
+
 .scoped-models-editor h3 {
   margin: 0 0 0.4rem;
   font-size: var(--text-sm, 0.9rem);

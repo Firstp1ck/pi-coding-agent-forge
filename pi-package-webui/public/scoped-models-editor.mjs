@@ -1,6 +1,7 @@
 import { groupModelCatalog } from "./model-catalog-order.mjs";
 
-const SCOPE_STATES = new Set(["unconfigured", "matched", "unmatched"]);
+// "unknown" comes from a committed save whose model-list refresh failed.
+const SCOPE_STATES = new Set(["unconfigured", "matched", "unmatched", "unknown"]);
 const EFFORT_SUFFIXES = new Set(["off", "minimal", "low", "medium", "high", "xhigh"]);
 const WILDCARD_PATTERN = /[*?[\]]/;
 
@@ -23,7 +24,8 @@ export function normalizeScopedModelsResponse(data) {
   const source = data && typeof data === "object" ? data : {};
   const models = Array.isArray(source.models) ? source.models.filter((model) => scopedModelKey(model)) : [];
   const patterns = patternList(source.patterns) || [];
-  const derivedState = patterns.length ? (models.length ? "matched" : "unmatched") : (models.length ? "matched" : "unconfigured");
+  const refreshError = typeof source.refreshError === "string" ? source.refreshError : "";
+  const derivedState = refreshError ? "unknown" : patterns.length ? (models.length ? "matched" : "unmatched") : (models.length ? "matched" : "unconfigured");
   const revision = typeof source.revision === "string" ? source.revision : "";
   return {
     models,
@@ -35,6 +37,7 @@ export function normalizeScopedModelsResponse(data) {
     projectAvailable: source.projectAvailable === true,
     revision,
     editable: source.editable === true && Boolean(revision),
+    refreshError,
   };
 }
 
@@ -46,6 +49,7 @@ export function scopedPickerMode({ status = "ready", scope, catalogCount = 0 } =
   if (status === "loading" || status === "idle") return "loading";
   if (status === "error") return "error";
   const state = scope?.scopeState || "unconfigured";
+  if (state === "unknown") return "error";
   if (state === "unconfigured") return catalogCount > 0 ? "unconfigured" : "no-models";
   if (state === "unmatched") return "unmatched";
   return scope?.models?.length ? "matched" : "empty";
@@ -59,6 +63,18 @@ export function scopedSourceLabel(source) {
     case "global": return "Global settings";
     case "none": return "No scope: all models";
     default: return source ? `Settings (${source})` : "No scope: all models";
+  }
+}
+
+/** One-line description of the scope Pi is using now, for the editor summary. */
+export function scopedActiveSummary(scope) {
+  const count = scope?.models?.length || 0;
+  const models = `${count} ${count === 1 ? "model" : "models"}`;
+  switch (scope?.scopeState) {
+    case "unconfigured": return "All models (no scope saved)";
+    case "unknown": return `${scopedSourceLabel(scope.source)} · model list could not be loaded`;
+    case "unmatched": return `${scopedSourceLabel(scope.source)} · matches no available model, so all models are offered`;
+    default: return `${scopedSourceLabel(scope?.source)} · ${models}`;
   }
 }
 
@@ -137,24 +153,40 @@ export function createScopedEditorDraft({ scope, catalog, target }) {
     unknown: [...classified.unknown],
     convertedFrom: needsPatterns ? [...classified.patterns] : [],
     patternsText: (saved || []).join("\n"),
+    savedPatterns: [...classified.patterns],
     dirty: false,
   };
 }
 
+/** Lines of the pattern text, trimmed, without blanks. */
+export function scopedPatternLines(text) {
+  return String(text ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+}
+
+/** Pattern lines the checklist cannot express and that need Pi's resolver to expand. */
+export function scopedPatternsToResolve(text, catalog) {
+  return classifyScopedPatterns(scopedPatternLines(text), catalog).patterns;
+}
+
 /**
  * Switches a pattern-mode draft to the checklist. Exact catalog entries and
- * unknown IDs are kept; when the layer is the effective source, its resolved
- * models seed the selection so the visible result matches what Pi cycles today.
+ * unknown IDs keep their line position. `resolved` are the models Pi's resolver
+ * matched for the remaining patterns; they are inserted, in resolver order, where
+ * the first such pattern was, so the checklist shows exactly what the text matched.
  */
-export function convertDraftToVisual(draft, { scope, catalog }) {
-  const lines = draft.patternsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+export function convertDraftToVisual(draft, { catalog, resolved = [] }) {
+  const lines = scopedPatternLines(draft.patternsText);
   const classified = classifyScopedPatterns(lines, catalog);
   const selected = [];
   const push = (key) => { if (key && !selected.includes(key)) selected.push(key); };
-  const effectiveLayer = scope?.source === draft.target;
+  let insertedResolved = false;
   for (const entry of lines) {
-    if (classified.explicit.includes(entry) || classified.unknown.includes(entry)) push(entry);
-    else if (effectiveLayer) for (const model of scope.models || []) push(scopedModelKey(model));
+    if (classified.explicit.includes(entry) || classified.unknown.includes(entry)) {
+      push(entry);
+    } else if (!insertedResolved) {
+      insertedResolved = true;
+      for (const model of resolved) push(scopedModelKey(model));
+    }
   }
   return { ...draft, mode: "visual", selected, unknown: [...classified.unknown], convertedFrom: classified.patterns, dirty: true };
 }
@@ -177,16 +209,25 @@ export function toggleScopedKeys(selected, keys, on) {
   return selected.filter((key) => !drop.has(key));
 }
 
+/** Groups a catalog by provider once, so searches can filter without sorting again. */
+export function groupScopedCatalog(catalog) {
+  return groupModelCatalog((Array.isArray(catalog) ? catalog : []).filter((model) => scopedModelKey(model)));
+}
+
+/** Filters pre-grouped models by a free-text query, keeping group and model order. */
+export function filterScopedGroups(groups, query = "") {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return groups;
+  const matches = (model) => [model.provider, model.id, model.name, scopedModelKey(model)]
+    .some((value) => String(value || "").toLowerCase().includes(needle));
+  return groups
+    .map((group) => ({ ...group, models: group.models.filter(matches) }))
+    .filter((group) => group.models.length);
+}
+
 /** Catalog models matching a free-text query, grouped by provider in catalog order. */
 export function filterScopedCatalog(catalog, query = "") {
-  const needle = String(query || "").trim().toLowerCase();
-  const models = (Array.isArray(catalog) ? catalog : []).filter((model) => {
-    if (!scopedModelKey(model)) return false;
-    if (!needle) return true;
-    return [model.provider, model.id, model.name, scopedModelKey(model)]
-      .some((value) => String(value || "").toLowerCase().includes(needle));
-  });
-  return groupModelCatalog(models);
+  return filterScopedGroups(groupScopedCatalog(catalog), query);
 }
 
 /**
@@ -201,9 +242,7 @@ export function buildScopedSaveRequest(draft, { action = "save", revision = "" }
     if (target !== "project") return { error: "Only Project settings can inherit Global." };
     return { body: { target, patterns: null, revision } };
   }
-  const patterns = draft.mode === "patterns"
-    ? draft.patternsText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    : [...draft.selected];
+  const patterns = draft.mode === "patterns" ? scopedPatternLines(draft.patternsText) : [...draft.selected];
   const unique = patterns.filter((entry, index) => patterns.indexOf(entry) === index);
   if (!unique.length) {
     return { error: target === "project"
@@ -213,9 +252,16 @@ export function buildScopedSaveRequest(draft, { action = "save", revision = "" }
   return { body: { target, patterns: unique, revision } };
 }
 
-/** True when saving the checklist would replace patterns the checklist cannot express. */
-export function scopedSaveNeedsConversion(draft, action = "save") {
-  return action === "save" && draft.mode === "visual" && draft.convertedFrom.length > 0;
+/**
+ * Saved wildcard, effort-suffix and bare-ID entries that a Save would drop. This
+ * looks at the saved layer and the outgoing list only, so a round trip through
+ * the checklist and back to patterns still asks before discarding them.
+ * Use all and Inherit are explicit choices and never ask.
+ */
+export function scopedSaveDroppedPatterns(draft, request, action = "save") {
+  if (action !== "save" || !request?.body || !Array.isArray(request.body.patterns)) return [];
+  const outgoing = new Set(request.body.patterns);
+  return (draft.savedPatterns || []).filter((entry) => !outgoing.has(entry));
 }
 
 function node(document, tag, className, text) {
@@ -229,12 +275,20 @@ function node(document, tag, className, text) {
  * Dialog controller for the scoped-models editor. It renders into the shared
  * native command dialog supplied by `dialog`, loads data for one captured
  * target, and discards results once the dialog or target has changed.
+ *
+ * While a confirmation, pattern conversion or save is pending the editor is
+ * busy: edits, target and mode switches, Refresh, Save, Ctrl/Cmd+S and closing
+ * are refused, so a second request or a half-applied draft cannot start.
+ * `dialog.setBusy(busy)` lets the host refuse Cancel and Escape meanwhile.
+ * `resolvePatterns(target, patterns)` resolves pattern lines with Pi's matcher
+ * for the same tab or draft and returns `{ models }`.
  */
 export function createScopedModelsEditor({
   document,
   dialog,
   loadEditorData,
   saveScope,
+  resolvePatterns,
   confirm,
   captureTarget,
   isCurrentTarget,
@@ -252,38 +306,83 @@ export function createScopedModelsEditor({
     dialog.setDirty(dirty);
   }
 
+  function editorElement() {
+    return dialog.body.querySelector(".scoped-models-editor");
+  }
+
+  /** Marks the editor busy (`reason`) or idle (`null`) without rebuilding the form, so focus stays put. */
+  function setBusy(current, reason) {
+    current.busy = reason;
+    if (!dialog.isOwned(current.generation)) return;
+    const busy = Boolean(reason);
+    dialog.setBusy(busy);
+    const editor = editorElement();
+    if (editor) {
+      editor.toggleAttribute("data-busy", busy);
+      if (busy) editor.setAttribute("aria-busy", "true");
+      else editor.removeAttribute("aria-busy");
+      const textarea = editor.querySelector(".scoped-models-patterns");
+      if (textarea) textarea.readOnly = busy;
+      const modeButton = editor.querySelector(".scoped-models-mode");
+      if (modeButton && current.draft) {
+        modeButton.textContent = reason === "converting" ? "Resolving patterns…" : (current.draft.mode === "visual" ? "Edit as patterns" : "Use checklist");
+      }
+    }
+    renderActions(current);
+  }
+
+  async function whileBusy(current, reason, task) {
+    setBusy(current, reason);
+    try {
+      return await task();
+    } finally {
+      if (session === current) setBusy(current, null);
+    }
+  }
+
+  /** Asks for confirmation once; resolves false when declined or when the editor moved on. */
+  async function ask(current, options) {
+    const ok = await whileBusy(current, "confirming", () => confirm(options));
+    return Boolean(ok) && owns(current);
+  }
+
   async function open() {
     const target = captureTarget();
     const generation = dialog.open({
       title: "Scoped models",
-      message: "Choose the models Ctrl/Cmd+P cycles through and the footer offers. Saved lists apply to new and reloaded sessions.",
+      message: "Choose the models the footer offers and Ctrl/Cmd+P cycles through. Web UI uses a saved list right away; Pi's own model cycling picks it up when a session starts.",
       searchPlaceholder: "Search models or providers…",
     });
-    const current = { generation, target, scope: null, catalog: [], draft: null, saving: false, conflict: false, keydown: null };
+    const current = { generation, target, scope: null, catalog: [], groups: [], draft: null, busy: null, conflict: false, focusFallbacks: [], keydown: null };
     session = current;
+    // Listen on the document so Ctrl/Cmd+S still saves when a re-render or a
+    // disabled control has moved focus to <body>.
     current.keydown = (event) => {
       if (!owns(current)) {
-        dialog.element.removeEventListener("keydown", current.keydown, true);
+        document.removeEventListener("keydown", current.keydown, true);
         return;
       }
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && String(event.key).toLowerCase() === "s") {
-        event.preventDefault();
-        event.stopPropagation();
-        void save(current, "save");
-      }
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || String(event.key).toLowerCase() !== "s") return;
+      event.preventDefault();
+      const origin = event.target;
+      if (!(dialog.element.contains(origin) || origin === document.body || origin === document.documentElement)) return;
+      event.stopPropagation();
+      void save(current, "save");
     };
-    dialog.element.addEventListener("keydown", current.keydown, true);
+    document.addEventListener("keydown", current.keydown, true);
     await load(current);
   }
 
   async function load(current, { target } = {}) {
     dialog.setError("");
     dialog.loading("Loading models…");
+    current.draft = null;
     renderActions(current, { loading: true });
     try {
       const { catalog, scope } = await loadEditorData(current.target);
       if (!owns(current)) return;
       current.catalog = Array.isArray(catalog) ? catalog : [];
+      current.groups = groupScopedCatalog(current.catalog);
       current.scope = normalizeScopedModelsResponse(scope);
       current.conflict = false;
       const nextTarget = target && (target === "global" || current.scope.projectAvailable) ? target : defaultScopedTarget(current.scope);
@@ -306,22 +405,32 @@ export function createScopedModelsEditor({
     return "";
   }
 
-  function update(current, patch) {
+  /** Applies an edit, or re-renders to undo the control's own change while busy. */
+  function update(current, patch, focusFallbacks = []) {
+    if (!owns(current) || !current.draft) return;
+    if (current.busy) {
+      render(current);
+      return;
+    }
     current.draft = { ...current.draft, ...patch };
     setDirty(current, true);
+    current.focusFallbacks = focusFallbacks;
     render(current);
   }
 
   async function switchTarget(current, target) {
-    if (target === current.draft.target) return;
+    if (!owns(current) || !current.draft || current.busy || target === current.draft.target) {
+      render(current);
+      return;
+    }
     if (current.draft.dirty) {
-      const ok = await confirm({
+      const ok = await ask(current, {
         title: "Discard unsaved scope changes?",
         summary: `Switching to ${target === "project" ? "Project" : "Global"} loads that layer and drops the current edits.`,
         affected: "Unsaved changes in the scoped models editor",
         confirmLabel: "Discard and switch",
       });
-      if (!ok || !owns(current)) {
+      if (!ok) {
         render(current);
         return;
       }
@@ -331,93 +440,130 @@ export function createScopedModelsEditor({
     render(current);
   }
 
+  function currentPatternText(current) {
+    const textarea = editorElement()?.querySelector(".scoped-models-patterns");
+    return textarea ? textarea.value : current.draft.patternsText;
+  }
+
   async function switchMode(current) {
+    if (!owns(current) || !current.draft || current.busy) return;
     if (current.draft.mode === "visual") {
       update(current, { mode: "patterns", patternsText: current.draft.selected.join("\n") });
       return;
     }
-    current.draft = convertDraftToVisual(current.draft, { scope: current.scope, catalog: current.catalog });
+    const text = currentPatternText(current);
+    if (text !== current.draft.patternsText) {
+      current.draft = { ...current.draft, patternsText: text };
+      setDirty(current, true);
+    }
+    const pending = scopedPatternsToResolve(text, current.catalog);
+    let resolved = [];
+    if (pending.length) {
+      dialog.setError("");
+      try {
+        const result = await whileBusy(current, "converting", () => resolvePatterns(current.target, pending));
+        resolved = Array.isArray(result?.models) ? result.models.filter((model) => scopedModelKey(model)) : [];
+      } catch (error) {
+        if (owns(current)) dialog.setError(`Could not resolve the patterns, so the list stays as text: ${error?.message || String(error)}`);
+        return;
+      }
+      if (!owns(current) || currentPatternText(current) !== text) return;
+    }
+    current.draft = convertDraftToVisual(current.draft, { catalog: current.catalog, resolved });
     setDirty(current, true);
+    current.focusFallbacks = ["mode"];
     render(current);
   }
 
   async function save(current, action) {
-    if (!owns(current) || current.saving || !current.draft || readOnlyText(current)) return;
+    if (!owns(current) || current.busy || !current.draft || readOnlyText(current)) return;
+    if (current.draft.mode === "patterns") current.draft = { ...current.draft, patternsText: currentPatternText(current) };
     const request = buildScopedSaveRequest(current.draft, { action, revision: current.scope.revision });
     if (request.error) {
       dialog.setError(request.error);
       return;
     }
-    if (scopedSaveNeedsConversion(current.draft, action)) {
-      const ok = await confirm({
+    const dropped = scopedSaveDroppedPatterns(current.draft, request, action);
+    if (dropped.length) {
+      const ok = await ask(current, {
         title: "Replace patterns with explicit models?",
-        summary: `The saved list uses ${current.draft.convertedFrom.join(", ")}. Saving the checklist stores exact provider/model IDs, so models a provider adds later will no longer match.`,
+        summary: `The saved list uses ${dropped.join(", ")}. This save drops ${dropped.length === 1 ? "it" : "them"}, so effort suffixes are lost and models a provider adds later will no longer match.`,
         affected: `${current.draft.target === "project" ? "Project" : "Global"} enabledModels`,
         confirmLabel: "Save explicit list",
       });
-      if (!ok || !owns(current)) return;
+      if (!ok) return;
     }
-    current.saving = true;
     dialog.setError("");
-    renderActions(current);
-    try {
-      const scope = normalizeScopedModelsResponse(await saveScope(current.target, request.body));
-      if (!owns(current)) return;
-      current.scope = scope;
-      setDirty(current, false);
-      onSaved(scope, current.target);
-      dialog.close({ force: true });
-    } catch (error) {
-      if (!owns(current)) return;
-      current.conflict = error?.statusCode === 409;
-      dialog.setError(current.conflict
-        ? "These settings changed elsewhere. Refresh to load the latest saved list; your edits are kept until then."
-        : `Could not save scoped models: ${error?.message || String(error)}`);
-    } finally {
-      current.saving = false;
-      if (owns(current)) renderActions(current);
-    }
+    let saved = null;
+    await whileBusy(current, "saving", async () => {
+      try {
+        saved = normalizeScopedModelsResponse(await saveScope(current.target, request.body));
+      } catch (error) {
+        if (!owns(current)) return;
+        const message = error?.message || String(error);
+        const code = error?.data?.code;
+        current.conflict = error?.statusCode === 409 && (!code || code === "CONFLICT");
+        dialog.setError(current.conflict
+          ? `Could not save scoped models: ${message} Your edits are kept until you choose Refresh.`
+          : `Could not save scoped models: ${message}`);
+      }
+    });
+    if (!saved || !owns(current)) return;
+    current.scope = saved;
+    setDirty(current, false);
+    onSaved(saved, current.target);
+    dialog.close({ force: true });
   }
 
   async function refresh(current) {
+    if (!owns(current) || current.busy) return;
     if (current.draft?.dirty) {
-      const ok = await confirm({
+      const ok = await ask(current, {
         title: "Discard unsaved scope changes?",
         summary: "Refreshing reloads the saved lists and drops the current edits.",
         affected: "Unsaved changes in the scoped models editor",
         confirmLabel: "Discard and refresh",
       });
-      if (!ok || !owns(current)) return;
+      if (!ok) return;
     }
     await load(current, { target: current.draft?.target });
   }
 
   function renderActions(current, { loading = false, failed = false } = {}) {
-    dialog.resetActions();
+    if (!dialog.isOwned(current.generation)) return;
+    const focusedAction = document.activeElement?.dataset?.scopedAction || "";
+    const busy = Boolean(current.busy);
+    const cancel = dialog.resetActions();
+    if (cancel) cancel.disabled = busy;
     const add = (label, handler, className) => {
       const button = dialog.addAction(label, handler, className);
       button.dataset.scopedAction = className ? className.replace(/^.*scoped-models-action-/, "") : label;
       return button;
     };
     const refreshButton = add(failed ? "Retry" : "Refresh", () => void refresh(current), "scoped-models-action-refresh");
-    refreshButton.disabled = loading || current.saving;
-    if (loading || failed || !current.draft) return;
-    const blocked = Boolean(readOnlyText(current)) || current.saving;
-    const target = current.draft.target;
-    const useAll = add("Use all models", () => void save(current, "use-all"), "scoped-models-action-use-all");
-    useAll.disabled = blocked;
-    useAll.title = target === "project"
-      ? "Save an explicit empty list in Project so all models are offered even when Global has a list."
-      : "Remove the Global list so all models are offered.";
-    if (target === "project") {
-      const inherit = add("Inherit Global", () => void save(current, "inherit"), "scoped-models-action-inherit");
-      inherit.disabled = blocked || current.scope.projectPatterns === null;
-      inherit.title = "Remove the Project list so the Global list applies.";
+    refreshButton.disabled = loading || busy;
+    if (!loading && !failed && current.draft) {
+      const blocked = Boolean(readOnlyText(current)) || busy;
+      const target = current.draft.target;
+      const useAll = add("Use all models", () => void save(current, "use-all"), "scoped-models-action-use-all");
+      useAll.disabled = blocked;
+      useAll.title = target === "project"
+        ? "Save an explicit empty list in Project so all models are offered even when Global has a list."
+        : "Remove the Global list so all models are offered.";
+      if (target === "project") {
+        const inherit = add("Inherit Global", () => void save(current, "inherit"), "scoped-models-action-inherit");
+        inherit.disabled = blocked || current.scope.projectPatterns === null;
+        inherit.title = "Remove the Project list so the Global list applies.";
+      }
+      const saveButton = add(current.busy === "saving" ? "Saving…" : "Save", () => void save(current, "save"), "primary scoped-models-action-save");
+      saveButton.disabled = blocked;
+      saveButton.title = "Save (Ctrl/Cmd+S)";
+      saveButton.setAttribute("aria-keyshortcuts", "Control+S Meta+S");
     }
-    const saveButton = add(current.saving ? "Saving…" : "Save", () => void save(current, "save"), "primary scoped-models-action-save");
-    saveButton.disabled = blocked;
-    saveButton.title = "Save (Ctrl/Cmd+S)";
-    saveButton.setAttribute("aria-keyshortcuts", "Control+S Meta+S");
+    if (focusedAction) {
+      const again = [...dialog.element.querySelectorAll("[data-scoped-action]")].find((button) => button.dataset.scopedAction === focusedAction);
+      if (again && !again.disabled) again.focus({ preventScroll: true });
+    }
   }
 
   function captureFocus() {
@@ -426,27 +572,41 @@ export function createScopedModelsEditor({
     return active.dataset?.focusKey || null;
   }
 
-  function restoreFocus(key) {
+  /**
+   * Restores focus after a re-render. When the focused control is gone or now
+   * disabled (a row moved to an edge, or was removed), the first enabled
+   * fallback gets focus, so keyboard users and Ctrl/Cmd+S keep working.
+   */
+  function restoreFocus(key, fallbacks = []) {
     if (!key) return;
-    const target = [...dialog.body.querySelectorAll("[data-focus-key]")].find((candidate) => candidate.dataset.focusKey === key);
-    target?.focus({ preventScroll: true });
+    const candidates = [...dialog.body.querySelectorAll("[data-focus-key]")];
+    for (const wanted of [key, ...fallbacks]) {
+      const target = candidates.find((candidate) => candidate.dataset.focusKey === wanted);
+      if (target && !target.disabled) {
+        target.focus({ preventScroll: true });
+        return;
+      }
+    }
+    const fallback = !dialog.search.hidden ? dialog.search : candidates.find((candidate) => !candidate.disabled);
+    fallback?.focus({ preventScroll: true });
   }
 
   function render(current) {
     if (!owns(current) || !current.draft) return;
     const focusKey = captureFocus();
-    const { scope, draft, catalog } = current;
+    const fallbacks = current.focusFallbacks;
+    current.focusFallbacks = [];
+    const { scope, draft } = current;
     const body = node(document, "div", "scoped-models-editor");
     body.dataset.target = draft.target;
     body.dataset.mode = draft.mode;
 
     const summary = node(document, "p", "scoped-models-summary");
-    const activeCount = scope.scopeState === "unconfigured" ? "all models" : `${scope.models.length} ${scope.models.length === 1 ? "model" : "models"}`;
-    summary.append(node(document, "strong", undefined, "Active now: "), `${scopedSourceLabel(scope.source)} · ${activeCount}`);
+    summary.append(node(document, "strong", undefined, "Active now: "), scopedActiveSummary(scope));
     body.append(summary);
     const notices = [];
     if (scope.source === "cli") notices.push(["warn", "This session was started with --models, which overrides saved lists. Saved changes apply to launches without that argument."]);
-    if (scope.scopeState === "unmatched") notices.push(["warn", "None of the active patterns match an available model. Pi offers all models until the list is fixed."]);
+    if (scope.refreshError) notices.push(["warn", scope.refreshError]);
     if (!scope.projectAvailable) notices.push(["info", "No project folder is selected, so only Global settings can be saved."]);
     const readOnly = readOnlyText(current);
     if (readOnly) notices.push(["warn", readOnly]);
@@ -490,11 +650,11 @@ export function createScopedModelsEditor({
 
     dialog.search.hidden = draft.mode === "patterns";
     if (draft.mode === "patterns") renderPatterns(current, body, readOnly);
-    else renderChecklist(current, body, catalog, readOnly);
+    else renderChecklist(current, body, readOnly);
 
     dialog.body.replaceChildren(body);
     renderActions(current);
-    restoreFocus(focusKey);
+    restoreFocus(focusKey, fallbacks);
   }
 
   function renderPatterns(current, body, readOnly) {
@@ -508,6 +668,10 @@ export function createScopedModelsEditor({
     textarea.id = "scopedModelsPatterns";
     label.htmlFor = textarea.id;
     textarea.addEventListener("input", () => {
+      if (current.busy) {
+        textarea.value = current.draft.patternsText;
+        return;
+      }
       current.draft = { ...current.draft, patternsText: textarea.value };
       setDirty(current, true);
     });
@@ -515,8 +679,8 @@ export function createScopedModelsEditor({
       "Examples: anthropic/claude-*, openai/gpt-5, provider/model:high. Lines are saved as written, in this order."));
   }
 
-  function renderChecklist(current, body, catalog, readOnly) {
-    const { draft } = current;
+  function renderChecklist(current, body, readOnly) {
+    const { draft, catalog } = current;
     const byKey = new Map(catalog.map((model) => [scopedModelKey(model), model]));
     const ordered = node(document, "section", "scoped-models-order");
     ordered.setAttribute("aria-labelledby", "scopedModelsOrderTitle");
@@ -524,7 +688,7 @@ export function createScopedModelsEditor({
     orderTitle.id = "scopedModelsOrderTitle";
     ordered.append(orderTitle);
     if (!draft.selected.length) {
-      ordered.append(node(document, "p", "muted", "No models selected. Choose models below, or use Use all models."));
+      ordered.append(node(document, "p", "muted", "No models selected. Choose models below. To offer every model instead, save with the Use all models button."));
     } else {
       const list = node(document, "ol", "scoped-models-order-list");
       for (const [index, key] of draft.selected.entries()) {
@@ -538,7 +702,8 @@ export function createScopedModelsEditor({
         const controls = node(document, "span", "scoped-models-order-controls");
         const move = (offset) => {
           const next = moveScopedKey(current.draft.selected, key, offset);
-          if (next !== current.draft.selected) update(current, { selected: next });
+          const other = offset < 0 ? "Down" : "Up";
+          if (next !== current.draft.selected) update(current, { selected: next }, [`move:${other}:${key}`, `remove:${key}`]);
         };
         for (const [label, offset, disabled] of [["Up", -1, index === 0], ["Down", 1, index === draft.selected.length - 1]]) {
           const button = node(document, "button", "scoped-models-move", label === "Up" ? "↑" : "↓");
@@ -554,13 +719,16 @@ export function createScopedModelsEditor({
         remove.disabled = Boolean(readOnly);
         remove.setAttribute("aria-label", `Remove ${key}`);
         remove.dataset.focusKey = `remove:${key}`;
-        remove.addEventListener("click", () => update(current, { selected: toggleScopedKeys(current.draft.selected, [key], false) }));
+        remove.addEventListener("click", () => {
+          const next = toggleScopedKeys(current.draft.selected, [key], false);
+          const neighbours = [next[index], next[index - 1]].filter(Boolean).map((neighbour) => `remove:${neighbour}`);
+          update(current, { selected: next }, [...neighbours, "select-all"]);
+        });
         controls.append(remove);
         row.addEventListener("keydown", (event) => {
           if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown") || readOnly) return;
           event.preventDefault();
           move(event.key === "ArrowUp" ? -1 : 1);
-          restoreFocus(`move:${event.key === "ArrowUp" ? "Up" : "Down"}:${key}`);
         });
         row.append(text, controls);
         list.append(row);
@@ -569,7 +737,7 @@ export function createScopedModelsEditor({
     }
     body.append(ordered);
 
-    const groups = filterScopedCatalog(catalog, dialog.search.value);
+    const groups = filterScopedGroups(current.groups, dialog.search.value);
     const shownKeys = groups.flatMap((group) => group.models.map(scopedModelKey));
     const available = node(document, "section", "scoped-models-available");
     available.setAttribute("aria-labelledby", "scopedModelsAvailableTitle");
@@ -586,7 +754,7 @@ export function createScopedModelsEditor({
     clear.disabled = Boolean(readOnly) || !draft.selected.length;
     clear.dataset.focusKey = "clear";
     clear.title = "Clears the checklist only. Save still needs at least one model.";
-    clear.addEventListener("click", () => update(current, { selected: [] }));
+    clear.addEventListener("click", () => update(current, { selected: [] }, ["select-all"]));
     head.append(availableTitle, selectAll, clear);
     available.append(head);
     if (!catalog.length) {
