@@ -1386,7 +1386,8 @@ Prompt requests support browser request deduplication. Prompt, steering, follow-
 ### 32.5 Models, resources, settings, and prompts
 
 - `GET /api/models`
-- `GET /api/scoped-models`
+- `GET, PUT /api/scoped-models`
+- `POST /api/scoped-models/resolve`
 - `POST /api/model-cycle`
 - `GET, POST /api/settings`
 - `GET, POST /api/tools`
