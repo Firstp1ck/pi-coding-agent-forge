@@ -14,6 +14,9 @@ const STARTUP_TIMEOUT_MS = 90_000;
 // Route policy: reads work for both backends, writes never touch OMP settings.
 assert.equal(matchRoutePolicy("GET", "/api/scoped-models")?.tab, "draft-ok");
 assert.equal(matchRoutePolicy("PUT", "/api/scoped-models")?.tab, "draft-ok");
+assert.equal(matchRoutePolicy("POST", "/api/scoped-models/resolve")?.tab, "draft-ok");
+// The preview writes nothing, so it also works under OMP.
+assert.doesNotThrow(() => enforceRoutePolicyPreamble({ method: "POST", socket: { remoteAddress: "127.0.0.1" } }, "/api/scoped-models/resolve", { agent: "omp" }));
 assert.doesNotThrow(() => enforceRoutePolicyPreamble({ method: "GET", socket: { remoteAddress: "127.0.0.1" } }, "/api/scoped-models", { agent: "omp" }));
 assert.throws(
   () => enforceRoutePolicyPreamble({ method: "PUT", socket: { remoteAddress: "127.0.0.1" } }, "/api/scoped-models", { agent: "omp" }),
@@ -140,7 +143,7 @@ try {
     { ...initial.json.data, revision: undefined, rpcRunning: undefined },
     {
       models: [], patterns: [], source: "none", scopeState: "unconfigured",
-      globalPatterns: null, projectPatterns: null, projectAvailable: true,
+      globalPatterns: null, projectPatterns: null, globalState: "ok", projectState: "ok", projectAvailable: true,
       revision: undefined, editable: true, rpcRunning: undefined,
     },
   );
@@ -181,6 +184,8 @@ try {
   const stale = await requestJson(tabPath, { method: "PUT", body: { target: "project", patterns: ["fake/fake-model"], revision: initial.json.data.revision } });
   assert.equal(stale.status, 409);
   assert.equal(stale.json.ok, false);
+  assert.equal(stale.json.code, "CONFLICT");
+  assert.match(stale.json.error, /changed since it was loaded/);
   assert.deepEqual(JSON.parse(await readFile(join(project, ".pi", "settings.json"), "utf8")).enabledModels[0], "fake/fake-model-alt");
 
   // 6. Invalid input is rejected.
@@ -253,6 +258,42 @@ try {
   assert.equal((await requestJson("/api/scoped-models?tab=missing-tab")).status, 404);
   const crossWorkspace = await requestJson(tabPath, { method: "PUT", body: { target: "global", patterns: ["fake/fake-model"], revision: noProject.json.data.revision } });
   assert.equal(crossWorkspace.status, 409);
+
+  // 12. The resolve preview uses Pi's matching on the tab catalog and writes nothing.
+  const resolvePath = `/api/scoped-models/resolve?tab=${encodeURIComponent(tabId)}`;
+  const settingsBeforePreview = await Promise.all([readFile(join(agent, "settings.json"), "utf8"), readFile(join(project, ".pi", "settings.json"), "utf8")]);
+  const eventsBeforePreview = eventText.split("scoped_models_changed").length;
+  const preview = async (body, pathname = resolvePath) => requestJson(pathname, { method: "POST", body });
+  const wildcard = await preview({ patterns: ["fake/*"] });
+  assert.equal(wildcard.status, 200, JSON.stringify(wildcard.json));
+  assert.deepEqual(wildcard.json.data.models.map((model) => `${model.provider}/${model.id}`), ["fake/fake-model", "fake/fake-model-alt"]);
+  const withEffort = await preview({ patterns: ["fake/fake-model-alt:high", "gone/model", " fake/fake-model "] });
+  assert.equal(withEffort.status, 200, JSON.stringify(withEffort.json));
+  assert.deepEqual(withEffort.json.data.models.map((model) => `${model.provider}/${model.id}`), ["fake/fake-model-alt", "fake/fake-model"]);
+  assert.deepEqual((await preview({ patterns: [] })).json, { ok: true, data: { models: [] } });
+  assert.deepEqual((await preview({ patterns: ["nobody/*"] })).json.data.models, []);
+  for (const body of [{ patterns: null }, { patterns: "fake/*" }, { patterns: [42] }, { patterns: ["a\nb"] }, {}]) {
+    assert.equal((await preview(body)).status, 400, JSON.stringify(body));
+  }
+  const draftPreview = await preview({ draft: true, cwd: project, patterns: ["fake/*"] }, "/api/scoped-models/resolve");
+  assert.equal(draftPreview.status, 200, JSON.stringify(draftPreview.json));
+  assert.ok(Array.isArray(draftPreview.json.data.models));
+  assert.equal((await preview({ patterns: ["fake/*"] }, "/api/scoped-models/resolve?tab=missing-tab")).status, 404);
+  assert.deepEqual(await Promise.all([readFile(join(agent, "settings.json"), "utf8"), readFile(join(project, ".pi", "settings.json"), "utf8")]), settingsBeforePreview);
+  await delay(200);
+  assert.equal(eventText.split("scoped_models_changed").length, eventsBeforePreview, "a preview broadcasts nothing");
+
+  // 13. A malformed enabledModels value is reported on read and refused on save with a machine code.
+  const invalidProjectText = JSON.stringify({ quietStartup: true, enabledModels: "fake/*" });
+  await writeFile(join(project, ".pi", "settings.json"), invalidProjectText);
+  const invalidRead = await requestJson(tabPath);
+  assert.equal(invalidRead.status, 200, JSON.stringify(invalidRead.json));
+  assert.equal(invalidRead.json.data.projectState, "invalid");
+  const invalidSave = await requestJson(tabPath, { method: "PUT", body: { target: "project", patterns: ["fake/fake-model"], revision: invalidRead.json.data.revision } });
+  assert.equal(invalidSave.status, 409, JSON.stringify(invalidSave.json));
+  assert.equal(invalidSave.json.code, "MALFORMED");
+  assert.match(invalidSave.json.error, /enabledModels.*not a list of model patterns/);
+  assert.equal(await readFile(join(project, ".pi", "settings.json"), "utf8"), invalidProjectText);
 
   console.log("scoped-models-http.test.mjs passed");
 } finally {

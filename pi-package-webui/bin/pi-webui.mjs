@@ -36,7 +36,7 @@ import { createCodexUsageReader } from "../lib/codex-usage-source.mjs";
 import { AgentRunIndex, canonicalAgentRunId, normalizeAgentInstance } from "../lib/agent-run-protocol.mjs";
 import { AgentRunRegistry } from "../lib/agent-run-registry.mjs";
 import { resolveScopedModelsFromPatterns } from "../lib/scoped-models.mjs";
-import { createScopedModelsSettings, effectiveScopedModelPatterns, normalizeScopedModelsTarget, scopedModelsScopeState } from "../lib/server/scoped-models-settings.mjs";
+import { buildScopedModelsView, createScopedModelsSettings, effectiveScopedModelPatterns, normalizeScopedModelPatternsInput, normalizeScopedModelsTarget } from "../lib/server/scoped-models-settings.mjs";
 import { INTERCOM_CONVERSATION_LIMITS, projectIntercomConversations } from "../lib/intercom-conversations.mjs";
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
@@ -866,6 +866,7 @@ function sendError(res, statusCode, error) {
   const isThemeError = typeof error?.code === "string" && error.code.startsWith("THEME_");
   if (isThemeError) payload.code = error.code;
   if (isThemeError && error?.details && typeof error.details === "object") payload.details = error.details;
+  if (typeof error?.scopedModelsCode === "string") payload.code = error.scopedModelsCode;
   if (error?.optionalFeatureInstall) payload.optionalFeatureInstall = error.optionalFeatureInstall;
   if (error?.gitWorkflowGeneration && typeof error.gitWorkflowGeneration === "object") {
     payload.gitWorkflowGeneration = error.gitWorkflowGeneration;
@@ -3315,22 +3316,28 @@ async function scopedModelCatalogForContext(context) {
   return { models: response.data?.models || [], rpcRunning: response.rpcRunning !== false };
 }
 
-async function getScopedModelData(context) {
-  const { layers, patterns, source } = await resolveScopedModelLayers(context);
-  const catalog = patterns.length ? await scopedModelCatalogForContext(context) : { models: [], rpcRunning: undefined };
-  const models = patterns.length ? await resolveScopedModelsFromPatterns(patterns, catalog.models) : [];
-  return {
-    models,
-    patterns,
-    source,
-    scopeState: scopedModelsScopeState(patterns, models),
-    globalPatterns: layers.globalPatterns,
-    projectPatterns: layers.projectPatterns,
-    projectAvailable: layers.projectAvailable,
-    revision: layers.revision,
-    editable: options.agent === "pi" && !(context.tab && isNaturalConversationActive(context.tab)),
-    ...(catalog.rpcRunning === undefined ? {} : { rpcRunning: catalog.rpcRunning }),
-  };
+async function getScopedModelData(context, { tolerateRefreshFailure = false } = {}) {
+  const view = await buildScopedModelsView({
+    layers: await scopedModelsSettings().readLayers(context.projectCwd),
+    cliPatterns: parseCliScopedModelPatterns(),
+    loadCatalog: () => scopedModelCatalogForContext(context),
+    resolveModels: resolveScopedModelsFromPatterns,
+    tolerateRefreshFailure,
+  });
+  return { ...view, editable: options.agent === "pi" && !(context.tab && isNaturalConversationActive(context.tab)) };
+}
+
+/**
+ * Resolves unsaved patterns against the context's catalog with Pi's own
+ * matching (wildcards, thinking suffixes), without reading or writing settings.
+ */
+async function resolveScopedModelPatternsPreview(context, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object");
+  if (!Array.isArray(body.patterns)) throw makeHttpError(400, "patterns must be an array of strings");
+  const patterns = normalizeScopedModelPatternsInput(body.patterns);
+  if (!patterns.length) return { models: [] };
+  const catalog = await scopedModelCatalogForContext(context);
+  return { models: await resolveScopedModelsFromPatterns(patterns, catalog.models) };
 }
 
 async function saveScopedModelData(context, body) {
@@ -3349,7 +3356,8 @@ async function saveScopedModelData(context, body) {
     draftModelsCache.data = null;
     broadcastServerEvent({ type: "scoped_models_changed", target, ...(target === "project" ? { cwd: context.projectCwd } : {}) });
   }
-  return getScopedModelData(context);
+  // The save is committed here; a catalog failure must not read as a failed save.
+  return getScopedModelData(context, { tolerateRefreshFailure: true });
 }
 
 function modelKey(model) {
@@ -12891,6 +12899,13 @@ const server = createServer(async (req, res) => {
       const context = await scopedModelsContext(req, url, body);
       if (context.tab) ensureNaturalConversationRouteAllowed(context.tab, "model scope changes are blocked");
       sendJson(res, 200, { ok: true, data: await saveScopedModelData(context, body) }, { "cache-control": "private, no-store" });
+      return;
+    }
+
+    if (url.pathname === "/api/scoped-models/resolve" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const context = await scopedModelsContext(req, url, body);
+      sendJson(res, 200, { ok: true, data: await resolveScopedModelPatternsPreview(context, body) }, { "cache-control": "private, no-store" });
       return;
     }
 

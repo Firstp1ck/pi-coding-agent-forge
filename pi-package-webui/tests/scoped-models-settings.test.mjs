@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { statSync, utimesSync, writeFileSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   SCOPED_MODELS_BACKUP_PREFIX,
+  buildScopedModelsView,
   createScopedModelsSettings,
   effectiveScopedModelPatterns,
   normalizeScopedModelPatternsInput,
@@ -167,16 +169,55 @@ try {
   assert.equal(layers.projectPatterns, null);
   await expectStatus(settings.writeLayer({ projectCwd: project, target: "project", patterns: ["a/b"], revision: layers.revision }), 409, /not a valid JSON object/);
   assert.equal(await readFile(projectFile, "utf8"), "{ not json");
-  await writeFile(projectFile, JSON.stringify({ enabledModels: "anthropic/*" }));
-  layers = await settings.readLayers(project);
-  assert.equal(layers.projectPatterns, null, "a non-array enabledModels is not treated as a scope");
+  // An enabledModels value that is not a list of strings is reported, not read as "no scope", and never overwritten.
+  for (const invalid of ["anthropic/*", { a: 1 }, ["ok/model", 7]]) {
+    const invalidText = JSON.stringify({ enabledModels: invalid });
+    await writeFile(projectFile, invalidText);
+    layers = await settings.readLayers(project);
+    assert.equal(layers.projectState, "invalid", JSON.stringify(invalid));
+    const projectPatterns = Array.isArray(invalid) ? ["ok/model"] : null;
+    assert.deepEqual(layers.projectPatterns, projectPatterns, "string entries of a mixed list still count, as Pi reads them");
+    await assert.rejects(
+      settings.writeLayer({ projectCwd: project, target: "project", patterns: ["a/b"], revision: layers.revision }),
+      (error) => error.statusCode === 409 && error.scopedModelsCode === "MALFORMED" && /not a list of model patterns/.test(error.message),
+    );
+    assert.equal(await readFile(projectFile, "utf8"), invalidText);
+  }
+
+  // An edit made after the save read the file is a conflict, even when it keeps the size and modification time.
+  const sneakyText = JSON.stringify({ enabledModels: ["aa/one"] });
+  await writeFile(projectFile, sneakyText);
+  let interfere = null;
+  const racingSettings = createScopedModelsSettings({
+    agentDir,
+    backupRoot,
+    // The clock is read while the backup is written, between the save's read and its replace.
+    now: () => {
+      interfere?.();
+      interfere = null;
+      return new Date(clock);
+    },
+  });
+  layers = await racingSettings.readLayers(project);
+  const editedText = JSON.stringify({ enabledModels: ["bb/one"] });
+  interfere = () => {
+    const { atime, mtime } = statSync(projectFile);
+    writeFileSync(projectFile, editedText);
+    utimesSync(projectFile, atime, mtime);
+  };
+  await assert.rejects(
+    racingSettings.writeLayer({ projectCwd: project, target: "project", patterns: ["mine/one"], revision: layers.revision }),
+    (error) => error.statusCode === 409 && error.scopedModelsCode === "CONFLICT" && /changed while saving/.test(error.message),
+  );
+  assert.equal(await readFile(projectFile, "utf8"), editedText, "the other writer's enabledModels survives");
 
   // A held Pi lock makes the save wait; a fresh lock that is never released times out with 503.
+  await writeFile(projectFile, JSON.stringify({ enabledModels: ["before/lock"] }));
   layers = await settings.readLayers(project);
   await mkdir(`${projectFile}.lock`);
   const pending = settings.writeLayer({ projectCwd: project, target: "project", patterns: ["after/lock"], revision: layers.revision });
   await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.equal(JSON.parse(await readFile(projectFile, "utf8")).enabledModels, "anthropic/*", "save must wait for Pi's lock");
+  assert.deepEqual(JSON.parse(await readFile(projectFile, "utf8")).enabledModels, ["before/lock"], "save must wait for Pi's lock");
   await rm(`${projectFile}.lock`, { recursive: true });
   await pending;
   assert.deepEqual(JSON.parse(await readFile(projectFile, "utf8")).enabledModels, ["after/lock"]);
@@ -233,6 +274,25 @@ try {
     const linkedLayers = await settings.readLayers(linkedDirProject);
     await expectStatus(settings.writeLayer({ projectCwd: linkedDirProject, target: "project", patterns: ["x/y"], revision: linkedLayers.revision }), 409, /link/);
   }
+
+  // The scope view reports a catalog failure after a committed save instead of failing the save.
+  const viewLayers = { globalPatterns: ["g/*"], projectPatterns: null, globalState: "ok", projectState: "missing", projectAvailable: true, revision: "sm1-x" };
+  const failingCatalog = async () => { throw new Error("RPC timed out"); };
+  const resolveAll = async (patterns, models) => models;
+  await assert.rejects(buildScopedModelsView({ layers: viewLayers, loadCatalog: failingCatalog, resolveModels: resolveAll }), /RPC timed out/);
+  const refreshed = await buildScopedModelsView({ layers: viewLayers, loadCatalog: failingCatalog, resolveModels: resolveAll, tolerateRefreshFailure: true });
+  assert.equal(refreshed.revision, "sm1-x");
+  assert.equal(refreshed.source, "global");
+  assert.deepEqual(refreshed.globalPatterns, ["g/*"]);
+  assert.deepEqual(refreshed.models, []);
+  assert.equal(refreshed.scopeState, "unknown");
+  assert.match(refreshed.refreshError, /^Saved, but the model list could not be refreshed: RPC timed out$/);
+  const matchedView = await buildScopedModelsView({ layers: viewLayers, loadCatalog: async () => ({ models: [{ provider: "g", id: "m" }], rpcRunning: true }), resolveModels: resolveAll, tolerateRefreshFailure: true });
+  assert.equal(matchedView.scopeState, "matched");
+  assert.equal(matchedView.rpcRunning, true);
+  assert.equal(Object.hasOwn(matchedView, "refreshError"), false);
+  const unconfiguredView = await buildScopedModelsView({ layers: { ...viewLayers, globalPatterns: null }, loadCatalog: failingCatalog, resolveModels: resolveAll });
+  assert.equal(unconfiguredView.scopeState, "unconfigured", "an empty scope never loads the catalog");
 
   console.log("scoped-models-settings.test.mjs passed");
 } finally {

@@ -96,9 +96,60 @@ export function scopedModelsScopeState(patterns, resolvedModels) {
   return Array.isArray(resolvedModels) && resolvedModels.length > 0 ? "matched" : "unmatched";
 }
 
-function layerPatterns(settings) {
-  if (!isPlainObject(settings) || !Array.isArray(settings[SCOPED_MODELS_SETTINGS_KEY])) return null;
-  return settings[SCOPED_MODELS_SETTINGS_KEY].filter((entry) => typeof entry === "string");
+/**
+ * Builds the scope response from saved layers and the model catalog.
+ *
+ * @param {object} options
+ * @param {object} options.layers Result of `readLayers`.
+ * @param {string[] | undefined} options.cliPatterns Launch `--models` patterns.
+ * @param {() => Promise<{ models: object[], rpcRunning?: boolean }>} options.loadCatalog Loads the available models.
+ * @param {(patterns: string[], models: object[]) => Promise<object[]>} options.resolveModels Pi's pattern resolver.
+ * @param {boolean} [options.tolerateRefreshFailure] After a committed save, report a catalog
+ *   failure as `refreshError` (with `models: []` and `scopeState: "unknown"`) instead of throwing,
+ *   so the caller does not mistake a saved change for a failed one.
+ */
+export async function buildScopedModelsView({ layers, cliPatterns, loadCatalog, resolveModels, tolerateRefreshFailure = false }) {
+  const { patterns, source } = effectiveScopedModelPatterns({ cliPatterns, ...layers });
+  const view = {
+    patterns,
+    source,
+    globalPatterns: layers.globalPatterns,
+    projectPatterns: layers.projectPatterns,
+    globalState: layers.globalState,
+    projectState: layers.projectState,
+    projectAvailable: layers.projectAvailable,
+    revision: layers.revision,
+  };
+  if (!patterns.length) return { models: [], scopeState: "unconfigured", ...view };
+  try {
+    const catalog = await loadCatalog();
+    const models = await resolveModels(patterns, catalog.models);
+    return {
+      models,
+      scopeState: scopedModelsScopeState(patterns, models),
+      ...view,
+      ...(catalog.rpcRunning === undefined ? {} : { rpcRunning: catalog.rpcRunning }),
+    };
+  } catch (error) {
+    if (!tolerateRefreshFailure) throw error;
+    const reason = String(error?.message || error || "").trim() || "unknown error";
+    return { models: [], scopeState: "unknown", ...view, refreshError: `Saved, but the model list could not be refreshed: ${reason}` };
+  }
+}
+
+/**
+ * Classifies the `enabledModels` value of a parsed settings object.
+ *
+ * A value that is not a list of strings is reported as `invalid` rather than
+ * silently read as "no scope", so the editor can tell the user to fix it. Its
+ * string entries still count for the effective scope, as before.
+ */
+function layerFromSettings(settings) {
+  if (!Object.prototype.hasOwnProperty.call(settings, SCOPED_MODELS_SETTINGS_KEY)) return { state: "ok", patterns: null };
+  const value = settings[SCOPED_MODELS_SETTINGS_KEY];
+  const isString = (entry) => typeof entry === "string";
+  if (Array.isArray(value) && value.every(isString)) return { state: "ok", patterns: value };
+  return { state: "invalid", patterns: Array.isArray(value) ? value.filter(isString) : null };
 }
 
 async function readSettingsText(file) {
@@ -113,7 +164,7 @@ async function readSettingsText(file) {
   }
   if (!info.isFile() || info.size > SETTINGS_FILE_SIZE_LIMIT_BYTES) return { state: "unreadable", text: undefined };
   try {
-    return { state: "present", text: await readFile(file, "utf8") };
+    return { state: "present", text: await readFile(file, "utf8"), info };
   } catch (error) {
     if (error?.code === "ENOENT") return { state: "missing", text: undefined };
     return { state: "unreadable", text: undefined };
@@ -129,13 +180,18 @@ function parseSettingsText(text) {
   }
 }
 
-async function readLayer(file) {
+/**
+ * Reads one settings file once and keeps the raw text and parsed object, so a
+ * save can check the revision, merge and detect later changes against the same
+ * snapshot. `state` and `patterns` alone feed the revision.
+ */
+async function readLayerSnapshot(file) {
   if (!file) return { state: "unavailable", patterns: null };
-  const { state, text } = await readSettingsText(file);
+  const { state, text, info } = await readSettingsText(file);
   if (state !== "present") return { state, patterns: null };
   const parsed = parseSettingsText(text);
-  if (!parsed) return { state: "malformed", patterns: null };
-  return { state: "ok", patterns: layerPatterns(parsed) };
+  if (!parsed) return { state: "malformed", patterns: null, text, info };
+  return { ...layerFromSettings(parsed), text, info, parsed };
 }
 
 function sha256(value) {
@@ -256,8 +312,8 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
   async function readLayers(projectCwd) {
     const projectKey = projectCwd ? path.resolve(projectCwd) : "";
     const [globalLayer, projectLayer] = await Promise.all([
-      readLayer(globalFile),
-      readLayer(projectKey ? projectFileFor(projectKey) : ""),
+      readLayerSnapshot(globalFile),
+      readLayerSnapshot(projectKey ? projectFileFor(projectKey) : ""),
     ]);
     return {
       globalPatterns: globalLayer.patterns,
@@ -362,23 +418,24 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
     }
   }
 
-  async function replaceAtomically(file, text, mode, expected) {
+  /**
+   * Replaces `file` with `text` unless its content differs from
+   * `expectedText` (`undefined` means the file must still be missing). Editors
+   * other than Pi do not take Pi's lock, and an edit can keep the size and
+   * modification time, so the content itself is compared.
+   */
+  async function replaceAtomically(file, text, mode, expectedText) {
     const temporaryFile = path.join(
       path.dirname(file),
       `.${path.basename(file)}.webui-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`,
     );
     try {
       await writeExclusive(temporaryFile, text, mode);
-      // Editors other than Pi do not take Pi's lock; refuse to replace a file
-      // that changed after it was read.
-      const current = await stat(file).catch((error) => {
-        if (error?.code === "ENOENT") return null;
+      const currentText = await readFile(file, "utf8").catch((error) => {
+        if (error?.code === "ENOENT") return undefined;
         throw error;
       });
-      const unchanged = expected
-        ? current && current.mtimeMs === expected.mtimeMs && current.size === expected.size
-        : !current;
-      if (!unchanged) throw scopedModelsError(409, "The settings file changed while saving. Reload and try again.", "CONFLICT");
+      if (currentText !== expectedText) throw scopedModelsError(409, "The settings file changed while saving. Reload and try again.", "CONFLICT");
       await renameWithWindowsRetry(temporaryFile, file);
       await syncDirectoryBestEffort(path.dirname(file));
     } finally {
@@ -404,7 +461,9 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
    * `patterns: null` removes the key. An empty global list also removes the key,
    * because Pi treats both as "all models"; an empty project list is written
    * explicitly so it masks the global list. Throws 409 when `revision` no longer
-   * matches the saved layers, the file is malformed, or the target is unsafe.
+   * matches the saved layers (code CONFLICT), the target file is not a JSON
+   * object or its `enabledModels` is not a list of strings (code MALFORMED), or
+   * the target is unsafe (code UNSAFE_TARGET).
    *
    * @returns {Promise<{ changed: boolean, backupFile: string | null }>}
    */
@@ -420,22 +479,34 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
     const location = target === "global" ? await resolveGlobalWritePath() : await resolveProjectWritePath(projectCwd);
 
     async function saveUnderLock() {
-      const layers = await readLayers(projectCwd);
-      if (layers.revision !== revision) {
+      // One read per file: the revision check, the merge and the final
+      // unchanged-content check all use this snapshot, so a change made between
+      // them is a conflict instead of being absorbed and overwritten.
+      const projectKey = projectCwd ? path.resolve(projectCwd) : "";
+      const otherFile = target === "global" ? (projectKey ? projectFileFor(projectKey) : "") : globalFile;
+      const [snapshot, otherLayer] = await Promise.all([readLayerSnapshot(location.writeFile), readLayerSnapshot(otherFile)]);
+      const currentRevision = target === "global"
+        ? revisionFor(projectKey, snapshot, otherLayer)
+        : revisionFor(projectKey, otherLayer, snapshot);
+      if (currentRevision !== revision) {
         throw scopedModelsError(409, "The saved model scope changed since it was loaded. Reload and try again.", "CONFLICT");
       }
-      const before = await stat(location.writeFile).catch((error) => {
-        if (error?.code === "ENOENT") return null;
-        throw error;
-      });
-      if (before && (!before.isFile() || before.size > SETTINGS_FILE_SIZE_LIMIT_BYTES)) {
-        throw scopedModelsError(409, "The settings file cannot be edited safely from Web UI; edit it manually.", "UNSAFE_TARGET");
+      if (snapshot.state === "unreadable") {
+        throw scopedModelsError(409, `The ${target} Pi settings file cannot be read or edited safely from Web UI; edit it manually.`, "UNSAFE_TARGET");
       }
-      const text = before ? await readFile(location.writeFile, "utf8") : undefined;
-      const current = text === undefined ? {} : parseSettingsText(text);
-      if (!current) {
+      if (snapshot.state === "malformed") {
         throw scopedModelsError(409, `The ${target} Pi settings file is not a valid JSON object. Fix it before saving from Web UI.`, "MALFORMED");
       }
+      if (snapshot.state === "invalid") {
+        throw scopedModelsError(
+          409,
+          `The ${target} Pi settings file has an "${SCOPED_MODELS_SETTINGS_KEY}" value that is not a list of model patterns. Fix or remove it before saving from Web UI.`,
+          "MALFORMED",
+        );
+      }
+      const text = snapshot.text;
+      const before = snapshot.info;
+      const current = snapshot.parsed || {};
       const hasKey = Object.prototype.hasOwnProperty.call(current, SCOPED_MODELS_SETTINGS_KEY);
       if (nextValue === null ? !hasKey : JSON.stringify(current[SCOPED_MODELS_SETTINGS_KEY]) === JSON.stringify(nextValue)) {
         return { changed: false, backupFile: null };
@@ -447,7 +518,7 @@ export function createScopedModelsSettings({ agentDir, backupRoot, now = () => n
       const nextText = `${JSON.stringify(next, null, 2)}${trailingNewline}`;
       const backupFile = text === undefined ? null : await writeBackup(target, location.lockFile, text);
       const mode = before ? before.mode & 0o777 : location.newFileMode;
-      await replaceAtomically(location.writeFile, nextText, mode, before ? { mtimeMs: before.mtimeMs, size: before.size } : null);
+      await replaceAtomically(location.writeFile, nextText, mode, text);
       return { changed: true, backupFile };
     }
 
