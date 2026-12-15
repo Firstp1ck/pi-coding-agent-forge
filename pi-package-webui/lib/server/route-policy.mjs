@@ -422,6 +422,9 @@ export const ROUTE_POLICIES = Object.freeze([
   }),
   policy({ method: "GET", path: "/api/settings", group: "system-network", tab: "draft-ok", ompUnsupported: true }),
   policy({ method: "POST", path: "/api/settings", group: "system-network", tab: "draft-ok", ompUnsupported: true }),
+  policy({ method: "GET", path: "/api/scoped-models", group: "system-network", tab: "draft-ok" }),
+  // Writes Pi's settings.json files; OMP keeps its model scope in its own settings.
+  policy({ method: "PUT", path: "/api/scoped-models", group: "system-network", tab: "draft-ok", ompUnsupported: true }),
   policy({ method: "GET", path: "/api/themes", group: "system-network", tab: "draft-ok" }),
   policy({
     method: "POST",
