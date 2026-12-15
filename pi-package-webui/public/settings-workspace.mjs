@@ -31,7 +31,7 @@ const CONTROLS = [
 const ACTIONS = [
   ['tools', 'resources', 'Tools', 'settings:tools-setup', 'Session / Global / exact Model', 'capabilities allowlist'],
   ['skills', 'resources', 'Skills', 'settings:skills-setup', 'Session / Global / exact Model', 'instructions resources'],
-  ['models', 'resources', 'Model cycling', 'native:scoped-models', 'Pi settings', 'scoped models'],
+  ['models', 'resources', 'Model cycling', 'native:scoped-models', 'Global / Project', 'scoped models enabledModels ctrl p cycle order'],
   ['append-system', 'resources', 'Append system prompt', 'native:append-system', 'Global; new or reloaded threads', 'append_system instructions'],
   ['runtime', 'resources', 'Runtime settings', 'native:settings', 'Scope shown beside each setting', 'thinking compaction auto-compaction auto-compact images startup safety transport http idle timeout install telemetry busy prompt steering follow-up density autocomplete double escape tree filter'],
   ['summary-setup', 'resources', 'Summary Setup', 'native:summary-setup', 'Global preferences; selected session generation', 'summary model effort cadence prompts privacy context injection automatic titles'],

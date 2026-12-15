@@ -538,7 +538,11 @@ Users can search all available models, apply one to the active tab, open `/model
 
 ### 12.2 Scoped models
 
-The footer model picker uses Pi's scoped-model patterns. Flat mode supports pointer drag and `Alt+Up` or `Alt+Down` reordering. Advanced mode groups models into alphabetized provider columns while retaining model order inside each provider.
+The footer model picker uses Pi's scoped-model patterns. Without a saved scope, the footer opens the full provider-grouped catalog instead; a draft keeps that choice until its first prompt. The picker distinguishes loading, failed loads with retry, no available models, and a scope that matches nothing (with **Browse all models** and **Edit scoped models…**).
+
+`/scoped-models`, **Settings → Models and resources → Model cycling**, and the picker open one editor. It saves ordered explicit `provider/model` IDs to Global or Project `enabledModels`, supports provider and individual toggles, search, select all, clear selection, reorder and `Ctrl/Cmd+S`, and offers a raw pattern mode. Converting a pattern list to explicit IDs requires confirmation. Project **Use all models** saves `[]`; **Inherit Global** removes the Project key. Saves carry the loaded revision and are refused when the settings changed elsewhere.
+
+Flat mode supports pointer drag and `Alt+Up` or `Alt+Down` reordering. Advanced mode groups models into alphabetized provider columns while retaining model order inside each provider.
 
 Advanced keyboard behavior:
 
@@ -1101,7 +1105,7 @@ The packaged parity matrix is available at `/api/native-parity`.
 ### 25.2 Browser-specific or partial commands
 
 - `/theme` changes the browser theme, not the running Pi terminal theme.
-- `/scoped-models` uses the footer scoped picker and does not expose every TUI editor option.
+- `/scoped-models` saves Global or Project lists; it has no runtime-only scope, and OMP sessions cannot edit it.
 - `/export` supports browser HTML download and explicit new `.html` or `.jsonl` paths, but does not yet provide overwrite confirmation.
 - `/hotkeys` reports Web UI shortcuts rather than all Pi action bindings.
 - `/fork` has a browser selector but not every native branch-summary option.
