@@ -59,6 +59,13 @@ async function discardDraft(page, row) {
   await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard draft', exact: true }).click();
 }
 
+/** Compact left navigation renders the shelves; Classic and top tabs do not. */
+async function usesCompactSidebar(page) {
+  const compact = await page.locator('#tabBar .session-shelves').count() > 0;
+  await expect(page.locator('#tabBar')).toHaveClass(compact ? /has-session-shelves/ : /^(?!.*has-session-shelves)/);
+  return compact;
+}
+
 async function openNoProjectMenu(page) {
   await page.locator('#newTabButton').click();
   await page.locator('#newThreadList').getByRole('option', { name: /No project/ }).click();
@@ -160,6 +167,13 @@ for (const mode of ['denied', 'failed writes', 'malformed', 'future']) test(`dra
   }, { mode, storageKey });
   if (mode === 'denied') {
     await page.goto(emptyStartup.baseURL);
+    // Without storage the browser cannot remember a layout answer, so the
+    // first-visit layout question appears. Close it without saving, as a user
+    // would; the app then keeps its default shell.
+    const layoutChoice = page.locator('#layoutChoiceDialog');
+    await expect(layoutChoice).toBeVisible();
+    await layoutChoice.getByRole('button', { name: 'Close without saving' }).click();
+    await expect(layoutChoice).toBeHidden();
     // Storage-denied startup falls back to the default shell; the composer and
     // canonical roster remain the same owners in both layouts.
     await expect(page.locator('#emptyStartTitle')).toHaveText('Start a conversation');
@@ -274,13 +288,25 @@ for (const width of [1200, 1024]) test(`draft actions stay visible and keyboard 
   await resume.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#promptInput')).toHaveValue('Draft with a long title that must truncate without covering its close action');
-  await resume.focus();
-  await page.keyboard.press('Shift+F10');
-  const discard = page.getByRole('menu').getByRole('menuitem', { name: 'Discard draft…' });
-  await expect(discard).toBeInViewport();
-  await capture(page, info, `narrow-draft-actions-${width}`);
-  await discard.press('Enter');
-  await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard draft', exact: true }).press('Enter');
+  // The width decides the layout; check the controls of whichever one is shown.
+  const close = row.locator('.terminal-tab-close');
+  if (await usesCompactSidebar(page)) {
+    await expect(close).toHaveCount(0);
+    await resume.focus();
+    await page.keyboard.press('Shift+F10');
+    const discard = page.getByRole('menu').getByRole('menuitem', { name: 'Discard draft…' });
+    await expect(discard).toBeInViewport();
+    await capture(page, info, `narrow-draft-actions-${width}`);
+    await discard.press('Enter');
+    await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard draft', exact: true }).press('Enter');
+  } else {
+    // Classic and top tabs keep the × control, reachable by keyboard.
+    await expect(close).toBeInViewport();
+    await close.focus();
+    await expect(close).toBeFocused();
+    await capture(page, info, `narrow-draft-actions-${width}`);
+    await page.keyboard.press('Enter');
+  }
   await expect(row).toHaveCount(0);
   expect((await emptyStartup.api('/api/tabs')).tabs).toEqual([]);
 });

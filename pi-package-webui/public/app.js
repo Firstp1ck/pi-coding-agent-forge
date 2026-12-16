@@ -1873,6 +1873,7 @@ let sidebarProjection = null;
 let sidebarMenu = null;
 let sessionRenameDialog = null;
 const sidebarFallbackFocus = new Map();
+let pendingSidebarFocus = null;
 // The Undo offered by the latest quick close, so deleting that conversation can withdraw it.
 let closeUndo = null;
 let focusedShell = null;
@@ -19048,8 +19049,49 @@ function sidebarRows() {
   return rows;
 }
 
+/**
+ * True when a tab now holds a different conversation than the one the sidebar
+ * remembered for it, for example after New session. The v1 settlement record
+ * identifies a tab by creation time and session file, which a replacement can
+ * keep, so the remembered tab-scoped choice is the evidence. Once the new
+ * conversation has its own choice, that choice decides instead.
+ */
+function sidebarConversationReplaced(tab) {
+  const ref = sessionRefForTab(tab);
+  if (!ref?.sessionId || sessionOrganization.entry(ref)) return false;
+  const previous = sessionOrganization.entry({ tabId: ref.tabId, boot: ref.boot });
+  return Boolean(previous?.sessionId) && previous.sessionId !== ref.sessionId;
+}
+
+/**
+ * After New session the tab holds a fresh conversation. The previous one keeps
+ * its own sidebar choice by session ID and path, but no longer by this tab, and
+ * the tab drops identity fields the server reset, so the fresh conversation
+ * starts in the top list instead of inheriting the old placement or pin.
+ */
+function applyReplacedConversationTab(tabId, returned = null) {
+  const tab = tabs.find(item => item.id === tabId);
+  if (tab) {
+    const ref = sessionRefForTab(tab);
+    const previous = ref ? sessionOrganization.entry(ref) : null;
+    if (previous) {
+      const { tabId: _tabId, boot: _boot, ...durable } = previous;
+      const durableRef = { ...(durable.sessionId && { sessionId: durable.sessionId }), ...(durable.path && { path: durable.path }) };
+      reportSessionShelfResult(Object.keys(durableRef).length ? sessionOrganization.restore(durableRef, durable) : sessionOrganization.remove(ref));
+    }
+    reportSessionShelfResult(sessionShelfState.restore(tabId));
+  }
+  if (returned?.id === tabId) applyTabMetadata({ sessionId: "", sessionFile: "", historyPath: "", ...returned });
+  else renderTabs();
+  void refreshTabs().catch(() => {});
+}
+
 /** Projects drafts, live tabs and saved history into pinned, top, Working and Settled lists. */
 function projectSessionSidebar() {
+  // A replaced conversation starts unsettled; the old one keeps its own choice.
+  for (const tab of tabs) {
+    if (settledSessionIds.has(tab.id) && sidebarConversationReplaced(tab)) reportSessionShelfResult(sessionShelfState.restore(tab.id));
+  }
   reconcileSessionShelves();
   const projection = sessionOrganization.reconcile(sidebarRows(), { boot: sidebarBoot() });
   const byKey = new Map();
@@ -19080,12 +19122,41 @@ function sidebarRowVisible(key) {
   return Boolean(control && control.getClientRects().length);
 }
 
+/**
+ * Runs a sidebar focus move against the rows the user will actually see.
+ * renderTabs defers while a pointer activation is in progress, so a focus move
+ * made right after it would land on the old rows and be lost when they are
+ * replaced. The move then waits for that render. It is dropped when focus has
+ * meanwhile left both the sidebar and the control that requested it, so a late
+ * render never takes focus away from the composer.
+ */
+function afterSidebarRender(move) {
+  if (!deferredUiRenderCallbacks.has("tabs")) {
+    pendingSidebarFocus = null;
+    move();
+    return;
+  }
+  pendingSidebarFocus = { move, origin: document.activeElement };
+}
+
+function runPendingSidebarFocus() {
+  const pending = pendingSidebarFocus;
+  pendingSidebarFocus = null;
+  if (!pending) return;
+  const active = document.activeElement;
+  const sidebarOwnsFocus = !active || active === document.body || active === pending.origin
+    || elements.tabBar.contains(active) || Boolean(active.closest?.(".session-context-menu"));
+  if (sidebarOwnsFocus) pending.move();
+}
+
 /** Focuses a row when visible, otherwise the toggle of the list it moved to. */
 function focusSidebarDestination(section, key) {
-  const control = sidebarRowVisible(key) ? sidebarControl(key) : null;
-  const target = control || (section === "working" || section === "settled" ? sessionShelfHeader(section) : null);
-  target?.focus({ preventScroll: true });
-  target?.scrollIntoView?.({ block: "nearest" });
+  afterSidebarRender(() => {
+    const control = sidebarRowVisible(key) ? sidebarControl(key) : null;
+    const target = control || (section === "working" || section === "settled" ? sessionShelfHeader(section) : null);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: "nearest" });
+  });
 }
 
 function visibleSidebarKeys() {
@@ -19099,6 +19170,10 @@ function visibleSidebarKeys() {
  * previous row or the Settled toggle. Leaves focus alone outside the sidebar.
  */
 function focusSidebarAfterRemoval(order, removedKeys, preferredKeys = []) {
+  afterSidebarRender(() => focusSidebarNeighbour(order, removedKeys, preferredKeys));
+}
+
+function focusSidebarNeighbour(order, removedKeys, preferredKeys) {
   const active = document.activeElement;
   if (active && active !== document.body && !elements.tabBar.contains(active)) return;
   if (active && active !== document.body && elements.tabBar.contains(active) && !removedKeys.some(key => sidebarControl(key) === active)) return;
@@ -19599,7 +19674,7 @@ async function runSidebarGroupAction(action, key) {
       }
     });
     renderTabs();
-    sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true });
+    afterSidebarRender(() => sidebarControl(`tab:${members[0]?.id}`)?.focus({ preventScroll: true }));
     return;
   }
   if (action === "settle-all") {
@@ -19936,34 +20011,60 @@ async function deleteSidebarSession(key) {
   const latestTab = tab ? tabs.find(item => item.id === confirmedIdentity.tabId) || null : null;
   const body = deleteRequestBody(confirmedIdentity);
   const title = target.title;
+  // A live delete stops the terminal. Mark it like a close so the expected
+  // shutdown is not reported as a lost connection while the request runs.
+  const closingId = latestTab?.id || null;
+  const closingActive = Boolean(closingId) && closingId === activeTabId;
+  if (closingId) closingTerminalTabIds.add(closingId);
   historyRequest++;
   try {
-    const response = await api("/api/tabs/history/delete", { method: "POST", scoped: false, body, timeoutMs: 60_000 });
-    const data = response.data || {};
-    const closedIds = Array.isArray(data.closedIds) ? data.closedIds : [];
-    deletedSessionPaths.add(data.sessionPath || session.path);
-    forgetDeletedSession(session, latestTab);
-    if (Array.isArray(data.tabs)) applyClosedTabs(data.tabs, closedIds);
-    const method = data.method === "unlink" ? "Deleted “" + title + "” permanently." : "Moved “" + title + "” to the system trash.";
-    addEvent(method, "success");
-    renderTabs();
-    focusSidebarAfterRemoval(order, [key, currentKey]);
-    if (closedIds.includes(activeTabId) || (activeTabId && !tabs.some(item => item.id === activeTabId))) await activateFallbackAfterClose([], "");
-  } catch (error) {
-    const partial = deleteFailureClosures(error);
-    if (partial.closedIds.length || partial.tabs) applyClosedTabs(partial.tabs || tabs.filter(item => !partial.closedIds.includes(item.id)), partial.closedIds);
-    const stopped = partial.closedIds.length
-      ? `The terminal was stopped and closed, but the conversation was not deleted: ${error.message || error}. It remains in Settled.`
-      : `Could not delete “${title}”: ${error.message || error}`;
-    addEvent(stopped, "error");
-    if (partial.closedIds.includes(activeTabId) || (activeTabId && !tabs.some(item => item.id === activeTabId))) await activateFallbackAfterClose([], "");
+    if (closingActive) sessionEvents.close();
+    try {
+      const response = await api("/api/tabs/history/delete", { method: "POST", scoped: false, body, timeoutMs: 60_000 });
+      const data = response.data || {};
+      const closedIds = Array.isArray(data.closedIds) ? data.closedIds : [];
+      deletedSessionPaths.add(data.sessionPath || session.path);
+      forgetDeletedSession(session, latestTab);
+      if (Array.isArray(data.tabs)) applyClosedTabs(data.tabs, closedIds);
+      const method = data.method === "unlink" ? "Deleted “" + title + "” permanently." : "Moved “" + title + "” to the system trash.";
+      addEvent(method, "success");
+      renderTabs();
+      focusSidebarAfterRemoval(order, [key, currentKey]);
+      if (closedIds.includes(activeTabId) || (activeTabId && !tabs.some(item => item.id === activeTabId))) await activateFallbackAfterClose([], "");
+    } catch (error) {
+      const partial = deleteFailureClosures(error);
+      if (partial.closedIds.length || partial.tabs) applyClosedTabs(partial.tabs || tabs.filter(item => !partial.closedIds.includes(item.id)), partial.closedIds);
+      const stoppedTarget = Boolean(latestTab) && partial.closedIds.includes(latestTab.id);
+      if (stoppedTarget) settleSurvivingConversation(latestTab, session, partial.closedSessions);
+      const stopped = stoppedTarget
+        ? `The terminal was stopped and closed, but the conversation was not deleted: ${error.message || error}. It remains in Settled.`
+        : `Could not delete “${title}”: ${error.message || error}`;
+      addEvent(stopped, "error");
+      const lostActive = partial.closedIds.includes(activeTabId) || (activeTabId && !tabs.some(item => item.id === activeTabId));
+      if (lostActive) await activateFallbackAfterClose([], "");
+      else if (closingActive && activeTabId === closingId) connectEvents(activeTabContext());
+    } finally {
+      // Always reconcile: a lost response may hide a completed stop or removal.
+      // Only these reads are repeated; the delete request is never sent again.
+      await refreshTabs().catch(() => {});
+      const refreshed = await refreshSavedSessions({ force: true });
+      if (!refreshed) setTimeout(() => void refreshSavedSessions({ force: true }), 3000);
+      renderTabs();
+    }
   } finally {
-    // Always reconcile: a lost response may hide a completed stop or removal.
-    await refreshTabs().catch(() => {});
-    const refreshed = await refreshSavedSessions({ force: true });
-    if (!refreshed) setTimeout(() => void refreshSavedSessions({ force: true }), 3000);
-    renderTabs();
+    if (closingId) closingTerminalTabIds.delete(closingId);
   }
+}
+
+/**
+ * After a live delete stopped the terminal but kept the file, the surviving
+ * conversation is a closed, saved row: settle it like a close, which clears its pin.
+ */
+function settleSurvivingConversation(tab, session, closedSessions = []) {
+  const info = closedSessions.find(item => item?.id === tab.id) || {};
+  const ref = { ...sessionRefForTab(tab), sessionId: info.sessionId || session.id, path: info.sessionPath || session.path };
+  const record = sessionShelfRecord(tab);
+  reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(tab) }));
 }
 
 /** Forgets browser state that belongs only to the deleted conversation. */
@@ -20090,6 +20191,7 @@ function renderTabs() {
     }
   }
   sidebarMenu?.refresh();
+  runPendingSidebarFocus();
   restoreReloadScroll();
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
@@ -51744,7 +51846,7 @@ elements.newSessionButton.addEventListener("click", async () => {
     const response = await api("/api/new-session", { method: "POST", body: {}, tabId: tabContext.tabId });
     if (await followFreshConversationResponse(response, tabContext)) return;
     invalidateShellSessionActions(tabContext.tabId);
-    applyResponseTab(response);
+    applyReplacedConversationTab(tabContext.tabId, response?.tab || response?.data?.tab);
     forgetLastUserPrompt(tabContext.tabId);
     resetGitWorkflowForTab(tabContext.tabId);
     const replacement = invalidateActiveSession(tabContext);

@@ -232,3 +232,48 @@ test('metadata refresh preserves deliberate wheel scrolling away from retained f
   expect(await list.evaluate(node => node.scrollTop)).toBe(before);
   await page.screenshot({ path: info.outputPath('wheel-position-preserved.png') });
 });
+
+test('sidebar focus follows keyboard, Unsettle and menu actions to the rendered destination', async ({ page, ownership }) => {
+  await ready(page, ownership);
+  const first = ownership.tabs[0];
+  const control = () => row(page, first.id).locator('.terminal-tab-button');
+  await page.locator('#promptInput').fill('Draft kept through focus moves');
+  await row(page, first.id).locator('[data-settlement-action="settle"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(header(page, 'settled')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(body(page, 'settled')).toBeVisible();
+  await row(page, first.id).locator('[data-settlement-action="restore"]').click();
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(control()).toBeFocused();
+  await control().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Settle', exact: true }).click();
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(control()).toBeFocused();
+  await page.keyboard.press('Shift+F10');
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Unsettle', exact: true }).press('Enter');
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(control()).toBeFocused();
+  await expect(page.locator('#promptInput')).toHaveValue('Draft kept through focus moves');
+});
+
+test('a sidebar render deferred by a pointer press never takes focus from the composer', async ({ page, ownership }) => {
+  await ready(page, ownership);
+  const first = ownership.tabs[0];
+  const settle = row(page, first.id).locator('[data-settlement-action="settle"]');
+  await expect(settle).toBeEnabled();
+  // Hold the pointer press open so the row redraw is deferred, move focus to
+  // the composer, then release: the late redraw must leave the composer focused.
+  await settle.evaluate(button => {
+    const pointer = { bubbles: true, cancelable: true, pointerId: 41, button: 0, isPrimary: true };
+    button.dispatchEvent(new PointerEvent('pointerdown', pointer));
+    button.focus();
+    button.click();
+    document.querySelector('#promptInput').focus();
+    button.dispatchEvent(new PointerEvent('pointerup', pointer));
+  });
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(page.locator('#promptInput')).toBeFocused();
+  await expect(header(page, 'settled')).not.toBeFocused();
+});
