@@ -208,3 +208,89 @@ test('more than 512 surviving conversations keep their choices across a reload',
   const rows = refs.map(ref => ({ ref, kind: 'live', state: 'idle', serial: index(ref) }));
   assert.equal(reloaded.reconcile(rows, { boot: 'b1' }).settled.length, 700);
 });
+
+const stored = storage => JSON.parse(storage.raw()).entries;
+const sections = projection => Object.fromEntries(['pinned', 'top', 'working', 'settled'].map(name => [name, projection[name].map(item => item.row.key)]));
+
+test('reopen gives the pre-close choice to the reopened identity and forgets the closed one', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  const closed = { tabId: 'old@1', boot: 'b1' };
+  const other = { tabId: 'other@1', boot: 'b1' };
+  organization.pin(closed);
+  organization.pin(other);
+  const snapshot = organization.entry(closed);
+  organization.settle(closed, { boot: 'b1' });
+  assert.equal(organization.reopen(closed, snapshot, { tabId: 'new@2', boot: 'b1' }).ok, true);
+  assert.deepEqual(stored(storage).map(entry => [entry.tabId, entry.pin]), [['other@1', 2], ['new@2', 1]]);
+  assert.equal(organization.entry({ tabId: 'new@2', boot: 'b1' }).place, undefined, 'the placement recorded at close is gone');
+
+  // A saved conversation keeps one entry, now naming the reopened tab.
+  const saved = { sessionId: 'sa', path: 'C:/s/a.jsonl', tabId: 't1@1', boot: 'b1' };
+  organization.unsettle(saved);
+  const before = organization.entry(saved);
+  organization.settle(saved, { boot: 'b1' });
+  organization.reopen(saved, before, { sessionId: 'sa', path: 'c:\\S\\A.jsonl', tabId: 't2@2', boot: 'b1' });
+  const entries = stored(storage).filter(entry => entry.sessionId === 'sa');
+  assert.deepEqual(entries.map(({ place, tabId, path }) => ({ place, tabId, path })), [{ place: 'top', tabId: 't2@2', path: 'c:\\S\\A.jsonl' }]);
+
+  // Without a snapshot nothing is remembered, and an unsaved session ID never moves to the new identity.
+  organization.settle({ sessionId: 'dead', tabId: 'b@1', boot: 'b1' }, { boot: 'b1' });
+  organization.reopen({ sessionId: 'dead', tabId: 'b@1', boot: 'b1' }, null, { sessionId: 'fresh', tabId: 'b@2', boot: 'b1' });
+  assert.equal(organization.entry({ sessionId: 'dead' }), null);
+  assert.equal(organization.entry({ sessionId: 'fresh' }), null);
+  organization.reopen({ tabId: 'x@1', boot: 'b1' }, { sessionId: 'dead', tabId: 'x@1', boot: 'b1', place: 'settled' }, { tabId: 'x@2', boot: 'b1' });
+  assert.deepEqual(organization.entry({ tabId: 'x@2', boot: 'b1' }), { tabId: 'x@2', boot: 'b1', place: 'settled' });
+  assert.deepEqual(organization.reopen(closed, snapshot, { draftId: 'd' }), { ok: false, reason: 'invalid-ref' });
+});
+
+test('reconcile picks the earliest matching entry, as a linear scan would', () => {
+  const entries = [
+    { sessionId: 'x', path: '/a', place: 'settled' },
+    { path: '/b', place: 'top' },
+    { sessionId: 'x', place: 'settled', pin: 1 },
+    { path: 'C:/Users/Me/W.jsonl', place: 'settled' },
+  ];
+  const organization = createSessionOrganization({ storage: memoryStorage(JSON.stringify({ v: 1, pinSerial: 1, entries })) });
+  const projection = organization.reconcile([
+    { key: 'contradicted', ref: { sessionId: 'x', path: '/b' }, kind: 'saved', state: 'saved' },
+    { key: 'alias', ref: { sessionId: 'w', path: 'c:\\users\\me\\w.jsonl' }, kind: 'saved', state: 'saved' },
+    { key: 'id-only', ref: { sessionId: 'x' }, kind: 'saved', state: 'saved' },
+  ]);
+  // `x` at /b skips the contradicting first entry and finds /b before the pinned ID-only entry.
+  assert.deepEqual(sections(projection), { pinned: [], top: ['contradicted'], working: [], settled: ['alias', 'id-only'] });
+});
+
+test('identity learned or created during one reconcile is found by later rows', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  organization.settle({ tabId: 't@1', boot: 'b1' }, { boot: 'b1' });
+  const projection = organization.reconcile([
+    // The live row teaches the tab-only entry its session ID and path.
+    { key: 'live', ref: { sessionId: 'n', path: '/n.jsonl', tabId: 't@1', boot: 'b1' }, kind: 'live', state: 'idle', serial: 0 },
+    { key: 'learned', ref: { sessionId: 'n' }, kind: 'saved', state: 'saved' },
+    // A new live conversation's remembered placement applies to its later saved row.
+    { key: 'fresh', ref: { sessionId: 'f', tabId: 'f@1', boot: 'b1' }, kind: 'live', state: 'idle', serial: 0 },
+    { key: 'fresh-saved', ref: { sessionId: 'f', path: '/f.jsonl' }, kind: 'saved', state: 'saved' },
+  ], { boot: 'b1' });
+  assert.deepEqual(sections(projection), { pinned: [], top: ['fresh', 'fresh-saved'], working: [], settled: ['live', 'learned'] });
+  assert.equal(stored(storage).length, 2, 'each conversation has one entry');
+});
+
+test('prune skips work when it cannot remove anything and keeps matched tab and draft entries', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  organization.batch(() => {
+    organization.pin({ sessionId: 'saved', path: '/saved.jsonl' });
+    organization.pin({ tabId: 'live@1', boot: 'b1' });
+    organization.pin({ tabId: 'gone@1', boot: 'b1' });
+    organization.setTitle({ draftId: 'kept' }, 'Kept');
+    organization.setTitle({ draftId: 'gone' }, 'Gone');
+  });
+  const writes = storage.writes;
+  organization.prune({ refs: [], liveComplete: false, draftsComplete: false });
+  organization.prune({ refs: [{ draftId: 'kept' }, { draftId: 'gone' }, { sessionId: 's', tabId: 'live@1', boot: 'b1' }, { tabId: 'gone@1', boot: 'b1' }], liveComplete: true, draftsComplete: true });
+  assert.equal(storage.writes, writes, 'nothing removable means no write');
+  organization.prune({ refs: [{ draftId: 'kept' }, { sessionId: 's', tabId: 'live@1', boot: 'b1' }], liveComplete: true, draftsComplete: true });
+  assert.deepEqual(stored(storage).map(entry => entry.draftId || entry.tabId || entry.sessionId), ['saved', 'live@1', 'kept']);
+});

@@ -29,7 +29,7 @@ function fixture() {
     let historyRequest = 0, activeTabId = null, agentBackend = 'pi', embeddedSplitMode = false, sidebarProjection = { pinned: [] };
     let closeUndo = null, activeUndoAction = null;
     const remoteTitleSupport = { rename: null, suggest: null };
-    const deletedSessionPaths = new Set(), closingTerminalTabIds = new Set();
+    const deletedSessionPaths = new Set(), closingTerminalTabIds = new Set(), settledSessionIds = new Set();
     const calls = [], events = [], confirms = [];
     const hooks = { refreshTabs: null, refreshHistory: null, confirm: null, apiError: null, closeData: null };
     let confirmResult = true;
@@ -430,9 +430,7 @@ test('an explicit null session path in the close result is never reported as sav
     tabs = [live({ sessionFile: '/s/reserved.jsonl' })];
     hooks.closeData = () => ({ closedIds: ['t1'], tabs: [], closedSessions: [{ id: 't1', sessionPath: null }] });
     await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
-    assert.equal(settled.length, 1);
-    assert.equal('path' in settled[0].ref, false, 'the reserved file is not a saved conversation');
-    assert.equal(settled[0].ref.sessionId, 'sa', 'the conversation keeps its own organization');
+    assert.deepEqual(settled, [], 'nothing survives to settle, so no saved choice is recorded for it');
     assert.equal(closeUndo.path, null, 'Undo is not tied to the reserved file');
   `);
   await fixture()(`

@@ -21097,11 +21097,35 @@ async function confirmCloseTerminalTabs(targetTabs, label) {
   });
 }
 
-async function reopenClosedTerminalTab(tabId) {
+/**
+ * Reopens a closed terminal through its server-side record. `beforeRefresh`
+ * receives the reopened tab's metadata before the refresh projects it.
+ */
+async function reopenClosedTerminalTab(tabId, { beforeRefresh = null } = {}) {
   const response = await api("/api/tabs/reopen", { method: "POST", body: { id: tabId }, scoped: false });
+  const reopened = response.data?.tab;
+  if (reopened?.id) beforeRefresh?.(reopened);
   await refreshTabs();
-  const reopened = response.data?.tab?.id;
-  if (reopened) await switchTab(reopened);
+  if (reopened?.id) await switchTab(reopened.id);
+}
+
+/**
+ * Gives a closed conversation's earlier sidebar choice to the terminal Undo
+ * reopened. The reopened tab has a new tab ID, and an unsaved conversation a
+ * new session ID, so the choice must follow the new identity. It runs before
+ * the reopened tab is projected, so the placement recorded at close is never
+ * shown or mirrored into the v1 record. A placement only the v1 record decided
+ * moves to the reopened tab as a tab-scoped choice.
+ */
+function restoreClosedOrganization(closed, reopenedTab) {
+  let snapshot = closed.entry || (closed.legacySettled ? { place: "settled" } : null);
+  if (snapshot?.place === "settled") {
+    // Completion serials restart with the reopened process.
+    const serial = reopenedTab.activity?.completionSerial;
+    snapshot = { ...snapshot, mark: { boot: sidebarBoot(), serial: Number.isSafeInteger(serial) && serial >= 0 ? serial : 0, at: snapshot.mark?.at ?? null } };
+  }
+  reportSessionShelfResult(sessionOrganization.reopen(closed.ref, snapshot, sessionRefForTab(reopenedTab)));
+  if (snapshot?.place !== "settled") reportSessionShelfResult(sessionShelfState.restore(reopenedTab.id));
 }
 
 /** Drops browser state owned by tabs the server confirmed closed and adopts its tab snapshot. */
@@ -21220,7 +21244,7 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
   const sidebarOrder = fromSidebar ? visibleSidebarKeys() : [];
   const before = new Map(targetTabs.map(tab => {
     const ref = sessionRefForTab(tab);
-    return [tab.id, { tab, ref, entry: sessionOrganization.entry(ref) }];
+    return [tab.id, { tab, ref, entry: sessionOrganization.entry(ref), legacySettled: settledSessionIds.has(tab.id) }];
   }));
   const ids = targetTabs.map(tab => tab.id);
   const actionTokens = closeActionTokens(snapshots);
@@ -21260,11 +21284,20 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
         const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
         // An explicit null path is the server's verdict that nothing was saved,
         // for example a reserved filename: never report the tab's path as saved.
-        if (Object.hasOwn(info, "sessionPath") && !info.sessionPath) delete ref.path;
-        const record = sessionShelfRecord(previous.tab);
-        // Closing settles the conversation, which also clears its pin.
-        sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
-        settled.push({ id, ref, entry: previous.entry, previousRef: previous.ref });
+        const unsaved = Object.hasOwn(info, "sessionPath") && !info.sessionPath;
+        if (unsaved) {
+          delete ref.path;
+          // Nothing survives to settle. A remembered session ID or reserved path
+          // would never be pruned, so forget this terminal's own choice; Undo
+          // restores it from the snapshot. A choice another identity owns stays.
+          const own = previous.entry && previous.entry.tabId === previous.ref?.tabId && previous.entry.boot === previous.ref?.boot;
+          if (own) sessionOrganization.remove(previous.ref);
+        } else {
+          const record = sessionShelfRecord(previous.tab);
+          // Closing settles the conversation, which also clears its pin.
+          sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
+        }
+        settled.push({ id, ref, entry: previous.entry, legacySettled: previous.legacySettled, previousRef: previous.ref });
       }
     });
     if (usesSessionShelves()) await refreshSavedSessions({ force: true });
@@ -21277,11 +21310,7 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       const entry = settled[0];
       const undo = async () => {
         if (closeUndo?.undo === undo) closeUndo = null;
-        await reopenClosedTerminalTab(closedIds[0]);
-        if (entry) {
-          reportSessionShelfResult(sessionOrganization.restore(entry.ref, entry.entry));
-          renderTabs();
-        }
+        await reopenClosedTerminalTab(closedIds[0], { beforeRefresh: entry ? tab => restoreClosedOrganization(entry, tab) : null });
       };
       closeUndo = { path: entry?.ref.path || null, undo };
       offerUndo({
