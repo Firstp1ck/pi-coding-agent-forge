@@ -237,6 +237,8 @@ test('a selected draft sees history changes from another client with one idle te
   const entry = (await history.catalog()).sessions.find(item => item.id === 'beta');
   const { tabs } = await history.api('/api/tabs');
   expect(tabs).toHaveLength(1);
+  // The rename must run with an idle terminal whose ownership Pi has reported.
+  await history.knownLiveTab(tabs[0].id);
   await openPage(page, history);
   await expandSettled(page);
   const title = savedRow(page, entry.path).locator('.terminal-tab-title');
