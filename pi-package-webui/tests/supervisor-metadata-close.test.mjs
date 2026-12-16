@@ -69,6 +69,7 @@ async function waitForHealth(port, deadlineMs = 10_000) {
         ...process.env,
         PI_CODING_AGENT_DIR: agentDir,
         PI_WEBUI_SETTINGS_FILE: settingsFile,
+        PI_WEBUI_RPC_SUPERVISOR: "1",
         FAKE_PI_SESSION_FILE: sessionFile,
         FAKE_PI_LOG_FILE: logFile,
       },
@@ -77,7 +78,9 @@ async function waitForHealth(port, deadlineMs = 10_000) {
   child.stderr.on("data", (chunk) => stderr.push(String(chunk)));
 
   try {
-    await waitForHealth(port);
+    const initialHealth = await waitForHealth(port);
+    assert.equal(initialHealth.rpcSupervisor?.enabled, true, "test must run with RPC supervision enabled");
+    assert.equal(initialHealth.rpcSupervisor?.attached, true, "server must attach to the RPC supervisor");
     for (let i = 0; i < 3; i += 1) {
       const created = await request(port, "/api/tabs", { method: "POST", body: { cwd } });
       assert.equal(created.status, 201, "POST /api/tabs should create a supervised tab");
