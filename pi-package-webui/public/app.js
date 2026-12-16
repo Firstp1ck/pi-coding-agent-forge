@@ -1861,6 +1861,7 @@ let savedSessions = [];
 let historyRequest = 0;
 let previousLiveFiles = new Set();
 let historyStatus = "initial";
+let pendingHistoryRead = null;
 const HISTORY_PAGE_SIZE = 50;
 let historyLimit = HISTORY_PAGE_SIZE;
 let openingSession = null;
@@ -19350,19 +19351,37 @@ function discardClientDraft(draftId) {
   }
 }
 
-/** Loads the full saved catalog. Older responses never replace newer ones. */
-async function refreshSavedSessions({ force = false } = {}) {
-  if (!historyBoot) return false;
+/**
+ * Loads the full saved catalog. Older responses never replace newer ones. A
+ * caller whose request is superseded by a newer read waits for that read and
+ * gets its result, so it never mistakes "still loading" for a failure.
+ */
+function refreshSavedSessions({ force = false } = {}) {
+  if (!historyBoot) return Promise.resolve(false);
   if (!usesSessionShelves() && !force) {
     historyStatus = "initial";
     historyRequest++;
-    return false;
+    return Promise.resolve(false);
   }
   const serial = ++historyRequest;
   historyStatus = "loading";
+  // This read starts after every departure so far, so a render must not start
+  // another one for the same departed conversations.
+  previousLiveFiles = new Set(tabs.map(tabSessionPath).filter(Boolean));
+  const promise = loadSavedSessions(serial);
+  pendingHistoryRead = { serial, promise };
+  return promise;
+}
+
+function latestHistoryRead(serial) {
+  const pending = pendingHistoryRead;
+  return pending && pending.serial === historyRequest && pending.serial > serial ? pending.promise : false;
+}
+
+async function loadSavedSessions(serial) {
   try {
     const { data } = await api("/api/tabs/history", { scoped: false, timeoutMs: 60_000 });
-    if (serial !== historyRequest) return false;
+    if (serial !== historyRequest) return latestHistoryRead(serial);
     if (data?.historyBoot !== historyBoot || !Array.isArray(data.sessions)) {
       throw new Error("The server changed while loading saved sessions.");
     }
@@ -19380,7 +19399,7 @@ async function refreshSavedSessions({ force = false } = {}) {
     historyStatus = "ready";
     pruneSessionOrganization();
   } catch (error) {
-    if (serial !== historyRequest) return false;
+    if (serial !== historyRequest) return latestHistoryRead(serial);
     historyStatus = "failed";
     addEvent(`Could not load saved sessions: ${error.message || error}`, "error");
     scheduleTabsRender();
@@ -21200,7 +21219,8 @@ async function activateFallbackAfterClose(closedIds, closedActiveCwd, { preferre
 function closeVisibilityNote(ref) {
   if (!historyBoot || !usesSessionShelves()) return "";
   if (!ref?.path) return " It was never saved, so it cannot be resumed.";
-  if (historyStatus !== "ready") return " Saved history could not be refreshed, so it may not appear in Settled yet.";
+  if (historyStatus === "failed") return " Saved history could not be refreshed, so it may not appear in Settled yet.";
+  if (historyStatus !== "ready") return " Saved history is still loading, so it may not appear in Settled yet.";
   return visibleSavedSessions().some(item => sameSessionPath(item.path, ref.path))
     ? " It is in Settled."
     : " It is saved but not listed in Settled.";
