@@ -44,7 +44,8 @@ assert.match(app, /const savedWorkspacePanel = !tabs\.length \? renderSavedWorks
 assert.match(app, /label: "Workspace: Save"/, "The command palette must offer workspace save when tabs exist");
 assert.match(app, /label: "Workspace: Load…"/, "The command palette must offer workspace load when no tabs exist");
 assert.match(app, /function closeAllTerminalTabs[\s\S]*?allowEmpty: true/, "Close all must permit the planned zero-tab workspace-load state");
-assert.match(app, /function closeTerminalTabs[\s\S]*?if \(!tabs\.length\) setWorkspaceDashboardCollapsed\(false, \{ persist: false \}\)/, "Closing all tabs must reveal the workspace picker dashboard");
+assert.match(app, /async function closeTerminalTabs\([^\n]*\n(?:(?!\n\}\n)[\s\S])*?applyClosedTabs\(/, "Closing tabs must use the shared closed-tab cleanup");
+assert.match(app, /\nfunction applyClosedTabs\([^\n]*\n(?:(?!\n\}\n)[\s\S])*?if \(!tabs\.length\) setWorkspaceDashboardCollapsed\(false, \{ persist: false \}\)/, "Closing all tabs must reveal the workspace picker dashboard");
 assert.match(app, /async function initializeTabs\(\)[\s\S]*?if \(!loadedTabs\.length\)[\s\S]*?refreshSavedWorkspaces\(\)/, "Empty startup must retain saved workspace discovery without requiring a folder choice");
 
 const emptyStart = app.slice(app.indexOf("function renderEmptyStartState"), app.indexOf("function userPromptTargets"));

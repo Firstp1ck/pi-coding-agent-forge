@@ -37,6 +37,7 @@ const moveSource = sourceBetween("function updateActiveFileViewerAfterMove(", "\
 const resetActiveTabUiSource = sourceBetween("function resetActiveTabUi(", "\nfunction tabGroupStatusRank(", "resetActiveTabUi");
 const switchTabSource = sourceBetween("async function switchTab(", "\nfunction currentDirectoryForNewTab(", "switchTab");
 const closeTabsSource = sourceBetween("async function closeTerminalTabs(", "\nasync function closeTerminalTab(", "closeTerminalTabs");
+const applyClosedTabsSource = sourceBetween("function applyClosedTabs(", "\n}\n", "applyClosedTabs");
 
 const targets = JSON.parse(vm.runInNewContext(`${normalizePathSource}\n${targetSource}\nJSON.stringify([
   gitFileViewerTarget("sub/active.js", "/repo", [{ tabId: "repo-tab", cwd: "/repo" }]),
@@ -190,7 +191,9 @@ assert.match(owner, /function activate\(tabId\)[\s\S]*viewer = tabs\.get\(active
 assert.match(owner, /function close\(\) \{\s*if \(activeTabId\) tabs.delete\(activeTabId\)/, "explicitly closing a viewer should remove only the active terminal's cached state");
 assert.match(switchTabSource, /cacheActiveFileViewerForTab\(activeTabId\);[\s\S]*?const tabContext = setActiveTabId\(tabId, \{ remember: true \}\);/, "switching terminals should cache the outgoing viewer before changing the active tab identity");
 assert.match(resetActiveTabUiSource, /resetFileViewerUi\(\);\s*if \(!preserveFileTree\) resetFileTreeState\(\);\s*restoreFileViewerForActiveTab\(\);/, "resetting tab UI should restore the incoming terminal's viewer instead of closing it");
-assert.match(closeTabsSource, /projectFiles\.forgetTab\(id\)/, "closing terminal tabs should discard their cached viewers and selections");
+assert.match(closeTabsSource, /applyClosedTabs\([^;]*, closedIds\);/, "closing terminal tabs should run the shared cleanup for the confirmed closed IDs");
+assert.match(applyClosedTabsSource, /for \(const id of closedIds\) \{[^}]*clearGitWorkflowForTab\(id\);[^}]*projectFiles\.forgetTab\(id\);/, "closing terminal tabs should discard their Git workflow, cached viewers and selections");
+assert.match(owner, /function forgetTab\(tabId\) \{\s*\/\/[^\n]*\n\s*tabs\.delete\(tabId\);\s*if \(tabId === activeTabId\) \{\s*openSerial \+= 1;\s*viewer = null;\s*selection = null;/, "forgetting a closed terminal should drop its cached viewer and reject its pending opens");
 
 // --- Changes rendering contracts ---
 

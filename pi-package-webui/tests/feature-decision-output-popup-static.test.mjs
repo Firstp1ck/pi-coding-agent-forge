@@ -203,7 +203,8 @@ assert.match(
   assert.equal(retirementHandles.featureCategoryByTab.get("tab-live"), "lightweight-feature", "negative control: live tab category must remain intact");
   assert.equal(retirementHandles.featureDecisionOutputByTab.get("tab-live")?.kind, "feature_lightweight", "negative control: live tab decision output must remain intact");
 }
-assert.match(functionSource("closeTerminalTabs"), /clearFeatureDecisionStateForTab\(id\)/, "explicit tab closure should remove decision state");
+assert.match(functionSource("closeTerminalTabs"), /applyClosedTabs\([^;]*, closedIds\);/, "explicit tab closure should hand the confirmed closed IDs to the shared cleanup");
+assert.match(functionSource("applyClosedTabs"), /for \(const id of closedIds\) \{[^}]*clearFeatureDecisionStateForTab\(id\);/, "explicit tab closure should remove decision state");
 assert.match(app, /case "webui_connected":[\s\S]*clearFeatureDecisionStateForTab\(connectedTabId, \{ render: true \}\)[\s\S]*scheduleForegroundReconcile\("event stream reconnect", 0\)/, "reconnect should clear local state before authoritative replay");
 assert.match(app, /statusKey === FEATURE_DECISION_OUTPUT_STATUS_KEY[\s\S]*handleFeatureDecisionOutputStatus[\s\S]*return;[\s\S]*statusKey === FEATURE_CATEGORY_STATUS_KEY[\s\S]*return;[\s\S]*statusEntries\.set/, "both feature statuses should be intercepted before generic footer storage while preserving category handling");
 
