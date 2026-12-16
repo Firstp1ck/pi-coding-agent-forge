@@ -109,9 +109,13 @@ On Windows, enter `C:/` or `D:/project` in the folder picker. From a drive root,
 
 To open a project directly, run `/webui-start --cwd ~/src/my-project` in Pi or `pi-webui --cwd ~/src/my-project` in your shell.
 
-- **Working** lists active threads. Check **Inbox** for **Input needed** or open **Attention** to review pending decisions.
-- Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft** in Inbox. Closing the draft discards it.
-- Choose **Settle** to put an idle thread away. After a restart, look in **Settled** for saved Pi threads. Select a title to reopen it or **Unsettle** to move it back. You can draft a reply while **Loading conversation history…** appears.
+- The top of the compact sidebar lists threads that need you, finished threads, blank terminals and drafts. **Working** and **Settled** stay at the bottom. Open **Attention** to review pending decisions.
+- Right-click a thread, long-press it on a touch screen, or press `Shift+F10` to see its actions: **Pin**, **Rename…**, **Settle**, **Close terminal**, **Delete session…** and more.
+- Choose **New thread** and pick a folder. If you type a message and switch away before sending it, this browser saves the text and folder as a **Draft**. **Discard draft…** removes it.
+- **Close terminal** stops Pi but keeps the conversation. It moves to **Settled** with a **Saved** label. Select it to reopen it in its original folder.
+- **Delete session…** removes the saved conversation, even while it is working. Check the dialog first: it names the thread and folder and says what will be stopped.
+- In **Rename…**, type a title or choose **Suggest with AI**. Nothing is sent until you choose it, and only **Save** changes the title.
+- Pins, settled threads and section choices stay in this browser after a reload or a Web UI restart. See [Session sidebar organization](TECHNICAL.md#session-sidebar-organization).
 - Use **Stop** to end managed sessions. A [Web UI restart](TECHNICAL.md#session-continuity) normally keeps them running.
 
 ### Tools and settings
@@ -173,6 +177,10 @@ Open **Overview → Changes** and pick a file. If you staged only part of it, co
 </details>
 
 ## Keep it private
+
+**Suggest with AI** sends a short excerpt of the text you typed in that thread, or of the draft you chose, to your configured summary model provider. Assistant replies, tool output and attachments are not sent. You can always type the title yourself.
+
+**Delete session…** moves the conversation file to the system trash when one is available. Without a trash, the file is deleted permanently, so treat every delete as permanent. Files in the project folder are not touched.
 
 For another device on a trusted network, use [Remote Web UI](TECHNICAL.md#remote-access) and enable PIN protection. Everyone with access shares the agent’s permissions. Close network access when you finish. For a reverse proxy, check [allowed host names](TECHNICAL.md#allowed-host-names).
 
