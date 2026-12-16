@@ -160,3 +160,14 @@ test('batch writes once and invalid references are refused', () => {
   assert.deepEqual(organization.pin({}), { ok: false, reason: 'invalid-ref' });
   assert.deepEqual(organization.setTitle(live('a').ref, 'x'), { ok: false, reason: 'invalid-ref' });
 });
+
+test('more than 512 surviving conversations keep their choices across a reload', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  const refs = Array.from({ length: 700 }, (_, index) => ({ sessionId: `s-${index}`, path: `/s/${index}.jsonl` }));
+  organization.batch(() => { for (const ref of refs) organization.settle(ref, { boot: 'b1', serial: index(ref) }); });
+  function index(ref) { return Number(ref.sessionId.slice(2)); }
+  const reloaded = createSessionOrganization({ storage });
+  const rows = refs.map(ref => ({ ref, kind: 'live', state: 'idle', serial: index(ref) }));
+  assert.equal(reloaded.reconcile(rows, { boot: 'b1' }).settled.length, 700);
+});
