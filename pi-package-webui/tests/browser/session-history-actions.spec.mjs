@@ -376,9 +376,9 @@ test('live close from Settled keeps one Saved row, deleting it retires Undo, and
 // Rename itself goes through the real server. Only the suggestion response is
 // stubbed in the browser, so no model is configured or called; the stub records
 // exactly what the page sends.
-function stubSuggestions(page, title) {
+async function stubSuggestions(page, title) {
   const sent = [];
-  void page.route('**/api/tabs/history/suggest-title', route => {
+  await page.route('**/api/tabs/history/suggest-title', route => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, data: { title } } });
   });
@@ -405,7 +405,7 @@ test('Rename suggestions for saved and live threads fill an editable preview tha
 
   await openPage(page, history);
   const mutations = recordMutations(page);
-  const suggested = stubSuggestions(page, 'Stub suggested title');
+  const suggested = await stubSuggestions(page, 'Stub suggested title');
   await page.locator('#promptInput').fill('Composer text that must stay local');
   await expandSettled(page);
 
@@ -459,6 +459,7 @@ test('Rename suggestions for saved and live threads fill an editable preview tha
   expect(renames()).toHaveLength(2);
   expect(renames()[1].body).toEqual({ name: 'Live renamed by hand', tabId: live.id, actionToken: expect.stringMatching(/^a1\./) });
   await expect.poll(async () => (await history.api('/api/tabs')).tabs.find(tab => tab.id === live.id).title).toBe('Live renamed by hand');
+  await expect.poll(async () => (await history.catalog()).sessions.find(item => item.id === 'livesrc')?.title).toBe('Live renamed by hand');
 
   // No suggestion carried composer text, and nothing was launched, opened, sent or configured.
   expect(suggested).toHaveLength(3);
@@ -477,7 +478,7 @@ test('Rename suggestion for an unsent draft sends its text only on request and s
   await openPage(page, history);
   const baselineStarts = (await history.starts()).length;
   const mutations = recordMutations(page);
-  const suggested = stubSuggestions(page, 'Login redirect draft');
+  const suggested = await stubSuggestions(page, 'Login redirect draft');
 
   await page.locator('#newTabButton').click();
   await page.locator('#newThreadList').getByRole('option', { name: /No project/ }).click();
