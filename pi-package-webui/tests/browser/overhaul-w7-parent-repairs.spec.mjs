@@ -47,10 +47,11 @@ test('rapid keyboard resizing accumulates intended widths during the transition'
   await expect.poll(async () => (await ownership.api('/api/interface-preferences')).layout.sidePanel.panelWidths.right).toBe(initial + 240);
 });
 
-for (const outcome of ['success', 'failure']) {
-  test(`retired summary ${outcome} releases busy state after same-tab replacement`, async ({ page, ownership }, testInfo) => {
+// Top navigation keeps the inline Summary button; compact left rows offer the same action and busy state in their menu.
+for (const [outcome, navigation] of [['success', 'top'], ['failure', 'top'], ['success', 'left'], ['failure', 'left']]) {
+  test(`retired summary ${outcome} releases busy state after same-tab replacement with ${navigation} navigation`, async ({ page, ownership }, testInfo) => {
     const tabId = ownership.tabs[0].id;
-    await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
+    await page.addInitScript(navigation => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused', navigation })), navigation);
     await page.route('**/api/commands?*', route => route.fulfill({ json: { ok: true, data: { commands: [{ name: 'summary', source: 'extension' }, { name: 'summary-setup', source: 'extension' }] } } }));
     await page.route('**/api/session-summary/preferences?*', route => route.fulfill({ json: { ok: true, data: { preferences: { configured: true, enabled: false }, summary: { version: 1, status: 'idle', configured: true, enabled: false, durable: false } } } }));
     let release;
@@ -67,10 +68,33 @@ for (const outcome of ['success', 'failure']) {
       await expect(page.locator('#chat')).toContainText('fake answer');
       await expect(page.locator('#eventLog')).toContainText('connected to');
       const initial = (await ownership.api(`/api/state?tab=${tabId}`)).sessionId;
-      const button = page.locator(`#tabBar [data-tab-id="${tabId}"] .terminal-tab-summary-button`);
-      await button.click();
+      const inline = page.locator(`#tabBar [data-tab-id="${tabId}"] .terminal-tab-summary-button`);
+      const menuItem = page.getByRole('menu').getByRole('menuitem', { name: 'Session summary', exact: true });
+      const openMenu = async () => {
+        await page.locator(`#tabBar [data-tab-id="${tabId}"] [role="tab"]`).click({ button: 'right' });
+        await expect(menuItem).toBeVisible();
+      };
+      const runSummary = async () => {
+        if (navigation === 'top') return inline.click();
+        await openMenu();
+        await menuItem.click();
+      };
+      const expectSummaryEnabled = async enabled => {
+        if (navigation === 'top') {
+          await expect(inline)[enabled ? 'toBeEnabled' : 'toBeDisabled']();
+          if (enabled) await expect(inline).toHaveAttribute('aria-busy', 'false');
+          return;
+        }
+        await expect(inline).toHaveCount(0);
+        await openMenu();
+        await expect(menuItem)[enabled ? 'toBeEnabled' : 'toBeDisabled']();
+        // Escape inside the menu closes only the menu, never the summary overlay beneath it.
+        await page.getByRole('menu').getByRole('menuitem').first().press('Escape');
+        await expect(menuItem).toBeHidden();
+      };
+      await runSummary();
       await expect.poll(() => requests).toBe(1);
-      await expect(button).toBeDisabled();
+      await expectSummaryEnabled(false);
       await page.locator('#sessionSummaryOverlayCloseButton').click();
       await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'All tools', exact: true }).click();
       await page.locator('#shellToolsLauncher').getByRole('button', { name: 'New session', exact: true }).click();
@@ -83,15 +107,14 @@ for (const outcome of ['success', 'failure']) {
       const completion = page.waitForResponse(response => new URL(response.url()).pathname === '/api/session-summary/generate');
       release();
       await completion;
-      await expect(button).toBeEnabled();
-      await expect(button).toHaveAttribute('aria-busy', 'false');
+      await expectSummaryEnabled(true);
       await expect(page.locator('#sessionSummaryOverlay')).not.toContainText('OLD TARGET');
-      await button.click();
+      await runSummary();
       await expect(page.locator('#sessionSummaryOverlay')).toContainText('NEW TARGET');
       await expect(page.locator('#sessionSummaryOverlay')).toContainText('Replacement result');
-      await expect(button).toBeEnabled();
+      await expectSummaryEnabled(true);
       expect(requests).toBe(2);
-      await page.screenshot({ path: testInfo.outputPath(`summary-${outcome}-recovered.png`), animations: 'disabled' });
+      await page.screenshot({ path: testInfo.outputPath(`summary-${outcome}-${navigation}-recovered.png`), animations: 'disabled' });
     } finally { release(); }
   });
 }
