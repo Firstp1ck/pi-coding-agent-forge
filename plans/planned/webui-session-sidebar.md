@@ -72,6 +72,20 @@ Defer scanner realpath shortcuts, DOM memoization and HTTP conditional caching. 
 - At `52699631` nine real-server browser cases passed for opening, Unsettle, activity, groups, layout fallback, offline completion and recovering from a failed scan. The confirmation fix at `c68a7150` binds mutations to the displayed identity, revision and activity. It reads deletion permission from the catalog.
 - Server actions and race fixes landed at `1cd6b91f`. The 20 focused server checks passed, including stale activity, failed stop, workspace contention, first save, cancellation and partial failures. The Windows account could create a directory junction but could not create a file symlink.
 - At `064b3b9b` real Pi browser tests verified zero-tab pinning, restart persistence, cancellation and direct deletion. Closing a settled session preserved its bytes and left a single Saved row. Deleting it retired Undo. Deleting an open thread took a single dialog and preserved an unrelated draft. The new rename regression check failed.
+- The history ordering fix at `035e7f09` passed all three real Pi action cases. Rename with no terminals now stays within three catalog reads in four seconds. At `131e6882` all 64 focused Node cases passed. Ten of eleven focused Chromium cases passed, including destination focus, denied storage and both 1024px layouts.
+- In a disposable preview, pinning and manually renaming a saved thread kept the original terminal selected. One Stop and delete confirmation cancelled a pending request and moved its file to the fixture trash. Closing an idle thread from Settled produced one Saved row and Undo.
+
+## Integrated review
+
+This is a complex change because it combines persisted browser choices, process shutdown, file deletion and data sent to a model. Astra and Neon reviewed the combined change against the current main branch.
+
+- Accept Astra 1, 2 and 6 and Neon 1. Recheck each identity, activity and file revision immediately before stop. Protect startup restore, including legacy mutations. Invalidate history after close.
+- Accept Astra 3. A resize hint appended by Pi defeats the end-of-message attachment filter. Check the exact outgoing text with a local model stub.
+- Accept Astra 4, 5 and 7–9 and Neon 2 and 5. Preserve unpinned placement without a terminal, retain choices through incomplete scans, reconnect a surviving active terminal after partial close, consume catalog invalidations and respect an explicit null path.
+- Accept Neon 3, 4 and 6. Restore the reopened tab's identity and prior placement on Undo. Display draft pins. Suppress unsupported title requests in temporary sessions while keeping draft titles local.
+- Accept Neon 7 for the live Natural Conversation guard and legacy deletion checks. Check the missing-file fallback after deletion. A workspace load guards new sidebar deletions already. Test the legacy route before adding another fallback.
+- Neon 8 reproduced in Chromium. At `cfbe09f6` all nine menu tests pass, including keyboard activation after touch. The menu also uses an opaque surface and removes the global gradient behind the Delete label. Neon 9 did not reproduce for a saved rename. Focus returned to the named Saved button in the preview. Check the other row types during GUI verification.
+- For 1,000 remembered Windows paths the median projection took 4 ms. For 5,000 it took 95 ms plus 99 ms for pruning. Preserve identity semantics when evaluating a faster lookup. Defer scan coalescing and canonical-path shortcuts until measured. Do not change the existing group-close replacement default. Check the missing message flag against the disk cache and empty-session title behavior.
 
 ## Problems
 
@@ -80,3 +94,4 @@ Defer scanner realpath shortcuts, DOM memoization and HTTP conditional caching. 
 - Windows startup and cleanup now use a bounded startup window and process-tree termination in the affected fixtures. The SDK import took 16–35 seconds alone, exceeding their old budgets. A Node compile cache did not improve that result.
 - At 1024px the tests expected the sidebar menu while the app displayed top tabs. The denied-storage case also encountered the layout picker. Retain coverage of both layouts and denied storage.
 - On this Windows host Git rejects Node's `os.devNull` value for `GIT_CONFIG_GLOBAL` while accepting `/dev/null`. Two existing Git test helpers use that value. Check their results at the final gate.
+- The last-running-terminal test showed a stale idle action token in the close request even though the stream showed work. The server refused the stop. Refresh the displayed state and token before deciding whether to ask. Never replace a token after confirmation.
