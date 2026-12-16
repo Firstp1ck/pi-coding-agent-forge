@@ -371,3 +371,146 @@ test('live close from Settled keeps one Saved row, deleting it retires Undo, and
   expect(mutations.some(item => ['/api/tabs', '/api/tabs/history', '/api/tabs/reopen', '/api/prompt'].includes(item.pathname))).toBe(false);
   expect((await history.starts()).length).toBe(baselineStarts);
 });
+
+// ----- Rename with an explicit AI suggestion ---------------------------------
+// Rename itself goes through the real server. Only the suggestion response is
+// stubbed in the browser, so no model is configured or called; the stub records
+// exactly what the page sends.
+function stubSuggestions(page, title) {
+  const sent = [];
+  void page.route('**/api/tabs/history/suggest-title', route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true, data: { title } } });
+  });
+  return sent;
+}
+
+/** The page stores its own layout, but asking for a title must not configure a summary model. */
+async function expectNoSummarySettings(history) {
+  await expect(stat(join(history.root, 'home', '.pi', 'agent', 'session-summary.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(join(history.root, 'settings.json'), 'utf8')).not.toMatch(/summary|suggest|Stub|redirect/i);
+}
+
+const renameDialog = page => page.getByRole('dialog', { name: 'Rename thread' });
+
+test('Rename suggestions for saved and live threads fill an editable preview that only Save applies', async ({ page, history }) => {
+  test.info().setTimeout(test.info().timeout + 90_000);
+  await history.writeSession('beta', 'Beta saved', 'Question about beta');
+  await history.writeSession('livesrc', 'Live source', 'Question about the live thread');
+  const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
+  const opened = (await history.api('/api/tabs/history', { sessionPath: entry.livesrc.path, sessionId: 'livesrc' })).tab;
+  const live = await history.knownLiveTab(opened.id);
+  const tabIds = (await history.api('/api/tabs')).tabs.map(tab => tab.id).sort();
+  const baselineStarts = (await history.starts()).length;
+
+  await openPage(page, history);
+  const mutations = recordMutations(page);
+  const suggested = stubSuggestions(page, 'Stub suggested title');
+  await page.locator('#promptInput').fill('Composer text that must stay local');
+  await expandSettled(page);
+
+  // Saved thread without a terminal: nothing leaves before Suggest, the preview
+  // replaces typed text, Restore brings it back, and the edited preview saves.
+  await chooseFromMenu(page, savedRow(page, entry.beta.path), 'Rename…');
+  const dialog = renameDialog(page);
+  const input = dialog.getByRole('textbox');
+  await expect(input).toHaveValue('Beta saved');
+  await expect(dialog.locator('.session-rename-disclosure')).toContainText('excerpt of your own messages');
+  await input.fill('My typed title');
+  expect(suggested).toEqual([]);
+  await dialog.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(input).toHaveValue('Stub suggested title');
+  expect(suggested).toEqual([{ sessionPath: entry.beta.path, sessionId: 'beta', revision: entry.beta.revision }]);
+  expect(mutations.filter(item => item.pathname === '/api/tabs/history/rename')).toEqual([]);
+  expect((await history.catalog()).sessions.find(item => item.id === 'beta').title).toBe('Beta saved');
+  await dialog.getByRole('button', { name: 'Restore my title' }).click();
+  await expect(input).toHaveValue('My typed title');
+  await dialog.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(input).toHaveValue('Stub suggested title');
+  await input.fill('Stub suggested title, edited');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(savedRow(page, entry.beta.path).locator('.terminal-tab-title')).toHaveText('Stub suggested title, edited');
+  expect(mutations.filter(item => item.pathname === '/api/tabs/history/rename')).toEqual([{
+    pathname: '/api/tabs/history/rename',
+    body: { name: 'Stub suggested title, edited', sessionPath: entry.beta.path, sessionId: 'beta', revision: entry.beta.revision },
+  }]);
+  expect((await history.catalog()).sessions.find(item => item.id === 'beta').title).toBe('Stub suggested title, edited');
+
+  // Live thread: the suggestion names only this tab, Cancel discards the
+  // preview, and a manual title still saves through the live tab.
+  const renames = () => mutations.filter(item => item.pathname === '/api/tabs/history/rename');
+  await chooseFromMenu(page, liveRow(page, live.id), 'Rename…');
+  await expect(input).toHaveValue('Live source');
+  await dialog.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(input).toHaveValue('Stub suggested title');
+  expect(suggested).toHaveLength(3);
+  expect(suggested[2]).toEqual({ tabId: live.id, actionToken: expect.stringMatching(/^a1\./) });
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(renames()).toHaveLength(1);
+  expect((await history.api('/api/tabs')).tabs.find(tab => tab.id === live.id).title).toBe('Live source');
+
+  await chooseFromMenu(page, liveRow(page, live.id), 'Rename…');
+  await input.fill('Live renamed by hand');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(liveRow(page, live.id).locator('.terminal-tab-title')).toHaveText('Live renamed by hand');
+  expect(renames()).toHaveLength(2);
+  expect(renames()[1].body).toEqual({ name: 'Live renamed by hand', tabId: live.id, actionToken: expect.stringMatching(/^a1\./) });
+  await expect.poll(async () => (await history.api('/api/tabs')).tabs.find(tab => tab.id === live.id).title).toBe('Live renamed by hand');
+
+  // No suggestion carried composer text, and nothing was launched, opened, sent or configured.
+  expect(suggested).toHaveLength(3);
+  expect(JSON.stringify(suggested)).not.toContain('Composer text');
+  const other = mutations.filter(item => !['/api/tabs/history/rename', '/api/tabs/history/suggest-title'].includes(item.pathname));
+  expect(other, 'only the two renames mutate').toEqual([]);
+  expect((await history.api('/api/tabs')).tabs.map(tab => tab.id).sort()).toEqual(tabIds);
+  expect((await history.starts()).length).toBe(baselineStarts);
+  await expectNoSummarySettings(history);
+  await expect(page.locator('#promptInput')).toHaveValue('Composer text that must stay local');
+});
+
+test('Rename suggestion for an unsent draft sends its text only on request and saves the title locally', async ({ page, history }) => {
+  test.info().setTimeout(test.info().timeout + 60_000);
+  const tabIds = (await history.api('/api/tabs')).tabs.map(tab => tab.id);
+  await openPage(page, history);
+  const baselineStarts = (await history.starts()).length;
+  const mutations = recordMutations(page);
+  const suggested = stubSuggestions(page, 'Login redirect draft');
+
+  await page.locator('#newTabButton').click();
+  await page.locator('#newThreadList').getByRole('option', { name: /No project/ }).click();
+  await page.locator('#promptInput').fill('Fix the   login\nredirect loop');
+  // Leaving the draft keeps it as a sidebar row with its unsent text.
+  await page.locator('.focused-brand').click();
+  const draft = shelfBody(page, 'top').locator('[data-draft-id]');
+  await expect(draft).toHaveCount(1);
+  const draftKey = await draft.getAttribute('data-sidebar-key');
+
+  await chooseFromMenu(page, draft, 'Rename…');
+  const dialog = renameDialog(page);
+  const input = dialog.getByRole('textbox');
+  const original = await input.inputValue();
+  await expect(dialog.locator('.session-rename-disclosure')).toContainText('excerpt of this draft');
+  expect(suggested, 'typing and opening Rename send nothing').toEqual([]);
+  await dialog.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(input).toHaveValue('Login redirect draft');
+  expect(suggested).toEqual([{ draftText: 'Fix the login redirect loop' }]);
+  await dialog.getByRole('button', { name: 'Restore my title' }).click();
+  await expect(input).toHaveValue(original);
+  await dialog.getByRole('button', { name: 'Suggest with AI' }).click();
+  await expect(input).toHaveValue('Login redirect draft');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(keyed(page, draftKey).locator('.terminal-tab-title')).toHaveText('Login redirect draft');
+
+  // A draft title stays in this browser: no server rename, terminal or launch.
+  expect(suggested).toHaveLength(2);
+  expect(mutations.filter(item => item.pathname !== '/api/tabs/history/suggest-title')).toEqual([]);
+  await page.reload();
+  await expect(keyed(page, draftKey).locator('.terminal-tab-title')).toHaveText('Login redirect draft');
+  expect((await history.api('/api/tabs')).tabs.map(tab => tab.id)).toEqual(tabIds);
+  expect((await history.starts()).length).toBe(baselineStarts);
+  await expectNoSummarySettings(history);
+});
