@@ -37,10 +37,9 @@ Mention Pi Web UI and include your browser, agent, and the steps that led to the
 ## What you can do
 
 - Run several conversations at once, compare two side by side, and reopen saved Pi threads in their original folders.
-- Follow replies as they stream in, with syntax highlighting for code. Steer a running task or queue a follow-up.
-- In an active thread, paste images, attach files, or type `@` to point Pi to a project file.
-- Choose a model and thinking effort for each thread. Check how much of your provider allowance remains.
-- Save a shortlist of models for `Ctrl/Cmd+P` cycling with `/scoped-models`. Without a shortlist, the footer **Model** chip opens every available model.
+- Follow streaming replies, steer a running task, or queue a follow-up.
+- Paste images, attach files, or type `@` to point Pi to a project file.
+- Choose models and thinking effort, save a model shortlist, and check your provider allowance.
 - Review diffs, switch branches, or open a separate working copy with a Git worktree.
 
 ## Quick start

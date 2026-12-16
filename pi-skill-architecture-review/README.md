@@ -4,11 +4,9 @@ Design a new system from a brief or review how an existing design handles change
 
 ## Helpful when
 
-- You're starting a project and need to choose a structure, technology stack and first feature.
-- You're reviewing a plan before implementation or adding a subsystem to an existing product.
-- Changing or testing one behavior means understanding several unrelated modules.
-- Different agents keep adding their own versions of a business rule, even though the tests pass.
-- You're choosing a pattern, interface or dependency injection approach in Rust, TypeScript/React or Django.
+- You're starting a project and need to choose a structure, technology stack, and first feature.
+- You're reviewing a plan or subsystem, or changes keep crossing unrelated modules and duplicating business rules.
+- You're choosing a pattern, interface, or dependency injection approach in Rust, TypeScript/React, or Django.
 
 ## What to share with Pi
 

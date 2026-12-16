@@ -29,11 +29,11 @@ For implementation, specify the boundary and authorize the work explicitly, for 
 
 ## What you’ll get
 
-- A feasibility assessment, a scale classification, and a migration strategy suited to the actual codebase
-- A short list of decisions that are yours, each with a recommended answer, collected once after the assessment and once after the pilot
-- Compatibility requirements, ownership decisions, a migration contract, and a scoped implementation when requested
-- Idiomatic, safe Rust that redesigns source patterns needing `unsafe` instead of copying them
-- Verification evidence that distinguishes compilation, behavior, soundness, and remaining gaps
+- A feasibility assessment, scale classification, and migration strategy, with recommended answers to your decisions after assessment and again after the pilot.
+- A migration contract covering compatibility and ownership, plus scoped, idiomatic Rust implementation when requested.
+- Verification evidence that distinguishes compilation, behavior, soundness, and remaining gaps.
+
+The [Rust safety reference](TECHNICAL.md#rust-style-and-unsafe-code) explains how the skill redesigns source patterns that would otherwise need `unsafe`.
 
 ## Keep in mind
 
