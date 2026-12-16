@@ -372,6 +372,53 @@ test('live close from Settled keeps one Saved row, deleting it retires Undo, and
   expect((await history.starts()).length).toBe(baselineStarts);
 });
 
+test('cancelling Delete from the keyboard returns focus to the live or saved row and deletes nothing', async ({ page, history }) => {
+  await history.writeSession('focuslive', 'Keep focus when open', 'Question about focus');
+  const savedFile = await history.writeSession('focussaved', 'Keep focus when saved', 'Question about saved focus');
+  const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
+  const liveTab = (await history.api('/api/tabs/history', { sessionPath: entry.focuslive.path, sessionId: 'focuslive' })).tab;
+  await history.knownLiveTab(liveTab.id);
+  const savedBytes = await readFile(savedFile);
+
+  await openPage(page, history);
+  await expandSettled(page);
+  const mutations = recordMutations(page);
+  const deleteRequests = () => mutations.filter(item => /delete/.test(item.pathname));
+
+  async function cancelDeleteFromKeyboard(row, cancel) {
+    await rowControl(row).focus();
+    await page.keyboard.press('Shift+F10');
+    await expect(menu(page)).toBeVisible();
+    await page.keyboard.press('End');
+    await expect(menu(page).getByRole('menuitem', { name: 'Delete session…', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(confirmation(page)).toBeVisible();
+    await expect(page.locator('#confirmationCancelButton')).toBeFocused();
+    await cancel();
+    await expect(confirmation(page)).toBeHidden();
+    // Activity polls redraw the sidebar; focus must follow the row, not stay on a replaced node.
+    await expect(rowControl(row)).toBeFocused();
+    await page.waitForTimeout(1500);
+    await expect(rowControl(row)).toBeFocused();
+    await expect(menu(page)).toBeHidden();
+  }
+
+  const live = liveRow(page, liveTab.id);
+  const saved = savedRow(page, entry.focussaved.path);
+  await expect(live).toHaveCount(1);
+  await expect(saved).toHaveCount(1);
+  await cancelDeleteFromKeyboard(live, () => page.keyboard.press('Escape'));
+  await cancelDeleteFromKeyboard(live, () => page.locator('#confirmationCancelButton').click());
+  await cancelDeleteFromKeyboard(saved, () => page.keyboard.press('Escape'));
+  await cancelDeleteFromKeyboard(saved, () => page.locator('#confirmationCancelButton').click());
+
+  expect(deleteRequests()).toEqual([]);
+  expect(mutations).toEqual([]);
+  await expect(live).toHaveCount(1);
+  expect(await readFile(savedFile)).toEqual(savedBytes);
+  expect((await history.api('/api/tabs')).tabs.some(tab => tab.id === liveTab.id)).toBe(true);
+});
+
 // ----- Rename with an explicit AI suggestion ---------------------------------
 // Rename itself goes through the real server. Only the suggestion response is
 // stubbed in the browser, so no model is configured or called; the stub records

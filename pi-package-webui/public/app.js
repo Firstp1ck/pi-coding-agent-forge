@@ -19168,6 +19168,24 @@ function focusSidebarDestination(section, key) {
   });
 }
 
+/**
+ * Returns focus to the first visible row among keys after a dialog closed
+ * without changing it. Leaves focus alone once it is outside the sidebar, so
+ * the composer keeps it; never opens or activates the row.
+ */
+function restoreSidebarRowFocus(keys) {
+  afterSidebarRender(() => {
+    // A just-closed dialog can still hold focus until the browser moves it to the body.
+    const active = document.activeElement?.closest?.("dialog:not([open])") ? document.body : document.activeElement;
+    if (active && active !== document.body && !elements.tabBar.contains(active)) return;
+    const key = keys.find(sidebarRowVisible);
+    const control = key ? sidebarControl(key) : null;
+    if (!control || control === active) return;
+    control.focus({ preventScroll: true });
+    control.scrollIntoView?.({ block: "nearest" });
+  });
+}
+
 function visibleSidebarKeys() {
   return [...elements.tabBar.querySelectorAll("[data-sidebar-key]")]
     .filter(node => node.querySelector(":scope > .terminal-tab-button")?.getClientRects().length)
@@ -20104,7 +20122,12 @@ async function deleteSidebarSession(key) {
   const confirmedIdentity = deleteConfirmationIdentity({ session, tab, state });
   const copy = deleteConfirmationCopy(target);
   const confirmed = await appConfirm({ ...copy, undoable: false });
-  if (!confirmed) return;
+  if (!confirmed) {
+    // The dialog returns focus to the control that opened the menu, which a
+    // redraw may have replaced; find the row again by its identity.
+    restoreSidebarRowFocus([currentKey, key]);
+    return;
+  }
   if (!(await refreshDeleteState())) {
     addEvent("Could not confirm the current state of this conversation. Nothing was deleted.", "error");
     return;
