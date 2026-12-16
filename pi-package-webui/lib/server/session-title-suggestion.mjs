@@ -50,30 +50,47 @@ export class SessionTitleSuggestionError extends Error {
   }
 }
 
-const ATTACHMENT_BLOCK = /\n\nAttached files:\n(?:- \d+\. [^\n]*: (?:sent inline and )?saved at [^\n]*(?:\n|$))+\s*$/;
+// The composer appends `\n\nAttached files:\n- 1. name (type, size): saved at /abs/path`
+// after the typed words; nothing the person typed follows it. The SDK may then
+// append image hints. Everything from the marker on is generated, so cutting
+// there also drops hints or lines this parser does not recognize.
+const ATTACHMENT_LIST_START = /(?:^|\n\n)Attached files:\n- 1\. /;
+// Hints the SDK appends after `\n\n` when it converts, resizes or drops a prompt image.
+const SDK_IMAGE_HINT_LINE = String.raw`\[Image(?: converted from [^\]\n]* to [^\]\n]*\.| omitted: [^\]\n]*|: original \d+x\d+, displayed at \d+x\d+\. Multiply coordinates by [\d.]+ to map to original image\.)\]`;
+const SDK_IMAGE_HINT_BLOCK = new RegExp(String.raw`(?:^|\n\n)${SDK_IMAGE_HINT_LINE}(?:\n${SDK_IMAGE_HINT_LINE})*\s*$`);
 const ATTACHMENT_ONLY_MESSAGE = "Please inspect the attached file(s).";
 const CITATION_BLOCK = /\n*<assistant_citations>[\s\S]*?(?:<\/assistant_citations>|$)/g;
 const CITATION_TOKEN = /\[assistant-quote-\d+\]/g;
 const SKILL_BLOCK = /<skill name="[^"]*" location="[^"]*">[\s\S]*?(?:<\/skill>|$)/g;
 const FILE_BLOCK = /<file name="[^"]*">[\s\S]*?(?:<\/file>|$)/g;
 
-function textOf(content) {
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
+function textParts(content) {
+  if (typeof content === "string") return [content];
+  if (!Array.isArray(content)) return [];
   return content
     .filter((part) => part && typeof part === "object" && part.type === "text" && typeof part.text === "string")
-    .map((part) => part.text)
-    .join("\n");
+    .map((part) => part.text);
+}
+
+function textOf(content) {
+  return textParts(content).join("\n");
+}
+
+function withoutGeneratedAttachmentText(text) {
+  const cut = text.search(ATTACHMENT_LIST_START);
+  const typed = cut >= 0 ? text.slice(0, cut) : text;
+  return typed.replace(SDK_IMAGE_HINT_BLOCK, "");
 }
 
 /**
  * Reduce one typed user message to the words the person wrote. Removes the
- * attachment list the WebUI appends, quoted assistant replies, expanded skill
- * files and `@file` contents, then collapses whitespace.
+ * attachment list the WebUI appends (with its absolute paths) and everything
+ * after it, image hints the SDK appends, quoted assistant replies, expanded
+ * skill files and `@file` contents, then collapses whitespace.
  */
 export function visibleUserText(value) {
   let text = typeof value === "string" ? value : "";
-  text = text.replace(ATTACHMENT_BLOCK, "");
+  text = withoutGeneratedAttachmentText(text);
   if (text.trim() === ATTACHMENT_ONLY_MESSAGE) text = "";
   text = text
     .replace(CITATION_BLOCK, " ")
@@ -112,7 +129,9 @@ export function buildTitleExcerpt({ messages, draftText } = {}) {
   for (let index = 0; index < limit && sections.length < TITLE_SUGGESTION_MAX_MESSAGES; index += 1) {
     const message = userMessageOf(messages[index]);
     if (!message) continue;
-    const text = visibleUserText(textOf(message.content));
+    // Clean each part on its own: generated tails sit in the first text part and
+    // must not swallow words the person put in a later one.
+    const text = textParts(message.content).map(visibleUserText).filter(Boolean).join(" ");
     if (!text) continue;
     const label = `Message ${sections.length + 1}:\n`;
     const remaining = TITLE_SUGGESTION_EXCERPT_MAX_CHARS - used - label.length;
