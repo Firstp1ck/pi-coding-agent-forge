@@ -198,7 +198,8 @@
 #tabBar .terminal-tab-draft > .terminal-tab-button {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  /* Stretch, not flex-start: a start-aligned title row sizes to its text and pushes long titles and the pin marker past the button. */
+  align-items: stretch;
   min-width: 0;
 }
 
