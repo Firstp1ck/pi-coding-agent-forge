@@ -19267,7 +19267,8 @@ async function refreshSavedSessions({ force = false } = {}) {
     if (data.canRename === false) remoteTitleSupport.rename = false;
     if (data.canSuggest === false) remoteTitleSupport.suggest = false;
     savedHistoryVersion = data.historyVersion ?? null;
-    if (savedHistoryVersion !== null && historyVersion === null) historyVersion = savedHistoryVersion;
+    // The catalog may be newer than the last tab poll, e.g. after this client's own rename.
+    if (newerHistoryVersion(savedHistoryVersion, historyVersion)) historyVersion = savedHistoryVersion;
     // A fresh catalog confirms which deleted files are gone.
     for (const path of [...deletedSessionPaths]) {
       if (!savedSessions.some(session => sameSessionPath(session.path, path))) deletedSessionPaths.delete(path);
@@ -19283,6 +19284,18 @@ async function refreshSavedSessions({ force = false } = {}) {
   }
   scheduleTabsRender();
   return true;
+}
+
+/**
+ * Orders history catalog generations within one history boot, where the server
+ * only ever increments them. Returns true when next should replace current.
+ * A missing next never wins; a missing current always loses.
+ */
+function newerHistoryVersion(next, current) {
+  if (next === null || next === undefined) return false;
+  if (current === null || current === undefined) return true;
+  if (Number.isFinite(next) && Number.isFinite(current)) return next > current;
+  return next !== current;
 }
 
 /** Forgets choices only when live tabs, saved history and drafts all prove the conversation is gone. */
@@ -19366,7 +19379,7 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
 function renderSavedSessions(slot, expanded, items = []) {
   if (!historyBoot) return 0;
   const live = new Set(tabs.map(tabSessionPath).filter(Boolean));
-  const stale = historyVersion !== null && savedHistoryVersion !== historyVersion && historyStatus === "ready";
+  const stale = historyStatus === "ready" && savedHistoryVersion !== null && newerHistoryVersion(historyVersion, savedHistoryVersion);
   if (historyStatus === "initial" || stale || [...previousLiveFiles].some(file => !live.has(file))) void refreshSavedSessions();
   previousLiveFiles = live;
   if (!expanded) return items.length;
@@ -20195,13 +20208,16 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   }
   const historyChanged = historyBoot !== (response.data?.historyBoot || null);
   const nextHistoryVersion = response.data?.historyVersion ?? null;
-  const historyVersionChanged = nextHistoryVersion !== historyVersion;
-  historyVersion = nextHistoryVersion;
+  // A new boot restarts the count. Otherwise a poll answered before a history
+  // read must not move the version back, or loaded history would look stale.
+  const historyVersionChanged = historyChanged || newerHistoryVersion(nextHistoryVersion, historyVersion);
+  if (historyVersionChanged) historyVersion = nextHistoryVersion;
   if (historyChanged) {
     historyBoot = response.data?.historyBoot || null;
     historyRequest++;
     historyStatus = "initial";
     savedSessions = [];
+    savedHistoryVersion = null;
     savedCanDelete = null;
     remoteTitleSupport.rename = null;
     remoteTitleSupport.suggest = null;
@@ -20227,7 +20243,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   if (historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   // Another browser or the server changed saved history; reload only what is already shown.
-  if (!historyChanged && historyVersionChanged && historyBoot && historyStatus === "ready" && savedHistoryVersion !== historyVersion) {
+  if (!historyChanged && historyVersionChanged && historyBoot && historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
     void refreshSavedSessions({ force: true }).then(() => renderTabs());
   }
   prefetchInactiveTabCommandCatalogs();
