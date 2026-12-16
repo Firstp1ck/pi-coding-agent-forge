@@ -237,7 +237,7 @@
   white-space: nowrap;
 }
 
-.session-context-menu .session-context-item {
+.session-context-item {
   display: flex;
   align-items: center;
   gap: 0.6rem;
