@@ -1459,7 +1459,7 @@ Web UI settings are stored under `~/.pi/webui/` by default. Private runtime stat
 
 ### Session owners during the compact workspace migration
 
-The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is maintained in [the overhaul capability ledger](docs/overhaul/capability-ledger.md#w2-ownership-under-integration). HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
+The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is maintained in [the overhaul capability ledger](docs/overhaul/capability-ledger.md#accepted-session-ownership). HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
 
 A captured tab context becomes stale when that tab replaces its session, as well as when the active tab changes. Replacement clears conversation projections, reconnects the single stream and schedules authoritative refresh. It preserves drafts, attachment objects and project editor buffers. Scoped GET deduplication cannot share a request across context generations. Extension responses continue to use the originating tab and request ID. Per-tab lifetime captures protect prompt preparation, completion and dialog responders across replacement without cancelling valid source-tab sends during navigation. Replacement retires old dialogs locally; successful sends release only their captured attachment objects.
 
@@ -1487,5 +1487,7 @@ The shared path-fast-pick and directory-creation routes allow absent tab context
 
 
 ### Thread start flow
+
+The interface calls conversations threads. Code, element IDs, `/api/tabs` and storage keys retain the term tab for compatibility.
 
 `public/workspace-choices.mjs` is the pure list builder for the New thread palette and the draft folder dropdown (`tests/workspace-choices.test.mjs`). `tests/browser/thread-start-flow.spec.mjs` covers palette and dropdown choices with zero `POST /api/tabs`, first-prompt creation in the chosen folder, a dropdown change during a pending first send, keyboard navigation and Branch worktree. `#newTabButton` keeps its ID for existing hooks; the old `+ Tab` menu items are gone.
