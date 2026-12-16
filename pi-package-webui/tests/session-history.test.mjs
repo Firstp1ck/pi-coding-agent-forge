@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -620,4 +621,53 @@ test("a mutation reservation blocks launches, and a deleted path never relaunche
   await delay(0);
   finish({ id: "other" });
   assert.deepEqual(await pending, { id: "other" });
+});
+
+test("invalidate matches linked and aliased paths without a realpath per cached file", async t => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-history-invalidate-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const realDir = path.join(base, "real");
+  const linkedDir = path.join(base, "linked");
+  await mkdir(realDir);
+  // A junction needs no symlink privilege on Windows and models a linked profile root.
+  await symlink(realDir, linkedDir, process.platform === "win32" ? "junction" : "dir");
+  const ts = "2026-02-15T10:00:00.000Z";
+  const count = 24;
+  for (let index = 0; index < count; index += 1) {
+    await writeFile(path.join(realDir, `s${index}.jsonl`), [
+      { type: "session", version: 3, id: `s${index}`, timestamp: ts, cwd: base },
+      { type: "message", message: { role: "user", content: `Prompt ${index}` } },
+    ].map(item => JSON.stringify(item)).join("\n"));
+  }
+  // Leave the racy-stat window so every file enters the scan cache.
+  await delay(40);
+  const rescanned = [];
+  const history = createSessionHistory({
+    root: linkedDir, customDir: linkedDir, findOpen: () => null, resume: () => null,
+    onFileScan: file => rescanned.push(path.basename(file)),
+  });
+  assert.equal((await history.list()).length, count);
+  rescanned.length = 0;
+  assert.equal((await history.list()).length, count);
+  assert.deepEqual(rescanned, [], "warm list serves every file from the scan cache");
+
+  const target = path.join(linkedDir, "s3.jsonl");
+  const alias = process.platform === "win32" ? target.toUpperCase() : target;
+  const nativeRealpath = realpathSync.native;
+  let calls = 0;
+  realpathSync.native = function countedRealpath(...args) {
+    calls += 1;
+    return nativeRealpath.apply(this, args);
+  };
+  try {
+    history.invalidate([alias]);
+  } finally {
+    realpathSync.native = nativeRealpath;
+  }
+  assert.ok(calls <= 1, `invalidation resolved only its own argument, not ${calls - 1} cached files`);
+  assert.equal(history.findEntry(target), null, "the catalog drops the linked alias");
+  assert.equal(history.findEntry(path.join(realDir, "s4.jsonl"))?.id, "s4", "other entries stay");
+  const entries = await history.list();
+  assert.equal(entries.length, count);
+  assert.deepEqual(rescanned, ["s3.jsonl"], "only the invalidated file leaves the scan cache");
 });
