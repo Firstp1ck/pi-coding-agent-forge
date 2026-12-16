@@ -180,7 +180,14 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       .then(() => saveDiskScanCache(cacheFile, root, flat, snapshot));
   }
 
-  async function openOnce(sessionPath, launch) {
+  /**
+   * Launch one conversation at most once at a time. Inside the reservation the
+   * file is checked again when `requireFile` is set (the caller saw it exist)
+   * or this server deleted it, so a launch that lost a race against a delete or
+   * an external removal never lets Pi create a new, empty conversation there.
+   * A never-saved conversation (no `requireFile`, no tombstone) still launches.
+   */
+  async function openOnce(sessionPath, launch, { requireFile = false } = {}) {
     if (!sessionPath) return launch();
     const canonical = canonicalSessionPath(sessionPath);
     const key = sessionPathKey(sessionPath);
@@ -192,10 +199,8 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
     const current = findOpen(canonical);
     if (current) return current;
     const guarded = Promise.resolve().then(async () => {
-      // A launch that lost a race against a delete must not let Pi create a
-      // new, empty conversation at the deleted path.
-      if (reservations.wasDeleted(key) && !(await stat(sessionPath).catch(() => null))?.isFile()) {
-        throw historyError(404, "This conversation was deleted.");
+      if ((requireFile || reservations.wasDeleted(key)) && !(await stat(sessionPath).catch(() => null))?.isFile()) {
+        throw historyError(404, reservations.wasDeleted(key) ? "This conversation was deleted." : "Saved session no longer exists.");
       }
       return launch();
     });
@@ -298,7 +303,7 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
     async open({ sessionPath, sessionId }, prepareSnapshot) {
       const entry = findEntry(sessionPath);
       if (!entry || entry.id !== sessionId) throw historyError(409, "Refresh the sidebar before opening this session.");
-      return openOnce(entry.path, () => openSavedSession(entry, prepareSnapshot));
+      return openOnce(entry.path, () => openSavedSession(entry, prepareSnapshot), { requireFile: true });
     },
   };
 }

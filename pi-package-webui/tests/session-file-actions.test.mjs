@@ -93,13 +93,16 @@ test("reservations serialize opens and mutations of one canonical path", async (
   await pending;
   await new Promise((resolve) => setImmediate(resolve));
 
+  assert.equal(reservations.hasMutations(), false, "an open alone does not block a workspace replacement");
   const release = reservations.reserveMutation([key, key]);
   assert.equal(reservations.isMutating(key), true);
+  assert.equal(reservations.hasMutations(), true);
   assert.throws(() => reservations.reserveMutation([key]), { statusCode: 409 });
   assert.throws(() => reservations.trackOpen(key, Promise.resolve()), { statusCode: 409 });
   release();
   release();
   assert.equal(reservations.isBusy(key), false);
+  assert.equal(reservations.hasMutations(), false);
   reservations.reserveMutation([key])();
 
   reservations.markDeleted(key);
