@@ -146,6 +146,90 @@ test('saved history: pin without opening survives reload and restart, cancel the
   expect(resumed).toEqual([]);
 });
 
+test('Saved thread remembered at the top stays there with zero tabs across reload and restart, and opening its title keeps it there', async ({ page, history }) => {
+  test.info().setTimeout(test.info().timeout + 180_000);
+  await history.closeAllTabs();
+  await history.writeSession('delta', 'Delta at top', 'Question about delta');
+  await history.writeSession('omega', 'Omega unknown', 'Question about omega');
+  const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
+  const inTop = path => shelfBody(page, 'top').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const inSettled = path => shelfBody(page, 'settled').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const liveIds = async () => (await history.api('/api/tabs')).tabs.map(tab => tab.id);
+
+  await openPage(page, history);
+  await expandSettled(page);
+  // Unsettle resumes the closed thread into the top list, unpinned.
+  await chooseFromMenu(page, savedRow(page, entry.delta.path), 'Unsettle');
+  await expect.poll(liveIds).toHaveLength(1);
+  const [firstTab] = await liveIds();
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${firstTab}`)}]`)).toHaveCount(1);
+
+  // The terminal goes away without an explicit close in this browser, as after a restart.
+  await history.closeAllTabs();
+  await history.restart();
+  // Startup opens a default blank terminal; close it so this view has zero tabs.
+  await history.closeAllTabs();
+  await page.reload();
+  await expect(shelfBody(page, 'top')).toBeVisible();
+  expect(await liveIds()).toEqual([]);
+  const startsAfterRestart = (await history.starts()).length;
+  await expect(inTop(entry.delta.path)).toHaveCount(1);
+  await expect(savedRow(page, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+  await expect(rowControl(savedRow(page, entry.delta.path))).toContainText('Saved');
+  await expandSettled(page);
+  await expect(inSettled(entry.omega.path)).toHaveCount(1);
+  await expect(inSettled(entry.delta.path)).toHaveCount(0);
+  await page.reload();
+  await expect(inTop(entry.delta.path)).toHaveCount(1);
+  expect(await liveIds()).toEqual([]);
+  expect((await history.starts()).length, 'remembering placement never launches Pi').toBe(startsAfterRestart);
+
+  // Opening the title keeps the thread at the top instead of settling it.
+  await rowControl(savedRow(page, entry.delta.path)).click();
+  await expect.poll(liveIds).toHaveLength(1);
+  const [reopened] = await liveIds();
+  const reopenedRow = page.locator(`#tabBar [data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`);
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`)).toHaveCount(1);
+  await expect(shelfBody(page, 'settled').locator(`[data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`)).toHaveCount(0);
+  await expect(reopenedRow).toHaveCount(1);
+
+  // Without a terminal again, the top row offers Settle, which moves it without launching Pi.
+  await history.closeAllTabs();
+  await page.reload();
+  await expect(inTop(entry.delta.path)).toHaveCount(1);
+  const startsBeforeSettle = (await history.starts()).length;
+  await rowControl(savedRow(page, entry.delta.path)).click({ button: 'right' });
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Resume thread', 'Pin', 'Rename…', 'Settle', 'Delete session…']);
+  await menu(page).getByRole('menuitem', { name: 'Settle', exact: true }).click();
+  await expandSettled(page);
+  await expect(inSettled(entry.delta.path)).toHaveCount(1);
+  await expect(inTop(entry.delta.path)).toHaveCount(0);
+  expect(await liveIds()).toEqual([]);
+  expect((await history.starts()).length).toBe(startsBeforeSettle);
+});
+
+test('a zero-tab saved history view shows a rename made by another client without a reload', async ({ page, history }) => {
+  test.info().setTimeout(test.info().timeout + 60_000);
+  await history.closeAllTabs();
+  await history.writeSession('beta', 'Beta saved', 'Question about beta');
+  const entry = (await history.catalog()).sessions.find(item => item.id === 'beta');
+  await openPage(page, history);
+  await expandSettled(page);
+  await expect(savedRow(page, entry.path).locator('.terminal-tab-title')).toHaveText('Beta saved');
+  const reads = [];
+  page.on('request', request => {
+    if (request.method() === 'GET' && new URL(request.url()).pathname === '/api/tabs/history') reads.push(Date.now());
+  });
+  // Another client renames it; this view has no tab and so no event stream.
+  await history.api('/api/tabs/history/rename', { name: 'Beta renamed elsewhere', sessionPath: entry.path, sessionId: 'beta', revision: entry.revision });
+  await expect(savedRow(page, entry.path).locator('.terminal-tab-title')).toHaveText('Beta renamed elsewhere', { timeout: 25_000 });
+  expect((await history.api('/api/tabs')).tabs).toEqual([]);
+  // A settled version reads history again only when it moves.
+  const settledReads = reads.length;
+  await page.waitForTimeout(16_000);
+  expect(reads.length - settledReads, 'no repeated catalog reads after the version settled').toBe(0);
+});
+
 test('manual rename of a saved conversation with zero tabs refreshes history a bounded number of times', async ({ page, history }) => {
   test.info().setTimeout(test.info().timeout + 60_000);
   await history.closeAllTabs();

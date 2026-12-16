@@ -309,9 +309,15 @@ export function createSessionOrganization({ storage } = {}) {
     },
     /**
      * Forgets choices whose conversation no longer exists. Each source can only
-     * prove absence for its own kind, and only from a complete catalog.
+     * prove absence for its own kind, and only from a complete snapshot.
+     *
+     * A saved conversation is never forgotten for being absent: the history scan
+     * silently skips folders it cannot read and files it fails to parse, so a
+     * missing entry may be back on the next scan. Only `remove()` after a
+     * confirmed delete, discard or replacement forgets it. `savedComplete` is
+     * accepted for older callers and ignored.
      */
-    prune({ refs = [], liveComplete = false, savedComplete = false, draftsComplete = false } = {}) {
+    prune({ refs = [], liveComplete = false, draftsComplete = false } = {}) {
       const present = Array.from(refs, normalizeRef).filter(Boolean);
       let changed = false;
       for (let index = entries.length - 1; index >= 0; index -= 1) {
@@ -319,7 +325,7 @@ export function createSessionOrganization({ storage } = {}) {
         if (present.some(ref => sessionRefsMatch(entry, ref))) continue;
         // A tab-only identity belongs to an unsaved terminal, so only live tabs can hold it.
         const removable = entry.draftId ? draftsComplete
-          : entry.sessionId || entry.path ? liveComplete && savedComplete
+          : entry.sessionId || entry.path ? false
             : liveComplete;
         if (!removable) continue;
         entries.splice(index, 1);
@@ -341,7 +347,9 @@ export function createSessionOrganization({ storage } = {}) {
           if (entry && row.kind !== "draft" && learn(entry, ref)) dirty = true;
           let section;
           if (row.kind === "draft") section = "top";
-          else if (row.kind === "saved") section = "settled";
+          // A closed conversation keeps a remembered top placement, for example
+          // after a restart dropped its terminal. Unknown saved rows default to Settled.
+          else if (row.kind === "saved") section = entry?.place === "top" ? "top" : "settled";
           else if (row.state === "input") section = "top";
           else if (row.state === "working") section = "working";
           else if (entry?.place === "settled") section = "settled";
