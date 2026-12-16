@@ -19492,7 +19492,8 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
   const actions = make("div", "terminal-tab-actions");
   if (item?.section === "top") {
     // A closed conversation remembered at the top settles in place, without launching Pi.
-    const settle = make("button", "terminal-tab-settlement-button", "✓");
+    const settle = make("button", "terminal-tab-settlement-button");
+    settle.append(sessionMenuIcon(document, "settle"));
     settle.type = "button";
     settle.draggable = false;
     settle.dataset.savedSettle = session.path;

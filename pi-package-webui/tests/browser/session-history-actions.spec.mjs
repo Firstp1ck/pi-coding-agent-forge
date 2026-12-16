@@ -198,6 +198,7 @@ test('Saved thread remembered at the top stays there with zero tabs across reloa
   await page.reload();
   await expect(inTop(entry.delta.path)).toHaveCount(1);
   const startsBeforeSettle = (await history.starts()).length;
+  await expect(savedRow(page, entry.delta.path).locator('[data-settlement-action="settle"] svg')).toBeVisible();
   await rowControl(savedRow(page, entry.delta.path)).click({ button: 'right' });
   await expect(menu(page).getByRole('menuitem')).toHaveText(['Resume thread', 'Pin', 'Rename…', 'Settle', 'Delete session…']);
   await menu(page).getByRole('menuitem', { name: 'Settle', exact: true }).click();

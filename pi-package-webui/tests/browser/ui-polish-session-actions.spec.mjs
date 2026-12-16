@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from './session-fixture.mjs';
 
-test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', launchOptions: { executablePath: '/usr/bin/chromium' } });
+test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 test.setTimeout(45000);
 
 async function ready(page, ownership, extra = '') {
