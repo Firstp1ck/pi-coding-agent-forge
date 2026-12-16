@@ -260,9 +260,9 @@
   outline: none;
   background: var(--focused-hover, var(--panel-2));
 }
-.session-context-item.danger,
-.session-context-item.danger svg { color: var(--danger); }
-.session-context-item.danger:enabled:is(:hover, :focus-visible) {
+.session-context-danger,
+.session-context-danger svg { color: var(--danger); }
+.session-context-danger:enabled:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--danger) 12%, var(--panel));
 }
 
