@@ -252,6 +252,20 @@ test('a quick close of an idle tab sends the token it checked', async () => {
   `);
 });
 
+test('temporary sessions offer local draft titles without unsupported server actions', async () => {
+  await fixture()(`
+    historyBoot = null;
+    tabs = [live()];
+    const target = sidebarTargetFor(sidebarItem('tab:t1'));
+    assert.equal(target.canRename, false);
+    assert.equal(target.canSuggest, false);
+    assert.equal(target.canDelete, false);
+    const draft = sidebarTargetFor({ row: { kind: 'draft', draft: { id: 'd1', title: 'Draft', text: 'hello' } } });
+    assert.equal(draft.canRename, true);
+    assert.equal(draft.canSuggest, false);
+  `);
+});
+
 test('a local-only refusal hides remote rename and suggestions but keeps draft rename', async () => {
   await fixture()(`
     savedSessions = [saved()];

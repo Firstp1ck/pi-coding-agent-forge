@@ -91,6 +91,10 @@ test('blank openings allocate nothing; leaving text creates a top-list draft tha
   await expect(row.locator('[data-settlement-action], [data-tab-id], .terminal-tab-actions')).toHaveCount(0);
   await expect(page.locator('#promptInput')).toHaveValue('');
   await capture(page, info, 'saved-draft');
+  await row.getByRole('tab').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await expect(row.locator('.terminal-tab-pin-marker')).toBeVisible();
+  await expect(page.locator('#promptInput')).toHaveValue('');
   await row.getByRole('tab').click();
   await expect(page.locator('#promptInput')).toHaveValue(original);
   await page.locator('#promptInput').fill(`${original}\nedited after resume`);
@@ -98,6 +102,7 @@ test('blank openings allocate nothing; leaving text creates a top-list draft tha
   await page.reload();
   await expect(page.locator('#promptInput')).toHaveValue(`${original}\nedited after resume`);
   await expect(row).toHaveCount(1);
+  await expect(row.locator('.terminal-tab-pin-marker')).toBeVisible();
   await discardDraft(page, row);
   await expect(row).toHaveCount(0);
   await expect(page.locator('#promptInput')).toHaveValue('');

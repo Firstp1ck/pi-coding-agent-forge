@@ -19296,7 +19296,10 @@ function renderClientDraft(draft, item = null) {
   button.setAttribute("aria-selected", String(selected));
   button.setAttribute("aria-label", `Draft: ${title}`);
   const folder = draft.cwd ? tabGroupTitle(draft.cwd, "folder") : "No project";
-  button.append(make("span", "terminal-tab-title", title), make("span", "terminal-tab-meta", shelves ? `Draft · ${folder}` : "Draft · browser only"));
+  const label = make("span", "terminal-tab-title", title);
+  const titleRow = shelves ? make("span", "terminal-tab-title-row") : label;
+  if (shelves) titleRow.append(label);
+  button.append(titleRow, make("span", "terminal-tab-meta", shelves ? `Draft · ${folder}` : "Draft · browser only"));
   button.addEventListener("click", () => openClientDraft(draft.id));
   row.append(button);
   if (shelves) return row;
@@ -19557,7 +19560,10 @@ function installSidebarMenu() {
     findControl: sidebarControl,
     fallbackFocus: key => sidebarFallbackFocus.get(key)?.() || sessionShelfHeader("settled"),
     onOpenChange(key) {
-      if (key) return;
+      if (key) {
+        hideFooterTooltip();
+        return;
+      }
       // The folder popover stayed open while its menu was in use.
       setTimeout(() => {
         const group = openTerminalTabGroupKey && [...elements.tabBar.querySelectorAll(".terminal-tab-group")].find(node => node.dataset.groupKey === openTerminalTabGroupKey);
@@ -19594,11 +19600,12 @@ function noteTitleRouteRefusal(error, kind) {
 function sidebarTargetFor(item) {
   const { row } = item;
   const pinnedCount = sidebarProjection?.pinned.length || 0;
+  const supportsTitles = Boolean(historyBoot) && agentBackend !== "omp";
   if (row.kind === "draft") {
     const text = !activeTabId && draftConversations.activeId === row.draft.id ? elements.promptInput.value : row.draft.text;
     return {
       kind: "draft", title: draftDisplayTitle(row.draft, item), folder: row.draft.cwd || "No project", state: "draft",
-      pinned: Boolean(item.pin), pinnedCount, canRename: true, canSuggest: agentBackend !== "omp" && remoteTitleSupport.suggest !== false, draftText: text,
+      pinned: Boolean(item.pin), pinnedCount, canRename: true, canSuggest: supportsTitles && remoteTitleSupport.suggest !== false, draftText: text,
     };
   }
   if (row.kind === "saved") {
@@ -19618,8 +19625,8 @@ function sidebarTargetFor(item) {
   return {
     kind: "live", title: threadDisplayTitle(tab.title) || "Thread", folder: tab.workspaceKind === "no-project" ? "No Project" : normalizeDisplayPath(tab.cwd || "") || "No folder",
     state: row.state, settled: item.section === "settled", pinned: Boolean(item.pin), pinnedCount, canDelete,
-    canRename: agentBackend !== "omp" && remoteTitleSupport.rename !== false,
-    canSuggest: agentBackend !== "omp" && remoteTitleSupport.suggest !== false, hasMessages: Boolean(tab.conversationStarted) || Boolean(saved),
+    canRename: supportsTitles && remoteTitleSupport.rename !== false,
+    canSuggest: supportsTitles && remoteTitleSupport.suggest !== false, hasMessages: Boolean(tab.conversationStarted) || Boolean(saved),
     splitAvailable: tabs.length > 1 && !embeddedSplitMode, summaryAvailable: hasAvailableCommand("summary", { tabId: tab.id }),
     agentWorking: indicator.state === "working" || activityForTab(tab).isWorking,
     pendingInput: tabPendingBlockerCount(tab) > 0, runners: Boolean(tabAppRunnerRunningRun(tab)), workflows: workflowRunningCountForTab(tab.id) > 0,
@@ -19892,7 +19899,7 @@ function promoteDraftOrganization(draftId, tab) {
   const draftItem = sidebarItem(`draft:${draftId}`);
   const title = draftItem?.title || sessionOrganization.entry({ draftId })?.title || "";
   reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
-  if (!title || agentBackend === "omp" || remoteTitleSupport.rename === false) return;
+  if (!title || !historyBoot || agentBackend === "omp" || remoteTitleSupport.rename === false) return;
   void api("/api/tabs/history/rename", {
     method: "POST", scoped: false, body: { name: title, tabId: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) },
   }).then(() => {
