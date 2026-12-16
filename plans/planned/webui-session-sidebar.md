@@ -97,6 +97,14 @@ Defer scanner realpath shortcuts, DOM memoization and HTTP conditional caching. 
 - Both GUI reviewers saw the saved-history warning after a successful Close. Sol saw normal feedback. A controlled test with the application functions reproduced two overlapping reads of the same version. The first returned while the second was loading. Avoid the duplicate read and distinguish loading from failure.
 - The screenshot of a long Close message shows a resize tooltip over the toast. Sol measured a 2.87 px gap above the Undo timer at both 1090 and 1280 px. Keep the existing wrapping. The apparent loss of a live title on Close came from the test process acknowledging an unsupported rename. The real Pi history check passed.
 
+### Follow-up verification
+
+PR #74 merged through `035e7f09` while the review was still in progress. The follow-up branch `fix/webui-sidebar-lifecycle` includes main through `86e0b3bb` and keeps its separate warning style for Delete.
+
+- At `a580dad1` the original overlapping-read test issued one history read and reported “It is in Settled.” The nine history version checks cover superseded reads, loading, failure and version catch-up. Sol repeated the close in the preview and found one Saved row and no live row. Both Escape and Cancel returned focus to the live or saved thread after redraw.
+- The combined Chromium run passed 15 of 19 cases. Two Windows workers exited before a test began. Both tests passed individually. The idle-terminal fixture now waits for Pi to report ownership before the other client renames a saved conversation. That case passed on rerun. The menu's generic item rule overrode the warning color from main. Restoring the original selector passed all ten menu cases, including focus, hover and touch.
+- The full package run exposed missing hooks in two isolated test environments. At `459f2887` the recovery and completion tests verify the new calls. Those 14 tests plus the asset manifest and service worker checks passed together.
+
 ## Integrated review
 
 This is a complex change because it combines persisted browser choices, process shutdown, file deletion and data sent to a model. Astra and Neon reviewed the combined change against the current main branch.
@@ -110,6 +118,22 @@ This is a complex change because it combines persisted browser choices, process 
 - For 1,000 remembered Windows paths the median projection took 4 ms. For 5,000 it took 95 ms plus 99 ms for pruning. Preserve identity semantics when evaluating a faster lookup. Defer scan coalescing and canonical-path shortcuts until measured. Do not change the existing group-close replacement default. Check the missing message flag against the disk cache and empty-session title behavior.
 
 ## Problems
+
+### Final checks on Windows
+
+The repository dry run with `--all --check-alt-client` passed WebUI and failed four of 102 packages. Three package comparisons against npm failed (`agent-skills`, `pi-extension-grill-me` and `pi-package-learnings`). The manifest for `pi-extension-gui-testing` names a missing skills directory. None of these four packages changed in the follow-up. No package was published. Leave the plan active and the follow-up local while the required checks are failing.
+
+The full `npm run check` reported 29 failures in 304 test files. Five passed in focused reruns. The API recovery and completion fixtures needed the new hooks. Both the Windows terminal startup test and the fast-mode event test passed once the browser runs ended. The update-plan file replacement also passed on rerun. The complete suite was not repeated.
+
+Of the remaining 24 files, 15 also failed against a disposable copy of `86e0b3bb` with the same dependencies. They cover agent paths, append-system selection and HTTP, the loading and highlighting README checks, the mobile font floor, shell settings, Git reads, session history, package updates, the RPC supervisor, startup ownership, WebUI defaults, intercom and draft settings. The draft-settings assertions finished but the process timed out.
+
+The other nine files still need a passing run. These results do not establish that every failure predates the change.
+
+- The agent registry and No Project HTTP checks hit Windows file locks. The No Project workspace, workspace file and session authorization tests could not create symlinks. Git cache tests failed when Git rejected the Windows null device as a config path.
+- The guided Git fallback and HTTP endpoint harnesses exceeded the 120-second limit.
+- At `ccf51278` the lifecycle harness verifies that a reservation blocks a restart before stopping the old process. Its later reload assertion waits for an exit record from a child that Windows terminates without running its exit handler. Keep the ordering assertion and check it on a host that delivers the termination signal.
+
+### Issues found during implementation
 
 - Renaming a saved thread with zero open tabs caused 161 history reads in four seconds. A newer history response made the last tab snapshot appear perpetually stale. Keep the bounded-request assertion and check out-of-order responses.
 - The real-server Chromium test “Settle and Restore organize sessions” moved the row and kept the draft but lost keyboard focus on the collapsed destination. Preserve that assertion and verify it after fixing focus.
