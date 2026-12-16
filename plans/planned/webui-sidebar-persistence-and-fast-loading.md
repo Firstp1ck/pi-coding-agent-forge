@@ -17,6 +17,7 @@ Two related defects degrade day-to-day use of `pi-package-webui`:
 
 1. **Keep sidebar organization browser-local (`v: 1`, zero schema changes).**
    - Retain `pi-webui-session-organization-v1` (browser-local per origin, per `plans/planned/webui-session-sidebar.md` item 4 and `TECHNICAL.md:97`) and leave `pi-webui-session-shelves-v1` untouched for rollback compatibility.
+   - **Cross-device access:** Browsers connected to the same WebUI server, including through `/remote`, can access the same live threads and saved conversations. Pins and `top`/`settled` placement remain local to each browser origin. A thread pinned on desktop remains accessible on a phone, but the user may need to find it under Settled/history. Restart persistence in this plan does not add cross-device sidebar organization sync.
    - Do not introduce a server-side organization store or SQLite now; revisit only if cross-device/multi-browser sync becomes an explicit requirement.
    - Keep `SIGINT` shutdown semantics (`preserveSessions: false`) so `Ctrl+C` continues stopping child Pi processes cleanly.
 2. **Make `Unsettle` on saved rows metadata-only (explicit contract update).**
@@ -153,6 +154,8 @@ Two related defects degrade day-to-day use of `pi-package-webui`:
 - `pi-package-webui/README.md` (`:114-117`)
 - `pi-package-webui/TECHNICAL.md` (`:68` top list contents, `:85` metadata-only Unsettle, `:97` origin-scoped browser persistence, `:105` loading/error badge note for saved rows)
 - `pi-package-webui/DEVELOPMENT.md` (`:151`, `:307`, cache validation, `complete`/`hiddenPaths` contract, and warmup coalescing)
+
+Explain cross-device access in `README.md` and `TECHNICAL.md`: conversations remain available when devices connect to the same server, while pins and sidebar placement can differ. Include the desktop-pin/phone-Settled example so users know where to find a thread.
 
 ## Explicitly deferred (non-goals for this change)
 
