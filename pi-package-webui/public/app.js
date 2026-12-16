@@ -1179,11 +1179,12 @@ const attentionScheduler = createAttentionScheduler({
   getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: !!openTerminalTabGroupKey }),
   onError: (error) => addEvent(error.message || String(error), "error"),
 });
-// Without tabs there is no event stream, so a visible view checks the history
-// version itself. GET /api/tabs carries it and reloads history only when it moved.
+// A selected draft has no event stream. With at most one idle terminal the
+// attention scheduler also stops polling, so check the history version here.
 const historyVersionWatcher = createHistoryVersionWatcher({
   check: ({ signal }) => refreshTabs({ signal }),
-  isWanted: () => tabs.length === 0 && Boolean(historyBoot) && document.visibilityState !== "hidden" && usesSessionShelves(),
+  isWanted: () => !activeTabId && tabs.length <= 1 && !hasWorkingTab()
+    && Boolean(historyBoot) && document.visibilityState !== "hidden" && usesSessionShelves(),
 });
 let tabsRenderFrame = null;
 let foregroundReconcileTimer = null;

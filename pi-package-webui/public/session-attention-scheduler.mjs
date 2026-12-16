@@ -185,8 +185,8 @@ const HISTORY_WATCH_INTERVAL = 15000;
 const HISTORY_WATCH_MAX_BACKOFF = 120000;
 
 /**
- * Checks the saved-history version while a view has no tabs and therefore no
- * event stream to learn about changes from another client. One timer and one
+ * Checks the saved-history version when neither a tab stream nor automatic
+ * tab polling can report changes from another client. One timer and one
  * abortable check at a time; failures back off up to two minutes. sync()
  * starts or stops it from `isWanted()`; dispose() permanently ends ownership.
  * The check must honor its signal and must not call sync() synchronously in a loop.

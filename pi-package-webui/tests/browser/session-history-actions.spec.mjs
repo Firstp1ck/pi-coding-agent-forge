@@ -230,6 +230,26 @@ test('a zero-tab saved history view shows a rename made by another client withou
   expect(reads.length - settledReads, 'no repeated catalog reads after the version settled').toBe(0);
 });
 
+test('a selected draft sees history changes from another client with one idle terminal', async ({ page, history }) => {
+  test.info().setTimeout(test.info().timeout + 45_000);
+  await history.writeSession('beta', 'Beta saved', 'Question about beta');
+  const entry = (await history.catalog()).sessions.find(item => item.id === 'beta');
+  const { tabs } = await history.api('/api/tabs');
+  expect(tabs).toHaveLength(1);
+  await openPage(page, history);
+  await expandSettled(page);
+  const title = savedRow(page, entry.path).locator('.terminal-tab-title');
+  await expect(title).toHaveText('Beta saved');
+  await page.locator('#newTabButton').click();
+  await page.locator('#newThreadList').getByRole('option', { name: /No project/ }).click();
+  await page.locator('#promptInput').fill('Keep this draft');
+  await expect(rowControl(liveRow(page, tabs[0].id))).toHaveAttribute('aria-selected', 'false');
+  await history.api('/api/tabs/history/rename', { name: 'Changed during draft', sessionPath: entry.path, sessionId: 'beta', revision: entry.revision });
+  await expect(title).toHaveText('Changed during draft', { timeout: 25_000 });
+  await expect(page.locator('#promptInput')).toHaveValue('Keep this draft');
+  expect((await history.api('/api/tabs')).tabs.map(tab => tab.id)).toEqual([tabs[0].id]);
+});
+
 test('manual rename of a saved conversation with zero tabs refreshes history a bounded number of times', async ({ page, history }) => {
   test.info().setTimeout(test.info().timeout + 60_000);
   await history.closeAllTabs();
