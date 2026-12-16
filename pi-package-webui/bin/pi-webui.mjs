@@ -5813,15 +5813,24 @@ function supervisedTabMetadata(tab, { cwd = tab.cwd, prompt = tab.prompt, worksp
   };
 }
 
+function isExpectedClosedTabMetadataError(tab, error) {
+  if (!tab?.closing && tabs.get(tab?.id) === tab) return false;
+  if (error?.code === "RPC_SUPERVISOR_TAB_UNAVAILABLE") return true;
+  // Keep compatibility with an already-running supervisor from before a restart.
+  return /^Managed tab (?:is no longer available|not found): /.test(String(error?.message || ""));
+}
+
 function scheduleSupervisorMetadataUpdate(tab) {
   if (!(tab?.rpc instanceof SupervisorPiRpcProcess)) return;
   if (tab.cwdChangeInProgress) return;
+  if (tab.closing) return;
   if (tab.supervisorMetadataUpdateQueued) return;
   tab.supervisorMetadataUpdateQueued = true;
   queueMicrotask(() => {
     tab.supervisorMetadataUpdateQueued = false;
-    if (!(tab.rpc instanceof SupervisorPiRpcProcess) || !tabs.has(tab.id)) return;
+    if (!(tab.rpc instanceof SupervisorPiRpcProcess) || tab.closing || tabs.get(tab.id) !== tab) return;
     void tab.rpc.updateMetadata(supervisedTabMetadata(tab)).catch((error) => {
+      if (isExpectedClosedTabMetadataError(tab, error)) return;
       console.warn(`failed to update managed Pi tab metadata: ${sanitizeError(error)}`);
     });
   });
