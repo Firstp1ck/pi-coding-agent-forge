@@ -21119,7 +21119,8 @@ async function reopenClosedTerminalTab(tabId, { beforeRefresh = null } = {}) {
  * moves to the reopened tab as a tab-scoped choice.
  */
 function restoreClosedOrganization(closed, reopenedTab) {
-  let snapshot = closed.entry || (closed.legacySettled ? { place: "settled" } : null);
+  let snapshot = closed.entry;
+  if (closed.legacySettled && !snapshot?.place) snapshot = { ...snapshot, place: "settled" };
   if (snapshot?.place === "settled") {
     // Completion serials restart with the reopened process.
     const serial = reopenedTab.activity?.completionSerial;

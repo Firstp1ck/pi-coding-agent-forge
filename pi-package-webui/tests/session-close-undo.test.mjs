@@ -171,6 +171,27 @@ test('Undo of a saved, pinned conversation restores the pin against the reopened
   `);
 });
 
+test('Undo preserves a legacy settlement underneath a pin before the first session ID', async () => {
+  await fixture()(`
+    server.closedSessions = id => [{ id, sessionPath: null }];
+    server.reopen = () => ({});
+    await start({ id: 't1', createdAt: 'c1' }, other);
+    sessionShelfState.settle(sessionShelfRecord(tabs[0]));
+    renderTabs();
+    assert.equal(sectionOf('t1'), 'settled');
+    sessionOrganization.pin(sessionRefForTab(tabs[0]));
+    renderTabs();
+    assert.equal(sectionOf('t1'), 'pinned');
+    assert.equal(sessionOrganization.entry(sessionRefForTab(tabs[0])).place, undefined);
+    await closeAndUndo('t1');
+    assert.equal(sectionOf('t2'), 'pinned');
+    sessionOrganization.unpin(sessionRefForTab(tabs.find(tab => tab.id === 't2')));
+    renderTabs();
+    assert.equal(sectionOf('t2'), 'settled');
+    assert.equal(sectionOf('other'), 'top');
+  `);
+});
+
 test('Undo keeps a settled conversation settled, for saved and unsaved terminals', async () => {
   await fixture()(`
     server.closedSessions = id => [{ id, sessionPath: null }];
