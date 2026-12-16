@@ -211,7 +211,8 @@ test('focused session remains visible when background work moves it between over
 });
 
 test('metadata refresh preserves deliberate wheel scrolling away from retained focus', async ({ page, ownership }, info) => {
-  for (let index = 0; index < 6; index += 1) await ownership.api('/api/tabs', {});
+  // One-line compact rows need more sessions to give the list a deep scroll range.
+  for (let index = 0; index < 18; index += 1) await ownership.api('/api/tabs', {});
   await page.setViewportSize({ width: 1440, height: 600 });
   await ready(page, ownership);
   const list = body(page, 'top');
@@ -276,4 +277,65 @@ test('a sidebar render deferred by a pointer press never takes focus from the co
   await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
   await expect(page.locator('#promptInput')).toBeFocused();
   await expect(header(page, 'settled')).not.toBeFocused();
+});
+
+/** Each compact row is one line: status, title and detail beside a single Settle or Unsettle control. */
+async function expectSingleLineRow(page, id, action) {
+  const target = row(page, id);
+  await expect(target.locator('.terminal-tab-split-button, .terminal-tab-summary-button, .terminal-tab-close')).toHaveCount(0);
+  const control = target.locator('[data-settlement-action]');
+  await expect(control).toHaveCount(1);
+  await expect(control).toHaveAttribute('data-settlement-action', action);
+  await expect(control).toHaveAccessibleName(new RegExp(`^${action === 'settle' ? 'Settle' : 'Unsettle'} \\S`));
+  await expect(target.locator('.terminal-tab-title')).toBeVisible();
+  await expect(target.locator('.terminal-tab-meta')).toBeVisible();
+  const [rowBox, buttonBox, controlBox] = await Promise.all([target.boundingBox(), target.locator('[role="tab"]').boundingBox(), control.boundingBox()]);
+  expect(rowBox.height).toBeLessThan(56);
+  expect(controlBox.width).toBeGreaterThanOrEqual(24);
+  expect(controlBox.height).toBeGreaterThanOrEqual(24);
+  expect(controlBox.x).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width - 1);
+  expect(controlBox.y).toBeGreaterThanOrEqual(rowBox.y);
+  expect(controlBox.y + controlBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
+}
+
+test('compact rows keep one line with inline settlement and move Split and Summary to the menu', async ({ page, ownership }, info) => {
+  await ready(page, ownership);
+  const [first, second] = ownership.tabs;
+  const sidebarWidth = await body(page, 'top').evaluate(node => Math.round(node.getBoundingClientRect().width));
+  expect(sidebarWidth).toBeLessThanOrEqual(210);
+  for (const tab of ownership.tabs) await expectSingleLineRow(page, tab.id, 'settle');
+
+  await row(page, second.id).locator('[role="tab"]').click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await expect(row(page, second.id).locator('.terminal-tab-pin-marker')).toBeVisible();
+  await expect(row(page, second.id).locator('[role="tab"]')).toHaveAccessibleName(/^Pinned, /);
+  await expectSingleLineRow(page, second.id, 'settle');
+
+  await row(page, first.id).locator('[data-settlement-action="settle"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(body(page, 'settled')).toBeVisible();
+  await expectSingleLineRow(page, first.id, 'restore');
+  await page.screenshot({ path: info.outputPath('compact-rows-narrow.png'), clip: await page.locator('#tabBar').boundingBox() });
+  await row(page, first.id).locator('[data-settlement-action="restore"]').focus();
+  await page.keyboard.press('Space');
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+
+  const menuItems = page.getByRole('menu').getByRole('menuitem');
+  await row(page, first.id).locator('[role="tab"]').click({ button: 'right' });
+  await expect(menuItems.filter({ hasText: /^(Open in split view|Session summary)$/ })).toHaveText(['Open in split view', 'Session summary']);
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Open in split view', exact: true }).click();
+  await expect(page.locator('#terminalSplitShell')).toBeVisible();
+  // As with the inline toggle, the new split session's own row offers Close split view.
+  const splitId = await page.locator('#terminalSplitFrame').getAttribute('data-tab-id');
+  await expectSingleLineRow(page, splitId, 'settle');
+  await row(page, splitId).locator('[role="tab"]').click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Close split view', exact: true }).click();
+  await expect(page.locator('#terminalSplitShell')).toBeHidden();
+  await row(page, first.id).locator('[role="tab"]').click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Session summary', exact: true }).click();
+  await expect(page.locator('#nativeCommandDialog')).toBeVisible();
+  await expect(page.locator('#nativeCommandTitle')).toHaveText('/summary-setup');
+  await page.locator('#nativeCommandActions').getByRole('button', { name: 'Cancel', exact: true }).click();
 });

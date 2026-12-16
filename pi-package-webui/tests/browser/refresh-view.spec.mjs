@@ -53,7 +53,9 @@ test('browser tabs keep independent selections and skip a closed thread', async 
 
 test('refresh reattaches the same split without starting a new session', async ({ page, ownership }) => {
   await page.goto(ownership.baseURL);
-  await page.locator('#tabBar .terminal-tab-split-button').first().click();
+  // Compact left navigation offers Split from the row's context menu.
+  await page.locator('#tabBar [data-tab-id] [role="tab"]').first().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Open in split view', exact: true }).click();
   const frame = page.locator('#terminalSplitFrame');
   const split = page.frameLocator('#terminalSplitFrame');
   await expect(split.locator('#chat')).toContainText('fake answer');

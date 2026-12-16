@@ -19258,7 +19258,8 @@ function settleSidebarTab(tab, record = sessionShelfRecord(tab)) {
 }
 
 function createUnsettleButton(title, targetKey) {
-  const button = make("button", "terminal-tab-settlement-button", "Unsettle");
+  const button = make("button", "terminal-tab-settlement-button");
+  button.append(sessionMenuIcon(document, "unsettle"));
   button.type = "button";
   button.draggable = false;
   button.dataset.settlementAction = "restore";
@@ -19274,8 +19275,9 @@ function createTerminalTabSettlementButton(tab) {
   const lifetime = sessionContext.captureLifetime(tab.id);
   const title = threadDisplayTitle(tab.title) || "session";
   const targetKey = `terminal-tab:${tab.id}:settlement`;
-  const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button", "✓");
+  const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button");
   if (!settled) {
+    button.append(sessionMenuIcon(document, "settle"));
     button.type = "button";
     button.draggable = false;
     button.dataset.settlementAction = "settle";
@@ -19690,7 +19692,7 @@ function sidebarTargetFor(item) {
     state: row.state, settled: item.section === "settled", pinned: Boolean(item.pin), pinnedCount, canDelete,
     canRename: supportsTitles && remoteTitleSupport.rename !== false,
     canSuggest: supportsTitles && remoteTitleSupport.suggest !== false, hasMessages: Boolean(tab.conversationStarted) || Boolean(saved),
-    splitAvailable: tabs.length > 1 && !embeddedSplitMode, summaryAvailable: hasAvailableCommand("summary", { tabId: tab.id }),
+    splitAvailable: !embeddedSplitMode, summaryAvailable: hasAvailableCommand("summary", { tabId: tab.id }),
     agentWorking: indicator.state === "working" || activityForTab(tab).isWorking,
     pendingInput: tabPendingBlockerCount(tab) > 0, runners: Boolean(tabAppRunnerRunningRun(tab)), workflows: workflowRunningCountForTab(tab.id) > 0,
     unsentText: Boolean((tab.id === activeTabId ? elements.promptInput.value : composerStore.getDraft(tab.id) || "").trim()),
@@ -19709,8 +19711,22 @@ function describeSidebarMenu(key) {
   }
   return {
     heading: target.title,
-    items: entries.map(entry => entry.separator ? entry : { ...entry, run: () => void runSidebarAction(entry.id, key) }),
+    items: entries.map(entry => entry.separator ? entry : { ...entry, ...liveRowMenuState(entry.id, item.row), run: () => void runSidebarAction(entry.id, key) }),
   };
+}
+
+/** Split and Summary keep the state their former inline buttons showed: open split, overlay and generation. */
+function liveRowMenuState(id, row) {
+  if (row.kind !== "live") return {};
+  if (id === "split") {
+    const open = splitTabId === row.tab.id && !isSidePanelOverlayView();
+    return { label: open ? "Close split view" : "Open in split view", disabled: isSidePanelOverlayView() };
+  }
+  if (id === "summary") {
+    const generating = sessionSummaryStateForTab(row.tab.id)?.status === "generating";
+    return { disabled: generating, title: sessionSummaryControlStatus(row.tab.id) };
+  }
+  return {};
 }
 
 function describeSidebarGroupMenu(key) {
@@ -43311,10 +43327,14 @@ function createTerminalTabActions(tab) {
   const actions = make("div", "terminal-tab-actions");
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", `Actions for ${threadDisplayTitle(tab.title) || "Pi thread"}`);
+  // Compact rows keep one line: Split and Summary move to the row's context menu.
+  if (usesSessionShelves()) {
+    actions.append(createTerminalTabSettlementButton(tab));
+    return actions;
+  }
   actions.append(createTerminalTabSplitButton(tab));
   const summary = createTerminalTabSessionSummaryButton(tab);
   if (summary) actions.append(summary);
-  if (usesSessionShelves()) actions.append(createTerminalTabSettlementButton(tab));
   return actions;
 }
 
@@ -51560,7 +51580,8 @@ elements.sessionSummaryOverlayRefreshButton?.addEventListener("click", () => {
   if (tabId) void requestSessionSummaryGeneration(tabId, { refresh: true }).catch(() => {});
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]")) return;
+  // A row context menu opened above the overlay takes Escape first.
+  if (event.key !== "Escape" || elements.sessionSummaryOverlay?.hidden || document.querySelector("dialog[open]") || sidebarMenu?.isOpen()) return;
   event.preventDefault();
   event.stopImmediatePropagation();
   closeSessionSummaryOverlay();
