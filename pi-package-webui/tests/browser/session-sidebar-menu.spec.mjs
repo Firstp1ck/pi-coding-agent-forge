@@ -103,6 +103,10 @@ test('right-click opens an accessible menu without selecting the row, and Escape
   await rowButton(page, 'Fix login').click({ button: 'right' });
   await expect(menu(page)).toBeVisible();
   await expect(menu(page)).toHaveAccessibleName('Actions for Fix login');
+  const remove = menu(page).getByRole('menuitem', { name: /Delete session/ });
+  await expect(remove).toHaveCSS('background-image', 'none');
+  await expect(remove).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  expect(await menu(page).evaluate(node => getComputedStyle(node).backgroundColor)).toMatch(/^rgb\(/);
   await expect(menu(page).getByRole('menuitem')).toHaveText(['Open thread', 'Pin', 'Rename…', 'Settle', 'Open in split view', 'Close terminal', 'Delete session…']);
   await expect(menu(page).getByRole('menuitem').first()).toBeFocused();
   await expect(page.locator('[data-sidebar-key="tab:a"]')).toHaveClass(/session-context-target/);
@@ -196,6 +200,15 @@ test('touch long press opens the menu, suppresses the trailing click, and moveme
   await page.dispatchEvent('[data-sidebar-key="tab:a"] > button', 'click');
   expect(await page.evaluate(() => ran)).toEqual([]);
   await page.keyboard.press('Escape');
+  // Some browsers suppress the trailing click themselves after contextmenu.
+  await rowButton(page, 'Fix login').scrollIntoViewIfNeeded();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await touch('pointerdown', point.x, point.y);
+  await expect(menu(page)).toBeVisible();
+  await touch('pointerup', point.x, point.y);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
+  expect(await page.evaluate(() => ran)).toEqual([['select', 'tab:a']]);
   await touch('pointerdown', point.x, point.y);
   await touch('pointermove', point.x, point.y + 20);
   await page.waitForTimeout(650);

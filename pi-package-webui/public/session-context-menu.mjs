@@ -241,12 +241,13 @@ export function createSessionContextMenu({ document, root, describe, findControl
   }
 
   function onKeyDown(event) {
+    // A keyboard activation is never the synthetic tap after a long press.
+    held = false;
     if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
     const key = keyFor(rowFor(event.target));
     if (!key) return;
     event.preventDefault();
     event.stopPropagation();
-    held = false;
     open(key);
   }
 

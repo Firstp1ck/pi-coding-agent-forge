@@ -213,7 +213,7 @@
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: 0.7rem;
-  background: var(--panel);
+  background: var(--ctp-base);
   box-shadow: var(--shadow, 0 12px 36px rgb(0 0 0 / 0.3));
   color: var(--text);
   font-size: var(--text-sm, 0.8125rem);
@@ -231,7 +231,7 @@
   white-space: nowrap;
 }
 
-.session-context-item {
+.session-context-menu .session-context-item {
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -279,7 +279,7 @@
   padding: 1.3rem;
   border: 1px solid var(--border);
   border-radius: 0.9rem;
-  background: var(--panel);
+  background: var(--ctp-base);
   color: var(--text);
   box-shadow: var(--shadow, 0 20px 50px rgb(0 0 0 / 0.2));
 }
