@@ -162,7 +162,7 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
  * forces any overlapping scan to repeat, and orders the corrected disk-cache
  * write after older writes.
  */
-export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations() }) {
+export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations(), onFileScan }) {
   const scanCache = new Map();
   const flat = Boolean(customDir);
   let catalog = new Map();
@@ -284,6 +284,7 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
             root,
             customDir,
             cache: scanCache,
+            onFileScan,
             withRevision: true,
             onCacheMutation: () => { mutated = true; },
           });

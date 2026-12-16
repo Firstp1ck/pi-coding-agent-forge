@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,7 +7,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { referenceListSessionHistory } from "./fixtures/reference-session-history.mjs";
 import { canonicalSessionPath } from "../lib/session-actions.mjs";
 import { MAX_SNAPSHOT_BYTES, createSessionHistory, listSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
-import { scanSessionHistory } from "../lib/server/session-history-scanner.mjs";
+import { scanSessionHistory, sessionFileRevision } from "../lib/server/session-history-scanner.mjs";
 import { SessionManager, buildSessionContext, migrateSessionEntries, parseSessionEntries } from "@earendil-works/pi-coding-agent";
 
 async function fixture(t) {
@@ -42,7 +42,7 @@ test("history is read-only, scoped, and can be rebuilt without a WebUI tab", asy
   await symlink(file, path.join(header.cwd, "alias.jsonl"));
   const entries = await history.list();
   assert.match(entries[0]?.revision || "", /^r1\./);
-  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString(), revision: entries[0].revision }]);
+  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString(), revision: entries[0].revision, hasMessages: true }]);
   assert.deepEqual(opened, []);
   await assert.rejects(history.open({ sessionPath: secret, sessionId: header.id }), { statusCode: 409 });
 });
@@ -288,6 +288,10 @@ test("default per-project directory layout matches SessionManager.listAll and de
   await symlink(path.join(sessionsRoot, "--missing-dir--"), path.join(sessionsRoot, "--broken-link--"));
 
   const expected = await referenceListSessionHistory({ root: sessionsRoot, customDir: undefined });
+  for (const entry of expected) {
+    entry.hasMessages = true;
+    entry.revision = sessionFileRevision(await stat(entry.path, { bigint: true }));
+  }
   const history = createSessionHistory({ root: sessionsRoot, customDir: undefined, findOpen: () => null, resume: () => null });
   const cold = await history.list();
   const warm = await history.list();
@@ -535,9 +539,11 @@ test("createSessionHistory persists scan cache to disk and invalidates on change
   assert.equal(rawCache.entries.length, 2);
 
   // Fresh history instance loads the persisted cache and matches exactly.
-  const second = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const rescanned = [];
+  const second = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null, onFileScan: file => rescanned.push(file) });
   const secondList = await second.list();
   assert.deepEqual(secondList, firstList);
+  assert.deepEqual(rescanned, [], "unchanged conversations load from disk after restart");
 
   // Updating fileA and deleting fileB invalidates the persisted cache cleanly.
   await writeFile(fileA, [
@@ -557,6 +563,15 @@ test("createSessionHistory persists scan cache to disk and invalidates on change
   const fourth = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
   const fourthList = await fourth.list();
   assert.deepEqual(fourthList.map((entry) => entry.title), ["Alpha Renamed"]);
+});
+
+test("a named conversation needs user text before it can suggest a title", async t => {
+  const { history, file, header } = await fixture(t);
+  const empty = [header, { type: "session_info", name: "New" }, { type: "message", message: { role: "assistant", content: "Welcome" } }];
+  await writeFile(file, empty.map(item => JSON.stringify(item)).join("\n"));
+  assert.equal((await history.list())[0].hasMessages, false);
+  await writeFile(file, [...empty, { type: "message", message: { role: "user", content: "Start here" } }].map(item => JSON.stringify(item)).join("\n"));
+  assert.equal((await history.list())[0].hasMessages, true);
 });
 
 test("history entries carry a stat revision that changes when the file changes", async t => {
