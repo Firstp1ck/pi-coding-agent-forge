@@ -11,6 +11,12 @@ function terminalRow(page, id) {
   return page.locator(`#tabBar [data-tab-id="${id}"]`).filter({ has: page.locator('.terminal-tab-button') });
 }
 
+// Compact sidebar rows have no close button; Close lives in the row's context menu.
+async function closeFromMenu(page, id) {
+  await terminalRow(page, id).locator('.terminal-tab-button').first().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: /^Close terminal/ }).click();
+}
+
 async function ready(page, fixture, { running = false, project = false } = {}) {
   if (running) {
     // The disposable wrapper has not launched a child yet. Enable the shared
@@ -74,17 +80,21 @@ for (const width of [1440, 1024]) test(`last idle Inbox terminal closes to a cli
   const marker = join(tab.cwd, 'retain-after-close.txt');
   await writeFile(marker, 'Keep this working directory');
   const requests = trackMutations(page);
-  const close = terminalRow(page, tab.id).getByRole('button', { name: `Close ${tab.title}`, exact: true });
+  const row = terminalRow(page, tab.id).locator('.terminal-tab-button').first();
+  await expect(row).toBeInViewport();
+  await expect(terminalRow(page, tab.id).locator('.terminal-tab-close')).toHaveCount(0);
+  await row.focus();
+  await page.keyboard.press('Shift+F10');
+  const close = page.getByRole('menu').getByRole('menuitem', { name: 'Close terminal', exact: true });
   await expect(close).toBeInViewport();
-  await close.focus();
   await capture(page, info, `last-terminal-close-control-${width}`);
-  await page.keyboard.press('Enter');
+  await close.press('Enter');
   await expectEmpty(page, emptyStartup);
   await expect(page.locator('#confirmationDialog')).not.toBeVisible();
   await expect(page.locator('#undoToastButton')).toBeVisible();
   expect(await emptyStartup.ownedDirectories()).toEqual([tab.noProjectId]);
   expect(await readFile(marker, 'utf8')).toBe('Keep this working directory');
-  expect(requests.filter(item => item.path === '/api/tabs/close').map(item => item.body)).toEqual([{ ids: [tab.id], allowEmpty: true }]);
+  expect(requests.filter(item => item.path === '/api/tabs/close').map(item => item.body)).toEqual([expect.objectContaining({ ids: [tab.id], allowEmpty: true })]);
   expect(requests.filter(item => item.path === '/api/tabs')).toEqual([]);
   await capture(page, info, `last-terminal-empty-composer-${width}`);
 });
@@ -92,26 +102,25 @@ for (const width of [1440, 1024]) test(`last idle Inbox terminal closes to a cli
 test('last running terminal retains cancel and explicit stop confirmation', async ({ page, emptyStartup }, info) => {
   const tab = await ready(page, emptyStartup, { running: true });
   const requests = trackMutations(page);
-  const close = terminalRow(page, tab.id).locator('.terminal-tab-close');
-  await close.click();
+  await closeFromMenu(page, tab.id);
   await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await expect(page.locator('#confirmationSummary')).toContainText('still running or waiting for input');
+  await expect(page.locator('#confirmationSummary')).toContainText('still running or waiting for you');
   await capture(page, info, 'last-running-close-confirmation');
   await page.locator('#confirmationCancelButton').click();
   await expect(terminalRow(page, tab.id).locator('.terminal-tab-button')).toHaveAttribute('aria-selected', 'true');
   expect((await emptyStartup.api('/api/tabs')).tabs.map(item => item.id)).toEqual([tab.id]);
   expect(requests.filter(item => item.path === '/api/tabs/close')).toEqual([]);
-  await close.click();
+  await closeFromMenu(page, tab.id);
   await page.getByRole('button', { name: 'Close and stop work', exact: true }).click();
   await expectEmpty(page, emptyStartup);
-  expect(requests.filter(item => item.path === '/api/tabs/close').map(item => item.body)).toEqual([{ ids: [tab.id], allowEmpty: true }]);
+  expect(requests.filter(item => item.path === '/api/tabs/close').map(item => item.body)).toEqual([expect.objectContaining({ ids: [tab.id], allowEmpty: true })]);
   expect(await emptyStartup.ownedDirectories()).toEqual([tab.noProjectId]);
 });
 
 test('Undo reopens the last idle terminal in its retained No Project directory', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup);
   const requests = trackMutations(page);
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expectEmpty(page, emptyStartup);
   await page.locator('#undoToastButton').click();
   await expect.poll(async () => (await emptyStartup.api('/api/tabs')).tabs.length).toBe(1);
@@ -131,7 +140,7 @@ test('failed last close keeps its canonical row, selection, composer and backend
   const text = 'Unsent text survives close failure';
   await page.locator('#promptInput').fill(text);
   await page.route('**/api/tabs/close', route => route.fulfill({ status: 503, json: { ok: false, error: 'Close unavailable' } }));
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expect(page.getByText('Close unavailable', { exact: true }).first()).toBeAttached();
   await expect(terminalRow(page, tab.id).locator('.terminal-tab-button')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#promptInput')).toHaveValue(text);
@@ -140,7 +149,7 @@ test('failed last close keeps its canonical row, selection, composer and backend
   expect(await emptyStartup.starts()).toHaveLength(1);
   expect(await emptyStartup.ownedDirectories()).toEqual([tab.noProjectId]);
   await page.unroute('**/api/tabs/close');
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expectEmpty(page, emptyStartup);
 });
 
@@ -156,7 +165,7 @@ for (const keepRealTab of [false, true]) test(`background real close preserves a
   await page.locator('#promptInput').fill(text);
   const draftId = await page.evaluate(key => JSON.parse(localStorage.getItem(key)).activeId, draftStorageKey);
   const requests = trackMutations(page);
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expect(terminalRow(page, tab.id)).toHaveCount(0);
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(remainingIds.length);
   await expect(page.locator(`[data-draft-id="${draftId}"] [role="tab"]`)).toHaveAttribute('aria-selected', 'true');
@@ -168,7 +177,9 @@ for (const keepRealTab of [false, true]) test(`background real close preserves a
   await capture(page, info, `background-close-keeps-draft-${remainingIds.length}-real-remaining`);
   await page.reload();
   await expect(page.locator('#promptInput')).toHaveValue(text);
-  await page.locator(`[data-draft-id="${draftId}"]`).getByRole('button', { name: /^Close draft:/ }).click();
+  await page.locator(`[data-draft-id="${draftId}"] .terminal-tab-button`).click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Discard draft…' }).click();
+  await page.getByRole('button', { name: 'Discard draft', exact: true }).click();
   await expect(page.locator('[data-draft-id]')).toHaveCount(0);
   await expect(page.locator('#promptInput')).toHaveValue('');
   expect((await emptyStartup.api('/api/tabs')).tabs.map(item => item.id)).toEqual(remainingIds);
@@ -182,7 +193,7 @@ for (const keepRealTab of [false, true]) test(`background real close preserves f
   await page.locator('#promptInput').fill(text);
   await expect(page.locator('[data-draft-id]')).toHaveCount(0);
   const requests = trackMutations(page);
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expect(terminalRow(page, tab.id)).toHaveCount(0);
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(remainingIds.length);
   await expect(page.locator('#tabBar .terminal-tab-button[aria-selected="true"]')).toHaveCount(0);
@@ -205,7 +216,7 @@ for (const keepRealTab of [false, true]) test(`background real close preserves f
 test('failed running close reconnects the original event stream and remains responsive', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup, { running: true });
   await page.route('**/api/tabs/close', route => route.fulfill({ status: 503, json: { ok: false, error: 'Running close unavailable' } }));
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   const reconnect = page.waitForRequest(request => {
     const url = new URL(request.url());
     return url.pathname === '/api/events' && url.searchParams.get('tab') === tab.id;
@@ -234,7 +245,7 @@ test('navigation to a Draft during a delayed last-close response preserves the n
     await route.fulfill({ response });
   });
   try {
-    await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+    await closeFromMenu(page, tab.id);
     await pending;
     await page.locator('.focused-brand').click();
     await page.locator('#promptInput').fill('New blank selected during close');
@@ -252,7 +263,7 @@ test('navigation to a Draft during a delayed last-close response preserves the n
 
 test('typing in the blank after last close and navigating away saves a reopenable Draft', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup);
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expectEmpty(page, emptyStartup);
   const text = 'Draft written after closing the last terminal\nsecond line λ';
   await page.locator('#promptInput').fill(text);
@@ -273,7 +284,7 @@ test('closing the last project terminal preserves its directory and leaves a No 
   const tab = await ready(page, emptyStartup, { project: true });
   const marker = join(tab.cwd, 'project-retained.txt');
   await writeFile(marker, 'Project files survive');
-  await terminalRow(page, tab.id).locator('.terminal-tab-close').click();
+  await closeFromMenu(page, tab.id);
   await expectEmpty(page, emptyStartup);
   expect(await readFile(marker, 'utf8')).toBe('Project files survive');
   expect(await emptyStartup.ownedDirectories()).toEqual([]);

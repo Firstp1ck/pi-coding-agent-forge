@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { networkInterfaces, tmpdir } from "node:os";
@@ -175,10 +175,32 @@ async function httpJson(host, port, pathname, { method = "GET", body, headers = 
   return { status: response.status, body: parsed, text };
 }
 
+// Windows has no process groups, and a cold server start there (SDK import)
+// measured 15-35 s on a busy host versus about 8 s elsewhere. It gets a longer,
+// still bounded startup budget and a tree kill so fake-Pi children never leak.
+const isWindows = process.platform === "win32";
+const WINDOWS_STARTUP_BUDGET_MS = 90_000;
+const POSIX_STARTUP_ATTEMPTS = 80;
+
+function killWindowsTree(pid) {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
+  });
+}
+
+async function stopChild(child) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
+  if (isWindows) await killWindowsTree(child.pid);
+  else child.kill("SIGTERM");
+  await Promise.race([exited, delay(10_000, undefined, { ref: false })]);
+}
+
 async function startServer({ cwd, port, host = "0.0.0.0", agent = "pi", piBin = fakePi, extraEnv = {} }) {
   const args = [serverScript, "--cwd", cwd, "--host", host, "--port", String(port), "--pi", piBin];
   if (agent !== "pi") args.push("--agent", agent);
   const child = spawn(process.execPath, args, {
+    windowsHide: true,
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env,
@@ -192,11 +214,15 @@ async function startServer({ cwd, port, host = "0.0.0.0", agent = "pi", piBin = 
     },
   });
   let output = "";
+  let spawnError;
+  child.on("error", (error) => { spawnError = error; });
   child.stdout.on("data", (chunk) => { output += String(chunk); });
   child.stderr.on("data", (chunk) => { output += String(chunk); });
   let ready = false;
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (child.exitCode !== null) break;
+  const startupDeadline = Date.now() + WINDOWS_STARTUP_BUDGET_MS;
+  const keepWaiting = (attempt) => (isWindows ? Date.now() < startupDeadline : attempt < POSIX_STARTUP_ATTEMPTS);
+  for (let attempt = 0; keepWaiting(attempt); attempt += 1) {
+    if (child.exitCode !== null || spawnError) break;
     try {
       const health = await httpJson("127.0.0.1", port, "/api/health");
       if (health.status === 200) {
@@ -206,16 +232,15 @@ async function startServer({ cwd, port, host = "0.0.0.0", agent = "pi", piBin = 
     } catch { /* wait for bind */ }
     await delay(100);
   }
-  assert.equal(ready, true, `server (${agent}) should start:\n${output}`);
+  if (!ready) {
+    // A failed start must not leave the server or its Pi children behind.
+    await stopChild(child);
+    assert.fail(`server (${agent}) should start: ${spawnError?.message || ""}\n${output}`);
+  }
   return {
     child,
     getOutput: () => output,
-    async stop() {
-      if (child.exitCode === null) {
-        child.kill("SIGTERM");
-        await new Promise((resolve) => child.once("exit", resolve));
-      }
-    },
+    stop: () => stopChild(child),
   };
 }
 
@@ -270,6 +295,10 @@ try {
     { method: "POST", path: "/api/files/open-workspace", body: { tab: tabId, expectedCwd: "stale" }, expectedStatus: 409 },
     { method: "POST", path: "/api/files/open-default", body: { tab: tabId }, expectedStatus: 400 },
     { method: "POST", path: "/api/session-delete", body: { tab: tabId }, expectedStatus: 409 },
+    // Saved-session actions are admitted locally and then validate their body.
+    { method: "POST", path: "/api/tabs/history/delete", body: {}, expectedStatus: 409 },
+    { method: "POST", path: "/api/tabs/history/rename", body: {}, expectedStatus: 400 },
+    { method: "POST", path: "/api/tabs/history/suggest-title", body: {}, expectedStatus: 400 },
     { method: "POST", path: "/api/auth-logout", body: {}, expectedStatus: 409 },
     { method: "POST", path: "/api/themes/custom", body: {}, expectedStatus: 400 },
     { method: "DELETE", path: "/api/git-worktrees", body: { tab: tabId }, expectedStatus: 200 },
@@ -356,7 +385,7 @@ try {
 } finally {
   await piServer?.stop();
   await ompServer?.stop();
-  await rm(tempRoot, { recursive: true, force: true });
+  await rm(tempRoot, { recursive: true, force: true, maxRetries: isWindows ? 5 : 0, retryDelay: 200 });
 }
 
 console.log("route-policy.test.mjs passed");

@@ -18,7 +18,8 @@ assert.ok(closeStart >= 0 && closeEnd > closeStart, "the terminal close lifecycl
 assert.match(app, /const closingTerminalTabIds = new Set\(\)/, "the frontend should track tabs whose intentional shutdown is in progress");
 assert.match(schedule, /closingTerminalTabIds\.has\(tabContext\.tabId\)/, "continuity refreshes should skip tabs that are intentionally closing");
 assert.match(schedule, /if \(!isCurrentTabContext\(tabContext\) \|\| closingTerminalTabIds\.has\(tabContext\.tabId\)\) return;[\s\S]*continuity refresh failed/, "an in-flight refresh rejected by intentional shutdown should not produce a false error");
-assert.match(closeTabs, /for \(const id of targetIds\) closingTerminalTabIds\.add\(id\);[\s\S]*finally \{\s*for \(const id of targetIds\) closingTerminalTabIds\.delete\(id\);/, "the close lifecycle should mark every target before the request and always clear the marker afterward");
+assert.match(closeTabs, /const ids = targetTabs\.map\(tab => tab\.id\);[\s\S]*for \(const id of ids\) closingTerminalTabIds\.add\(id\);[\s\S]*api\("\/api\/tabs\/close", \{[\s\S]*body: \{ ids,[\s\S]*finally \{\s*for \(const id of ids\) closingTerminalTabIds\.delete\(id\);/, "the close lifecycle should mark every requested target before the request and always clear the marker afterward");
+// tab-metadata-ordering.test.mjs runs this lifecycle and checks the marker during successful and failed requests.
 assert.match(closeTabs, /addEvent\(`closed \$\{closedIds\.length \|\| targetTabs\.length\} \$\{closedIds\.length === 1 \? "thread" : "threads"\}`, "info"\)/, "successful terminal tab closure should be recorded as information rather than a warning");
 assert.doesNotMatch(closeTabs, /addEvent\(`closed [^`]+`, "warn"\)/, "successful terminal tab closure should never be classified as a warning");
 

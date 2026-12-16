@@ -146,6 +146,32 @@ export const ROUTE_POLICIES = Object.freeze([
   policy({ method: "GET", path: "/api/tabs/history", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/history", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/close", group: "tabs", tab: "none" }),
+  // Saved-conversation actions target a session by tabId or sessionPath in the
+  // body, independent of the active tab, and work with zero open tabs.
+  policy({
+    method: "POST",
+    path: "/api/tabs/history/delete",
+    group: "tabs",
+    tab: "none",
+    localhostOnly: true,
+    localhostMessage: "Deleting saved sessions is only allowed from localhost",
+  }),
+  policy({
+    method: "POST",
+    path: "/api/tabs/history/rename",
+    group: "tabs",
+    tab: "none",
+    localhostOnly: true,
+    localhostMessage: "Renaming sessions is only allowed from localhost",
+  }),
+  policy({
+    method: "POST",
+    path: "/api/tabs/history/suggest-title",
+    group: "tabs",
+    tab: "none",
+    localhostOnly: true,
+    localhostMessage: "Suggesting session titles is only allowed from localhost",
+  }),
   policy({ method: "POST", path: "/api/tabs/reopen", group: "tabs", tab: "none" }),
   policy({
     method: "GET",

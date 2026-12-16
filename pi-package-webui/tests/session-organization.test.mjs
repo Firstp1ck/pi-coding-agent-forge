@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  SESSION_ORGANIZATION_STORAGE_KEY,
+  createSessionOrganization,
+  sameSessionPath,
+  sessionRefsMatch,
+} from '../public/session-organization.mjs';
+
+function memoryStorage(initial = null) {
+  const values = new Map(initial === null ? [] : [[SESSION_ORGANIZATION_STORAGE_KEY, initial]]);
+  return {
+    writes: 0,
+    getItem: key => values.has(key) ? values.get(key) : null,
+    setItem(key, value) { this.writes += 1; values.set(key, value); },
+    raw: () => values.get(SESSION_ORGANIZATION_STORAGE_KEY) ?? null,
+  };
+}
+
+const live = (id, extra = {}) => ({ ref: { sessionId: `s-${id}`, path: `/s/${id}.jsonl`, tabId: `${id}@1`, boot: 'b1' }, kind: 'live', state: 'idle', serial: 0, ...extra });
+
+test('Windows session paths compare without case or separator differences', () => {
+  assert.equal(sameSessionPath('C:\\Users\\Me\\a.jsonl', 'c:/users/me/A.jsonl'), true);
+  assert.equal(sameSessionPath('/home/me/a.jsonl', '/home/me/A.jsonl'), false);
+  assert.equal(sameSessionPath('', ''), false);
+});
+
+test('identity matches by session id unless the saved paths contradict', () => {
+  assert.equal(sessionRefsMatch({ sessionId: 'x', path: '/a' }, { sessionId: 'x' }), true);
+  assert.equal(sessionRefsMatch({ sessionId: 'x', path: '/a' }, { sessionId: 'x', path: '/b' }), false);
+  assert.equal(sessionRefsMatch({ path: '/a' }, { sessionId: 'y', path: '/a' }), true);
+  assert.equal(sessionRefsMatch({ tabId: 't@1', boot: 'b1' }, { tabId: 't@1', boot: 'b2' }), false);
+  assert.equal(sessionRefsMatch({ draftId: 'd' }, { sessionId: 'd' }), false);
+});
+
+test('pins survive a reload, list newest first and keep their placement', () => {
+  const storage = memoryStorage();
+  const first = createSessionOrganization({ storage });
+  first.pin(live('a').ref);
+  first.settle(live('b').ref, { boot: 'b1' });
+  first.pin(live('b').ref);
+  const reloaded = createSessionOrganization({ storage });
+  const view = reloaded.reconcile([live('a'), live('b'), live('c')], { boot: 'b1' });
+  assert.deepEqual(view.pinned.map(item => item.row.ref.sessionId), ['s-b', 's-a']);
+  assert.equal(view.pinned[0].section, 'settled');
+  assert.deepEqual(view.top.map(item => item.row.ref.sessionId), ['s-c']);
+});
+
+test('explicit Settle clears a pin unless the caller keeps it', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  const { ref } = live('a');
+  organization.pin(ref);
+  organization.settle(ref, { boot: 'b1', keepPin: true });
+  assert.ok(organization.entry(ref).pin > 0);
+  organization.settle(ref, { boot: 'b1' });
+  assert.equal(organization.entry(ref).pin, undefined);
+  assert.equal(organization.entry(ref).place, 'settled');
+});
+
+test('input and work always wake settlement; same-boot completions compare serials', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  organization.settle(live('a').ref, { boot: 'b1', serial: 2 });
+  assert.equal(organization.reconcile([live('a', { serial: 2 })], { boot: 'b1' }).settled.length, 1);
+  assert.equal(organization.reconcile([live('a', { serial: 3 })], { boot: 'b1' }).top.length, 1);
+  organization.settle(live('a').ref, { boot: 'b1', serial: 3 });
+  assert.equal(organization.reconcile([live('a', { state: 'working', serial: 3 })], { boot: 'b1' }).working.length, 1);
+  assert.equal(organization.entry(live('a').ref).place, 'top');
+  organization.settle(live('a').ref, { boot: 'b1', serial: 3 });
+  assert.equal(organization.reconcile([live('a', { state: 'input', serial: 3 })], { boot: 'b1' }).top.length, 1);
+});
+
+test('across restarts, only newer durable activity wakes a settled conversation', () => {
+  const storage = memoryStorage();
+  createSessionOrganization({ storage }).settle(live('a').ref, { boot: 'b1', serial: 9, activityAt: 1000 });
+  const restarted = createSessionOrganization({ storage });
+  const row = live('a', { ref: { ...live('a').ref, tabId: 'new@2', boot: 'b2' }, serial: 0, activityAt: 1000 });
+  assert.equal(restarted.reconcile([row], { boot: 'b2' }).settled.length, 1);
+  assert.equal(restarted.reconcile([{ ...row, activityAt: 2000 }], { boot: 'b2' }).top.length, 1);
+});
+
+test('saved rows are settled and drafts stay in the top list', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  const view = organization.reconcile([
+    { ref: { sessionId: 'old', path: '/old' }, kind: 'saved', state: 'saved' },
+    { ref: { draftId: 'd1' }, kind: 'draft', state: 'draft' },
+  ], { boot: 'b1' });
+  assert.equal(view.settled.length, 1);
+  assert.equal(view.top[0].row.kind, 'draft');
+});
+
+test('a draft title and pin transfer to the live thread it starts', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  organization.setTitle({ draftId: 'd1' }, 'Plan release');
+  organization.pin({ draftId: 'd1' });
+  assert.equal(organization.reconcile([{ ref: { draftId: 'd1' }, kind: 'draft', state: 'draft' }]).pinned[0].title, 'Plan release');
+  organization.transfer({ draftId: 'd1' }, { tabId: 't@1', boot: 'b1' });
+  assert.equal(organization.entry({ draftId: 'd1' }), null);
+  assert.ok(organization.entry({ tabId: 't@1', boot: 'b1' }).pin > 0);
+  // The first save teaches the entry its stable identity.
+  const view = organization.reconcile([{ ref: { sessionId: 's', path: '/s', tabId: 't@1', boot: 'b1' }, kind: 'live', state: 'idle' }], { boot: 'b1' });
+  assert.equal(view.pinned.length, 1);
+  assert.equal(organization.entry({ sessionId: 's' }).path, '/s');
+});
+
+test('Undo restores the exact previous entry, including its absence', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  const { ref } = live('a');
+  organization.pin(ref);
+  const before = organization.entry(ref);
+  organization.settle(ref, { boot: 'b1' });
+  organization.restore(ref, before);
+  assert.deepEqual(organization.entry(ref), before);
+  const absent = organization.entry(live('z').ref);
+  organization.settle(live('z').ref, { boot: 'b1' });
+  organization.restore(live('z').ref, absent);
+  assert.equal(organization.entry(live('z').ref), null);
+});
+
+test('prune forgets only what a complete catalog proves absent', () => {
+  const organization = createSessionOrganization({ storage: memoryStorage() });
+  organization.pin(live('a').ref);
+  organization.pin({ tabId: 'unsaved@1', boot: 'b1' });
+  organization.pin({ draftId: 'd1' });
+  organization.prune({ refs: [], liveComplete: true, savedComplete: false });
+  assert.ok(organization.entry(live('a').ref), 'a partial history refresh keeps saved choices');
+  assert.equal(organization.entry({ tabId: 'unsaved@1', boot: 'b1' }), null);
+  assert.ok(organization.entry({ draftId: 'd1' }));
+  organization.prune({ refs: [], liveComplete: true, savedComplete: true, draftsComplete: true });
+  assert.equal(organization.snapshot().entries.length, 0);
+});
+
+test('live placement is remembered so a restart does not reapply first-visit defaults', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  organization.reconcile([live('a', { legacySettled: true })], { boot: 'b1' });
+  assert.equal(organization.entry(live('a').ref).place, 'settled');
+  const restarted = createSessionOrganization({ storage });
+  assert.equal(restarted.reconcile([live('a', { ref: { sessionId: 's-a', tabId: 'x@9', boot: 'b2' } })], { boot: 'b2' }).settled.length, 1);
+});
+
+test('unreadable or newer storage is never overwritten', () => {
+  for (const raw of ['{broken', JSON.stringify({ v: 2, entries: [] })]) {
+    const storage = memoryStorage(raw);
+    const organization = createSessionOrganization({ storage });
+    assert.equal(organization.persistence.ok, false);
+    organization.pin(live('a').ref);
+    assert.equal(storage.raw(), raw);
+    assert.equal(storage.writes, 0);
+  }
+});
+
+test('batch writes once and invalid references are refused', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  organization.batch(() => {
+    organization.pin(live('a').ref);
+    organization.pin(live('b').ref);
+  });
+  assert.equal(storage.writes, 1);
+  assert.deepEqual(organization.pin({}), { ok: false, reason: 'invalid-ref' });
+  assert.deepEqual(organization.setTitle(live('a').ref, 'x'), { ok: false, reason: 'invalid-ref' });
+});
+
+test('more than 512 surviving conversations keep their choices across a reload', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  const refs = Array.from({ length: 700 }, (_, index) => ({ sessionId: `s-${index}`, path: `/s/${index}.jsonl` }));
+  organization.batch(() => { for (const ref of refs) organization.settle(ref, { boot: 'b1', serial: index(ref) }); });
+  function index(ref) { return Number(ref.sessionId.slice(2)); }
+  const reloaded = createSessionOrganization({ storage });
+  const rows = refs.map(ref => ({ ref, kind: 'live', state: 'idle', serial: index(ref) }));
+  assert.equal(reloaded.reconcile(rows, { boot: 'b1' }).settled.length, 700);
+});

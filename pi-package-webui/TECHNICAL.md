@@ -6,7 +6,7 @@ Advanced user setup, configuration, compatibility, security, and troubleshooting
 
 ## Workspace selection before the first prompt
 
-On an empty conversation, Open workspace selects a folder without starting Pi. The first nonempty prompt creates the session in that folder. Leaving typed text saves a browser Draft with its selected folder, including across reloads. A blank conversation keeps its folder when you refresh the same browser tab. It appears in Inbox only once you save text by leaving or refreshing the conversation. Pinned folders and folder creation work before any terminal exists. Existing-session, split and restore actions keep their current behavior.
+On an empty conversation, Open workspace selects a folder without starting Pi. The first nonempty prompt creates the session in that folder. Leaving typed text saves a browser Draft with its selected folder, including across reloads. A blank conversation keeps its folder when you refresh the same browser tab. It appears in the sidebar's top list only once you save text by leaving or refreshing the conversation. Pinned folders and folder creation work before any terminal exists. Existing-session, split and restore actions keep their current behavior.
 
 Before the first message, the footer shows the Git footer chips for the draft: the folder (or **No Project**, which opens the folder picker), its Git branch and changes, the model, and the effort. Clicking **no repo** asks for confirmation, starts the draft's thread in that folder without sending your typed text, and then opens Git repository setup, because setup runs inside a live session. Optional features whose packages are registered with Pi show as **Enabled** on a draft: they load when the first message starts the thread. Tool access for tool-managed features can be changed only after the thread starts.
 
@@ -65,15 +65,69 @@ The compact layout is verified in Linux Chromium, including keyboard navigation 
 
 Drag the compact sidebar’s right edge to resize it. Your width is saved in this browser. Focus the edge and use Left/Right arrows to adjust it, Shift for larger steps, or Home/End for the limits. Double-click the edge to reset its width; Escape cancels an active drag. Narrow windows temporarily limit the width to keep the conversation usable.
 
-The compact left sidebar has Inbox, Working, and Settled sections. Settle and Unsettle affect only this browser and origin; other browsers, saved workspaces, Classic, and top-tab navigation retain their own presentation. Section expansion is remembered locally. Clearing browser storage removes these organization choices.
+The compact left sidebar starts with one unlabeled list of threads waiting for input, idle, completed and failed threads, blank terminals and drafts. It keeps your folder groups. **Working** and **Settled** stay anchored at the bottom with their counts. The top list takes the remaining height, and each expanded bottom section scrolls on its own, so both toggles stay reachable. A thread waiting for input moves to the top list even when it also runs agents, app runners or workflows, and returns when the input is answered or the work ends.
 
-On the first load after each server start, idle saved and retained Pi threads appear in **Settled**. A running session belongs in **Working** unless it has a pending input request, which takes priority in **Inbox**. New blank terminals and browser drafts stay in Inbox. Reloading the page on the same server preserves your later Settle and Unsettle choices.
+A closed conversation shows a **Saved** label. It has no running Pi process until you open it. An open terminal never shows that label.
 
-The sidebar lists saved Pi sessions across projects in the current profile, or in the folder selected with `--session-dir`. An ellipsis in **Settled** means the list is loading. If you see **!**, expand the section and retry. The badge shows **999+** for larger collections. **Show more saved sessions** reveals older entries in batches of 50. Opening the list starts no Pi processes, and a private local index cache under `~/.pi/agent/webui/session-history-cache.v1.json` (or under `PI_CODING_AGENT_DIR` when set) avoids rescanning unchanged session files after a restart. Selecting a closed thread starts it in its original folder. For saved sessions up to 64 MiB (up to 24 MiB of active projected messages), the Web UI can show the conversation while Pi starts and confirm it when Pi connects. Larger sessions and files that change during the read wait for Pi. Closing it leaves its saved history available. Settled hides saved sessions whose original folder is missing or has been replaced by a file. The saved conversations stay on disk. Restore the folder at its original path and reload the page to see them again. Anyone with access to this Web UI can see session titles, folders and previews of first messages used as titles. Use `--no-session` to disable persistent sessions. OMP keeps its native session picker.
+**Attention** in the lower-left rail is separate from this list. It still collects pending decisions across threads.
 
-Settle is unavailable while a session is working or awaiting input. A new run, pending input, replaced conversation, or a newer completed run brings a settled session back automatically. Opening a thread by title keeps it in **Settled**. Choose **Unsettle** to return it to **Inbox** or **Working** according to its current activity. For a closed thread, Unsettle starts Pi in the saved folder and keeps your current conversation and draft selected. App runners and known workflow runs count as active work. Read-only subagent views appear in Inbox or Working and retain their existing close behavior.
+#### Thread actions
 
-A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. Settle never stops work or closes a session. If browser storage is unavailable, changes last for the current page and the app reports that they could not be saved.
+Right-click a thread, long-press it on a touch screen, focus it and press the Menu key or `Shift+F10`. Opening the menu never selects or starts the thread. A long press is cancelled when you scroll or drag. Use the arrow keys, Home and End to move through the menu, and Escape or Tab to close it. Focus returns to the thread, or to the section that now holds it.
+
+The menu shows only actions that apply to that thread:
+
+| Action | What it does |
+| --- | --- |
+| **Open thread** / **Resume thread** | Shows the thread. A closed one starts Pi in its saved folder. Opening by title keeps a settled thread in **Settled**. |
+| **Pin** / **Unpin** | Pinned threads appear first, newest pin first, with a pin marker. Pinning a saved conversation does not start Pi. Unpin returns the thread to where it belongs now. |
+| **Rename…** | Opens the title editor. See [Rename a thread](#rename-a-thread). |
+| **Settle** / **Unsettle** | Moves an idle thread to **Settled** or back. Unsettle on a closed thread starts Pi in its saved folder and returns it to the top list. Settle is unavailable during work or pending input. |
+| **Stop run** | Stops the current run and keeps the terminal open. |
+| **Close terminal** | Stops Pi and keeps the saved conversation in **Settled**. After closing a single idle thread, **Undo** reopens it in its previous place. |
+| **Delete session…** | Deletes the saved conversation. See [Delete a session](#delete-a-session). |
+| **Discard draft…** | Removes a browser draft after confirmation. |
+
+Split and Summary remain available from their usual controls. Classic and top-tab navigation keep **×** on each thread.
+
+Closing a thread with pending input, agents, app runners or workflows asks first and names what will stop. Closing a group closes only the members shown in that section. App runners and known workflow runs count as active work. The Web UI checks the thread again before it stops anything. If a conversation was never saved, or its folder is missing, the message says so. Settle never stops work or closes a terminal. Settle and close never delete a conversation, and there is no bulk delete.
+
+#### What this browser remembers
+
+Pins, settled threads, the order within the top list and section expansion survive a page reload and a Web UI restart. They are stored in this browser for this Web UI address, including port, and are not synchronized to another browser or device. Saved workspaces, Classic and top-tab navigation keep their own presentation. Choices follow a conversation by its saved file and session ID, so they survive a new terminal ID, the first save of a new thread and a restart.
+
+A thread this browser has not seen before starts in **Settled** when it is idle and saved or retained, and in the top list otherwise. Later, a new run, new input, a newer completion or a replaced conversation brings a settled thread back to the top list. An explicit Settle or Close clears its pin; **Undo** restores it. Deleting or discarding clears only that thread's choices.
+
+The Web UI never treats a thread as removed because a history page failed to load or was only partly loaded. If browser storage is unavailable, full or written by a newer Web UI version, the app keeps the stored data unchanged, uses your choices for the current page only and shows a warning. Older Web UI versions can still read the stored section and settle choices. Clearing browser storage removes all of these choices but no conversations.
+
+#### Saved session list
+
+The sidebar lists saved Pi sessions across projects in the current profile, or in the folder selected with `--session-dir`. An ellipsis in **Settled** means the list is loading. If you see **!**, expand the section and retry. The badge shows **999+** for larger collections. **Show more saved sessions** reveals older entries in batches of 50. Opening the list starts no Pi processes, and a private local index cache under `~/.pi/agent/webui/session-history-cache.v1.json` (or under `PI_CODING_AGENT_DIR` when set) avoids rescanning unchanged session files after a restart. Selecting a closed thread starts it in its original folder. For saved sessions up to 64 MiB (up to 24 MiB of active projected messages), the Web UI can show the conversation while Pi starts and confirm it when Pi connects. Larger sessions and files that change during the read wait for Pi. Closing its terminal leaves its saved history available. Settled hides saved sessions whose original folder is missing or has been replaced by a file. The saved conversations stay on disk. Restore the folder at its original path and reload the page to see them again. Anyone with access to this Web UI can see session titles, folders and previews of first messages used as titles. Use `--no-session` to disable persistent sessions. OMP keeps its native session picker.
+
+A group can appear in more than one section. Its membership is unchanged; closing a group fragment closes only the sessions listed in that section. If browser storage is unavailable, changes last for the current page and the app reports that they could not be saved. Read-only subagent views appear in the top list or **Working** and keep their existing close behavior.
+
+### Rename a thread
+
+**Rename…** opens an editor with the current title. Type a title and choose **Save**. Blank titles are rejected. Draft titles stay in this browser. Live and saved thread titles are written to the conversation, and a draft keeps its title and pin when its first message starts the thread.
+
+**Suggest with AI** asks the summary model chosen in `/summary-setup` for a title. It runs only when you choose it, also when automatic summaries are turned off. The editor explains what will be sent before the request:
+
+- up to six of the earliest messages you typed in that thread, each cut to 400 characters and 1,200 characters in total;
+- for a draft, up to 1,200 characters of the draft text, only when you request a suggestion for that draft.
+
+Assistant replies, thinking, tool calls and results, images, attachment lists, quoted assistant passages, expanded skills and files, summaries and other hidden context are removed first. The suggestion appears as editable text. **Restore my title** brings back what you typed. Only **Save** changes the title. A suggestion never starts a terminal, applies a summary or renames another thread, and a late answer for a thread you left is ignored.
+
+The request uses your Pi profile's credentials for that provider. It has a 30-second limit and no automatic retry. Closing the editor cancels it. If summaries are not set up, the model is unavailable or the request fails, the editor shows a short reason and manual rename keeps working. Error messages never repeat your text.
+
+### Delete a session
+
+**Delete session…** works on saved conversations and on open Pi threads, including ones that are working or waiting for input. You do not need to close the thread first. One dialog names the title and folder, warns that deletion can be permanent and that unsent text will be lost, and lists what happens first: cancelling pending input, stopping work and closing the terminal. Active threads use **Stop and delete**. **Cancel** changes nothing.
+
+The Web UI moves the session file to the system trash when one is available. If none is available, it deletes the file permanently. That fallback is covered by the warning you confirmed. Before removing anything, the Web UI checks that the file is still the conversation you confirmed. If the conversation changed, opened elsewhere or gained a new run in the meantime, the delete stops and the list refreshes. The working folder and project files stay in place, including No Project folders.
+
+A delete can partly succeed. If the thread stopped but the file could not be deleted, the dialog reports both results and the conversation returns to **Settled** so you can open it or try again. If the file was deleted but the list could not refresh, the thread stays removed and only the list reload is retried.
+
+Delete is unavailable for OMP threads, read-only subagent views, sessions started with `--no-session`, and from remote clients. Saved-session deletion coordinates with this Web UI server only. Another Pi process writing the same file is not coordinated.
 
 ## Managed startup and retained sessions
 
@@ -105,9 +159,9 @@ Press the compact layout's **Pi** button or choose **New thread → No project**
 
 Paste text directly into the empty composer. File attachments require a running session; choose a project or send the first message before attaching files. If you submit a command that opens a dialog and navigate away while its conversation is being created, the command stays in that conversation's draft. Return there and submit it to open the dialog.
 
-Unsent No Project text becomes a **Draft** in Inbox when you switch away. Drafts are saved in this browser for the same Web UI address, including port. They are not shared with another browser or device. Closing a draft discards it; drafts cannot be settled. You can also close the last real terminal: the Web UI returns to an empty No Project conversation without starting a replacement or deleting its working folder. If browser storage is unavailable or full, a message explains that edits remain only in the current page. Copy them before closing or reloading.
+Unsent No Project text becomes a **Draft** in the sidebar's top list when you switch away. Drafts are saved in this browser for the same Web UI address, including port. They are not shared with another browser or device. **Discard draft…** asks for confirmation and then removes it; drafts cannot be settled. In Classic and top tabs, **×** on a draft discards it. You can also close the last real terminal: the Web UI returns to an empty No Project conversation without starting a replacement or deleting its working folder. If browser storage is unavailable or full, a message explains that edits remain only in the current page. Copy them before closing or reloading.
 
-Your files remain after closing a tab. Resume, reopen and saved-workspace restoration reuse that conversation's directory. **New session** and `/new` from a No Project conversation open a new tab with a new directory and keep the old tab available. Choosing a project explicitly uses that project folder. Missing No Project folders produce an error rather than silently switching to another folder. There is no automatic deletion of these directories.
+Your files remain after closing a tab or deleting its session. Resume, reopen and saved-workspace restoration reuse that conversation's directory. **New session** and `/new` from a No Project conversation open a new tab with a new directory and keep the old tab available. Choosing a project explicitly uses that project folder. Missing No Project folders produce an error rather than silently switching to another folder. There is no automatic deletion of these directories.
 
 These folders separate working files; they are not a security sandbox. Pi still has the permissions and configured resources of the user running it.
 
@@ -270,6 +324,8 @@ Tabs use automatic naming from the first prompt unless you provide an explicit n
 Summary generation is opt-in. It uses the active user message, final assistant response, and tool names; it excludes thinking, images, tool arguments and results, credentials, and hidden provider data. Failed refreshes keep the previous successful summary.
 
 Use `/summary`, `/summary refresh`, or `/summary workspace` to view, refresh, or compare available summaries. Turn off automatic generation to stop recurring model calls without deleting saved prompts or previous summaries.
+
+The sidebar's **Suggest with AI** button uses the same model and reasoning setting but sends a smaller, user-text-only excerpt. It never writes a summary. See [Rename a thread](#rename-a-thread).
 
 ## File viewer
 
@@ -696,7 +752,9 @@ Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare
 - Keep the same port and Pi configuration location when restarting for session continuity.
 - Explicitly stop managed tabs before disabling continuity or removing private runtime files.
 - Use **Recheck** after fixing an optional-package or settings problem.
-- If a summary model is unavailable, sign in or choose another model in `/summary-setup`.
+- If a summary model is unavailable, sign in or choose another model in `/summary-setup`. **Suggest with AI** reports the same problem; you can still type a title.
+- If **Delete session…** reports that the conversation changed, it was written to, reopened or given new work after you confirmed. Nothing was deleted. Review it and try again.
+- If a delete reports that the thread stopped but the file remains, the conversation is back in **Settled**. Check the folder permissions or system trash, then retry.
 - If compact mode is confusing, return to Normal under Output processing.
 - OpenAI-compatible local providers such as LM Studio may return reasoning as literal `<think>…</think>` text. Web UI separates the outer tagged region into the Thinking card and preserves balanced literal tag examples inside it. If raw tags still appear, verify that the response starts with an opening `<think>` tag and includes its matching outer close.
 - If the Subagents section labels a child **recovered active**, Pi has authoritative evidence that the child is active but cannot yet map it to a controllable run. You can click the row to open a read-only metadata view; it explains that detailed live output remains unavailable until Pi observes the run locator. Cancel, dismiss, and automatic restored-terminal materialization remain unavailable for that provisional row. An “active children omitted upstream” count means the upstream bounded snapshot knows about more active children than it can describe individually.
@@ -707,4 +765,6 @@ Allowed-host entries are case-insensitive, and a trailing dot is ignored. A bare
 - App runners stop during Web UI restart and must be started again.
 - An operating-system restart cannot resume the same in-progress model request.
 - Some native Pi commands have browser-specific behavior or remain terminal-only.
+- Sidebar pins, settlement and order are stored per browser and Web UI address. They are not synchronized between browsers or devices.
+- Session deletion is coordinated only within one Web UI server. Another process writing the same session file can still race with it.
 - Remote clients have fewer package-management and local-file actions than localhost clients.

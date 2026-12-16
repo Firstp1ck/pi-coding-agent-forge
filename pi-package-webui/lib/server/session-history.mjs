@@ -1,9 +1,13 @@
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { canonicalSessionPath, isSessionPathAllowed } from "../session-actions.mjs";
+import { canonicalSessionPath, isSessionPathAllowed, sessionPathKey } from "../session-actions.mjs";
+import { createSessionPathReservations } from "./session-file-actions.mjs";
 import { scanSessionHistory, sessionFolderMissing } from "./session-history-scanner.mjs";
 
 const HISTORY_CACHE_VERSION = 1;
+// A scan that overlapped a mutation is repeated so no response reflects the
+// file before the mutation. Bound the retries so a busy writer cannot stall it.
+const MAX_SCAN_ATTEMPTS = 3;
 
 function historyError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
@@ -148,14 +152,25 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
   }
 }
 
-export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume }) {
-  const opening = new Map();
+/**
+ * Saved-session catalog for one WebUI server.
+ *
+ * `reservations` (from `createSessionPathReservations`) is shared with every
+ * other path that opens or mutates saved sessions, so launches, deletes and
+ * offline renames of one canonical file never overlap. `invalidate()` must run
+ * after each mutation: it drops the file from the catalog and scan cache,
+ * forces any overlapping scan to repeat, and orders the corrected disk-cache
+ * write after older writes.
+ */
+export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations() }) {
   const scanCache = new Map();
   const flat = Boolean(customDir);
   let catalog = new Map();
+  let catalogByKey = new Map();
   let loading;
   let diskCacheLoaded = false;
   let diskSaveChain = Promise.resolve();
+  let mutationGeneration = 0;
 
   function scheduleDiskCacheSave() {
     if (!cacheFile) return;
@@ -165,15 +180,31 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       .then(() => saveDiskScanCache(cacheFile, root, flat, snapshot));
   }
 
-  async function openOnce(sessionPath, launch) {
+  /**
+   * Launch one conversation at most once at a time. Inside the reservation the
+   * file is checked again when `requireFile` is set (the caller saw it exist)
+   * or this server deleted it, so a launch that lost a race against a delete or
+   * an external removal never lets Pi create a new, empty conversation there.
+   * A never-saved conversation (no `requireFile`, no tombstone) still launches.
+   */
+  async function openOnce(sessionPath, launch, { requireFile = false } = {}) {
     if (!sessionPath) return launch();
-    const key = canonicalSessionPath(sessionPath);
-    if (opening.has(key)) return opening.get(key);
-    const current = findOpen(key);
+    const canonical = canonicalSessionPath(sessionPath);
+    const key = sessionPathKey(sessionPath);
+    if (reservations.isMutating(key)) {
+      throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.");
+    }
+    const pending = reservations.pendingOpen(key);
+    if (pending) return pending;
+    const current = findOpen(canonical);
     if (current) return current;
-    const pending = Promise.resolve().then(launch).finally(() => opening.delete(key));
-    opening.set(key, pending);
-    return pending;
+    const guarded = Promise.resolve().then(async () => {
+      if ((requireFile || reservations.wasDeleted(key)) && !(await stat(sessionPath).catch(() => null))?.isFile()) {
+        throw historyError(404, reservations.wasDeleted(key) ? "This conversation was deleted." : "Saved session no longer exists.");
+      }
+      return launch();
+    });
+    return reservations.trackOpen(key, guarded);
   }
 
   async function openSavedSession(entry, prepareSnapshot) {
@@ -203,13 +234,40 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
     return findOpen(entry.path) || resume(entry, { deferPrime });
   }
 
+  function findEntry(sessionPath) {
+    if (!sessionPath) return null;
+    return catalog.get(sessionPath) || catalogByKey.get(sessionPathKey(sessionPath)) || null;
+  }
+
   return {
     openOnce,
+    reservations,
+    findEntry,
     peek(sessionPath) {
       return catalog.get(sessionPath) || null;
     },
     flushCache() {
       return diskSaveChain;
+    },
+    /**
+     * Forget mutated files. Overlapping scans repeat, the catalog and scan
+     * cache drop the files, and the corrected disk cache is written after any
+     * write that an older scan scheduled.
+     */
+    invalidate(sessionPaths = []) {
+      mutationGeneration += 1;
+      const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
+      if (!keys.size) return;
+      for (const [file] of catalog) if (keys.has(sessionPathKey(file))) catalog.delete(file);
+      for (const key of keys) catalogByKey.delete(key);
+      let removed = false;
+      for (const file of [...scanCache.keys()]) {
+        if (keys.has(sessionPathKey(file))) {
+          scanCache.delete(file);
+          removed = true;
+        }
+      }
+      if (removed) scheduleDiskCacheSave();
     },
     list() {
       // A mutation can finish while a scan is still reading the old file.
@@ -219,24 +277,33 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
           diskCacheLoaded = true;
           await loadDiskScanCache(cacheFile, root, flat, scanCache);
         }
-        let mutated = false;
-        const entries = await scanSessionHistory({
-          root,
-          customDir,
-          cache: scanCache,
-          onCacheMutation: () => { mutated = true; },
-        });
-        catalog = new Map(entries.map(entry => [entry.path, entry]));
-        if (mutated && cacheFile) scheduleDiskCacheSave();
-        return entries;
+        for (let attempt = 1; ; attempt += 1) {
+          const generation = mutationGeneration;
+          let mutated = false;
+          const entries = await scanSessionHistory({
+            root,
+            customDir,
+            cache: scanCache,
+            withRevision: true,
+            onCacheMutation: () => { mutated = true; },
+          });
+          if (generation !== mutationGeneration) {
+            if (attempt < MAX_SCAN_ATTEMPTS) continue;
+            throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
+          }
+          catalog = new Map(entries.map(entry => [entry.path, entry]));
+          catalogByKey = new Map(entries.map(entry => [sessionPathKey(entry.path), entry]));
+          if (mutated && cacheFile) scheduleDiskCacheSave();
+          return entries;
+        }
       }).finally(() => { if (loading === next) loading = null; });
       loading = next;
       return next;
     },
     async open({ sessionPath, sessionId }, prepareSnapshot) {
-      const entry = catalog.get(sessionPath);
+      const entry = findEntry(sessionPath);
       if (!entry || entry.id !== sessionId) throw historyError(409, "Refresh the sidebar before opening this session.");
-      return openOnce(sessionPath, () => openSavedSession(entry, prepareSnapshot));
+      return openOnce(entry.path, () => openSavedSession(entry, prepareSnapshot), { requireFile: true });
     },
   };
 }

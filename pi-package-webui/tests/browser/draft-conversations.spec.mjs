@@ -52,12 +52,19 @@ async function holdCreation(page) {
   return { created: pending, release };
 }
 
+// Compact sidebar drafts have no close button; Discard lives in the row's context menu.
+async function discardDraft(page, row) {
+  await row.getByRole('tab').click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Discard draft…' }).click();
+  await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard draft', exact: true }).click();
+}
+
 async function openNoProjectMenu(page) {
   await page.locator('#newTabButton').click();
   await page.locator('#newThreadList').getByRole('option', { name: /No project/ }).click();
 }
 
-test('blank openings allocate nothing; leaving text creates an Inbox draft that resumes, reloads, and closes locally', async ({ page, emptyStartup }, info) => {
+test('blank openings allocate nothing; leaving text creates a top-list draft that resumes, reloads, and closes locally', async ({ page, emptyStartup }, info) => {
   const requests = track(page);
   await ready(page, emptyStartup);
   await page.locator('.focused-brand').click();
@@ -70,9 +77,10 @@ test('blank openings allocate nothing; leaving text creates an Inbox draft that 
   const original = 'Local draft before choosing a project\nsecond line λ';
   await page.locator('#promptInput').fill(original);
   await page.locator('.focused-brand').click();
-  const row = page.locator('[data-session-shelf="inbox"] [data-draft-id]');
+  const row = page.locator('[data-session-shelf-body="top"] [data-draft-id]');
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText('Draft · browser only');
+  await expect(row).toContainText('Draft · No project');
+  await expect(row.locator('.terminal-tab-close')).toHaveCount(0);
   await expect(row.locator('[data-settlement-action], [data-tab-id], .terminal-tab-actions')).toHaveCount(0);
   await expect(page.locator('#promptInput')).toHaveValue('');
   await capture(page, info, 'saved-draft');
@@ -83,7 +91,7 @@ test('blank openings allocate nothing; leaving text creates an Inbox draft that 
   await page.reload();
   await expect(page.locator('#promptInput')).toHaveValue(`${original}\nedited after resume`);
   await expect(row).toHaveCount(1);
-  await row.getByRole('button', { name: /^Close draft:/ }).click();
+  await discardDraft(page, row);
   await expect(row).toHaveCount(0);
   await expect(page.locator('#promptInput')).toHaveValue('');
   await page.reload();
@@ -229,7 +237,7 @@ test('closing a pending draft never redirects its submitted prompt or revives it
   await page.locator('#sendButton').click();
   const first = await hold.created;
   await page.locator('.focused-brand').click();
-  await page.getByRole('button', { name: 'Close draft: Submitted before closing', exact: true }).click();
+  await discardDraft(page, page.locator('[data-draft-id]').filter({ hasText: 'Submitted before closing' }));
   await page.locator('#promptInput').fill('Unrelated blank text');
   hold.release();
   await expect.poll(async () => (await emptyStartup.commands()).filter(item => item.type === 'prompt' && item.message === 'Submitted before closing').length).toBe(1);
@@ -261,16 +269,18 @@ for (const width of [1200, 1024]) test(`draft actions stay visible and keyboard 
   if (await page.locator('.focused-brand').isVisible()) await page.locator('.focused-brand').click();
   else await openNoProjectMenu(page);
   const row = page.locator('#tabBar [data-draft-id]');
-  const close = row.getByRole('button', { name: /^Close draft:/ });
   const resume = row.getByRole('tab');
-  await expect(close).toBeInViewport();
   await expect(resume).toBeInViewport();
   await resume.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#promptInput')).toHaveValue('Draft with a long title that must truncate without covering its close action');
-  await close.focus();
+  await resume.focus();
+  await page.keyboard.press('Shift+F10');
+  const discard = page.getByRole('menu').getByRole('menuitem', { name: 'Discard draft…' });
+  await expect(discard).toBeInViewport();
   await capture(page, info, `narrow-draft-actions-${width}`);
-  await page.keyboard.press('Enter');
+  await discard.press('Enter');
+  await page.locator('#confirmationDialog').getByRole('button', { name: 'Discard draft', exact: true }).press('Enter');
   await expect(row).toHaveCount(0);
   expect((await emptyStartup.api('/api/tabs')).tabs).toEqual([]);
 });

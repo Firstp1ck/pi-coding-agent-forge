@@ -4,16 +4,17 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import { createSessionContext } from '../public/session-context.mjs';
 import { createSessionShelfState } from '../public/session-shelf-state.mjs';
+import { createSessionOrganization } from '../public/session-organization.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const functions = ['threadDisplayTitle', 'sessionShelfRecord', 'reconcileSessionShelves', 'reportSessionShelfResult', 'unsettleSession', 'createUnsettleButton', 'createTerminalTabSettlementButton'].map(name => {
+const functions = ['threadDisplayTitle', 'sessionShelfRecord', 'reconcileSessionShelves', 'reportSessionShelfResult', 'unsettleSession', 'settleSidebarTab', 'createUnsettleButton', 'createTerminalTabSettlementButton'].map(name => {
   const start = source.indexOf(`function ${name}(`);
   assert.ok(start >= 0, name);
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }).join('\n');
 
 function fixture() {
-  const context = vm.createContext({ assert, createSessionContext, createSessionShelfState });
+  const context = vm.createContext({ assert, createSessionContext, createSessionShelfState, createSessionOrganization });
   vm.runInContext(`
     const tabs = [{id:'a',title:'A',createdAt:1,sessionFile:'a.jsonl',state:'idle',completionSerial:0}];
     const sessionContext = createSessionContext();
@@ -26,7 +27,10 @@ function fixture() {
     const make=()=>({dataset:{},addEventListener(type,fn){this[type]=fn;}});
     const applyStyledTooltip=()=>{}, addEvent=message=>errors.push(message);
     const renderTabs=()=>{renders++;reconcileSessionShelves();};
-    const sessionShelfHeader=section=>({focus:()=>focused.push(section)});
+    const sessionOrganization = createSessionOrganization({storage:{getItem:()=>null,setItem(){}}});
+    const sessionRefForTab=tab=>({sessionId:'s-'+tab.id,path:tab.sessionFile,tabId:tab.id+'@'+tab.createdAt,boot:'b1'});
+    const sidebarBoot=()=>'b1', sessionActivityAt=()=>null;
+    const focusSidebarDestination=section=>focused.push(section);
     const click=button=>button.click({stopPropagation(){}});
     ${functions}
   `, context);
@@ -78,5 +82,28 @@ test('captured Unsettle cannot settle a session woken by new work', () => {
     assert.equal(reconcileSessionShelves().working.length,1);
     assert.equal(sessionShelfState.snapshot().settled.length,0);
     assert.equal(errors.length,0);
+  `);
+});
+
+test('inline Settle records the placement in the organization store and clears a pin', () => {
+  fixture()(`
+    const ref=sessionRefForTab(tabs[0]);
+    sessionOrganization.pin(ref);
+    click(createTerminalTabSettlementButton(tabs[0]));
+    assert.equal(sessionOrganization.entry(ref).place,'settled');
+    assert.equal(sessionOrganization.entry(ref).pin,undefined);
+    assert.equal(focused.at(-1),'settled');
+    assert.equal(errors.length,0);
+  `);
+});
+
+test('inline Unsettle returns a settled idle session to the top list', () => {
+  fixture()(`
+    const ref=sessionRefForTab(tabs[0]);
+    settleSidebarTab(tabs[0]);reconcileSessionShelves();
+    click(createTerminalTabSettlementButton(tabs[0]));
+    assert.equal(sessionOrganization.entry(ref).place,'top');
+    assert.equal(focused.at(-1),'top');
+    assert.equal(sessionShelfState.snapshot().settled.length,0);
   `);
 });

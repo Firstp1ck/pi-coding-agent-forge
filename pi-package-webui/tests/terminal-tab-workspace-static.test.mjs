@@ -36,6 +36,7 @@ const sources = [
   appFunctionSource("terminalTabGroupActiveTooltip", "terminalTabGroupTooltip"),
   appFunctionSource("terminalTabGroupTooltip", "appendTerminalTabContent"),
   appFunctionToMarker("cleanTooltipText", "\n\nconst TOOLTIP_HOVER_DELAY_MS"),
+  appFunctionSource("sidebarStateLabel", "markSidebarRow"),
 ].join("\n");
 const terminalTabMetaSource = appFunctionSource("terminalTabMeta", "terminalTabGitTooltip");
 const renderTerminalTabGroupSource = appFunctionSource("renderTerminalTabGroup", "updateTerminalTabGroupOpenState");
@@ -54,6 +55,10 @@ const context = {
   workflowRunningCountForTab: (id) => id === "tab-1" ? 2 : 0,
   terminalDisplayGroupTitle: () => "Workspace group",
   isMobileView: () => false,
+  activityForTab: (tab) => tab.activity || {},
+  // Classic and top-tab layouts keep the compact indicator text; the focused sidebar uses readable states.
+  shelves: { active: false },
+  usesSessionShelves: () => context.shelves.active,
 };
 
 const results = vm.runInNewContext(`
@@ -76,10 +81,32 @@ const results = vm.runInNewContext(`
     running: cleanTooltipText(terminalTabTooltip(runningTab)),
     stopped: cleanTooltipText(terminalTabTooltip(stoppedTab)),
     group: terminalTabGroupTooltip({ custom: true, tabs: [runningTab, stoppedTab] }, "Tooltip group"),
+    classicStopped: terminalTabMeta(stoppedTab, { meta: "stopped" }),
+    sidebar: (() => {
+      shelves.active = true;
+      const plain = { id: "tab-3", title: "Plain", running: true, cwd: "/srv/app" };
+      const meta = {
+        input: terminalTabMeta({ ...plain, state: "blocked" }, { state: "blocked", meta: "blocked" }),
+        working: terminalTabMeta({ ...plain, state: "working" }, { state: "working", meta: "working" }),
+        failed: terminalTabMeta({ ...plain, activity: { status: "failed" } }, { state: "done", meta: "done" }),
+        idle: terminalTabMeta(plain, { state: "idle", meta: "idle" }),
+        stopped: terminalTabMeta(stoppedTab, { state: "idle", meta: "stopped" }),
+      };
+      shelves.active = false;
+      return meta;
+    })(),
   });
 `, context);
 
 assert.equal(results.metadata, "working · pi-package-webui · app runner · voice · workflow mode · 2 workflows", "compact tab metadata should keep workspace and live-mode context");
+assert.equal(results.classicStopped, "stopped", "classic and top tabs should keep the compact stopped label");
+assert.deepEqual({ ...results.sidebar }, {
+  input: "Input needed · app",
+  working: "Working · app",
+  failed: "Failed · app",
+  idle: "Idle · app",
+  stopped: "Stopped · pi-package-webui",
+}, "the focused sidebar should show a readable state with workspace details, including stopped and input rows");
 assert.equal(results.running.split("\n").length, 5, "a fully populated workspace tooltip should remain bounded to five lines");
 assert.match(results.running, /^Tooltip work · Working\nWorking folder: \/home\/user\/projects\/pi-package-webui/m, "rendered tooltip should lead with identity/status and the full readable workspace path");
 assert.match(results.running, /Git: feat\/readable-tooltip · main worktree/, "rendered tooltip should show optional branch/worktree context");
