@@ -19,7 +19,7 @@ const functions = [
   'tabSessionPath', 'savedSessionForPath', 'savedSessionForTab', 'savedSessionDeletable', 'liveOwnersOfSession',
   'noteTitleRouteRefusal', 'sidebarTargetFor', 'deleteFailureClosures', 'DELETE_CONFLICT_MESSAGES', 'refreshDeleteState',
   'currentDeleteState', 'deleteSidebarSession', 'forgetDeletedSession', 'closeTargetForTab', 'tabHasCloseWarning',
-  'closeTerminalTabs', 'requestTitleSuggestion',
+  'closeTerminalTabs', 'requestTitleSuggestion', 'settleSurvivingConversation',
 ].map(extract).join('\n');
 
 function fixture() {
@@ -39,8 +39,11 @@ function fixture() {
     async function refreshSavedSessions() { if (hooks.refreshHistory) return hooks.refreshHistory() !== false; return true; }
     async function appConfirm(options) { confirms.push(options); hooks.confirm?.(); return confirmResult; }
     async function confirmCloseTerminalTabs(targets) { confirms.push({ close: targets.map(tab => tab.id) }); hooks.confirm?.(); return confirmResult; }
+    const settled = [], reconnects = [], closingDuringRequest = [];
+    let eventStreamsClosed = 0;
     async function api(path, options = {}) {
       calls.push({ path, body: JSON.parse(JSON.stringify(options.body)) });
+      closingDuringRequest.push([...closingTerminalTabIds]);
       if (hooks.apiError) throw hooks.apiError;
       const closed = path === '/api/tabs/close' ? options.body.ids : options.body.tabId ? [options.body.tabId] : [];
       return { data: { method: 'trash', sessionPath: options.body.sessionPath, closedIds: closed, tabs: tabs.filter(tab => !closed.includes(tab.id)) } };
@@ -62,7 +65,7 @@ function fixture() {
     const threadDisplayTitle = title => title || '', normalizeDisplayPath = path => path, hasAvailableCommand = () => false;
     const elements = { promptInput: { value: '' } }, composerStore = { getDraft: () => '' };
     const draftConversations = { activeId: null }, draftDisplayTitle = draft => draft.title;
-    const sessionOrganization = { remove: () => ({ ok: true }), entry: () => null, settle: noop, batch: fn => fn() };
+    const sessionOrganization = { remove: () => ({ ok: true }), entry: () => null, settle: (ref, options) => { settled.push({ ref, options }); return { ok: true }; }, batch: fn => fn() };
     const reportSessionShelfResult = noop, dismissUndoToast = noop, renderTabs = noop, focusSidebarAfterRemoval = noop;
     const sessionRefForSaved = session => ({ sessionId: session.id, path: session.path });
     const sessionRefForTab = tab => ({ sessionId: tab.sessionId, path: tab.sessionFile, tabId: tab.id });
@@ -70,8 +73,9 @@ function fixture() {
     function applyClosedTabs(next) { tabs = next; }
     async function activateFallbackAfterClose() { return true; }
     const sidebarBoot = () => 'b1', sessionActivityAt = () => null, usesSessionShelves = () => false;
-    const offerUndo = noop, closeVisibilityNote = () => '', connectEvents = noop, activeTabContext = noop;
-    const sessionEvents = { close: noop };
+    const offerUndo = noop, closeVisibilityNote = () => '', activeTabContext = () => ({ tabId: activeTabId });
+    const connectEvents = context => reconnects.push(context);
+    const sessionEvents = { close: () => { eventStreamsClosed += 1; } };
     const saved = (extra = {}) => ({ path: '/s/a.jsonl', id: 'sa', cwd: '/w', title: 'Alpha', revision: 'r1', ...extra });
     const live = (extra = {}) => ({ id: 't1', createdAt: 10, sessionId: 'sa', sessionFile: '/s/a.jsonl', title: 'Alpha', actionToken: 'tok-1', state: 'idle', ...extra });
     ${functions}
@@ -264,5 +268,68 @@ test('a local-only refusal hides remote rename and suggestions but keeps draft r
     assert.equal(draft.canRename, true);
     assert.equal(draft.canSuggest, false);
     noteTitleRouteRefusal(Object.assign(new Error('busy'), { statusCode: 409 }), 'rename');
+  `);
+});
+
+test('a live delete marks the terminal as closing during the request and always releases it', async () => {
+  await fixture()(`
+    savedSessions = [saved()];
+    tabs = [live()];
+    activeTabId = 't1';
+    await deleteSidebarSession('tab:t1');
+    assert.deepEqual(closingDuringRequest, [['t1']], 'the expected shutdown must not look like a lost connection');
+    assert.equal(eventStreamsClosed, 1, 'the active stream closes before the server stops the terminal');
+    assert.equal(closingTerminalTabIds.size, 0);
+  `);
+  await fixture()(`
+    savedSessions = [saved()];
+    tabs = [live()];
+    activeTabId = 't1';
+    hooks.apiError = Object.assign(new Error('Busy'), { statusCode: 409, data: {} });
+    await deleteSidebarSession('tab:t1');
+    assert.deepEqual(closingDuringRequest, [['t1']]);
+    assert.equal(closingTerminalTabIds.size, 0, 'a refusal releases the marker');
+    assert.deepEqual(reconnects, [{ tabId: 't1' }], 'a refused delete reconnects the surviving terminal');
+    assert.equal(settled.length, 0, 'nothing closed, so nothing is settled');
+  `);
+  await fixture()(`
+    savedSessions = [saved()];
+    tabs = [live()];
+    hooks.refreshTabs = () => { if (calls.length) throw new Error('offline'); };
+    hooks.apiError = new Error('network');
+    await deleteSidebarSession('tab:t1');
+    assert.equal(closingTerminalTabIds.size, 0, 'a failed reconciliation still releases the marker');
+  `);
+});
+
+test('a saved-only delete never marks a terminal as closing', async () => {
+  await fixture()(`
+    savedSessions = [saved()];
+    tabs = [live({ id: 't9', sessionId: 'sz', sessionFile: '/s/z.jsonl' })];
+    activeTabId = 't9';
+    await deleteSidebarSession('saved:/s/a.jsonl');
+    assert.deepEqual(closingDuringRequest, [[]]);
+    assert.equal(eventStreamsClosed, 0, 'an unrelated active stream stays connected');
+  `);
+});
+
+test('stop then failed deletion settles the surviving conversation once and only refreshes', async () => {
+  await fixture()(`
+    savedSessions = [saved()];
+    tabs = [live({ state: 'working' })];
+    activeTabId = 't1';
+    let refreshes = 0;
+    hooks.refreshHistory = () => { refreshes += 1; return true; };
+    hooks.apiError = Object.assign(new Error('Trash failed'), { statusCode: 500, data: { data: { closedIds: ['t1'], tabs: [], closedSessions: [{ id: 't1', sessionPath: '/s/a.jsonl' }] } } });
+    await deleteSidebarSession('tab:t1');
+    assert.equal(calls.length, 1, 'the delete request is never retried');
+    assert.deepEqual(tabs, [], 'the stopped terminal is removed');
+    assert.equal(settled.length, 1, 'the surviving conversation is settled like a close');
+    assert.deepEqual(settled[0].ref, { sessionId: 'sa', path: '/s/a.jsonl', tabId: 't1' });
+    assert.notEqual(settled[0].options.keepPin, true, 'settling after close clears the pin');
+    assert.equal(deletedSessionPaths.size, 0, 'the surviving file is not hidden as deleted');
+    assert.match(events.at(-1)[1], /stopped and closed, but the conversation was not deleted: Trash failed\. It remains in Settled/);
+    assert.ok(refreshes >= 3, 'tabs and history are read again after the failure');
+    assert.equal(closingTerminalTabIds.size, 0);
   `);
 });

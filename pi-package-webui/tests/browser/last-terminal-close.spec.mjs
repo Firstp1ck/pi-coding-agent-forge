@@ -17,6 +17,13 @@ async function closeFromMenu(page, id) {
   await page.getByRole('menu').getByRole('menuitem', { name: /^Close terminal/ }).click();
 }
 
+/** Compact left navigation renders the shelves; Classic and top tabs do not. */
+async function usesCompactSidebar(page) {
+  const compact = await page.locator('#tabBar .session-shelves').count() > 0;
+  await expect(page.locator('#tabBar')).toHaveClass(compact ? /has-session-shelves/ : /^(?!.*has-session-shelves)/);
+  return compact;
+}
+
 async function ready(page, fixture, { running = false, project = false } = {}) {
   if (running) {
     // The disposable wrapper has not launched a child yet. Enable the shared
@@ -26,7 +33,7 @@ async function ready(page, fixture, { running = false, project = false } = {}) {
   }
   const { tab } = await fixture.api('/api/tabs', project
     ? { cwd: fixture.root, title: 'Project terminal' }
-    : { workspaceKind: 'no-project', title: 'Last Inbox terminal' });
+    : { workspaceKind: 'no-project', title: 'Last terminal' });
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
   await page.goto(fixture.baseURL);
   await expect(terminalRow(page, tab.id).locator('.terminal-tab-button')).toHaveAttribute('aria-selected', 'true');
@@ -68,13 +75,13 @@ async function capture(page, info, name) {
 
 async function addRemainingTerminal(page, fixture, keepRealTab) {
   if (!keepRealTab) return [];
-  const { tab } = await fixture.api('/api/tabs', { workspaceKind: 'no-project', title: 'Retained Inbox terminal' });
+  const { tab } = await fixture.api('/api/tabs', { workspaceKind: 'no-project', title: 'Retained terminal' });
   await page.reload();
   await expect(terminalRow(page, tab.id)).toBeVisible();
   return [tab.id];
 }
 
-for (const width of [1440, 1024]) test(`last idle Inbox terminal closes to a client blank without replacement at ${width}px`, async ({ page, emptyStartup }, info) => {
+for (const width of [1440, 1024]) test(`last idle terminal closes to a client blank without replacement at ${width}px`, async ({ page, emptyStartup }, info) => {
   await page.setViewportSize({ width, height: 900 });
   const tab = await ready(page, emptyStartup);
   const marker = join(tab.cwd, 'retain-after-close.txt');
@@ -82,13 +89,24 @@ for (const width of [1440, 1024]) test(`last idle Inbox terminal closes to a cli
   const requests = trackMutations(page);
   const row = terminalRow(page, tab.id).locator('.terminal-tab-button').first();
   await expect(row).toBeInViewport();
-  await expect(terminalRow(page, tab.id).locator('.terminal-tab-close')).toHaveCount(0);
-  await row.focus();
-  await page.keyboard.press('Shift+F10');
-  const close = page.getByRole('menu').getByRole('menuitem', { name: 'Close terminal', exact: true });
-  await expect(close).toBeInViewport();
-  await capture(page, info, `last-terminal-close-control-${width}`);
-  await close.press('Enter');
+  // The width decides the layout; check the controls of whichever one is shown.
+  const closeButton = terminalRow(page, tab.id).locator('.terminal-tab-close');
+  if (await usesCompactSidebar(page)) {
+    await expect(closeButton).toHaveCount(0);
+    await row.focus();
+    await page.keyboard.press('Shift+F10');
+    const close = page.getByRole('menu').getByRole('menuitem', { name: 'Close terminal', exact: true });
+    await expect(close).toBeInViewport();
+    await capture(page, info, `last-terminal-close-control-${width}`);
+    await close.press('Enter');
+  } else {
+    // Classic and top tabs keep the × control, reachable by keyboard.
+    await expect(closeButton).toBeInViewport();
+    await closeButton.focus();
+    await expect(closeButton).toBeFocused();
+    await capture(page, info, `last-terminal-close-control-${width}`);
+    await page.keyboard.press('Enter');
+  }
   await expectEmpty(page, emptyStartup);
   await expect(page.locator('#confirmationDialog')).not.toBeVisible();
   await expect(page.locator('#undoToastButton')).toBeVisible();
