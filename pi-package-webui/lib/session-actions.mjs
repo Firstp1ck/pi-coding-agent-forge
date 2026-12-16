@@ -1,6 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import { stat, unlink } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { lstat, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -38,6 +38,26 @@ export function canonicalSessionPath(value) {
       }
     }
   }
+}
+
+/**
+ * Comparison key for one saved conversation file.
+ *
+ * Uses the native realpath so Windows short names and drive-letter case
+ * collapse onto the same key, and folds case on Windows where the file system
+ * treats differently cased names as one file. Use it only to compare or index
+ * paths; never open or mutate the returned string.
+ */
+export function sessionPathKey(value) {
+  const resolved = normalizeSessionFilePath(value);
+  if (!resolved) return "";
+  let canonical;
+  try {
+    canonical = realpathSync.native(resolved);
+  } catch {
+    canonical = canonicalSessionPath(resolved);
+  }
+  return process.platform === "win32" ? canonical.toLowerCase() : canonical;
 }
 
 /** Empty/missing allowedDirs means no confinement is configured for this call. */
@@ -120,33 +140,118 @@ export async function renameSessionMetadata(sessionPath, name, sessionDir, { all
   };
 }
 
-export async function deleteSessionFile(sessionPath, { allowedDirs } = {}) {
+export const DEFAULT_TRASH_TIMEOUT_MS = 15_000;
+const TRASH_KILL_GRACE_MS = 1_000;
+
+function removalError(code, message, details = {}) {
+  return Object.assign(new Error(message), { code, ...details });
+}
+
+function runTrashCommand(targetPath, { command, args = [], timeoutMs }) {
+  return new Promise((resolve) => {
+    const trashArgs = [...args, ...(targetPath.startsWith("-") ? ["--", targetPath] : [targetPath])];
+    let child;
+    let settled = false;
+    let stderr = "";
+    let timer;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
+    try {
+      child = spawn(command, trashArgs, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
+    } catch (error) {
+      finish({ kind: error?.code === "ENOENT" ? "unavailable" : "failed", error });
+      return;
+    }
+    child.stderr?.setEncoding("utf8");
+    child.stderr?.on("data", (chunk) => { stderr = (stderr + chunk).slice(-400); });
+    child.once("error", (error) => finish({ kind: error?.code === "ENOENT" ? "unavailable" : "failed", error, stderr }));
+    let timedOut = false;
+    child.once("close", (code, signal) => finish(timedOut
+      ? { kind: "timeout", stderr }
+      : { kind: code === 0 ? "exited" : "failed", code, signal, stderr }));
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill("SIGKILL"); } catch { /* already gone */ }
+      // A helper that ignores SIGKILL on an unresponsive mount must not hold the request.
+      setTimeout(() => finish({ kind: "timeout", stderr }), TRASH_KILL_GRACE_MS).unref?.();
+    }, timeoutMs);
+    timer.unref?.();
+  });
+}
+
+function trashFailureHint(result) {
+  const parts = [];
+  if (result.error?.message) parts.push(result.error.message);
+  if (Number.isInteger(result.code)) parts.push(`exit ${result.code}`);
+  if (result.signal) parts.push(result.signal);
+  const stderr = String(result.stderr || "").trim();
+  if (stderr) parts.push(stderr.split("\n")[0] || stderr);
+  return parts.join(" · ").slice(0, 200);
+}
+
+/**
+ * Move a saved conversation to the system trash, or remove it permanently only
+ * when no trash helper is installed.
+ *
+ * Contract:
+ * - Runs the trash helper asynchronously with `timeoutMs`; the helper is killed
+ *   on timeout and the call fails with code `trash_timeout`.
+ * - A nonzero exit, a timeout, an exit-0 helper that left the file in place, or
+ *   a file that vanished during a failed attempt all fail without a second
+ *   destructive attempt (codes `trash_failed`, `trash_timeout`, `trash_ambiguous`).
+ * - Only when the helper is unavailable (spawn `ENOENT`) does it call `verify()`
+ *   for fresh validation and then `unlink`. `verify` must throw to refuse.
+ *
+ * Resolves `{ sessionPath, method: "trash" | "unlink" }`.
+ */
+export async function removeSessionFile(targetPath, {
+  trash = { command: "trash" },
+  timeoutMs = DEFAULT_TRASH_TIMEOUT_MS,
+  verify,
+} = {}) {
+  const result = await runTrashCommand(targetPath, { ...trash, timeoutMs });
+  const stillPresent = async () => Boolean(await lstat(targetPath).catch(() => null));
+  if (result.kind === "exited") {
+    if (!(await stillPresent())) return { sessionPath: targetPath, method: "trash" };
+    throw removalError("trash_ambiguous", "The trash helper reported success but the session file is still present.");
+  }
+  if (result.kind === "timeout") {
+    throw removalError("trash_timeout", "The trash helper did not finish in time. The session file may or may not have moved to the trash.");
+  }
+  if (result.kind === "failed") {
+    const hint = trashFailureHint(result);
+    const gone = !(await stillPresent());
+    throw removalError(
+      gone ? "trash_ambiguous" : "trash_failed",
+      gone
+        ? `The trash helper failed and the session file is no longer present${hint ? ` (trash: ${hint})` : ""}.`
+        : `The trash helper could not move the session file${hint ? ` (trash: ${hint})` : ""}.`,
+    );
+  }
+  if (verify) await verify();
+  await unlink(targetPath);
+  return { sessionPath: targetPath, method: "unlink" };
+}
+
+export async function deleteSessionFile(sessionPath, { allowedDirs, trash, timeoutMs, verify } = {}) {
   const targetPath = normalizeSessionFilePath(sessionPath);
   if (!targetPath) throw new Error("sessionPath is required");
   if (!isSessionPathAllowed(targetPath, allowedDirs)) throw new Error(SESSION_DIR_BLOCK_MESSAGE);
   const targetStats = await stat(targetPath).catch(() => null);
   if (!targetStats?.isFile()) throw new Error(`Session file not found: ${targetPath}`);
-
-  const trashArgs = targetPath.startsWith("-") ? ["--", targetPath] : [targetPath];
-  const trashResult = spawnSync("trash", trashArgs, { encoding: "utf8" });
-  const trashHint = () => {
-    const parts = [];
-    if (trashResult.error) parts.push(trashResult.error.message);
-    const stderr = String(trashResult.stderr || "").trim();
-    if (stderr) parts.push(stderr.split("\n")[0] || stderr);
-    return parts.length ? `trash: ${parts.join(" · ").slice(0, 200)}` : "";
-  };
-
-  if (trashResult.status === 0 || !existsSync(targetPath)) {
-    return { sessionPath: targetPath, method: "trash" };
-  }
-
-  try {
-    await unlink(targetPath);
-    return { sessionPath: targetPath, method: "unlink" };
-  } catch (error) {
-    const unlinkError = error instanceof Error ? error.message : String(error);
-    const hint = trashHint();
-    throw new Error(hint ? `${unlinkError} (${hint})` : unlinkError);
-  }
+  return removeSessionFile(targetPath, {
+    trash,
+    timeoutMs,
+    verify: async () => {
+      const current = await stat(targetPath).catch(() => null);
+      if (!current?.isFile() || current.ino !== targetStats.ino || current.dev !== targetStats.dev) {
+        throw removalError("changed", "Session file changed before it could be removed.");
+      }
+      await verify?.();
+    },
+  });
 }

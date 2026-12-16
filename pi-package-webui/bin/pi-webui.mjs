@@ -62,9 +62,17 @@ import {
   collectOpenSessionFiles,
   deleteSessionFile,
   isSessionPathAllowed,
+  normalizeSessionFilePath,
+  removeSessionFile,
   renameSessionMetadata,
+  sessionPathKey,
   validateSessionDelete,
 } from "../lib/session-actions.mjs";
+import {
+  createActionTokens,
+  createSessionPathReservations,
+  inspectSessionFile,
+} from "../lib/server/session-file-actions.mjs";
 import { sweepStaleTempEntries } from "../lib/temp-artifacts.mjs";
 import { ThinkingStreamRecovery } from "../lib/thinking-stream-recovery.mjs";
 import {
@@ -870,6 +878,12 @@ function sendError(res, statusCode, error) {
   if (error?.optionalFeatureInstall) payload.optionalFeatureInstall = error.optionalFeatureInstall;
   if (error?.gitWorkflowGeneration && typeof error.gitWorkflowGeneration === "object") {
     payload.gitWorkflowGeneration = error.gitWorkflowGeneration;
+  }
+  // Partial session actions report what already happened (closed tabs) next to the error.
+  if (error?.sessionActionData && typeof error.sessionActionData === "object") {
+    for (const [key, value] of Object.entries(error.sessionActionData)) {
+      if (key !== "ok" && key !== "error") payload[key] = value;
+    }
   }
   sendJson(res, statusCode, payload);
 }
@@ -4890,11 +4904,21 @@ try {
 }
 
 const sessionStorageDir = configuredSessionDir() || backendSessionDir(options.agent, agentDir);
+// Shared by every route that opens, deletes or renames a saved conversation.
+const sessionPathReservations = createSessionPathReservations();
+const sessionActionTokens = createActionTokens({ bootIdentity });
+// Advances whenever saved history may have changed, so zero-tab views and
+// reconnecting browsers know to refetch the catalog.
+let historyVersion = 0;
 const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
   root: sessionStorageDir,
   customDir: configuredSessionDir(),
   cacheFile: path.join(agentDir, "webui", "session-history-cache.v1.json"),
-  findOpen: file => [...tabs.values()].find(tab => canonicalSessionPath(tabRestorableSessionFile(tab)) === file),
+  reservations: sessionPathReservations,
+  findOpen: file => {
+    const key = sessionPathKey(file);
+    return [...tabs.values()].find(tab => tabSessionPathKey(tab) === key);
+  },
   resume: (entry, { deferPrime }) => createTab({
     deferPrime,
     title: uniqueTabTitle(entry.title, null), titleSource: "auto",
@@ -7322,6 +7346,8 @@ function tabMeta(tab) {
     titleSource: tab.titleSource || "default",
     conversationStarted: !!tab.conversationStarted,
     ...(tab.historyPath && tab.historyPath !== sessionFile && { historyPath: tab.historyPath }),
+    ...(tabSessionId(tab) && { sessionId: tabSessionId(tab) }),
+    actionToken: tabActionToken(tab),
     canForkReply: options.agent === "pi" && !options.noSession,
     cwd: tab.cwd,
     workspaceKind: tab.workspaceKind,
@@ -7346,6 +7372,87 @@ function tabMeta(tab) {
 
 function listTabs() {
   return [...tabs.values()].map(tabMeta);
+}
+
+function tabSessionId(tab) {
+  const id = tab?.lastState?.sessionId;
+  return typeof id === "string" && id ? id : null;
+}
+
+function tabSessionPathKey(tab) {
+  const file = tabRestorableSessionFile(tab);
+  if (tab.sessionKeyFile !== file) {
+    tab.sessionKeyFile = file;
+    tab.sessionKey = file ? sessionPathKey(file) : "";
+  }
+  return tab.sessionKey;
+}
+
+/** Current and last known session paths of a tab, as comparison keys (aliases collapse). */
+function tabSessionPathKeys(tab) {
+  const keys = new Set();
+  if (options.noSession) return keys;
+  for (const candidate of [tab?.sessionFile, tab?.lastState?.sessionFile, tab?.historyPath]) {
+    const key = candidate ? sessionPathKey(candidate) : "";
+    if (key) keys.add(key);
+  }
+  return keys;
+}
+
+function liveSessionOwners(key) {
+  return key ? [...tabs.values()].filter((tab) => tabSessionPathKeys(tab).has(key)) : [];
+}
+
+// Work, input, runners and agent runs that a close or delete confirmation covered.
+function tabActivityFingerprint(tab) {
+  const activity = tab.activity || {};
+  const agentRuns = (tab.webuiAgentRuns?.instances || []).filter((item) => item?.status === "running").length;
+  return JSON.stringify([
+    activity.status || "idle",
+    activity.isWorking === true,
+    activity.runId || null,
+    Number(activity.completionSerial) || 0,
+    pendingExtensionUiRequests(tab).length > 0,
+    tab.lastState?.isCompacting === true,
+    tab.appRunner?.status || null,
+    agentRuns,
+  ]);
+}
+
+function tabActionTokenInput(tab) {
+  return {
+    tabId: tab.id,
+    sessionId: tabSessionId(tab),
+    sessionKey: tabSessionPathKey(tab),
+    activity: tabActivityFingerprint(tab),
+  };
+}
+
+function tabActionToken(tab) {
+  return sessionActionTokens.issue(tabActionTokenInput(tab));
+}
+
+/** With `activity: false` only boot, tab and conversation identity must match. */
+function verifyTabActionToken(tab, token, { activity = true } = {}) {
+  return typeof token === "string" && sessionActionTokens.verify(token, tabActionTokenInput(tab), { activity });
+}
+
+function bumpHistoryVersion(reason) {
+  historyVersion += 1;
+  broadcastServerEvent({ type: "webui_session_history_changed", historyVersion, reason });
+  return historyVersion;
+}
+
+/** Error whose `data` fields are reported at the top level of the JSON error body. */
+function sessionActionFailure(statusCode, message, data = {}) {
+  return Object.assign(makeHttpError(statusCode, message), { sessionActionData: data });
+}
+
+function forgetClosedRestorableSession(key) {
+  for (let index = closedRestorableTabs.length - 1; index >= 0; index -= 1) {
+    const file = closedRestorableTabs[index]?.sessionFile;
+    if (file && sessionPathKey(file) === key) closedRestorableTabs.splice(index, 1);
+  }
 }
 
 async function resolveSubagentDisplayTitle(tab) {
@@ -8002,7 +8109,16 @@ async function loadWebuiWorkspace(id, body = {}) {
     for (const descriptor of workspace.tabs) {
       try {
         const preflighted = await workspaceLoadDescriptor(descriptor, warnings);
-        const tab = await createTab(preflighted);
+        const tab = preflighted.sessionFile
+          ? await openSessionOnce(preflighted.sessionFile, async () => {
+            // Recheck inside the reservation: Pi would recreate a file deleted since preflight.
+            if ((await stat(preflighted.sessionFile).catch(() => null))?.isFile()) return createTab(preflighted);
+            if (preflighted.workspaceKind === "no-project") throw makeHttpError(400, "No Project saved session file is unavailable");
+            warnings.push(workspaceLoadWarning(descriptor.id, "missing_session_file", "The saved session file is unavailable; opened a fresh session instead."));
+            const { sessionFile: _missing, ...fresh } = preflighted;
+            return createTab(fresh);
+          })
+          : await createTab(preflighted);
         idMap[descriptor.id] = tab.id;
       } catch (error) {
         warnings.push(workspaceLoadWarning(descriptor.id, "tab_create_failed", `Could not restore this thread: ${sanitizeError(error)}`));
@@ -10473,7 +10589,15 @@ async function renameSessionData(tab, body) {
   if (options.agent === "omp") throw makeHttpError(501, "Rename OMP sessions with the native /name command; offline renaming is unavailable.");
   requirePersistentSessions();
   const sessionPath = resolveTabPath(tab, body.sessionPath || body.path);
-  const result = await renameSessionMetadata(sessionPath, body.name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
+  const release = sessionPathReservations.reserveMutation([sessionPathKey(sessionPath)]);
+  let result;
+  try {
+    result = await renameSessionMetadata(sessionPath, body.name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
+    sessionHistory?.invalidate([sessionPath]);
+  } finally {
+    release();
+  }
+  if (sessionHistory) bumpHistoryVersion("renamed");
   return {
     message: `Renamed session metadata to: ${result.name}`,
     ...result,
@@ -10492,7 +10616,22 @@ async function deleteSessionData(tab, body) {
   if (!validation.allowed) {
     throw makeHttpError(validation.reason === "confirmation_required" ? 409 : validation.reason === "outside_session_dir" ? 403 : 400, validation.message);
   }
-  const deleted = await deleteSessionFile(validation.sessionPath, { allowedDirs: allowedSessionDirs() });
+  const key = sessionPathKey(validation.sessionPath);
+  // The raw-path check above misses aliases (case, short names, links).
+  if (liveSessionOwners(key).length) {
+    throw makeHttpError(400, "Cannot delete a session that is open in a Web UI tab. Close that tab first.");
+  }
+  const release = sessionPathReservations.reserveMutation([key]);
+  let deleted;
+  try {
+    deleted = await deleteSessionFile(validation.sessionPath, { allowedDirs: allowedSessionDirs(), trash: sessionTrashCommand() });
+    sessionPathReservations.markDeleted(key);
+    forgetClosedRestorableSession(key);
+  } finally {
+    sessionHistory?.invalidate([validation.sessionPath]);
+    release();
+  }
+  if (sessionHistory) bumpHistoryVersion("deleted");
   return {
     message: deleted.method === "trash" ? "Session moved to trash." : "Session deleted.",
     ...deleted,
@@ -10795,33 +10934,29 @@ async function closeTab(id, { allowLast = false } = {}) {
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
   if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
   if (!allowLast && tabs.size <= 1) throw makeHttpError(400, "Cannot close the last Pi thread");
+  // A delete or offline rename of this conversation holds its path. Only the
+  // delete that owns the reservation may stop the tab.
+  if (!tab.sessionMutationOwner && sessionPathReservations.isMutating(tabSessionPathKey(tab))) {
+    throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
+  }
 
   // Invalidate any in-flight reload or CWD replacement before awaiting so a
   // late spawn is stopped immediately and can never attach to this closed tab.
   const closeToken = invalidateTabTransitionsForClose(tab);
 
+  let restorableState = null;
   try {
-    let restorableState = null;
     if (!options.noSession) {
       const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
       if (stateResult.ok) restorableState = stateResult.data;
     }
-    rememberClosedRestorableTab(tab, restorableState);
-    gitLiveWatcher.unsubscribe(tab.id);
-    workspaceFilesLiveWatcher.unsubscribe(tab.id);
-
-    const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
-    recordEvent(closingEvent);
-    for (const client of [...tab.sseClients]) {
-      sendSseToClient(client, closingEvent);
-      evictSlowSseClient(client);
-    }
-    tab.sseClients.clear();
     tab.rpcUnsubscribe?.();
     tab.rpcUnsubscribe = undefined;
-    rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
-    stopAppRunnerForTab(tab, "tab closed", { force: true });
-    await tab.rpc.stop();
+    // The direct transport reports an unconfirmed stop without throwing.
+    const stopResult = await tab.rpc.stop();
+    if (stopResult && typeof stopResult === "object" && stopResult.ok === false) {
+      throw makeHttpError(500, `Could not stop ${tab.title}; the terminal is still open (${directStopFailureDetail(stopResult)}).`);
+    }
   } catch (error) {
     if (tabs.get(id) === tab) {
       // Keep the incremented transitionGeneration so earlier transitions stay
@@ -10830,10 +10965,25 @@ async function closeTab(id, { allowLast = false } = {}) {
       tab.closing = false;
       if (tab.transitionInFlight === closeToken) tab.transitionInFlight = null;
       if (!tab.rpcUnsubscribe && tab.rpc) attachRpcToTab(tab, tab.rpc);
-      if (tab.cwd) workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
     }
     throw error;
   }
+
+  // Undo, watchers, clients, queued commands and runners are retired only
+  // after the stop is confirmed, so a failed stop leaves the tab intact.
+  tab.closedSessionFile = (!options.noSession && (restorableState?.sessionFile || tabRestorableSessionFile(tab))) || undefined;
+  rememberClosedRestorableTab(tab, restorableState);
+  gitLiveWatcher.unsubscribe(tab.id);
+  workspaceFilesLiveWatcher.unsubscribe(tab.id);
+  const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
+  recordEvent(closingEvent);
+  for (const client of [...tab.sseClients]) {
+    sendSseToClient(client, closingEvent);
+    evictSlowSseClient(client);
+  }
+  tab.sseClients.clear();
+  rejectTabBashQueue(tab, new Error("Pi tab closed; queued bash commands were cancelled"));
+  stopAppRunnerForTab(tab, "tab closed", { force: true });
   tab.rpc.dispose?.();
   tabs.delete(id);
   return tab;
@@ -10928,6 +11078,430 @@ async function closeTabs(ids, { allowEmpty = false } = {}) {
     closed.push(await closeTab(tab.id, { allowLast: allowEmpty }));
   }
   return closed;
+}
+
+const SESSION_ACTION_BODY_LIMIT_BYTES = 64 * 1024;
+const SESSION_TITLE_MAX_CHARS = 200;
+const SESSION_TITLE_DRAFT_MAX_CHARS = 8_000;
+const SESSION_TITLE_MESSAGES_TIMEOUT_MS = 10_000;
+
+/**
+ * Trash helper used for saved-session deletion. `PI_WEBUI_TRASH_COMMAND` (a
+ * JSON array: command then arguments) replaces the default `trash` so
+ * disposable test servers never touch a real trash; invalid values are ignored.
+ */
+function sessionTrashCommand() {
+  const raw = process.env.PI_WEBUI_TRASH_COMMAND;
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length && parsed.every((item) => typeof item === "string" && item)) {
+        return { command: parsed[0], args: parsed.slice(1) };
+      }
+    } catch { /* fall back to the default helper */ }
+  }
+  return { command: "trash" };
+}
+
+function requireSessionMutationRoute(req, pathname) {
+  requireLocalhostRoute(req, pathname);
+  if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
+  if (options.agent === "omp") throw makeHttpError(501, "Manage OMP sessions with its native commands.");
+  requirePersistentSessions();
+  if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
+}
+
+async function readSessionActionBody(req) {
+  let body;
+  try {
+    body = await readJsonBody(req, { limitBytes: SESSION_ACTION_BODY_LIMIT_BYTES, emptyError: "Request body must be a JSON object." });
+  } catch (error) {
+    if (error instanceof SyntaxError) throw makeHttpError(400, "Request body must be valid JSON.");
+    throw error;
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object.");
+  return body;
+}
+
+function sessionActionText(value, field, maxChars = 4096) {
+  if (typeof value !== "string" || !value.trim()) throw makeHttpError(400, `${field} is required`);
+  if (value.length > maxChars) throw makeHttpError(413, `${field} is too large`);
+  return value.trim();
+}
+
+function hasSessionTargetFields(body) {
+  return ["tabId", "actionToken", "sessionPath", "sessionId", "revision"].some((field) => body[field] !== undefined && body[field] !== null);
+}
+
+/** Finds a catalog entry, refreshing the catalog once (e.g. after a restart with zero tabs). */
+async function findSavedSessionEntry(sessionPath) {
+  let entry = sessionHistory.findEntry(sessionPath);
+  if (!entry) {
+    await sessionHistory.list();
+    entry = sessionHistory.findEntry(sessionPath);
+  }
+  return entry;
+}
+
+/**
+ * Resolves `{ tabId, actionToken }` to a live tab or `{ sessionPath, sessionId, revision }`
+ * to a saved catalog entry. Never substitutes a different identity.
+ */
+async function resolveSessionActionTarget(body, { activity = false } = {}) {
+  const hasTab = body.tabId !== undefined && body.tabId !== null;
+  const hasSaved = ["sessionPath", "sessionId", "revision"].some((field) => body[field] !== undefined && body[field] !== null);
+  if (hasTab === hasSaved) {
+    throw makeHttpError(400, "Send either tabId and actionToken, or sessionPath, sessionId and revision.");
+  }
+  if (hasTab) {
+    const tabId = sessionActionText(body.tabId, "tabId", 256);
+    const actionToken = sessionActionText(body.actionToken, "actionToken", 256);
+    const tab = tabs.get(tabId);
+    if (!tab) throw makeHttpError(409, "This thread is no longer open. Refresh and try again.");
+    if (tab.closing) throw makeHttpError(409, `${tab.title} is closing.`);
+    if (!verifyTabActionToken(tab, actionToken, { activity })) {
+      throw makeHttpError(409, "This thread changed. Refresh and try again.");
+    }
+    return { kind: "live", tab };
+  }
+  const sessionPath = sessionActionText(body.sessionPath, "sessionPath");
+  const sessionId = sessionActionText(body.sessionId, "sessionId", 512);
+  const revision = sessionActionText(body.revision, "revision", 256);
+  const entry = await findSavedSessionEntry(sessionPath);
+  if (!entry || entry.id !== sessionId) throw makeHttpError(409, "Refresh the sidebar before changing this session.");
+  const requested = await lstat(normalizeSessionFilePath(sessionPath)).catch(() => null);
+  if (requested?.isSymbolicLink()) throw makeHttpError(403, "Session files that are symbolic links cannot be changed from the Web UI.");
+  return { kind: "saved", entry, sessionId, revision };
+}
+
+function inspectSavedSessionEntry(entry, revision) {
+  return inspectSessionFile(entry.path, { roots: allowedSessionDirs(), sessionId: entry.id, cwd: entry.cwd, revision });
+}
+
+/**
+ * Refresh tabs whose saved-session path is unknown, so ownership of a file is
+ * never decided from missing state. Throws 409 when a running tab cannot say
+ * which file it owns.
+ */
+async function refreshUnknownSessionOwners() {
+  const unknown = [...tabs.values()].filter((tab) => !tab.closing && !tabRestorableSessionFile(tab) && tab.rpc?.isRunning?.());
+  await Promise.all(unknown.map(async (tab) => {
+    const result = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+    if (!result.ok) throw makeHttpError(409, "Could not confirm which terminal owns this conversation. Refresh and try again.");
+    rememberTabState(tab, result.data);
+  }));
+}
+
+function sessionRemovalReason(error) {
+  if (error?.statusCode === 409 || error?.code === "changed") return "it changed after you confirmed, so it was kept";
+  if (error?.statusCode === 404 || error?.code === "missing") return "the session file is no longer there";
+  if (error?.code === "trash_timeout") return "the system trash did not respond in time; check the trash before trying again";
+  if (error?.code === "trash_ambiguous") return `the system trash gave an unclear result (${sanitizeError(error)})`;
+  if (error?.code === "trash_failed") return `the system trash refused it (${sanitizeError(error)})`;
+  return sanitizeError(error);
+}
+
+function sessionRemovalStatus(error) {
+  if (error?.statusCode === 409 || error?.code === "changed") return 409;
+  if (error?.statusCode === 404 || error?.code === "missing") return 404;
+  return 500;
+}
+
+async function verifiedClosedSessionPath(tab) {
+  const file = tab.closedSessionFile;
+  if (!file) return null;
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) return null;
+  return realpath(file).catch(() => null);
+}
+
+/**
+ * Close a group of tabs and report each outcome instead of stopping at the
+ * first failure. `actionTokens` (keyed by tab id) rechecks the confirmed
+ * identity and activity before anything stops; a stale or failed tab is kept
+ * and listed in `failed`.
+ */
+async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } = {}) {
+  const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
+  const failed = [];
+  const eligible = [];
+  for (const id of uniqueIds) {
+    const tab = tabs.get(id);
+    if (!tab) continue;
+    if (actionTokens && Object.hasOwn(actionTokens, id) && !verifyTabActionToken(tab, actionTokens[id])) {
+      failed.push({ id, message: `${tab.title} changed since you confirmed closing it. Review it and try again.` });
+      continue;
+    }
+    eligible.push(tab);
+  }
+  const closed = [];
+  if (eligible.length) {
+    if (!allowEmpty && eligible.length >= tabs.size) await createTab({ cwd: eligible[0]?.cwd || options.cwd });
+    for (const tab of eligible) {
+      if (!tabs.has(tab.id)) continue;
+      try {
+        closed.push(await closeTab(tab.id, { allowLast: allowEmpty }));
+      } catch (error) {
+        failed.push({ id: tab.id, message: error?.statusCode && error.statusCode < 500 ? formatCliError(error) : sanitizeError(error) });
+      }
+    }
+  }
+  const closedSessions = await Promise.all(closed.map(async (tab) => ({ id: tab.id, sessionPath: await verifiedClosedSessionPath(tab) })));
+  return { closed, closedSessions, failed };
+}
+
+async function closeTabsRequestData(body = {}) {
+  const rawTokens = body.actionTokens;
+  if (rawTokens !== undefined && (!rawTokens || typeof rawTokens !== "object" || Array.isArray(rawTokens))) {
+    throw makeHttpError(400, "actionTokens must be an object keyed by tab id");
+  }
+  const report = await closeTabsReport(body.ids || body.tabIds || [], { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null });
+  if (report.closed.length && sessionHistory) bumpHistoryVersion("closed");
+  const data = {
+    closedIds: report.closed.map((tab) => tab.id),
+    closedSessions: report.closedSessions,
+    failed: report.failed,
+    tabs: listTabs(),
+    activeTabId: firstTab()?.id || null,
+    historyVersion,
+  };
+  if (!report.closed.length && report.failed.length) {
+    const first = report.failed[0];
+    const message = report.failed.length === 1 ? first.message : `No threads were closed. ${first.message}`;
+    throw sessionActionFailure(409, message, data);
+  }
+  return data;
+}
+
+/**
+ * `POST /api/tabs/history/delete`: delete one saved conversation.
+ *
+ * A history-only request needs no live owner. A live request (`tabId` and
+ * `actionToken`) must name the single tab that owns the file with its
+ * current activity; that tab is stopped first, then identity and revision are
+ * checked again before removal. Conflicts before the stop leave the terminal
+ * open; failures after it keep the file and report the closed tab.
+ */
+async function deleteSavedSessionRequestData(body) {
+  if (body.confirmed !== true) throw makeHttpError(409, "Session delete requires explicit confirmation (confirmed: true).");
+  const sessionPath = sessionActionText(body.sessionPath, "sessionPath");
+  const sessionId = sessionActionText(body.sessionId, "sessionId", 512);
+  const revision = sessionActionText(body.revision, "revision", 256);
+  const live = body.tabId !== undefined && body.tabId !== null;
+  const tabId = live ? sessionActionText(body.tabId, "tabId", 256) : "";
+  const actionToken = live ? sessionActionText(body.actionToken, "actionToken", 256) : "";
+  if (!live && body.actionToken !== undefined && body.actionToken !== null) {
+    throw makeHttpError(400, "actionToken requires tabId");
+  }
+  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+  const entry = await findSavedSessionEntry(sessionPath);
+  if (!entry || entry.id !== sessionId) throw makeHttpError(409, "Refresh the sidebar before deleting this session.");
+  const requested = await lstat(normalizeSessionFilePath(sessionPath)).catch(() => null);
+  if (requested?.isSymbolicLink()) throw makeHttpError(403, "Session files that are symbolic links cannot be deleted from the Web UI.");
+
+  const key = sessionPathKey(entry.path);
+  const release = sessionPathReservations.reserveMutation([key]);
+  let liveTab = null;
+  const closedIds = [];
+  const closedSessions = [];
+  try {
+    await refreshUnknownSessionOwners();
+    const owners = liveSessionOwners(key);
+    if (!live) {
+      // Never upgrade a stale history request into stopping a terminal.
+      if (owners.length) throw makeHttpError(409, "This conversation is open in a terminal. Refresh the sidebar and confirm again.");
+    } else {
+      liveTab = tabs.get(tabId) || null;
+      if (!liveTab) throw makeHttpError(409, "This terminal is no longer open. Refresh the sidebar and confirm again.");
+      if (owners.length !== 1 || owners[0] !== liveTab) {
+        throw makeHttpError(409, "Could not confirm which terminal owns this conversation. Refresh and try again.");
+      }
+      if (tabSessionId(liveTab) !== sessionId || !verifyTabActionToken(liveTab, actionToken)) {
+        throw makeHttpError(409, "This conversation changed since you confirmed. Review it and try again.");
+      }
+      if (liveTab.closing || liveTab.transitionInFlight || liveTab.cwdChangeInProgress || liveTab.noProjectResetInProgress) {
+        throw makeHttpError(409, `${liveTab.title} is changing. Try again when it has finished.`);
+      }
+    }
+    await inspectSavedSessionEntry(entry, revision);
+
+    if (liveTab) {
+      liveTab.sessionMutationOwner = true;
+      try {
+        await closeTab(liveTab.id, { allowLast: true });
+      } catch (error) {
+        liveTab.sessionMutationOwner = false;
+        throw sessionActionFailure(error?.statusCode || 500, `Could not stop the terminal, so nothing was deleted. ${error?.statusCode && error.statusCode < 500 ? formatCliError(error) : sanitizeError(error)}`, {
+          code: "stop_failed",
+          closedIds: [],
+          closedSessions: [],
+          tabs: listTabs(),
+          activeTabId: firstTab()?.id || null,
+          historyVersion,
+        });
+      }
+      closedIds.push(liveTab.id);
+      closedSessions.push({ id: liveTab.id, sessionPath: entry.path });
+    }
+
+    let removed;
+    try {
+      // Revalidate after the stop: a shutdown write changes the revision.
+      if (liveTab) await inspectSavedSessionEntry(entry, revision);
+      removed = await removeSessionFile(entry.path, { trash: sessionTrashCommand(), verify: () => inspectSavedSessionEntry(entry, revision) });
+    } catch (error) {
+      sessionHistory.invalidate([entry.path]);
+      const reason = sessionRemovalReason(error);
+      const version = bumpHistoryVersion(liveTab ? "closed" : "delete_failed");
+      if (liveTab) {
+        throw sessionActionFailure(sessionRemovalStatus(error), `The terminal was closed, but the conversation was not deleted: ${reason}. It is still in saved history.`, {
+          code: "delete_failed_after_stop",
+          closedIds,
+          closedSessions,
+          tabs: listTabs(),
+          activeTabId: firstTab()?.id || null,
+          historyVersion: version,
+        });
+      }
+      throw sessionActionFailure(sessionRemovalStatus(error), `The conversation was not deleted: ${reason}.`, {
+        code: "delete_failed",
+        closedIds: [],
+        closedSessions: [],
+        tabs: listTabs(),
+        activeTabId: firstTab()?.id || null,
+        historyVersion: version,
+      });
+    }
+
+    sessionPathReservations.markDeleted(key);
+    forgetClosedRestorableSession(key);
+    sessionHistory.invalidate([entry.path]);
+    const version = bumpHistoryVersion("deleted");
+    return {
+      message: removed.method === "trash" ? "Session moved to trash." : "Session deleted.",
+      method: removed.method,
+      sessionPath: entry.path,
+      closedIds,
+      // The file is gone, so no closed tab left a saved conversation behind.
+      closedSessions: closedSessions.map((item) => ({ ...item, sessionPath: null })),
+      tabs: listTabs(),
+      activeTabId: firstTab()?.id || null,
+      historyVersion: version,
+    };
+  } finally {
+    if (liveTab) liveTab.sessionMutationOwner = false;
+    release();
+  }
+}
+
+function sessionTitleText(value) {
+  const name = sessionActionText(value, "name", 4096).replace(/\s+/g, " ");
+  if (name.length > SESSION_TITLE_MAX_CHARS) throw makeHttpError(400, `name must be at most ${SESSION_TITLE_MAX_CHARS} characters`);
+  return name;
+}
+
+/** `POST /api/tabs/history/rename`: rename a live thread through Pi, or a closed saved session offline. */
+async function renameSessionTargetData(body) {
+  const name = sessionTitleText(body.name);
+  const target = await resolveSessionActionTarget(body, { activity: false });
+  if (target.kind === "live") {
+    const tab = target.tab;
+    ensureNaturalConversationRouteAllowed(tab, "session renaming is blocked");
+    if (sessionPathReservations.isMutating(tabSessionPathKey(tab))) {
+      throw makeHttpError(409, "This conversation is being changed. Refresh and try again.");
+    }
+    const response = await tab.rpc.send({ type: "set_session_name", name });
+    if (response?.success === false) throw makeHttpError(409, response.error || "Pi could not rename this session.");
+    renameTab(tab, name, { source: "explicit" });
+    const file = tabRestorableSessionFile(tab);
+    if (file) sessionHistory.invalidate([file]);
+    return { name, tab: tabMeta(tab), tabs: listTabs(), historyVersion: bumpHistoryVersion("renamed") };
+  }
+
+  const { entry, revision } = target;
+  const key = sessionPathKey(entry.path);
+  const release = sessionPathReservations.reserveMutation([key]);
+  try {
+    if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+    await refreshUnknownSessionOwners();
+    if (liveSessionOwners(key).length) {
+      throw makeHttpError(409, "This conversation is open in a terminal. Refresh the sidebar and rename it there.");
+    }
+    await inspectSavedSessionEntry(entry, revision);
+    await renameSessionMetadata(entry.path, name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
+    sessionHistory.invalidate([entry.path]);
+  } finally {
+    release();
+  }
+  return { name, sessionPath: entry.path, historyVersion: bumpHistoryVersion("renamed") };
+}
+
+async function liveSessionTitleMessages(tab, actionToken) {
+  const response = await tab.rpc.send({ type: "get_messages" }, SESSION_TITLE_MESSAGES_TIMEOUT_MS);
+  if (response?.success === false) throw makeHttpError(409, "Could not read this thread's messages.");
+  // The tab may have switched conversations while the messages were read.
+  if (!tabs.has(tab.id) || !verifyTabActionToken(tab, actionToken, { activity: false })) {
+    throw makeHttpError(409, "This thread changed. Refresh and try again.");
+  }
+  return Array.isArray(response?.data?.messages) ? response.data.messages : [];
+}
+
+async function savedSessionTitleMessages(entry, revision) {
+  await inspectSavedSessionEntry(entry, revision);
+  const file = await open(entry.path, "r");
+  try {
+    const before = await file.stat({ bigint: true });
+    const messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk);
+    const after = await file.stat({ bigint: true });
+    if (!messages || before.size !== after.size || before.mtimeNs !== after.mtimeNs) {
+      throw makeHttpError(409, "Saved session changed. Refresh the sidebar and try again.");
+    }
+    return messages;
+  } finally {
+    await file.close().catch(() => {});
+  }
+}
+
+/**
+ * `POST /api/tabs/history/suggest-title`: return a suggested title for exactly
+ * one source, the target conversation's active-branch user messages or an
+ * explicit `draftText`. Never applies the title.
+ */
+async function suggestSessionTitleData(req, res, body) {
+  const hasDraft = body.draftText !== undefined && body.draftText !== null;
+  const hasTarget = hasSessionTargetFields(body);
+  if (hasDraft === hasTarget) throw makeHttpError(400, "Send exactly one source: a conversation target or draftText.");
+  let source;
+  if (hasDraft) {
+    source = { draftText: sessionActionText(body.draftText, "draftText", SESSION_TITLE_DRAFT_MAX_CHARS) };
+  } else {
+    const target = await resolveSessionActionTarget(body, { activity: false });
+    const messages = target.kind === "live"
+      ? await liveSessionTitleMessages(target.tab, body.actionToken)
+      : await savedSessionTitleMessages(target.entry, target.revision);
+    const userMessages = messages.filter((message) => message?.role === "user");
+    if (!userMessages.length) throw makeHttpError(400, "This conversation has no messages to summarize yet.");
+    source = { messages: userMessages };
+  }
+
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  req.once("aborted", abort);
+  res.once("close", () => { if (!res.writableEnded) abort(); });
+  const { suggestSessionTitle } = await import("../lib/server/session-title-suggestion.mjs");
+  let title;
+  try {
+    title = await suggestSessionTitle({ ...source, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw makeHttpError(499, "Title suggestion was cancelled.");
+    // The service owns its user-facing messages; anything else may carry excerpts.
+    if (Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode < 600) {
+      throw makeHttpError(error.statusCode, String(error.message || "Could not suggest a title."));
+    }
+    throw makeHttpError(502, "Could not suggest a title.");
+  }
+  if (typeof title !== "string" || !title.trim()) throw makeHttpError(502, "The title model returned no title.");
+  return { title: title.trim() };
 }
 
 function requestedTabId(req, url, body) {
@@ -12067,6 +12641,7 @@ const server = createServer(async (req, res) => {
       sendJson(res, 200, { ok: true, data: {
         tabs: await listTabsWithReconciledActivity(),
         historyBoot: sessionHistory ? bootIdentity : null,
+        historyVersion,
       } });
       return;
     }
@@ -12075,8 +12650,14 @@ const server = createServer(async (req, res) => {
       if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
       if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
       if (req.method === "GET") {
+        const version = historyVersion;
         const sessions = await sessionHistory.list();
-        sendJson(res, 200, { ok: true, data: { sessions, historyBoot: bootIdentity } }, { "cache-control": "private, no-store" });
+        sendJson(res, 200, { ok: true, data: {
+          sessions,
+          historyBoot: bootIdentity,
+          historyVersion: version,
+          canDelete: isLocalRequest(req),
+        } }, { "cache-control": "private, no-store" });
       } else {
         const body = await readJsonBody(req);
         let messages;
@@ -12270,8 +12851,28 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/tabs/close" && req.method === "POST") {
       const body = await readJsonBody(req);
-      const closed = await closeTabs(body.ids || body.tabIds || [], { allowEmpty: body.allowEmpty === true });
-      sendJson(res, 200, { ok: true, data: { closedIds: closed.map((tab) => tab.id), tabs: listTabs(), activeTabId: firstTab()?.id || null } });
+      sendJson(res, 200, { ok: true, data: await closeTabsRequestData(body) });
+      return;
+    }
+
+    if (url.pathname === "/api/tabs/history/delete" && req.method === "POST") {
+      requireSessionMutationRoute(req, url.pathname);
+      const body = await readSessionActionBody(req);
+      sendJson(res, 200, { ok: true, data: await deleteSavedSessionRequestData(body) }, { "cache-control": "private, no-store" });
+      return;
+    }
+
+    if (url.pathname === "/api/tabs/history/rename" && req.method === "POST") {
+      requireSessionMutationRoute(req, url.pathname);
+      const body = await readSessionActionBody(req);
+      sendJson(res, 200, { ok: true, data: await renameSessionTargetData(body) }, { "cache-control": "private, no-store" });
+      return;
+    }
+
+    if (url.pathname === "/api/tabs/history/suggest-title" && req.method === "POST") {
+      requireSessionMutationRoute(req, url.pathname);
+      const body = await readSessionActionBody(req);
+      sendJson(res, 200, { ok: true, data: await suggestSessionTitleData(req, res, body) }, { "cache-control": "private, no-store" });
       return;
     }
 

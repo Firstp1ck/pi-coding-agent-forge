@@ -1,5 +1,6 @@
 import { open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
+import { createHash } from "node:crypto";
 
 const SCAN_CONCURRENCY = 16;
 const IO_BUFFER_SIZE = 512 * 1024;
@@ -163,6 +164,17 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
   };
 }
 
+/**
+ * Opaque revision for one saved session file, derived from the same bigint
+ * stat fields that decide cache validity (`dev`, `ino`, `size`, `mtimeNs`,
+ * `ctimeNs`). Any append, rewrite or replacement produces a different value.
+ */
+export function sessionFileRevision(stats) {
+  if (!stats) return "";
+  const parts = [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].map((value) => String(value ?? ""));
+  return `r1.${createHash("sha256").update(parts.join(":")).digest("base64url").slice(0, 32)}`;
+}
+
 function matches(a, b) {
   return a.dev === b.dev && a.ino === b.ino && a.size === b.size &&
     a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
@@ -177,7 +189,14 @@ export async function sessionFolderMissing(cwd) {
   }
 }
 
-export async function scanSessionHistory({ root, customDir, cache, onFileScan, onCacheMutation }) {
+/**
+ * List saved Pi sessions under `root`, newest activity first.
+ *
+ * With `withRevision`, each entry also carries `revision`, the opaque stat
+ * revision (see `sessionFileRevision`) of the file version its metadata came
+ * from. Mutations compare it against a fresh stat before changing the file.
+ */
+export async function scanSessionHistory({ root, customDir, cache, onFileScan, onCacheMutation, withRevision = false }) {
   const directory = await realpath(root).catch(() => null);
   if (!directory) {
     if (cache?.size) {
@@ -207,7 +226,7 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
         if (await isFolderMissing(cached.meta.missingFolderCwd)) return null;
         // Folder returned; fall through and read the full file now.
       } else {
-        return cached.meta;
+        return withRevision && cached.meta ? { ...cached.meta, revision: sessionFileRevision(stats) } : cached.meta;
       }
     }
     if (cached) {
@@ -227,7 +246,8 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
         cache.set(file, { stats, meta });
         cacheMutated = true;
       }
-      return meta?.missingFolderCwd ? null : meta;
+      if (!meta || meta.missingFolderCwd) return null;
+      return withRevision ? { ...meta, revision: sessionFileRevision(current) } : meta;
     } catch {
       return null;
     } finally {
