@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -28,8 +28,27 @@ async function logEntries(file) {
   return text.split("\n").filter(Boolean).map(line => JSON.parse(line));
 }
 
+// Windows has no process groups and a slower cold start; follow session-fixture.mjs:
+// a longer, still bounded startup budget added to the test timeout, and a tree kill via taskkill.
+const isWindows = process.platform === "win32";
+const windowsStartupBudgetMs = 90_000;
+
+function killWindowsTree(pid) {
+  return new Promise(resolve => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
+  });
+}
+
 async function stopServer(child) {
   if (!child?.pid) return;
+  if (isWindows) {
+    const exited = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise(resolve => child.once("exit", resolve));
+    await killWindowsTree(child.pid);
+    await Promise.race([exited, delay(3_000)]);
+    return;
+  }
   const signalGroup = signal => {
     try { process.kill(-child.pid, signal); } catch (error) {
       if (error.code !== "ESRCH") throw error;
@@ -72,8 +91,16 @@ export const test = base.extend({
         PI_WEBUI_WORKSPACES_FILE: join(root, "workspaces.json"), PI_WEBUI_SESSION_SUMMARY_DIR: join(root, "summaries"),
         PI_WEBUI_UPDATE_TEST_HOME: coordinationRoot, PI_WEBUI_RPC_SUPERVISOR: "0",
         FAKE_PI_SESSION_OWNERSHIP: "1", FAKE_PI_TRANSCRIPT_JSON: "[]",
+        // Windows needs its system variables to run Node, and resolves the home and app data folders from
+        // these instead of HOME; point them at the disposable root so no real profile is read or written.
+        ...(isWindows ? {
+          SystemRoot: process.env.SystemRoot, windir: process.env.windir, ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT,
+          TEMP: join(root, "tmp"), TMP: join(root, "tmp"), USERPROFILE: join(root, "home"),
+          APPDATA: join(root, "appdata"), LOCALAPPDATA: join(root, "localappdata"),
+        } : {}),
       };
-      for (const directory of [agent, env.HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME, env.XDG_STATE_HOME, env.XDG_DATA_HOME, env.XDG_RUNTIME_DIR]) {
+      for (const directory of [agent, env.HOME, env.XDG_CONFIG_HOME, env.XDG_CACHE_HOME, env.XDG_STATE_HOME, env.XDG_DATA_HOME, env.XDG_RUNTIME_DIR,
+        ...(isWindows ? [env.TEMP, env.APPDATA, env.LOCALAPPDATA] : [])]) {
         await mkdir(directory, { recursive: true });
       }
       await writeFile(env.PI_WEBUI_SETTINGS_FILE, "{}\n");
@@ -90,11 +117,14 @@ await import(${JSON.stringify(pathToFileURL(join(packageRoot, "tests/fixtures/fa
       child = spawn(process.execPath, [
         join(packageRoot, "bin/pi-webui.mjs"), "--host", "127.0.0.1", "--port", new URL(baseURL).port,
         "--pi", wrapper, "--", "--session-dir", join(root, "sessions"),
-      ], { cwd: root, detached: true, stdio: ["ignore", "pipe", "pipe"], env });
+      ], { cwd: root, detached: !isWindows, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env });
       child.on("error", error => { spawnError = error; });
       for (const stream of [child.stdout, child.stderr]) stream.on("data", chunk => { output = (output + chunk).slice(-32_000); });
+      if (isWindows) info.setTimeout(info.timeout + windowsStartupBudgetMs);
       let ready = false;
-      for (let attempt = 0; attempt < 100 && child.exitCode === null && !spawnError; attempt += 1) {
+      const startupDeadline = Date.now() + windowsStartupBudgetMs;
+      const keepWaiting = attempt => (isWindows ? Date.now() < startupDeadline : attempt < 100);
+      for (let attempt = 0; keepWaiting(attempt) && child.exitCode === null && !spawnError; attempt += 1) {
         try {
           const response = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
           if (response.ok && (await response.json()).optionalFeatures?.ready !== false) { ready = true; break; }
@@ -127,8 +157,8 @@ await import(${JSON.stringify(pathToFileURL(join(packageRoot, "tests/fixtures/fa
         await stopServer(child);
         await info.attach("disposable server log", { body: output, contentType: "text/plain" });
       } finally {
-        await rm(root, { recursive: true, force: true });
-        await rm(coordinationRoot, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: isWindows ? 5 : 0 });
+        await rm(coordinationRoot, { recursive: true, force: true, maxRetries: isWindows ? 5 : 0 });
       }
     }
   },

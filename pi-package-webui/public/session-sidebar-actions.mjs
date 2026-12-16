@@ -111,3 +111,97 @@ export function titleSuggestionAvailability(target) {
 export function draftSuggestionExcerpt(text, limit = 2000) {
   return String(text || '').replace(/\s+/g, ' ').trim().slice(0, limit);
 }
+
+// ----- Confirmation binding ----------------------------------------------
+//
+// A destructive request may only act on what its confirmation described. These
+// helpers freeze that identity before the dialog opens and compare it with the
+// state after the dialog closes; any difference aborts instead of adapting.
+
+function hasRevision(entry) {
+  return entry?.revision !== undefined && entry?.revision !== null && entry?.revision !== '';
+}
+
+/**
+ * Whether a saved history entry may be offered for deletion. Requires the
+ * catalog's explicit `canDelete: true`, no per-entry restriction and a revision
+ * to confirm against. Unknown permission (not loaded, failed, older server) is no.
+ */
+export function savedEntryDeletable(catalogCanDelete, entry) {
+  return catalogCanDelete === true && Boolean(entry) && entry.canDelete !== false
+    && typeof entry.path === 'string' && entry.path !== ''
+    && typeof entry.id === 'string' && entry.id !== '' && hasRevision(entry);
+}
+
+/**
+ * The exact target a delete dialog described: the saved entry and revision and,
+ * for a live delete, the owning tab with its lifetime, conversation, activity
+ * token and the activity state named in the warning.
+ */
+export function deleteConfirmationIdentity({ session, tab = null, state = '' }) {
+  return Object.freeze({
+    sessionPath: session.path,
+    sessionId: session.id,
+    revision: session.revision,
+    tabId: tab ? tab.id : null,
+    createdAt: tab ? tab.createdAt ?? null : null,
+    tabSessionId: tab ? tab.sessionId || '' : null,
+    actionToken: tab ? tab.actionToken || '' : null,
+    state,
+  });
+}
+
+/**
+ * Why the current state no longer matches a confirmed delete, or '' when it
+ * still does. `owners` lists every live tab holding the conversation now.
+ * A saved-only confirmation never becomes a live delete.
+ */
+export function deleteIdentityConflict(confirmed, { session, owners = [], state = '' }) {
+  if (!confirmed) return 'gone';
+  if (!session || session.id !== confirmed.sessionId) return 'gone';
+  if (!hasRevision(session) || session.revision !== confirmed.revision) return 'revision';
+  if (owners.length > 1) return 'ambiguous';
+  const owner = owners[0] || null;
+  if (!confirmed.tabId) return owner ? 'opened' : '';
+  if (!owner || owner.id !== confirmed.tabId || (owner.createdAt ?? null) !== confirmed.createdAt
+    || (owner.sessionId || '') !== confirmed.tabSessionId) return 'replaced';
+  if (!confirmed.actionToken || (owner.actionToken || '') !== confirmed.actionToken) return 'activity';
+  if (state !== confirmed.state) return 'activity';
+  return '';
+}
+
+/** The delete request for a confirmed identity. History-only deletes carry no live identifiers. */
+export function deleteRequestBody(confirmed) {
+  return {
+    confirmed: true,
+    sessionPath: confirmed.sessionPath,
+    sessionId: confirmed.sessionId,
+    revision: confirmed.revision,
+    ...(confirmed.tabId ? { tabId: confirmed.tabId, actionToken: confirmed.actionToken } : {}),
+  };
+}
+
+/** What a close confirmation (or a quick close) decided about one tab. */
+export function closeConfirmationSnapshot(tab, warningLines = []) {
+  return Object.freeze({
+    id: tab.id,
+    sessionId: tab.sessionId || '',
+    createdAt: tab.createdAt ?? null,
+    actionToken: tab.actionToken || '',
+    warning: warningLines.join('\n'),
+  });
+}
+
+/** Why a tab no longer matches its close snapshot, or '' when it still does. */
+export function closeSnapshotConflict(snapshot, tab, warningLines = []) {
+  if (!tab) return '';
+  if ((tab.sessionId || '') !== snapshot.sessionId || (tab.createdAt ?? null) !== snapshot.createdAt) return 'replaced';
+  if ((tab.actionToken || '') !== snapshot.actionToken) return 'activity';
+  if (warningLines.join('\n') !== snapshot.warning) return 'activity';
+  return '';
+}
+
+/** Optional action tokens keyed by tab ID, taken from the confirmed snapshots only. */
+export function closeActionTokens(snapshots) {
+  return Object.fromEntries(snapshots.filter(snapshot => snapshot.actionToken).map(snapshot => [snapshot.id, snapshot.actionToken]));
+}
