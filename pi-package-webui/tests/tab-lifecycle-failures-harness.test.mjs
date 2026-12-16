@@ -178,6 +178,7 @@ function pidAlive(pid) {
       piRpcEnvironment, attachRpcToTab, resetTabActivity, gitLiveWatcher,
       workspaceFilesLiveWatcher, primeTabRpc, tabActivitySnapshot,
       rememberTabState, writeNativeRestartMarker, assertRestoredPiState,
+      supervisedChild,
     } = deps;
     ${extractFn("beginTabTransition")}
     ${extractFn("directStopFailureDetail")}
@@ -224,6 +225,7 @@ function pidAlive(pid) {
     resetNaturalConversationMode: () => {},
     resetCodexFastMode: () => {},
     supervisedTabMetadata: () => ({}),
+    supervisedChild: () => ({}),
     piRpcEnvironment: () => ({}),
     attachRpcToTab: (tab, rpc) => { tab.rpc = rpc; },
     resetTabActivity: () => {},
@@ -316,14 +318,17 @@ function pidAlive(pid) {
   const closeTabSrc = extractFn("closeTab");
   let reattachedCount = 0;
   let workspaceResubscribed = 0;
+  let watcherUnsubscribed = 0;
+  let rememberedUndo = 0;
   let closeStopShouldFail = true;
   const closeTabsMap = new Map();
   const buildCloseHarness = new Function(
     "deps",
     `
-      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab } = deps;
+      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab, sessionPathReservations, tabSessionPathKey, tabRestorableSessionFile, sanitizeError } = deps;
       ${beginTransitionFn}
       ${invalidateFn}
+      ${extractFn("directStopFailureDetail")}
       ${closeTabSrc}
       return { closeTab, beginTabTransition };
     `,
@@ -334,9 +339,9 @@ function pidAlive(pid) {
     options: { noSession: true },
     safeRpcData: async () => ({ ok: false }),
     STATUS_RPC_TIMEOUT_MS: 1000,
-    rememberClosedRestorableTab: () => {},
-    gitLiveWatcher: { unsubscribe: () => {} },
-    workspaceFilesLiveWatcher: { unsubscribe: () => {}, subscribe: () => { workspaceResubscribed += 1; } },
+    rememberClosedRestorableTab: () => { rememberedUndo += 1; },
+    gitLiveWatcher: { unsubscribe: () => { watcherUnsubscribed += 1; } },
+    workspaceFilesLiveWatcher: { unsubscribe: () => { watcherUnsubscribed += 1; }, subscribe: () => { workspaceResubscribed += 1; } },
     recordEvent: () => {},
     sendSseToClient: () => {},
     evictSlowSseClient: () => {},
@@ -347,6 +352,10 @@ function pidAlive(pid) {
       tab.rpc = rpc;
       tab.rpcUnsubscribe = () => {};
     },
+    sessionPathReservations: { isMutating: () => false },
+    tabSessionPathKey: () => "",
+    tabRestorableSessionFile: () => undefined,
+    sanitizeError: (error) => error?.message || String(error),
   });
   const fencedCloseTab = {
     id: "tab-fenced-close",
@@ -374,7 +383,29 @@ function pidAlive(pid) {
   assert.equal(fencedCloseTab.transitionInFlight, null, "failed close must clear the close transition token");
   assert.equal(fencedCloseTab.transitionGeneration, 4, "failed close must keep transitionGeneration advanced");
   assert.equal(reattachedCount, 1, "failed close must re-attach the surviving RPC event listener");
-  assert.equal(workspaceResubscribed, 1, "failed close must re-subscribe workspaceFilesLiveWatcher");
+  assert.equal(watcherUnsubscribed, 0, "watchers must stay subscribed until the stop is confirmed");
+  assert.equal(workspaceResubscribed, 0, "a close that never released watchers must not subscribe them twice");
+  assert.equal(rememberedUndo, 0, "a failed close must not offer Undo for a tab that is still open");
+
+  // The direct transport resolves { ok: false } instead of throwing when the process tree survives.
+  const unconfirmedStopTab = {
+    id: "tab-unconfirmed-stop",
+    title: "Unconfirmed Stop",
+    cwd: "/workspace/unconfirmed",
+    closing: false,
+    transitionGeneration: 0,
+    transitionInFlight: null,
+    sseClients: new Set(),
+    rpcUnsubscribe: () => {},
+    rpc: { stop: async () => ({ ok: false, timedOut: true }), dispose: () => { throw new Error("must not dispose"); } },
+  };
+  closeTabsMap.set(unconfirmedStopTab.id, unconfirmedStopTab);
+  await assert.rejects(() => closeTab(unconfirmedStopTab.id), (error) => error.statusCode === 500 && /still open/.test(error.message));
+  assert.equal(closeTabsMap.has(unconfirmedStopTab.id), true, "an unconfirmed stop must keep the tab registered");
+  assert.equal(unconfirmedStopTab.closing, false);
+  assert.equal(rememberedUndo, 0, "an unconfirmed stop must not offer Undo");
+  assert.equal(watcherUnsubscribed, 0);
+  closeTabsMap.delete(unconfirmedStopTab.id);
 
   // Reload and CWD transitions must succeed on the surviving tab after rejected stop().
   const reloadTx = beginTabTransition(fencedCloseTab, "reload");

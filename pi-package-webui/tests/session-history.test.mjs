@@ -41,7 +41,8 @@ test("history is read-only, scoped, and can be rebuilt without a WebUI tab", asy
   await writeFile(path.join(header.cwd, "broken.jsonl"), "not a session");
   await symlink(file, path.join(header.cwd, "alias.jsonl"));
   const entries = await history.list();
-  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString() }]);
+  assert.match(entries[0]?.revision || "", /^r1\./);
+  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString(), revision: entries[0].revision }]);
   assert.deepEqual(opened, []);
   await assert.rejects(history.open({ sessionPath: secret, sessionId: header.id }), { statusCode: 409 });
 });
@@ -556,4 +557,52 @@ test("createSessionHistory persists scan cache to disk and invalidates on change
   const fourth = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
   const fourthList = await fourth.list();
   assert.deepEqual(fourthList.map((entry) => entry.title), ["Alpha Renamed"]);
+});
+
+test("history entries carry a stat revision that changes when the file changes", async t => {
+  const { history, file } = await fixture(t);
+  const [before] = await history.list();
+  await writeFile(file, (await readFile(file, "utf8")) + "\n" + JSON.stringify({ type: "session_info", name: "Renamed" }));
+  const [after] = await history.list();
+  assert.notEqual(after.revision, before.revision);
+  assert.equal(after.title, "Renamed");
+});
+
+test("invalidate drops a mutated file and repeats scans that overlapped the mutation", async t => {
+  const { history, file, selection } = await fixture(t);
+  await history.list();
+  assert.equal(history.findEntry(file)?.id, "saved");
+  // Start a scan, delete the file while it runs, then invalidate: the
+  // response must reflect the deletion, never the pre-mutation state.
+  const listing = history.list();
+  await rm(file);
+  history.invalidate([file]);
+  assert.equal(history.findEntry(file), null, "the catalog forgets the file immediately");
+  assert.deepEqual(await listing, []);
+  await assert.rejects(history.open(selection), { statusCode: 409 });
+});
+
+test("a mutation reservation blocks launches, and a deleted path never relaunches", async t => {
+  const { history, selection, file, opened } = await fixture(t);
+  await history.list();
+  const key = history.reservations.key(file);
+  const release = history.reservations.reserveMutation([key]);
+  await assert.rejects(history.open(selection), { statusCode: 409 });
+  release();
+  assert.deepEqual(opened, []);
+
+  // A launcher that lost a race against a delete must not let Pi create a new file.
+  history.reservations.markDeleted(key);
+  await rm(file);
+  let launched = false;
+  await assert.rejects(history.openOnce(file, () => { launched = true; }), { statusCode: 404 });
+  assert.equal(launched, false);
+
+  // An open in progress makes a concurrent delete or rename fail fast.
+  let finish;
+  const pending = history.openOnce(path.join(path.dirname(file), "other.jsonl"), () => new Promise(resolve => { finish = resolve; }));
+  assert.throws(() => history.reservations.reserveMutation([history.reservations.key(path.join(path.dirname(file), "other.jsonl"))]), { statusCode: 409 });
+  await delay(0);
+  finish({ id: "other" });
+  assert.deepEqual(await pending, { id: "other" });
 });
