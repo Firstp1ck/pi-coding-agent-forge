@@ -88,7 +88,8 @@ test('restores a paused transcript and scrolls the sidebar after saved sessions 
   });
   await page.goto(ownership.baseURL);
   const chat = page.locator('#chat');
-  const shelves = page.locator('.session-shelves');
+  // Each sidebar list scrolls on its own; saved sessions live in the Settled list.
+  const shelves = page.locator('[data-session-shelf-body="settled"]');
   await expect(chat).toContainText('Question 79');
   await page.locator('[data-session-shelf-toggle="settled"]').click();
   await page.locator('[data-history-more]').click();
@@ -107,7 +108,7 @@ test('restores a paused transcript and scrolls the sidebar after saved sessions 
   await expect.poll(() => top(shelves)).toBe(offset);
   await expect.poll(() => top(chat)).toBe(500);
   await page.screenshot({ path: info.outputPath('positions.png') });
-  const highlight = await page.addStyleTag({ content: '.session-shelves, #chat { outline: 2px solid #20baa6; outline-offset: -2px; }' });
+  const highlight = await page.addStyleTag({ content: '[data-session-shelf-body="settled"], #chat { outline: 2px solid #20baa6; outline-offset: -2px; }' });
   await page.screenshot({ path: info.outputPath('positions-marked.png') });
   await highlight.evaluate(node => node.remove());
   await page.locator('#jumpToLatestButton').click();

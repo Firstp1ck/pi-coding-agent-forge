@@ -48,7 +48,8 @@ test('new tab choices stay reachable in focused navigation', async ({ page, owne
   await page.addInitScript(() => localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused' })));
   await page.goto(ownership.baseURL);
   await expect(page.locator('#focusedWorkspace')).toBeVisible();
-  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-close`).click();
+  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[1].id}"] .terminal-tab-button`).first().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: /^Close terminal/ }).click();
   await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(1);
   await page.locator('#promptInput').fill('retained draft');
   await checkMenu(page);

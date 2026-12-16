@@ -1,0 +1,379 @@
+/**
+ * Browser-local sidebar organization keyed by stable conversation identity.
+ *
+ * The v1 shelf record (`pi-webui-session-shelves-v1`) stays unchanged so an
+ * older client can still read it. Everything that must survive tab ID changes,
+ * first saves and server restarts lives in this separate record instead.
+ */
+export const SESSION_ORGANIZATION_STORAGE_KEY = "pi-webui-session-organization-v1";
+export const SESSION_ORGANIZATION_LIMITS = Object.freeze({ entries: 20_000, title: 200, id: 512, path: 4096, serialized: 12 * 1024 * 1024 });
+
+const PLACES = ["top", "settled"];
+
+function validString(value, max) {
+  return typeof value === "string" && value.length > 0 && value.length <= max && !value.includes("\u0000");
+}
+
+function validSerial(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+/** Drive-letter paths are case-insensitive and accept either separator. */
+export function sameSessionPath(left, right) {
+  if (!left || !right) return false;
+  if (left === right) return true;
+  const windows = /^[a-z]:[\\/]|^\\\\/i;
+  if (!windows.test(left) || !windows.test(right)) return false;
+  const normalize = value => value.replace(/\//g, "\\").toLowerCase();
+  return normalize(left) === normalize(right);
+}
+
+function normalizeRef(ref) {
+  if (!ref || typeof ref !== "object") return null;
+  const result = {};
+  if (validString(ref.draftId, SESSION_ORGANIZATION_LIMITS.id)) {
+    result.draftId = ref.draftId;
+    return result;
+  }
+  if (validString(ref.sessionId, SESSION_ORGANIZATION_LIMITS.id)) result.sessionId = ref.sessionId;
+  if (validString(ref.path, SESSION_ORGANIZATION_LIMITS.path)) result.path = ref.path;
+  if (validString(ref.tabId, SESSION_ORGANIZATION_LIMITS.id) && validString(ref.boot, SESSION_ORGANIZATION_LIMITS.id)) {
+    result.tabId = ref.tabId;
+    result.boot = ref.boot;
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+/**
+ * Two references name the same conversation when their session IDs agree and
+ * their saved paths do not contradict each other. Without a session ID, a saved
+ * path or a boot-scoped tab ID identifies it. Drafts match only by draft ID.
+ */
+export function sessionRefsMatch(entry, ref) {
+  if (!entry || !ref) return false;
+  if (entry.draftId || ref.draftId) return Boolean(entry.draftId) && entry.draftId === ref.draftId;
+  if (entry.sessionId && ref.sessionId) {
+    return entry.sessionId === ref.sessionId && (!entry.path || !ref.path || sameSessionPath(entry.path, ref.path));
+  }
+  if (entry.path && ref.path) return sameSessionPath(entry.path, ref.path);
+  if (entry.tabId && ref.tabId) return entry.tabId === ref.tabId && entry.boot === ref.boot;
+  return false;
+}
+
+function normalizeMark(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  if (!validString(value.boot, SESSION_ORGANIZATION_LIMITS.id) || !validSerial(value.serial)) return undefined;
+  const at = Number.isSafeInteger(value.at) && value.at > 0 ? value.at : null;
+  return { boot: value.boot, serial: value.serial, at };
+}
+
+function decodeEntry(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid");
+  const ref = normalizeRef(value);
+  if (!ref) throw new Error("invalid");
+  const entry = { ...ref };
+  if (value.place !== undefined) {
+    if (!PLACES.includes(value.place)) throw new Error("invalid");
+    entry.place = value.place;
+  }
+  if (value.pin !== undefined) {
+    if (!Number.isSafeInteger(value.pin) || value.pin <= 0) throw new Error("invalid");
+    entry.pin = value.pin;
+  }
+  if (value.title !== undefined) {
+    if (!validString(value.title, SESSION_ORGANIZATION_LIMITS.title)) throw new Error("invalid");
+    entry.title = value.title;
+  }
+  if (value.mark !== undefined) {
+    const mark = normalizeMark(value.mark);
+    if (!mark) throw new Error("invalid");
+    entry.mark = mark;
+  }
+  return entry;
+}
+
+function readRecord(storage) {
+  const empty = { entries: [], pinSerial: 0, blockedReason: null };
+  let raw;
+  try {
+    raw = storage?.getItem(SESSION_ORGANIZATION_STORAGE_KEY) ?? null;
+  } catch {
+    return { ...empty, blockedReason: "unavailable" };
+  }
+  if (raw === null) return empty;
+  if (typeof raw !== "string" || raw.length > SESSION_ORGANIZATION_LIMITS.serialized) return { ...empty, blockedReason: "invalid-storage" };
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid");
+    if (Number.isSafeInteger(value.v) && value.v > 1) return { ...empty, blockedReason: "future-storage" };
+    if (value.v !== 1 || !Array.isArray(value.entries) || value.entries.length > SESSION_ORGANIZATION_LIMITS.entries
+      || !validSerial(value.pinSerial)) throw new Error("invalid");
+    const entries = value.entries.map(decodeEntry);
+    const pinSerial = Math.max(value.pinSerial, ...entries.map(entry => entry.pin || 0));
+    return { entries, pinSerial, blockedReason: null };
+  } catch {
+    return { ...empty, blockedReason: "invalid-storage" };
+  }
+}
+
+function isEmptyEntry(entry) {
+  return !entry.place && !entry.pin && !entry.title;
+}
+
+/**
+ * @param {{ storage?: Storage }} options
+ * Rows passed to `reconcile` have the shape
+ * `{ ref, kind: "live"|"saved"|"draft", state, serial?, activityAt?, legacySettled? }`
+ * where `state` is input, working, done, failed, idle, saved or draft.
+ */
+export function createSessionOrganization({ storage } = {}) {
+  const loaded = readRecord(storage);
+  const entries = loaded.entries;
+  let pinSerial = loaded.pinSerial;
+  const blockedReason = loaded.blockedReason;
+  let persistence = { ok: blockedReason === null, reason: blockedReason };
+  let batchDepth = 0;
+  let dirty = false;
+
+  function serialize() {
+    return JSON.stringify({ v: 1, pinSerial, entries: entries.map(entry => ({ ...entry, ...(entry.mark && { mark: { ...entry.mark } }) })) });
+  }
+
+  function persist() {
+    if (batchDepth > 0) {
+      dirty = true;
+      return { ...persistence };
+    }
+    dirty = false;
+    // An unreadable or newer record may belong to another client. Keep it.
+    if (blockedReason) return { ...persistence };
+    try {
+      const serialized = serialize();
+      if (serialized.length > SESSION_ORGANIZATION_LIMITS.serialized) throw new Error("limit");
+      storage.setItem(SESSION_ORGANIZATION_STORAGE_KEY, serialized);
+      persistence = { ok: true, reason: null };
+    } catch {
+      persistence = { ok: false, reason: "unavailable" };
+    }
+    return { ...persistence };
+  }
+
+  function batch(run) {
+    batchDepth += 1;
+    try {
+      return run();
+    } finally {
+      batchDepth -= 1;
+      if (batchDepth === 0 && dirty) persist();
+    }
+  }
+
+  function indexOf(ref) {
+    const normalized = normalizeRef(ref);
+    return normalized ? entries.findIndex(entry => sessionRefsMatch(entry, normalized)) : -1;
+  }
+
+  function ensure(ref) {
+    const normalized = normalizeRef(ref);
+    if (!normalized) return null;
+    const index = entries.findIndex(entry => sessionRefsMatch(entry, normalized));
+    if (index >= 0) return entries[index];
+    if (entries.length >= SESSION_ORGANIZATION_LIMITS.entries) return null;
+    const entry = { ...normalized };
+    entries.push(entry);
+    return entry;
+  }
+
+  /** Learns newer identity fields, such as the first saved path or a restarted tab ID. */
+  function learn(entry, ref) {
+    const normalized = normalizeRef(ref);
+    if (!normalized || normalized.draftId) return false;
+    let changed = false;
+    for (const field of ["sessionId", "path", "tabId", "boot"]) {
+      if (normalized[field] && entry[field] !== normalized[field]) {
+        entry[field] = normalized[field];
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  function drop(entry) {
+    const index = entries.indexOf(entry);
+    if (index >= 0) entries.splice(index, 1);
+  }
+
+  function result(ok, reason) {
+    return ok ? { ...persistence } : { ok: false, reason };
+  }
+
+  function woken(entry, row, boot) {
+    if (row.state === "input" || row.state === "working") return true;
+    const mark = entry.mark;
+    if (!mark) return false;
+    if (mark.boot === boot) return validSerial(row.serial) && row.serial > mark.serial;
+    // Completion serials restart with each server boot. Compare durable activity instead.
+    return Number.isSafeInteger(row.activityAt) && Number.isSafeInteger(mark.at) && row.activityAt > mark.at;
+  }
+
+  return {
+    get persistence() { return { ...persistence }; },
+    entry(ref) {
+      const index = indexOf(ref);
+      return index >= 0 ? structuredClone(entries[index]) : null;
+    },
+    batch,
+    /** Pins put a row first in the top list, newest pin first, without changing its placement. */
+    pin(ref) {
+      const entry = ensure(ref);
+      if (!entry) return result(false, normalizeRef(ref) ? "limit" : "invalid-ref");
+      entry.pin = ++pinSerial;
+      return persist();
+    },
+    unpin(ref) {
+      const index = indexOf(ref);
+      if (index < 0 || !entries[index].pin) return { ...persistence };
+      delete entries[index].pin;
+      if (isEmptyEntry(entries[index])) entries.splice(index, 1);
+      return persist();
+    },
+    /**
+     * Explicit settlement clears the pin unless `keepPin` (an opened saved row keeps
+     * its pin); `mark` scopes the choice to the activity it settled.
+     */
+    settle(ref, { boot, serial = 0, activityAt = null, keepPin = false } = {}) {
+      const entry = ensure(ref);
+      if (!entry) return result(false, normalizeRef(ref) ? "limit" : "invalid-ref");
+      entry.place = "settled";
+      if (!keepPin) delete entry.pin;
+      const mark = normalizeMark({ boot, serial, at: activityAt });
+      if (mark) entry.mark = mark;
+      else delete entry.mark;
+      return persist();
+    },
+    /** Explicit Unsettle, or an opened saved row that should stay in the top list. */
+    unsettle(ref) {
+      const entry = ensure(ref);
+      if (!entry) return result(false, normalizeRef(ref) ? "limit" : "invalid-ref");
+      entry.place = "top";
+      delete entry.mark;
+      return persist();
+    },
+    setTitle(ref, title) {
+      const normalized = normalizeRef(ref);
+      if (!normalized?.draftId) return result(false, "invalid-ref");
+      const value = typeof title === "string" ? title.trim() : "";
+      if (value && !validString(value, SESSION_ORGANIZATION_LIMITS.title)) return result(false, "invalid-title");
+      const entry = value ? ensure(normalized) : entries[indexOf(normalized)];
+      if (!entry) return value ? result(false, "limit") : { ...persistence };
+      if (value) entry.title = value;
+      else {
+        delete entry.title;
+        if (isEmptyEntry(entry)) drop(entry);
+      }
+      return persist();
+    },
+    /** Replaces one entry with a snapshot from `entry()`, for Undo. A null snapshot removes it. */
+    restore(ref, snapshot) {
+      const index = indexOf(ref);
+      if (index >= 0) entries.splice(index, 1);
+      if (snapshot) {
+        const entry = decodeEntry(snapshot);
+        learn(entry, ref);
+        entries.push(entry);
+        if (entry.pin) pinSerial = Math.max(pinSerial, entry.pin);
+      }
+      return persist();
+    },
+    /** Delete or discard: forget only the target. */
+    remove(ref) {
+      const index = indexOf(ref);
+      if (index < 0) return { ...persistence };
+      entries.splice(index, 1);
+      return persist();
+    },
+    /** Moves a draft's local title, pin and placement to the conversation it started. */
+    transfer(fromRef, toRef) {
+      const index = indexOf(fromRef);
+      const target = normalizeRef(toRef);
+      if (index < 0 || !target) return { ...persistence };
+      const [source] = entries.splice(index, 1);
+      const existing = entries.findIndex(entry => sessionRefsMatch(entry, target));
+      if (existing >= 0) entries.splice(existing, 1);
+      const moved = { ...target };
+      if (source.pin) moved.pin = source.pin;
+      if (source.place) moved.place = source.place;
+      if (source.mark) moved.mark = source.mark;
+      if (!isEmptyEntry(moved)) entries.push(moved);
+      return persist();
+    },
+    /**
+     * Forgets choices whose conversation no longer exists. Each source can only
+     * prove absence for its own kind, and only from a complete catalog.
+     */
+    prune({ refs = [], liveComplete = false, savedComplete = false, draftsComplete = false } = {}) {
+      const present = Array.from(refs, normalizeRef).filter(Boolean);
+      let changed = false;
+      for (let index = entries.length - 1; index >= 0; index -= 1) {
+        const entry = entries[index];
+        if (present.some(ref => sessionRefsMatch(entry, ref))) continue;
+        // A tab-only identity belongs to an unsaved terminal, so only live tabs can hold it.
+        const removable = entry.draftId ? draftsComplete
+          : entry.sessionId || entry.path ? liveComplete && savedComplete
+            : liveComplete;
+        if (!removable) continue;
+        entries.splice(index, 1);
+        changed = true;
+      }
+      return changed ? persist() : { ...persistence };
+    },
+    /**
+     * Assigns rows to the pinned, top, working and settled lists. Wakes stale
+     * settlement and remembers placements for stable live identities.
+     */
+    reconcile(rows = [], { boot = null } = {}) {
+      const output = { pinned: [], top: [], working: [], settled: [] };
+      batch(() => {
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const ref = normalizeRef(row?.ref);
+          const index = ref ? entries.findIndex(entry => sessionRefsMatch(entry, ref)) : -1;
+          let entry = index >= 0 ? entries[index] : null;
+          if (entry && row.kind !== "draft" && learn(entry, ref)) dirty = true;
+          let section;
+          if (row.kind === "draft") section = "top";
+          else if (row.kind === "saved") section = "settled";
+          else if (row.state === "input") section = "top";
+          else if (row.state === "working") section = "working";
+          else if (entry?.place === "settled") section = "settled";
+          else if (entry?.place === "top") section = "top";
+          else section = row.legacySettled ? "settled" : "top";
+
+          if (row.kind === "live" && entry?.place === "settled" && boot && woken(entry, row, boot)) {
+            entry.place = "top";
+            delete entry.mark;
+            dirty = true;
+            section = row.state === "working" ? "working" : "top";
+          }
+          // Remember where each stable live conversation sits, so a restart or
+          // a new tab ID does not apply first-visit defaults to it again.
+          if (row.kind === "live" && ref?.sessionId && boot && !entry?.place && (section === "top" || section === "settled")) {
+            entry = ensure(ref);
+            if (entry) {
+              entry.place = section;
+              if (section === "settled") entry.mark = { boot, serial: validSerial(row.serial) ? row.serial : 0, at: Number.isSafeInteger(row.activityAt) ? row.activityAt : null };
+              dirty = true;
+            }
+          }
+          const projected = { row, section, pin: entry?.pin || 0, title: entry?.title || "" };
+          if (projected.pin) output.pinned.push(projected);
+          else output[section].push(projected);
+        }
+      });
+      output.pinned.sort((left, right) => right.pin - left.pin);
+      return output;
+    },
+    snapshot() {
+      return { v: 1, pinSerial, entries: structuredClone(entries), persistence: { ...persistence } };
+    },
+  };
+}

@@ -8,13 +8,19 @@ const body = (page, section) => page.locator(`[data-session-shelf-body="${sectio
 const header = (page, section) => page.locator(`[data-session-shelf-toggle="${section}"]`);
 const row = (page, id) => page.locator(`#tabBar [data-tab-id="${id}"]`);
 
+async function openGroupMenu(page, section) {
+  await body(page, section).locator('.terminal-tab-group-button').first().click({ button: 'right' });
+  await expect(page.getByRole('menu')).toBeVisible();
+}
+
 async function ready(page, ownership, preferences = {}) {
   await page.addInitScript(prefs => {
     if (!localStorage.getItem('pi-webui-shell-preferences-v1')) localStorage.setItem('pi-webui-shell-preferences-v1', JSON.stringify({ v: 1, desktopLayout: 'focused', ...prefs }));
   }, preferences);
   await page.goto(ownership.baseURL);
   await expect(page.locator('.focused-composer-model-value')).toContainText('fake-model');
-  await expect(body(page, 'inbox')).toBeVisible();
+  await expect(body(page, 'top')).toBeVisible();
+  await expect(header(page, 'top')).toHaveCount(0);
 }
 
 async function settle(page, id) {
@@ -30,7 +36,7 @@ test('Settle and Restore organize sessions without stopping them or discarding d
     if (request.method() === 'POST' && /\/api\/(abort|close|tabs)/.test(new URL(request.url()).pathname)) mutations.push(request.url());
   });
   await page.locator('#promptInput').fill('Keep my unfinished draft');
-  await expect(header(page, 'inbox')).toContainText('2');
+  await expect(body(page, 'top').locator('[data-tab-id]')).toHaveCount(2);
   await expect(header(page, 'settled')).toHaveAttribute('aria-expanded', 'false');
   await settle(page, first.id);
   await expect(header(page, 'settled')).toBeFocused();
@@ -43,7 +49,7 @@ test('Settle and Restore organize sessions without stopping them or discarding d
   await expect(body(page, 'settled')).toBeVisible();
   await expect(row(page, first.id).locator('[data-settlement-action="restore"]')).toBeVisible();
   await row(page, first.id).locator('[data-settlement-action="restore"]').click();
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
   expect(mutations).toEqual([]);
   expect((await ownership.api('/api/tabs')).tabs.find(tab => tab.id === first.id).running).toBe(true);
   await expect(page.locator('#newTabButton')).toBeVisible();
@@ -53,19 +59,19 @@ test('Settle and Restore organize sessions without stopping them or discarding d
   await page.screenshot({ path: info.outputPath('shelves-light.png') });
 });
 
-test('background input wakes a settled session into Inbox and preserves approval routing', async ({ page, ownership }) => {
+test('background input wakes a settled session into the top list and preserves approval routing', async ({ page, ownership }) => {
   await ready(page, ownership);
   const background = ownership.tabs[1];
   await settle(page, background.id);
   await ownership.api('/api/prompt?tab=' + background.id, { message: 'fixture mobile blocker', requestId: 'shelves-blocker-12345678' });
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
+  await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
   await expect(row(page, background.id).locator('[data-settlement-action="settle"]')).toBeDisabled();
   await row(page, background.id).locator('.terminal-tab-button').click();
   await expect(page.locator('#extensionDialog')).toBeVisible();
   await page.locator('#extensionDialog').getByRole('button', { name: 'Yes', exact: true }).click();
 });
 
-test('work wakes a settled session and completed work returns to Inbox without being consumed', async ({ page, ownership }, info) => {
+test('work wakes a settled session and completed work returns to the top list without being consumed', async ({ page, ownership }, info) => {
   const finished = (await ownership.api('/api/tabs', {})).tab;
   await ready(page, ownership);
   await settle(page, finished.id);
@@ -76,7 +82,7 @@ test('work wakes a settled session and completed work returns to Inbox without b
   await expect(row(page, background.id).locator('[data-settlement-action="settle"]')).toBeDisabled();
   await page.screenshot({ path: info.outputPath('shelves-working.png') });
   await ownership.api('/api/abort?tab=' + background.id, {});
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
+  await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
   await expect(body(page, 'settled').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(0);
 });
 
@@ -88,7 +94,7 @@ test('completion while the browser is away clears settlement on reload', async (
   await ownership.api('/api/prompt?tab=' + background.id, { message: 'fixture continuity delayed stream', requestId: 'shelves-offline-12345678' });
   await expect.poll(async () => (await ownership.api('/api/tabs')).tabs.find(tab => tab.id === background.id)?.activity?.completionSerial, { timeout: 16_000 }).toBeGreaterThan(0);
   await page.goto(ownership.baseURL);
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1);
+  await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1);
   await expect(body(page, 'settled').locator('[data-tab-id]')).toHaveCount(0);
 });
 
@@ -104,7 +110,10 @@ test('shelves preserve unique grouped members and restore Classic, top and phone
   expect(new Set(await fragments.evaluateAll(nodes => nodes.map(node => node.dataset.customGroupId))).size).toBe(1);
   await expect(row(page, first.id)).toHaveCount(1);
   await expect(row(page, second.id)).toHaveCount(1);
-  await expect(body(page, 'settled').locator('.terminal-tab-group-close')).toHaveAccessibleName(/sessions in Settled/);
+  await expect(page.locator('#tabBar .terminal-tab-group-close, #tabBar .terminal-tab-close')).toHaveCount(0);
+  await openGroupMenu(page, 'settled');
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Open thread', 'Pin all', 'Unsettle all', 'Close terminal']);
+  await page.keyboard.press('Escape');
   const ids = await page.locator('#tabBar [id]').evaluateAll(nodes => nodes.map(node => node.id));
   expect(new Set(ids).size).toBe(ids.length);
   await page.setViewportSize({ width: 1100, height: 750 });
@@ -122,29 +131,34 @@ test('shelves preserve unique grouped members and restore Classic, top and phone
   await expect(page.locator('.session-shelves')).toHaveCount(0);
 });
 
-test('long sidebar lists scroll without visible scrollbar tracks and keep keyboard targets reachable', async ({ page, ownership }, info) => {
+test('long sidebar lists scroll in their own list with thin tracks and keep both toggles reachable', async ({ page, ownership }, info) => {
   for (let index = 0; index < 6; index += 1) await ownership.api('/api/tabs', {});
   await page.setViewportSize({ width: 1440, height: 500 });
   await ready(page, ownership);
-  const list = page.locator('.session-shelves');
-  await expect(body(page, 'inbox').locator('[data-tab-id]')).toHaveCount(8);
-  await expect(list).toHaveCSS('scrollbar-width', 'none');
+  const root = page.locator('.session-shelves');
+  const list = body(page, 'top');
+  await expect(list.locator('[data-tab-id]')).toHaveCount(8);
+  await expect(list).toHaveCSS('scrollbar-width', 'thin');
+  await expect(root).toHaveCSS('overflow-y', 'hidden');
   await expect(page.locator('.focused-navigation')).toHaveCSS('scrollbar-width', 'none');
   await expect.poll(() => list.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
   await list.hover();
   await page.mouse.wheel(0, 600);
   await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  const viewport = await root.boundingBox();
+  for (const section of ['working', 'settled']) {
+    const target = await header(page, section).boundingBox();
+    expect(target.y).toBeGreaterThanOrEqual(viewport.y - 1);
+    expect(target.y + target.height).toBeLessThanOrEqual(viewport.y + viewport.height + 1);
+  }
+  const before = await list.evaluate(node => node.scrollTop);
   await header(page, 'settled').focus();
-  const viewport = await list.boundingBox();
-  const target = await header(page, 'settled').boundingBox();
-  expect(target.y).toBeGreaterThanOrEqual(viewport.y - 1);
-  expect(target.y + target.height).toBeLessThanOrEqual(viewport.y + viewport.height + 1);
   await header(page, 'settled').press('Space');
   await expect(header(page, 'settled')).toHaveAttribute('aria-expanded', 'true');
-  await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   const after = await header(page, 'settled').boundingBox();
-  expect(after.y + after.height).toBeLessThanOrEqual(viewport.y + viewport.height + 1);
-  await page.screenshot({ path: info.outputPath('shelves-scrollbar-hidden.png') });
+  expect(after.y).toBeGreaterThanOrEqual(viewport.y - 1);
+  expect(await list.evaluate(node => node.scrollTop)).toBeLessThanOrEqual(before);
+  await page.screenshot({ path: info.outputPath('shelves-independent-scroll.png') });
 });
 
 
@@ -156,7 +170,7 @@ test('replacing the conversation in a settled tab restores its current sidebar i
   await page.locator('#newSessionButton').click();
   await expect(page.locator('#confirmationDialog')).toBeVisible();
   await page.locator('#confirmationConfirmButton').click();
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
   await expect(body(page, 'settled').locator('[data-tab-id]')).toHaveCount(0);
 });
 
@@ -168,10 +182,11 @@ test('closing a group fragment closes only its visible members and preserves the
   await settle(page, second.id);
   await header(page, 'settled').click();
   const closed = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/api/tabs/close');
-  await body(page, 'settled').locator('.terminal-tab-group-close').click();
+  await openGroupMenu(page, 'settled');
+  await page.getByRole('menu').getByRole('menuitem', { name: /^Close terminal/ }).click();
   expect((await closed).postDataJSON().ids).toEqual([second.id]);
   await expect(body(page, 'settled').locator('[data-tab-id]')).toHaveCount(0);
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+  await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
   await expect(page.locator('#promptInput')).toHaveValue('Keep the other group member');
   expect((await ownership.api('/api/tabs')).tabs.map(tab => tab.id)).toEqual([first.id]);
 });
@@ -190,7 +205,7 @@ test('focused session remains visible when background work moves it between over
   await expect(control).toBeFocused();
   await expect(control).toBeInViewport({ ratio: 1 });
   await ownership.api('/api/abort?tab=' + background.id, {});
-  await expect(body(page, 'inbox').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
+  await expect(body(page, 'top').locator(`[data-tab-id="${background.id}"]`)).toHaveCount(1, { timeout: 16_000 });
   await expect(control).toBeFocused();
   await expect(control).toBeInViewport({ ratio: 1 });
 });
@@ -199,7 +214,7 @@ test('metadata refresh preserves deliberate wheel scrolling away from retained f
   for (let index = 0; index < 6; index += 1) await ownership.api('/api/tabs', {});
   await page.setViewportSize({ width: 1440, height: 600 });
   await ready(page, ownership);
-  const list = page.locator('.session-shelves');
+  const list = body(page, 'top');
   const control = row(page, ownership.tabs[1].id).locator('.terminal-tab-button');
   await control.focus();
   await list.hover();
