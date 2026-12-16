@@ -25,7 +25,7 @@ test('opening a saved thread with zero live tabs keeps it settled across reloads
   await expect(page.locator('#tabBar [data-tab-id]')).toHaveCount(1);
   const selected = shelf(page, 'settled').locator('[data-tab-id] [aria-selected="true"]');
   await expect(selected).toBeVisible();
-  await expect(shelf(page, 'inbox').locator('[data-tab-id]')).toHaveCount(0);
+  await expect(shelf(page, 'top').locator('[data-tab-id]')).toHaveCount(0);
   const { tabs } = await ownership.api('/api/tabs');
   expect(tabs.map(t => t.sessionFile)).toEqual([ownership.sessionPath]);
   await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
@@ -35,7 +35,7 @@ test('opening a saved thread with zero live tabs keeps it settled across reloads
   await expect(page.locator('#tabBar [data-saved-session]')).toHaveCount(0);
 });
 
-test('Unsettle moves a saved session to Inbox without replacing the selected session or its draft', async ({ page, ownership }, info) => {
+test('Unsettle moves a saved session to the top list without replacing the selected session or its draft', async ({ page, ownership }, info) => {
   await page.goto(ownership.baseURL);
   await expect(page.locator('#chat')).toContainText('fake answer');
   await page.locator('#promptInput').fill('Keep this conversation selected');
@@ -44,17 +44,18 @@ test('Unsettle moves a saved session to Inbox without replacing the selected ses
   await settled(page).click();
   const saved = shelf(page, 'settled').getByRole('button', { name: /^Unsettle Ownership resume target/ });
   await expect(saved).toBeVisible();
-  await page.locator('[data-session-shelf-toggle="inbox"]').click();
+  // The top list has no header and cannot be collapsed.
+  await expect(page.locator('[data-session-shelf-toggle="top"], [data-session-shelf-toggle="inbox"]')).toHaveCount(0);
   await saved.click();
-  await expect(shelf(page, 'inbox')).toBeVisible();
-  await expect(shelf(page, 'inbox').locator('[data-tab-id]')).toHaveCount(3);
+  await expect(shelf(page, 'top')).toBeVisible();
+  await expect(shelf(page, 'top').locator('[data-tab-id]')).toHaveCount(3);
   await expect(settled(page)).toContainText('0');
   await expect(current).toHaveAttribute('data-tab-id', activeId);
   await expect(page.locator('#promptInput')).toHaveValue('Keep this conversation selected');
   const opened = (await ownership.api('/api/tabs')).tabs.filter(tab => tab.sessionFile === ownership.sessionPath);
   expect(opened).toHaveLength(1);
   const row = `[data-tab-id="${opened[0].id}"]`;
-  await shelf(page, 'inbox').locator(row).locator('[data-settlement-action="settle"]').click();
+  await shelf(page, 'top').locator(row).locator('[data-settlement-action="settle"]').click();
   const live = shelf(page, 'settled').locator(row);
   await live.getByRole('tab').click();
   await expect(live.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
@@ -66,9 +67,9 @@ test('Unsettle moves a saved session to Inbox without replacing the selected ses
   await sidebar.screenshot({ path: info.outputPath('unsettle-marked.png') });
   await frame.evaluate(node => node.remove());
   await control.press('Enter');
-  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
+  await expect(shelf(page, 'top').locator(row)).toBeVisible();
   await page.reload();
-  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
+  await expect(shelf(page, 'top').locator(row)).toBeVisible();
 });
 
 test('a pending or failed scan cannot look like an empty history', async ({ page, ownership }, info) => {
@@ -99,7 +100,7 @@ test('first catalog settles saved idle sessions while work and pending input sta
   await ownership.api('/api/prompt?tab=' + blocked.id, { message: 'fixture mobile blocker', requestId: 'history-blocker-12345678' });
   await page.goto(ownership.baseURL);
   await expect(shelf(page, 'working').locator(`[data-tab-id="${working.id}"]`)).toBeVisible();
-  await expect(shelf(page, 'inbox').locator(`[data-tab-id="${blocked.id}"]`)).toContainText('Input needed');
+  await expect(shelf(page, 'top').locator(`[data-tab-id="${blocked.id}"]`)).toContainText('Input needed');
   await expect(settled(page)).toContainText('1');
   await settled(page).click();
   const row = `[data-tab-id="${idle.id}"]`;
@@ -107,7 +108,7 @@ test('first catalog settles saved idle sessions while work and pending input sta
   await page.locator('.session-shelves').screenshot({ path: info.outputPath('live-threads.png') });
   await shelf(page, 'settled').locator(row).locator('[data-settlement-action="restore"]').click();
   await page.reload();
-  await expect(shelf(page, 'inbox').locator(row)).toBeVisible();
+  await expect(shelf(page, 'top').locator(row)).toBeVisible();
   await expect(settled(page)).toContainText('0');
 });
 

@@ -1,3 +1,5 @@
+/* The unnamed top list takes the free height; Working and Settled stay anchored
+   at the bottom with their own scrollers, so their toggles are always reachable. */
 .session-shelves {
   display: flex;
   flex: 1 1 auto;
@@ -6,36 +8,53 @@
   min-width: 0;
   min-height: 0;
   max-width: 100%;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
-  scrollbar-gutter: auto;
+  overflow: hidden;
   color: var(--text);
 }
 
-.session-shelves::-webkit-scrollbar { display: none; }
-
-.session-shelves .session-shelf {
-  flex: 0 0 auto;
+.session-shelves .session-shelf-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
   min-width: 0;
-  max-width: 100%;
-  padding-bottom: 0.75rem;
+  min-height: 0;
+  padding-block: 0.25rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
-.session-shelves .session-shelf[data-session-shelf="settled"] {
-  margin-top: auto;
-  padding-bottom: 0;
+.session-shelves .session-shelf-top {
+  flex: 1 1 auto;
+  padding-top: 0;
+}
+
+.session-shelves .session-shelf {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 0.5rem;
   border-top: 1px solid var(--focused-rule, var(--border));
 }
 
+.session-shelves .session-shelf > .session-shelf-body {
+  flex: 0 1 auto;
+  max-height: clamp(6rem, 28vh, 20rem);
+}
+
+.session-shelves .session-shelf-body[hidden] { display: none; }
+
 .session-shelves .session-shelf-header {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.4rem;
   width: 100%;
   min-width: 0;
   min-height: 1.875rem;
-  padding: 0.3rem 0.4rem;
+  padding: 0.45rem 0.4rem;
   border: 0;
   border-radius: 0.4rem;
   background: transparent;
@@ -63,12 +82,10 @@
 }
 
 .session-shelves .session-shelf-chevron {
-  display: inline-grid;
-  flex: 0 0 0.75rem;
-  place-items: center;
+  flex: 0 0 0.875rem;
+  width: 0.875rem;
+  height: 0.875rem;
   color: var(--muted);
-  font-size: 1rem;
-  line-height: 1;
 }
 
 .session-shelves .session-shelf-header[aria-expanded="true"] .session-shelf-chevron {
@@ -89,20 +106,18 @@
   padding: 0.125rem 0.35rem;
   border-radius: 0.5rem;
   background: var(--focused-hover, var(--panel-2));
+  color: var(--muted);
   font-weight: 600;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-.session-shelves .session-shelf-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  min-width: 0;
-  padding-block: 0.25rem;
+.session-shelves .session-shelf-empty {
+  margin: 0;
+  padding: 0.375rem 0.85rem;
+  color: var(--muted);
+  font-size: var(--text-xs, 0.75rem);
 }
-
-.session-shelves .session-shelf-body[hidden] { display: none; }
 
 .session-shelves .session-shelf-body > :is(.terminal-tab, .terminal-tab-group) {
   flex: 0 0 auto;
@@ -110,6 +125,31 @@
   min-width: 0;
   max-width: 100%;
 }
+
+/* Rows open their menu by long press, so the browser must not start text selection or callouts. */
+.session-shelves [data-sidebar-key] {
+  -webkit-touch-callout: none;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.session-shelves .session-context-target {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.session-shelves .terminal-tab-saved .terminal-tab-title { font-weight: 500; }
+.session-shelves .terminal-tab-saved .terminal-tab-meta { color: var(--muted); }
+
+.session-shelves .terminal-tab-pin-marker {
+  display: inline-flex;
+  flex: none;
+  margin-left: auto;
+  padding-inline: 0.25rem;
+  color: var(--accent);
+}
+
+.session-shelves .terminal-tab-pin-marker svg { width: 0.8rem; height: 0.8rem; }
 
 /* Reserve each action independently, including the optional Settle/Unsettle control. */
 #focusedWorkspace .session-shelves .terminal-tab-actions,
@@ -131,29 +171,23 @@
   font-size: var(--text-xs, 0.75rem);
   font-weight: 600;
 }
-#focusedWorkspace #tabBar .session-shelves .terminal-tab-actions:has([data-saved-unsettle]) {
-  grid-column: 1 / -1;
-  margin-inline-end: 4px;
-}
 
 @media (forced-colors: active) {
   .session-shelves .session-shelf-header:focus-visible { outline-color: Highlight; }
+  .session-shelves .session-context-target { outline-color: Highlight; }
 }
 
+/* Compact rows have no close button: Close lives in the context menu. */
 #focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr);
 }
-#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1 / -1; }
+#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1; }
 #focusedWorkspace #tabBar .session-shelves .terminal-tab-actions {
   grid-column: 1;
   justify-self: end;
+  margin-inline-end: 4px;
   border-left: 0;
-}
-#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-close {
-  grid-column: 2;
-  grid-row: 2;
-  min-height: 28px;
 }
 
 #tabBar .terminal-tab-draft > .terminal-tab-button {
@@ -170,13 +204,114 @@
   white-space: nowrap;
 }
 
-#focusedWorkspace #tabBar .session-shelves .terminal-tab.terminal-tab-draft:not(.terminal-tab-group):not(.terminal-tab-subagent) > .terminal-tab-button {
-  grid-column: 1;
+.session-context-menu {
+  position: fixed;
+  z-index: 1000;
+  width: min(15rem, calc(100vw - 10px));
+  max-height: calc(100vh - 10px);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--panel);
+  box-shadow: var(--shadow, 0 12px 36px rgb(0 0 0 / 0.3));
+  color: var(--text);
+  font-size: var(--text-sm, 0.8125rem);
 }
 
-#focusedWorkspace #tabBar .session-shelves .terminal-tab.terminal-tab-draft:not(.terminal-tab-group):not(.terminal-tab-subagent) > .terminal-tab-close {
-  grid-row: 1;
+.session-context-menu[hidden] { display: none; }
+
+.session-context-heading {
+  padding: 0.45rem 0.6rem 0.55rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.session-context-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 2.2rem;
+  padding: 0.5rem 0.6rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transform: none;
+}
+
+.session-context-item svg { width: 1rem; height: 1rem; flex: none; color: var(--muted); }
+.session-context-item:disabled { opacity: 0.5; cursor: default; }
+.session-context-item:enabled:is(:hover, :focus-visible) {
+  outline: none;
+  background: var(--focused-hover, var(--panel-2));
+}
+.session-context-item.danger,
+.session-context-item.danger svg { color: var(--danger); }
+.session-context-item.danger:enabled:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--danger) 12%, var(--panel));
+}
+
+.session-context-rule {
+  margin: 4px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+@media (pointer: coarse) {
+  .session-context-item { min-height: 2.6rem; }
+}
+
+@media (forced-colors: active) {
+  .session-context-item:enabled:is(:hover, :focus-visible) { outline: 2px solid Highlight; }
+}
+
+.session-rename-dialog {
+  width: min(24rem, 92vw);
+  padding: 1.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.9rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow, 0 20px 50px rgb(0 0 0 / 0.2));
+}
+
+.session-rename-dialog::backdrop { background: rgb(8 10 28 / 0.45); }
+.session-rename-dialog h2 { margin: 0 0 0.5rem; font-size: var(--text-lg, 1.05rem); overflow-wrap: anywhere; }
+.session-rename-target,
+.session-rename-disclosure { margin: 0 0 0.75rem; color: var(--muted); font-size: var(--text-sm, 0.8125rem); overflow-wrap: anywhere; }
+.session-rename-label { display: block; margin-bottom: 0.3rem; font-size: var(--text-xs, 0.75rem); font-weight: 600; }
+.session-rename-input {
+  width: 100%;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--panel-2, var(--panel));
+  color: var(--text);
+  font: inherit;
+}
+.session-rename-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+.session-rename-suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+}
+.session-rename-suggest[hidden] { display: none; }
+.session-rename-note { color: var(--muted); font-size: var(--text-xs, 0.75rem); }
+.session-rename-disclosure { font-size: var(--text-xs, 0.75rem); }
+.session-rename-error { margin: 0 0 0.75rem; color: var(--danger); font-size: var(--text-sm, 0.8125rem); overflow-wrap: anywhere; }
+.session-rename-error[hidden] { display: none; }
+.session-rename-actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
 
 .draft-storage-status {
   margin: 0;

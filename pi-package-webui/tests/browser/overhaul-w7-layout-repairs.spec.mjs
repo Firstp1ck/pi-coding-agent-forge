@@ -60,7 +60,8 @@ for (const [layout, navigation] of [['focused', 'left'], ['focused', 'top'], ['c
     await open(page, ownership, { layout, navigation });
     await expect(page.locator('#focusedWorkspace'))[layout === 'focused' ? 'toBeVisible' : 'toBeHidden']();
     const controls = page.locator('#tabBar .terminal-tab-split-button, #tabBar .terminal-tab-summary-button, #tabBar .terminal-tab-close');
-    await expect(controls).toHaveCount(6);
+    // Compact left-navigation rows move Close into the context menu.
+    await expect(controls).toHaveCount(layout === 'focused' && navigation === 'left' ? 4 : 6);
     await page.screenshot({ path: info.outputPath(`terminal-${layout}-${navigation}.png`), animations: 'disabled' });
     expectUsable(await measureTargets(controls, info, 'terminal-actions'));
     for (const button of await controls.all()) await button.click({ trial: true });
