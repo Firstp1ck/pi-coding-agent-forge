@@ -25,7 +25,7 @@ import { createSessionShelves } from "./session-shelves.mjs";
 import { createSessionOrganization, sameSessionPath } from "./session-organization.mjs";
 import { createSessionContextMenu, sessionMenuIcon } from "./session-context-menu.mjs";
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
-import { closeWarningLines, deleteConfirmationCopy, draftSuggestionExcerpt, isBusyTarget, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
+import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, isBusyTarget, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
 import { buildWorkspaceChoices, filterWorkspaceChoices } from "./workspace-choices.mjs";
 import { createFocusedComposerDisclosure } from "./focused-composer-disclosure.mjs";
@@ -1863,6 +1863,10 @@ const sessionOrganization = createSessionOrganization({ storage: browserStorage 
 // Server catalog generation from GET /api/tabs; a newer value invalidates loaded history.
 let historyVersion = null;
 let savedHistoryVersion = null;
+// Delete permission from the last complete history response; null means unknown, which never permits deletion.
+let savedCanDelete = null;
+// Rename and suggestion routes are local-only. false means the server said so; null means not known to be refused.
+const remoteTitleSupport = { rename: null, suggest: null };
 // Deleted on the server, but possibly still listed until a history read succeeds.
 const deletedSessionPaths = new Set();
 let sidebarProjection = null;
@@ -19259,6 +19263,9 @@ async function refreshSavedSessions({ force = false } = {}) {
       throw new Error("The server changed while loading saved sessions.");
     }
     savedSessions = data.sessions;
+    savedCanDelete = data.canDelete === true;
+    if (data.canRename === false) remoteTitleSupport.rename = false;
+    if (data.canSuggest === false) remoteTitleSupport.suggest = false;
     savedHistoryVersion = data.historyVersion ?? null;
     if (savedHistoryVersion !== null && historyVersion === null) historyVersion = savedHistoryVersion;
     // A fresh catalog confirms which deleted files are gone.
@@ -19480,6 +19487,22 @@ function sidebarMenuHoldsGroup(groupKey) {
   return control?.closest(".terminal-tab-group")?.dataset.groupKey === groupKey;
 }
 
+/** Permission comes only from a complete, current catalog that explicitly allows it. */
+function savedSessionDeletable(session) {
+  return Boolean(historyBoot) && historyStatus === "ready" && !deletedSessionPaths.has(session?.path)
+    && savedEntryDeletable(savedCanDelete, session);
+}
+
+/** Live tabs holding a saved conversation now, matched by path or session ID. */
+function liveOwnersOfSession(session) {
+  return tabs.filter(tab => sameSessionPath(tabSessionPath(tab), session.path) || (session.id && tab.sessionId === session.id));
+}
+
+/** Remembers a local-only refusal so the sidebar stops offering the action on this server. */
+function noteTitleRouteRefusal(error, kind) {
+  if (error?.statusCode === 403) remoteTitleSupport[kind] = false;
+}
+
 function sidebarTargetFor(item) {
   const { row } = item;
   const pinnedCount = sidebarProjection?.pinned.length || 0;
@@ -19487,26 +19510,28 @@ function sidebarTargetFor(item) {
     const text = !activeTabId && draftConversations.activeId === row.draft.id ? elements.promptInput.value : row.draft.text;
     return {
       kind: "draft", title: draftDisplayTitle(row.draft, item), folder: row.draft.cwd || "No project", state: "draft",
-      pinned: Boolean(item.pin), pinnedCount, canRename: true, canSuggest: agentBackend !== "omp", draftText: text,
+      pinned: Boolean(item.pin), pinnedCount, canRename: true, canSuggest: agentBackend !== "omp" && remoteTitleSupport.suggest !== false, draftText: text,
     };
   }
   if (row.kind === "saved") {
     const session = row.session;
     return {
       kind: "saved", title: threadDisplayTitle(session.title) || "Saved conversation", folder: session.cwd, state: "saved",
-      settled: true, pinned: Boolean(item.pin), pinnedCount, canDelete: session.canDelete === true, canRename: Boolean(historyBoot),
-      canSuggest: Boolean(historyBoot), hasMessages: session.hasMessages !== false,
+      settled: true, pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session),
+      canRename: Boolean(historyBoot) && remoteTitleSupport.rename !== false,
+      canSuggest: Boolean(historyBoot) && remoteTitleSupport.suggest !== false, hasMessages: session.hasMessages !== false,
     };
   }
   const tab = row.tab;
   const indicator = tabIndicator(tab);
   const saved = savedSessionForTab(tab);
-  const canDelete = saved ? saved.canDelete === true
-    : Boolean(historyBoot && tab.sessionId && tab.hasSavedSession && historyStatus !== "ready");
+  // Only a matched, permitted catalog entry and a token binding this tab's activity allow a live delete.
+  const canDelete = Boolean(saved && tab.sessionId && tab.actionToken && savedSessionDeletable(saved));
   return {
     kind: "live", title: threadDisplayTitle(tab.title) || "Thread", folder: tab.workspaceKind === "no-project" ? "No Project" : normalizeDisplayPath(tab.cwd || "") || "No folder",
     state: row.state, settled: item.section === "settled", pinned: Boolean(item.pin), pinnedCount, canDelete,
-    canRename: agentBackend !== "omp", canSuggest: agentBackend !== "omp", hasMessages: Boolean(tab.conversationStarted) || Boolean(saved),
+    canRename: agentBackend !== "omp" && remoteTitleSupport.rename !== false,
+    canSuggest: agentBackend !== "omp" && remoteTitleSupport.suggest !== false, hasMessages: Boolean(tab.conversationStarted) || Boolean(saved),
     splitAvailable: tabs.length > 1 && !embeddedSplitMode, summaryAvailable: hasAvailableCommand("summary", { tabId: tab.id }),
     agentWorking: indicator.state === "working" || activityForTab(tab).isWorking,
     pendingInput: tabPendingBlockerCount(tab) > 0, runners: Boolean(tabAppRunnerRunningRun(tab)), workflows: workflowRunningCountForTab(tab.id) > 0,
@@ -19693,8 +19718,13 @@ function settleFromMenu(tab) {
 // ----- Rename and AI title suggestions -------------------------------------
 
 async function requestTitleSuggestion(body, signal) {
-  const response = await api("/api/tabs/history/suggest-title", { method: "POST", scoped: false, body, signal, timeoutMs: 60_000 });
-  return typeof response.data?.title === "string" ? response.data.title : "";
+  try {
+    const response = await api("/api/tabs/history/suggest-title", { method: "POST", scoped: false, body, signal, timeoutMs: 60_000 });
+    return typeof response.data?.title === "string" ? response.data.title : "";
+  } catch (error) {
+    noteTitleRouteRefusal(error, "suggest");
+    throw error;
+  }
 }
 
 /** Identifies the exact conversation a rename or suggestion request may touch. */
@@ -19748,7 +19778,12 @@ async function openSidebarRename(key) {
     } : null,
     suggestUnavailable,
     async save(name) {
-      await api("/api/tabs/history/rename", { method: "POST", scoped: false, body: { name, ...sidebarRequestTarget(row) } });
+      try {
+        await api("/api/tabs/history/rename", { method: "POST", scoped: false, body: { name, ...sidebarRequestTarget(row) } });
+      } catch (error) {
+        noteTitleRouteRefusal(error, "rename");
+        throw error;
+      }
     },
   });
   if (saved === null) return;
@@ -19769,12 +19804,15 @@ function promoteDraftOrganization(draftId, tab) {
   const draftItem = sidebarItem(`draft:${draftId}`);
   const title = draftItem?.title || sessionOrganization.entry({ draftId })?.title || "";
   reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
-  if (!title || agentBackend === "omp") return;
+  if (!title || agentBackend === "omp" || remoteTitleSupport.rename === false) return;
   void api("/api/tabs/history/rename", {
     method: "POST", scoped: false, body: { name: title, tabId: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) },
   }).then(() => {
     applyTabMetadata({ id: tab.id, title, titleSource: "explicit" });
-  }).catch(error => addEvent(`The draft title could not be applied to the new thread: ${error.message || error}`, "warn"));
+  }).catch(error => {
+    noteTitleRouteRefusal(error, "rename");
+    addEvent(`The draft title could not be applied to the new thread: ${error.message || error}`, "warn");
+  });
 }
 
 // ----- Delete --------------------------------------------------------------
@@ -19788,9 +19826,36 @@ function deleteFailureClosures(error) {
   return { closedIds: [...new Set(closedIds.filter(id => typeof id === "string"))], closedSessions, tabs: nextTabs };
 }
 
+const DELETE_CONFLICT_MESSAGES = {
+  gone: "This conversation changed or was removed while you were confirming. Nothing was deleted.",
+  revision: "This conversation was saved again while you were confirming. Nothing was deleted. Review it and try again.",
+  ambiguous: "This conversation is open in more than one terminal. Nothing was deleted.",
+  opened: "This conversation was opened in a terminal while you were confirming. Nothing was deleted. Use the terminal's menu to delete it.",
+  replaced: "This thread changed or closed while you were confirming. Nothing was deleted.",
+  activity: "This thread's activity changed while you were confirming. Nothing was deleted. Review it and try again.",
+};
+
+/** Refreshes tabs and history, failing closed when either read fails. */
+async function refreshDeleteState() {
+  const tabsRefreshed = await refreshTabs().then(() => true, () => false);
+  const historyRefreshed = await refreshSavedSessions({ force: true });
+  return tabsRefreshed && historyRefreshed;
+}
+
+/** The current state of a conversation, compared with what a delete dialog described. */
+function currentDeleteState(path, sessionId) {
+  const session = savedSessionForPath(path, sessionId);
+  if (!session) return { session: null, owners: [], state: "" };
+  const owners = liveOwnersOfSession(session);
+  const owner = owners.length === 1 ? owners[0] : null;
+  return { session, owners, state: owner ? sessionShelfRecord(owner).state : owners.length ? "" : "saved" };
+}
+
 /**
  * Direct delete of a live or saved conversation with one informed confirmation.
- * State is refreshed before the dialog, and always reconciled afterwards.
+ * State is refreshed before the dialog and again after it. The request carries
+ * only the identity, revision and activity token the dialog described; any
+ * change in between aborts, and a saved row is never promoted to a live delete.
  */
 async function deleteSidebarSession(key) {
   const initial = sidebarItem(key);
@@ -19799,15 +19864,13 @@ async function deleteSidebarSession(key) {
   const sessionId = initialRow.kind === "saved" ? initialRow.session.id : initialRow.tab.sessionId || "";
   const path = initialRow.kind === "saved" ? initialRow.session.path : tabSessionPath(initialRow.tab);
   const order = visibleSidebarKeys();
-  const tabsRefreshed = await refreshTabs().then(() => true, () => false);
-  const historyRefreshed = await refreshSavedSessions({ force: true });
-  if (!tabsRefreshed || !historyRefreshed) {
+  if (!(await refreshDeleteState())) {
     addEvent("Could not confirm the current state of this conversation. Nothing was deleted.", "error");
     return;
   }
   const session = savedSessionForPath(path, sessionId);
   const tab = initialRow.kind === "live" ? tabs.find(item => item.id === initialRow.tab.id) : null;
-  if (initialRow.kind === "live" && (!tab || (tab.sessionId || "") !== sessionId)) {
+  if (initialRow.kind === "live" && (!tab || (tab.sessionId || "") !== sessionId || tab.createdAt !== initialRow.tab.createdAt)) {
     addEvent("This thread changed or closed. Open its menu again.", "error");
     return;
   }
@@ -19816,28 +19879,49 @@ async function deleteSidebarSession(key) {
     renderTabs();
     return;
   }
-  if (session.canDelete !== true) {
+  if (!savedSessionDeletable(session) || (tab && !tab.actionToken)) {
     addEvent("This conversation cannot be deleted from here.", "error");
     renderTabs();
     return;
   }
-  // A live terminal may hold the conversation even when the row was saved-only.
-  const liveTab = tab || tabs.find(item => sameSessionPath(tabSessionPath(item), session.path)) || null;
-  const currentKey = liveTab ? `tab:${liveTab.id}` : `saved:${session.path}`;
-  const current = sidebarItem(currentKey) || initial;
-  const target = { ...sidebarTargetFor(current), title: threadDisplayTitle(liveTab?.title || session.title) || "this conversation", folder: session.cwd };
+  const owners = liveOwnersOfSession(session);
+  if (owners.length > 1 || (tab && owners[0]?.id !== tab.id)) {
+    addEvent(DELETE_CONFLICT_MESSAGES.ambiguous, "error");
+    renderTabs();
+    return;
+  }
+  if (!tab && owners.length) {
+    // The row was saved-only when chosen; the user must see and confirm the live terminal instead.
+    addEvent("This conversation is now open in a terminal. Nothing was deleted. Use the terminal's menu to delete it.", "error");
+    renderTabs();
+    return;
+  }
+  const currentKey = tab ? `tab:${tab.id}` : `saved:${session.path}`;
+  const current = sidebarItem(currentKey);
+  if (!current) {
+    addEvent(DELETE_CONFLICT_MESSAGES.gone, "error");
+    renderTabs();
+    return;
+  }
+  // Describe the freshly read activity, not the last rendered row, and bind the request to it.
+  const state = tab ? sessionShelfRecord(tab).state : "saved";
+  const target = { ...sidebarTargetFor(current), state, title: threadDisplayTitle(tab?.title || session.title) || "this conversation", folder: session.cwd };
+  const confirmedIdentity = deleteConfirmationIdentity({ session, tab, state });
   const copy = deleteConfirmationCopy(target);
   const confirmed = await appConfirm({ ...copy, undoable: false });
   if (!confirmed) return;
-  const latestTab = liveTab ? tabs.find(item => item.id === liveTab.id) : null;
-  if (liveTab && (!latestTab || (latestTab.sessionId || "") !== sessionId)) {
-    addEvent("This thread changed while you were confirming. Nothing was deleted.", "error");
+  if (!(await refreshDeleteState())) {
+    addEvent("Could not confirm the current state of this conversation. Nothing was deleted.", "error");
     return;
   }
-  const body = {
-    confirmed: true, sessionPath: session.path, sessionId: session.id, revision: session.revision,
-    ...(latestTab ? { tabId: latestTab.id, actionToken: latestTab.actionToken } : {}),
-  };
+  const conflict = deleteIdentityConflict(confirmedIdentity, currentDeleteState(confirmedIdentity.sessionPath, confirmedIdentity.sessionId));
+  if (conflict) {
+    addEvent(DELETE_CONFLICT_MESSAGES[conflict] || DELETE_CONFLICT_MESSAGES.gone, "error");
+    renderTabs();
+    return;
+  }
+  const latestTab = tab ? tabs.find(item => item.id === confirmedIdentity.tabId) || null : null;
+  const body = deleteRequestBody(confirmedIdentity);
   const title = target.title;
   historyRequest++;
   try {
@@ -20118,6 +20202,9 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     historyRequest++;
     historyStatus = "initial";
     savedSessions = [];
+    savedCanDelete = null;
+    remoteTitleSupport.rename = null;
+    remoteTitleSupport.suggest = null;
     historyLimit = HISTORY_PAGE_SIZE;
     if (historyBoot) {
       // A blank, newly created terminal has no saved conversation yet.
@@ -20887,10 +20974,6 @@ function closeVisibilityNote(ref) {
     : " It is saved but not listed in Settled.";
 }
 
-function closeIdentity(tab) {
-  return `${tab.sessionId || ""}\u0000${tab.createdAt || ""}`;
-}
-
 async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false } = {}) {
   const targetIds = [...new Set(tabIds.filter(Boolean))];
   let targetTabs = targetIds.map((id) => tabs.find((item) => item.id === id)).filter(Boolean);
@@ -20898,18 +20981,19 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
   // Closing one idle tab is routine and reversible (its session stays resumable), so it closes at
   // once with an Undo instead of a confirmation. Anything with running work still asks first.
   const quickClose = targetTabs.length === 1 && !tabHasCloseWarning(targetTabs[0]) && allowQuickClose;
+  // Bind the close to the identity, activity token and warnings the user saw (or, for a quick close, that were checked).
+  let snapshots = targetTabs.map(tab => closeConfirmationSnapshot(tab, closeWarningLines([closeTargetForTab(tab)])));
   if (!quickClose) {
-    const confirmedBusy = new Set(targetTabs.filter(tabHasCloseWarning).map(tab => tab.id));
-    const identities = new Map(targetTabs.map(tab => [tab.id, closeIdentity(tab)]));
     if (!(await confirmCloseTerminalTabs(targetTabs, label))) return;
-    const current = targetTabs.map(tab => tabs.find(item => item.id === tab.id)).filter(Boolean);
-    if (current.some(tab => identities.get(tab.id) !== closeIdentity(tab))) {
-      addEvent("A thread changed while you were confirming. Nothing was closed.", "error");
+    const current = targetTabs.map(tab => tabs.find(item => item.id === tab.id) || null);
+    const changed = snapshots.some((snapshot, index) => current[index]
+      && closeSnapshotConflict(snapshot, current[index], closeWarningLines([closeTargetForTab(current[index])])));
+    if (changed) {
+      addEvent("A thread changed while you were confirming. Nothing was closed. Review it and try again.", "error");
       return;
     }
-    // The user agreed to stop specific work; ask again if more became busy meanwhile.
-    if (current.some(tab => tabHasCloseWarning(tab) && !confirmedBusy.has(tab.id)) && !(await confirmCloseTerminalTabs(current, label))) return;
-    targetTabs = current;
+    snapshots = snapshots.filter((_, index) => current[index]);
+    targetTabs = current.filter(Boolean);
     if (!targetTabs.length) return;
   }
   const sidebarOrder = fromSidebar ? visibleSidebarKeys() : [];
@@ -20918,7 +21002,7 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     return [tab.id, { tab, ref, entry: sessionOrganization.entry(ref) }];
   }));
   const ids = targetTabs.map(tab => tab.id);
-  const actionTokens = Object.fromEntries(targetTabs.filter(tab => tab.actionToken).map(tab => [tab.id, tab.actionToken]));
+  const actionTokens = closeActionTokens(snapshots);
 
   const closedActiveTab = targetTabs.some((tab) => tab.id === activeTabId);
   const closedActiveCwd = closedActiveTab ? tabs.find((tab) => tab.id === activeTabId)?.cwd || "" : "";

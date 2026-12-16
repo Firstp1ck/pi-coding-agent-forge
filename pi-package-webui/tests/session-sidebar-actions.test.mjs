@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  closeActionTokens,
+  closeConfirmationSnapshot,
+  closeSnapshotConflict,
   closeWarningLines,
+  deleteConfirmationIdentity,
+  deleteIdentityConflict,
+  deleteRequestBody,
+  savedEntryDeletable,
   deleteConfirmationCopy,
   draftSuggestionExcerpt,
   sessionGroupMenuEntries,
@@ -85,4 +92,50 @@ test('suggestions need content and an available backend', () => {
 test('draft excerpts collapse whitespace and stay bounded', () => {
   assert.equal(draftSuggestionExcerpt('  a\n\n b  '), 'a b');
   assert.equal(draftSuggestionExcerpt('x'.repeat(3000)).length, 2000);
+});
+
+const entry = (extra = {}) => ({ path: '/s/a.jsonl', id: 'sa', revision: 'r1', ...extra });
+const owner = (extra = {}) => ({ id: 't1', createdAt: 1, sessionId: 'sa', actionToken: 'k1', ...extra });
+
+test('delete permission needs the catalog flag, no entry restriction and a revision', () => {
+  assert.equal(savedEntryDeletable(true, entry()), true);
+  assert.equal(savedEntryDeletable(undefined, entry({ canDelete: true })), false);
+  assert.equal(savedEntryDeletable(false, entry({ canDelete: true })), false);
+  assert.equal(savedEntryDeletable(true, entry({ canDelete: false })), false);
+  assert.equal(savedEntryDeletable(true, entry({ revision: '' })), false);
+  assert.equal(savedEntryDeletable(true, null), false);
+});
+
+test('a confirmed saved delete never turns into a live delete', () => {
+  const confirmed = deleteConfirmationIdentity({ session: entry(), state: 'saved' });
+  assert.equal(deleteIdentityConflict(confirmed, { session: entry(), owners: [], state: 'saved' }), '');
+  assert.equal(deleteIdentityConflict(confirmed, { session: entry(), owners: [owner()], state: 'idle' }), 'opened');
+  assert.deepEqual(deleteRequestBody(confirmed), { confirmed: true, sessionPath: '/s/a.jsonl', sessionId: 'sa', revision: 'r1' });
+  assert.ok(Object.isFrozen(confirmed));
+});
+
+test('a confirmed live delete binds tab lifetime, conversation, token and described activity', () => {
+  const confirmed = deleteConfirmationIdentity({ session: entry(), tab: owner(), state: 'idle' });
+  const now = (extra = {}, state = 'idle', session = entry()) => deleteIdentityConflict(confirmed, { session, owners: [owner(extra)], state });
+  assert.equal(now(), '');
+  assert.equal(now({ actionToken: 'k2' }), 'activity');
+  assert.equal(now({}, 'working'), 'activity');
+  assert.equal(now({ createdAt: 2 }), 'replaced');
+  assert.equal(now({ sessionId: 'other' }), 'replaced');
+  assert.equal(now({}, 'idle', entry({ revision: 'r2' })), 'revision');
+  assert.equal(deleteIdentityConflict(confirmed, { session: entry(), owners: [owner(), owner({ id: 't2' })], state: 'idle' }), 'ambiguous');
+  assert.equal(deleteIdentityConflict(confirmed, { session: entry(), owners: [], state: 'saved' }), 'replaced');
+  assert.deepEqual(deleteRequestBody(confirmed).actionToken, 'k1');
+  const tokenless = deleteConfirmationIdentity({ session: entry(), tab: owner({ actionToken: '' }), state: 'idle' });
+  assert.equal(deleteIdentityConflict(tokenless, { session: entry(), owners: [owner({ actionToken: '' })], state: 'idle' }), 'activity');
+});
+
+test('close snapshots detect replaced tabs, new tokens and changed warnings, and send only snapshot tokens', () => {
+  const snapshot = closeConfirmationSnapshot(owner(), []);
+  assert.equal(closeSnapshotConflict(snapshot, owner(), []), '');
+  assert.equal(closeSnapshotConflict(snapshot, null, []), '', 'a tab that already closed is harmless');
+  assert.equal(closeSnapshotConflict(snapshot, owner({ createdAt: 9 }), []), 'replaced');
+  assert.equal(closeSnapshotConflict(snapshot, owner({ actionToken: 'k2' }), []), 'activity');
+  assert.equal(closeSnapshotConflict(snapshot, owner(), ['Fix: agent running']), 'activity');
+  assert.deepEqual(closeActionTokens([snapshot, closeConfirmationSnapshot(owner({ id: 't2', actionToken: '' }))]), { t1: 'k1' });
 });
