@@ -123,6 +123,10 @@ export function createSessionPathReservations({ tombstoneLimit = 512 } = {}) {
     isMutating(key) {
       return Boolean(key) && mutating.has(key);
     },
+    /** True while any delete or offline rename holds a key; a workspace replacement must wait. */
+    hasMutations() {
+      return mutating.size > 0;
+    },
     /** Register a launch. Throws 409 while the key is being mutated. */
     trackOpen(key, pending) {
       if (mutating.has(key)) throw busyError("mutating");
