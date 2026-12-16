@@ -72,6 +72,7 @@ import {
   createActionTokens,
   createSessionPathReservations,
   inspectSessionFile,
+  sessionFileMatchesRevisionSync,
 } from "../lib/server/session-file-actions.mjs";
 import { sweepStaleTempEntries } from "../lib/temp-artifacts.mjs";
 import { ThinkingStreamRecovery } from "../lib/thinking-stream-recovery.mjs";
@@ -793,6 +794,9 @@ async function piReleaseNotes() {
 let nativeAdmissionState = null;
 const nativeAdmittedWork = createUpdateAdmissionCounter();
 let startupProbeReady = false;
+// True while startup restores saved tabs. The server already listens then, so
+// legacy session rename and delete must not race a restore that is pending.
+let startupRestoreInProgress = false;
 
 async function assertNativeMutationAdmission() {
   if (process.env.PI_WEBUI_STARTUP_PROBE === "1") throw makeHttpError(409, "Isolated startup probes cannot mutate packages or restart.");
@@ -10646,9 +10650,14 @@ function authContext() {
   return authContextCache;
 }
 
+function requireStartupRestoreFinished() {
+  if (startupRestoreInProgress) throw makeHttpError(503, "Tab restoration has not completed.");
+}
+
 async function renameSessionData(tab, body) {
   if (options.agent === "omp") throw makeHttpError(501, "Rename OMP sessions with the native /name command; offline renaming is unavailable.");
   requirePersistentSessions();
+  requireStartupRestoreFinished();
   const sessionPath = resolveTabPath(tab, body.sessionPath || body.path);
   const release = sessionPathReservations.reserveMutation([sessionPathKey(sessionPath)]);
   let result;
@@ -10667,6 +10676,7 @@ async function renameSessionData(tab, body) {
 
 async function deleteSessionData(tab, body) {
   requirePersistentSessions();
+  requireStartupRestoreFinished();
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const validation = validateSessionDelete(resolveTabPath(tab, body.sessionPath || body.path), {
     openSessionFiles: collectOpenSessionFiles([...tabs.values()]),
@@ -10991,11 +11001,13 @@ async function handleNativeSlashCommand(tab, body, req) {
 }
 
 /**
- * Stop and retire one tab. `beforeStop(restorableState)` runs synchronously
- * immediately before the process is stopped, after every await, so a caller
- * can recheck ownership and activity with no gap; throwing there keeps the tab.
+ * Stop and retire one tab. `prepareStop(restorableState)` may run async checks
+ * (such as a file revision) after Pi's final `get_state`. `beforeStop(restorableState)`
+ * then runs synchronously immediately before the process is stopped, after
+ * every await, so a caller can recheck ownership and activity with no gap.
+ * Throwing from either keeps the tab.
  */
-async function closeTab(id, { allowLast = false, beforeStop = null } = {}) {
+async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop = null } = {}) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
   if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
@@ -11018,6 +11030,10 @@ async function closeTab(id, { allowLast = false, beforeStop = null } = {}) {
     }
     // A delete or rename may have reserved this conversation while get_state ran.
     if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
+    if (prepareStop) {
+      await prepareStop(restorableState);
+      if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
+    }
     beforeStop?.(restorableState);
     tab.rpcUnsubscribe?.();
     tab.rpcUnsubscribe = undefined;
@@ -11287,8 +11303,9 @@ async function verifiedClosedSessionPath(tab) {
 /**
  * Close a group of tabs and report each outcome instead of stopping at the
  * first failure. `actionTokens` (keyed by tab id) rechecks the confirmed
- * identity and activity before anything stops; a stale or failed tab is kept
- * and listed in `failed`.
+ * identity and activity up front and again immediately before each stop; a
+ * stale or failed tab is kept and listed in `failed`. Tabs without a token
+ * close as before.
  */
 async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } = {}) {
   const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
@@ -11307,9 +11324,19 @@ async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } 
   if (eligible.length) {
     if (!allowEmpty && eligible.length >= tabs.size) await createTab({ cwd: eligible[0]?.cwd || options.cwd });
     for (const tab of eligible) {
-      if (!tabs.has(tab.id)) continue;
+      if (tabs.get(tab.id) !== tab) continue;
+      const token = actionTokens && Object.hasOwn(actionTokens, tab.id) ? actionTokens[tab.id] : undefined;
+      // Earlier closes, the replacement tab and this tab's own get_state all
+      // await, so the confirmation is checked again right before the stop.
+      // closeTab's get_state refreshes the cached identity, so a switch to
+      // another conversation fails this check as well as new activity does.
+      const beforeStop = token === undefined ? null : () => {
+        if (tabs.get(tab.id) !== tab || !verifyTabActionToken(tab, token)) {
+          throw makeHttpError(409, `${tab.title} changed since you confirmed closing it. Review it and try again.`);
+        }
+      };
       try {
-        closed.push(await closeTab(tab.id, { allowLast: allowEmpty }));
+        closed.push(await closeTab(tab.id, { allowLast: allowEmpty, beforeStop }));
       } catch (error) {
         failed.push({ id: tab.id, message: error?.statusCode && error.statusCode < 500 ? formatCliError(error) : sanitizeError(error) });
       }
@@ -11426,9 +11453,27 @@ async function deleteSavedSessionRequestData(body) {
 
     if (liveTab) {
       liveTab.sessionMutationOwner = true;
+      // Pi may append to the file while closeTab waits for its get_state, even
+      // without new activity. The full revision check runs after that wait;
+      // a synchronous stat then closes the gap right before the stop.
+      const revisionChanged = (error) => changed(error?.statusCode === 404
+        ? "The session file is no longer there."
+        : "The saved conversation changed after you confirmed.");
+      const prepareStop = async (state) => {
+        confirmLiveOwner(state, { stopping: true });
+        try {
+          await inspectSavedSessionEntry(entry, revision);
+        } catch (error) {
+          if (error?.statusCode === 409 || error?.statusCode === 404) throw revisionChanged(error);
+          throw error;
+        }
+      };
+      const beforeStop = (state) => {
+        confirmLiveOwner(state, { stopping: true });
+        if (!sessionFileMatchesRevisionSync(entry.path, revision)) throw revisionChanged({ statusCode: 409 });
+      };
       try {
-        // Rechecked inside closeTab after its last await, immediately before the stop.
-        await closeTab(liveTab.id, { allowLast: true, beforeStop: (state) => confirmLiveOwner(state, { stopping: true }) });
+        await closeTab(liveTab.id, { allowLast: true, prepareStop, beforeStop });
       } catch (error) {
         liveTab.sessionMutationOwner = false;
         if (error?.deleteConflict) {
@@ -11811,10 +11856,35 @@ async function createInitialTabs() {
   if (process.env.PI_WEBUI_NATIVE_RESTART_TRANSACTION) return [];
   if (!restoreTabs.length) return options.cwdExplicit ? [await createTab()] : [];
 
+  startupRestoreInProgress = true;
+  try {
+    return await restoreStartupTabs();
+  } finally {
+    startupRestoreInProgress = false;
+  }
+}
+
+/**
+ * Launch each restore descriptor through the shared path reservation, like
+ * history open and workspace load. A file that existed when restoration began
+ * must still exist inside the reservation, so a restore that lost a race
+ * against a deletion never lets Pi recreate it. A descriptor whose file did not
+ * exist yet (an unsaved conversation) still launches unless this server
+ * deleted that path.
+ */
+async function restoreStartupTabs() {
+  const savedAtStart = new Map(await Promise.all(restoreTabs.map(async (descriptor) => [
+    descriptor,
+    Boolean(descriptor.sessionFile && (await stat(descriptor.sessionFile).catch(() => null))?.isFile()),
+  ])));
   const created = [];
   for (const descriptor of restoreTabs) {
     try {
-      created.push(await createTab(descriptor));
+      const tab = descriptor.sessionFile
+        ? await openSessionOnce(descriptor.sessionFile, () => createTab(descriptor), { requireFile: savedAtStart.get(descriptor) })
+        : await createTab(descriptor);
+      // Concurrent open deduplication may hand back a tab that is already listed.
+      if (!created.includes(tab)) created.push(tab);
     } catch (error) {
       console.warn(`failed to restore Web UI tab ${descriptor.title || descriptor.id || "unknown"}: ${sanitizeError(error)}`);
     }

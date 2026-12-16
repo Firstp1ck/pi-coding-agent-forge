@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { lstatSync } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
@@ -84,6 +85,22 @@ export async function inspectSessionFile(sessionPath, { roots, sessionId, cwd, r
   } finally {
     await handle.close().catch(() => {});
   }
+}
+
+/**
+ * Synchronous last check before an irreversible step: true only when
+ * `sessionPath` is still a regular, non-symlink file whose current revision
+ * equals `revision`. It never throws; any doubt is `false`. Callers run the
+ * full `inspectSessionFile` first and use this to close the gap after it.
+ */
+export function sessionFileMatchesRevisionSync(sessionPath, revision) {
+  const target = normalizeSessionFilePath(sessionPath);
+  if (!target) return false;
+  let stats;
+  try { stats = lstatSync(target, { bigint: true }); }
+  catch { return false; }
+  if (stats.isSymbolicLink() || !stats.isFile()) return false;
+  return revisionsEqual(revision, sessionFileRevision(stats));
 }
 
 /**
