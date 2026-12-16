@@ -8,6 +8,7 @@ import {
   createActionTokens,
   createSessionPathReservations,
   inspectSessionFile,
+  sessionFileMatchesRevisionSync,
   sessionFileRevision,
 } from "../lib/server/session-file-actions.mjs";
 
@@ -53,6 +54,17 @@ test("revision changes on append and inspection validates header, root and revis
   const appended = sessionFileRevision(await stat(file, { bigint: true }));
   assert.notEqual(appended, revision);
   await assert.rejects(inspectSessionFile(file, { roots: [root], sessionId: header.id, revision }), { statusCode: 409, code: "changed" });
+});
+
+test("the synchronous revision check agrees with inspection and fails closed", async (t) => {
+  const { root, file, header, revision } = await sessionRoot(t);
+  const inspected = await inspectSessionFile(file, { roots: [root], sessionId: header.id, revision });
+  assert.equal(sessionFileMatchesRevisionSync(file, inspected.revision), true);
+  assert.equal(sessionFileMatchesRevisionSync(file, ""), false);
+  assert.equal(sessionFileMatchesRevisionSync(path.join(root, "missing.jsonl"), revision), false);
+  assert.equal(sessionFileMatchesRevisionSync(root, revision), false, "a directory is never a saved file");
+  await appendFile(file, `${JSON.stringify({ type: "custom", id: "late" })}\n`);
+  assert.equal(sessionFileMatchesRevisionSync(file, revision), false, "an append makes the confirmed revision stale");
 });
 
 test("inspection accepts a linked profile root but rejects symlinked session files", async (t) => {

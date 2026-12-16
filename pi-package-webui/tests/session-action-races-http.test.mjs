@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, appendFile, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { createRestoreFile } from "../lib/update/supervisor.mjs";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
 // Controlled races against one disposable server and the lightweight fake Pi.
@@ -30,6 +31,12 @@ function take(name, sessionFile) {
   return value;
 }
 const sessionArg = process.argv[process.argv.indexOf("--session") + 1] || "";
+// Let a test reach the server while it is still starting (before /api/health
+// is ready) and see which saved conversations were launched.
+if (process.env.PI_WEBUI_RECOVERY_URL) {
+  try { writeFileSync(join(control, "server-origin"), new URL(process.env.PI_WEBUI_RECOVERY_URL).origin); } catch {}
+}
+if (sessionArg) writeFileSync(join(control, "started-" + sessionArg.split(/[\\\\/]/).pop()), "");
 process.stdout.write = (chunk, ...rest) => {
   let parsed = null;
   try { parsed = JSON.parse(String(chunk)); } catch {}
@@ -46,6 +53,13 @@ process.stdout.write = (chunk, ...rest) => {
     if (hold !== null) {
       writeFileSync(join(control, "state-held"), file);
       setTimeout(() => write(chunk, ...rest), Number(hold) || 3000);
+      return true;
+    }
+    // Not one-shot: while this flag exists every get_state answer is late.
+    const holdAll = join(control, "hold-all-state");
+    if (existsSync(holdAll)) {
+      writeFileSync(join(control, "state-held"), String(file || ""));
+      setTimeout(() => write(chunk, ...rest), Number(readFileSync(holdAll, "utf8")) || 2500);
       return true;
     }
   }
@@ -103,7 +117,12 @@ async function waitFor(check, { timeoutMs = 20_000, message = "condition" } = {}
   throw new Error(`Timed out waiting for ${message}`);
 }
 
-async function startRaceServer(t) {
+/**
+ * `prepare({ project, agent, sessions, control, extraEnv })` runs before the
+ * server starts and may add environment (for example a restore file) to
+ * `extraEnv`. With `keepInitial` the tabs present at startup stay open.
+ */
+async function startRaceServer(t, { prepare, keepInitial = false } = {}) {
   const stub = { requests: 0 };
   const stubServer = createServer((request, response) => {
     request.resume();
@@ -128,26 +147,31 @@ async function startRaceServer(t) {
   const preload = path.join(scratch, "stuck-stop-preload.mjs");
   await writeFile(wrapper, WRAPPER);
   await writeFile(preload, STUCK_STOP_PRELOAD);
+  const extraEnv = {
+    RACE_CONTROL_DIR: control,
+    RACE_FAKE_PI: fakePiCli,
+    RACE_STUCK_STOP_FLAG: path.join(control, "stuck-stop"),
+    FAKE_PI_SESSION_OWNERSHIP: "1",
+    PI_WEBUI_TRASH_COMMAND: JSON.stringify([process.execPath, "-e", "require('node:fs').rmSync(process.argv.at(-1))"]),
+  };
   const srv = await startSessionServer({
     piBin: wrapper,
     nodeArgs: ["--import", pathToFileURL(preload).href],
-    extraEnv: {
-      RACE_CONTROL_DIR: control,
-      RACE_FAKE_PI: fakePiCli,
-      RACE_STUCK_STOP_FLAG: path.join(control, "stuck-stop"),
-      FAKE_PI_SESSION_OWNERSHIP: "1",
-      PI_WEBUI_TRASH_COMMAND: JSON.stringify([process.execPath, "-e", "require('node:fs').rmSync(process.argv.at(-1))"]),
-    },
-    setup: ({ agent }) => writeFile(path.join(agent, "models.json"), JSON.stringify({
-      providers: {
-        stub: {
-          baseUrl: `http://127.0.0.1:${stubServer.address().port}/v1`,
-          api: "openai-completions",
-          apiKey: "stub-test-key",
-          models: [{ id: "stub-model" }],
+    // The fixture reads extraEnv when it spawns the server, after setup.
+    extraEnv,
+    setup: async (dirs) => {
+      await writeFile(path.join(dirs.agent, "models.json"), JSON.stringify({
+        providers: {
+          stub: {
+            baseUrl: `http://127.0.0.1:${stubServer.address().port}/v1`,
+            api: "openai-completions",
+            apiKey: "stub-test-key",
+            models: [{ id: "stub-model" }],
+          },
         },
-      },
-    })),
+      }));
+      await prepare?.({ ...dirs, control, extraEnv });
+    },
   });
   t.after(async () => {
     await rm(path.join(control, "stuck-stop"), { force: true });
@@ -156,8 +180,10 @@ async function startRaceServer(t) {
     if (ids.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids, allowEmpty: true } }).catch(() => {});
     await srv.close();
   });
-  const initial = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
-  if (initial.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids: initial, allowEmpty: true } });
+  if (!keepInitial) {
+    const initial = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
+    if (initial.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids: initial, allowEmpty: true } });
+  }
 
   const flag = (name, sessionPath, value = "") => writeFile(path.join(control, name), `${path.basename(sessionPath)}\n${value}`);
   const post = (pathname, body) => srv.jsonFetch(pathname, { method: "POST", body });
@@ -218,6 +244,83 @@ test("session actions hold under controlled races, stop failures and title-servi
     // The stale confirmation stays refused; a confirmation of the working, waiting state deletes.
     assert.equal((await liveDelete(entry, tab)).status, 409);
     const deleted = await liveDelete(entry, kept);
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+    assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
+    await assert.rejects(stat(file), { code: "ENOENT" });
+  });
+
+  await t.test("closing with confirmations rechecks each tab right before its stop", async () => {
+    const stateHeld = path.join(control, "state-held");
+    // Single close: work and a question arrive while the close waits for get_state.
+    const { file: singleFile, entry: single } = await savedSession("close-late-input");
+    const singleTab = await openLive(single);
+    await flag("work-before-state", single.path);
+    const refused = await post("/api/tabs/close", { ids: [singleTab.id], allowEmpty: true, actionTokens: { [singleTab.id]: singleTab.actionToken } });
+    assert.equal(refused.status, 409, JSON.stringify(refused.json));
+    assert.match(refused.json.error, /changed since you confirmed/);
+    assert.deepEqual(refused.json.closedIds, []);
+    assert.deepEqual(refused.json.failed.map((item) => item.id), [singleTab.id]);
+    const kept = await liveTab(singleTab.id);
+    assert.ok(kept, "the terminal stays open");
+    assert.equal(kept.pendingExtensionUiRequestCount, 1);
+    assert.ok((await stat(singleFile)).isFile());
+
+    // Group close: the second tab changes while the first one's close is held.
+    const { entry: first } = await savedSession("group-first");
+    const { entry: second } = await savedSession("group-second");
+    const firstTab = await openLive(first);
+    const secondTab = await openLive(second);
+    await rm(stateHeld, { force: true });
+    await flag("hold-state", first.path, "3000");
+    const closing = post("/api/tabs/close", {
+      ids: [firstTab.id, secondTab.id],
+      allowEmpty: true,
+      actionTokens: { [firstTab.id]: firstTab.actionToken, [secondTab.id]: secondTab.actionToken },
+    });
+    await waitFor(() => access(stateHeld).then(() => true, () => false), { message: "the first close to reach get_state" });
+    await flag("work-before-state", second.path);
+    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(secondTab.id)}`);
+    assert.notEqual((await liveTab(secondTab.id)).actionToken, secondTab.actionToken, "the second confirmation is stale");
+    const partial = await closing;
+    assert.equal(partial.status, 200, JSON.stringify(partial.json));
+    assert.deepEqual(partial.json.data.closedIds, [firstTab.id], "the unchanged tab still closes");
+    assert.deepEqual(partial.json.data.failed.map((item) => item.id), [secondTab.id]);
+    assert.match(partial.json.data.failed[0].message, /changed since you confirmed/);
+    assert.ok(partial.json.data.tabs.some((item) => item.id === secondTab.id), "the changed tab stays open");
+
+    // A close without confirmations keeps the legacy behaviour and closes busy tabs.
+    await flag("work-before-state", second.path);
+    const legacy = await post("/api/tabs/close", { ids: [secondTab.id, singleTab.id], allowEmpty: true });
+    assert.equal(legacy.status, 200, JSON.stringify(legacy.json));
+    assert.deepEqual(legacy.json.data.closedIds.sort(), [secondTab.id, singleTab.id].sort());
+  });
+
+  await t.test("an append while the delete waits for get_state keeps the terminal and the file", async () => {
+    const stateHeld = path.join(control, "state-held");
+    const { file, entry } = await savedSession("append-during-state");
+    const tab = await openLive(entry);
+    await rm(stateHeld, { force: true });
+    await flag("hold-state", entry.path, "3000");
+    const pending = liveDelete(entry, tab);
+    await waitFor(() => access(stateHeld).then(() => true, () => false), { message: "the delete to reach get_state" });
+    // Pi writes without any change the activity fingerprint can see.
+    const line = JSON.stringify({ type: "custom", id: "late-append", parentId: null, timestamp: new Date().toISOString() });
+    await appendFile(file, `${line}\n`);
+    const appended = await readFile(file);
+    const raced = await pending;
+    assert.equal(raced.status, 409, JSON.stringify(raced.json));
+    assert.equal(raced.json.code, "changed_before_stop");
+    assert.match(raced.json.error, /Nothing was stopped or deleted/);
+    assert.deepEqual(raced.json.closedIds, []);
+    const kept = await liveTab(tab.id);
+    assert.ok(kept, "the terminal stays open");
+    assert.equal(kept.actionToken, tab.actionToken, "the append did not change the confirmed activity");
+    assert.deepEqual(await readFile(file), appended, "the file is untouched");
+
+    // A confirmation of the new revision deletes.
+    const fresh = (await history()).sessions.find((item) => item.id === entry.id);
+    assert.notEqual(fresh.revision, entry.revision);
+    const deleted = await liveDelete(fresh, kept);
     assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
     assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
     await assert.rejects(stat(file), { code: "ENOENT" });
@@ -395,4 +498,75 @@ test("session actions hold under controlled races, stop failures and title-servi
     assert.equal(stub.requests, 2);
     await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
   });
+});
+
+test("startup restore launches saved tabs through the shared reservation", { timeout: 300_000 }, async (t) => {
+  // Startup primes each restored tab with a get_state that it abandons after
+  // 1.5 s. Holding every answer makes each restore take that long, so the
+  // padding keeps "restore-legacy" and "restore-removed" pending while the test acts.
+  const names = ["restore-first", "restore-pad-1", "restore-pad-2", "restore-legacy", "restore-removed", "restore-unsaved"];
+  const files = {};
+  let controlDir;
+  // /api/health turns ready only after restoration, so act before the fixture returns.
+  const starting = startRaceServer(t, {
+    keepInitial: true,
+    prepare: async ({ project, agent, sessions, control, extraEnv }) => {
+      controlDir = control;
+      for (const name of names) files[name] = path.join(sessions, `${name}.jsonl`);
+      // The unsaved descriptor names a path Pi has not written yet.
+      for (const name of names.filter((item) => item !== "restore-unsaved")) {
+        await writeFile(files[name], sessionLines(fakeSessionId(files[name]), project, `Question about ${name}`));
+      }
+      await writeFile(path.join(control, "hold-all-state"), "2500");
+      const restore = await createRestoreFile(agent, names.map((name) => ({
+        id: `tab-${name}`, title: name, cwd: project, sessionFile: files[name], conversationStarted: true,
+      })));
+      extraEnv.PI_WEBUI_RESTORE_FILE = restore.file;
+    },
+  });
+  starting.catch(() => {});
+  const exists = (file) => access(file).then(() => true, () => false);
+  const launched = (name) => exists(path.join(controlDir, `started-${name}.jsonl`));
+  try {
+    await waitFor(async () => controlDir && await exists(path.join(controlDir, "state-held")), { timeoutMs: 120_000, message: "the first restore to prime" });
+    const origin = (await readFile(path.join(controlDir, "server-origin"), "utf8")).trim();
+    const early = async (pathname, body) => {
+      const response = await fetch(`${origin}${pathname}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      return { status: response.status, json: await response.json() };
+    };
+    assert.equal(await launched("restore-legacy"), false, "later restores are still pending");
+    const legacyBytes = await readFile(files["restore-legacy"]);
+
+    // Legacy routes must not change a conversation while restoration is pending.
+    const tabQuery = `?tab=${encodeURIComponent("tab-restore-first")}`;
+    const legacyDelete = await early(`/api/session-delete${tabQuery}`, { sessionPath: files["restore-legacy"], confirmed: true });
+    assert.equal(legacyDelete.status, 503, JSON.stringify(legacyDelete.json));
+    const legacyRename = await early(`/api/session-rename${tabQuery}`, { sessionPath: files["restore-legacy"], name: "Raced rename" });
+    assert.equal(legacyRename.status, 503, JSON.stringify(legacyRename.json));
+    // A file that existed when restoration began and disappears before its turn is not relaunched.
+    await rm(files["restore-removed"]);
+
+    const { srv } = await starting;
+    await rm(path.join(controlDir, "hold-all-state"), { force: true });
+    const restored = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
+    assert.deepEqual(restored.sort(), ["tab-restore-first", "tab-restore-legacy", "tab-restore-pad-1", "tab-restore-pad-2", "tab-restore-unsaved"]);
+    assert.equal(await launched("restore-removed"), false, "Pi never received the removed conversation");
+    assert.equal(await launched("restore-unsaved"), true, "an unsaved conversation is still restored");
+    assert.deepEqual(await readFile(files["restore-legacy"]), legacyBytes, "the pending restore's file is untouched");
+    await assert.rejects(stat(files["restore-removed"]), { code: "ENOENT" });
+
+    // After restoration the legacy route applies its usual rules again: an open conversation is refused.
+    const afterRestore = await srv.jsonFetch(`/api/session-delete${tabQuery}`, { method: "POST", body: { sessionPath: files["restore-legacy"], confirmed: true } });
+    assert.equal(afterRestore.status, 400, JSON.stringify(afterRestore.json));
+    assert.match(afterRestore.json.error, /open in a Web UI tab/);
+    assert.deepEqual(await readFile(files["restore-legacy"]), legacyBytes);
+  } finally {
+    // The fixture registers its cleanup only once startup returns.
+    await starting.catch(() => {});
+  }
 });
