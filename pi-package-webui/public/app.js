@@ -45,7 +45,7 @@ import { createSettingsWorkspace, SETTINGS_CATEGORIES } from "./settings-workspa
 import { createFocusedShellAdapter } from "./focused-shell-adapter.mjs";
 import { createSessionContext } from "./session-context.mjs";
 import { createSessionComposerStore } from "./session-composer-store.mjs";
-import { createAttentionScheduler } from "./session-attention-scheduler.mjs";
+import { createAttentionScheduler, createHistoryVersionWatcher } from "./session-attention-scheduler.mjs";
 import { createSessionEventStream } from "./platform-event-stream.mjs";
 import { createExtensionRequestStore } from "./session-extension-requests.mjs";
 import { filterActionItems, checkActionTarget } from "./shell-actions.mjs";
@@ -1178,6 +1178,12 @@ const attentionScheduler = createAttentionScheduler({
   refresh: ({ signal }) => refreshTabs({ signal }),
   getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: !!openTerminalTabGroupKey }),
   onError: (error) => addEvent(error.message || String(error), "error"),
+});
+// Without tabs there is no event stream, so a visible view checks the history
+// version itself. GET /api/tabs carries it and reloads history only when it moved.
+const historyVersionWatcher = createHistoryVersionWatcher({
+  check: ({ signal }) => refreshTabs({ signal }),
+  isWanted: () => tabs.length === 0 && Boolean(historyBoot) && document.visibilityState !== "hidden" && usesSessionShelves(),
 });
 let tabsRenderFrame = null;
 let foregroundReconcileTimer = null;
@@ -17029,6 +17035,7 @@ function scheduleRefreshTabs(delay = 1500) {
 
 function syncTabPolling() {
   attentionScheduler.sync();
+  historyVersionWatcher.sync();
 }
 
 function markTabWorkingLocally(tabId = activeTabId, { runStarted = false } = {}) {
@@ -19224,6 +19231,22 @@ function unsettleSession(record, ref = null) {
   return section;
 }
 
+/**
+ * Settles a closed conversation that was remembered at the top. It never
+ * launches Pi; like any explicit settlement it clears the pin.
+ */
+function settleSavedSidebarRow(key) {
+  const item = sidebarItem(key);
+  if (item?.row.kind !== "saved" || item.section !== "top") {
+    addEvent("This thread changed. Choose Settle again.", "error");
+    return;
+  }
+  const { session } = item.row;
+  reportSessionShelfResult(sessionOrganization.settle(item.row.ref, { boot: sidebarBoot(), serial: 0, activityAt: parseActivityTime(session.modified) }));
+  renderTabs();
+  focusSidebarDestination("settled", key);
+}
+
 /** Explicit settlement clears the pin. Returns the previous organization for Undo. */
 function settleSidebarTab(tab, record = sessionShelfRecord(tab)) {
   const ref = sessionRefForTab(tab);
@@ -19362,6 +19385,18 @@ async function refreshSavedSessions({ force = false } = {}) {
 }
 
 /**
+ * Another client or the server changed saved history. Reloads the catalog once
+ * for a newer version; replayed or older events change nothing.
+ */
+function handleSessionHistoryChanged(event) {
+  if (!historyBoot || !Number.isFinite(event?.historyVersion) || !newerHistoryVersion(event.historyVersion, historyVersion)) return;
+  historyVersion = event.historyVersion;
+  if (historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
+    void refreshSavedSessions({ force: true }).then(() => renderTabs());
+  }
+}
+
+/**
  * Orders history catalog generations within one history boot, where the server
  * only ever increments them. Returns true when next should replace current.
  * A missing next never wins; a missing current always loses.
@@ -19373,7 +19408,11 @@ function newerHistoryVersion(next, current) {
   return next !== current;
 }
 
-/** Forgets choices only when live tabs, saved history and drafts all prove the conversation is gone. */
+/**
+ * Forgets discarded drafts and closed unsaved terminals. Saved conversations are
+ * forgotten only after a confirmed delete, discard or replacement: a scan that
+ * skipped an unreadable folder or file is not evidence that it is gone.
+ */
 function pruneSessionOrganization() {
   if (!historyBoot || historyStatus !== "ready" || draftConversations.error) return;
   const refs = [
@@ -19381,7 +19420,7 @@ function pruneSessionOrganization() {
     ...tabs.map(sessionRefForTab).filter(Boolean),
     ...savedSessions.map(sessionRefForSaved),
   ];
-  reportSessionShelfResult(sessionOrganization.prune({ refs, liveComplete: true, savedComplete: true, draftsComplete: true }));
+  reportSessionShelfResult(sessionOrganization.prune({ refs, liveComplete: true, draftsComplete: true }));
 }
 
 async function resumeSavedSession(session, { unsettle = false } = {}) {
@@ -19389,6 +19428,8 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
   const context = activeTabContext();
   const revision = draftNavigationRevision;
   const boot = historyBoot;
+  // The placement the user saw when choosing the title, before the request can change it.
+  const keepTop = !unsettle && sessionOrganization.entry(sessionRefForSaved(session))?.place === "top";
   openingSession = session.path;
   scheduleTabsRender();
   try {
@@ -19397,12 +19438,13 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
     });
     if (boot !== historyBoot) return;
     const tab = response.data.tab;
-    // A saved row is implicitly settled. Opening it keeps that placement and
-    // any pin, unless new activity already needs attention.
+    // Opening a saved title keeps its placement and any pin: a remembered top
+    // row stays at the top, any other saved row stays settled unless new
+    // activity already needs attention.
     const record = sessionShelfRecord(tab);
     const ref = { ...sessionRefForTab(tab), ...(!tab.sessionId && { sessionId: session.id }), path: tabSessionPath(tab) || session.path };
     const destination = unsettle ? unsettleSession(record, ref) : null;
-    if (!unsettle && record.state === "idle") {
+    if (!unsettle && !keepTop && record.state === "idle") {
       reportSessionShelfResult(sessionShelfState.settle(record));
       reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
     }
@@ -19442,11 +19484,28 @@ function renderSavedSessionRow(session, item = sidebarItem(`saved:${session.path
     { ariaLabel: `Resume ${title}, saved in ${session.cwd}`, targetKey: `saved:${session.path}` });
   button.addEventListener("click", () => void resumeSavedSession(session));
   const actions = make("div", "terminal-tab-actions");
-  const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
-  unsettle.dataset.savedUnsettle = session.path;
-  unsettle.disabled = button.disabled;
-  unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
-  actions.append(unsettle);
+  if (item?.section === "top") {
+    // A closed conversation remembered at the top settles in place, without launching Pi.
+    const settle = make("button", "terminal-tab-settlement-button", "✓");
+    settle.type = "button";
+    settle.draggable = false;
+    settle.dataset.savedSettle = session.path;
+    settle.dataset.settlementAction = "settle";
+    settle.disabled = button.disabled;
+    applyStyledTooltip(settle, `Settle ${title}. Move to Settled without opening it.`,
+      { ariaLabel: `Settle ${title}`, targetKey: `saved-settle:${session.path}` });
+    settle.addEventListener("click", event => {
+      event.stopPropagation();
+      settleSavedSidebarRow(`saved:${session.path}`);
+    });
+    actions.append(settle);
+  } else {
+    const unsettle = createUnsettleButton(title, `saved-unsettle:${session.path}`);
+    unsettle.dataset.savedUnsettle = session.path;
+    unsettle.disabled = button.disabled;
+    unsettle.addEventListener("click", () => void resumeSavedSession(session, { unsettle: true }));
+    actions.append(unsettle);
+  }
   row.append(button, actions);
   return markSidebarRow(row, item || { row: { key: `saved:${session.path}` }, pin: 0 });
 }
@@ -19529,6 +19588,9 @@ function renderSessionShelves(groups, subagentGroups) {
         }
       }
     }
+    if (section === "top") {
+      for (const item of projection.top) if (item.row.kind === "saved") slot.append(renderSavedSessionRow(item.row.session, item));
+    }
     if (section === "settled") continue;
     for (const group of subagentGroups) {
       const views = group.views.filter(view => section === (subagentTerminalViewIsRunning(view) ? "working" : "top"));
@@ -19605,7 +19667,7 @@ function sidebarTargetFor(item) {
     const session = row.session;
     return {
       kind: "saved", title: threadDisplayTitle(session.title) || "Saved conversation", folder: session.cwd, state: "saved",
-      settled: true, pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session),
+      settled: item.section !== "top", pinned: Boolean(item.pin), pinnedCount, canDelete: savedSessionDeletable(session),
       canRename: Boolean(historyBoot) && remoteTitleSupport.rename !== false,
       canSuggest: Boolean(historyBoot) && remoteTitleSupport.suggest !== false, hasMessages: session.hasMessages !== false,
     };
@@ -19740,6 +19802,7 @@ async function runSidebarAction(action, key) {
         return;
       case "settle":
         if (row.kind === "live") settleFromMenu(row.tab);
+        else if (row.kind === "saved") settleSavedSidebarRow(key);
         return;
       case "unsettle":
         if (row.kind === "saved") await resumeSavedSession(row.session, { unsettle: true });
@@ -20077,6 +20140,7 @@ function forgetDeletedSession(session, tab) {
 
 function terminalTabControlKey(node) {
   if (node?.dataset?.savedUnsettle) return `saved-unsettle:${node.dataset.savedUnsettle}`;
+  if (node?.dataset?.savedSettle) return `saved-settle:${node.dataset.savedSettle}`;
   if (node?.dataset?.savedSession) return `saved:${node.dataset.savedSession}`;
   if (node?.dataset?.historyMore) return "saved:more";
   if (node?.dataset?.sessionShelfToggle) return `session-shelf:${node.dataset.sessionShelfToggle}`;
@@ -21092,13 +21156,45 @@ function closeVisibilityNote(ref) {
     : " It is saved but not listed in Settled.";
 }
 
+/**
+ * Reads fresh tab metadata before a close decides on Undo or a warning. The
+ * event stream can report new work before the tab catalog carries the matching
+ * action token, and the server refuses a close bound to the old one. A failed or
+ * slow read keeps the current state: the server still rejects a stale token.
+ */
+async function refreshTabsForClose({ timeoutMs = 5000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    await refreshTabs({ signal: controller.signal });
+  } catch {
+    // Keep the current snapshot; the close request is still bound to its token.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpty = false, allowQuickClose = !allowEmpty, fromSidebar = false } = {}) {
   const targetIds = [...new Set(tabIds.filter(Boolean))];
   let targetTabs = targetIds.map((id) => tabs.find((item) => item.id === id)).filter(Boolean);
   if (!targetTabs.length) return;
+  // The user chose these conversations. Refresh their activity and tokens, but
+  // never add members or follow a tab ID to a different conversation.
+  const chosen = targetTabs.map(tab => ({ id: tab.id, sessionId: tab.sessionId || "", createdAt: tab.createdAt ?? null }));
+  await refreshTabsForClose();
+  const refreshed = chosen.map(identity => tabs.find(item => item.id === identity.id) || null);
+  // A blank terminal may have learned its first conversation ID meanwhile; any other change is a different target.
+  const replaced = (identity, tab) => (tab.createdAt ?? null) !== identity.createdAt
+    || (identity.sessionId !== "" && (tab.sessionId || "") !== identity.sessionId);
+  if (chosen.some((identity, index) => refreshed[index] && replaced(identity, refreshed[index]))) {
+    addEvent("A thread changed before it could be closed. Nothing was closed. Review it and try again.", "error");
+    return;
+  }
+  targetTabs = refreshed.filter(Boolean);
+  if (!targetTabs.length) return;
   // Closing one idle tab is routine and reversible (its session stays resumable), so it closes at
   // once with an Undo instead of a confirmation. Anything with running work still asks first.
-  const quickClose = targetTabs.length === 1 && !tabHasCloseWarning(targetTabs[0]) && allowQuickClose;
+  const quickClose = chosen.length === 1 && targetTabs.length === 1 && !tabHasCloseWarning(targetTabs[0]) && allowQuickClose;
   // Bind the close to the identity, activity token and warnings the user saw (or, for a quick close, that were checked).
   let snapshots = targetTabs.map(tab => closeConfirmationSnapshot(tab, closeWarningLines([closeTargetForTab(tab)])));
   if (!quickClose) {
@@ -21142,6 +21238,10 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
     }
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : ids;
     applyClosedTabs(Array.isArray(data.tabs) ? data.tabs : tabs.filter((item) => !closedIds.includes(item.id)), closedIds);
+    // A partial close can leave the active tab running after its stream was closed for it.
+    if (closedActiveTab && activeTabId && !closedIds.includes(activeTabId) && tabs.some(item => item.id === activeTabId)) {
+      connectEvents(activeTabContext());
+    }
 
     const reported = new Map((Array.isArray(data.closedSessions) ? data.closedSessions : []).map(item => [item?.id, item]));
     const settled = [];
@@ -21151,6 +21251,9 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
         if (!previous) continue;
         const info = reported.get(id) || {};
         const ref = { ...previous.ref, ...(info.sessionId && { sessionId: info.sessionId }), ...(info.sessionPath && { path: info.sessionPath }) };
+        // An explicit null path is the server's verdict that nothing was saved,
+        // for example a reserved filename: never report the tab's path as saved.
+        if (Object.hasOwn(info, "sessionPath") && !info.sessionPath) delete ref.path;
         const record = sessionShelfRecord(previous.tab);
         // Closing settles the conversation, which also clears its pin.
         sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record?.completionSerial || 0, activityAt: sessionActivityAt(previous.tab) });
@@ -50401,6 +50504,10 @@ function handleEvent(event) {
   }
   if (event?.type === "webui_defaults_changed") {
     if (event.defaults) applyWebuiDefaultsPayload(event.defaults);
+    return;
+  }
+  if (event?.type === "webui_session_history_changed") {
+    handleSessionHistoryChanged(event);
     return;
   }
   if (event?.type === "scoped_models_changed") {

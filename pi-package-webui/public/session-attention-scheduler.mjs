@@ -180,3 +180,95 @@ export function createAttentionScheduler({
     },
   });
 }
+
+const HISTORY_WATCH_INTERVAL = 15000;
+const HISTORY_WATCH_MAX_BACKOFF = 120000;
+
+/**
+ * Checks the saved-history version while a view has no tabs and therefore no
+ * event stream to learn about changes from another client. One timer and one
+ * abortable check at a time; failures back off up to two minutes. sync()
+ * starts or stops it from `isWanted()`; dispose() permanently ends ownership.
+ * The check must honor its signal and must not call sync() synchronously in a loop.
+ */
+export function createHistoryVersionWatcher({
+  check,
+  isWanted,
+  interval = HISTORY_WATCH_INTERVAL,
+  timeout = REQUEST_TIMEOUT,
+  setTimeout = globalThis.setTimeout,
+  clearTimeout = globalThis.clearTimeout,
+} = {}) {
+  for (const [name, value] of Object.entries({ check, isWanted, setTimeout, clearTimeout })) {
+    if (typeof value !== "function") throw new TypeError(`${name} must be a function`);
+  }
+  if (!Number.isFinite(interval) || interval <= 0) throw new RangeError("interval must be a positive number");
+
+  let disposed = false;
+  let timer = null;
+  let inFlight = null;
+  let backoff = 0;
+
+  function clearTimer() {
+    if (timer !== null) clearTimeout(timer);
+    timer = null;
+  }
+
+  function cancel() {
+    clearTimer();
+    backoff = 0;
+    if (inFlight !== null) {
+      inFlight.cancelled = true;
+      inFlight.controller.abort();
+    }
+  }
+
+  function settle(owned, failed) {
+    if (inFlight !== owned) return;
+    inFlight = null;
+    clearTimer();
+    backoff = failed ? Math.min(HISTORY_WATCH_MAX_BACKOFF, Math.max(interval, backoff * 2)) : 0;
+    sync();
+  }
+
+  function run() {
+    timer = null;
+    if (disposed || inFlight !== null || !isWanted()) return;
+    const owned = { controller: new AbortController(), cancelled: false };
+    inFlight = owned;
+    timer = setTimeout(() => {
+      timer = null;
+      owned.controller.abort(Object.assign(new Error(`History version check timed out after ${timeout}ms`), { name: "TimeoutError" }));
+    }, timeout);
+    let result;
+    try {
+      result = check({ signal: owned.controller.signal });
+    } catch {
+      settle(owned, true);
+      return;
+    }
+    Promise.resolve(result).then(
+      () => settle(owned, owned.controller.signal.aborted && !owned.cancelled),
+      () => settle(owned, true),
+    );
+  }
+
+  function sync() {
+    if (disposed) return;
+    if (!isWanted()) {
+      cancel();
+      return;
+    }
+    if (inFlight !== null || timer !== null) return;
+    timer = setTimeout(run, backoff || interval);
+  }
+
+  return Object.freeze({
+    sync,
+    stop: cancel,
+    dispose() {
+      disposed = true;
+      cancel();
+    },
+  });
+}

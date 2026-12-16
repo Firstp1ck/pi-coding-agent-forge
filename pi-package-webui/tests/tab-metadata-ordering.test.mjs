@@ -51,6 +51,8 @@ const setActiveTabId=(id)=>{activeTabId=id;calls.push(['active',id]);return {tab
 const initialTabId=()=>null,restoreStoredTabId=()=>null,resetActiveTabUi=noop,restoreActiveDraft=noop,focusPromptInput=record('focus'),connectEvents=noop,refreshDraftContext=async()=>{},refreshAll=async()=>{},isCurrentTabContext=()=>true,markTabOutputSeen=noop,activeTabContext=()=>({tabId:activeTabId});
 const tabsSnapshotSignature=JSON.stringify,tabsRenderSnapshotSignature=JSON.stringify;
 const polls=[];
+// These cases control every /api/tabs poll by hand. session-sidebar-confirmation.test.mjs runs the real pre-close refresh.
+const refreshTabsForClose=async()=>{};
 const remoteTitleSupport={rename:null,suggest:null};
 const api=(path,options)=>{
   if (path==='/api/tabs') return new Promise(resolve=>polls.push(resolve));

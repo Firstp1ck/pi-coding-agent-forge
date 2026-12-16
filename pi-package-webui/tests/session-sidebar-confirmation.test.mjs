@@ -19,11 +19,11 @@ const functions = [
   'tabSessionPath', 'savedSessionForPath', 'savedSessionForTab', 'savedSessionDeletable', 'liveOwnersOfSession',
   'noteTitleRouteRefusal', 'sidebarTargetFor', 'deleteFailureClosures', 'DELETE_CONFLICT_MESSAGES', 'refreshDeleteState',
   'currentDeleteState', 'deleteSidebarSession', 'forgetDeletedSession', 'closeTargetForTab', 'tabHasCloseWarning',
-  'closeTerminalTabs', 'requestTitleSuggestion', 'settleSurvivingConversation',
+  'refreshTabsForClose', 'closeTerminalTabs', 'requestTitleSuggestion', 'settleSurvivingConversation',
 ].map(extract).join('\n');
 
 function fixture() {
-  const context = vm.createContext({ assert, ...actions });
+  const context = vm.createContext({ assert, AbortController, setTimeout, clearTimeout, ...actions });
   vm.runInContext(`
     let tabs = [], savedSessions = [], historyBoot = 'b1', historyStatus = 'ready', savedCanDelete = true;
     let historyRequest = 0, activeTabId = null, agentBackend = 'pi', embeddedSplitMode = false, sidebarProjection = { pinned: [] };
@@ -31,7 +31,7 @@ function fixture() {
     const remoteTitleSupport = { rename: null, suggest: null };
     const deletedSessionPaths = new Set(), closingTerminalTabIds = new Set();
     const calls = [], events = [], confirms = [];
-    const hooks = { refreshTabs: null, refreshHistory: null, confirm: null, apiError: null };
+    const hooks = { refreshTabs: null, refreshHistory: null, confirm: null, apiError: null, closeData: null };
     let confirmResult = true;
     const noop = () => {};
     const state = tab => tab.state || 'idle';
@@ -45,6 +45,7 @@ function fixture() {
       calls.push({ path, body: JSON.parse(JSON.stringify(options.body)) });
       closingDuringRequest.push([...closingTerminalTabIds]);
       if (hooks.apiError) throw hooks.apiError;
+      if (path === '/api/tabs/close' && hooks.closeData) return { data: hooks.closeData(options.body) };
       const closed = path === '/api/tabs/close' ? options.body.ids : options.body.tabId ? [options.body.tabId] : [];
       return { data: { method: 'trash', sessionPath: options.body.sessionPath, closedIds: closed, tabs: tabs.filter(tab => !closed.includes(tab.id)) } };
     }
@@ -331,5 +332,99 @@ test('stop then failed deletion settles the surviving conversation once and only
     assert.match(events.at(-1)[1], /stopped and closed, but the conversation was not deleted: Trash failed\. It remains in Settled/);
     assert.ok(refreshes >= 3, 'tabs and history are read again after the failure');
     assert.equal(closingTerminalTabIds.size, 0);
+  `);
+});
+
+test('close refreshes stale activity tokens before deciding, so new work asks first and sends its fresh token', async () => {
+  await fixture()(`
+    // The event stream already showed work, but the catalog still held the idle token.
+    tabs = [live()];
+    activeTabId = 't1';
+    hooks.refreshTabs = () => { tabs = [live({ state: 'working', actionToken: 'tok-2' })]; };
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.deepEqual(confirms, [{ close: ['t1'] }], 'fresh work replaces the quick close with a warning');
+    assert.deepEqual(calls[0].body, { ids: ['t1'], allowEmpty: true, actionTokens: { t1: 'tok-2' } });
+  `);
+  await fixture()(`
+    tabs = [live()];
+    hooks.refreshTabs = () => { tabs = [live({ actionToken: 'tok-2' })]; };
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.equal(confirms.length, 0, 'an idle tab still closes at once');
+    assert.deepEqual(calls[0].body.actionTokens, { t1: 'tok-2' });
+  `);
+  await fixture()(`
+    tabs = [live({ state: 'working' })];
+    let refreshed = 0;
+    hooks.refreshTabs = () => { refreshed += 1; };
+    hooks.confirm = () => { tabs = [live({ state: 'working', actionToken: 'tok-3' })]; };
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.equal(refreshed, 1, 'the refresh happens once, before the dialog');
+    assert.equal(calls.length, 0, 'a token that changes after consent is never adopted');
+    assert.match(events.at(-1)[1], /changed while you were confirming/);
+  `);
+});
+
+test('the pre-close refresh never follows a tab ID to a different conversation or adds members', async () => {
+  for (const change of ['live({ createdAt: 11 })', "live({ sessionId: 'other' })"]) {
+    await fixture()(`
+      tabs = [live({ state: 'working' })];
+      hooks.refreshTabs = () => { tabs = [${change}]; };
+      await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+      assert.equal(confirms.length, 0, ${JSON.stringify(change)});
+      assert.equal(calls.length, 0);
+      assert.match(events.at(-1)[1], /changed before it could be closed/);
+    `);
+  }
+  await fixture()(`
+    tabs = [live({ sessionId: '', sessionFile: '' })];
+    hooks.refreshTabs = () => { tabs = [live()]; };
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.deepEqual(calls[0].body.ids, ['t1'], 'a blank terminal that learned its first conversation ID is the same target');
+  `);
+  await fixture()(`
+    const second = live({ id: 't2', sessionId: 'sb', sessionFile: '/s/b.jsonl', actionToken: 'tok-b' });
+    tabs = [live(), second];
+    hooks.refreshTabs = () => { tabs = [live(), live({ id: 't3', sessionId: 'sc', sessionFile: '/s/c.jsonl', actionToken: 'tok-c' })]; };
+    await closeTerminalTabs(['t1', 't2'], { label: 'group' });
+    assert.deepEqual(confirms, [{ close: ['t1'] }], 'a member closed meanwhile drops out and a new tab never joins');
+    assert.deepEqual(calls[0].body, { ids: ['t1'], allowEmpty: false, actionTokens: { t1: 'tok-1' } });
+  `);
+});
+
+test('a partial group close reconnects the surviving active terminal', async () => {
+  await fixture()(`
+    const second = live({ id: 't2', sessionId: 'sb', sessionFile: '/s/b.jsonl', actionToken: 'tok-b' });
+    tabs = [live(), second];
+    activeTabId = 't1';
+    hooks.apiError = Object.assign(new Error('t1 refused'), { statusCode: 409, data: { data: { closedIds: ['t2'], tabs: [live()] } } });
+    await closeTerminalTabs(['t1', 't2'], { label: 'group' });
+    assert.equal(eventStreamsClosed, 1, 'the active stream closes before the request');
+    assert.deepEqual(tabs.map(tab => tab.id), ['t1']);
+    assert.deepEqual(reconnects, [{ tabId: 't1' }], 'the surviving active terminal gets its stream back');
+    assert.ok(events.some(([level, message]) => level === 'error' && /t1 refused/.test(message)), 'the partial failure is reported');
+  `);
+  await fixture()(`
+    tabs = [live()];
+    activeTabId = 't1';
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.deepEqual(reconnects, [], 'a completed close does not reconnect the closed terminal');
+  `);
+});
+
+test('an explicit null session path in the close result is never reported as saved', async () => {
+  await fixture()(`
+    tabs = [live({ sessionFile: '/s/reserved.jsonl' })];
+    hooks.closeData = () => ({ closedIds: ['t1'], tabs: [], closedSessions: [{ id: 't1', sessionPath: null }] });
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.equal(settled.length, 1);
+    assert.equal('path' in settled[0].ref, false, 'the reserved file is not a saved conversation');
+    assert.equal(settled[0].ref.sessionId, 'sa', 'the conversation keeps its own organization');
+    assert.equal(closeUndo.path, null, 'Undo is not tied to the reserved file');
+  `);
+  await fixture()(`
+    tabs = [live()];
+    hooks.closeData = () => ({ closedIds: ['t1'], tabs: [] });
+    await closeTerminalTabs(['t1'], { allowEmpty: true, allowQuickClose: true });
+    assert.equal(settled[0].ref.path, '/s/a.jsonl', 'without a verdict the known saved path is kept');
   `);
 });

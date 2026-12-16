@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAttentionScheduler } from "../public/session-attention-scheduler.mjs";
+import { createAttentionScheduler, createHistoryVersionWatcher } from "../public/session-attention-scheduler.mjs";
 
 async function flush() {
   await Promise.resolve();
@@ -511,4 +511,102 @@ test("global timer defaults work and invalid inputs fail at the boundary", async
   scheduler.request();
   await clock.tick(0);
   assert.equal(clock.timers.size, 0);
+});
+
+function watcherHarness(t, { wanted = true, onCheck } = {}) {
+  const clock = new FakeClock();
+  const state = { wanted };
+  const checks = [];
+  const watcher = createHistoryVersionWatcher({
+    isWanted: () => state.wanted,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+    check({ signal }) {
+      assert.ok(signal instanceof AbortSignal);
+      assert.ok(checks.every((check) => check.settled), "version checks must never overlap");
+      const check = { signal, at: clock.now, settled: false };
+      const promise = new Promise((resolve, reject) => {
+        check.resolve = () => { check.settled = true; resolve(); };
+        check.reject = (error) => { check.settled = true; reject(error); };
+        signal.addEventListener("abort", () => check.reject(signal.reason), { once: true });
+      });
+      checks.push(check);
+      onCheck?.(check);
+      return promise;
+    },
+  });
+  t.after(async () => {
+    watcher.dispose();
+    for (const check of checks) if (!check.settled) check.resolve();
+    await flush();
+    assert.equal(clock.timers.size, 0, "disposal must leave no timers");
+  });
+  return { clock, state, checks, watcher };
+}
+
+test("a zero-tab view checks the history version on a bounded cadence with one timer", async (t) => {
+  const h = watcherHarness(t, { onCheck: (check) => check.resolve() });
+  h.watcher.sync();
+  h.watcher.sync();
+  await h.clock.tick(14999);
+  assert.equal(h.checks.length, 0);
+  await h.clock.tick(1);
+  assert.equal(h.checks.length, 1);
+  await h.clock.tick(30000);
+  assert.deepEqual(h.checks.map((check) => check.at), [15000, 30000, 45000]);
+  assert.ok(h.clock.peakTimers <= 1);
+});
+
+test("the version watcher stops when tabs, hiding or disposal make it unnecessary", async (t) => {
+  const h = watcherHarness(t, { onCheck: (check) => check.resolve() });
+  h.watcher.sync();
+  await h.clock.tick(15000);
+  assert.equal(h.checks.length, 1);
+  h.state.wanted = false;
+  h.watcher.sync();
+  assert.equal(h.clock.timers.size, 0);
+  await h.clock.tick(120000);
+  assert.equal(h.checks.length, 1);
+  h.state.wanted = true;
+  h.watcher.sync();
+  await h.clock.tick(15000);
+  assert.equal(h.checks.length, 2);
+  // A check finding tabs again does not reschedule itself.
+  h.state.wanted = false;
+  await h.clock.tick(120000);
+  assert.equal(h.checks.length, 2);
+  assert.equal(h.clock.timers.size, 0);
+});
+
+test("a stopped in-flight check is aborted and never overlaps the next one", async (t) => {
+  const h = watcherHarness(t);
+  h.watcher.sync();
+  await h.clock.tick(15000);
+  assert.equal(h.checks.length, 1);
+  h.state.wanted = false;
+  h.watcher.sync();
+  await flush();
+  assert.equal(h.checks[0].signal.aborted, true);
+  h.state.wanted = true;
+  h.watcher.sync();
+  await h.clock.tick(15000);
+  assert.equal(h.checks.length, 2);
+  h.checks[1].resolve();
+});
+
+test("failed or hung version checks back off up to two minutes", async (t) => {
+  const h = watcherHarness(t, { onCheck: (check) => check.reject(new Error("offline")) });
+  h.watcher.sync();
+  await h.clock.tick(360000);
+  // One normal interval after the first failure, then doubling up to the two-minute cap.
+  assert.deepEqual(h.checks.map((check) => check.at), [15000, 30000, 60000, 120000, 240000, 360000]);
+  const hung = watcherHarness(t);
+  hung.watcher.sync();
+  await hung.clock.tick(15000);
+  await hung.clock.tick(10000);
+  assert.equal(hung.checks[0].signal.aborted, true, "a hung check is aborted by its timeout");
+  assert.equal(hung.checks[0].signal.reason.name, "TimeoutError");
+  await hung.clock.tick(30000);
+  assert.equal(hung.checks.length, 2, "the next check follows the backoff");
+  hung.checks[1].resolve();
 });
