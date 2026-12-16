@@ -69,10 +69,14 @@ Defer scanner realpath shortcuts, DOM memoization and HTTP conditional caching. 
 
 - The title service and guides landed at `0f0f9de3`. All 15 focused tests passed on the integration branch. The installed SDK sent a request to a local stub with no live tabs. No real model was called.
 - The compact UI landed at `7fb6d178`. The `pi-webui-session-organization-v1` record complements the original shelf state. All 67 focused Node checks and 21 isolated Chromium checks passed. These runs do not cover the integrated server actions.
+- At `52699631` nine real-server browser cases passed for opening, Unsettle, activity, groups, layout fallback, offline completion and recovering from a failed scan. The confirmation fix at `c68a7150` binds mutations to the displayed identity, revision and activity. It reads deletion permission from the catalog.
+- Server actions and race fixes landed at `1cd6b91f`. The 20 focused server checks passed, including stale activity, failed stop, workspace contention, first save, cancellation and partial failures. The Windows account could create a directory junction but could not create a file symlink.
+- At `064b3b9b` real Pi browser tests verified zero-tab pinning, restart persistence, cancellation and direct deletion. Closing a settled session preserved its bytes and left a single Saved row. Deleting it retired Undo. Deleting an open thread took a single dialog and preserved an unrelated draft. The new rename regression check failed.
 
 ## Problems
 
-- The initial UI took an activity token from after the confirmation and checked a per-row permission instead of the catalog permission. Bind the action to the displayed state and handle stale owners. A focused fix is underway.
+- Renaming a saved thread with zero open tabs caused 161 history reads in four seconds. A newer history response made the last tab snapshot appear perpetually stale. Keep the bounded-request assertion and check out-of-order responses.
 - The real-server Chromium test “Settle and Restore organize sessions” moved the row and kept the draft but lost keyboard focus on the collapsed destination. Preserve that assertion and verify it after fixing focus.
-- The empty-startup browser fixture uses Unix process groups. Add bounded Windows cleanup before testing those flows. The session fixture already handles Windows.
+- Windows startup and cleanup now use a bounded startup window and process-tree termination in the affected fixtures. The SDK import took 16–35 seconds alone, exceeding their old budgets. A Node compile cache did not improve that result.
+- At 1024px the tests expected the sidebar menu while the app displayed top tabs. The denied-storage case also encountered the layout picker. Retain coverage of both layouts and denied storage.
 - On this Windows host Git rejects Node's `os.devNull` value for `GIT_CONFIG_GLOBAL` while accepting `/dev/null`. Two existing Git test helpers use that value. Check their results at the final gate.
