@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { deflateSync } from "node:zlib";
+import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
+import { ModelRuntime, SessionManager, SettingsManager, createAgentSession } from "@earendil-works/pi-coding-agent";
 import {
   SessionTitleSuggestionError,
   TITLE_SUGGESTION_DRAFT_MAX_CHARS,
@@ -269,4 +272,154 @@ test("works through the installed SDK ModelRuntime with no live tabs", async (t)
 test("the default export validates input before reading user settings", async () => {
   await rejectsWith(suggestSessionTitle({}), "invalid_request");
   await rejectsWith(suggestSessionTitle({ messages: [] }), "no_user_text");
+});
+
+// Use the browser composer itself, not a copy, so a change to its output shape
+// shows up here. public/app.js is a classic script and cannot be imported.
+function loadComposer() {
+  const source = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const take = (name) => {
+    const match = source.match(new RegExp(`\\nfunction ${name}\\([^)]*\\) \\{\\n[\\s\\S]*?\\n\\}\\n`));
+    assert.ok(match, `public/app.js must define ${name}`);
+    return match[0];
+  };
+  return new Function(`${take("formatBytes")}${take("composeMessageWithAttachments")}return composeMessageWithAttachments;`)();
+}
+
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, crc]);
+}
+
+/** A blank RGB PNG; large ones make the SDK resize and add a coordinate hint. */
+function blankPng(width, height) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const rows = Buffer.alloc((1 + width * 3) * height);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(rows)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * Send one prompt through a real SDK AgentSession backed by an in-process faux
+ * provider and return the user message the provider received. No credential,
+ * network or user profile is touched.
+ */
+async function capturedSdkUserMessage(t, text, images) {
+  const dir = await mkdtemp(join(tmpdir(), "webui-title-capture-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const faux = fauxProvider({ provider: "webui-title-capture", models: [{ id: "capture", input: ["text", "image"] }] });
+  let captured;
+  faux.setResponses([(context) => {
+    captured = context.messages.filter((message) => message.role === "user");
+    return fauxAssistantMessage("ok");
+  }]);
+  const modelRuntime = await ModelRuntime.create({ authPath: join(dir, "auth.json"), modelsPath: null, allowModelNetwork: false });
+  modelRuntime.registerNativeProvider(faux.provider);
+  const { session } = await createAgentSession({
+    cwd: dir,
+    agentDir: dir,
+    modelRuntime,
+    model: faux.getModel(),
+    noTools: "all",
+    sessionManager: SessionManager.inMemory(dir),
+    settingsManager: SettingsManager.inMemory({}),
+  });
+  t.after(() => session.dispose?.());
+  await session.prompt(text, { images });
+  assert.equal(captured?.length, 1, "the faux provider saw exactly one user message");
+  const stored = session.messages.filter((message) => message.role === "user");
+  assert.deepEqual(stored.map((message) => message.content.filter((part) => part.type === "text")), captured.map((message) => message.content.filter((part) => part.type === "text")));
+  return captured[0];
+}
+
+const PRIVATE_DIR = "C:/Users/someone/AppData/Local/Temp/pi-webui-uploads/0b6f";
+const uploaded = (id, name, mimeType, size) => ({ id, name, mimeType, size, path: `${PRIVATE_DIR}/${name}` });
+
+test("strips the composed attachment list and SDK image hints from a real captured prompt", async (t) => {
+  const compose = loadComposer();
+  const large = blankPng(3000, 2000).toString("base64");
+  const small = blankPng(8, 8).toString("base64");
+  const typed = formatCitations(["Why does the chart overflow ", { text: "quoted assistant layout", comment: "my private note", message: 2, start: 0, end: 7 }, " on mobile?"]);
+  const files = [
+    uploaded("a", "screenshot-wide.png", "image/png", 2_400_000),
+    uploaded("b", "second.png", "image/png", 2_400_000),
+    uploaded("c", "icon-as-png.ico", "image/x-icon", 120),
+    uploaded("d", "broken.bmp", "image/bmp", 10),
+    uploaded("e", "server.log", "text/plain", 900),
+  ];
+  const composed = compose(typed, files, new Set(["a", "b", "c", "d"]));
+  assert.match(composed, /\n\nAttached files:\n- 1\. screenshot-wide\.png \(image\/png, 2\.29 MB\): sent inline and saved at C:\/Users\/someone\//);
+  const message = await capturedSdkUserMessage(t, composed, [
+    { type: "image", data: large, mimeType: "image/png" },
+    { type: "image", data: large, mimeType: "image/png" },
+    { type: "image", data: small, mimeType: "image/x-icon" },
+    { type: "image", data: Buffer.from("not an image").toString("base64"), mimeType: "image/bmp" },
+  ]);
+  const captured = message.content.find((part) => part.type === "text").text;
+  // Guard the fixture: the SDK really appended every hint kind after the list.
+  assert.match(captured, /\n\n\[Image: original 3000x2000, displayed at \d+x\d+\. Multiply coordinates by [\d.]+ to map to original image\.\]\n\[Image: original 3000x2000/);
+  assert.match(captured, /\n\[Image converted from image\/x-icon to image\/png\.\]/);
+  assert.match(captured, /\n\[Image omitted: [^\]]+\]$/);
+
+  const { runtime, calls } = stubRuntime();
+  assert.equal(await suggester({ runtime })({ messages: [message, user(`${composed}\n\n[Image omitted: could not be resized below the inline image size limit.]`)] }), "Fix login redirect");
+  const sent = calls.find((entry) => entry.context).context.messages[0].content[0].text;
+  assert.equal(sent, "Message 1:\nWhy does the chart overflow on mobile?\n\nMessage 2:\nWhy does the chart overflow on mobile?");
+  for (const excluded of ["someone", "AppData", "pi-webui-uploads", ".png", ".log", "saved at", "Attached", "[Image", "coordinates", "quoted assistant", "private note"]) {
+    assert.ok(!sent.includes(excluded), `payload must exclude ${excluded}`);
+  }
+});
+
+test("attachment-only messages with SDK hints contribute nothing", async (t) => {
+  const compose = loadComposer();
+  const composed = compose("", [uploaded("a", "photo.png", "image/png", 2_400_000)], new Set(["a"]));
+  const message = await capturedSdkUserMessage(t, composed, [{ type: "image", data: blankPng(3000, 2000).toString("base64"), mimeType: "image/png" }]);
+  assert.match(message.content[0].text, /^Please inspect the attached file\(s\)\.\n\nAttached files:\n[\s\S]*\n\n\[Image: original/);
+  assert.equal(visibleUserText(message.content[0].text), "");
+  assert.equal(buildTitleExcerpt({ messages: [message] }).text, "");
+  const { runtime, calls } = stubRuntime();
+  await rejectsWith(suggester({ runtime })({ messages: [message] }), "no_user_text");
+  assert.equal(calls.length, 0);
+  assert.equal(buildTitleExcerpt({ messages: [message, user("Rename the export button")] }).text, "Message 1:\nRename the export button");
+});
+
+test("keeps later text parts and genuine words while dropping generated tails", () => {
+  const compose = loadComposer();
+  const composed = compose("Compare these two builds", [uploaded("a", "a.png", "image/png", 10), uploaded("b", "b.png", "image/png", 10)], new Set(["a"]));
+  const hints = "[Image converted from image/heic to image/png.]\n[Image: original 4032x3024, displayed at 2000x1500. Multiply coordinates by 2.02 to map to original image.]";
+  const message = user([
+    { type: "text", text: `${composed}\n\n${hints}` },
+    { type: "image", data: "aGVsbG8=", mimeType: "image/png" },
+    { type: "text", text: "and list the differences" },
+  ]);
+  assert.equal(buildTitleExcerpt({ messages: [message] }).text, "Message 1:\nCompare these two builds and list the differences");
+
+  assert.equal(visibleUserText(`\n\n${hints}`), "", "images sent without typed text leave nothing");
+  assert.equal(visibleUserText(`Crop the logo\n\n${hints}`), "Crop the logo", "hints without an attachment list are removed");
+  assert.equal(visibleUserText("Explain the [Image: original 10x10] note in the docs"), "Explain the [Image: original 10x10] note in the docs");
+  assert.equal(visibleUserText("Attached files: the README lists them"), "Attached files: the README lists them");
+  assert.equal(visibleUserText("Why is [Image omitted: x] shown?\n\nIt appears in the log"), "Why is [Image omitted: x] shown? It appears in the log");
+  // Anything after the list is generated; unknown later lines must not leak either.
+  assert.equal(visibleUserText(`Fix it\n\nAttached files:\n- 1. a.txt (text/plain, 1 B): saved at /home/someone/a.txt\n\n[Future hint: /home/someone/secret]`), "Fix it");
 });
