@@ -1,6 +1,7 @@
 import path from "node:path";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 export function agentBackend(value = "pi") {
   if (value !== "pi" && value !== "omp") throw new Error("--agent must be pi or omp");
@@ -9,6 +10,56 @@ export function agentBackend(value = "pi") {
 
 export function backendAgentDir(backend, env = process.env, home = homedir()) {
   return env.PI_CODING_AGENT_DIR || path.join(home, backend === "omp" ? env.PI_CONFIG_DIR || ".omp" : ".pi", "agent");
+}
+
+// Pi normalizes file URLs and Windows shell drive paths before resolving
+// relative arguments. A different interpretation writes to another profile.
+export function normalizePiProfilePath(value, home = homedir()) {
+  if (value.startsWith("file://")) return fileURLToPath(value);
+  if (value === "~") return home;
+  if (value.startsWith("~/") || (process.platform === "win32" && value.startsWith("~\\"))) return path.join(home, value.slice(2));
+  if (process.platform === "win32" && !value.includes("\\")) {
+    const drive = value.match(/^\/(?:mnt\/|cygdrive\/)?([a-z])(?:\/(.*))?$/i);
+    if (drive) return path.join(drive[1].toUpperCase() + ":\\", drive[2] || "");
+  }
+  return value;
+}
+
+/**
+ * The agent directory a forwarded `--agent-dir <dir>` selects, as Pi's own
+ * argument parser reads it: only the separate-value form, the last occurrence
+ * before `--` wins, `~` expands to the home directory and a relative value
+ * resolves against the directory Pi is spawned in.
+ *
+ * @param {string[]} piArgs Arguments WebUI forwards to Pi.
+ * @param {string} spawnCwd Working directory of the Pi process.
+ * @param {string} [home] Home directory for `~` expansion.
+ * @returns {string} Absolute directory, or "" when the flag is absent or has no value.
+ */
+export function forwardedPiAgentDir(piArgs, spawnCwd, home = homedir()) {
+  let selected = "";
+  const args = Array.isArray(piArgs) ? piArgs : [];
+  for (let index = 0; index < args.length; index++) {
+    if (args[index] === "--") break;
+    if (args[index] !== "--agent-dir") continue;
+    selected = typeof args[index + 1] === "string" ? args[index + 1] : "";
+    index++;
+  }
+  if (!selected) return "";
+  return path.resolve(spawnCwd || process.cwd(), normalizePiProfilePath(selected, home));
+}
+
+/**
+ * Pi's effective profile directory for a process spawned in `spawnCwd`:
+ * a forwarded `--agent-dir` overrides PI_CODING_AGENT_DIR, which overrides
+ * the default `~/.pi/agent`.
+ */
+export function piProfileAgentDir({ piArgs, spawnCwd, env = process.env, home = homedir() }) {
+  const forwarded = forwardedPiAgentDir(piArgs, spawnCwd, home);
+  if (forwarded) return forwarded;
+  const fromEnv = String(env.PI_CODING_AGENT_DIR || "").trim();
+  if (!fromEnv) return path.join(home, ".pi", "agent");
+  return path.resolve(normalizePiProfilePath(fromEnv, home));
 }
 
 export function backendSessionDir(backend, agentDir, env = process.env, home = homedir()) {

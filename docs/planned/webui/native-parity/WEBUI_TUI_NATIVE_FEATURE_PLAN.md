@@ -52,7 +52,7 @@ Success means a user can move between terminal Pi and Pi Web UI without losing c
 - `Alt+Up` restores the latest observed queue snapshot to the composer, but cannot clear Pi's RPC queue or restore attachments until upstream RPC exposes that state/control.
 - `/tree` supports session-tree navigation but not full TUI parity for filters, folding, label editing, and label timestamp toggles.
 - `/resume` supports session picking, but not full TUI parity for delete, rename, sort, path display, and named-only filters.
-- `/scoped-models` currently points to the footer picker instead of providing a full enabled-model editor.
+- `/scoped-models` edits the model lists used by the footer picker and keyboard shortcuts.
 - `/hotkeys` returns Web UI-specific help, not the configured native keybinding table.
 - Browser theme selection works, but native TUI theme switching through Pi's own theme API is degraded in RPC mode.
 
@@ -158,12 +158,12 @@ Therefore Web UI parity must use two tracks:
      - Changes either apply immediately or clearly say `/reload`/restart is needed.
 
 4. **Implement full `/scoped-models` editor and model cycling**
-   - Status: model cycling shortcut/server helper is implemented; full visual editor/persistence remains pending.
+   - Implemented for Pi. The editor persists Global and Project lists. OMP sessions are read-only.
    - Native behavior:
      - `Ctrl+P` cycles forward through enabled/scoped models.
      - `Shift+Ctrl+P` cycles backward.
      - `/scoped-models` enables/disables models, toggles providers, reorders cycle order, saves with `Ctrl+S`.
-   - Current gap: footer picker shows scoped models but `/scoped-models` is informational.
+   - Without a list, the footer opens a searchable catalog for a one-time choice, including before the first message.
    - Plan:
      - Build a browser editor for `enabledModels` patterns.
      - Add enable-all, clear-all, provider toggle, search, reorder, and save actions.
@@ -368,7 +368,7 @@ These features are important but constrained by current RPC limitations.
 ### Phase 3 — Settings and model parity
 
 - [ ] Expand `/settings`.
-- [-] Implement full `/scoped-models` editor. Model cycle shortcuts/helpers are done; full editor/persistence remains pending.
+- [x] Implement the `/scoped-models` editor, persistence and cycling shortcuts.
 - [-] Add model/thinking cycling shortcuts and persistent visible status. Cycling shortcuts are done; status/persistence polish remains pending.
 
 ### Phase 4 — Session navigation parity
@@ -422,7 +422,7 @@ These features are important but constrained by current RPC limitations.
 ### `/scoped-models`
 
 - Priority: P1
-- Current state: informational dialog plus footer scoped picker.
+- Users can edit a Global or Project list from the command, Settings or either model picker.
 - Backend: read/write enabled model patterns; resolve providers/models.
 - Frontend: searchable table, provider toggles, reorder, save/apply.
 - Tests: model list, pattern save, reorder, cycle shortcuts.
@@ -535,7 +535,7 @@ These features are important but constrained by current RPC limitations.
 3. [-] `!`/`!!` bash and abort bash — initial active/queued support done; per-item queue cancellation and warning polish remain.
 4. [-] Core keyboard manager: `Ctrl+L`, `Shift+Tab`, `Ctrl+P`, `Shift+Ctrl+P`, `Ctrl+O`, `Ctrl+T`, `Alt+Enter`, `Alt+Up`, Escape/double Escape — browser-safe defaults done; action-ID config and double-Escape remain.
 5. [ ] Full `/settings`.
-6. [ ] Full `/scoped-models` editor.
+6. [x] Full `/scoped-models` editor.
 7. [ ] Full `/tree`.
 8. [ ] Full `/resume`.
 9. [ ] Safe `/login`/`/logout`.

@@ -21116,3 +21116,173 @@ body:has(#undoToast:not([hidden])) .notice-toast-stack { top: max(0.85rem, env(s
   outline: 2px solid currentColor;
   outline-offset: -5px;
 }
+
+/* Footer model picker: non-option actions and scope states. */
+.footer-model-picker-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(180, 190, 254, 0.12);
+}
+.footer-model-picker-action {
+  min-height: 2rem;
+  padding: 0.3rem 0.7rem;
+  font-size: var(--text-xs);
+}
+.footer-model-picker-empty.footer-model-picker-error strong {
+  color: var(--ctp-red);
+}
+.footer-model-picker-empty.footer-model-picker-loading {
+  border-color: rgba(180, 190, 254, 0.16);
+}
+.footer-model-picker-empty.footer-model-picker-loading strong {
+  color: var(--muted);
+}
+
+/* Scoped models editor inside the native command dialog. */
+.scoped-models-editor {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+}
+.scoped-models-summary,
+.scoped-models-notice,
+.scoped-models-help {
+  margin: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.scoped-models-notice {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(180, 190, 254, 0.16);
+  border-radius: 0.7rem;
+  background: rgba(var(--ctp-crust-rgb), 0.46);
+}
+.scoped-models-notice-warn {
+  border-color: rgba(249, 226, 175, 0.32);
+  color: var(--warning);
+}
+.scoped-models-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(180, 190, 254, 0.16);
+  border-radius: 0.7rem;
+}
+.scoped-models-targets legend {
+  padding: 0 0.3rem;
+  font-weight: 700;
+}
+.scoped-models-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+.scoped-models-target:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.scoped-models-mode-row,
+.scoped-models-available-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.scoped-models-available-head h3 {
+  margin: 0 auto 0 0;
+}
+/* A pending confirmation, conversion or save: the form stays visible but cannot change. */
+.scoped-models-editor[data-busy] {
+  opacity: 0.72;
+  cursor: progress;
+}
+
+.scoped-models-editor[data-busy] :is(input, button, textarea, label) {
+  pointer-events: none;
+}
+
+.scoped-models-editor h3 {
+  margin: 0 0 0.4rem;
+  font-size: var(--text-sm, 0.9rem);
+}
+.scoped-models-order-list {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-left: 1.6rem;
+}
+.scoped-models-order-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.scoped-models-order-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.scoped-models-order-row.unavailable .scoped-models-order-label strong {
+  color: var(--muted);
+  text-decoration: line-through dotted;
+}
+.scoped-models-badge {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid rgba(249, 226, 175, 0.4);
+  border-radius: 999px;
+  color: var(--warning);
+  font-size: var(--text-xs);
+}
+.scoped-models-order-controls {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+.scoped-models-move {
+  min-width: 2rem;
+}
+.scoped-models-provider {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.4rem 0;
+  border-top: 1px solid rgba(180, 190, 254, 0.1);
+}
+.scoped-models-provider-toggle,
+.scoped-models-model {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.9rem;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.scoped-models-model {
+  padding-left: 1.4rem;
+}
+.scoped-models-model-id {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+.scoped-models-patterns {
+  width: 100%;
+  min-height: 9rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  resize: vertical;
+}
+@media (max-width: 720px), (pointer: coarse) and (hover: none) {
+  .footer-model-picker-action,
+  .scoped-models-move,
+  .scoped-models-remove,
+  .scoped-models-target,
+  .scoped-models-provider-toggle,
+  .scoped-models-model {
+    min-height: 2.75rem;
+  }
+  .scoped-models-move { min-width: 2.75rem; }
+  .scoped-models-order-row { align-items: stretch; }
+}

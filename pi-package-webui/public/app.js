@@ -19,6 +19,7 @@ import {
 } from "./git-footer-controller.mjs";
 import { createSidebarUpdateMenu } from "./sidebar-update-menu.mjs";
 import { groupModelCatalog, modelReleaseDate } from "./model-catalog-order.mjs";
+import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMode, scopedSourceLabel, scopedStartupModel, scopeSensitiveRequestKey, tabScopedModelsOwnerKeyFor } from "./scoped-models-editor.mjs";
 import { createSessionShelfState } from "./session-shelf-state.mjs";
 import { createSessionShelves } from "./session-shelves.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
@@ -1547,8 +1548,19 @@ let customBackground = null;
 let customBackgroundObjectUrl = null;
 let customBackgroundLoading = false;
 let footerScopedModels = [];
-let footerScopedModelPatterns = [];
-let footerScopedModelSource = "none";
+// The footer scope belongs to one tab or draft workspace (owner key). Results for
+// another owner, or older than the latest request, are discarded.
+let footerScopedModelScope = normalizeScopedModelsResponse(null);
+let footerScopedModelStatus = "idle";
+let footerScopedModelErrorMessage = "";
+let footerScopedModelOwnerKey = "";
+let footerScopedModelRequestSerial = 0;
+// A failed /api/models load for the current owner. Without a scope the picker
+// depends on that catalog, so it shows the failure and Retry instead.
+let footerModelCatalogError = "";
+// Set when the picker opened before the scope finished loading, so an
+// unconfigured result can still send the user straight to the catalog.
+let footerModelPickerAwaitingScope = false;
 let footerScopedModelLayout = "flat";
 const contextUsageUnknownAfterCompactionByTab = registerTabScoped(new Map());
 let autoFollowChat = true;
@@ -1563,6 +1575,8 @@ let chatPausedScrollRestoreUntil = 0;
 let chatLastTouchClientY = null;
 let mobileFooterExpanded = false;
 let footerModelPickerOpen = false;
+// A dialog flow (such as a pending scoped-models save) that must not be closed yet.
+let nativeCommandBusy = false;
 let footerModelPickerOpener = "composer";
 let footerModelApplyInFlight = false;
 let footerThinkingPickerOpen = false;
@@ -9848,12 +9862,26 @@ function scopedApiPath(path, tabId = activeTabId, cwd) {
 // Identical GET requests that overlap in time (boot fans out several refresh paths that ask for
 // the same catalogs) share one in-flight fetch. Callers still get their own resolved value.
 const inFlightGetRequests = new Map();
+// A save or folder change invalidates requests started against the old scope.
+let scopedModelsRequestRevision = 0;
+
+/**
+ * Coalescing suffix for GETs that depend on the saved scope or the tab's
+ * workspace. A tab keeps its ID when its workspace changes, so its cwd keeps a
+ * request for the new workspace from joining one for the old.
+ */
+function scopedModelsGetKey(path, tabId) {
+  return scopeSensitiveRequestKey(path, {
+    revision: scopedModelsRequestRevision,
+    cwd: tabId ? tabs.find((tab) => tab.id === tabId)?.cwd || "" : "",
+  });
+}
 
 async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scoped = true, signal, timeoutMs } = {}) {
   const url = scoped ? scopedApiPath(path, tabId, cwd) : path;
   const normalizedMethod = String(method || "GET").toUpperCase();
   if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
-    const requestKey = scoped ? `${activeTabGeneration}:${url}` : url;
+    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}`;
     const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
     const request = apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs }).finally(() => {
@@ -17248,11 +17276,23 @@ function setActiveDraftSelection(patch = {}) {
   return next;
 }
 
+/**
+ * The model a draft's Pi process starts with. Without a selection or a WebUI or
+ * --model override, Pi starts with its saved default when the scope contains
+ * it, otherwise with the first model of the resolved scope.
+ */
 function resolveDraftPreviewModel(models = availableModels) {
   const selected = activeDraftSelection()?.model;
   if (selected?.provider && selected?.id) {
     return models.find((m) => m?.provider === selected.provider && m?.id === selected.id) || selected;
   }
+  const startup = scopedStartupModel({
+    // footerScopedModelScope keeps the server's Pi order; the footer may show a custom order.
+    scopedModels: footerScopedModelOwnerKey === activeScopedModelsOwnerKey() && footerScopedModelStatus === "ready" ? footerScopedModelScope.models : [],
+    piDefault: webuiDefaults.piDefaults?.model,
+    modelSource: webuiDefaults.sources?.model,
+  });
+  if (startup) return models.find((m) => m?.provider === startup.provider && m?.id === startup.id) || startup;
   if (draftModelDefaults.provider && draftModelDefaults.model) {
     return models.find((m) => m?.provider === draftModelDefaults.provider && m?.id === draftModelDefaults.model)
       || { provider: draftModelDefaults.provider, id: draftModelDefaults.model, name: draftModelDefaults.model };
@@ -17299,9 +17339,13 @@ async function refreshDraftGitFooter(draftContext) {
 }
 
 async function refreshDraftModels(draftContext) {
+  const serial = beginFooterScopedModelsLoad(draftScopedModelsOwnerKey(draftContext));
+  const scopedRequest = api("/api/scoped-models", { tabId: null, cwd: draftContext?.cwd || "" })
+    .then((response) => ({ scope: response.data }), (error) => ({ error }));
   try {
-    const response = await api("/api/models", { tabId: null });
-    if (!isCurrentDraftContext(draftContext)) return;
+    const response = await api("/api/models", { tabId: null, cwd: draftContext?.cwd || "" });
+    const scoped = await scopedRequest;
+    if (!isCurrentDraftContext(draftContext) || serial !== footerScopedModelRequestSerial) return;
     const data = response.data || {};
     const models = Array.isArray(data.models) ? data.models : [];
     availableModels = models;
@@ -17314,20 +17358,30 @@ async function refreshDraftModels(draftContext) {
       thinkingLevel: String(data.defaultThinkingLevel || "off"),
       enabledModels: Array.isArray(data.enabledModels) ? data.enabledModels : [],
     };
-    if (draftModelDefaults.enabledModels.length && models.length) {
+    footerModelCatalogError = "";
+    if (scoped.error && scoped.error.statusCode === 404) {
+      // Older servers had no draft scope route; keep their exact-ID matching from
+      // /api/models. An empty enabledModels there means no scope, not a failure.
       const enabledSet = new Set(draftModelDefaults.enabledModels.map((entry) => String(entry || "").trim()));
-      const scoped = models.filter((model) => enabledSet.has(`${model.provider}/${model.id}`) || enabledSet.has(model.id));
-      footerScopedModels = scoped;
-      footerScopedModels = orderedFooterScopedModels();
-      footerScopedModelPatterns = draftModelDefaults.enabledModels;
-      footerScopedModelSource = scoped.length ? "settings" : "none";
+      const legacyModels = models.filter((model) => enabledSet.has(`${model.provider}/${model.id}`) || enabledSet.has(model.id));
+      const legacyScope = enabledSet.size
+        ? { models: legacyModels, patterns: draftModelDefaults.enabledModels, source: "settings" }
+        : { models: [], patterns: [], source: "none" };
+      applyFooterScopedModelsResult(serial, { scope: legacyScope });
+    } else {
+      applyFooterScopedModelsResult(serial, scoped);
     }
     populateModelSelect(models, elements.modelSearchInput?.value || "");
     syncDraftPreviewState();
     renderFeedbackTray();
     if (elements.commandPaletteDialog?.open) renderCommandPalette({ preserveScroll: true });
   } catch (error) {
-    if (isCurrentDraftContext(draftContext)) addEvent(`Could not load models: ${error.message || String(error)}`, "warn");
+    const scoped = await scopedRequest;
+    if (!isCurrentDraftContext(draftContext)) return;
+    if (serial === footerScopedModelRequestSerial) footerModelCatalogError = error.message || String(error);
+    applyFooterScopedModelsResult(serial, scoped.error?.statusCode === 404 ? { scope: null } : scoped);
+    renderFooter();
+    addEvent(`Could not load models: ${error.message || String(error)}`, "warn");
   }
 }
 
@@ -23866,6 +23920,12 @@ function renderSavedWorkspacePicker() {
 
 function setFooterModelPickerOpen(open, { restoreFocus = false } = {}) {
   const wasOpen = footerModelPickerOpen;
+  // Without a saved scope there is no shortlist to show, so open the full catalog directly.
+  if (open && !wasOpen && footerScopedPickerMode() === "unconfigured") {
+    void openModelCatalogPicker();
+    return;
+  }
+  footerModelPickerAwaitingScope = Boolean(open) && (wasOpen ? footerModelPickerAwaitingScope : footerScopedPickerMode() === "loading");
   if (open && !wasOpen) {
     footerModelPickerOpener = document.activeElement?.matches?.(".footer-model.footer-meta-action, .footer-tui-model") ? "footer" : "composer";
   }
@@ -23923,7 +23983,98 @@ function openBranchWorktreePicker() {
 
 function footerModelPickerRenderKey() {
   if (!footerModelPickerOpen) return "";
-  return `${footerScopedModelLayout}:${orderedFooterScopedModels().map(footerScopedModelKey).join(",")}`;
+  return `${footerScopedModelLayout}:${footerScopedPickerMode()}:${orderedFooterScopedModels().map(footerScopedModelKey).join(",")}`;
+}
+
+function tabScopedModelsOwnerKey(tabId) {
+  return tabScopedModelsOwnerKeyFor(tabId, tabs.find((tab) => tab.id === tabId)?.cwd || "");
+}
+
+function draftScopedModelsOwnerKey(draftContext) {
+  return `draft:${draftContext?.draftId || ""}:${draftContext?.cwd || ""}`;
+}
+
+function activeScopedModelsOwnerKey() {
+  return activeTabId ? tabScopedModelsOwnerKey(activeTabId) : draftScopedModelsOwnerKey({ draftId: draftConversations.activeId, cwd: activeDraftCwd() });
+}
+
+/** Starts a scope load; switching owner clears the previous owner's list so it is never offered here. */
+function beginFooterScopedModelsLoad(ownerKey) {
+  footerScopedModelRequestSerial += 1;
+  if (footerScopedModelOwnerKey !== ownerKey) {
+    footerScopedModelOwnerKey = ownerKey;
+    availableModels = [];
+    footerModelCatalogError = "";
+    footerScopedModels = [];
+    footerScopedModelScope = normalizeScopedModelsResponse(null);
+    footerScopedModelStatus = "loading";
+    footerScopedModelErrorMessage = "";
+  }
+  return footerScopedModelRequestSerial;
+}
+
+/**
+ * Settles the latest scope load. A failed refresh keeps a list already loaded
+ * for the same owner and only shows the retry state when nothing usable exists.
+ */
+function applyFooterScopedModelsResult(serial, { scope, error } = {}) {
+  if (serial !== footerScopedModelRequestSerial) return false;
+  if (error) {
+    footerScopedModelErrorMessage = error.message || String(error);
+    if (footerScopedModelStatus !== "ready") {
+      footerScopedModelStatus = "error";
+      footerScopedModels = [];
+    } else {
+      addEvent(`Could not refresh scoped models: ${footerScopedModelErrorMessage}`, "warn");
+    }
+    return true;
+  }
+  footerScopedModelScope = normalizeScopedModelsResponse(scope);
+  footerScopedModelStatus = "ready";
+  footerScopedModelErrorMessage = footerScopedModelScope.refreshError;
+  footerScopedModels = footerScopedModelScope.models;
+  footerScopedModels = orderedFooterScopedModels();
+  if (footerModelPickerOpen && footerModelPickerAwaitingScope && footerScopedPickerMode() !== "loading") {
+    footerModelPickerAwaitingScope = false;
+    // The picker opened while loading; an unscoped result goes straight to the catalog as a fresh open would.
+    if (footerScopedPickerMode() === "unconfigured") queueMicrotask(() => {
+      if (!footerModelPickerOpen || footerScopedPickerMode() !== "unconfigured") return;
+      setFooterModelPickerOpen(false);
+      void openModelCatalogPicker();
+    });
+  }
+  return true;
+}
+
+function footerScopedPickerMode() {
+  if (footerScopedModelOwnerKey !== activeScopedModelsOwnerKey()) return "loading";
+  const mode = scopedPickerMode({ status: footerScopedModelStatus, scope: footerScopedModelScope, catalogCount: availableModels.length });
+  // Without a matched scope the picker relies on the catalog, so a failed catalog load must be visible.
+  if (footerModelCatalogError && (mode === "unconfigured" || mode === "no-models")) return "error";
+  return mode;
+}
+
+function footerScopedPickerErrorText() {
+  if (footerScopedModelStatus === "ready" && !footerScopedModelScope.refreshError && footerModelCatalogError) {
+    return { title: "Could not load models.", detail: footerModelCatalogError };
+  }
+  return { title: "Could not load scoped models.", detail: footerScopedModelErrorMessage || footerModelCatalogError || "Try again." };
+}
+
+function retryFooterScopedModels() {
+  if (activeTabId) {
+    refreshModels(activeTabContext()).catch((error) => addEvent(`Could not load models: ${error.message || String(error)}`, "warn"));
+    return;
+  }
+  void refreshDraftModels({ draftId: draftConversations.activeId, cwd: activeDraftCwd(), generation: activeTabGeneration });
+}
+
+function refreshScopedModelsAfterChange() {
+  if (activeTabId) {
+    refreshModels(activeTabContext()).catch(() => {});
+    return;
+  }
+  void refreshDraftModels({ draftId: draftConversations.activeId, cwd: activeDraftCwd(), generation: activeTabGeneration });
 }
 
 function footerScopedModelKey(model) {
@@ -24389,19 +24540,18 @@ function renderFooterModelPicker() {
   help.id = "footerModelPickerHelp";
   picker.setAttribute("aria-describedby", help.id);
   picker.append(help);
-  if (footerScopedModels.length === 0) {
-    const empty = make("div", "footer-model-picker-empty muted");
-    empty.append(
-      make("strong", undefined, "No scoped models available."),
-      make("span", undefined, " If you changed /scoped-models in the terminal UI, choose its Save action so Web UI can read it from settings, or start Web UI with forwarded Pi args like -- --models model-a,model-b."),
-    );
-    picker.append(empty);
+  const mode = footerScopedPickerMode();
+  picker.dataset.scopeState = mode;
+  if (mode !== "matched") {
+    picker.setAttribute("role", "group");
+    renderFooterScopedPickerState(picker, mode);
     return picker;
   }
   footerScopedModels = orderedFooterScopedModels();
   const initialKey = footerModelPickerInitialKey();
   if (!advanced) {
     for (const model of footerScopedModels) picker.append(renderFooterModelOption(model));
+    picker.append(renderFooterScopedPickerActions({ browse: true }));
     return picker;
   }
 
@@ -24420,8 +24570,69 @@ function renderFooterModelPicker() {
     }
     columns.append(column);
   }
-  picker.append(columns);
+  picker.append(columns, renderFooterScopedPickerActions({ browse: true }));
   return picker;
+}
+
+function footerScopedPickerActionButton(label, handler, className = "") {
+  const button = make("button", `footer-model-picker-action${className ? ` ${className}` : ""}`, label);
+  button.type = "button";
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    handler();
+  });
+  return button;
+}
+
+/** Non-option actions below the model list; kept out of the option roving order. */
+function renderFooterScopedPickerActions({ browse = false, edit = true, retry = false } = {}) {
+  const actions = make("div", "footer-model-picker-actions");
+  actions.setAttribute("role", "presentation");
+  if (retry) actions.append(footerScopedPickerActionButton("Retry", () => retryFooterScopedModels(), "footer-model-picker-retry"));
+  if (browse) {
+    actions.append(footerScopedPickerActionButton("Browse all models", () => {
+      setFooterModelPickerOpen(false);
+      void openModelCatalogPicker();
+    }, "footer-model-picker-browse"));
+  }
+  if (edit && agentBackend !== "omp") {
+    actions.append(footerScopedPickerActionButton("Edit scoped models…", () => {
+      setFooterModelPickerOpen(false);
+      void scopedModelsEditor.open();
+    }, "footer-model-picker-edit"));
+  }
+  return actions;
+}
+
+function renderFooterScopedPickerState(picker, mode) {
+  const status = make("div", `footer-model-picker-empty footer-model-picker-${mode} muted`);
+  status.setAttribute("role", mode === "error" ? "alert" : "status");
+  switch (mode) {
+    case "loading":
+      status.append(make("strong", undefined, "Loading scoped models…"));
+      picker.setAttribute("aria-busy", "true");
+      picker.append(status);
+      return;
+    case "error":
+      const { title, detail } = footerScopedPickerErrorText();
+      status.append(make("strong", undefined, title), make("span", undefined, ` ${detail}`));
+      picker.append(status, renderFooterScopedPickerActions({ retry: true, browse: availableModels.length > 0 }));
+      return;
+    case "unmatched":
+      status.append(
+        make("strong", undefined, "No available model matches the saved scope."),
+        make("span", undefined, ` ${scopedSourceLabel(footerScopedModelScope.source)}: ${footerScopedModelScope.patterns.join(", ") || "empty list"}. Browse all models for this thread, or edit the scope.`),
+      );
+      picker.append(status, renderFooterScopedPickerActions({ browse: availableModels.length > 0 }));
+      return;
+    case "no-models":
+      status.append(make("strong", undefined, "No models are available."), make("span", undefined, " Check provider sign-in or API keys, then retry."));
+      picker.append(status, renderFooterScopedPickerActions({ retry: true, edit: false }));
+      return;
+    default:
+      status.append(make("strong", undefined, "No model scope is saved."), make("span", undefined, " Browse all models, or save a scope for Ctrl/Cmd+P cycling."));
+      picker.append(status, renderFooterScopedPickerActions({ browse: availableModels.length > 0 }));
+  }
 }
 
 async function applyFooterThinking(level) {
@@ -42175,6 +42386,7 @@ function openNativeCommandDialog({ title, message = "", searchPlaceholder = "" }
   settingsResources.close();
   nativeCommandDialogGeneration += 1;
   const dialogGeneration = nativeCommandDialogGeneration;
+  nativeCommandBusy = false;
   nativeCommandTabId ||= activeTabId;
   elements.nativeCommandTitle.textContent = title || "Pi command";
   elements.nativeCommandMessage.textContent = message;
@@ -42197,6 +42409,7 @@ function openNativeCommandDialog({ title, message = "", searchPlaceholder = "" }
 }
 
 function closeNativeCommandDialog({ force = false } = {}) {
+  if (nativeCommandBusy && !force) return;
   if (nativeSettingsDirty && !force) {
     const dialogGeneration = nativeCommandDialogGeneration;
     appConfirm({
@@ -42217,6 +42430,7 @@ function closeNativeCommandDialog({ force = false } = {}) {
   if (elements.nativeCommandDialog.open) elements.nativeCommandDialog.close();
   elements.nativeCommandSearch.oninput = null;
   nativeSettingsDirty = false;
+  nativeCommandBusy = false;
   nativeCommandTabId = null;
 }
 
@@ -42462,15 +42676,42 @@ function nativeSessionChoiceOwner(options) {
   };
 }
 
+/** Owner for a model choice in a draft: the choice is stored on the draft, not sent to Pi. */
+function draftModelChoiceOwner(options) {
+  const tabContext = { ...projectTargetFromContext(), draftId: draftConversations.activeId || null };
+  nativeCommandTabId = null;
+  const generation = openNativeCommandDialog(options);
+  const isCurrent = () => elements.nativeCommandDialog.open
+    && generation === nativeCommandDialogGeneration
+    && isCurrentTabOrDraftTarget(tabContext);
+  return { tabContext, isCurrent };
+}
+
+/** Searchable, provider-grouped full catalog for the active thread or draft. */
+function openModelCatalogPicker() {
+  return openNativeModelSelector();
+}
+
 async function openNativeModelSelector() {
-  const owner = nativeSessionChoiceOwner({
+  const draft = !activeTabId;
+  const options = {
     title: "Choose model",
-    message: "Applies to this session. Changing the model does not restart a response already in progress.",
+    message: draft
+      ? "Applies to this new conversation when you send the first message. Defaults and saved scopes stay unchanged."
+      : "Applies to this session. Changing the model does not restart a response already in progress.",
     searchPlaceholder: "Filter models…",
-  });
+  };
+  const owner = draft ? draftModelChoiceOwner(options) : nativeSessionChoiceOwner(options);
+  if (agentBackend !== "omp") {
+    addNativeCommandAction("Scoped models…", () => {
+      if (owner.isCurrent()) void scopedModelsEditor.open();
+    }, "native-model-scoped-models");
+  }
   renderNativeLoading("Loading models…");
   try {
-    const response = await nativeCommandApi("/api/models", { tabId: owner.tabContext.tabId });
+    const response = await nativeCommandApi("/api/models", draft
+      ? { tabId: null, cwd: owner.tabContext.cwd || "" }
+      : { tabId: owner.tabContext.tabId });
     if (!owner.isCurrent()) return;
     const models = Array.isArray(response.data?.models) ? response.data.models : [];
     const activeId = currentState?.model ? `${currentState.model.provider}/${currentState.model.id}` : "";
@@ -42491,8 +42732,15 @@ async function openNativeModelSelector() {
     const render = () => {
       if (!owner.isCurrent()) return;
       renderNativeSelectorItems(items, {
-        emptyText: "No models match this filter.", activeId, grouped: true,
-        onSelect: item => owner.apply("/api/model", { provider: item.model.provider, modelId: item.model.id }, data => {
+        emptyText: models.length ? "No models match this filter." : "No models are available. Check provider sign-in or API keys.", activeId, grouped: true,
+        onSelect: draft ? item => {
+          if (!owner.isCurrent()) return;
+          setActiveDraftSelection({ model: item.model });
+          syncDraftPreviewState();
+          closeNativeCommandDialog();
+          renderFooter();
+          addEvent(`Model set to ${item.model.name || item.model.id} for this new thread.`, "info");
+        } : item => owner.apply("/api/model", { provider: item.model.provider, modelId: item.model.id }, data => {
           applyOptimisticModelSelection(data || item.model, owner.tabContext);
           addTransientMessage({ role: "native", title: "Model", content: `Model set to ${item.label}.`, level: "info" });
         }),
@@ -44454,9 +44702,69 @@ async function openNativeTreeSelector() {
   }
 }
 
-function openNativeScopedModelsInfo() {
-  openNativeCommandDialog({ title: "/scoped-models", message: "Scoped model selection is available in the footer model picker." });
-  elements.nativeCommandBody.append(make("p", "native-command-note", "Use the footer model chip to choose among scoped models. The full native scoped-models editor is still TUI-only."));
+function scopedModelsRequestOptions(target) {
+  return target?.tabId ? { tabId: target.tabId } : { tabId: null, cwd: target?.cwd || "" };
+}
+
+const scopedModelsEditor = createScopedModelsEditor({
+  document,
+  dialog: {
+    element: elements.nativeCommandDialog,
+    get body() { return elements.nativeCommandBody; },
+    get search() { return elements.nativeCommandSearch; },
+    open(options) {
+      nativeCommandTabId = activeTabId;
+      return openNativeCommandDialog(options);
+    },
+    isOwned: (generation) => elements.nativeCommandDialog.open && generation === nativeCommandDialogGeneration,
+    close: (options) => closeNativeCommandDialog(options),
+    setError: setNativeCommandError,
+    setDirty: (dirty) => { nativeSettingsDirty = dirty; },
+    setBusy: (busy) => { nativeCommandBusy = Boolean(busy); },
+    loading: renderNativeLoading,
+    resetActions() {
+      elements.nativeCommandActions.replaceChildren();
+      return addNativeCommandAction("Cancel", () => closeNativeCommandDialog());
+    },
+    addAction: addNativeCommandAction,
+  },
+  captureTarget: () => ({ ...projectTargetFromContext(), draftId: activeTabId ? null : (draftConversations.activeId || null) }),
+  isCurrentTarget: (target) => isCurrentTabOrDraftTarget(target),
+  async loadEditorData(target) {
+    const options = scopedModelsRequestOptions(target);
+    const [models, scope] = await Promise.all([api("/api/models", options), api("/api/scoped-models", options)]);
+    return { catalog: Array.isArray(models.data?.models) ? models.data.models : [], scope: scope.data };
+  },
+  async saveScope(target, body) {
+    return (await api("/api/scoped-models", { method: "PUT", body, ...scopedModelsRequestOptions(target) })).data;
+  },
+  async resolvePatterns(target, patterns) {
+    return (await api("/api/scoped-models/resolve", { method: "POST", body: { patterns }, ...scopedModelsRequestOptions(target) })).data;
+  },
+  confirm: (options) => appConfirm({ danger: false, ...options }),
+  onSaved(scope, target) {
+    if (!isCurrentTabOrDraftTarget(target)) return;
+    const serial = beginFooterScopedModelsLoad(target.tabId ? tabScopedModelsOwnerKey(target.tabId) : draftScopedModelsOwnerKey(target));
+    applyFooterScopedModelsResult(serial, { scope });
+    // The draft's startup model follows the scope; do not wait for the change event.
+    if (!target.tabId) syncDraftPreviewState();
+    renderFooter();
+    if (scope.refreshError) {
+      addEvent(scope.refreshError, "warn");
+      return;
+    }
+    const detail = scope.source === "cli" ? " This session keeps its --models list until it is started without it." : "";
+    addEvent(`Saved scoped models. Active now: ${scopedSourceLabel(scope.source)}.${detail}`, "info");
+  },
+  readOnlyReason: () => (agentBackend === "omp" ? "Scoped model lists are Pi settings and cannot be edited with the OMP backend." : ""),
+});
+
+function openScopedModelsEditor() {
+  if (agentBackend === "omp") {
+    openNativeCommandDialog({ title: "/scoped-models", message: "Scoped model lists are Pi settings and cannot be edited with the OMP backend." });
+    return;
+  }
+  void scopedModelsEditor.open();
 }
 
 function nativeResourceSourceLabel(resource) {
@@ -44790,7 +45098,7 @@ async function handleNativeSlashSelectorCommand(message, { usesPromptInput = fal
       await openNativeTreeSelector();
       return true;
     case "scoped-models":
-      openNativeScopedModelsInfo();
+      openScopedModelsEditor();
       return true;
     case "tools":
       await openNativeToolsSelector();
@@ -46088,27 +46396,30 @@ async function refreshMessages(tabContext = activeTabContext(), { authoritative 
 
 async function refreshModels(tabContext = activeTabContext()) {
   if (!tabContext.tabId) return;
-  const response = await api("/api/models", { tabId: tabContext.tabId });
-  const models = response.data?.models || [];
-  let scopedModels = [];
-  let scopedModelPatterns = [];
-  let scopedModelSource = "none";
-  let scopedModelError = null;
+  const serial = beginFooterScopedModelsLoad(tabScopedModelsOwnerKey(tabContext.tabId));
+  const scopedRequest = api("/api/scoped-models", { tabId: tabContext.tabId })
+    .then((response) => ({ scope: response.data }), (error) => ({ error }));
+  let response;
   try {
-    const scopedResponse = await api("/api/scoped-models", { tabId: tabContext.tabId });
-    scopedModels = scopedResponse.data?.models || [];
-    scopedModelPatterns = scopedResponse.data?.patterns || [];
-    scopedModelSource = scopedResponse.data?.source || "none";
+    response = await api("/api/models", { tabId: tabContext.tabId });
   } catch (error) {
-    scopedModelError = error;
+    const scoped = await scopedRequest;
+    if (isCurrentTabContext(tabContext)) {
+      if (serial === footerScopedModelRequestSerial) footerModelCatalogError = error.message || String(error);
+      applyFooterScopedModelsResult(serial, scoped);
+      renderFooter();
+    }
+    throw error;
   }
-  if (!isCurrentTabContext(tabContext)) return;
+  const stopped = response.rpcRunning === false;
+  const models = stopped ? [] : response.data?.models || [];
+  const scoped = await scopedRequest;
+  if (!isCurrentTabContext(tabContext) || serial !== footerScopedModelRequestSerial) return;
   availableModels = models;
-  footerScopedModels = scopedModels;
-  footerScopedModels = orderedFooterScopedModels();
-  footerScopedModelPatterns = scopedModelPatterns;
-  footerScopedModelSource = scopedModelSource;
-  if (scopedModelError) addEvent(`failed to load scoped models: ${scopedModelError.message}`, "warn");
+  footerModelCatalogError = stopped ? response.error || "Pi is not running." : "";
+  // A stopped process cannot use its cached shortlist. The catalog error
+  // supplies Retry without also logging the expected scope lookup failure.
+  applyFooterScopedModelsResult(serial, stopped ? { scope: null } : scoped);
   populateModelSelect(models, elements.modelSearchInput?.value || "");
   syncModelSelectToState();
   syncThinkingSelectSupport();
@@ -47104,7 +47415,7 @@ function commandPaletteCoreItems() {
     { id: "settings:runner-configuration", scope: "project", destination: "settings", kind: "Setup", label: "Runner configuration", description: "Configure project discovery paths and custom runners", keywords: "project runners paths command args", run: () => openAppRunnerInfoDialog() },
     { id: "settings:git-footer-visibility", scope: "session", destination: "settings", kind: "Setup", label: "Git-footer Visibility", description: "Choose the globally saved Git-footer fields", keywords: "footer visibility show hide", available: isOptionalFeatureEnabled("gitFooterStatus") && gitFooterVisibilityCommandAvailable(), unavailableReason: commandUnavailableMessage("git-footer-visibility"), run: () => openGitFooterVisibilityDialog() },
     { id: "native:settings", scope: "draft-ok", destination: "settings", kind: "Pi", label: "/settings", description: "Open settings", keywords: "configuration", available: agentBackend !== "omp", unavailableReason: "Runtime settings are unavailable when running with the OMP backend.", run: () => openNativeSettingsDialog() },
-    { id: "native:scoped-models", scope: "browser", destination: "settings", kind: "Pi", label: "/scoped-models", description: "View model cycling guidance (editing remains TUI-only)", keywords: "models cycle ctrl p", run: () => openNativeScopedModelsInfo() },
+    { id: "native:scoped-models", scope: "browser", destination: "settings", kind: "Pi", label: "/scoped-models", description: "Choose models for Ctrl+P cycling and save them to Global or Project settings", keywords: "models cycle ctrl p scope enabledModels", available: agentBackend !== "omp", unavailableReason: "Scoped model lists are unavailable when running with the OMP backend.", run: () => openScopedModelsEditor() },
     ...[["tools", "tuiToolsCommand"], ["skills", "tuiSkillsCommand"]].map(([kind, featureId]) => ({
       id: `settings:${kind}-setup`, scope: "session", destination: "settings", kind: "Setup",
       label: `${kind === "tools" ? "Tools" : "Skills"} Setup`, description: "Configure resource defaults, including when this companion is disabled", keywords: "resources defaults configuration",
@@ -49083,6 +49394,11 @@ function handleEvent(event) {
     if (event.defaults) applyWebuiDefaultsPayload(event.defaults);
     return;
   }
+  if (event?.type === "scoped_models_changed") {
+    scopedModelsRequestRevision += 1;
+    refreshScopedModelsAfterChange();
+    return;
+  }
   if (["webui_optional_feature_restart_completed", "webui_optional_feature_restart_deferred"].includes(event?.type)) {
     optionalFeatureRestartNotice = {
       tabId: event.tabId || activeTabId,
@@ -49299,8 +49615,16 @@ function handleEvent(event) {
       resetFileTreeState();
       renderAppRunnerControls();
       renderWidgets();
+      {
+        // The tab keeps its ID, so record the new cwd now: the scoped list of the
+        // old workspace stops matching the owner key even if the reload fails.
+        const changedTab = tabs.find((tab) => tab.id === (event.tabId || activeTabId));
+        if (changedTab && event.cwd) changedTab.cwd = event.cwd;
+        scopedModelsRequestRevision += 1;
+      }
       renderTabs();
       refreshTabs().catch((error) => addEvent(error.message, "error"));
+      if (isCurrentTabContext(tabContext)) refreshModels(tabContext).catch((error) => addEvent(error.message, "error"));
       refreshFileTreeRoot(tabContext).catch((error) => addEvent(error.message, "error"));
       refreshAppRunners(tabContext).catch((error) => addEvent(error.message, "error"));
       scheduleRefreshFooter();
@@ -50153,6 +50477,10 @@ elements.gitPrDialog?.addEventListener("close", () => {
   if (activeGitPrDialogResolve) resolveGitPrDialog(null);
 });
 elements.nativeCommandDialog.addEventListener("cancel", (event) => {
+  if (nativeCommandBusy) {
+    event.preventDefault();
+    return;
+  }
   if (!nativeSettingsDirty) return;
   event.preventDefault();
   closeNativeCommandDialog();
@@ -50170,6 +50498,7 @@ elements.nativeCommandDialog.addEventListener("close", () => {
   nativeCommandDialogGeneration += 1;
   elements.nativeCommandSearch.oninput = null;
   nativeSettingsDirty = false;
+  nativeCommandBusy = false;
   nativeCommandTabId = null;
 });
 elements.undoToastButton?.addEventListener("click", () => runOfferedUndo());

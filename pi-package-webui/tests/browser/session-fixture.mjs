@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -20,8 +20,28 @@ async function freePort() {
   return port;
 }
 
+// Windows has no process groups, and a cold server start there measured 30-46 s
+// on a busy host (8 s elsewhere). It gets a longer, still bounded startup budget,
+// added to the test timeout, and a tree kill via taskkill.
+const isWindows = process.platform === "win32";
+const windowsStartupBudgetMs = 90_000;
+
+function killWindowsTree(pid) {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, timeout: 10_000 }, () => resolve());
+  });
+}
+
 async function stopServer(child) {
   if (!child?.pid) return;
+  if (isWindows) {
+    const exited = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve()
+      : new Promise((resolve) => child.once("exit", resolve));
+    await killWindowsTree(child.pid);
+    await Promise.race([exited, delay(3_000)]);
+    return;
+  }
   const signalGroup = (signal) => {
     try { process.kill(-child.pid, signal); } catch (error) {
       if (error.code !== "ESRCH") throw error;
@@ -70,7 +90,8 @@ export const test = base.extend({
         "--pi", join(packageRoot, "tests/fixtures/fake-pi.mjs"),
         "--", "--session-dir", sessions,
       ], {
-        detached: true,
+        detached: !isWindows,
+        windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
         env: {
           ...env, NODE_ENV: "test", HOME: join(root, "home"),
@@ -85,8 +106,11 @@ export const test = base.extend({
       child.on("error", (error) => { spawnError = error; });
       for (const stream of [child.stdout, child.stderr]) stream.on("data", (chunk) => { output = (output + chunk).slice(-32_000); });
 
+      if (isWindows) testInfo.setTimeout(testInfo.timeout + windowsStartupBudgetMs);
       let ready = false;
-      for (let attempt = 0; attempt < 80 && child.exitCode === null && !spawnError; attempt += 1) {
+      const startupDeadline = Date.now() + windowsStartupBudgetMs;
+      const keepWaiting = (attempt) => (isWindows ? Date.now() < startupDeadline : attempt < 80);
+      for (let attempt = 0; keepWaiting(attempt) && child.exitCode === null && !spawnError; attempt += 1) {
         try {
           if ((await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) })).ok) { ready = true; break; }
         } catch (error) {
@@ -113,7 +137,7 @@ export const test = base.extend({
         await stopServer(child);
         await testInfo.attach("disposable server log", { body: output, contentType: "text/plain" });
       } finally {
-        await rm(root, { recursive: true, force: true });
+        await rm(root, { recursive: true, force: true, maxRetries: isWindows ? 5 : 0 });
       }
     }
   },

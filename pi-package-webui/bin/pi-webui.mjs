@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { agentBackend, backendAgentDir, backendSessionDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
+import { agentBackend, backendAgentDir, backendSessionDir, piProfileAgentDir, ompLaunchArgs, adaptOmpCommand, adaptOmpEvent } from "../lib/agent-backend.mjs";
 import { createHash, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { constants as fsConstants, createReadStream, readFileSync, realpathSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -36,6 +36,7 @@ import { createCodexUsageReader } from "../lib/codex-usage-source.mjs";
 import { AgentRunIndex, canonicalAgentRunId, normalizeAgentInstance } from "../lib/agent-run-protocol.mjs";
 import { AgentRunRegistry } from "../lib/agent-run-registry.mjs";
 import { resolveScopedModelsFromPatterns } from "../lib/scoped-models.mjs";
+import { buildScopedModelsView, createScopedModelsSettings, effectiveScopedModelPatterns, normalizeScopedModelPatternsInput, normalizeScopedModelsTarget } from "../lib/server/scoped-models-settings.mjs";
 import { INTERCOM_CONVERSATION_LIMITS, projectIntercomConversations } from "../lib/intercom-conversations.mjs";
 import { filterIntercomTranscriptMessages } from "../lib/intercom-transcript-filter.mjs";
 import { sessionTreeEventTargets } from "../lib/session-tree-event-targets.mjs";
@@ -865,6 +866,7 @@ function sendError(res, statusCode, error) {
   const isThemeError = typeof error?.code === "string" && error.code.startsWith("THEME_");
   if (isThemeError) payload.code = error.code;
   if (isThemeError && error?.details && typeof error.details === "object") payload.details = error.details;
+  if (typeof error?.scopedModelsCode === "string") payload.code = error.scopedModelsCode;
   if (error?.optionalFeatureInstall) payload.optionalFeatureInstall = error.optionalFeatureInstall;
   if (error?.gitWorkflowGeneration && typeof error.gitWorkflowGeneration === "object") {
     payload.gitWorkflowGeneration = error.gitWorkflowGeneration;
@@ -3268,27 +3270,130 @@ async function getClaudeCodeUsageStatus() {
   };
 }
 
-async function configuredScopedModelPatterns(cwd = options.cwd) {
-  const cliPatterns = parseCliScopedModelPatterns();
-  if (cliPatterns !== undefined) return { patterns: cliPatterns, source: "cli" };
+const scopedModelsSettingsAccessors = new Map();
 
-  const agentDir = process.env.PI_CODING_AGENT_DIR ? path.resolve(expandUserPath(process.env.PI_CODING_AGENT_DIR)) : path.join(homedir(), ".pi", "agent");
-  const [globalSettings, projectSettings] = await Promise.all([
-    readJsonFileIfExists(path.join(agentDir, "settings.json")),
-    readJsonFileIfExists(path.join(cwd, ".pi", "settings.json")),
-  ]);
-
-  if (Array.isArray(projectSettings?.enabledModels)) return { patterns: projectSettings.enabledModels, source: "project" };
-  if (Array.isArray(globalSettings?.enabledModels)) return { patterns: globalSettings.enabledModels, source: "global" };
-  return { patterns: [], source: "none" };
+/**
+ * Pi profile directory a process spawned in `spawnCwd` reads: a forwarded
+ * `--agent-dir` wins over PI_CODING_AGENT_DIR. Under OMP the forwarded flag
+ * has no Pi meaning, so the configured backend directory stays in use.
+ */
+function piProfileAgentDirFor(spawnCwd) {
+  if (options.agent !== "pi") return agentDir;
+  return piProfileAgentDir({ piArgs: options.piArgs, spawnCwd: spawnCwd || options.cwd });
 }
 
-async function getScopedModelData(tab) {
-  const { patterns, source } = await configuredScopedModelPatterns(tab.cwd);
-  if (!patterns.length) return { models: [], patterns, source };
-  const response = await safeRpcResponse(tab, { type: "get_available_models" });
+/**
+ * Accessor for Pi's saved model scope in the profile a process spawned in
+ * `spawnCwd` uses. Under OMP it still reads Pi's agent directory, as before,
+ * and writes are refused by the route policy.
+ */
+function scopedModelsSettings(spawnCwd) {
+  const piAgentDir = options.agent === "pi"
+    ? piProfileAgentDirFor(spawnCwd)
+    : process.env.PI_CODING_AGENT_DIR ? path.resolve(expandUserPath(process.env.PI_CODING_AGENT_DIR)) : path.join(homedir(), ".pi", "agent");
+  let accessor = scopedModelsSettingsAccessors.get(piAgentDir);
+  if (!accessor) {
+    accessor = createScopedModelsSettings({
+      agentDir: piAgentDir,
+      backupRoot: path.join(path.dirname(webuiSettingsFile()), "settings-backups"),
+    });
+    scopedModelsSettingsAccessors.set(piAgentDir, accessor);
+  }
+  return accessor;
+}
+
+/**
+ * Describes the workspace a scoped-model request acts on. Conversations and
+ * drafts without a project only have the global layer; their project layer is
+ * never read from the launch folder.
+ */
+function scopedModelsContextForTab(tab) {
+  const projectAvailable = tab.workspaceKind !== "no-project" && Boolean(tab.cwd);
+  return { tab, cwd: tab.cwd || "", projectCwd: projectAvailable ? tab.cwd : "" };
+}
+
+async function scopedModelsContext(req, url, body = {}) {
+  const target = await requestedTabOrDraftTarget(req, url, body);
+  if (target.tab) return scopedModelsContextForTab(target.tab);
+  return { tab: null, cwd: target.cwd || "", projectCwd: target.cwd || "" };
+}
+
+// A No Project draft has no working folder yet. Its later private folder must
+// not change which profile the user has already inspected or edited.
+function scopedModelsSettingsForContext(context) {
+  return scopedModelsSettings(context.projectCwd || options.cwd);
+}
+
+async function resolveScopedModelLayers(context) {
+  const layers = await scopedModelsSettingsForContext(context).readLayers(context.projectCwd);
+  const effective = effectiveScopedModelPatterns({ cliPatterns: parseCliScopedModelPatterns(), ...layers });
+  return { layers, ...effective };
+}
+
+async function scopedModelCatalogForContext(context) {
+  if (!context.tab) return { models: (await getDraftModelData(context.cwd)).models || [], rpcRunning: undefined };
+  const response = await safeRpcResponse(context.tab, { type: "get_available_models" });
+  if (response.rpcRunning === false) throw makeHttpError(503, response.error || rpcUnavailableMessage(context.tab));
   if (response.success === false) throw makeHttpError(400, response.error || "failed to load available models");
-  return { models: await resolveScopedModelsFromPatterns(patterns, response.data?.models || []), patterns, source, rpcRunning: response.rpcRunning !== false };
+  return { models: response.data?.models || [], rpcRunning: response.rpcRunning !== false };
+}
+
+async function getScopedModelData(context, { tolerateRefreshFailure = false } = {}) {
+  const view = await buildScopedModelsView({
+    layers: await scopedModelsSettingsForContext(context).readLayers(context.projectCwd),
+    cliPatterns: parseCliScopedModelPatterns(),
+    loadCatalog: () => scopedModelCatalogForContext(context),
+    resolveModels: resolveScopedModelsFromPatterns,
+    tolerateRefreshFailure,
+  });
+  return { ...view, editable: options.agent === "pi" && !(context.tab && isNaturalConversationActive(context.tab)) };
+}
+
+/**
+ * Resolves unsaved patterns against the context's catalog with Pi's own
+ * matching (wildcards, thinking suffixes), without reading or writing settings.
+ */
+async function resolveScopedModelPatternsPreview(context, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object");
+  if (!Array.isArray(body.patterns)) throw makeHttpError(400, "patterns must be an array of strings");
+  const patterns = normalizeScopedModelPatternsInput(body.patterns);
+  if (!patterns.length) return { models: [], matchedPatterns: [] };
+  const catalog = await scopedModelCatalogForContext(context);
+  // The checklist interleaves expansions with exact and unavailable IDs.
+  // Retain the first matching line for each model, as Pi does when cycling.
+  // matchedPatterns also names lines whose models an earlier line claimed, so
+  // a fuzzy provider/model line is never mistaken for an unavailable ID.
+  const matches = new Map();
+  const matchedPatterns = [];
+  for (const pattern of patterns) {
+    const resolved = await resolveScopedModelsFromPatterns([pattern], catalog.models);
+    if (resolved.length) matchedPatterns.push(pattern);
+    for (const model of resolved) {
+      const key = modelKey(model);
+      if (!matches.has(key)) matches.set(key, { ...model, scopePattern: pattern });
+    }
+  }
+  return { models: [...matches.values()], matchedPatterns };
+}
+
+async function saveScopedModelData(context, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw makeHttpError(400, "Request body must be a JSON object");
+  const target = normalizeScopedModelsTarget(body.target);
+  const saved = await scopedModelsSettingsForContext(context).writeLayer({
+    projectCwd: context.projectCwd,
+    target,
+    patterns: body.patterns,
+    revision: body.revision,
+  });
+  if (saved.changed) {
+    // Draft catalogs embed enabledModels; drop them so the next read sees the save.
+    draftModelsCache.key = "";
+    draftModelsCache.expiresAt = 0;
+    draftModelsCache.data = null;
+    broadcastServerEvent({ type: "scoped_models_changed", target, ...(target === "project" ? { cwd: context.projectCwd } : {}) });
+  }
+  // The save is committed here; a catalog failure must not read as a failed save.
+  return getScopedModelData(context, { tolerateRefreshFailure: true });
 }
 
 function modelKey(model) {
@@ -3299,7 +3404,7 @@ async function cycleTabModel(tab, direction = "forward") {
   const availableResponse = await tab.rpc.send({ type: "get_available_models" });
   if (availableResponse.success === false) return availableResponse;
   const allModels = Array.isArray(availableResponse.data?.models) ? availableResponse.data.models : [];
-  const { patterns, source } = await configuredScopedModelPatterns(tab.cwd);
+  const { patterns, source } = await resolveScopedModelLayers(scopedModelsContextForTab(tab));
   const scopedModels = patterns.length ? await resolveScopedModelsFromPatterns(patterns, allModels) : [];
   const candidates = scopedModels.length ? scopedModels : allModels;
   if (!candidates.length) throw makeHttpError(400, "No models are available to cycle.");
@@ -5429,7 +5534,7 @@ async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, worksp
   // Keep tab naming inside Web UI metadata. Some bundled Pi CLI versions do not
   // support --name, and passing Web UI-generated tab titles through to child
   // RPC processes makes every tab after the first exit immediately.
-  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs) : options.piArgs));
+  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs, options.cwd) : options.piArgs));
   return { args, prompt: appendSystemPromptDescriptor(appendSystemPromptPath) };
 }
 
@@ -9614,11 +9719,11 @@ const draftModelsCache = { key: "", expiresAt: 0, data: null };
 const draftCommandsCache = new Map();
 const DRAFT_CATALOG_CACHE_TTL_MS = 10_000;
 
-async function draftModelCacheSignature(cwd) {
+async function draftModelCacheSignature(cwd, profileDir = agentDir) {
   const files = [
-    path.join(agentDir, "auth.json"),
-    path.join(agentDir, "models.json"),
-    path.join(agentDir, "settings.json"),
+    path.join(profileDir, "auth.json"),
+    path.join(profileDir, "models.json"),
+    path.join(profileDir, "settings.json"),
     cwd ? path.join(cwd, ".pi", "settings.json") : "",
   ].filter(Boolean);
   const stamps = await Promise.all(files.map(async (file) => {
@@ -9636,18 +9741,21 @@ async function getDraftModelData(cwd = "") {
   const effectiveCwd = cwd || options.cwd;
   const now = Date.now();
   const defaultsSignature = JSON.stringify(persistedSessionDefaults);
-  const signature = `${await draftModelCacheSignature(effectiveCwd)}|webuiDefaults:${defaultsSignature}`;
+  // A draft's Pi process would read the profile a forwarded --agent-dir selects.
+  const profileDir = piProfileAgentDirFor(effectiveCwd);
+  const signature = `${await draftModelCacheSignature(cwd, profileDir)}|webuiDefaults:${defaultsSignature}`;
   if (draftModelsCache.data && draftModelsCache.key === signature && now < draftModelsCache.expiresAt) {
     return draftModelsCache.data;
   }
-  const settingsManager = SettingsManager.create(effectiveCwd, agentDir);
+  // A No Project draft shares the launch profile but starts in a fresh folder.
+  const settingsManager = SettingsManager.create(effectiveCwd, profileDir, { projectTrusted: Boolean(cwd) });
   let models = [];
   if (options.agent === "pi" && typeof piCodingAgentSdk.ModelRuntime?.create === "function") {
     let runtime = null;
     try {
       runtime = await piCodingAgentSdk.ModelRuntime.create({
-        authPath: path.join(agentDir, "auth.json"),
-        modelsPath: path.join(agentDir, "models.json"),
+        authPath: path.join(profileDir, "auth.json"),
+        modelsPath: path.join(profileDir, "models.json"),
       });
       const available = typeof runtime.getAvailable === "function"
         ? await runtime.getAvailable()
@@ -11168,7 +11276,7 @@ function cliSessionDefaultOverrides(piArgs = options.piArgs) {
 }
 
 function webuiDefaultsPayload(cwd = options.cwd, settingsManager = null) {
-  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, agentDir);
+  const manager = settingsManager || SettingsManager.create(cwd || options.cwd, piProfileAgentDirFor(cwd || options.cwd));
   const piProvider = typeof manager?.getDefaultProvider === "function" ? String(manager.getDefaultProvider() || "").trim() : "";
   const piModelId = typeof manager?.getDefaultModel === "function" ? String(manager.getDefaultModel() || "").trim() : "";
   const piModel = piProvider && piModelId ? { provider: piProvider, modelId: piModelId } : null;
@@ -12821,8 +12929,22 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/scoped-models" && req.method === "GET") {
-      const tab = getRequestedTab(req, url);
-      sendJson(res, 200, { ok: true, data: await getScopedModelData(tab) });
+      sendJson(res, 200, { ok: true, data: await getScopedModelData(await scopedModelsContext(req, url)) }, { "cache-control": "private, no-store" });
+      return;
+    }
+
+    if (url.pathname === "/api/scoped-models" && req.method === "PUT") {
+      const body = await readJsonBody(req);
+      const context = await scopedModelsContext(req, url, body);
+      if (context.tab) ensureNaturalConversationRouteAllowed(context.tab, "model scope changes are blocked");
+      sendJson(res, 200, { ok: true, data: await saveScopedModelData(context, body) }, { "cache-control": "private, no-store" });
+      return;
+    }
+
+    if (url.pathname === "/api/scoped-models/resolve" && req.method === "POST") {
+      const body = await readJsonBody(req);
+      const context = await scopedModelsContext(req, url, body);
+      sendJson(res, 200, { ok: true, data: await resolveScopedModelPatternsPreview(context, body) }, { "cache-control": "private, no-store" });
       return;
     }
 

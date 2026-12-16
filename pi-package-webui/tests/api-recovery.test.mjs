@@ -13,6 +13,7 @@ import {
   resolveApiTimeoutMs,
 } from "../public/api-recovery.mjs";
 import { createSessionContext } from "../public/session-context.mjs";
+import { scopeSensitiveRequestKey } from "../public/scoped-models-editor.mjs";
 
 const appSource = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
 
@@ -203,6 +204,33 @@ test("readJsonBodyWithDeadline cancels unlocked response stream when signal is a
   assert.equal(jsonCalled, false);
 });
 
+test("a folder change starts a fresh tabs snapshot and model requests while old responses are pending", async () => {
+  const pending = [];
+  const context = vm.createContext({
+    activeTabId: "tab", activeTabGeneration: 1, tabs: [{ id: "tab", cwd: "/a" }],
+    scopedModelsRequestRevision: 0, scopeSensitiveRequestKey, inFlightGetRequests: new Map(),
+    scopedApiPath: path => path,
+    apiUncached: path => new Promise(resolve => pending.push({ path, resolve })),
+  });
+  for (const name of ["scopedModelsGetKey", "api"]) vm.runInContext(extractTopLevelFunction(appSource, name), context);
+  const refresh = () => Promise.all([
+    context.api("/api/tabs", { scoped: false }), context.api("/api/models"), context.api("/api/scoped-models"),
+  ]);
+  const old = refresh();
+  context.tabs[0].cwd = "/b";
+  context.scopedModelsRequestRevision++;
+  const fresh = refresh();
+  const concurrent = refresh();
+  assert.equal(pending.length, 6, "only concurrent requests for the same workspace should share a response");
+  pending[0].resolve("old tabs");
+  for (const request of pending.slice(3)) request.resolve("new");
+  assert.deepEqual(await fresh, ["new", "new", "new"]);
+  assert.deepEqual(await concurrent, await fresh);
+  for (const request of pending.slice(1, 3)) request.resolve("old");
+  assert.deepEqual(await old, ["old tabs", "old", "old"]);
+  assert.equal(context.inFlightGetRequests.size, 0);
+});
+
 test("app.js api() + apiUncached() evict hung GET dedup entries on header and body timeouts and retry cleanly", async () => {
   const apiCode = [
     extractTopLevelFunction(appSource, "api"),
@@ -232,6 +260,7 @@ test("app.js api() + apiUncached() evict hung GET dedup entries on header and bo
     activeTabId: "tab-1",
     activeTabGeneration: 1,
     inFlightGetRequests: new Map(),
+    scopedModelsGetKey: () => "",
     scopedApiPath: (path, tabId) => `${path}?tab=${tabId}`,
     setBackendOffline: (offline, err) => offlineCalls.push({ offline, err }),
     fetch: (url, init) => {
