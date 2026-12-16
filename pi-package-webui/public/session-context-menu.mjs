@@ -98,7 +98,7 @@ export function createSessionContextMenu({ document, root, describe, findControl
       button.setAttribute('role', 'menuitem');
       button.tabIndex = -1;
       button.dataset.menuItem = item.id;
-      button.className = `session-context-item${item.danger ? ' danger' : ''}`;
+      button.className = `session-context-item${item.danger ? ' session-context-danger' : ''}`;
       button.disabled = item.disabled === true;
       if (item.title) button.title = item.title;
       button.append(sessionMenuIcon(document, item.icon), document.createTextNode(item.label));

@@ -113,6 +113,27 @@ test('right-click opens an accessible menu without selecting the row, and Escape
   await expect(page.locator('.session-context-target')).toHaveCount(0);
 });
 
+test('Delete session keeps its warning colour on a plain menu surface', async ({ page }, testInfo) => {
+  await page.evaluate(() => {
+    targets['tab:a'] = { kind: 'saved', title: 'Fix login', state: 'saved', settled: true, canRename: true, canDelete: true };
+  });
+  await rowButton(page, 'Fix login').click({ button: 'right' });
+  const item = menu(page).getByRole('menuitem', { name: 'Delete session…' });
+  await menu(page).screenshot({ path: testInfo.outputPath('saved-session-menu.png'), animations: 'disabled' });
+  await expect(menu(page)).toHaveCSS('background-color', 'rgb(30, 30, 46)');
+  await expect(item).toHaveCSS('background-image', 'none');
+  await expect(item).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(item).toHaveCSS('color', 'rgb(243, 139, 168)');
+  await expect(item.locator('svg')).toHaveCSS('color', 'rgb(243, 139, 168)');
+  await page.keyboard.press('End');
+  await expect(item).toBeFocused();
+  await expect(item).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.keyboard.press('Home');
+  await item.hover();
+  await expect(item).toHaveCSS('background-image', 'none');
+  await expect(item).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
 test('Shift+F10 and the ContextMenu key open it; arrows wrap, Home and End jump, Enter runs once', async ({ page }) => {
   await rowButton(page, 'Run checks').focus();
   await page.keyboard.press('Shift+F10');
