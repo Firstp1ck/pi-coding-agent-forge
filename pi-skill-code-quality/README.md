@@ -5,9 +5,8 @@ Review maintainability, guide substantial cleanup, and collect optional local me
 ## Helpful when
 
 - You want a dedicated quality review or a substantial cleanup.
-- You want clear control flow, meaningful abstractions and reliable error handling built into the change, not left for a later review.
-- You want to improve maintainability without sacrificing behavior, security checks or useful tests.
-- You need a safe, step-by-step plan for a refactor or migration, such as moving callers to a new API without breaking stored data.
+- You want clearer control flow, useful abstractions, and reliable error handling while preserving behavior, security checks, and tests.
+- You need a step-by-step refactor or migration plan, such as moving callers to a new API without breaking stored data.
 
 ## What to share with Pi
 
@@ -28,9 +27,8 @@ Use `/skill:code-quality` for dedicated quality work. Routine edits follow your 
 ## What you'll get
 
 - Findings with code references for a review, or scoped changes when you request a cleanup.
-- Relevant checks and a concise account of any unresolved risks.
-- Optional before/after evidence when a larger change warrants measurement.
-- For refactors and migrations, a plan with the preserved behavior, steps and checks, and the rollback limits for stored data.
+- Relevant checks, unresolved risks, and optional before/after measurements for larger changes.
+- For refactors and migrations, a plan with preserved behavior, steps, checks, and rollback limits for stored data.
 
 ## Keep in mind
 

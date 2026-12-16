@@ -20,11 +20,11 @@ Style desktop apps, Quickshell components, and system surfaces so they fit the u
 
 ## What you'll get
 
-- A short inventory of the existing visual rules and reusable theme inputs.
-- A screenshot comparison covering palette relationships, hierarchy, composition and density, framing, typography, functional landmarks, and interaction states.
-- UI code built from named palette, state, spacing, typography, border, geometry, and motion tokens.
-- A flat terminal-first fallback with coherent light and dark branches, monospace text, square controls, framed opaque surfaces, one restrained structural accent family, and little motion when the target has no visual contract.
-- Checks for component-owned palette literals, missing interaction states, forced light and dark modes, live switching, and visual consistency.
+- An inventory of existing visual rules and reusable theme inputs, with a screenshot comparison of layout, colors, typography, and interaction states.
+- UI code using shared design tokens, with a flat terminal-style light and dark fallback when the project has no visual contract.
+- Checks for component-owned colors, missing states, light and dark modes, live switching, and visual consistency.
+
+See the [theme and screenshot reference](TECHNICAL.md#screenshot-comparison) for the full comparison criteria and fallback behavior.
 
 ## Keep in mind
 

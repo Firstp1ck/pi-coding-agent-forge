@@ -166,7 +166,7 @@ These packages stay available for existing installs but are no longer maintained
 
 ### Local patch packages
 
-- **[Native Tasks for Pi in T3](patches/t3-pi-native-todo/README.md)** — A reviewed PATCH.md v2 package for compatible Linux desktop updates, with explicit approval, offline verification and receipt-based rollback. Keep the complete canonical package under T3's config outside userdata; the repository copy is a development mirror.
+- **Native Tasks for Pi in T3** is a reviewed PATCH.md v2 package for compatible Linux desktop updates, with explicit approval, offline verification and receipt-based rollback. Keep the complete delivered package under T3's configuration, outside userdata. See the [patch storage and update guidance](pi-skill-patch-md/TECHNICAL.md#where-app-patches-are-saved).
 
 ### Shared utilities
 

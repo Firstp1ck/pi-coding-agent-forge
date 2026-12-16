@@ -21,11 +21,9 @@ Create captioned walkthroughs of a software project. Keep the whole app visible,
 
 ## What you'll get
 
-- A 1080p MP4. Short release clips typically run 20–40 seconds. Feature episodes can run around three minutes.
-- A contact sheet of frames so you can check every step at a glance before sharing.
-- The storyboard and scene files, so you can change a caption or timing and render again.
-- Opening, chapter and closing cards, plus checks for captions covering controls or leaving the frame.
-- A finished export with optional music, embedded chapters and a matching description.
+- A 1080p MP4, typically 20-40 seconds for a release clip or around three minutes for a feature episode.
+- A contact sheet and layout checks so you can review each step, title card, and caption before sharing.
+- Editable storyboard and scene files, plus a finished export with optional music, embedded chapters, and a matching description.
 
 Pi starts with an episode brief recording the audience, build, sample data and visible result. Try the included Stockroom example for a complete fictional task with a saved result.
 
