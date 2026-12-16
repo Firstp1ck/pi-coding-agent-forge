@@ -4,11 +4,9 @@ Build web interfaces with a distinct visual identity and the everyday behavior p
 
 ## Helpful when
 
-- You are building a landing page, product interface, portfolio, or other web UI from a loose brief.
-- An existing design works but looks generic, overdecorated, or disconnected from its content.
-- Your screens look finished, but users still lose edits, hit dead controls, or cannot recover from errors.
-- You need firm choices for typography, palette, layout, motion, and interface copy before writing code.
-- You are building a dashboard whose charts, comparisons, and summary numbers need to tell the same story.
+- You're building a web interface from a loose brief and need choices for typography, palette, layout, motion, and copy.
+- An existing design looks generic or overdecorated, or users lose edits, hit dead controls, and cannot recover from errors.
+- You're building a dashboard whose charts, comparisons, and summary numbers need to tell the same story.
 
 ## What to share with Pi
 
@@ -27,19 +25,11 @@ For a dashboard:
 
 ## What you'll get
 
-- For a new visual direction, a compact plan for color, type, layout, and one signature element.
-- Visual choices tied to the brief rather than reusable design defaults.
-- Clear first-screen messaging, deliberate color emphasis and visible layering, and appropriate, intentional motion that matches the product, with room for expressive entertainment experiences. Useful interactive samples are considered when they fit your brief.
-- A self-critique before implementation, with generic choices revised or removed.
-- Working interactions with appropriate loading, empty, error, success, and recovery states.
-- Familiar browser navigation, intact text editing, retained answers between form steps, and appropriate behavior for autocomplete, tabs, switches and help when those controls are present.
-- Obvious copying for reusable values such as notes and commands, with honest feedback and preserved secret-access boundaries.
-- Direct headings and useful labels without decorative overlines or repeated implementation commentary.
-- Familiar icons for common utility actions without redundant visible text, with accessible names and clear states.
-- Dropdowns styled to the page, including authored open menus and their interaction states.
-- Mobile and keyboard access, reduced-motion support, and useful interface copy.
-- Task-based checks and an honest report of what could and could not be verified.
-- Dashboard guidance for chart selection, comparable periods, missing data, and independently checked numbers.
+- A visual direction tied to your brief, with a plan for color, typography, layout, and one signature element, reviewed before implementation.
+- Working interfaces with clear copy, mobile and keyboard access, appropriate motion, and states that preserve user input and support error recovery.
+- Task-based checks and an account of what was verified, including numerical checks for dashboards when data behavior changes.
+
+The [design workflow](TECHNICAL.md#workflow) and [behavior reference](TECHNICAL.md#expected-behavior-and-scope) cover visual critique, controls, copying, navigation, dropdowns, and dashboard requirements.
 
 ## Keep in mind
 

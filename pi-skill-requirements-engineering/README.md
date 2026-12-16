@@ -4,9 +4,8 @@ Find out what users and stakeholders actually need, write it down as clear requi
 
 ## Helpful when
 
-- Someone asks for a solution ("we need an Excel export") and you want to find the real problem behind it.
-- You are preparing an interview, workshop, or survey with users or other stakeholders.
-- You have meeting notes, transcripts, emails, or tickets that need to become structured requirements.
+- Someone asks for a solution, such as an Excel export, and you want to find the problem behind it.
+- You're preparing an interview, workshop, or survey, or turning notes, transcripts, emails, and tickets into requirements.
 - Stakeholders disagree about scope or priorities, or an agreed requirement has changed.
 
 ## What to share with Pi
@@ -30,10 +29,9 @@ Other useful requests include:
 
 ## What you'll get
 
-- An interview or workshop guide that covers the problem before discussing solutions
-- Requirements, each linked to the problem it solves, with acceptance criteria and a quality check
-- Open questions grouped by the person who can answer them, plus stakeholder groups not yet heard
-- A decision record for conflicts, and a change preview before agreed requirements are revised
+- An interview or workshop guide that covers the problem before discussing solutions.
+- Requirements linked to the problems they solve, with acceptance criteria, quality checks, and open questions assigned to the people who can answer them.
+- A record of conflicts and decisions, including stakeholder groups not yet heard and a change preview before agreed requirements are revised.
 
 Pi can also help settle domain terminology and preserve consequential decisions using your existing glossary and decision records.
 

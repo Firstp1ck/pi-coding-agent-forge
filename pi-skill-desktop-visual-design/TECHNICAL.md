@@ -36,6 +36,8 @@ These reads are non-destructive. The skill must identify which source owns each 
 
 ## Configuration
 
+Expected UI changes use named palette, interaction-state, spacing, typography, border, geometry, and motion tokens. Verification looks for component-owned palette literals, missing interaction states, forced light and dark modes, live switching, and visual consistency.
+
 A portable app may accept an explicit theme directory or file path from its own configuration. Keep that path app-owned and user-configurable instead of assuming a distribution-specific location.
 
 The Omarchy-inspired fallback is a design relationship, not a copied palette or a forced dark theme. Its dark branch relates a violet-charcoal base, separated opaque surfaces, pale foreground, muted metadata, and a periwinkle-like structural accent. Its light branch keeps the same hierarchy with a softly tinted light base, separated opaque surfaces, dark foreground, muted metadata, and a deeper related accent. Automatic mode still follows the authoritative desktop preference. In either color scheme, the theme owner provides the base, surface, foreground, muted, accent, success when needed, and urgent values while components consume only those semantic roles. Success color is status punctuation, not a general navigation or selection accent.

@@ -7,8 +7,7 @@ Remember skill feedback, audit your skill bank, evaluate skills, and prepare dis
 - Keep daily notes and per-skill observations in your configured Pi memory store.
 - Audit installed skills and review overlap or cleanup plans.
 - Evaluate skill structure, routing examples, safety guidance, and selected tests.
-- Draft reusable skills without enabling them automatically.
-- Capture project-specific application verification as a reusable, tested recipe.
+- Draft reusable skills, including project verification recipes, without enabling them automatically.
 - Turn failure evidence into refinement proposals that require separate review.
 
 ## Install

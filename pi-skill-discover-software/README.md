@@ -22,10 +22,11 @@ You can also start with `/skill:discover-software` to load the workflow explicit
 
 ## What you'll get
 
-- An **interactive HTML gallery** (plus a short ranked chat summary) comparing inspected screenshots and demo frames side-by-side, filterable by UI tier, architecture (`Native`, `Local server`, `TUI`), install type, and release status.
-- At least 10 qualified tools for broad categories or at least 5 for niche ones, with partial/adjacent tools kept in a separate footer instead of padding the list.
-- Ranked acquisition paths — **CLI install** (preferred), **Release binary/package**, or **Source build** — with complete verbatim command blocks labelled "documented, not run" and linked directly to the supporting documentation section.
-- Verified open-source licensing, local-use details, age-neutral proof-of-life labels (**Shipped release** vs **Early prototype**), and an honest source-coverage summary.
+- An interactive HTML gallery and ranked chat summary, with inspected screenshots and filters for UI quality, architecture, installation, and release status.
+- At least 10 qualified tools for broad categories or 5 for niche ones, with verified licenses, local-use details, proof-of-life labels, and source-coverage gaps.
+- Ranked installation options with complete commands labelled "documented, not run" and links to their sources. Partial matches stay separate.
+
+See the [result reference](TECHNICAL.md#result-sizes-and-interactive-html-gallery) for gallery controls, count overrides, and how shortfalls are reported.
 
 ## Keep in mind
 

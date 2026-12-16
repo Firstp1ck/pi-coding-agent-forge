@@ -47,14 +47,12 @@ npm install -g @firstpick/pi-package-qt-webui
 | `/qt-webui-start` | Inside Pi or OMP, starts Qt WebUI for that host's current working directory and returns immediately. |
 | `qt-webui` | Opens the Pi backend for the current directory after a standalone npm installation. |
 | `qt-webui --agent omp` | Opens the OMP backend for the current directory. |
-| `qt-webui dev --agent omp` | Opens OMP with native QML reload for development. |
-| `qt-webui dev` | Opens the packaged QML source and lets Quickshell reload it when files change. |
 
 The Pi package registers `/qt-webui-start` directly, so its npm-managed `.bin` directory does not need to be on `PATH`. Start a new Pi process after installation, change to the intended project before starting Pi, and enter `/qt-webui-start`. Each invocation starts another window. A launch failure, such as a missing `quickshell` executable, appears as a Pi notification.
 
-The terminal launcher accepts the optional `dev` mode and `--agent pi|omp`. The in-agent command accepts no options. Spaces in directory names are supported.
+The terminal launcher accepts `--agent pi|omp`. The in-agent command accepts no options. Spaces in directory names are supported.
 
-Development mode does not add a separate file watcher or restart loop. Quickshell watches the selected source configuration and performs its native reload when QML changes.
+For QML editing and development-mode commands, see [Source-checkout development](DEVELOPMENT.md#source-checkout-development).
 
 ## OMP backend
 
@@ -347,7 +345,7 @@ Choose **Appearance** in the command palette until it shows **Automatic**. Qt We
 
 ### Development changes do not reload
 
-Use `qt-webui dev` for the globally installed package. Edit the QML files selected by that command and check Quickshell's terminal output for load errors. Native reload cannot recover from every syntax error until the file is corrected.
+See the [QML development and reload guidance](DEVELOPMENT.md#source-checkout-development).
 
 ## Contributor information
 

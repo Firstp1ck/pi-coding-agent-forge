@@ -312,7 +312,15 @@ From the package directory in a source checkout, start development mode with nat
 npm run dev
 ```
 
-This contributor command runs the checkout's launcher and source QML. Installed users should use `qt-webui dev` instead.
+This contributor command runs the checkout's launcher and source QML. To edit the globally installed package's QML instead, use:
+
+```bash
+qt-webui dev
+```
+
+Use `qt-webui dev --agent omp` for the OMP backend. Saving a QML file lets Quickshell reload the selected configuration through its native watcher; development mode adds no separate watcher or restart loop.
+
+If changes do not reload, confirm that you are editing the files selected by the command and check Quickshell's terminal output for load errors. Native reload cannot recover from every syntax error until the file is corrected.
 
 ## Validation
 

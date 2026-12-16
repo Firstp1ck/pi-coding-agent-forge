@@ -6,13 +6,11 @@ Use native Pi commands to generate Git text safely, or start a careful commit-an
 
 ## What you can do
 
-- Generate short summaries and long commit messages with typed change lists from staged diffs up to 16 MiB with `/git-staged-msg`; large diffs are analyzed completely in bounded sequential requests before one final synthesis.
-- Generate a safe branch-name file with `/git-branch-name`.
-- Write a short, plain-language pull-request description with `/pr`, including branches with up to 16 MiB of context.
-- Open a centered, bordered popup with its own background and direct Initialize, Stage, Message, Commit, and Push entry points.
-- Reuse generated commit files, choose a safe one-file default, initialize a repository on `main`, or publish a no-remote repository through authenticated `gh`.
-- Save native generation, language, scope, message, staging, entry, and verification defaults in a framed setup popup with `/git-guided-workflow-setup`.
-- Start the Guided Git browser flow from the same workflow command in a compatible WebUI.
+- Generate commit messages and branch names from staged changes with `/git-staged-msg` and `/git-branch-name`.
+- Write a pull-request description with `/pr` and review the saved draft before posting it.
+- Initialize, stage, commit, and push through a guided terminal flow, or publish a no-remote repository.
+- Save generation and workflow defaults with `/git-guided-workflow-setup`.
+- Start Guided Git in a compatible WebUI with the same workflow command.
 
 ## Install
 
@@ -64,15 +62,9 @@ Set up Git authentication before pushing. Guided Git uses your normal Git creden
 
 Manual, reused, and deterministic messages never need a model. Model generation sends the required complete, bounded Git or repository context directly to the selected model provider only after you select generation or invoke a generation command. Direct commands use the active Pi model. Native and browser setup profiles run independently without changing the parent session's model or reasoning effort. If native setup includes a fallback, the overlay identifies both providers and warns that one eligible provider failure will resend the same evidence once. Cancellation, invalid output, invalid settings, repository drift, Git errors, and artifact errors never trigger fallback. That content may contain private code, commit text, filenames, or a pull-request template. Do not generate unless sharing that content with the selected provider is acceptable.
 
-Generation commands call the selected model directly. They do not expand prompt templates or ask a parent agent to run Git or file tools. Both `/git-staged-msg` and guided TUI message generation start with one request for a staged diff at or below 1 MiB. Above 1 MiB, both send every byte of the staged diff to the provider in bounded sequential chunks, then ask once for a final message using the retained summaries. This takes several requests, can cost more, and may take longer. Both report the request count before analysis starts.
+Commit and PR generation can use several model requests for larger changes, which can take longer and cost more. Both report the request count before analysis starts and refuse context above 16 MiB rather than silently truncating it. Commit generation can add one correction or presentation rewrite; review any warning before using the result.
 
-`/pr` also handles larger context in several requests. It sends the complete commit list and diff for sequential analysis when the combined context exceeds 1 MiB, then writes a short description from the summaries and the full template. The combined capture limit is 16 MiB. It reports the request count before analysis starts; larger PRs can cost more and take longer. No context is silently truncated.
-
-If commit generation returns review prose or misses the summary and typed change list, both commit entry points ask the same model for one final presentation rewrite. This can add one model request. Large-diff rewriting reuses the retained summaries instead of analyzing the chunks again. If rewriting fails or still misses the layout, the original safe text remains available with a warning to review and edit it. Cancellation still stops the operation.
-
-Formatting is not a hard rejection rule. Chunk summaries accept any non-empty bounded safe text without formatting retries. `/git-staged-msg` also uses its single final correction allowance for empty, unsafe, or oversized responses. Initial provider failure, an empty or unsafe chunk summary, repository drift, cancellation, or an unsafe artifact path still prevents artifact publication.
-
-Requesting the browser workflow sends no repository path, diff, preferences, or Git data in the activation signal. The WebUI then owns its browser workflow and passes the configured generation profile privately to the extension command.
+See [generation limits and privacy](TECHNICAL.md#native-generation-and-privacy) for chunk sizes, request bounds, fallback behavior, and cancellation, and [output guidance](TECHNICAL.md#generated-output-guidance-and-checks) for formatting and validation.
 
 Git hooks and signing remain enabled for guided commits. Hooks can change the worktree or index while a commit is being created. Generated files are labeled as unverified for the current index until you select and review one. Push and GitHub publication can have uncertain outcomes; the workflow will not retry or clean them up automatically.
 

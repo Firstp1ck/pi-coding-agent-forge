@@ -20,10 +20,9 @@ Package a code change in Pi or OMP as a repeatable, reviewable patch with checks
 
 ## What you’ll get
 
-- A complete patch package saved in the app's configuration directory when patching an app
-- Checks for unexpected file changes
-- Apply, verify, and rollback instructions
-- A native approval dialog bound to the exact plan you reviewed
+- A complete patch package saved in the app's configuration directory when patching an app.
+- Checks for unexpected file changes, with apply, verify, and rollback instructions.
+- A native approval dialog bound to the exact plan you reviewed.
 
 ## Keep in mind
 

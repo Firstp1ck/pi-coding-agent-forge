@@ -14,6 +14,12 @@ The [OMP verification tooling guide](dev/omp/README.md) explains the retained ev
 
 Verify the package through its actual OMP link and a final unpacked archive, including meaningful tool or command behavior and Pi regression. Keep source, archive, provider/tool records and genuine terminal captures tied to the same package tree. Use the audit to check current source and artifact identity; its normal success status can still mean partial inventory coverage. Only its strict completion mode checks the full inventory and completed review statuses. Follow the tooling guide rather than inferring completion from a subset's passing output.
 
+## Local app patch maintenance
+
+The Native Tasks for Pi in T3 package uses `patches/t3-pi-native-todo/` as a development mirror. The repository ignores `patches/`, so that mirror is not included in a fresh checkout and must not be a README link target. The [patch plan](plans/planned/t3-pi-native-todo-patch.md) records its implementation and delivery evidence.
+
+Keep the complete delivered package in the target app's verified configuration directory, outside live userdata. See the [PATCH.md storage reference](pi-skill-patch-md/TECHNICAL.md#where-app-patches-are-saved) for user-facing storage and update guidance.
+
 ## Skill authoring standards
 
 - Follow the packaged portability guide in [`pi-package-skill-lifecycle/vendor/pi-skill-skill-creator/skills/skill-creator/references/SKILL-PORTABILITY.md`](pi-package-skill-lifecycle/vendor/pi-skill-skill-creator/skills/skill-creator/references/SKILL-PORTABILITY.md) when creating or updating reusable skills.

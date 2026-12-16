@@ -4,10 +4,9 @@ Adds ready-made skills for reviews, bug fixes, full plan implementation, issue w
 
 ## What you can do
 
-- Review code and fix bugs.
-- Audit test quality and runtime, and check consequential edge cases with Gemini Neon.
+- Review code, fix bugs, and audit test quality, runtime, and consequential edge cases.
 - Implement the agent's recommendations while excluding specific points.
-- Implement a complete plan document with delegated workers, reviews, and VM or GUI verification, ending in a pull request ready to merge.
+- Implement a complete plan with delegated workers and reviews, ending in a pull request ready to merge.
 - Investigate and plan issues, and triage urgent incidents.
 - Build five landing-page concepts side by side so you can compare design directions.
 
