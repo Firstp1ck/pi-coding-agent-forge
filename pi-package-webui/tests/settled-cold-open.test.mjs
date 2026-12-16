@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { performance } from "node:perf_hooks";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
@@ -275,4 +276,68 @@ test("POST /api/switch-session with includeSnapshot returns initialSnapshot and 
   assert.equal(switched.json.success, true);
   assert.equal(switched.json.data.initialSnapshot?.messages?.length, 6);
   assert.match(switched.json.data.initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+});
+
+test("saved no-project open, Unsettle, and >1.5s Pi boot defer priming without duplicate get_state", async (t) => {
+  const commandLogDir = await mkdtemp(path.join(tmpdir(), "webui-prime-log-"));
+  t.after(() => rm(commandLogDir, { recursive: true, force: true }));
+  const commandLog = path.join(commandLogDir, "commands.jsonl");
+  const srv = await startSessionServer({
+    piBin: fakePiCli,
+    startupDelayMs: 1_700,
+    extraEnv: {
+      FAKE_PI_SESSION_OWNERSHIP: "1",
+      FAKE_PI_CONTINUITY_MODE: "1",
+      FAKE_PI_LOG_FILE: commandLog,
+    },
+  });
+  t.after(srv.close);
+
+  const noProjDir = path.join(srv.agent, "webui", "no-project", "11111111-2222-4333-8444-555555555555");
+  await mkdir(noProjDir, { recursive: true });
+  const noProjSess = path.join(srv.sessions, "no-proj-settled.jsonl");
+  const unsettleSess = path.join(srv.sessions, "unsettle-settled.jsonl");
+  await writeFile(noProjSess, makeSampleSession({ id: "no-proj-settled", cwd: noProjDir, turns: 2 }));
+  await writeFile(unsettleSess, makeSampleSession({ id: "unsettle-settled", cwd: srv.project, turns: 2 }));
+  await srv.jsonFetch("/api/tabs/history");
+
+  const loggedBefore = (await readFile(commandLog, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const getStatesBefore = loggedBefore.filter((entry) => entry.direction === "command" && entry.type === "get_state").length;
+
+  // 1. Saved no-project session returns initialSnapshot immediately while Pi boots for 1.7s.
+  const tNoProj = performance.now();
+  const openedNoProj = await srv.jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: noProjSess, sessionId: "no-proj-settled", includeSnapshot: true },
+  });
+  const noProjPostMs = performance.now() - tNoProj;
+  assert.equal(openedNoProj.status, 200);
+  assert.equal(openedNoProj.json.data.tab.workspaceKind, "no-project");
+  assert.equal(openedNoProj.json.data.initialSnapshot?.messages?.length, 4);
+  assert.ok(noProjPostMs < 1_000, `saved no-project open should not wait for 1.7s Pi boot (took ${noProjPostMs.toFixed(1)}ms)`);
+
+  // /api/state reuses background startupPrime (>1.5s boot) instead of timing out and sending a second get_state.
+  const noProjState = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(openedNoProj.json.data.tab.id)}`);
+  assert.equal(noProjState.status, 200);
+  assert.equal(noProjState.json.success, true);
+
+  // 2. Unsettle (includeSnapshot: false) also defers priming without blocking POST /api/tabs/history.
+  const tUnsettle = performance.now();
+  const openedUnsettle = await srv.jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: unsettleSess, sessionId: "unsettle-settled", includeSnapshot: false },
+  });
+  const unsettlePostMs = performance.now() - tUnsettle;
+  assert.equal(openedUnsettle.status, 200);
+  assert.equal(openedUnsettle.json.data.initialSnapshot, undefined);
+  assert.ok(unsettlePostMs < 1_000, `Unsettle should not wait for 1.7s Pi boot (took ${unsettlePostMs.toFixed(1)}ms)`);
+
+  const unsettleState = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(openedUnsettle.json.data.tab.id)}`);
+  assert.equal(unsettleState.status, 200);
+  assert.equal(unsettleState.json.success, true);
+
+  // Verify the two 1.7s-booting tabs each received one get_state during prime + /api/state (2 total, not 4).
+  const loggedAfter = (await readFile(commandLog, "utf8")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const addedGetStates = loggedAfter.filter((entry) => entry.direction === "command" && entry.type === "get_state").length - getStatesBefore;
+  assert.equal(addedGetStates, 2, `deferred startupPrime must not time out at 1.5s and trigger duplicate get_state (saw ${addedGetStates} for 2 tabs)`);
 });

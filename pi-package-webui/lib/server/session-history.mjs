@@ -214,7 +214,6 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
     // SessionManager.open can migrate a file or create a new session. Validate
     // the selected identity read-only before asking Pi to resume it.
     const file = await open(entry.path, "r");
-    let deferPrime = false;
     try {
       const buffer = Buffer.alloc(64 * 1024);
       const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
@@ -227,11 +226,13 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       if (await sessionFolderMissing(entry.cwd)) {
         throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.");
       }
-      if (prepareSnapshot) deferPrime = await prepareSnapshot(file, entry);
+      if (prepareSnapshot) await prepareSnapshot(file, entry);
     } finally {
       await file.close();
     }
-    return findOpen(entry.path) || resume(entry, { deferPrime });
+    // Saved session identity and folder are already validated above; prime Pi in
+    // the background so both snapshot opens and Unsettle return without blocking.
+    return findOpen(entry.path) || resume(entry, { deferPrime: true });
   }
 
   function findEntry(sessionPath) {
