@@ -237,21 +237,38 @@ export async function removeSessionFile(targetPath, {
   return { sessionPath: targetPath, method: "unlink" };
 }
 
-export async function deleteSessionFile(sessionPath, { allowedDirs, trash, timeoutMs, verify } = {}) {
+/**
+ * Legacy single-file removal used by `POST /api/session-delete`.
+ *
+ * Refuses paths outside `allowedDirs` (linked roots are resolved first) and a
+ * final path that is itself a symbolic link, even one that points inside the
+ * allowed root. `confirm` runs synchronously right before the removal starts,
+ * with no await in between, so the caller can recheck ownership; it must throw
+ * to refuse. `verify` runs before a permanent unlink, as in `removeSessionFile`.
+ */
+export async function deleteSessionFile(sessionPath, { allowedDirs, trash, timeoutMs, verify, confirm } = {}) {
   const targetPath = normalizeSessionFilePath(sessionPath);
   if (!targetPath) throw new Error("sessionPath is required");
+  const linkStats = await lstat(targetPath).catch(() => null);
+  if (linkStats?.isSymbolicLink()) {
+    throw removalError("symlink", "Session files that are symbolic links cannot be deleted from the Web UI.", { statusCode: 403 });
+  }
   if (!isSessionPathAllowed(targetPath, allowedDirs)) throw new Error(SESSION_DIR_BLOCK_MESSAGE);
-  const targetStats = await stat(targetPath).catch(() => null);
-  if (!targetStats?.isFile()) throw new Error(`Session file not found: ${targetPath}`);
+  if (!linkStats?.isFile()) throw new Error(`Session file not found: ${targetPath}`);
+  const unchanged = async () => {
+    const current = await lstat(targetPath).catch(() => null);
+    if (!current?.isFile() || current.isSymbolicLink() || current.ino !== linkStats.ino || current.dev !== linkStats.dev) {
+      throw removalError("changed", "Session file changed before it could be removed.");
+    }
+  };
+  confirm?.();
   return removeSessionFile(targetPath, {
     trash,
     timeoutMs,
     verify: async () => {
-      const current = await stat(targetPath).catch(() => null);
-      if (!current?.isFile() || current.ino !== targetStats.ino || current.dev !== targetStats.dev) {
-        throw removalError("changed", "Session file changed before it could be removed.");
-      }
+      await unchanged();
       await verify?.();
+      confirm?.();
     },
   });
 }

@@ -10674,9 +10674,20 @@ async function renameSessionData(tab, body) {
   };
 }
 
+/**
+ * Legacy `POST /api/session-delete`: delete a closed saved conversation by path.
+ *
+ * Keeps the request format and the refusal to delete the requesting tab's own
+ * or any open conversation. It also refuses during startup restoration and
+ * workspace loads, asks running tabs with unknown files which one they own,
+ * and rechecks every condition after each await and right before removal, so
+ * a request that went stale while it waited changes nothing.
+ */
 async function deleteSessionData(tab, body) {
   requirePersistentSessions();
   requireStartupRestoreFinished();
+  const loading = () => makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+  if (workspaceLoadInProgress) throw loading();
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const validation = validateSessionDelete(resolveTabPath(tab, body.sessionPath || body.path), {
     openSessionFiles: collectOpenSessionFiles([...tabs.values()]),
@@ -10687,15 +10698,37 @@ async function deleteSessionData(tab, body) {
   if (!validation.allowed) {
     throw makeHttpError(validation.reason === "confirmation_required" ? 409 : validation.reason === "outside_session_dir" ? 403 : 400, validation.message);
   }
-  const key = sessionPathKey(validation.sessionPath);
-  // The raw-path check above misses aliases (case, short names, links).
-  if (liveSessionOwners(key).length) {
-    throw makeHttpError(400, "Cannot delete a session that is open in a Web UI tab. Close that tab first.");
+  // Check the final link before any canonical comparison: a link inside the
+  // root that points at another saved file would canonicalize as allowed.
+  if ((await lstat(validation.sessionPath).catch(() => null))?.isSymbolicLink()) {
+    throw makeHttpError(403, "Session files that are symbolic links cannot be deleted from the Web UI.");
   }
+  const key = sessionPathKey(validation.sessionPath);
+  // Synchronous, so callers can run it with no await before the step it guards.
+  const confirmStillAllowed = () => {
+    requireStartupRestoreFinished();
+    if (workspaceLoadInProgress) throw loading();
+    if (tabs.get(tab.id) !== tab || tab.closing) throw makeHttpError(409, "The tab that asked for this deletion closed. Refresh and try again.");
+    ensureNaturalConversationRouteAllowed(tab, "session deletion is blocked");
+    // The raw-path check above misses aliases (case, short names, links).
+    if (liveSessionOwners(key).length) {
+      throw makeHttpError(400, "Cannot delete a session that is open in a Web UI tab. Close that tab first.");
+    }
+  };
+  confirmStillAllowed();
   const release = sessionPathReservations.reserveMutation([key]);
   let deleted;
   try {
-    deleted = await deleteSessionFile(validation.sessionPath, { allowedDirs: allowedSessionDirs(), trash: sessionTrashCommand() });
+    await refreshUnknownSessionOwners();
+    confirmStillAllowed();
+    deleted = await deleteSessionFile(validation.sessionPath, {
+      allowedDirs: allowedSessionDirs(),
+      trash: sessionTrashCommand(),
+      confirm: confirmStillAllowed,
+    }).catch((error) => {
+      if (error?.code === "symlink") throw makeHttpError(403, error.message);
+      throw error;
+    });
     sessionPathReservations.markDeleted(key);
     forgetClosedRestorableSession(key);
   } finally {
@@ -11352,7 +11385,15 @@ async function closeTabsRequestData(body = {}) {
     throw makeHttpError(400, "actionTokens must be an object keyed by tab id");
   }
   const report = await closeTabsReport(body.ids || body.tabIds || [], { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null });
-  if (report.closed.length && sessionHistory) bumpHistoryVersion("closed");
+  if (report.closed.length && sessionHistory) {
+    // Pi may write while it shuts down. Invalidate before announcing the close,
+    // so a scan that overlapped the stop repeats instead of reporting the old file.
+    sessionHistory.invalidate([
+      ...report.closedSessions.map((item) => item.sessionPath),
+      ...report.closed.map((tab) => tab.closedSessionFile),
+    ]);
+    bumpHistoryVersion("closed");
+  }
   const data = {
     closedIds: report.closed.map((tab) => tab.id),
     closedSessions: report.closedSessions,
@@ -11411,6 +11452,13 @@ async function deleteSavedSessionRequestData(body) {
   const confirmLiveOwner = (state, { stopping = false } = {}) => {
     if (workspaceLoadInProgress) throw changed("A workspace is loading. Try again when it has finished.");
     if (!liveTab || tabs.get(tabId) !== liveTab) throw changed("This terminal is no longer open. Refresh the sidebar and confirm again.");
+    // Natural Conversation Mode may start while the stop is prepared; it blocks
+    // the deletion like every other mutating route, and nothing is stopped.
+    try {
+      ensureNaturalConversationRouteAllowed(liveTab, "session deletion is blocked");
+    } catch (error) {
+      throw Object.assign(error, { deleteConflict: true });
+    }
     const owners = liveSessionOwners(key);
     if (owners.length !== 1 || owners[0] !== liveTab) {
       throw changed("Could not confirm which terminal owns this conversation. Refresh and try again.");
