@@ -153,6 +153,33 @@ test('Undo reopens the last idle terminal in its retained No Project directory',
   expect(requests.filter(item => item.path === '/api/tabs')).toEqual([]);
 });
 
+test('Undo restores a pinned blank terminal under its reopened identity without a stale settlement', async ({ page, emptyStartup }) => {
+  const tab = await ready(page, emptyStartup);
+  await terminalRow(page, tab.id).locator('.terminal-tab-button').first().click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Pin', exact: true }).click();
+  await expect(terminalRow(page, tab.id)).toHaveClass(/terminal-tab-pinned/);
+  await closeFromMenu(page, tab.id);
+  await expectEmpty(page, emptyStartup);
+  await expect(page.locator('#undoToast')).toContainText('never saved');
+  await page.locator('#undoToastButton').click();
+  await expect.poll(async () => (await emptyStartup.api('/api/tabs')).tabs.length).toBe(1);
+  const [reopened] = (await emptyStartup.api('/api/tabs')).tabs;
+  expect(reopened.id).not.toBe(tab.id);
+  const row = terminalRow(page, reopened.id);
+  await expect(row).toHaveClass(/terminal-tab-pinned/);
+  await expect(page.locator('[data-session-shelf-body="top"]').locator(`[data-tab-id="${reopened.id}"]`)).toHaveCount(1);
+  const stored = await page.evaluate(() => ({
+    entries: JSON.parse(localStorage.getItem('pi-webui-session-organization-v1')).entries,
+    settled: JSON.parse(localStorage.getItem('pi-webui-session-shelves-v1')).settled,
+  }));
+  // The blank was never saved: nothing may remain for its closed tab or session ID.
+  expect(stored.entries.filter(entry => entry.pin)).toEqual([expect.objectContaining({ tabId: `${reopened.id}@${reopened.createdAt}` })]);
+  expect(stored.entries.some(entry => entry.sessionId === tab.sessionId || entry.tabId?.startsWith(`${tab.id}@`))).toBe(false);
+  expect(stored.settled).toEqual([]);
+  await page.reload();
+  await expect(terminalRow(page, reopened.id)).toHaveClass(/terminal-tab-pinned/);
+});
+
 test('failed last close keeps its canonical row, selection, composer and backend state', async ({ page, emptyStartup }) => {
   const tab = await ready(page, emptyStartup);
   const text = 'Unsent text survives close failure';

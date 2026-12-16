@@ -208,3 +208,37 @@ test('more than 512 surviving conversations keep their choices across a reload',
   const rows = refs.map(ref => ({ ref, kind: 'live', state: 'idle', serial: index(ref) }));
   assert.equal(reloaded.reconcile(rows, { boot: 'b1' }).settled.length, 700);
 });
+
+const stored = storage => JSON.parse(storage.raw()).entries;
+
+test('reopen gives the pre-close choice to the reopened identity and forgets the closed one', () => {
+  const storage = memoryStorage();
+  const organization = createSessionOrganization({ storage });
+  const closed = { tabId: 'old@1', boot: 'b1' };
+  const other = { tabId: 'other@1', boot: 'b1' };
+  organization.pin(closed);
+  organization.pin(other);
+  const snapshot = organization.entry(closed);
+  organization.settle(closed, { boot: 'b1' });
+  assert.equal(organization.reopen(closed, snapshot, { tabId: 'new@2', boot: 'b1' }).ok, true);
+  assert.deepEqual(stored(storage).map(entry => [entry.tabId, entry.pin]), [['other@1', 2], ['new@2', 1]]);
+  assert.equal(organization.entry({ tabId: 'new@2', boot: 'b1' }).place, undefined, 'the placement recorded at close is gone');
+
+  // A saved conversation keeps one entry, now naming the reopened tab.
+  const saved = { sessionId: 'sa', path: 'C:/s/a.jsonl', tabId: 't1@1', boot: 'b1' };
+  organization.unsettle(saved);
+  const before = organization.entry(saved);
+  organization.settle(saved, { boot: 'b1' });
+  organization.reopen(saved, before, { sessionId: 'sa', path: 'c:\\S\\A.jsonl', tabId: 't2@2', boot: 'b1' });
+  const entries = stored(storage).filter(entry => entry.sessionId === 'sa');
+  assert.deepEqual(entries.map(({ place, tabId, path }) => ({ place, tabId, path })), [{ place: 'top', tabId: 't2@2', path: 'c:\\S\\A.jsonl' }]);
+
+  // Without a snapshot nothing is remembered, and an unsaved session ID never moves to the new identity.
+  organization.settle({ sessionId: 'dead', tabId: 'b@1', boot: 'b1' }, { boot: 'b1' });
+  organization.reopen({ sessionId: 'dead', tabId: 'b@1', boot: 'b1' }, null, { sessionId: 'fresh', tabId: 'b@2', boot: 'b1' });
+  assert.equal(organization.entry({ sessionId: 'dead' }), null);
+  assert.equal(organization.entry({ sessionId: 'fresh' }), null);
+  organization.reopen({ tabId: 'x@1', boot: 'b1' }, { sessionId: 'dead', tabId: 'x@1', boot: 'b1', place: 'settled' }, { tabId: 'x@2', boot: 'b1' });
+  assert.deepEqual(organization.entry({ tabId: 'x@2', boot: 'b1' }), { tabId: 'x@2', boot: 'b1', place: 'settled' });
+  assert.deepEqual(organization.reopen(closed, snapshot, { draftId: 'd' }), { ok: false, reason: 'invalid-ref' });
+});

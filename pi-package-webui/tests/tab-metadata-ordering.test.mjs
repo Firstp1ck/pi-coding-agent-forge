@@ -33,7 +33,7 @@ let confirmAnswer=true, closeResponse=null;
 const record=(name)=>(...args)=>calls.push([name,...args]);
 const reconcileSessionShelves=(items, options)=>seeded.push([items.map(tab=>tab.id),options.initialBoot]);
 const oldSnapshot=tabs.map(tab=>({...tab,activity:{isWorking:true}}));
-const closingTerminalTabIds=new Set(), activityIntercom={prune(){}},subagentTerminalViews=new Map();
+const closingTerminalTabIds=new Set(), settledSessionIds=new Set(), activityIntercom={prune(){}},subagentTerminalViews=new Map();
 const commandCatalogsByTab=new Map([['a',1],['b',1]]),tabMessagesCache=new Map([['a',1],['b',1]]),tabTranscriptDomCache=new Map([['a',1],['b',1]]),btwWidgetDismissedIdsByTab=new Map([['a',1],['b',1]]);
 const composerStore={clearTab:record('composer')},sessionContext={invalidate:record('context')},sessionEvents={close(){foregroundCloses.push(activeTabId)}};
 const projectRunners={forgetTab:record('runners')},projectFiles={forgetTab:record('files')};

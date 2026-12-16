@@ -285,6 +285,31 @@ export function createSessionOrganization({ storage } = {}) {
       }
       return persist();
     },
+    /**
+     * Undo of a close. The reopened terminal has a new tab ID and may have a new
+     * session ID, so the choice recorded at close (`closedRef`) is forgotten and
+     * `snapshot`, taken before the close, goes to `reopenedRef` alone. The
+     * snapshot's own identity fields are dropped, so the restored entry never
+     * claims the closed tab or a conversation that was never saved. A null
+     * snapshot leaves the reopened conversation without a remembered choice.
+     */
+    reopen(closedRef, snapshot, reopenedRef) {
+      const target = normalizeRef(reopenedRef);
+      if (!target || target.draftId) return result(false, "invalid-ref");
+      const closed = indexOf(closedRef);
+      if (closed >= 0) entries.splice(closed, 1);
+      const current = indexOf(target);
+      if (current >= 0) entries.splice(current, 1);
+      if (snapshot) {
+        const { draftId: _draftId, sessionId: _sessionId, path: _path, tabId: _tabId, boot: _boot, ...choice } = snapshot;
+        const entry = decodeEntry({ ...choice, ...target });
+        if (!isEmptyEntry(entry)) {
+          entries.push(entry);
+          if (entry.pin) pinSerial = Math.max(pinSerial, entry.pin);
+        }
+      }
+      return persist();
+    },
     /** Delete or discard: forget only the target. */
     remove(ref) {
       const index = indexOf(ref);
