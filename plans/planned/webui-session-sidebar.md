@@ -65,6 +65,14 @@ Neon's findings were checked against the existing source. The following checks e
 
 Defer scanner realpath shortcuts, DOM memoization and HTTP conditional caching. The proposed gains are unmeasured, and scanner shortcuts could change alias behavior. Keep paging, targeted invalidation and ordered cache writes.
 
+## Integration progress
+
+- The title service and guides landed at `0f0f9de3`. All 15 focused tests passed on the integration branch. The installed SDK sent a request to a local stub with no live tabs. No real model was called.
+- The compact UI landed at `7fb6d178`. The `pi-webui-session-organization-v1` record complements the original shelf state. All 67 focused Node checks and 21 isolated Chromium checks passed. These runs do not cover the integrated server actions.
+
 ## Problems
 
-No unresolved behavior choices. Record implementation and verification problems here as they arise.
+- The initial UI took an activity token from after the confirmation and checked a per-row permission instead of the catalog permission. Bind the action to the displayed state and handle stale owners. A focused fix is underway.
+- The real-server Chromium test “Settle and Restore organize sessions” moved the row and kept the draft but lost keyboard focus on the collapsed destination. Preserve that assertion and verify it after fixing focus.
+- The empty-startup browser fixture uses Unix process groups. Add bounded Windows cleanup before testing those flows. The session fixture already handles Windows.
+- On this Windows host Git rejects Node's `os.devNull` value for `GIT_CONFIG_GLOBAL` while accepting `/dev/null`. Two existing Git test helpers use that value. Check their results at the final gate.
