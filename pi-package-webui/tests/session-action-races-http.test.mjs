@@ -7,6 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
 import { createRestoreFile } from "../lib/update/supervisor.mjs";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
@@ -709,6 +710,36 @@ test("session actions hold under controlled races, stop failures and title-servi
     assert.equal(stub.requests, 2);
     await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
   });
+});
+
+test("legacy session mutations wait for managed tab hydration and supervisor readiness", async () => {
+  const source = await readFile(new URL("../bin/pi-webui.mjs", import.meta.url), "utf8");
+  const functions = ["createInitialTabs", "requireStartupRestoreFinished", "deleteSessionData", "renameSessionData"].map(name => {
+    const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, "m"));
+    assert.notEqual(start, -1);
+    return source.slice(start, source.indexOf("\n}", start) + 2);
+  });
+  const hydration = Promise.withResolvers();
+  const context = {
+    rpcSupervisorSnapshot: { tabs: [{ id: "first" }, { id: "pending" }] },
+    hydrateManagedTabs: () => hydration.promise,
+    startupProbeReady: false, workspaceLoadInProgress: false,
+    options: { agent: "pi" }, requirePersistentSessions() {},
+    makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
+  };
+  runInNewContext(functions.join("\n"), context);
+  const startup = context.createInitialTabs();
+  const checkBlocked = async () => {
+    for (const mutate of [context.deleteSessionData, context.renameSessionData]) {
+      await assert.rejects(mutate({ id: "first" }, { sessionPath: "pending.jsonl" }), { statusCode: 503 });
+    }
+  };
+  await checkBlocked();
+  hydration.resolve(context.rpcSupervisorSnapshot.tabs);
+  await startup;
+  await checkBlocked();
+  context.startupProbeReady = true;
+  assert.doesNotThrow(() => context.requireStartupRestoreFinished());
 });
 
 test("startup restore launches saved tabs through the shared reservation", { timeout: 300_000 }, async (t) => {

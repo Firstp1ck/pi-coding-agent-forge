@@ -794,9 +794,6 @@ async function piReleaseNotes() {
 let nativeAdmissionState = null;
 const nativeAdmittedWork = createUpdateAdmissionCounter();
 let startupProbeReady = false;
-// True while startup restores saved tabs. The server already listens then, so
-// legacy session rename and delete must not race a restore that is pending.
-let startupRestoreInProgress = false;
 
 async function assertNativeMutationAdmission() {
   if (process.env.PI_WEBUI_STARTUP_PROBE === "1") throw makeHttpError(409, "Isolated startup probes cannot mutate packages or restart.");
@@ -10651,7 +10648,8 @@ function authContext() {
 }
 
 function requireStartupRestoreFinished() {
-  if (startupRestoreInProgress) throw makeHttpError(503, "Tab restoration has not completed.");
+  // The listener can accept requests while managed tabs are still being discovered.
+  if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
 }
 
 async function renameSessionData(tab, body) {
@@ -11904,12 +11902,7 @@ async function createInitialTabs() {
   if (process.env.PI_WEBUI_NATIVE_RESTART_TRANSACTION) return [];
   if (!restoreTabs.length) return options.cwdExplicit ? [await createTab()] : [];
 
-  startupRestoreInProgress = true;
-  try {
-    return await restoreStartupTabs();
-  } finally {
-    startupRestoreInProgress = false;
-  }
+  return restoreStartupTabs();
 }
 
 /**
