@@ -42,6 +42,13 @@ The revised interactive design in `dev/mockups/webui-session-sidebar.html` at `b
 
 The sidebar owns presentation and browser-local organization. The server owns session identity, launch, stop, file mutation and catalog consistency. The title suggestion path returns text only. Use the original interactive design for behavior and the existing WebUI theme and components for presentation.
 
+One complex integration wave covers file ownership, persistent browser state, model requests and recovery. Use separate worktrees for the server, compact UI and suggestion service. Integrate on `feat/webui-session-sidebar`. The following additive interfaces keep their work independent.
+
+- `GET /api/tabs` and history expose `historyVersion` for invalidation. Tab metadata carries `actionToken` bound to boot, tab, conversation and activity. History returns `canDelete` and a `revision` on each entry. Before live deletion refresh the matching history entry and tab state. Never substitute a different identity.
+- `POST /api/tabs/history/delete` accepts item 11 and, only for live deletion, `tabId` and `actionToken`. Return `method` (trash or unlink), `sessionPath`, `closedIds` and `tabs` in data. Report partial closure explicitly in errors and reconcile tabs and history even after a lost response. Close accepts optional `actionTokens` keyed by tab ID for compatibility and adds `closedSessions` as records with `id` and nullable `sessionPath`.
+- `POST /api/tabs/history/rename` takes `name` plus either `tabId` and `actionToken` or `sessionPath`, `sessionId` and `revision`. Return `name` and refresh the catalog. Draft names stay in the browser.
+- `POST /api/tabs/history/suggest-title` takes the same target without a name, or an explicitly requested `draftText` excerpt. Return `data.title`. The server validates the target and supplies messages from the intended conversation only. The standalone `lib/server/session-title-suggestion.mjs` exports async `suggestSessionTitle({ messages, draftText, signal })` returning a title string. Never send both sources. Keep prompts and excerpts out of errors and logs.
+
 The initial council accepted the earlier safety and compatibility requirements. The revised plan replaces the previous close-first restriction, menu trigger, pin deferral and restart defaults. Implementation and verification are pending.
 
 ## Problems
