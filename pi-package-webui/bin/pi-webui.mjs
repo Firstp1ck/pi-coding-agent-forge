@@ -112,6 +112,11 @@ import {
   createSidebarLifecycleService,
   DEFAULT_SHUTDOWN_HARD_DEADLINE_MS,
 } from "../lib/server/sidebar-lifecycle.mjs";
+import {
+  createSidebarWorkspaceService,
+  makeWorkspaceHttpError,
+  WORKSPACE_RESPONSE_HEADERS,
+} from "../lib/server/sidebar-workspace.mjs";
 import { resolveOptionalPackageNodeModulesRoots } from "../lib/server/optional-package-roots.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
@@ -885,6 +890,10 @@ function sendError(res, statusCode, error) {
   if (isThemeError) payload.code = error.code;
   if (isThemeError && error?.details && typeof error.details === "object") payload.details = error.details;
   if (typeof error?.scopedModelsCode === "string") payload.code = error.scopedModelsCode;
+  if (error?.workspaceHttpError) {
+    if (typeof error.code === "string" && error.code) payload.code = error.code;
+    if (error.data !== undefined) payload.data = error.data;
+  }
   if (error?.optionalFeatureInstall) payload.optionalFeatureInstall = error.optionalFeatureInstall;
   if (error?.gitWorkflowGeneration && typeof error.gitWorkflowGeneration === "object") {
     payload.gitWorkflowGeneration = error.gitWorkflowGeneration;
@@ -895,7 +904,7 @@ function sendError(res, statusCode, error) {
       if (key !== "ok" && key !== "error") payload[key] = value;
     }
   }
-  sendJson(res, statusCode, payload);
+  sendJson(res, statusCode, payload, error?.workspaceHttpError ? WORKSPACE_RESPONSE_HEADERS : {});
 }
 
 function formatBytes(bytes) {
@@ -4977,7 +4986,7 @@ const sidebarOrganization = sidebarOrganizationStore && sessionHistory
       tabSessionId: (tab) => tabSessionId(tab),
       tabIsClosing: (tab) => Boolean(tab?.closing),
       currentTabActivity: (tab) => currentTabOrganizationActivity(tab),
-      isWorkspaceSwitchInProgress: () => workspaceLoadInProgress,
+      isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
       onOrganizationChanged: (event) => broadcastServerEvent(event),
       onFirstSave: (tab, savedTarget) => {
         const file = tabRestorableSessionFile(tab) || savedTarget.path;
@@ -4995,7 +5004,7 @@ const sidebarOrganizationHttp = sidebarOrganizationStore && sidebarOrganization 
       sessionHistory,
       identityService: sidebarOrganization,
       isStartupReady: () => startupProbeReady,
-      isWorkspaceSwitchInProgress: () => workspaceLoadInProgress,
+      isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
     })
   : null;
 
@@ -5004,7 +5013,7 @@ const sidebarLifecycle = createSidebarLifecycleService({
   sessionHistory,
   bootIdentity,
   sessionPathReservations,
-  isWorkspaceSwitchInProgress: () => workspaceLoadInProgress,
+  isWorkspaceSwitchInProgress: () => isWorkspaceSwitchInProgress(),
   isShuttingDown: () => shutdownInProgress,
   getTabs: () => tabs.values(),
   liveSessionOwners: (key) => liveSessionOwners(key),
@@ -5015,6 +5024,58 @@ const sidebarLifecycle = createSidebarLifecycleService({
   createTab: (opts) => createTab(opts),
   discardTab: (tab) => discardTab(tab),
 });
+
+const sidebarWorkspace = createSidebarWorkspaceService({
+  sidebarOrganization,
+  sessionHistory,
+  sessionPathReservations,
+  isStartupReady: () => startupProbeReady,
+  isShuttingDown: () => shutdownInProgress,
+  defaultCwd: () => options.cwd,
+  agentDir,
+  getTabs: () => [...tabs.values()],
+  getTabById: (id) => tabs.get(id) || null,
+  listTabs: () => listTabs(),
+  firstTabId: () => firstTab()?.id || null,
+  currentSessionState: (tab) => currentSessionState(tab),
+  restorableTabsForRestart: () => restorableTabsForRestart(),
+  tabSessionPathKey: (tab) => tabSessionPathKey(tab),
+  verifyTabActionToken: (tab, token, opts) => verifyTabActionToken(tab, token, opts),
+  closeTabsReport: (ids, opts) => closeTabsReport(ids, opts),
+  openSessionOnce: (sessionFile, launch, opts) => openSessionOnce(sessionFile, launch, opts),
+  resolveNoProjectWorkspace: (dir, opts) => resolveNoProjectWorkspace(dir, opts),
+  resolveCwd: (cwd, fallback) => resolveCwd(cwd, fallback),
+  statPath: (filePath) => stat(filePath),
+  createTab: (opts) => createTab(opts),
+  broadcastServerEvent: (event) => broadcastServerEvent(event),
+  onHistoryClosed: (closedPaths) => {
+    if (sessionHistory) {
+      sessionHistory.invalidate(closedPaths);
+      bumpHistoryVersion("closed");
+    }
+  },
+  sanitizeError: (error) => sanitizeError(error),
+  formatCliError: (error) => formatCliError(error),
+  restoreTabLimit: RESTORE_TAB_LIMIT,
+  legacyWorkspaces: {
+    list: () => listWebuiWorkspaces(),
+    save: (opts) => saveWebuiWorkspace(opts),
+    get: (id) => getWebuiWorkspace(id),
+    remove: (id) => deleteWebuiWorkspace(id),
+  },
+});
+
+function isWorkspaceSwitchInProgress() {
+  return sidebarWorkspace.isSwitchInProgress();
+}
+
+function workspaceSwitchConflictError() {
+  return makeWorkspaceHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS", "A workspace switch is in progress. Retry shortly.");
+}
+
+function workspaceSwitchReadUnavailableError() {
+  return makeWorkspaceHttpError(503, "WORKSPACE_SWITCH_IN_PROGRESS", "A workspace switch is in progress. Retry shortly.");
+}
 
 const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
   assertNativeRpcAdmission, sanitizeError, requestTimeoutMs: REQUEST_TIMEOUT_MS,
@@ -5734,7 +5795,6 @@ let rpcSupervisor = null;
 let rpcSupervisorSnapshot = null;
 let rpcSupervisorEventUnsubscribe = null;
 let rpcSupervisorSequenceState = null;
-let workspaceLoadInProgress = false;
 
 function markRpcSupervisorDiscontinuity(reason) {
   for (const tab of tabs.values()) invalidateTabMessagesCache(tab);
@@ -7336,12 +7396,16 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, verifiedSaved = null, organizationMode, beforeLaunch = null } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
   await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
   if (shutdownInProgress) throw shutdownLaunchError();
+  if (!allowDuringWorkspaceSwitch && isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  const creationActivation = !allowDuringWorkspaceSwitch && sidebarOrganization
+    ? sidebarOrganization.getCurrentActivation()
+    : null;
   if (typeof beforeLaunch === "function") {
     const prepareGuard = beforeLaunch({ phase: "prepare", cwd: cwd || options.cwd, sessionFile });
     if (prepareGuard && typeof prepareGuard.then === "function") {
@@ -7369,6 +7433,16 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   // Final synchronous guard right before child spawn so shutdown, superseded
   // Undo tickets, or workspace activation changes never start a new Pi process.
   if (shutdownInProgress) throw shutdownLaunchError();
+  if (!allowDuringWorkspaceSwitch && isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (creationActivation && sidebarOrganization) {
+    const nowActivation = sidebarOrganization.getCurrentActivation();
+    if (
+      nowActivation.workspaceId !== creationActivation.workspaceId
+      || nowActivation.activationGeneration !== creationActivation.activationGeneration
+    ) {
+      throw makeWorkspaceHttpError(409, "STALE_ACTIVATION", "Workspace activation changed before thread could launch.");
+    }
+  }
   if (typeof beforeLaunch === "function") {
     const spawnGuard = beforeLaunch({ phase: "spawn", tabId: id, cwd: tabCwd, sessionFile });
     if (spawnGuard && typeof spawnGuard.then === "function") {
@@ -7394,6 +7468,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     gitWorkspace,
     rpc,
     organizationIdentityOptions: {
+      restoredConversationKey,
       verifiedSaved,
       preserveUndecided: resolvedOrgMode === "startup",
     },
@@ -8234,157 +8309,8 @@ async function restorableTabsForRestart() {
   return mergeRestorableTabDescriptors(liveDescriptors);
 }
 
-function workspaceLoadWarning(savedTabId, code, message) {
-  return { savedTabId, code, message };
-}
-
-async function workspaceLoadDescriptor(descriptor, warnings) {
-  const next = { ...descriptor };
-  const identity = await resolveNoProjectWorkspace(agentDir, next);
-  if (identity.workspaceKind === "no-project") {
-    Object.assign(next, identity);
-    if (next.sessionFile && !(await stat(next.sessionFile).catch(() => null))?.isFile()) {
-      throw makeHttpError(400, "No Project saved session file is unavailable");
-    }
-    return next;
-  }
-  if (next.sessionFile) {
-    const sessionInfo = await stat(next.sessionFile).catch(() => null);
-    if (!sessionInfo?.isFile()) {
-      delete next.sessionFile;
-      warnings.push(workspaceLoadWarning(descriptor.id, "missing_session_file", "The saved session file is unavailable; opened a fresh session instead."));
-    }
-  }
-  try {
-    next.cwd = await resolveCwd(next.cwd, options.cwd);
-  } catch {
-    next.cwd = options.cwd;
-    warnings.push(workspaceLoadWarning(descriptor.id, "missing_cwd", "The saved working directory is unavailable; opened in the default directory instead."));
-  }
-  return next;
-}
-
-function workspaceReplacementIntent(body) {
-  if (!body || typeof body !== "object" || Array.isArray(body) || body.replaceOpenTabs !== true) {
-    throw makeHttpError(400, "Replacing open tabs requires replaceOpenTabs: true and one save or discard decision");
-  }
-  const hasDiscard = Object.hasOwn(body, "discardCurrent");
-  const hasSave = Object.hasOwn(body, "saveCurrent");
-  if (hasDiscard === hasSave) {
-    throw makeHttpError(400, "Choose exactly one of discardCurrent or saveCurrent when replacing open tabs");
-  }
-  if (hasDiscard) {
-    if (body.discardCurrent !== true) throw makeHttpError(400, "discardCurrent must be true when replacing open tabs");
-    return { discardCurrent: true };
-  }
-  if (!body.saveCurrent || typeof body.saveCurrent !== "object" || Array.isArray(body.saveCurrent)) {
-    throw makeHttpError(400, "saveCurrent must be an object when replacing open tabs");
-  }
-  return { saveCurrent: body.saveCurrent };
-}
-
-function openTabsUnchanged(tabIds) {
-  return tabs.size === tabIds.length && tabIds.every((id) => tabs.has(id));
-}
-
-async function saveCurrentWorkspaceForReplacement(saveCurrent, tabIds) {
-  const descriptors = await restorableTabsForRestart();
-  const descriptorIds = new Set(descriptors.map((descriptor) => descriptor.id));
-  if (descriptors.length !== tabIds.length || tabIds.some((id) => !descriptorIds.has(id))) {
-    throw makeHttpError(400, `Only ${RESTORE_TAB_LIMIT} open threads can be saved; close some threads or choose Load without saving`);
-  }
-  try {
-    return await saveWebuiWorkspace({
-      name: saveCurrent.name,
-      groups: saveCurrent.groups,
-      activeTabId: saveCurrent.activeTabId,
-      overwrite: saveCurrent.overwrite === true,
-      tabs: descriptors,
-    });
-  } catch (error) {
-    if (error?.code === "WORKSPACE_NAME_CONFLICT") throw makeHttpError(409, error.message);
-    throw error;
-  }
-}
-
 async function loadWebuiWorkspace(id, body = {}) {
-  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace load is already in progress");
-  // Replacing open tabs would close a terminal that a delete is stopping.
-  if (sessionPathReservations.hasMutations()) throw makeHttpError(409, "A conversation is being changed. Try again when it has finished.");
-  workspaceLoadInProgress = true;
-  try {
-    const workspace = await getWebuiWorkspace(id);
-    if (!workspace) throw makeHttpError(404, "Workspace not found");
-
-    const openTabIds = [...tabs.keys()];
-    let closedIds = [];
-    let savedCurrent;
-    if (openTabIds.length) {
-      const intent = workspaceReplacementIntent(body);
-      if (intent.saveCurrent) {
-        savedCurrent = await saveCurrentWorkspaceForReplacement(intent.saveCurrent, openTabIds);
-        broadcastServerEvent({
-          type: "webui_workspace_saved",
-          workspaceId: savedCurrent.workspace.id,
-          workspaceName: savedCurrent.workspace.name,
-          tabCount: savedCurrent.workspace.tabCount,
-          evictedIds: savedCurrent.evicted.map((workspace) => workspace.id),
-        });
-      }
-      if (!openTabsUnchanged(openTabIds)) {
-        const savedNote = savedCurrent ? "The current workspace was saved, but " : "";
-        throw makeHttpError(409, `${savedNote}open threads changed before the workspace could be replaced`);
-      }
-      closedIds = (await closeTabs(openTabIds, { allowEmpty: true, reason: "workspace_switch" })).map((tab) => tab.id);
-    }
-
-    const warnings = [];
-    const idMap = {};
-    for (const descriptor of workspace.tabs) {
-      try {
-        const preflighted = await workspaceLoadDescriptor(descriptor, warnings);
-        const tab = preflighted.sessionFile
-          ? await openSessionOnce(preflighted.sessionFile, async () => {
-            // Recheck inside the reservation: Pi would recreate a file deleted since preflight.
-            if ((await stat(preflighted.sessionFile).catch(() => null))?.isFile()) return createTab(preflighted);
-            if (preflighted.workspaceKind === "no-project") throw makeHttpError(400, "No Project saved session file is unavailable");
-            warnings.push(workspaceLoadWarning(descriptor.id, "missing_session_file", "The saved session file is unavailable; opened a fresh session instead."));
-            const { sessionFile: _missing, ...fresh } = preflighted;
-            return createTab(fresh);
-          })
-          : await createTab(preflighted);
-        idMap[descriptor.id] = tab.id;
-      } catch (error) {
-        warnings.push(workspaceLoadWarning(descriptor.id, "tab_create_failed", `Could not restore this thread: ${sanitizeError(error)}`));
-      }
-    }
-    const groups = workspace.groups.map((group) => ({
-      title: group.title,
-      tabIds: group.tabIds.map((tabId) => idMap[tabId]).filter(Boolean),
-    })).filter((group) => group.tabIds.length);
-    const activeTabId = workspace.activeTabId ? idMap[workspace.activeTabId] || null : null;
-    const data = {
-      tabs: listTabs(),
-      idMap,
-      groups,
-      activeTabId,
-      warnings,
-      closedIds,
-      ...(savedCurrent ? { savedCurrent } : {}),
-    };
-    broadcastServerEvent({
-      type: "webui_workspace_loaded",
-      workspaceId: workspace.id,
-      workspaceName: workspace.name,
-      tabCount: data.tabs.length,
-      warningCount: warnings.length,
-      closedIds,
-      ...(savedCurrent ? { savedCurrentId: savedCurrent.workspace.id } : {}),
-    });
-    return data;
-  } finally {
-    workspaceLoadInProgress = false;
-  }
+  return sidebarWorkspace.loadWorkspace(id, body);
 }
 
 async function spawnRestartServer(restorableTabs, supervisorCursor, updateRestart = null) {
@@ -9050,6 +8976,7 @@ function directStopFailureDetail(stopResult) {
 }
 
 async function createNoProjectResetTab(source) {
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
   if (source.noProjectResetInProgress || source.cwdChangeInProgress || source.transitionInFlight || source.closing) {
     throw makeHttpError(409, "A No Project session change is already in progress");
   }
@@ -10945,7 +10872,7 @@ async function deleteSessionData(tab, body) {
     };
   }
   const loading = () => makeHttpError(409, "A workspace is loading. Try again when it has finished.");
-  if (workspaceLoadInProgress) throw loading();
+  if (isWorkspaceSwitchInProgress()) throw loading();
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
   const validation = validateSessionDelete(resolveTabPath(tab, body.sessionPath || body.path), {
     openSessionFiles: collectOpenSessionFiles([...tabs.values()]),
@@ -10966,7 +10893,7 @@ async function deleteSessionData(tab, body) {
   const confirmStillAllowed = () => {
     requireStartupRestoreFinished();
     if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
-    if (workspaceLoadInProgress) throw loading();
+    if (isWorkspaceSwitchInProgress()) throw loading();
     if (tabs.get(tab.id) !== tab || tab.closing) throw makeHttpError(409, "The tab that asked for this deletion closed. Refresh and try again.");
     ensureNaturalConversationRouteAllowed(tab, "session deletion is blocked");
     // The raw-path check above misses aliases (case, short names, links).
@@ -11217,6 +11144,7 @@ async function handleNativeSlashCommand(tab, body, req) {
 
   switch (parsed.name) {
     case "reload": {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const reloaded = await restartTabRpc(tab, "slash-command");
       return respondNative("reload", {
         status: "succeeded",
@@ -11226,6 +11154,7 @@ async function handleNativeSlashCommand(tab, body, req) {
       });
     }
     case "new": {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       if (tab.workspaceKind === "no-project") {
         if (parsed.args) throw makeHttpError(400, "Use /new without arguments to start a No Project conversation");
         const created = await createNoProjectResetTab(tab);
@@ -11319,6 +11248,7 @@ async function handleNativeSlashCommand(tab, body, req) {
       });
     }
     case "clone": {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const response = await runCloneCommand(tab);
       if (response.success === false) return response;
       return respondNative("clone", {
@@ -11752,7 +11682,7 @@ async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null, r
 
 async function closeTabsRequestData(body = {}) {
   if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
-  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
   if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
     const requestedIds = body.ids || body.tabIds || [];
     if (Array.isArray(requestedIds) && requestedIds.length > 0) {
@@ -11850,7 +11780,7 @@ async function deleteSavedSessionRequestData(body) {
   if (!live && body.actionToken !== undefined && body.actionToken !== null) {
     throw makeHttpError(400, "actionToken requires tabId");
   }
-  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
   const entry = await findSavedSessionEntry(sessionPath);
   if (!entry || entry.id !== sessionId) throw makeHttpError(409, "Refresh the sidebar before deleting this session.");
   const requested = await lstat(normalizeSessionFilePath(sessionPath)).catch(() => null);
@@ -11865,12 +11795,12 @@ async function deleteSavedSessionRequestData(body) {
   // Synchronous: callers run it with no await between the check and the
   // irreversible step it guards (the stop, or the removal of a closed file).
   const confirmNoOwner = () => {
-    if (workspaceLoadInProgress) throw changed("A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw changed("A workspace is loading. Try again when it has finished.");
     // Never upgrade a stale history request into stopping a terminal.
     if (liveSessionOwners(key).length) throw changed("This conversation is open in a terminal. Refresh the sidebar and confirm again.");
   };
   const confirmLiveOwner = (state, { stopping = false } = {}) => {
-    if (workspaceLoadInProgress) throw changed("A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw changed("A workspace is loading. Try again when it has finished.");
     if (!liveTab || tabs.get(tabId) !== liveTab) throw changed("This terminal is no longer open. Refresh the sidebar and confirm again.");
     // Natural Conversation Mode may start while the stop is prepared; it blocks
     // the deletion like every other mutating route, and nothing is stopped.
@@ -12069,7 +11999,7 @@ async function renameSessionTargetData(body) {
   const key = sessionPathKey(entry.path);
   const release = sessionPathReservations.reserveMutation([key]);
   try {
-    if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace is loading. Try again when it has finished.");
+    if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
     await refreshUnknownSessionOwners();
     if (liveSessionOwners(key).length) {
       throw makeHttpError(409, "This conversation is open in a terminal. Refresh the sidebar and rename it there.");
@@ -13320,15 +13250,19 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/tabs" && req.method === "GET") {
-      // Do not serve empty or partial tab catalogs during startup restoration,
-      // or reconnecting browsers will retire live tabs' drafts and prompt history.
+      // Do not serve empty or partial tab catalogs during startup restoration
+      // or workspace switches, so reconnecting browsers never observe partial state.
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
       const tabList = await listTabsWithReconciledActivity();
       sendJson(res, 200, { ok: true, data: {
         tabs: tabList,
         historyBoot: sessionHistory ? bootIdentity : null,
         historyVersion,
-        ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+        ...(sidebarOrganization ? {
+          organization: sidebarOrganization.publicContext(),
+          automaticDraft: sidebarOrganization.automaticDraftSummary(),
+        } : {}),
       } });
       return;
     }
@@ -13387,6 +13321,7 @@ const server = createServer(async (req, res) => {
       if (!startupProbeReady) throw makeHttpError(503, "Tab restoration has not completed.");
       if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
       if (req.method === "GET") {
+        if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
         const version = historyVersion;
         const catalog = await sessionHistory.listCatalog();
         sendJson(res, 200, { ok: true, data: {
@@ -13398,7 +13333,7 @@ const server = createServer(async (req, res) => {
         } }, { "cache-control": "private, no-store" });
       } else {
         if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
-        if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
+        if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
         const body = await readJsonBody(req);
         let messages;
         const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
@@ -13473,53 +13408,26 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/workspaces" && req.method === "GET") {
-      sendJson(res, 200, { ok: true, data: { workspaces: await listWebuiWorkspaces() } });
+      sendJson(res, 200, { ok: true, data: await sidebarWorkspace.listWorkspaces() }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     if (url.pathname === "/api/workspaces" && req.method === "POST") {
-      if (!tabs.size) throw makeHttpError(400, "A workspace requires at least one open thread");
       const body = await readJsonBody(req);
-      const descriptors = await restorableTabsForRestart();
-      if (!descriptors.length) throw makeHttpError(400, "A workspace requires at least one open thread");
-      let data;
-      try {
-        data = await saveWebuiWorkspace({
-          name: body.name,
-          groups: body.groups,
-          activeTabId: body.activeTabId,
-          overwrite: body.overwrite === true,
-          tabs: descriptors,
-        });
-      } catch (error) {
-        if (error?.code === "WORKSPACE_NAME_CONFLICT") throw makeHttpError(409, error.message);
-        throw error;
-      }
-      broadcastServerEvent({
-        type: "webui_workspace_saved",
-        workspaceId: data.workspace.id,
-        workspaceName: data.workspace.name,
-        tabCount: data.workspace.tabCount,
-        evictedIds: data.evicted.map((workspace) => workspace.id),
-      });
-      sendJson(res, 201, { ok: true, data });
+      sendJson(res, 201, { ok: true, data: await sidebarWorkspace.saveWorkspace(body) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     const workspaceLoadRoute = /^\/api\/workspaces\/([^/]+)\/load$/.exec(url.pathname);
     if (workspaceLoadRoute && req.method === "POST") {
       const body = await readJsonBody(req);
-      sendJson(res, 200, { ok: true, data: await loadWebuiWorkspace(decodeURIComponent(workspaceLoadRoute[1]), body) });
+      sendJson(res, 200, { ok: true, data: await loadWebuiWorkspace(decodeURIComponent(workspaceLoadRoute[1]), body) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
     if (url.pathname.startsWith("/api/workspaces/") && req.method === "DELETE") {
       const id = decodeURIComponent(url.pathname.slice("/api/workspaces/".length));
-      if (!id || id.includes("/")) throw makeHttpError(404, "Workspace not found");
-      const data = await deleteWebuiWorkspace(id);
-      if (!data) throw makeHttpError(404, "Workspace not found");
-      broadcastServerEvent({ type: "webui_workspace_deleted", workspaceId: data.deletedId });
-      sendJson(res, 200, { ok: true, data });
+      sendJson(res, 200, { ok: true, data: await sidebarWorkspace.deleteWorkspace(id) }, WORKSPACE_RESPONSE_HEADERS);
       return;
     }
 
@@ -13583,7 +13491,7 @@ const server = createServer(async (req, res) => {
     if (url.pathname === "/api/tabs" && req.method === "POST") {
       if (!optionalFeatureStartupReady) throw makeHttpError(503, "Optional feature startup audit is still checking; retry after /api/health is ready");
       if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
-      if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const freshNoProject = validateNoProjectCreateIntent(body);
       if (!freshNoProject && body.cwd) {
@@ -13627,6 +13535,8 @@ const server = createServer(async (req, res) => {
     // Reopen a recently closed tab (same cwd, title, and persisted session) — the server-side
     // record is used so clients cannot point Pi at arbitrary session files.
     if (url.pathname === "/api/tabs/reopen" && req.method === "POST") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const wanted = String(body.id || "").trim();
       const index = closedRestorableTabs.findIndex((item) => item.id === wanted);
@@ -13657,6 +13567,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "PATCH") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
       const body = await readJsonBody(req);
       const { tab, changed } = await updateTabCwd(id, body.cwd);
@@ -13666,7 +13577,7 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "DELETE") {
       if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
-      if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
       const closedTab = await closeTab(id, { reason: "direct_delete" });
       if (sessionHistory) {
@@ -13695,6 +13606,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/events" && req.method === "GET") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
       const tab = getRequestedTab(req, url);
       const resolvedDefault = resolvedOutputModeDefault();
       const negotiated = negotiateOutputMode({
@@ -13780,7 +13692,10 @@ const server = createServer(async (req, res) => {
         pendingExtensionUiRequestCount: pendingExtensionUiRequests(tab).length,
         activeRun: publicAppRunnerState(tab.appRunner),
         ...(sessionHistory ? { historyBoot: bootIdentity, historyVersion } : {}),
-        ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+        ...(sidebarOrganization ? {
+          organization: sidebarOrganization.publicContext(),
+          automaticDraft: sidebarOrganization.automaticDraftSummary(),
+        } : {}),
         ...rpcSupervisorBrowserState(),
       };
       // Coalesce `: connected` and `webui_connected` in one write inside cork/uncork
@@ -14370,6 +14285,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/fork" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session fork actions are blocked");
@@ -14379,6 +14295,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/clone" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session clone actions are blocked");
@@ -14388,6 +14305,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/switch-session" && req.method === "POST") {
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session switching is blocked");
@@ -14721,6 +14639,13 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/prompt" && req.method === "POST") {
       const body = await readJsonBody(req, { limitBytes: requestBodyLimitForPath(url.pathname) });
+      if (
+        isWorkspaceSwitchInProgress()
+        && typeof body?.message === "string"
+        && /^\/(?:new|clone|reload)(?:\s|$)/.test(body.message.trim())
+      ) {
+        throw workspaceSwitchConflictError();
+      }
       const tab = getRequestedTab(req, url, body);
       const result = await deduplicateBrowserPromptRequest(tab, body, () => handlePromptRequest(tab, body, req));
       sendJson(res, result.status, result.payload);
@@ -15034,6 +14959,15 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req, { limitBytes: requestBodyLimitForPath(url.pathname) });
       const command = commandFromPost(url.pathname, body);
       if (command) {
+        if (
+          isWorkspaceSwitchInProgress()
+          && (
+            command.type === "new_session"
+            || (command.type === "prompt" && /^\/new(?:\s|$)/.test(command.message.trim()))
+          )
+        ) {
+          throw workspaceSwitchConflictError();
+        }
         const tab = getRequestedTab(req, url, body);
         enforceNaturalConversationCommandAllowed(tab, command);
         invalidateTabMessagesCache(tab);

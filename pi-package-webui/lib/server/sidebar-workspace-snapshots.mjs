@@ -212,18 +212,20 @@ export function captureWorkspaceSnapshot({
   };
 }
 
-function canonicalMemberProjection(member) {
+function canonicalMemberProjection(member, { rebasedId = null } = {}) {
+  const saved = member.sessionFile && member.sessionId && !member.legacyPathOnly
+    ? normalizeSavedIdentity({ kind: "saved", path: member.sessionFile, sessionId: member.sessionId })
+    : null;
   return {
-    id: member.id,
+    id: rebasedId ?? member.id,
     title: member.title ?? null,
     titleSource: member.titleSource ?? null,
     cwd: member.cwd,
     workspaceKind: member.workspaceKind ?? null,
     noProjectId: member.noProjectId ?? null,
     conversationStarted: member.conversationStarted === true,
-    sessionFile: member.sessionFile ?? null,
+    sessionFile: saved ? saved.pathKey : (member.sessionFile ?? null),
     sessionId: member.sessionId ?? null,
-    index: member.index ?? null,
     liveToken: member.liveToken ?? null,
   };
 }
@@ -234,10 +236,6 @@ function canonicalRecordProjection(record) {
     : {
         kind: "transient",
         token: record.token,
-        boot: record.boot,
-        tabId: record.tabId,
-        createdAt: record.createdAt,
-        generation: record.generation,
       };
   return {
     ...identity,
@@ -249,7 +247,95 @@ function canonicalRecordProjection(record) {
   };
 }
 
-function canonicalSnapshotForComparison(snapshot) {
+function logicalMemberIdentityKey(member) {
+  if (!member || typeof member !== "object") return null;
+  if (member.sessionFile && member.sessionId && !member.legacyPathOnly) {
+    const saved = normalizeSavedIdentity({
+      kind: "saved",
+      path: member.sessionFile,
+      sessionId: member.sessionId,
+    });
+    if (saved) return saved.key;
+  }
+  if (!member.sessionFile && typeof member.liveToken === "string" && member.liveToken.trim()) {
+    return transientIdentityKey(member.liveToken.trim());
+  }
+  return null;
+}
+
+function membersShareLogicalContinuity(leftMember, rightMember) {
+  if (!leftMember || !rightMember) return false;
+  const leftKey = logicalMemberIdentityKey(leftMember);
+  const rightKey = logicalMemberIdentityKey(rightMember);
+  if (leftKey || rightKey) {
+    return Boolean(leftKey && rightKey && leftKey === rightKey);
+  }
+  // Legacy path-only entries cannot prove continuity across different IDs.
+  if (leftMember.sessionFile || rightMember.sessionFile) {
+    return false;
+  }
+  return true;
+}
+
+function buildVerifiedBaselineMemberMap(leftMembers, rightMembers, liveToBaselineIdMap = null) {
+  const rightById = new Map(rightMembers.map((member) => [member.id, member]));
+  const claimedRightIds = new Set();
+  const rebased = new Map();
+
+  // 1. Honor explicit verified live->baseline restore mappings when logical identity still holds.
+  if (liveToBaselineIdMap && typeof liveToBaselineIdMap === "object" && !Array.isArray(liveToBaselineIdMap)) {
+    for (const leftMember of leftMembers) {
+      const candidateRightId = liveToBaselineIdMap[leftMember.id];
+      if (typeof candidateRightId !== "string" || !candidateRightId) continue;
+      if (claimedRightIds.has(candidateRightId)) continue;
+      const rightMember = rightById.get(candidateRightId);
+      if (!rightMember) continue;
+      if (!membersShareLogicalContinuity(leftMember, rightMember)) continue;
+      rebased.set(leftMember.id, candidateRightId);
+      claimedRightIds.add(candidateRightId);
+    }
+  }
+
+  // 2. Preserve direct matching IDs when unclaimed and consistent.
+  for (const leftMember of leftMembers) {
+    if (rebased.has(leftMember.id)) continue;
+    if (claimedRightIds.has(leftMember.id)) continue;
+    const rightMember = rightById.get(leftMember.id);
+    if (!rightMember) continue;
+    if (membersShareLogicalContinuity(leftMember, rightMember)) {
+      rebased.set(leftMember.id, leftMember.id);
+      claimedRightIds.add(leftMember.id);
+    }
+  }
+
+  // 3. Rebase remaining members with a 1-to-1 unique verified saved or transient identity.
+  const leftKeyCounts = new Map();
+  for (const member of leftMembers) {
+    const key = logicalMemberIdentityKey(member);
+    if (key) leftKeyCounts.set(key, (leftKeyCounts.get(key) || 0) + 1);
+  }
+  const rightByUniqueKey = new Map();
+  const rightKeyCounts = new Map();
+  for (const member of rightMembers) {
+    const key = logicalMemberIdentityKey(member);
+    if (!key) continue;
+    rightKeyCounts.set(key, (rightKeyCounts.get(key) || 0) + 1);
+    rightByUniqueKey.set(key, member);
+  }
+  for (const leftMember of leftMembers) {
+    if (rebased.has(leftMember.id)) continue;
+    const key = logicalMemberIdentityKey(leftMember);
+    if (!key || leftKeyCounts.get(key) !== 1 || rightKeyCounts.get(key) !== 1) continue;
+    const rightMember = rightByUniqueKey.get(key);
+    if (!rightMember || claimedRightIds.has(rightMember.id)) continue;
+    rebased.set(leftMember.id, rightMember.id);
+    claimedRightIds.add(rightMember.id);
+  }
+
+  return rebased;
+}
+
+function canonicalSnapshotForComparison(snapshot, { memberIdMap = null } = {}) {
   const seenTabIds = new Set();
   const normalizedMembers = (Array.isArray(snapshot?.openMembers) ? snapshot.openMembers : [])
     .map((member) => normalizeScopedOpenMember(member, seenTabIds))
@@ -259,6 +345,8 @@ function canonicalSnapshotForComparison(snapshot) {
   const normalizedActiveTabId = typeof snapshot?.activeTabId === "string" && retainedIds.has(snapshot.activeTabId)
     ? snapshot.activeTabId
     : null;
+
+  const mapId = (id) => (memberIdMap && memberIdMap.has(id) ? memberIdMap.get(id) : id);
 
   const records = {};
   for (const key of Object.keys(snapshot?.records || {}).sort()) {
@@ -279,9 +367,9 @@ function canonicalSnapshotForComparison(snapshot) {
 
   return {
     hasLocalDraftsHint: snapshot?.hasLocalDraftsHint === true,
-    activeTabId: normalizedActiveTabId,
-    openMembers: normalizedMembers.map(canonicalMemberProjection),
-    groups: normalizedGroups.map((group) => ({ title: group.title, tabIds: [...group.tabIds] })),
+    activeTabId: normalizedActiveTabId ? mapId(normalizedActiveTabId) : null,
+    openMembers: normalizedMembers.map((member) => canonicalMemberProjection(member, { rebasedId: mapId(member.id) })),
+    groups: normalizedGroups.map((group) => ({ title: group.title, tabIds: group.tabIds.map(mapId) })),
     records,
     explicitClears,
   };
@@ -292,10 +380,26 @@ function canonicalSnapshotForComparison(snapshot) {
  * groups, active tab, draft presence hint, membership records, and explicit
  * clears) to determine whether an outgoing working copy still matches its
  * saved named workspace baseline.
+ *
+ * When restored tabs received newly assigned live IDs or indices, rebases
+ * logical member IDs through verified continuity (`liveToBaselineIdMap` and
+ * unique verified saved/transient identities) so leaving an unchanged named
+ * workspace never overwrites an unrelated automatic draft.
  */
-export function snapshotsEqualForNamedBaseline(left, right) {
+export function snapshotsEqualForNamedBaseline(left, right, { liveToBaselineIdMap = null } = {}) {
   if (!left || !right) return false;
-  return JSON.stringify(canonicalSnapshotForComparison(left))
+  const leftSeen = new Set();
+  const leftMembers = (Array.isArray(left?.openMembers) ? left.openMembers : [])
+    .map((member) => normalizeScopedOpenMember(member, leftSeen))
+    .filter(Boolean);
+  const rightSeen = new Set();
+  const rightMembers = (Array.isArray(right?.openMembers) ? right.openMembers : [])
+    .map((member) => normalizeScopedOpenMember(member, rightSeen))
+    .filter(Boolean);
+  const memberIdMap = leftMembers.length === rightMembers.length
+    ? buildVerifiedBaselineMemberMap(leftMembers, rightMembers, liveToBaselineIdMap)
+    : null;
+  return JSON.stringify(canonicalSnapshotForComparison(left, { memberIdMap }))
     === JSON.stringify(canonicalSnapshotForComparison(right));
 }
 
@@ -365,6 +469,7 @@ export function buildLegacyV1Destination(v1Workspace) {
     revisionId: null,
     sourceNamedWorkspaceId: null,
     sourceNamedRevisionId: null,
+    loadedOriginActivationGeneration: null,
     legacyV1Only: true,
     hasLocalDraftsHint: false,
     records: {},
