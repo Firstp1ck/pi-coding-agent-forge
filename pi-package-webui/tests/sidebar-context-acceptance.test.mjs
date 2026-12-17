@@ -1828,3 +1828,301 @@ test("Sol R1 #3: handleWorkspaceSwitchTabClosingEvent enforces outgoing scope on
     assert.equal(h.sessionEventsClosed, closedStart + 2);
   }
 });
+
+test("Sol R2 promotion: stale pane unchanged capture after delayed A1 named-save + promoteTabIdentity never resurrects sent text in either send order, while preserving genuine late edits and A3", () => {
+  for (const order of ["before", "after"]) {
+    const mem = memoryStorage();
+    let clock = 1000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, instanceId });
+    const stale = create("stale");
+    const peer = create("peer");
+    const current = create("current");
+    const a = blankTab("t1", "token1");
+    const saved = savedTab("t1", "/proj/verified.jsonl", "sid", { organizationPromotedFromToken: "token1" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev1" });
+    const newer = makeOrg({ activationGeneration: 3, revision: 3 });
+
+    stale.adoptContext(makeOrg(), { tabs: [a] });
+    stale.setComposerTextForTab(a, "private");
+    peer.adoptContext(makeOrg(), { tabs: [a] });
+    assert.equal(peer.getComposerTextForTab(a), "private");
+    if (order === "before") {
+      peer.markComposerSent(a);
+    }
+
+    current.adoptContext(makeOrg(), { tabs: [a] });
+    current.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }), { tabs: [], previousTabs: [a] });
+    current.adoptContext(newer, { tabs: [saved] });
+    current.setComposerTextForTab(saved, "independent");
+
+    stale.adoptContext(named, {
+      tabs: [saved],
+      previousTabs: [a],
+      previousComposerEntries: [["t1", "private"]],
+      savedRevisionId: "rev1",
+    });
+    stale.promoteTabIdentity(a, saved);
+
+    if (order === "after") {
+      peer.markComposerSent(a);
+      stale.mergeExternalStorageChange();
+    }
+
+    assert.equal(stale.getComposerTextForTab(saved), "", `order=${order}: saved composer must be empty before capture`);
+    stale.captureWorkingCopy({ tabs: [saved], composerEntries: [["t1", "private"]] });
+    assert.equal(stale.getComposerTextForTab(saved), "", `order=${order}: unchanged captureWorkingCopy must not resurrect sent text`);
+    assert.equal(stale.setComposerTextForTab(saved, "private"), false, `order=${order}: unchanged setComposerTextForTab must not resurrect sent text`);
+    assert.equal(stale.getComposerTextForTab(saved), "", `order=${order}: composer must stay empty after unchanged write`);
+
+    const check = create("fresh");
+    check.adoptContext(newer, { tabs: [saved] });
+    assert.equal(check.getComposerTextForTab(saved), "independent", `order=${order}: A3 independent text must remain intact`);
+    assert.deepEqual(
+      check.getRecoverableTextSnapshot().filter((x) => x.text === "private").map((x) => x.kind),
+      [],
+      `order=${order}: fresh storage must contain no revived sent text`,
+    );
+
+    const checkNamed = create("fresh-named");
+    checkNamed.adoptContext(
+      makeOrg({ activationGeneration: 4, revision: 4, loadedRevisionId: "rev1" }),
+      { tabs: [saved] },
+    );
+    assert.equal(checkNamed.getComposerTextForTab(saved), "", `order=${order}: loading rev1 from fresh storage must not resurrect sent text`);
+
+    // Genuine late edit control on stale pane after send must still be preserved in A1 recovery without disturbing A3.
+    const lateText = `genuine late edit (${order})`;
+    stale.captureWorkingCopy({ tabs: [saved], composerEntries: [["t1", lateText]] });
+    assert.equal(stale.getComposerTextForTab(saved), lateText, `order=${order}: genuine late edit must be captured`);
+
+    const checkAfterLate = create("fresh-after-late");
+    checkAfterLate.adoptContext(newer, { tabs: [saved] });
+    assert.equal(checkAfterLate.getComposerTextForTab(saved), "independent", `order=${order}: genuine A1 late edit must not overwrite A3`);
+    const snapshot = checkAfterLate.getRecoverableTextSnapshot();
+    assert.deepEqual(
+      snapshot.filter((x) => x.text === "private").map((x) => x.kind),
+      [],
+      `order=${order}: sent text must remain absent after genuine late edit`,
+    );
+    assert.deepEqual(
+      snapshot.filter((x) => x.text === lateText).map((x) => x.kind),
+      ["outgoing-composer"],
+      `order=${order}: genuine late edit must survive in fresh storage outgoing recovery`,
+    );
+  }
+});
+
+test("Sol R2 promotion controls: coalesced recoveries, partial non-empty recovery with previousTabs fallback, and cross-activation snapshotAutomaticDraft isolation", () => {
+  // Control 1: coalesced A1 + A3 outgoing recovery promoted on stale A1 preserves A3 copy, removes duplicate transient on A1, and suppresses after send.
+  {
+    const mem = memoryStorage();
+    let clock = 2000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, instanceId });
+    const stale = create("stale-coal");
+    const peer = create("peer-coal");
+    const current = create("current-coal");
+    const a = blankTab("t1", "token-coal");
+    const saved = savedTab("t1", "/proj/coal.jsonl", "sid-coal", { organizationPromotedFromToken: "token-coal" });
+
+    stale.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    stale.setComposerTextForTab(a, "shared-transient");
+    peer.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    assert.equal(peer.getComposerTextForTab(a), "shared-transient");
+
+    // Current switches A1 -> B2 -> A3 (restoring same unchanged version via automatic draft so A1 & A3 coalesce) -> B4 -> A5 (independent).
+    current.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    current.adoptContext(
+      makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }),
+      {
+        tabs: [],
+        previousTabs: [a],
+        savedAutomaticDraft: true,
+        automaticDraft: { revisionId: "auto-a1", originWorkspaceId: "ws-init", originActivationGeneration: 1 },
+      },
+    );
+    current.adoptContext(
+      makeOrg({ workspaceId: "ws-init", activationGeneration: 3, revision: 3, loadedRevisionId: "auto-a1", loadedOriginActivationGeneration: 1 }),
+      { tabs: [a] },
+    );
+    assert.equal(current.getComposerTextForTab(a), "shared-transient");
+    current.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 4, revision: 4 }), { tabs: [], previousTabs: [a] });
+    const a5 = makeOrg({ workspaceId: "ws-init", activationGeneration: 5, revision: 5 });
+    current.adoptContext(a5, { tabs: [saved] });
+    current.setComposerTextForTab(saved, "a5-independent");
+
+    // Confirm A1 and A3 actually coalesced into a single recovery record before promotion.
+    const rawBefore = JSON.parse(mem.storage.getItem(WORKSPACE_DRAFT_STORAGE_KEY));
+    const recListBefore = Object.values(rawBefore.catalogs["cat-1"].outgoingRecoveries);
+    assert.equal(recListBefore.length, 1, "A1 and A3 unchanged copies must coalesce before stale promotion");
+    assert.deepEqual(recListBefore[0].activations.map((x) => x.activationGeneration), [1, 3]);
+
+    // Stale A1 promotes via delayed named save + promoteTabIdentity.
+    stale.adoptContext(
+      makeOrg({ activationGeneration: 1, revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-coal" }),
+      { tabs: [saved], previousTabs: [a], previousComposerEntries: [["t1", "shared-transient"]], savedRevisionId: "rev-coal" },
+    );
+    stale.promoteTabIdentity(a, saved);
+
+    // Before send: A1 is forked with only saved identity (no duplicate transient), A3 still retains its transient copy, A5 stays independent.
+    const rawMid = JSON.parse(mem.storage.getItem(WORKSPACE_DRAFT_STORAGE_KEY));
+    const recsMid = rawMid.catalogs["cat-1"].outgoingRecoveries;
+    const a1Rec = recsMid["ws-init\u00001"];
+    const a3Rec = recsMid["ws-init\u00003"];
+    assert.ok(a1Rec, "A1 must fork into its own recovery on promotion");
+    assert.ok(a3Rec, "A3 coalesced sibling must remain preserved");
+    assert.deepEqual(Object.keys(a1Rec.composerRefs), [resolveTabConversationIdentity(saved).key], "A1 recovery must not retain duplicate transient key");
+    assert.deepEqual(Object.keys(a3Rec.composerRefs), [resolveTabConversationIdentity(a).key], "A3 recovery must keep its own transient copy");
+
+    // Peer sends A1's lineage after coalesced promotion; stale unchanged capture must not resurrect it.
+    peer.markComposerSent(a);
+    stale.mergeExternalStorageChange();
+    assert.equal(stale.getComposerTextForTab(saved), "");
+    stale.captureWorkingCopy({ tabs: [saved], composerEntries: [["t1", "shared-transient"]] });
+    assert.equal(stale.getComposerTextForTab(saved), "", "unchanged capture after coalesced promotion + send must not resurrect");
+
+    const check = create("fresh-coal");
+    check.adoptContext(a5, { tabs: [saved] });
+    assert.equal(check.getComposerTextForTab(saved), "a5-independent");
+    assert.deepEqual(
+      check.getRecoverableTextSnapshot().filter((x) => x.text === "shared-transient").map((x) => x.kind),
+      [],
+      "sent coalesced lineage must not survive or revive in fresh storage",
+    );
+
+    // Genuine late edit on stale A1 after send still persists into A1 recovery without touching A5.
+    stale.captureWorkingCopy({ tabs: [saved], composerEntries: [["t1", "a1-late-after-send"]] });
+    const checkLate = create("fresh-coal-late");
+    checkLate.adoptContext(a5, { tabs: [saved] });
+    assert.equal(checkLate.getComposerTextForTab(saved), "a5-independent");
+    assert.deepEqual(
+      checkLate.getRecoverableTextSnapshot().filter((x) => x.text === "a1-late-after-send").map((x) => x.kind),
+      ["outgoing-composer"],
+    );
+  }
+
+  // Control 2: coalesced A1 + A3 where stale A1 promotes and edits WITHOUT peer send preserves A3 untouched.
+  {
+    const mem = memoryStorage();
+    let clock = 2500;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, instanceId });
+    const stale = create("stale-edit");
+    const current = create("current-edit");
+    const a = blankTab("t1", "token-edit");
+    const saved = savedTab("t1", "/proj/edit.jsonl", "sid-edit", { organizationPromotedFromToken: "token-edit" });
+
+    stale.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    stale.setComposerTextForTab(a, "v1-text");
+
+    current.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    current.adoptContext(
+      makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }),
+      {
+        tabs: [],
+        previousTabs: [a],
+        savedAutomaticDraft: true,
+        automaticDraft: { revisionId: "auto-edit-a1", originWorkspaceId: "ws-init", originActivationGeneration: 1 },
+      },
+    );
+    current.adoptContext(
+      makeOrg({ workspaceId: "ws-init", activationGeneration: 3, revision: 3, loadedRevisionId: "auto-edit-a1", loadedOriginActivationGeneration: 1 }),
+      { tabs: [a] },
+    );
+    current.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 4, revision: 4 }), { tabs: [], previousTabs: [a] });
+    const a5 = makeOrg({ workspaceId: "ws-init", activationGeneration: 5, revision: 5 });
+    current.adoptContext(a5, { tabs: [saved] });
+    current.setComposerTextForTab(saved, "a5-edit-indep");
+
+    stale.adoptContext(
+      makeOrg({ activationGeneration: 1, revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-edit" }),
+      { tabs: [saved], previousTabs: [a], previousComposerEntries: [["t1", "v1-text"]], savedRevisionId: "rev-edit" },
+    );
+    stale.promoteTabIdentity(a, saved);
+    stale.setComposerTextForTab(saved, "a1-v2-late");
+
+    const check = create("fresh-edit");
+    check.adoptContext(a5, { tabs: [saved] });
+    assert.equal(check.getComposerTextForTab(saved), "a5-edit-indep");
+    const recItems = check.getRecoverableTextSnapshot().filter((x) => x.kind === "outgoing-composer");
+    assert.equal(recItems.some((x) => x.text === "a1-v2-late" && x.id.startsWith("ws-init\u00001:")), true, "A1 late edit must be stored under A1");
+    assert.equal(recItems.some((x) => x.text === "v1-text" && x.id.startsWith("ws-init\u00001:")), false, "A1 must not retain stale duplicate transient v1");
+    assert.equal(recItems.some((x) => x.text === "v1-text" && x.id.startsWith("ws-init\u00003:")), true, "A3 coalesced copy must remain intact");
+  }
+
+  // Control 3: non-empty A1 recovery (another unsent tab keeps recovery alive) + empty previousTabs fallback after peer send.
+  {
+    const mem = memoryStorage();
+    let clock = 3000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, instanceId });
+    const stale = create("stale-partial");
+    const peer = create("peer-partial");
+    const current = create("current-partial");
+    const a = blankTab("t1", "token-part");
+    const t2 = blankTab("t2", "token-other");
+    const saved = savedTab("t1", "/proj/part.jsonl", "sid-part", { organizationPromotedFromToken: "token-part" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-part" });
+    const newer = makeOrg({ activationGeneration: 3, revision: 3 });
+
+    stale.adoptContext(makeOrg(), { tabs: [a, t2] });
+    stale.setComposerTextForTab(a, "private-part");
+    stale.setComposerTextForTab(t2, "keep-other-tab");
+    peer.adoptContext(makeOrg(), { tabs: [a, t2] });
+    peer.markComposerSent(a);
+
+    current.adoptContext(makeOrg(), { tabs: [a, t2] });
+    current.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }), { tabs: [], previousTabs: [a, t2] });
+    current.adoptContext(newer, { tabs: [saved] });
+    current.setComposerTextForTab(saved, "a3-part-indep");
+
+    // Stale adopts named save with empty previousTabs fallback while A1 recovery exists for t2 only.
+    stale.adoptContext(named, {
+      tabs: [saved, t2],
+      previousTabs: [],
+      previousComposerEntries: [["t1", "private-part"], ["t2", "keep-other-tab"]],
+      savedRevisionId: "rev-part",
+    });
+    stale.captureWorkingCopy({ tabs: [saved, t2], composerEntries: [["t1", "private-part"], ["t2", "keep-other-tab"]] });
+
+    const check = create("fresh-partial");
+    check.adoptContext(newer, { tabs: [saved] });
+    assert.equal(check.getComposerTextForTab(saved), "a3-part-indep");
+    const snap = check.getRecoverableTextSnapshot();
+    assert.deepEqual(snap.filter((x) => x.text === "private-part").map((x) => x.kind), []);
+    assert.equal(
+      snap.some((x) => x.kind === "outgoing-composer" && x.text === "keep-other-tab" && x.id.startsWith("ws-init\u00001:")),
+      true,
+      "unrelated unsent tab in A1 recovery must remain intact",
+    );
+  }
+
+  // Control 4: promoting an older activation (A1) via snapshotAutomaticDraft while pane is active on A3 must NOT suppress A3's own edits.
+  {
+    const mem = memoryStorage();
+    let clock = 4000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, instanceId });
+    const pane = create("active-a3");
+    const a = blankTab("t1", "token-cross-act");
+    const saved = savedTab("t1", "/proj/cross-act.jsonl", "sid-cross-act");
+
+    pane.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    pane.setComposerTextForTab(a, "retyped-in-a3");
+    pane.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }), { tabs: [], previousTabs: [a] });
+    const a3 = makeOrg({ workspaceId: "ws-init", activationGeneration: 3, revision: 3 });
+    pane.adoptContext(a3, { tabs: [saved] });
+    assert.equal(pane.getComposerTextForTab(saved), "");
+
+    // Snapshot automatic draft for older activation 1 with verified outgoing promotion while active on activation 3.
+    pane.snapshotAutomaticDraft("auto-a1-promo", {
+      originWorkspaceId: "ws-init",
+      originActivationGeneration: 1,
+      outgoingPromotions: [{ tabId: "t1", previousToken: "token-cross-act", target: saved.organizationTarget }],
+    });
+
+    // User legitimately types the same string in A3; A1's promotion must not have polluted A3's displayed knowledge.
+    pane.captureWorkingCopy({ tabs: [saved], composerEntries: [["t1", "retyped-in-a3"]] });
+    assert.equal(pane.getComposerTextForTab(saved), "retyped-in-a3", "A1 outgoing promotion must not suppress genuine A3 typing");
+
+    const check = create("fresh-cross-act");
+    check.adoptContext(a3, { tabs: [saved] });
+    assert.equal(check.getComposerTextForTab(saved), "retyped-in-a3");
+  }
+});
