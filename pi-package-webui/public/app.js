@@ -23,6 +23,15 @@ import { createScopedModelsEditor, normalizeScopedModelsResponse, scopedPickerMo
 import { createSessionShelfState } from "./session-shelf-state.mjs";
 import { createSessionShelves } from "./session-shelves.mjs";
 import { createSessionCatalogIndex, createSessionOrganization, sameSessionPath, sessionPathKey } from "./session-organization.mjs";
+import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "./sidebar-context-policy.mjs";
 import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from "./session-organization-sync.mjs";
 import { createSessionContextMenu, sessionMenuIcon } from "./session-context-menu.mjs";
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
@@ -1369,14 +1378,19 @@ let savedWorkspacesLoaded = false;
 let savedWorkspacesLoading = false;
 let savedWorkspacesError = "";
 let savedWorkspacesRefreshPromise = null;
+let savedWorkspacesRequestSerial = 0;
+let savedWorkspacesRefreshContextSeq = 0;
 let workspaceOrganizationContext = null;
 const retiredWorkspaceOrganizationBoots = new Set();
+const highestSidebarActivationByCatalog = new Map();
 const workspaceOrganizationListeners = new Set();
 let sharedWorkspacePresenceProvider = null;
 let onDraftPromotedToTabHook = null;
 let reportedDegradedWorkspaceKey = "";
 let workspaceSaveRequestSerial = 0;
 let workspaceLoadRequestSerial = 0;
+let workspaceDeleteRequestSerial = 0;
+let nativeResumeRequestSerial = 0;
 let activeWorkspaceSwitchState = null;
 let workspaceSwitchRecoveryTimer = null;
 const lastObservedTabById = new Map();
@@ -1546,6 +1560,11 @@ let updateRequestInProgress = false;
 let latestUpdateStatus = null;
 let serverBootIdentity = "";
 const retiredServerBootIdentities = new Set();
+let browserBootObservationSeq = 0;
+let browserContextObservationSeq = 0;
+let browserOnlineObservationSeq = 0;
+let retryServerConnectionSerial = 0;
+let webuiVersionRefreshBootSeq = 0;
 let initialTabsLoadSucceeded = false;
 let initialStartupCatalogPromise = null;
 let activeStartupTabsRequest = null;
@@ -7166,6 +7185,115 @@ function isWorkspaceOrganizationDegraded() {
   return Boolean(workspaceOrganizationContext && (workspaceOrganizationContext.readOnly || workspaceOrganizationContext.status === "degraded"));
 }
 
+function browserRetiredBootSets() {
+  const sets = [];
+  if (typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots) {
+    sets.push(retiredWorkspaceOrganizationBoots);
+  }
+  if (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities) {
+    sets.push(retiredServerBootIdentities);
+  }
+  return sets;
+}
+
+function isBrowserBootRetired(boot) {
+  if (!boot || typeof boot !== "string") return false;
+  for (const set of browserRetiredBootSets()) {
+    if (set.has(boot)) return true;
+  }
+  return false;
+}
+
+function retireBrowserBoot(boot) {
+  if (!boot || typeof boot !== "string") return;
+  for (const set of browserRetiredBootSets()) {
+    set.add(boot);
+  }
+}
+
+function recordBrowserOnlineObservation() {
+  if (typeof browserOnlineObservationSeq === "number") {
+    browserOnlineObservationSeq += 1;
+  }
+}
+
+function recordAcceptedSidebarContext(context, { retiresPreviousBoot = false, previousBoot = "" } = {}) {
+  if (retiresPreviousBoot && previousBoot) {
+    retireBrowserBoot(previousBoot);
+  }
+  if (context && typeof highestSidebarActivationByCatalog !== "undefined" && highestSidebarActivationByCatalog) {
+    const key = sidebarCatalogKey(context);
+    if (key) {
+      highestSidebarActivationByCatalog.set(
+        key,
+        Math.max(highestSidebarActivationByCatalog.get(key) ?? 0, context.activationGeneration),
+      );
+    }
+  }
+  if (typeof browserContextObservationSeq === "number") {
+    browserContextObservationSeq += 1;
+  }
+  recordBrowserOnlineObservation();
+}
+
+function captureBrowserContextRequestToken() {
+  const org = typeof getWorkspaceOrganizationContext === "function"
+    ? getWorkspaceOrganizationContext()
+    : null;
+  return {
+    boot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+    bootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    observationSeq: typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0,
+    onlineSeq: typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0,
+    historyBoot: typeof historyBoot === "string" ? historyBoot : "",
+    orgScopeKey: org ? sidebarContextScopeKey(org) : "legacy",
+    orgRevision: org ? org.revision : null,
+    org: org ? { ...org } : null,
+  };
+}
+
+function evaluateIncomingBrowserOrganizationContext(rawOrg, opts = {}) {
+  const {
+    allowBootChange = true,
+    allowCatalogChange = true,
+    allowActivationChange = true,
+    allowDegradedRevisionLag = false,
+  } = opts || {};
+  const currentOrg = typeof getWorkspaceOrganizationContext === "function"
+    ? getWorkspaceOrganizationContext()
+    : (typeof workspaceOrganizationContext !== "undefined" ? workspaceOrganizationContext : null);
+  return evaluateSidebarContextTransition({
+    current: currentOrg,
+    incoming: rawOrg,
+    retiredBoots: browserRetiredBootSets(),
+    highestActivationByCatalog: typeof highestSidebarActivationByCatalog !== "undefined" ? highestSidebarActivationByCatalog : null,
+    allowBootChange,
+    allowCatalogChange,
+    allowActivationChange,
+    allowDegradedRevisionLag,
+  });
+}
+
+function evaluateIncomingBrowserBoot(incomingBoot, { requestToken = null, allowBootChange = true } = {}) {
+  return evaluateBootObservation({
+    currentBoot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+    incomingBoot,
+    retiredBoots: browserRetiredBootSets(),
+    requestToken,
+    currentBootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    allowBootChange,
+  });
+}
+
+function isStaleBrowserHealthFailure(requestToken) {
+  return isStaleHealthProbeResult(requestToken, {
+    currentBootSeq: typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0,
+    currentOnlineSeq: typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0,
+    currentObservationSeq: typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0,
+    currentBoot: typeof serverBootIdentity === "string" ? serverBootIdentity : "",
+  });
+}
+
 function registerWorkspaceOrganizationListener(listener) {
   if (typeof listener !== "function") return () => {};
   workspaceOrganizationListeners.add(listener);
@@ -7416,6 +7544,23 @@ function reconcileLiveTabIdentityPromotions(previousTabs = [], nextTabs = []) {
   for (const tab of Array.isArray(previousTabs) ? previousTabs : []) {
     if (tab?.id && tab.organizationTarget) prevById.set(tab.id, tab);
   }
+  const promotedTokenTargets = new Map();
+  const ambiguousTokens = new Set();
+  for (const tab of Array.isArray(nextTabs) ? nextTabs : []) {
+    if (!tab?.id || tab.organizationTarget?.kind !== "saved") continue;
+    const prevToken = typeof tab.organizationPromotedFromToken === "string" ? tab.organizationPromotedFromToken.trim() : "";
+    if (!prevToken) continue;
+    const nextId = typeof resolveTabConversationIdentity === "function" ? resolveTabConversationIdentity(tab) : null;
+    if (!nextId || nextId.kind !== "saved") continue;
+    const existing = promotedTokenTargets.get(prevToken);
+    if (existing && existing.key !== nextId.key) {
+      ambiguousTokens.add(prevToken);
+    } else if (!existing) {
+      promotedTokenTargets.set(prevToken, { key: nextId.key, target: tab.organizationTarget });
+    }
+  }
+  for (const token of ambiguousTokens) promotedTokenTargets.delete(token);
+
   const nextIds = new Set();
   for (const tab of Array.isArray(nextTabs) ? nextTabs : []) {
     if (!tab?.id) continue;
@@ -7423,6 +7568,10 @@ function reconcileLiveTabIdentityPromotions(previousTabs = [], nextTabs = []) {
     const prev = prevById.get(tab.id);
     if (prev && prev.organizationTarget && tab.organizationTarget) {
       workspaceDraftStore.promoteTabIdentity(prev, tab);
+    }
+    const prevToken = typeof tab.organizationPromotedFromToken === "string" ? tab.organizationPromotedFromToken.trim() : "";
+    if (prevToken && promotedTokenTargets.has(prevToken) && typeof workspaceDraftStore.promoteTokenToSavedIdentity === "function") {
+      workspaceDraftStore.promoteTokenToSavedIdentity(prevToken, promotedTokenTargets.get(prevToken).target);
     }
     if (tab.organizationTarget) lastObservedTabById.set(tab.id, tab);
   }
@@ -7576,14 +7725,31 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
   savedAutomaticDraft = false,
   automaticDraft = null,
   savedRevisionId = null,
+  outgoingPromotions = null,
   allowBootChange = true,
 } = {}) {
   const previousContext = workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
   const normalizedNext = normalizeWorkspaceOrganizationContext(nextOrg);
 
-  if (previousContext && normalizedNext && normalizedNext.boot !== previousContext.boot && allowBootChange) {
-    if (!retiredWorkspaceOrganizationBoots.has(normalizedNext.boot)) {
-      retiredWorkspaceOrganizationBoots.add(previousContext.boot);
+  if (nextOrg) {
+    const verdict = evaluateIncomingBrowserOrganizationContext(nextOrg, {
+      allowBootChange,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+      allowDegradedRevisionLag: false,
+    });
+    if (!verdict.accept) {
+      return {
+        accepted: false,
+        reason: verdict.reason,
+        transition: "rejected",
+        previousContext,
+        currentContext: previousContext,
+        restoredDrafts: null,
+        composerByTabId: new Map(),
+        legacyImported: false,
+        error: workspaceDraftStore.error,
+      };
     }
   }
 
@@ -7602,6 +7768,11 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
     ? readLegacyBrowserDraftSources({ storage: () => browserStorage })
     : null;
 
+  const mergedRetiredBoots = new Set();
+  for (const set of browserRetiredBootSets()) {
+    for (const boot of set) mergedRetiredBoots.add(boot);
+  }
+
   const outcome = workspaceDraftStore.adoptContext(normalizedNext, {
     tabs: tabsSnapshot,
     previousTabs,
@@ -7612,8 +7783,9 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
     savedAutomaticDraft: savedAutomaticDraft === true,
     automaticDraft,
     savedRevisionId,
+    outgoingPromotions,
     legacySources,
-    retiredBoots: retiredWorkspaceOrganizationBoots,
+    retiredBoots: mergedRetiredBoots,
     allowBootChange,
   });
 
@@ -7623,6 +7795,12 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
     previousContext && ["workspace", "activation", "catalog", "boot"].includes(outcome.transition),
   );
   workspaceOrganizationContext = outcome.currentContext;
+  recordAcceptedSidebarContext(workspaceOrganizationContext, {
+    retiresPreviousBoot: Boolean(
+      previousContext && workspaceOrganizationContext && previousContext.boot !== workspaceOrganizationContext.boot && allowBootChange,
+    ),
+    previousBoot: previousContext?.boot || "",
+  });
   if (workspaceOrganizationContext) {
     reportWorkspaceOrganizationDegradedNotice(workspaceOrganizationContext);
     if (!draftConversations.scoped) {
@@ -7770,35 +7948,68 @@ function setSavedWorkspaces(workspaces, { automaticDraft } = {}) {
 
 async function refreshSavedWorkspaces({ force = false } = {}) {
   if (!force && savedWorkspacesLoaded) return savedWorkspaces;
-  if (savedWorkspacesRefreshPromise) return savedWorkspacesRefreshPromise;
+  const currentContextSeq = typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0;
+  if (savedWorkspacesRefreshPromise && savedWorkspacesRefreshContextSeq === currentContextSeq) {
+    return savedWorkspacesRefreshPromise;
+  }
+  const reqToken = captureBrowserContextRequestToken();
+  const reqSerial = ++savedWorkspacesRequestSerial;
+  savedWorkspacesRefreshContextSeq = currentContextSeq;
   savedWorkspacesLoading = true;
   savedWorkspacesError = "";
   renderWorkspaceDashboard();
-  savedWorkspacesRefreshPromise = api("/api/workspaces", { scoped: false })
+  const pending = api("/api/workspaces", { scoped: false })
     .then((response) => {
+      if (reqSerial !== savedWorkspacesRequestSerial) return savedWorkspaces;
       const data = response.data || {};
       const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
-      setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
       if (data.organization) {
-        adoptWorkspaceOrganizationContext(data.organization, {
+        const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+        });
+        if (!verdict.accept) {
+          if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+            handleSessionOrganizationContextDrift({
+              reason: "workspaces_list_ahead",
+              expected: getWorkspaceOrganizationContext(),
+              actual: normalizeWorkspaceOrganizationContext(data.organization),
+            });
+          }
+          return savedWorkspaces;
+        }
+        const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
           source: "workspaces_list",
           tabsSnapshot: tabs,
           previousTabs: tabs,
           automaticDraft: hasAutoField ? data.automaticDraft : null,
+          allowBootChange: false,
         });
+        if (!outcome?.accepted) return savedWorkspaces;
+      } else if (isWorkspaceOrganizationSupported() && reqToken.orgScopeKey !== workspaceContextOwnershipKey()) {
+        return savedWorkspaces;
       }
+      setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
       return savedWorkspaces;
     })
     .catch((error) => {
-      savedWorkspacesError = error.message || String(error);
+      const stillCurrent = reqSerial === savedWorkspacesRequestSerial
+        && (!isWorkspaceOrganizationSupported() || reqToken.orgScopeKey === workspaceContextOwnershipKey());
+      if (stillCurrent) {
+        savedWorkspacesError = error.message || String(error);
+      }
       throw error;
     })
     .finally(() => {
-      savedWorkspacesLoading = false;
-      savedWorkspacesRefreshPromise = null;
+      if (savedWorkspacesRefreshPromise === pending) {
+        savedWorkspacesLoading = false;
+        savedWorkspacesRefreshPromise = null;
+      }
       renderWorkspaceDashboard();
     });
-  return savedWorkspacesRefreshPromise;
+  savedWorkspacesRefreshPromise = pending;
+  return pending;
 }
 
 function installLoadedWorkspaceGroups(groups, idMap = {}) {
@@ -7890,10 +8101,7 @@ function workspaceScopeGuardConflict(captured, currentOrg = getWorkspaceOrganiza
   if (current.degraded) return "degraded";
   if (!captured.supported) return "";
   if (current.scopeKey !== captured.scopeKey) return "scope";
-  if (current.organization?.boot && (
-    retiredWorkspaceOrganizationBoots.has(current.organization.boot)
-    || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.organization.boot))
-  )) {
+  if (current.organization?.boot && isBrowserBootRetired(current.organization.boot)) {
     return "scope";
   }
   return "";
@@ -8071,32 +8279,65 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     }
     const data = response.data || {};
     const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
-    if (Array.isArray(data.workspaces) || hasAutoField) {
-      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
-    }
     const saved = data.workspace;
     const isStaleSaveResponse = saveSerial !== workspaceSaveRequestSerial
-      || (orgBefore && workspaceOrganizationContext && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedScope.scopeKey);
-    if (!isStaleSaveResponse) {
-      if (data.organization) {
-        adoptWorkspaceOrganizationContext(data.organization, {
-          source: "workspace_save",
-          tabsSnapshot: tabs,
-          previousTabs: tabs,
-          savedRevisionId: saved?.revisionId || data.organization.sourceNamedRevisionId || null,
+      || (orgBefore && workspaceScopeGuardConflict(capturedScope) === "scope");
+    if (isStaleSaveResponse) {
+      if (data.organization && typeof handleSessionOrganizationContextDrift === "function") {
+        const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
         });
-      } else if (supported && saved?.revisionId) {
-        workspaceDraftStore.snapshotNamedRevision(saved.revisionId, {
-          tabs,
-          composerEntries: [...composerStore.draftEntries()],
-          draftSnapshot: draftConversations.exportSnapshot(),
-          excludedSettledTabIds: currentExcludedSettledTabIds(),
-          pinnedTabIds: currentPinnedTabIds(),
-          sourceNamedWorkspaceId: saved.id || null,
-          markClean: true,
-        });
-        reportDraftStorageError();
+        if (verdict.drift) {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
       }
+      return;
+    }
+    if (data.organization) {
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
+        return;
+      }
+      const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+        source: "workspace_save",
+        tabsSnapshot: tabs,
+        previousTabs: tabs,
+        savedRevisionId: saved?.revisionId || verdict.next.sourceNamedRevisionId || null,
+        automaticDraft: hasAutoField ? data.automaticDraft : null,
+        allowBootChange: false,
+      });
+      if (!outcome?.accepted) return;
+    } else if (supported && saved?.revisionId) {
+      workspaceDraftStore.snapshotNamedRevision(saved.revisionId, {
+        tabs,
+        composerEntries: [...composerStore.draftEntries()],
+        draftSnapshot: draftConversations.exportSnapshot(),
+        excludedSettledTabIds: currentExcludedSettledTabIds(),
+        pinnedTabIds: currentPinnedTabIds(),
+        sourceNamedWorkspaceId: saved.id || null,
+        markClean: true,
+      });
+      reportDraftStorageError();
+    }
+    if (Array.isArray(data.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
     }
     const evicted = Array.isArray(data.evicted) ? data.evicted : [];
     const countLabel = `${saved?.tabCount ?? tabs.length} thread${(saved?.tabCount ?? tabs.length) === 1 ? "" : "s"}`;
@@ -8110,6 +8351,30 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     renderWorkspaceDashboard();
   } catch (error) {
     const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    const isStaleSaveError = saveSerial !== workspaceSaveRequestSerial
+      || (orgBefore && workspaceScopeGuardConflict(capturedScope) === "scope");
+    if (isStaleSaveError) {
+      if (errPayload.organization && typeof handleSessionOrganizationContextDrift === "function") {
+        const errVerdict = evaluateIncomingBrowserOrganizationContext(errPayload.organization, {
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+          allowDegradedRevisionLag: true,
+        });
+        if (errVerdict.drift) {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_saved_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(errPayload.organization),
+          });
+        }
+      }
+      return;
+    }
+    if (errPayload.organization && typeof adoptOrganizationContextUpdate === "function") {
+      adoptOrganizationContextUpdate(errPayload.organization, { source: "workspace_save_error" });
+    }
     if (isWorkspaceContextConflictCode(code)) {
       await refreshTabs().catch(() => {});
       await refreshSavedWorkspaces({ force: true }).catch(() => {});
@@ -8449,6 +8714,15 @@ function scheduleWorkspaceSwitchSnapshotRecovery(delayMs = 800) {
 }
 
 async function handleWorkspaceSwitchTabClosingEvent(event) {
+  if (event?.boot && isBrowserBootRetired(event.boot)) return;
+  if (event?.organization) {
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+    });
+    if (verdict.stale) return;
+  }
   const closingTabId = event?.tabId || activeTabId;
   captureOutgoingWorkspaceDrafts("workspace_switch_closing");
   if (!event?.tabId || event.tabId === activeTabId) {
@@ -8464,33 +8738,40 @@ async function handleWorkspaceSwitchTabClosingEvent(event) {
 }
 
 async function handleWorkspaceLoadedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
+  let incomingOrg = null;
+  if (hasOrg) {
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+    });
+    if (!verdict.accept) return;
+    incomingOrg = verdict.next;
+  } else if (isWorkspaceOrganizationSupported()) {
+    if (event?.boot && isBrowserBootRetired(event.boot)) return;
+  }
+
   clearTimeout(workspaceSwitchRecoveryTimer);
   workspaceSwitchRecoveryTimer = null;
-  const incomingOrg = normalizeWorkspaceOrganizationContext(event?.organization);
-  if (incomingOrg && workspaceOrganizationContext) {
-    if (incomingOrg.boot !== workspaceOrganizationContext.boot && retiredWorkspaceOrganizationBoots.has(incomingOrg.boot)) {
-      return;
-    }
-    if (incomingOrg.boot === workspaceOrganizationContext.boot
-      && incomingOrg.catalogId === workspaceOrganizationContext.catalogId
-      && incomingOrg.activationGeneration < workspaceOrganizationContext.activationGeneration) {
-      return;
-    }
-  }
-  const incomingActKey = incomingOrg ? workspaceActivationKey(incomingOrg) : "";
+
   const alreadyHandledSameActivation = Boolean(
     incomingOrg && (
       hasHandledWorkspaceLoadActivation(incomingOrg)
       || (activeWorkspaceSwitchState && activeWorkspaceSwitchState.handledActivationGeneration === incomingOrg.activationGeneration)
-      || (workspaceOrganizationContext
-        && incomingOrg.boot === workspaceOrganizationContext.boot
-        && incomingOrg.catalogId === workspaceOrganizationContext.catalogId
-        && incomingOrg.workspaceId === workspaceOrganizationContext.workspaceId
-        && incomingOrg.activationGeneration === workspaceOrganizationContext.activationGeneration)
+      || (workspaceOrganizationContext && sameSidebarContextScope(workspaceOrganizationContext, incomingOrg))
     ),
   );
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
   if (alreadyHandledSameActivation) {
-    const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+    const outcome = adoptWorkspaceOrganizationContext(incomingOrg, {
+      source: "workspace_loaded_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
+    });
+    if (!outcome?.accepted) return;
     if (Array.isArray(event?.workspaces) || hasAutoField) {
       setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
     }
@@ -8500,27 +8781,15 @@ async function handleWorkspaceLoadedEvent(event) {
     }
     return;
   }
-  if (incomingOrg) {
-    markWorkspaceLoadActivationHandled(incomingOrg);
-    if (activeWorkspaceSwitchState) {
-      activeWorkspaceSwitchState.handledActivationGeneration = incomingOrg.activationGeneration;
-    }
-  }
+
   const previousTabsSnapshot = [...tabs];
-  captureOutgoingWorkspaceDrafts("workspace_loaded_event");
-  invalidatePendingCloseUndo();
-
-  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
-  if (Array.isArray(event?.workspaces) || hasAutoField) {
-    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
-  } else {
-    savedWorkspacesLoaded = false;
-  }
-
   const closedIds = Array.isArray(event?.closedIds) ? event.closedIds : [];
   const outgoingOrg = getWorkspaceOrganizationContext();
+  const outgoingPromotions = Array.isArray(event?.outgoingPromotions) ? event.outgoingPromotions : null;
+  captureOutgoingWorkspaceDrafts("workspace_loaded_event");
+
   if (incomingOrg) {
-    adoptWorkspaceOrganizationContext(incomingOrg, {
+    const outcome = adoptWorkspaceOrganizationContext(incomingOrg, {
       source: "workspace_loaded_event",
       tabsSnapshot: Array.isArray(event?.tabs) ? event.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
       previousTabs: previousTabsSnapshot,
@@ -8529,7 +8798,13 @@ async function handleWorkspaceLoadedEvent(event) {
       preferredActiveTabId: event?.activeTabId || null,
       savedAutomaticDraft: event?.savedAutomaticDraft === true,
       automaticDraft: event?.automaticDraft || null,
+      outgoingPromotions,
     });
+    if (!outcome?.accepted) return;
+    markWorkspaceLoadActivationHandled(incomingOrg);
+    if (activeWorkspaceSwitchState) {
+      activeWorkspaceSwitchState.handledActivationGeneration = incomingOrg.activationGeneration;
+    }
   } else if (event?.savedAutomaticDraft && event?.automaticDraft?.revisionId && outgoingOrg) {
     workspaceDraftStore.snapshotAutomaticDraft(event.automaticDraft.revisionId, {
       originWorkspaceId: event.automaticDraft.originWorkspaceId || outgoingOrg.workspaceId,
@@ -8539,8 +8814,16 @@ async function handleWorkspaceLoadedEvent(event) {
       draftSnapshot: draftConversations.exportSnapshot(),
       excludedSettledTabIds: currentExcludedSettledTabIds(),
       pinnedTabIds: currentPinnedTabIds(),
+      outgoingPromotions,
     });
     reportDraftStorageError();
+  }
+
+  invalidatePendingCloseUndo();
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else {
+    savedWorkspacesLoaded = false;
   }
 
   retireClosedWorkspaceTabContexts(closedIds);
@@ -8559,32 +8842,105 @@ async function handleWorkspaceLoadedEvent(event) {
 }
 
 function handleWorkspaceSavedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
   const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) {
+      if (event?.boot && isBrowserBootRetired(event.boot)) return;
+      if (event?.revisionId && event?.workspaceId && workspaceOrganizationContext?.workspaceId === event.workspaceId) {
+        workspaceDraftStore.snapshotNamedRevision(event.revisionId, {
+          tabs,
+          composerEntries: [...composerStore.draftEntries()],
+          draftSnapshot: draftConversations.exportSnapshot(),
+          excludedSettledTabIds: currentExcludedSettledTabIds(),
+          pinnedTabIds: currentPinnedTabIds(),
+          sourceNamedWorkspaceId: event.workspaceId,
+          markClean: false,
+        });
+        reportDraftStorageError();
+      }
+      return;
+    }
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "workspace_saved_ahead",
+          expected: getWorkspaceOrganizationContext(),
+          actual: normalizeWorkspaceOrganizationContext(event.organization),
+        });
+      }
+      return;
+    }
+    const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+      source: "workspace_saved_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      savedRevisionId: event.revisionId || verdict.next.sourceNamedRevisionId || null,
+      automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
+    });
+    if (!outcome?.accepted) return;
+    if (Array.isArray(event?.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+    } else {
+      savedWorkspacesLoaded = false;
+    }
+    renderWorkspaceDashboard();
+    if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+    return;
+  }
   if (Array.isArray(event?.workspaces) || hasAutoField) {
     setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
   } else {
     savedWorkspacesLoaded = false;
   }
-  if (event?.organization) {
-    adoptWorkspaceOrganizationContext(event.organization, {
-      source: "workspace_saved_event",
+  renderWorkspaceDashboard();
+  if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+}
+
+function handleWorkspaceDeletedEvent(event) {
+  const hasOrg = Boolean(event?.organization);
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) {
+      if (event?.boot && isBrowserBootRetired(event.boot)) return;
+      return;
+    }
+    const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "workspace_deleted_ahead",
+          expected: getWorkspaceOrganizationContext(),
+          actual: normalizeWorkspaceOrganizationContext(event.organization),
+        });
+      }
+      return;
+    }
+    const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+      source: "workspace_deleted_event",
       tabsSnapshot: tabs,
       previousTabs: tabs,
-      savedRevisionId: event.revisionId || event.organization.sourceNamedRevisionId || null,
       automaticDraft: hasAutoField ? event.automaticDraft : null,
+      allowBootChange: false,
     });
-  } else if (isWorkspaceOrganizationSupported() && event?.revisionId && event?.workspaceId
-    && workspaceOrganizationContext?.workspaceId === event.workspaceId) {
-    workspaceDraftStore.snapshotNamedRevision(event.revisionId, {
-      tabs,
-      composerEntries: [...composerStore.draftEntries()],
-      draftSnapshot: draftConversations.exportSnapshot(),
-      excludedSettledTabIds: currentExcludedSettledTabIds(),
-      pinnedTabIds: currentPinnedTabIds(),
-      sourceNamedWorkspaceId: event.workspaceId,
-      markClean: false,
-    });
-    reportDraftStorageError();
+    if (!outcome?.accepted) return;
+  }
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else if (event?.workspaceId) {
+    setSavedWorkspaces(savedWorkspaces.filter((workspace) => workspace.id !== event.workspaceId));
+  } else {
+    savedWorkspacesLoaded = false;
   }
   renderWorkspaceDashboard();
   if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
@@ -8679,38 +9035,32 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
       });
     }
     const data = response.data || {};
-    const normalizedLoadOrg = normalizeWorkspaceOrganizationContext(data.organization);
-    const staleLoad = loadSerial !== workspaceLoadRequestSerial
-      || (outgoingOrg && workspaceOrganizationContext && normalizedLoadOrg && (
-        (normalizedLoadOrg.boot !== workspaceOrganizationContext.boot && retiredWorkspaceOrganizationBoots.has(normalizedLoadOrg.boot))
-        || (workspaceOrganizationContext.boot === normalizedLoadOrg.boot
-          && workspaceOrganizationContext.catalogId === normalizedLoadOrg.catalogId
-          && workspaceOrganizationContext.activationGeneration > normalizedLoadOrg.activationGeneration)
-      ));
-    if (staleLoad) {
+    if (loadSerial !== workspaceLoadRequestSerial) {
+      return "loaded";
+    }
+    let normalizedLoadOrg = null;
+    if (data.organization) {
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: true,
+        allowCatalogChange: true,
+        allowActivationChange: true,
+      });
+      if (!verdict.accept) {
+        return "loaded";
+      }
+      normalizedLoadOrg = verdict.next;
+    } else if (outgoingOrg && workspaceOrganizationContext
+      && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedConfirmation.scope.scopeKey) {
       return "loaded";
     }
     const alreadyHandledByEvent = Boolean(normalizedLoadOrg && hasHandledWorkspaceLoadActivation(normalizedLoadOrg));
-    const loadActKey = normalizedLoadOrg ? workspaceActivationKey(normalizedLoadOrg) : "";
-    if (normalizedLoadOrg) {
-      markWorkspaceLoadActivationHandled(normalizedLoadOrg);
-      if (activeWorkspaceSwitchState?.serial === loadSerial) {
-        activeWorkspaceSwitchState.handledActivationGeneration = normalizedLoadOrg.activationGeneration;
-      }
-    }
-
-    invalidatePendingCloseUndo();
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : [];
     const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
-    if (Array.isArray(data.workspaces) || hasAutoField) {
-      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
-    } else if (Array.isArray(data.savedCurrent?.workspaces)) {
-      setSavedWorkspaces(data.savedCurrent.workspaces);
-    }
+    const outgoingPromotions = Array.isArray(data.outgoingPromotions) ? data.outgoingPromotions : null;
 
     if (!alreadyHandledByEvent) {
-      if (data.organization) {
-        adoptWorkspaceOrganizationContext(data.organization, {
+      if (normalizedLoadOrg) {
+        const outcome = adoptWorkspaceOrganizationContext(normalizedLoadOrg, {
           source: "workspace_load",
           tabsSnapshot: Array.isArray(data.tabs) ? data.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
           previousTabs: previousTabsSnapshot,
@@ -8719,7 +9069,20 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
           preferredActiveTabId: data.activeTabId || null,
           savedAutomaticDraft: data.savedAutomaticDraft === true,
           automaticDraft: data.automaticDraft || null,
+          outgoingPromotions,
         });
+        if (!outcome?.accepted) return "loaded";
+        markWorkspaceLoadActivationHandled(normalizedLoadOrg);
+        if (activeWorkspaceSwitchState?.serial === loadSerial) {
+          activeWorkspaceSwitchState.handledActivationGeneration = normalizedLoadOrg.activationGeneration;
+        }
+      }
+
+      invalidatePendingCloseUndo();
+      if (Array.isArray(data.workspaces) || hasAutoField) {
+        setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+      } else if (Array.isArray(data.savedCurrent?.workspaces)) {
+        setSavedWorkspaces(data.savedCurrent.workspaces);
       }
 
       retireClosedWorkspaceTabContexts(closedIds);
@@ -8735,9 +9098,26 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
         }
         await hydrateLoadedWorkspaceActiveTab(data.activeTabId);
       }
-    } else if (normalizedLoadOrg && Array.isArray(data.groups) && !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
-      markWorkspaceGroupActivationHandled(normalizedLoadOrg);
-      installLoadedWorkspaceGroups(data.groups, data.idMap);
+    } else {
+      if (normalizedLoadOrg) {
+        const outcome = adoptWorkspaceOrganizationContext(normalizedLoadOrg, {
+          source: "workspace_load",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          automaticDraft: hasAutoField ? data.automaticDraft : null,
+          allowBootChange: false,
+        });
+        if (!outcome?.accepted) return "loaded";
+      }
+      if (Array.isArray(data.workspaces) || hasAutoField) {
+        setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+      } else if (Array.isArray(data.savedCurrent?.workspaces)) {
+        setSavedWorkspaces(data.savedCurrent.workspaces);
+      }
+      if (normalizedLoadOrg && Array.isArray(data.groups) && !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
+        markWorkspaceGroupActivationHandled(normalizedLoadOrg);
+        installLoadedWorkspaceGroups(data.groups, data.idMap);
+      }
     }
     const warnings = Array.isArray(data.warnings) ? data.warnings : [];
     const restoredCount = Array.isArray(data.tabs) ? data.tabs.length : tabs.length;
@@ -8755,6 +9135,30 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
     const partialClosedIds = Array.isArray(errPayload.closedIds) ? errPayload.closedIds : [];
     const savedAuto = errPayload.savedAutomaticDraft === true;
     const errAutoDraft = errPayload.automaticDraft || null;
+    const errOutgoingPromotions = Array.isArray(errPayload.outgoingPromotions) ? errPayload.outgoingPromotions : null;
+
+    let staleLoadError = loadSerial !== workspaceLoadRequestSerial;
+    let acceptedErrOrg = null;
+    if (!staleLoadError && errPayload.organization) {
+      const errVerdict = evaluateIncomingBrowserOrganizationContext(errPayload.organization, {
+        allowBootChange: true,
+        allowCatalogChange: true,
+        allowActivationChange: true,
+        allowDegradedRevisionLag: true,
+      });
+      if (!errVerdict.accept) {
+        staleLoadError = true;
+      } else {
+        acceptedErrOrg = errVerdict.next;
+      }
+    } else if (!staleLoadError && outgoingOrg && workspaceOrganizationContext
+      && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedConfirmation.scope.scopeKey) {
+      staleLoadError = true;
+    }
+    if (staleLoadError) {
+      return "error";
+    }
+
     if (savedAuto && errAutoDraft?.revisionId && outgoingOrg) {
       workspaceDraftStore.snapshotAutomaticDraft(errAutoDraft.revisionId, {
         originWorkspaceId: errAutoDraft.originWorkspaceId || outgoingOrg.workspaceId,
@@ -8764,14 +9168,15 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
         draftSnapshot: draftConversations.exportSnapshot(),
         excludedSettledTabIds: currentExcludedSettledTabIds(),
         pinnedTabIds: currentPinnedTabIds(),
+        outgoingPromotions: errOutgoingPromotions,
       });
       reportDraftStorageError();
       setSavedWorkspaces(Array.isArray(errPayload.workspaces) ? errPayload.workspaces : savedWorkspaces, { automaticDraft: errAutoDraft });
     }
     if (partialClosedIds.length) {
       invalidatePendingCloseUndo();
-      if (errPayload.organization) {
-        adoptWorkspaceOrganizationContext(errPayload.organization, {
+      if (acceptedErrOrg) {
+        adoptWorkspaceOrganizationContext(acceptedErrOrg, {
           source: "workspace_load_partial_error",
           tabsSnapshot: Array.isArray(errPayload.tabs) ? errPayload.tabs : tabs.filter((tab) => !partialClosedIds.includes(tab.id)),
           previousTabs: previousTabsSnapshot,
@@ -8779,12 +9184,21 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
           preferredActiveTabId: errPayload.activeTabId || null,
           savedAutomaticDraft: savedAuto,
           automaticDraft: errAutoDraft,
+          outgoingPromotions: errOutgoingPromotions,
         });
       }
       retireClosedWorkspaceTabContexts(partialClosedIds);
       await refreshTabs().catch(() => {});
       await hydrateLoadedWorkspaceActiveTab(errPayload.activeTabId || null).catch(() => {});
     } else if (isWorkspaceContextConflictCode(code) || error?.statusCode === 409 || error?.statusCode === 503) {
+      if (acceptedErrOrg) {
+        adoptWorkspaceOrganizationContext(acceptedErrOrg, {
+          source: "workspace_load_error",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          automaticDraft: errAutoDraft,
+        });
+      }
       await refreshTabs().catch(() => {});
       await refreshSavedWorkspaces({ force: true }).catch(() => {});
     }
@@ -8811,6 +9225,7 @@ async function deleteWebuiWorkspace(workspace) {
     addEvent(msg, "warn");
     return false;
   }
+  const capturedScope = captureWorkspaceScopeGuard();
   const confirmed = await appConfirm({
     title: "Delete saved workspace?",
     summary: `Delete “${workspace.name}” from the saved workspace list?`,
@@ -8818,19 +9233,74 @@ async function deleteWebuiWorkspace(workspace) {
     confirmLabel: "Delete",
   });
   if (!confirmed) return false;
+  const confirmConflict = workspaceScopeGuardConflict(capturedScope);
+  if (confirmConflict === "degraded") {
+    const msg = "Workspace storage became read-only while you were confirming delete. Nothing was deleted.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return false;
+  }
+  if (capturedScope.supported && workspaceOrganizationContext && (
+    workspaceOrganizationContext.boot !== capturedScope.organization.boot
+    || workspaceOrganizationContext.catalogId !== capturedScope.organization.catalogId
+  )) {
+    const msg = "The server catalog changed while you were confirming delete. Nothing was deleted. Review the list and try again.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return false;
+  }
+  const deleteSerial = ++workspaceDeleteRequestSerial;
   try {
     const response = await api(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: "DELETE", scoped: false });
     const data = response.data || {};
     const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
-    setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+    if (deleteSerial !== workspaceDeleteRequestSerial) return true;
     if (data.organization) {
-      adoptWorkspaceOrganizationContext(data.organization, { source: "workspace_delete", tabsSnapshot: tabs, previousTabs: tabs });
+      const verdict = evaluateIncomingBrowserOrganizationContext(data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "workspace_deleted_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(data.organization),
+          });
+        }
+        return true;
+      }
+      const outcome = adoptWorkspaceOrganizationContext(verdict.next, {
+        source: "workspace_delete",
+        tabsSnapshot: tabs,
+        previousTabs: tabs,
+        automaticDraft: hasAutoField ? data.automaticDraft : null,
+        allowBootChange: false,
+      });
+      if (!outcome?.accepted) return true;
+    } else if (capturedScope.supported && workspaceScopeGuardConflict(capturedScope) === "scope") {
+      return true;
     }
+    setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
     const message = `Deleted saved workspace ${workspace.name}.`;
     settleUndoToast(message);
     addEvent(message, "success");
     return true;
   } catch (error) {
+    const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    if (deleteSerial !== workspaceDeleteRequestSerial
+      || (capturedScope.supported && workspaceScopeGuardConflict(capturedScope) === "scope")) {
+      return false;
+    }
+    if (errPayload.organization && typeof adoptOrganizationContextUpdate === "function") {
+      adoptOrganizationContextUpdate(errPayload.organization, { source: "workspace_delete_error" });
+    }
+    if (isWorkspaceContextConflictCode(code) || error?.statusCode === 409 || error?.statusCode === 503) {
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
     const message = `Could not delete workspace: ${error.message || String(error)}`;
     settleUndoToast(message, { error: true, timeoutMs: 7000 });
     addEvent(message, "error");
@@ -10875,6 +11345,9 @@ function setServerRestartOverlay(active, message = "Waiting for the server to co
 function setBackendOffline(offline, error) {
   const reconnected = backendOffline && !offline;
   backendOffline = !!offline;
+  if (!backendOffline && typeof recordBrowserOnlineObservation === "function") {
+    recordBrowserOnlineObservation();
+  }
   mobileConnectionState = backendOffline ? "offline" : mobileConnectionState === "reconnecting" ? "reconnecting" : "online";
   mobileConnectionLabel = backendOffline ? "Paused/offline" : mobileConnectionState === "reconnecting" ? "Reconnecting" : "Online";
   recordMobileDiagnostic(backendOffline ? "backend offline" : "backend online", error?.message || "");
@@ -11312,6 +11785,8 @@ async function copyServerStartCommand() {
 }
 
 async function retryServerConnection() {
+  const retrySerial = ++retryServerConnectionSerial;
+  const probeToken = captureBrowserContextRequestToken();
   const button = elements.retryServerConnectionButton;
   if (button) {
     button.disabled = true;
@@ -11319,13 +11794,22 @@ async function retryServerConnection() {
   }
   try {
     const health = await api("/api/health", { scoped: false });
-    if (health?.bootIdentity) noteServerBootIdentity(health.bootIdentity, { reconcile: false });
+    if (health?.bootIdentity) {
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) return;
+      noteServerBootIdentity(verdict.boot, { reconcile: false, requestToken: probeToken });
+    } else if (isStaleBrowserHealthFailure(probeToken)) {
+      return;
+    }
+    recordBrowserOnlineObservation();
+    if (backendOffline) setBackendOffline(false);
   } catch (error) {
+    if (isStaleBrowserHealthFailure(probeToken)) return;
     setBackendOffline(true, error);
     addEvent("Pi Web UI server is still offline", "warn");
     return;
   } finally {
-    if (button) {
+    if (button && retrySerial === retryServerConnectionSerial) {
       button.disabled = false;
       button.textContent = "Retry connection";
     }
@@ -11388,6 +11872,8 @@ async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scope
 async function apiUncached(url, { method = "GET", body, signal, timeoutMs } = {}) {
   const effectiveTimeoutMs = resolveApiTimeoutMs({ method, timeoutMs });
   const bounded = createBoundedFetchSignal({ timeoutMs: effectiveTimeoutMs, signal });
+  const reqOnlineSeq = typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0;
+  const isHealthProbe = url === "/api/health" || url.startsWith("/api/health?");
   let response;
   try {
     try {
@@ -11405,10 +11891,13 @@ async function apiUncached(url, { method = "GET", body, signal, timeoutMs } = {}
       if (bounded.didCallerAbort() || isApiTimeoutError(error) || isAbortError(error)) throw error;
       const offlineError = error instanceof Error ? error : new Error(String(error));
       offlineError.backendOffline = true;
-      setBackendOffline(true, offlineError);
+      const currentOnlineSeq = typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0;
+      if (!isHealthProbe && reqOnlineSeq === currentOnlineSeq) {
+        setBackendOffline(true, offlineError);
+      }
       throw offlineError;
     }
-    setBackendOffline(false);
+    if (!isHealthProbe) setBackendOffline(false);
     const data = await readJsonBodyWithDeadline(response, {
       signal: bounded.signal,
       didTimeout: bounded.didTimeout,
@@ -11602,10 +12091,23 @@ async function refreshWebuiVersion() {
   const force = arguments[0]?.force === true;
   const now = performance.now();
   if (!force && webuiVersionLastFetchedAt > 0 && now - webuiVersionLastFetchedAt < 30_000) return;
-  if (webuiVersionRefreshInflight) return webuiVersionRefreshInflight;
-  webuiVersionRefreshInflight = (async () => {
+  const currentBootSeq = typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0;
+  if (webuiVersionRefreshInflight && webuiVersionRefreshBootSeq === currentBootSeq) {
+    return webuiVersionRefreshInflight;
+  }
+  const probeToken = captureBrowserContextRequestToken();
+  webuiVersionRefreshBootSeq = currentBootSeq;
+  const run = (async () => {
     const health = await api("/api/health", { scoped: false });
-    noteServerBootIdentity(health.bootIdentity);
+    if (health?.bootIdentity) {
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) return;
+      noteServerBootIdentity(verdict.boot, { requestToken: probeToken });
+    } else if (isStaleBrowserHealthFailure(probeToken)) {
+      return;
+    }
+    recordBrowserOnlineObservation();
+    if (backendOffline) setBackendOffline(false);
     setWebuiVersion(health.webuiVersion);
     agentBackend = health.agent || "pi";
     document.documentElement.dataset.agentBackend = agentBackend;
@@ -11616,10 +12118,11 @@ async function refreshWebuiVersion() {
     setWebuiDevServer(isWebuiDevMetadata(health));
     webuiVersionLastFetchedAt = performance.now();
   })();
+  webuiVersionRefreshInflight = run;
   try {
-    await webuiVersionRefreshInflight;
+    await run;
   } finally {
-    webuiVersionRefreshInflight = null;
+    if (webuiVersionRefreshInflight === run) webuiVersionRefreshInflight = null;
   }
 }
 
@@ -18430,8 +18933,35 @@ function applyResponseTab(response) {
   return applyTabMetadata(response?.tab || response?.data?.tab);
 }
 
-function syncResponseTabs(response) {
+function syncResponseTabs(response, { expectedScopeKey = null, expectedBoot = null } = {}) {
   const payload = response?.data || {};
+  if (expectedBoot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== expectedBoot) {
+    return null;
+  }
+  if (payload.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(payload.historyBoot)) {
+    return null;
+  }
+  if (expectedScopeKey && typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()
+    && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey() !== expectedScopeKey) {
+    return null;
+  }
+  if (payload.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(payload.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "resume_picker_ahead",
+          expected: typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null,
+          actual: normalizeWorkspaceOrganizationContext(payload.organization),
+        });
+      }
+      return null;
+    }
+  }
   if (Array.isArray(payload.tabs)) {
     applyAuthoritativeTabSnapshot(payload.tabs);
     syncTabMetadata(tabs);
@@ -20508,8 +21038,12 @@ function isSidebarOrganizationScopeStale({ expectedScopeKey = null, target = nul
   const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
   const syncCtx = sessionOrganizationSync.context || null;
   if (!current || !syncCtx || !sameOrganizationContextScope(current, syncCtx)) return true;
-  if (typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots.has(current.boot)) return true;
-  if (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.boot)) return true;
+  if (typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(current.boot)
+    : ((typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots.has(current.boot))
+      || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.boot)))) {
+    return true;
+  }
   if (typeof serverBootIdentity === "string" && serverBootIdentity && current.boot !== serverBootIdentity) return true;
   if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return true;
   if (expectedScopeKey && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey(current) !== expectedScopeKey) return true;
@@ -20531,11 +21065,7 @@ function guardSharedSidebarMutation({ expectedScopeKey = null, target = null } =
 }
 
 function sameOrganizationContextScope(left, right) {
-  if (!left || !right) return false;
-  return left.boot === right.boot
-    && left.catalogId === right.catalogId
-    && left.workspaceId === right.workspaceId
-    && left.activationGeneration === right.activationGeneration;
+  return sameSidebarContextScope(left, right);
 }
 
 function sidebarExpansionScopeKey() {
@@ -20843,7 +21373,11 @@ function handleSessionOrganizationContextDrift(info) {
     || reason === "migration_response_context_mismatch"
     || reason === "record_activation_ahead"
     || reason === "stream_greeting_ahead"
-    || reason === "lifecycle_context_ahead";
+    || reason === "lifecycle_context_ahead"
+    || reason === "workspace_saved_ahead"
+    || reason === "workspace_deleted_ahead"
+    || reason === "workspaces_list_ahead"
+    || reason === "resume_picker_ahead";
   if (!isRecognized) return;
   if (activeWorkspaceSwitchState) return;
 
@@ -20860,6 +21394,17 @@ function handleSessionOrganizationContextDrift(info) {
     }
     return null;
   };
+
+  const hintedScope = extractHintedScope(info);
+  if (hintedScope && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const hintedVerdict = evaluateIncomingBrowserOrganizationContext(hintedScope, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+      allowDegradedRevisionLag: true,
+    });
+    if (hintedVerdict.stale && !hintedVerdict.drift) return;
+  }
 
   const isSatisfiedByCurrent = (entry) => {
     const hinted = extractHintedScope(entry);
@@ -20970,31 +21515,52 @@ function handleSessionOrganizationSyncError(error) {
 
 function handleSessionOrganizationChangedEvent(event) {
   if (!isSidebarOrganizationShared()) return { ignored: true, reason: "unsupported" };
+  if (event && typeof event === "object" && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(event, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift) {
+        handleSessionOrganizationContextDrift({
+          reason: verdict.reason === "activation_ahead" ? "activation_ahead" : "workspace_activation_mismatch",
+          event: { ...event },
+          actual: normalizeWorkspaceOrganizationContext(event),
+        });
+        return { ignored: true, reason: verdict.reason === "activation_ahead" ? "activation-ahead" : "context-mismatch" };
+      }
+      if (verdict.reason === "stale_activation") return { ignored: true, reason: "stale-activation" };
+      if (verdict.reason === "stale_revision") return { ignored: true, reason: "already-applied" };
+      if (verdict.reason === "workspace_mismatch_same_activation") return { ignored: true, reason: "workspace-mismatch" };
+      return { ignored: true, reason: "context-mismatch" };
+    }
+  }
   return sessionOrganizationSync.handleServerEvent(event);
 }
 
 function handleSidebarOrganizationStreamGreeting(event) {
   if (!event || typeof event !== "object") return;
-  const retiredBoot = (boot) => Boolean(
-    boot && (
-      retiredWorkspaceOrganizationBoots.has(boot)
-      || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(boot))
-    ),
-  );
   if (event.organization) {
     const incoming = normalizeWorkspaceOrganizationContext(event.organization);
     if (!incoming) return;
     const current = getWorkspaceOrganizationContext();
+    const verdict = evaluateIncomingBrowserOrganizationContext(incoming, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+      allowDegradedRevisionLag: true,
+    });
     if (!current) {
-      if (!retiredBoot(incoming.boot)) {
-        handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", actual: incoming });
+      if (verdict.accept) {
+        handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", actual: verdict.next });
       }
       return;
     }
-    if (sameOrganizationContextScope(current, incoming)) {
-      const degradedChanged = Boolean(current.readOnly || current.status === "degraded") !== Boolean(incoming.readOnly || incoming.status === "degraded");
+    if (verdict.accept) {
+      const degradedChanged = Boolean(current.readOnly || current.status === "degraded") !== Boolean(verdict.next.readOnly || verdict.next.status === "degraded");
       if (degradedChanged) {
-        adoptWorkspaceOrganizationContext(incoming, {
+        adoptWorkspaceOrganizationContext(verdict.next, {
           source: "stream_greeting",
           tabsSnapshot: tabs,
           previousTabs: tabs,
@@ -21002,15 +21568,11 @@ function handleSidebarOrganizationStreamGreeting(event) {
         });
       }
       if (isSidebarOrganizationShared()) {
-        void sessionOrganizationSync.handleStreamOpen({ organization: incoming });
+        void sessionOrganizationSync.handleStreamOpen({ organization: verdict.next });
       }
       return;
     }
-    const isStale = retiredBoot(incoming.boot)
-      || (incoming.boot === current.boot
-        && incoming.catalogId === current.catalogId
-        && incoming.activationGeneration < current.activationGeneration);
-    if (!isStale) {
+    if (verdict.drift) {
       handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", expected: current, actual: incoming });
     }
     return;
@@ -21023,7 +21585,10 @@ function handleSidebarOrganizationStreamGreeting(event) {
 function handleSessionHistoryStreamGreeting(event) {
   if (!event || typeof event !== "object") return;
   const greetingBoot = typeof event.historyBoot === "string" ? event.historyBoot : "";
-  if (greetingBoot && typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(greetingBoot)) return;
+  const greetingRetired = typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(greetingBoot)
+    : Boolean(greetingBoot && typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(greetingBoot));
+  if (greetingBoot && greetingRetired) return;
   if (greetingBoot && historyBoot && greetingBoot !== historyBoot) {
     if (!activeWorkspaceSwitchState && !isSidebarOrganizationShared()) {
       if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
@@ -21049,8 +21614,21 @@ function adoptOrganizationContextUpdate(rawOrg, { source = "lifecycle" } = {}) {
   const next = normalizeWorkspaceOrganizationContext(rawOrg);
   if (!next) return;
   const current = getWorkspaceOrganizationContext();
-  if (sameOrganizationContextScope(current, next)) {
-    adoptWorkspaceOrganizationContext(next, {
+  const verdict = typeof evaluateIncomingBrowserOrganizationContext === "function"
+    ? evaluateIncomingBrowserOrganizationContext(next, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+        allowDegradedRevisionLag: true,
+      })
+    : {
+        accept: sameOrganizationContextScope(current, next),
+        drift: !(retiredWorkspaceOrganizationBoots.has(next.boot)
+          || (current && next.boot === current.boot && next.catalogId === current.catalogId && next.activationGeneration < current.activationGeneration)),
+        next,
+      };
+  if (verdict.accept) {
+    adoptWorkspaceOrganizationContext(verdict.next, {
       source,
       tabsSnapshot: tabs,
       previousTabs: tabs,
@@ -21058,9 +21636,7 @@ function adoptOrganizationContextUpdate(rawOrg, { source = "lifecycle" } = {}) {
     });
     return;
   }
-  const isStale = retiredWorkspaceOrganizationBoots.has(next.boot)
-    || (current && next.boot === current.boot && next.catalogId === current.catalogId && next.activationGeneration < current.activationGeneration);
-  if (!isStale) {
+  if (verdict.drift) {
     handleSessionOrganizationContextDrift({ reason: "lifecycle_context_ahead", expected: current, actual: next });
   }
 }
@@ -22091,6 +22667,7 @@ async function resumeSavedSession(session) {
   const context = activeTabContext();
   const revision = draftNavigationRevision;
   const boot = historyBoot;
+  const reqToken = typeof captureBrowserContextRequestToken === "function" ? captureBrowserContextRequestToken() : null;
   const shared = isSidebarOrganizationShared();
   const orgContextKey = shared ? workspaceContextOwnershipKey() : "";
   openingSession = session.path;
@@ -22100,7 +22677,26 @@ async function resumeSavedSession(session) {
       method: "POST", scoped: false, body: { sessionPath: session.path, sessionId: session.id, includeSnapshot: true },
     });
     if (boot !== historyBoot) return;
+    if (reqToken?.boot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
     if (shared && workspaceContextOwnershipKey() !== orgContextKey) return;
+    if (response.data?.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(response.data.historyBoot)) return;
+    if (response.data?.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+      const verdict = evaluateIncomingBrowserOrganizationContext(response.data.organization, {
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+          handleSessionOrganizationContextDrift({
+            reason: "resume_picker_ahead",
+            expected: getWorkspaceOrganizationContext(),
+            actual: normalizeWorkspaceOrganizationContext(response.data.organization),
+          });
+        }
+        return;
+      }
+    }
     const tab = response.data?.tab;
     if (!tab?.id) return;
     if (session.id) {
@@ -23404,10 +24000,21 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   const snapshotComplete = response.data?.startupReady !== false && response.data?.complete !== false;
   if (!snapshotComplete) return tabs;
   const responseBoot = response.data?.organization?.boot || response.data?.historyBoot || "";
-  if (responseBoot && retiredServerBootIdentities.has(responseBoot)) return tabs;
+  const bootRetired = typeof isBrowserBootRetired === "function"
+    ? isBrowserBootRetired(responseBoot)
+    : Boolean(responseBoot && retiredServerBootIdentities.has(responseBoot));
+  if (responseBoot && bootRetired) return tabs;
 
   let orgAdoption = null;
   const hasOrgResponse = Boolean(response.data?.organization);
+  if (hasOrgResponse && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(response.data.organization, {
+      allowBootChange: true,
+      allowCatalogChange: true,
+      allowActivationChange: true,
+    });
+    if (!verdict.accept) return tabs;
+  }
   const hasAutoDraftField = Object.prototype.hasOwnProperty.call(response.data || {}, "automaticDraft");
   const preAdoptLayoutActiveTabId = hasOrgResponse
     && typeof resolveApplicableWorkspaceLayout === "function"
@@ -23431,6 +24038,9 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   }
   if (responseBoot && !serverRestartInProgress) {
     noteServerBootIdentity(responseBoot, { reconcile: false });
+  }
+  if (typeof recordBrowserOnlineObservation === "function") {
+    recordBrowserOnlineObservation();
   }
   tabsAuthoritativeApplyCount += 1;
   if (hasAutoDraftField) {
@@ -24503,6 +25113,13 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
       };
     }
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : ids;
+    const closeScopeStillCurrent = !shared || !closeOrgKey || workspaceContextOwnershipKey() === closeOrgKey;
+    if (shared && data.organization) {
+      adoptOrganizationContextUpdate(data.organization, { source: "close" });
+    }
+    if (!closeScopeStillCurrent) {
+      return;
+    }
     applyClosedTabs(Array.isArray(data.tabs) ? data.tabs : tabs.filter((item) => !closedIds.includes(item.id)), closedIds);
     // A partial close can leave the active tab running after its stream was closed for it.
     if (closedActiveTab && activeTabId && !closedIds.includes(activeTabId) && tabs.some(item => item.id === activeTabId)) {
@@ -24522,7 +25139,6 @@ async function closeTerminalTabs(tabIds, { label = "selected threads", allowEmpt
         if (unsaved) delete ref.path;
         settled.push({ id, ref, entry: null, legacySettled: false, previousRef: previous.ref });
       }
-      if (data.organization) adoptOrganizationContextUpdate(data.organization, { source: "close" });
       if (data.organizationMetadataPartial) {
         recordSidebarMetadataRetry({
           endpoint: "/api/tabs/close",
@@ -49046,6 +49662,13 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
     const resumeButton = addNativeCommandAction("Resume", async () => {
       if (!selectedItem || selectedItem.disabled) return;
       setNativeCommandError("");
+      const resumeSerial = ++nativeResumeRequestSerial;
+      const reqToken = captureBrowserContextRequestToken();
+      const startTabContext = activeTabContext();
+      const startDraftRevision = draftNavigationRevision;
+      const startHistoryBoot = historyBoot;
+      const startShared = isSidebarOrganizationShared();
+      const startScopeKey = startShared ? workspaceContextOwnershipKey() : "";
       try {
         const selectedSessionId = agentBackend !== "omp" && typeof selectedItem.session?.id === "string" && selectedItem.session.id.trim()
           ? selectedItem.session.id.trim()
@@ -49058,30 +49681,68 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
             includeSnapshot: true,
           },
         });
+        if (resumeSerial !== nativeResumeRequestSerial) return;
+        if (startHistoryBoot && historyBoot !== startHistoryBoot) return;
+        if (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
+        if (startShared && workspaceContextOwnershipKey() !== startScopeKey) return;
+        if (result.data?.historyBoot && isBrowserBootRetired(result.data.historyBoot)) return;
+        if (result.data?.organization) {
+          const verdict = evaluateIncomingBrowserOrganizationContext(result.data.organization, {
+            allowBootChange: false,
+            allowCatalogChange: false,
+            allowActivationChange: false,
+          });
+          if (!verdict.accept) {
+            if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+              handleSessionOrganizationContextDrift({
+                reason: "resume_picker_ahead",
+                expected: getWorkspaceOrganizationContext(),
+                actual: normalizeWorkspaceOrganizationContext(result.data.organization),
+              });
+            }
+            return;
+          }
+        }
         const returnedTab = result.tab || result.data?.tab || null;
         if (selectedSessionId && returnedTab) {
           const target = returnedTab.organizationTarget;
           const matchesTarget = target?.kind === "saved"
             ? target.sessionId === selectedSessionId
-            : !(isSidebarOrganizationShared() && Object.prototype.hasOwnProperty.call(returnedTab, "organizationTarget"));
+            : !(startShared && Object.prototype.hasOwnProperty.call(returnedTab, "organizationTarget"));
           if (!matchesTarget) {
             throw new Error("The selected session changed before it could be opened. Refresh and try again.");
           }
         }
-        const resumedTab = syncResponseTabs(result);
+        const resumedTab = syncResponseTabs(result, {
+          expectedScopeKey: startShared ? startScopeKey : null,
+          expectedBoot: reqToken.boot || null,
+        });
+        if (returnedTab && !resumedTab) return;
+        const staysCurrent = isCurrentTabContext(startTabContext) && draftNavigationRevision === startDraftRevision;
         closeNativeCommandDialog();
         if (resumedTab?.id) {
-          if (isSidebarOrganizationShared()) void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
-          if (result.data?.initialSnapshot?.messages?.length) {
-            const { messages, digest } = result.data.initialSnapshot;
-            provisionalTranscripts.add(messages);
-            if (digest) provisionalTranscriptDigests.set(messages, digest);
-            cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedSessionId || selectedItem.session.id || ""}`);
+          if (startShared && isSidebarOrganizationShared()) {
+            void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
           }
-          await switchTab(resumedTab.id);
-        } else await refreshAll();
+          if (staysCurrent && !themeCustomizerState?.saving) {
+            if (result.data?.initialSnapshot?.messages?.length) {
+              const { messages, digest } = result.data.initialSnapshot;
+              provisionalTranscripts.add(messages);
+              if (digest) provisionalTranscriptDigests.set(messages, digest);
+              cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedSessionId || selectedItem.session.id || ""}`);
+            }
+            await switchTab(resumedTab.id);
+          }
+        } else if (staysCurrent) {
+          await refreshAll();
+        }
         addTransientMessage({ role: "native", title: "/resume", content: result.data?.message || "Resumed selected session in a new thread.", level: "info" });
       } catch (error) {
+        const staleFailure = resumeSerial !== nativeResumeRequestSerial
+          || (startHistoryBoot && historyBoot !== startHistoryBoot)
+          || (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot)
+          || (startShared && workspaceContextOwnershipKey() !== startScopeKey);
+        if (staleFailure) return;
         setNativeCommandError(error.message || String(error));
       }
     }, selectedItem && !selectedItem.disabled ? "primary" : undefined);
@@ -52545,17 +53206,24 @@ function reconcileAfterExternalBootChange() {
 // Server actions such as Stop leave the panel busy until this page sees the server again. When the
 // server was restarted outside this page (terminal, another browser tab), that busy state belongs to
 // the previous server process and must not stay selected and ready to run against the new one.
-function noteServerBootIdentity(bootIdentity, { reconcile = true } = {}) {
-  if (!bootIdentity || typeof bootIdentity !== "string") return false;
-  if (retiredServerBootIdentities.has(bootIdentity)) return false;
+function noteServerBootIdentity(bootIdentity, { reconcile = true, requestToken = null } = {}) {
+  const verdict = evaluateIncomingBrowserBoot(bootIdentity, { requestToken });
+  if (!verdict.accept) return false;
   const previousBootIdentity = serverBootIdentity;
-  if (!previousBootIdentity) {
-    serverBootIdentity = bootIdentity;
+  if (!verdict.changed) {
+    if (!previousBootIdentity) {
+      serverBootIdentity = verdict.boot;
+      browserBootObservationSeq += 1;
+      browserContextObservationSeq += 1;
+    }
+    recordBrowserOnlineObservation();
     return false;
   }
-  if (previousBootIdentity === bootIdentity) return false;
-  retiredServerBootIdentities.add(previousBootIdentity);
-  serverBootIdentity = bootIdentity;
+  retireBrowserBoot(previousBootIdentity);
+  serverBootIdentity = verdict.boot;
+  browserBootObservationSeq += 1;
+  browserContextObservationSeq += 1;
+  recordBrowserOnlineObservation();
   if (serverRestartInProgress) return false;
   resetServerActionControls();
   setServerActionStatus("Server restarted and reconnected.", "success");
@@ -52582,11 +53250,14 @@ async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {
     const message = `Restarting… waiting for changed server identity (${remainingSeconds}s remaining)`;
     setServerActionStatus(message, "warn");
     setServerRestartOverlay(true, message);
+    const probeToken = captureBrowserContextRequestToken();
     try {
       const health = await api("/api/health", { scoped: false });
-      if (!health.bootIdentity || health.bootIdentity === previousBootIdentity) continue;
-      if (previousBootIdentity) retiredServerBootIdentities.add(previousBootIdentity);
-      serverBootIdentity = health.bootIdentity;
+      if (!health?.bootIdentity || health.bootIdentity === previousBootIdentity || isBrowserBootRetired(health.bootIdentity)) continue;
+      const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+      if (!verdict.accept) continue;
+      if (previousBootIdentity) retireBrowserBoot(previousBootIdentity);
+      noteServerBootIdentity(verdict.boot, { reconcile: false, requestToken: probeToken });
       setBackendOffline(false);
       await initializeTabs();
       setServerRestartOverlay(false);
@@ -52594,7 +53265,9 @@ async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {
       addEvent("Pi Web UI server restarted with a changed boot identity", "warn");
       return true;
     } catch (error) {
-      setBackendOffline(true, error);
+      if (!isStaleBrowserHealthFailure(probeToken)) {
+        setBackendOffline(true, error);
+      }
     }
   }
   return false;
@@ -54098,6 +54771,10 @@ function handleEvent(event) {
     handleWorkspaceSavedEvent(event);
     return;
   }
+  if (event?.type === "webui_workspace_deleted") {
+    handleWorkspaceDeletedEvent(event);
+    return;
+  }
   if (event?.type === "webui_tab_closing" && event?.reason === "workspace_switch") {
     void handleWorkspaceSwitchTabClosingEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
     return;
@@ -54139,8 +54816,19 @@ function handleEvent(event) {
   if (["webui_connected", "agent_end", "message_end", "tool_execution_end"].includes(event.type)) activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext));
   switch (event.type) {
     case "webui_connected": {
+      if (event.bootIdentity && isBrowserBootRetired(event.bootIdentity)) break;
+      if (event.organization) {
+        const greetingVerdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
+          allowBootChange: true,
+          allowCatalogChange: true,
+          allowActivationChange: true,
+          allowDegradedRevisionLag: true,
+        });
+        if (greetingVerdict.stale && !greetingVerdict.drift) break;
+      }
       const connectedTabId = event.tabId || activeTabId;
       sessionStreamState = "open";
+      recordBrowserOnlineObservation();
       syncTabPolling();
       const resumedWithFreshSnapshot = eventStreamPausedForBackground && backgroundReconnectSnapshotFresh;
       eventStreamPausedForBackground = false;
@@ -54643,6 +55331,7 @@ function handleSessionStreamError() {
   fallbackStreamDerivedOutput("disconnect");
   if (compactOutputActive()) compactLiveScheduler.flushNow();
   addEvent("event stream disconnected; browser will retry", "warn");
+  const probeToken = captureBrowserContextRequestToken();
   const bounded = createBoundedFetchSignal({ timeoutMs: HEALTH_PROBE_TIMEOUT_MS });
   fetch("/api/health", { cache: "no-store", signal: bounded.signal })
     .then(async (response) => {
@@ -54653,10 +55342,18 @@ function handleSessionStreamError() {
         timeoutMs: bounded.timeoutMs,
         timeoutError: bounded.timeoutError,
       });
-      if (health?.bootIdentity) noteServerBootIdentity(health.bootIdentity);
+      if (health?.bootIdentity) {
+        const verdict = evaluateIncomingBrowserBoot(health.bootIdentity, { requestToken: probeToken });
+        if (!verdict.accept) return;
+        noteServerBootIdentity(verdict.boot, { requestToken: probeToken });
+      } else if (isStaleBrowserHealthFailure(probeToken)) {
+        return;
+      }
+      recordBrowserOnlineObservation();
       if (backendOffline) setBackendOffline(false);
     })
     .catch((error) => {
+      if (isStaleBrowserHealthFailure(probeToken) || sessionStreamState === "open") return;
       const failure = bounded.didTimeout() ? bounded.timeoutError() : error;
       setBackendOffline(true, failure);
     })

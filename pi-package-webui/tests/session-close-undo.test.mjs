@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines } from '../public/session-sidebar-actions.mjs';
 import { SESSION_ORGANIZATION_STORAGE_KEY, createSessionCatalogIndex, createSessionOrganization, sameSessionPath, sessionPathKey } from '../public/session-organization.mjs';
 import { createSessionOrganizationSync, normalizeOrganizationTarget, organizationTargetKey, stripWireTarget } from '../public/session-organization-sync.mjs';
+import { sameSidebarContextScope } from '../public/sidebar-context-policy.mjs';
 import { createSessionShelfState, SESSION_SHELF_STORAGE_KEY } from '../public/session-shelf-state.mjs';
 
 // Runs the real app.js close, Undo and sidebar projection code against the
@@ -257,7 +258,7 @@ function sharedFixture() {
     assert: sandboxAssert, structuredClone, AbortController, setTimeout, clearTimeout,
     closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines,
     sameSessionPath, sessionPathKey, createSessionCatalogIndex, createSessionOrganizationSync,
-    normalizeOrganizationTarget, organizationTargetKey, stripWireTarget,
+    normalizeOrganizationTarget, organizationTargetKey, stripWireTarget, sameSidebarContextScope,
     sessionOrganization: createSessionOrganization({ storage }),
     sessionShelfState: createSessionShelfState({ storage }),
     legacyOrgRaw: () => storage.getItem(SESSION_ORGANIZATION_STORAGE_KEY),

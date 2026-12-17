@@ -17,6 +17,12 @@ import {
   sessionPathKey,
 } from "./session-organization.mjs";
 import {
+  evaluateSidebarContextTransition,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+} from "./sidebar-context-policy.mjs";
+import {
   MAX_ORGANIZATION_BATCH_BYTES,
   MAX_ORGANIZATION_BATCH_ITEMS,
   SESSION_ORGANIZATION_IMPORT_PROGRESS_KEY,
@@ -117,8 +123,7 @@ function responseMatchesContext(data, expectedContext) {
 }
 
 function scopeCatalogKey(ctx) {
-  if (!ctx) return "";
-  return `${ctx.boot}\u0000${ctx.catalogId}`;
+  return sidebarCatalogKey(ctx);
 }
 
 function isAbortError(error) {
@@ -163,35 +168,7 @@ function isUncertainWriteFailure(error) {
 }
 
 function normalizeContext(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const boot = typeof input.boot === "string" ? input.boot.trim() : "";
-  const catalogId = typeof input.catalogId === "string" ? input.catalogId.trim() : "";
-  const workspaceId = typeof input.workspaceId === "string" ? input.workspaceId.trim() : "";
-  const initialWorkspaceId = typeof input.initialWorkspaceId === "string" ? input.initialWorkspaceId.trim() : workspaceId;
-  const activationGeneration = input.activationGeneration;
-  const revision = Number.isSafeInteger(input.revision) && input.revision >= 0 ? input.revision : 0;
-  if (!boot || !catalogId || !workspaceId || !Number.isSafeInteger(activationGeneration) || activationGeneration < 1) {
-    return null;
-  }
-  const readOnly = input.readOnly === true || input.status === "degraded";
-  const status = readOnly ? "degraded" : (input.status === "ready" ? "ready" : "ready");
-  return {
-    boot,
-    catalogId,
-    workspaceId,
-    initialWorkspaceId: initialWorkspaceId || workspaceId,
-    activationGeneration,
-    revision,
-    status,
-    readOnly,
-    errorCode: typeof input.errorCode === "string" && input.errorCode ? input.errorCode : null,
-    sourceNamedWorkspaceId: typeof input.sourceNamedWorkspaceId === "string" && input.sourceNamedWorkspaceId
-      ? input.sourceNamedWorkspaceId
-      : null,
-    sourceNamedRevisionId: typeof input.sourceNamedRevisionId === "string" && input.sourceNamedRevisionId
-      ? input.sourceNamedRevisionId
-      : null,
-  };
+  return normalizeSidebarOrganizationContext(input);
 }
 
 function exactIdentityKey(target) {
@@ -204,11 +181,7 @@ function exactIdentityKey(target) {
 }
 
 function sameContextScope(left, right) {
-  if (!left || !right) return false;
-  return left.boot === right.boot
-    && left.catalogId === right.catalogId
-    && left.workspaceId === right.workspaceId
-    && left.activationGeneration === right.activationGeneration;
+  return sameSidebarContextScope(left, right);
 }
 
 function normalizeServerRecord(raw) {
@@ -925,16 +898,19 @@ export function createSessionOrganizationSync({
     }
     const responseContext = normalizeContext(data);
     if (!responseContext || !sameContextScope(context, responseContext)) {
-      const isOlderOrSuperseded = Boolean(
-        responseContext
-        && (
-          supersededBoots.has(responseContext.boot)
-          || (responseContext.boot === context.boot
-            && responseContext.catalogId === context.catalogId
-            && responseContext.activationGeneration < context.activationGeneration)
-        ),
-      );
-      if (!isOlderOrSuperseded) {
+      const verdict = responseContext
+        ? evaluateSidebarContextTransition({
+            current: context,
+            incoming: responseContext,
+            retiredBoots: supersededBoots,
+            highestActivationByCatalog,
+            allowBootChange: false,
+            allowCatalogChange: false,
+            allowActivationChange: false,
+            allowDegradedRevisionLag: true,
+          })
+        : null;
+      if (!verdict || verdict.drift || !verdict.stale) {
         safeNotifyContextDrift({
           reason: "snapshot_context_mismatch",
           expected: { ...context },
@@ -1597,16 +1573,19 @@ export function createSessionOrganizationSync({
 
     if (!responseMatchesContext(responseData, context)) {
       const responseCtx = normalizeContext(responseData);
-      const isOlderOrSuperseded = Boolean(
-        responseCtx
-        && (
-          supersededBoots.has(responseCtx.boot)
-          || (responseCtx.boot === context.boot
-            && responseCtx.catalogId === context.catalogId
-            && responseCtx.activationGeneration < context.activationGeneration)
-        ),
-      );
-      if (!isOlderOrSuperseded) {
+      const verdict = responseCtx
+        ? evaluateSidebarContextTransition({
+            current: context,
+            incoming: responseCtx,
+            retiredBoots: supersededBoots,
+            highestActivationByCatalog,
+            allowBootChange: false,
+            allowCatalogChange: false,
+            allowActivationChange: false,
+            allowDegradedRevisionLag: true,
+          })
+        : null;
+      if (!verdict || verdict.drift || !verdict.stale) {
         safeNotifyContextDrift({
           reason: "mutation_response_context_mismatch",
           expected: { ...context },
@@ -2295,35 +2274,32 @@ export function createSessionOrganizationSync({
         return { supported: false, changed: wasSupported };
       }
 
-      const next = normalizeContext(rawContext);
-      if (!next) return { supported, changed: false, invalid: true };
-
-      if (supersededBoots.has(next.boot)) {
+      const verdict = evaluateSidebarContextTransition({
+        current: context,
+        incoming: rawContext,
+        retiredBoots: supersededBoots,
+        highestActivationByCatalog,
+        allowBootChange: true,
+        allowCatalogChange: true,
+        allowActivationChange: true,
+        allowDegradedRevisionLag: true,
+      });
+      if (verdict.invalid) return { supported, changed: false, invalid: true };
+      if (!verdict.accept) {
+        if (verdict.reason === "workspace_mismatch_same_activation" && context) {
+          safeNotifyContextDrift({
+            reason: "workspace_activation_mismatch",
+            expected: { ...context },
+            actual: normalizeContext(rawContext),
+          });
+        }
         return { supported, changed: false, stale: true };
       }
+      const next = verdict.next;
 
       if (!sameContextScope(context, next)) {
-        if (context) {
-          if (next.boot === context.boot && next.catalogId === context.catalogId) {
-            if (next.activationGeneration < context.activationGeneration) {
-              return { supported, changed: false, stale: true };
-            }
-            if (next.activationGeneration === context.activationGeneration) {
-              safeNotifyContextDrift({
-                reason: "workspace_activation_mismatch",
-                expected: { ...context },
-                actual: next,
-              });
-              return { supported, changed: false, stale: true };
-            }
-          }
-          const highestSeenForCatalog = highestActivationByCatalog.get(scopeCatalogKey(next)) ?? 0;
-          if (next.activationGeneration < highestSeenForCatalog) {
-            return { supported, changed: false, stale: true };
-          }
-          if (next.boot !== context.boot) {
-            rememberBoundedSet(supersededBoots, context.boot, MAX_SUPERSEDED_BOOTS);
-          }
+        if (context && verdict.retiresPreviousBoot) {
+          rememberBoundedSet(supersededBoots, context.boot, MAX_SUPERSEDED_BOOTS);
         }
 
         contextEpoch += 1;
@@ -2360,9 +2336,6 @@ export function createSessionOrganizationSync({
 
       const prevDegraded = isContextDegraded();
       const nextDegraded = isContextDegraded(next);
-      if (!nextDegraded && next.revision < context.revision) {
-        return { supported: true, changed: false, stale: true };
-      }
       if (next.revision > highestObservedRevision) {
         highestObservedRevision = next.revision;
       }
@@ -2403,22 +2376,27 @@ export function createSessionOrganizationSync({
     applyServerRecord(rawRecord, { target: rawTarget = null, context: rawContext = null, revision = null } = {}) {
       if (disposed || !supported || !context) return false;
       if (rawContext !== null && rawContext !== undefined) {
-        const nextCtx = normalizeContext(rawContext);
-        if (!nextCtx) return false;
-        if (!sameContextScope(context, nextCtx)) {
-          const isAheadSameCatalog = !supersededBoots.has(nextCtx.boot)
-            && nextCtx.boot === context.boot
-            && nextCtx.catalogId === context.catalogId
-            && nextCtx.activationGeneration > context.activationGeneration;
-          if (isAheadSameCatalog) {
+        const verdict = evaluateSidebarContextTransition({
+          current: context,
+          incoming: rawContext,
+          retiredBoots: supersededBoots,
+          highestActivationByCatalog,
+          allowBootChange: false,
+          allowCatalogChange: false,
+          allowActivationChange: false,
+          allowDegradedRevisionLag: true,
+        });
+        if (!verdict.accept) {
+          if (verdict.drift && verdict.reason === "activation_ahead") {
             safeNotifyContextDrift({
               reason: "record_activation_ahead",
               expected: { ...context },
-              actual: nextCtx,
+              actual: normalizeContext(rawContext),
             });
           }
           return false;
         }
+        const nextCtx = verdict.next;
         if (nextCtx.readOnly || nextCtx.status === "degraded") {
           enterDegradedMode(nextCtx.errorCode || "STORE_READ_ONLY", {
             sourceNamedWorkspaceId: nextCtx.sourceNamedWorkspaceId,
@@ -2496,18 +2474,30 @@ export function createSessionOrganizationSync({
         || !Number.isSafeInteger(event.revision) || event.revision < 0) {
         return { ignored: true, reason: "invalid-event" };
       }
-      if (event.boot !== context.boot || event.catalogId !== context.catalogId) {
+      const verdict = evaluateSidebarContextTransition({
+        current: context,
+        incoming: event,
+        retiredBoots: supersededBoots,
+        highestActivationByCatalog,
+        allowBootChange: false,
+        allowCatalogChange: false,
+        allowActivationChange: false,
+      });
+      if (!verdict.accept) {
+        if (verdict.reason === "activation_ahead") {
+          safeNotifyContextDrift({ reason: "activation_ahead", event: { ...event } });
+          return { ignored: true, reason: "activation-ahead" };
+        }
+        if (verdict.reason === "stale_activation") {
+          return { ignored: true, reason: "stale-activation" };
+        }
+        if (verdict.reason === "workspace_mismatch_same_activation") {
+          return { ignored: true, reason: "workspace-mismatch" };
+        }
+        if (verdict.reason === "stale_revision") {
+          return { ignored: true, reason: "already-applied" };
+        }
         return { ignored: true, reason: "context-mismatch" };
-      }
-      if (event.activationGeneration < context.activationGeneration) {
-        return { ignored: true, reason: "stale-activation" };
-      }
-      if (event.activationGeneration > context.activationGeneration) {
-        safeNotifyContextDrift({ reason: "activation_ahead", event: { ...event } });
-        return { ignored: true, reason: "activation-ahead" };
-      }
-      if (event.workspaceId !== context.workspaceId) {
-        return { ignored: true, reason: "workspace-mismatch" };
       }
       if (!needsAuthoritativeRecovery && event.revision <= highestObservedRevision && loadedRevision !== null && event.revision <= loadedRevision) {
         return { ignored: true, reason: "already-applied" };

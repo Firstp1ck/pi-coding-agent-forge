@@ -6,6 +6,15 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 
 import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "../public/sidebar-context-policy.mjs";
+import {
   AUTOMATIC_WORKSPACE_SLOT_ID,
   WORKSPACE_DRAFT_STORAGE_KEY,
   buildWorkspaceLoadBody,
@@ -217,6 +226,15 @@ function createWorkspaceHarness({
   ];
 
   const optionalSigs = [
+    "function browserRetiredBootSets(",
+    "function isBrowserBootRetired(",
+    "function retireBrowserBoot(",
+    "function recordBrowserOnlineObservation(",
+    "function recordAcceptedSidebarContext(",
+    "function captureBrowserContextRequestToken(",
+    "function evaluateIncomingBrowserOrganizationContext(",
+    "function evaluateIncomingBrowserBoot(",
+    "function isStaleBrowserHealthFailure(",
     "function markWorkspaceGroupActivationHandled(",
     "function hasHandledWorkspaceGroupActivation(",
     "function storedTerminalCustomGroupActivationKey(",
@@ -271,6 +289,13 @@ function createWorkspaceHarness({
     buildWorkspaceLoadBody,
     buildWorkspaceSaveBody,
     normalizeWorkspaceOrganizationContext,
+    evaluateBootObservation,
+    evaluateSidebarContextTransition,
+    isStaleHealthProbeResult,
+    normalizeSidebarOrganizationContext,
+    sameSidebarContextScope,
+    sidebarCatalogKey,
+    sidebarContextScopeKey,
     readLegacyBrowserDraftSources,
     resolveTabConversationIdentity,
     closeConfirmationSnapshot,
@@ -287,6 +312,13 @@ function createWorkspaceHarness({
     savedWorkspacesError: "",
     workspaceOrganizationContext: null,
     retiredWorkspaceOrganizationBoots: new Set(),
+    highestSidebarActivationByCatalog: new Map(),
+    browserBootObservationSeq: 0,
+    browserContextObservationSeq: 0,
+    browserOnlineObservationSeq: 0,
+    savedWorkspacesRequestSerial: 0,
+    savedWorkspacesRefreshContextSeq: 0,
+    workspaceDeleteRequestSerial: 0,
     workspaceOrganizationListeners: new Set(),
     sharedWorkspacePresenceProvider: null,
     reportedDegradedWorkspaceKey: "",

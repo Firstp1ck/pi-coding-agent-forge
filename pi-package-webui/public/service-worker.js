@@ -58,6 +58,7 @@ const APP_SHELL = [
   "/session-shelf-state.mjs",
   "/session-shelves.mjs",
   "/session-organization.mjs",
+  "/sidebar-context-policy.mjs",
   "/session-organization-sync.mjs",
   "/session-organization-migration.mjs",
   "/session-context-menu.mjs",

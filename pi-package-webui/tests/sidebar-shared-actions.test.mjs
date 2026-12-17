@@ -16,6 +16,11 @@ import {
   organizationTargetKey,
   stripWireTarget,
 } from '../public/session-organization-sync.mjs';
+import {
+  evaluateSidebarContextTransition,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+} from '../public/sidebar-context-policy.mjs';
 import { createSessionShelfState, SESSION_SHELF_STORAGE_KEY } from '../public/session-shelf-state.mjs';
 import * as actions from '../public/session-sidebar-actions.mjs';
 
@@ -30,6 +35,7 @@ function extract(name) {
 }
 
 const extractedFunctions = [
+  'browserRetiredBootSets', 'isBrowserBootRetired', 'evaluateIncomingBrowserOrganizationContext',
   'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly',
   'currentSidebarOrganizationScopeKey', 'isSidebarOrganizationScopeStale', 'guardSharedSidebarMutation',
   'sameOrganizationContextScope',
@@ -148,6 +154,9 @@ function createFixture({ denied = false, initialStorage = {}, legacyMode = false
     ...actions,
     SESSION_ORGANIZATION_STORAGE_KEY,
     SESSION_SHELF_STORAGE_KEY,
+    evaluateSidebarContextTransition,
+    sameSidebarContextScope,
+    sidebarCatalogKey,
     storageWrites: () => [...storage.writes],
     legacyOrgRaw: () => { try { return storage.getItem(SESSION_ORGANIZATION_STORAGE_KEY); } catch { return null; } },
     legacyShelfRaw: () => { try { return storage.getItem(SESSION_SHELF_STORAGE_KEY); } catch { return null; } },
@@ -209,6 +218,7 @@ let workspaceOrg = ${legacyMode ? 'null' : `{
 const getWorkspaceOrganizationContext = () => (workspaceOrg ? { ...workspaceOrg } : null);
 const isWorkspaceOrganizationSupported = () => Boolean(workspaceOrg);
 const isWorkspaceOrganizationDegraded = () => Boolean(workspaceOrg && (workspaceOrg.readOnly || workspaceOrg.status === 'degraded'));
+const highestSidebarActivationByCatalog = new Map();
 const workspaceContextOwnershipKey = (org = workspaceOrg) => org ? [org.boot, org.catalogId, org.workspaceId, org.activationGeneration].join('\\0') : 'legacy';
 const normalizeWorkspaceOrganizationContext = raw => (raw && typeof raw === 'object' ? { ...raw } : null);
 function adoptWorkspaceOrganizationContext(next) {

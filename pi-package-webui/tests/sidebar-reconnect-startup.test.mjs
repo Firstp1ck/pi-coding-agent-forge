@@ -5,6 +5,15 @@ import { test } from "node:test";
 import { createAttentionScheduler, createHistoryVersionWatcher } from "../public/session-attention-scheduler.mjs";
 import { createSessionEventStream } from "../public/platform-event-stream.mjs";
 import { createSessionOrganizationSync, normalizeOrganizationTarget, stripWireTarget } from "../public/session-organization-sync.mjs";
+import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "../public/sidebar-context-policy.mjs";
 import { normalizeWorkspaceOrganizationContext } from "../public/workspace-draft-store.mjs";
 
 const appSource = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
@@ -25,6 +34,15 @@ const extracted = [
   "initialTabId",
   "isSidebarOrganizationShared",
   "isSidebarOrganizationReadOnly",
+  "browserRetiredBootSets",
+  "isBrowserBootRetired",
+  "retireBrowserBoot",
+  "recordBrowserOnlineObservation",
+  "recordAcceptedSidebarContext",
+  "captureBrowserContextRequestToken",
+  "evaluateIncomingBrowserOrganizationContext",
+  "evaluateIncomingBrowserBoot",
+  "isStaleBrowserHealthFailure",
   "currentSidebarOrganizationScopeKey",
   "isSidebarOrganizationScopeStale",
   "sameOrganizationContextScope",
@@ -163,6 +181,13 @@ function createHarness(t, {
     normalizeOrganizationTarget,
     stripWireTarget,
     normalizeWorkspaceOrganizationContext,
+    evaluateBootObservation,
+    evaluateSidebarContextTransition,
+    isStaleHealthProbeResult,
+    normalizeSidebarOrganizationContext,
+    sameSidebarContextScope,
+    sidebarCatalogKey,
+    sidebarContextScopeKey,
     server,
     apiLog,
     commandLog,
@@ -199,6 +224,12 @@ let sessionStreamState = "closed";
 let serverBootIdentity = "";
 const retiredServerBootIdentities = new Set();
 const retiredWorkspaceOrganizationBoots = new Set();
+const highestSidebarActivationByCatalog = new Map();
+let browserBootObservationSeq = 0;
+let browserContextObservationSeq = 0;
+let browserOnlineObservationSeq = 0;
+let retryServerConnectionSerial = 0;
+let webuiVersionRefreshBootSeq = 0;
 let serverRestartInProgress = false;
 let backendOffline = false;
 let initialTabsLoadSucceeded = false;
@@ -360,28 +391,22 @@ function adoptWorkspaceOrganizationContext(rawOrg, { tabsSnapshot = tabs, allowB
     handleWorkspaceOrganizationChanged({ previous: prev, current: null, tabs: tabsSnapshot });
     return { accepted: true, transition: prev ? "cleared" : "none", previousContext: prev, currentContext: null };
   }
-  if (retiredWorkspaceOrganizationBoots.has(next.boot) || retiredServerBootIdentities.has(next.boot)) {
-    return { accepted: false, transition: "rejected", previousContext: prev, currentContext: prev };
+  const verdict = evaluateIncomingBrowserOrganizationContext(next, {
+    allowBootChange,
+    allowCatalogChange: true,
+    allowActivationChange: true,
+    allowDegradedRevisionLag: true,
+  });
+  if (!verdict.accept) {
+    return { accepted: false, transition: "rejected", reason: verdict.reason, previousContext: prev, currentContext: prev };
   }
-  if (prev && next.boot !== prev.boot) {
-    if (!allowBootChange) return { accepted: false, transition: "rejected", previousContext: prev, currentContext: prev };
-    retiredWorkspaceOrganizationBoots.add(prev.boot);
-  }
-  if (prev && prev.boot === next.boot && prev.catalogId === next.catalogId && next.activationGeneration < prev.activationGeneration) {
-    return { accepted: false, transition: "rejected", previousContext: prev, currentContext: prev };
-  }
-  if (prev && sameOrganizationContextScope(prev, next) && !next.readOnly && next.revision < prev.revision) {
-    return { accepted: false, transition: "rejected", previousContext: prev, currentContext: prev };
-  }
-  const transition = !prev ? "initial"
-    : prev.boot !== next.boot ? "boot"
-    : prev.catalogId !== next.catalogId ? "catalog"
-    : prev.workspaceId !== next.workspaceId ? "workspace"
-    : prev.activationGeneration !== next.activationGeneration ? "activation"
-    : "same";
-  workspaceOrganizationContext = next;
-  handleWorkspaceOrganizationChanged({ previous: prev, current: { ...next }, tabs: tabsSnapshot });
-  return { accepted: true, transition, previousContext: prev, currentContext: { ...next } };
+  workspaceOrganizationContext = verdict.next;
+  recordAcceptedSidebarContext(workspaceOrganizationContext, {
+    retiresPreviousBoot: verdict.retiresPreviousBoot,
+    previousBoot: prev?.boot || "",
+  });
+  handleWorkspaceOrganizationChanged({ previous: prev, current: { ...workspaceOrganizationContext }, tabs: tabsSnapshot });
+  return { accepted: true, transition: verdict.transition, previousContext: prev, currentContext: { ...workspaceOrganizationContext } };
 }
 
 let renders = 0;

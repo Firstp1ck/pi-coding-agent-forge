@@ -9,6 +9,15 @@ import { createSessionComposerStore } from "../public/session-composer-store.mjs
 import { SESSION_ORGANIZATION_STORAGE_KEY } from "../public/session-organization.mjs";
 import { SESSION_SHELF_STORAGE_KEY } from "../public/session-shelf-state.mjs";
 import {
+  evaluateBootObservation,
+  evaluateSidebarContextTransition,
+  isStaleHealthProbeResult,
+  normalizeSidebarOrganizationContext,
+  sameSidebarContextScope,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "../public/sidebar-context-policy.mjs";
+import {
   AUTOMATIC_WORKSPACE_SLOT_ID,
   WORKSPACE_DRAFT_LIMITS,
   WORKSPACE_DRAFT_STORAGE_KEY,
@@ -802,6 +811,15 @@ function createAppUiHarness({ mem, apiHandler, now = () => 1000, mobile = false 
 
   // Include any helper functions added in app.js for prompt ownership / workspace load tracking.
   for (const optionalSig of [
+    "function browserRetiredBootSets(",
+    "function isBrowserBootRetired(",
+    "function retireBrowserBoot(",
+    "function recordBrowserOnlineObservation(",
+    "function recordAcceptedSidebarContext(",
+    "function captureBrowserContextRequestToken(",
+    "function evaluateIncomingBrowserOrganizationContext(",
+    "function evaluateIncomingBrowserBoot(",
+    "function isStaleBrowserHealthFailure(",
     "function workspaceContextOwnershipKey(",
     "function workspaceActivationKey(",
     "function currentPromptInputOwner(",
@@ -867,6 +885,13 @@ function createAppUiHarness({ mem, apiHandler, now = () => 1000, mobile = false 
     buildWorkspaceLoadBody,
     buildWorkspaceSaveBody,
     normalizeWorkspaceOrganizationContext,
+    evaluateBootObservation,
+    evaluateSidebarContextTransition,
+    isStaleHealthProbeResult,
+    normalizeSidebarOrganizationContext,
+    sameSidebarContextScope,
+    sidebarCatalogKey,
+    sidebarContextScopeKey,
     readLegacyBrowserDraftSources,
     resolveTabConversationIdentity,
     tabs: [],
@@ -878,6 +903,13 @@ function createAppUiHarness({ mem, apiHandler, now = () => 1000, mobile = false 
     savedWorkspacesError: "",
     workspaceOrganizationContext: null,
     retiredWorkspaceOrganizationBoots: new Set(),
+    highestSidebarActivationByCatalog: new Map(),
+    browserBootObservationSeq: 0,
+    browserContextObservationSeq: 0,
+    browserOnlineObservationSeq: 0,
+    savedWorkspacesRequestSerial: 0,
+    savedWorkspacesRefreshContextSeq: 0,
+    workspaceDeleteRequestSerial: 0,
     workspaceOrganizationListeners: new Set(),
     reportedDegradedWorkspaceKey: "",
     workspaceSaveRequestSerial: 0,
