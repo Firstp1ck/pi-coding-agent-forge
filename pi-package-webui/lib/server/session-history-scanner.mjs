@@ -552,12 +552,16 @@ function matches(a, b) {
     a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 }
 
+function isMissingFolderError(error) {
+  return error?.code === "ENOENT" || error?.code === "ENOTDIR";
+}
+
 export async function sessionFolderMissing(cwd) {
   try {
     return !(await stat(cwd)).isDirectory();
   } catch (error) {
     // Permission and transient I/O failures do not establish that a folder is gone.
-    return error.code === "ENOENT" || error.code === "ENOTDIR";
+    return isMissingFolderError(error);
   }
 }
 
@@ -904,13 +908,23 @@ export async function scanSessionHistoryCatalog({
   const checkFoldersBatch = async (cwds) => {
     if (checkFolder === sessionFolderMissing) {
       await runCallbackPool(cwds, FOLDER_CHECK_CONCURRENCY, isStale, (cwd, _index, done) => {
-        statCb(cwd, (error, stats) => {
-          const missing = error
-            ? (error.code === "ENOENT" || error.code === "ENOTDIR")
-            : !stats.isDirectory();
-          folderMissingResults.set(cwd, missing);
+        // Guard against synchronous path-validation throws (e.g. NUL bytes) so
+        // warm scans match sessionFolderMissing and each pool item settles once.
+        let completed = false;
+        try {
+          statCb(cwd, (error, stats) => {
+            if (completed) return;
+            completed = true;
+            const missing = error ? isMissingFolderError(error) : !stats.isDirectory();
+            folderMissingResults.set(cwd, missing);
+            done();
+          });
+        } catch (error) {
+          if (completed) return;
+          completed = true;
+          folderMissingResults.set(cwd, isMissingFolderError(error));
           done();
-        });
+        }
       });
       return;
     }

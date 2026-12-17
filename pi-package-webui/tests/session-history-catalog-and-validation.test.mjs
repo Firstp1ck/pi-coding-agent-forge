@@ -2479,3 +2479,156 @@ test("flat discovery preserves localeCompare tie order when sortTime matches", a
     .map((name) => name.replace(/\.jsonl$/, ""));
   assert.deepEqual(catalog.sessions.map((s) => s.id), expectedOrder);
 });
+
+test("warm scan handles malformed NUL-byte absolute cwd like sessionFolderMissing across first and later folder-check batches", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-nul-cwd-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  // 1. Minimal reproduction: one valid session beside one session whose absolute
+  //    cwd contains a NUL byte (plus a missing-folder neighbor), across cold,
+  //    in-memory warm, and fresh-instance persisted disk-cache warm scans.
+  const smallSessDir = path.join(base, "small-sessions");
+  const smallGoodDir = path.join(base, "small-good");
+  const smallMissingDir = path.join(base, "small-missing");
+  const smallCacheFile = path.join(base, "small-cache.v1.json");
+  await mkdir(smallSessDir);
+  await mkdir(smallGoodDir);
+
+  const smallGoodFile = path.join(smallSessDir, "good.jsonl");
+  const smallNulFile = path.join(smallSessDir, "nul-cwd.jsonl");
+  const smallMissingFile = path.join(smallSessDir, "missing.jsonl");
+  const smallNulCwd = path.join(base, "bad\0dir");
+
+  await writeFile(smallGoodFile, makeSessionContent({ id: "good", cwd: smallGoodDir, prompt: "Good session", ts: "2026-03-01T10:00:00.000Z" }));
+  await writeFile(smallNulFile, makeSessionContent({ id: "nul-cwd", cwd: smallNulCwd, prompt: "Malformed cwd session", ts: "2026-03-01T11:00:00.000Z" }));
+  await writeFile(smallMissingFile, makeSessionContent({ id: "missing", cwd: smallMissingDir, prompt: "Missing folder session", ts: "2026-03-01T12:00:00.000Z" }));
+  await delay(40);
+
+  const smallScans = [];
+  const smallHistory = createSessionHistory({
+    root: smallSessDir,
+    customDir: smallSessDir,
+    cacheFile: smallCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => smallScans.push(path.basename(file)),
+  });
+
+  const smallCold = await smallHistory.listCatalog();
+  await smallHistory.flushCache();
+  assert.equal(smallCold.complete, true);
+  assert.deepEqual(smallCold.sessions.map((s) => s.id), ["nul-cwd", "good"]);
+  assert.deepEqual(smallCold.hiddenPaths, [canonicalSessionPath(smallMissingFile)]);
+
+  smallScans.length = 0;
+  const smallWarm = await smallHistory.listCatalog();
+  assert.equal(smallWarm.complete, true);
+  assert.deepEqual(smallScans, [], "in-memory warm scan must not rescan unchanged files");
+  assert.deepEqual(smallWarm.sessions.map((s) => s.id), ["nul-cwd", "good"]);
+  assert.deepEqual(smallWarm.hiddenPaths, [canonicalSessionPath(smallMissingFile)]);
+
+  const restartScans = [];
+  const restartedHistory = createSessionHistory({
+    root: smallSessDir,
+    customDir: smallSessDir,
+    cacheFile: smallCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => restartScans.push(path.basename(file)),
+  });
+  const persistedWarm = await restartedHistory.listCatalog();
+  assert.equal(persistedWarm.complete, true);
+  assert.deepEqual(restartScans, [], "fresh-instance disk-cache warm scan must not rescan unchanged files");
+  assert.deepEqual(persistedWarm.sessions.map((s) => s.id), ["nul-cwd", "good"]);
+  assert.deepEqual(persistedWarm.hiddenPaths, [canonicalSessionPath(smallMissingFile)]);
+
+  // 2. Boundary beyond FOLDER_CHECK_CONCURRENCY (64): verify synchronous statCb
+  //    throws both in the initial pool pump (index 0) and in a later batch
+  //    dispatched from an async callback (index >= FOLDER_CHECK_CONCURRENCY),
+  //    with valid and missing neighbors before and after.
+  const batchSessDir = path.join(base, "batch-sessions");
+  const batchMissingDir = path.join(base, "batch-missing");
+  await mkdir(batchSessDir);
+
+  const fillerCount = FOLDER_CHECK_CONCURRENCY + 6;
+  const expectedVisibleIds = [];
+  const earlyNulCwd = path.join(base, "early\0nul");
+  const lateNulCwd = path.join(base, "late\0nul");
+  const afterGoodDir = path.join(base, "after-good");
+  await mkdir(afterGoodDir);
+
+  // Flat discovery sorts names descending; z-999 lands at index 0 (first batch),
+  // z-000..z-069 fill and exceed FOLDER_CHECK_CONCURRENCY, m-missing sits after
+  // them, and a-003/a-002/a-001 land strictly beyond the first batch.
+  await writeFile(
+    path.join(batchSessDir, "z-999-nul-early.jsonl"),
+    makeSessionContent({ id: "nul-early", cwd: earlyNulCwd, prompt: "Early NUL cwd" }),
+  );
+  expectedVisibleIds.push("nul-early");
+
+  for (let i = 0; i < fillerCount; i += 1) {
+    const label = String(i).padStart(3, "0");
+    const dir = path.join(base, `batch-good-${label}`);
+    await mkdir(dir);
+    const id = `good-${label}`;
+    await writeFile(
+      path.join(batchSessDir, `z-${label}.jsonl`),
+      makeSessionContent({ id, cwd: dir, prompt: `Batch good ${label}` }),
+    );
+    expectedVisibleIds.push(id);
+  }
+
+  const batchMissingFile = path.join(batchSessDir, "m-missing.jsonl");
+  await writeFile(
+    batchMissingFile,
+    makeSessionContent({ id: "batch-missing", cwd: batchMissingDir, prompt: "Batch missing" }),
+  );
+  await writeFile(
+    path.join(batchSessDir, "a-003-nul-late.jsonl"),
+    makeSessionContent({ id: "nul-late", cwd: lateNulCwd, prompt: "Late NUL cwd" }),
+  );
+  expectedVisibleIds.push("nul-late");
+  await writeFile(
+    path.join(batchSessDir, "a-002-good-after.jsonl"),
+    makeSessionContent({ id: "good-after", cwd: afterGoodDir, prompt: "Good after late NUL" }),
+  );
+  expectedVisibleIds.push("good-after");
+  await writeFile(
+    path.join(batchSessDir, "a-001-nul-last.jsonl"),
+    makeSessionContent({ id: "nul-last", cwd: path.join(base, "last\0nul"), prompt: "Final NUL cwd" }),
+  );
+  expectedVisibleIds.push("nul-last");
+  await delay(40);
+
+  expectedVisibleIds.sort();
+  const batchCache = new Map();
+  const batchCold = await scanSessionHistoryCatalog({
+    root: batchSessDir,
+    customDir: batchSessDir,
+    cache: batchCache,
+    withRevision: true,
+  });
+  assert.equal(batchCold.complete, true);
+  assert.deepEqual(batchCold.sessions.map((s) => s.id).sort(), expectedVisibleIds);
+  assert.deepEqual(batchCold.hiddenPaths, [canonicalSessionPath(batchMissingFile)]);
+  const cachedUniqueCwds = new Set(
+    [...batchCache.values()].map((entry) => entry.meta?.cwd || entry.meta?.missingFolderCwd).filter(Boolean),
+  );
+  assert.ok(
+    cachedUniqueCwds.size > FOLDER_CHECK_CONCURRENCY,
+    `expected more than ${FOLDER_CHECK_CONCURRENCY} unique cached cwds, got ${cachedUniqueCwds.size}`,
+  );
+
+  const batchWarmScans = [];
+  const batchWarm = await scanSessionHistoryCatalog({
+    root: batchSessDir,
+    customDir: batchSessDir,
+    cache: batchCache,
+    withRevision: true,
+    onFileScan: (file) => batchWarmScans.push(file),
+  });
+  assert.equal(batchWarm.complete, true);
+  assert.deepEqual(batchWarmScans, [], "multi-batch warm scan must not rescan unchanged files");
+  assert.deepEqual(batchWarm.sessions.map((s) => s.id).sort(), expectedVisibleIds);
+  assert.deepEqual(batchWarm.hiddenPaths, [canonicalSessionPath(batchMissingFile)]);
+});
