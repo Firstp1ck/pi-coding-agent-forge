@@ -1193,17 +1193,34 @@ const mainOutputLoadingRequests = new Set();
 let mainOutputLoadingRevealTimer = null;
 const MAIN_OUTPUT_LOADING_REVEAL_DELAY_MS = 120;
 let tabsRefreshSerial = 0;
+let tabsAuthoritativeApplyCount = 0;
+let sessionStreamState = "closed";
 const attentionScheduler = createAttentionScheduler({
   refresh: ({ signal }) => refreshTabs({ signal }),
   getState: () => ({ tabCount: tabs.length, working: hasWorkingTab(), visible: document.visibilityState !== "hidden", menuOpen: !!openTerminalTabGroupKey }),
   onError: (error) => addEvent(error.message || String(error), "error"),
 });
-// A selected draft has no event stream. With at most one idle terminal the
-// attention scheduler also stops polling, so check the history version here.
+function isSessionEventStreamOpen() {
+  if (sessionStreamState !== "open") return false;
+  const source = sessionEvents?.source;
+  if (!source) return false;
+  if (typeof EventSource !== "undefined" && typeof source.readyState === "number") {
+    return source.readyState === EventSource.OPEN;
+  }
+  return true;
+}
+function isHistoryVersionWatcherWanted() {
+  if (document.visibilityState === "hidden") return false;
+  if (tabs.length > 1 || hasWorkingTab()) return false;
+  if (!historyBoot && !isSidebarOrganizationShared()) return false;
+  // Cover zero/one idle tabs when a draft is selected or the active tab's SSE stream
+  // is absent/failed, including Classic and top-tab layouts without session shelves.
+  if (activeTabId && isSessionEventStreamOpen()) return false;
+  return true;
+}
 const historyVersionWatcher = createHistoryVersionWatcher({
   check: ({ signal }) => refreshTabs({ signal }),
-  isWanted: () => !activeTabId && tabs.length <= 1 && !hasWorkingTab()
-    && Boolean(historyBoot) && document.visibilityState !== "hidden" && usesSessionShelves(),
+  isWanted: isHistoryVersionWatcherWanted,
 });
 let tabsRenderFrame = null;
 let foregroundReconcileTimer = null;
@@ -1527,6 +1544,16 @@ let serverRestartInProgress = false;
 let updateRequestInProgress = false;
 let latestUpdateStatus = null;
 let serverBootIdentity = "";
+const retiredServerBootIdentities = new Set();
+let initialTabsLoadSucceeded = false;
+let initialStartupCatalogPromise = null;
+let activeStartupTabsRequest = null;
+let initializeTabsInProgressCount = 0;
+let observedExternalBootDuringStartup = false;
+let pendingExternalBootReconcile = false;
+let externalBootReconcileInFlight = false;
+let foregroundReconcileInFlight = null;
+let pendingForegroundReconcileReason = null;
 let updateStatusRefreshTimer = null;
 let updateNotificationHideTimer = null;
 let componentUpdatePollTimer = null;
@@ -11045,7 +11072,8 @@ async function retryServerConnection() {
     button.textContent = "Retrying…";
   }
   try {
-    await api("/api/health", { scoped: false });
+    const health = await api("/api/health", { scoped: false });
+    if (health?.bootIdentity) noteServerBootIdentity(health.bootIdentity, { reconcile: false });
   } catch (error) {
     setBackendOffline(true, error);
     addEvent("Pi Web UI server is still offline", "warn");
@@ -20221,6 +20249,41 @@ function isSidebarOrganizationReadOnly() {
     || sessionOrganizationSync.readOnly === true;
 }
 
+function currentSidebarOrganizationScopeKey() {
+  if (!isSidebarOrganizationShared()) return "";
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  if (!current) return "";
+  return typeof workspaceContextOwnershipKey === "function" ? workspaceContextOwnershipKey(current) : "";
+}
+
+function isSidebarOrganizationScopeStale({ expectedScopeKey = null, target = null } = {}) {
+  if (!isSidebarOrganizationShared()) return false;
+  if (typeof activeWorkspaceSwitchState !== "undefined" && activeWorkspaceSwitchState) return true;
+  const current = typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null;
+  const syncCtx = sessionOrganizationSync.context || null;
+  if (!current || !syncCtx || !sameOrganizationContextScope(current, syncCtx)) return true;
+  if (typeof retiredWorkspaceOrganizationBoots !== "undefined" && retiredWorkspaceOrganizationBoots.has(current.boot)) return true;
+  if (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.boot)) return true;
+  if (typeof serverBootIdentity === "string" && serverBootIdentity && current.boot !== serverBootIdentity) return true;
+  if (typeof sidebarOrgDriftState !== "undefined" && sidebarOrgDriftState?.inFlight) return true;
+  if (expectedScopeKey && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey(current) !== expectedScopeKey) return true;
+  if (target?.kind === "transient" && target.boot && target.boot !== current.boot) return true;
+  return false;
+}
+
+function guardSharedSidebarMutation({ expectedScopeKey = null, target = null } = {}) {
+  if (!isSidebarOrganizationShared()) return true;
+  if (isSidebarOrganizationReadOnly()) {
+    addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
+    return false;
+  }
+  if (isSidebarOrganizationScopeStale({ expectedScopeKey, target })) {
+    addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+    return false;
+  }
+  return true;
+}
+
 function sameOrganizationContextScope(left, right) {
   if (!left || !right) return false;
   return left.boot === right.boot
@@ -20572,8 +20635,9 @@ function handleSessionOrganizationContextDrift(info) {
     lastSidebarOrgDriftRefreshAt = 0;
   }
 
-  if (sidebarOrgDriftState.inFlight) {
-    // Coalesce concurrent drifts so a newer activation or context conflict is never dropped.
+  if (sidebarOrgDriftState.inFlight || (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest)) {
+    // Coalesce concurrent drifts so a newer activation or context conflict is never dropped,
+    // and never cancel an active startup request that still owns initial tab selection.
     const prevHinted = extractHintedScope(sidebarOrgDriftState.pending);
     const nextHinted = extractHintedScope(info);
     if (
@@ -20585,6 +20649,17 @@ function handleSessionOrganizationContextDrift(info) {
       || nextHinted.activationGeneration >= prevHinted.activationGeneration
     ) {
       sidebarOrgDriftState.pending = info;
+    }
+    if (!sidebarOrgDriftState.inFlight && typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest && !sidebarOrgDriftState.waitingForStartup) {
+      sidebarOrgDriftState.waitingForStartup = true;
+      void activeStartupTabsRequest.promise.catch(() => {}).finally(() => {
+        sidebarOrgDriftState.waitingForStartup = false;
+        const pending = sidebarOrgDriftState.pending;
+        sidebarOrgDriftState.pending = null;
+        if (pending && !activeWorkspaceSwitchState && !isSatisfiedByCurrent(pending)) {
+          handleSessionOrganizationContextDrift(pending);
+        }
+      });
     }
     return;
   }
@@ -20654,12 +20729,18 @@ function handleSessionOrganizationChangedEvent(event) {
 
 function handleSidebarOrganizationStreamGreeting(event) {
   if (!event || typeof event !== "object") return;
+  const retiredBoot = (boot) => Boolean(
+    boot && (
+      retiredWorkspaceOrganizationBoots.has(boot)
+      || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(boot))
+    ),
+  );
   if (event.organization) {
     const incoming = normalizeWorkspaceOrganizationContext(event.organization);
     if (!incoming) return;
     const current = getWorkspaceOrganizationContext();
     if (!current) {
-      if (!retiredWorkspaceOrganizationBoots.has(incoming.boot)) {
+      if (!retiredBoot(incoming.boot)) {
         handleSessionOrganizationContextDrift({ reason: "stream_greeting_ahead", actual: incoming });
       }
       return;
@@ -20679,7 +20760,7 @@ function handleSidebarOrganizationStreamGreeting(event) {
       }
       return;
     }
-    const isStale = retiredWorkspaceOrganizationBoots.has(incoming.boot)
+    const isStale = retiredBoot(incoming.boot)
       || (incoming.boot === current.boot
         && incoming.catalogId === current.catalogId
         && incoming.activationGeneration < current.activationGeneration);
@@ -20690,6 +20771,25 @@ function handleSidebarOrganizationStreamGreeting(event) {
   }
   if (isSidebarOrganizationShared()) {
     void sessionOrganizationSync.handleStreamOpen();
+  }
+}
+
+function handleSessionHistoryStreamGreeting(event) {
+  if (!event || typeof event !== "object") return;
+  const greetingBoot = typeof event.historyBoot === "string" ? event.historyBoot : "";
+  if (greetingBoot && typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(greetingBoot)) return;
+  if (greetingBoot && historyBoot && greetingBoot !== historyBoot) {
+    if (!activeWorkspaceSwitchState && !isSidebarOrganizationShared()) {
+      if (typeof activeStartupTabsRequest !== "undefined" && activeStartupTabsRequest) {
+        observedExternalBootDuringStartup = true;
+      } else {
+        void refreshTabs({ selectStored: false }).catch(() => {});
+      }
+    }
+    return;
+  }
+  if (greetingBoot && historyBoot === greetingBoot && Number.isFinite(event.historyVersion)) {
+    handleSessionHistoryChanged({ historyBoot: greetingBoot, historyVersion: event.historyVersion });
   }
 }
 
@@ -20742,6 +20842,10 @@ function handleDraftPromotedToTab({ tab, pinned } = {}) {
     addEvent("Started the thread, but sidebar storage is read-only so its pin could not be saved.", "warn");
     return;
   }
+  if (isSidebarOrganizationScopeStale({ target })) {
+    addEvent("Started the thread, but the sidebar workspace changed so its pin could not be saved.", "warn");
+    return;
+  }
   void sessionOrganizationSync.pin(target).then(handleSharedOrganizationActionResult);
 }
 
@@ -20772,6 +20876,10 @@ function getSidebarOrganizationConflicts() {
 
 async function retrySidebarOrganizationConflict(id) {
   if (!isSidebarOrganizationShared() || !id) return { ok: false, code: "UNSUPPORTED" };
+  if (isSidebarOrganizationScopeStale()) {
+    addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+    return { ok: false, code: "STALE_CONTEXT" };
+  }
   const conflict = sessionOrganizationSync.getConflicts().find(item => item.id === id);
   if (!conflict || typeof conflict.retry !== "function") return { ok: false, code: "NOT_RETRYABLE" };
   const result = await conflict.retry();
@@ -21251,6 +21359,7 @@ function projectSessionSidebar() {
       },
     });
     settledSessionIds = new Set([...projection.byKey.values()].filter(item => item.row.kind === "live" && item.section === "settled").map(item => item.row.tab.id));
+    projection.scopeKey = currentSidebarOrganizationScopeKey();
     sidebarProjection = projection;
     return sidebarProjection;
   }
@@ -21440,11 +21549,8 @@ function settleSavedSidebarRow(key, { focus = true } = {}) {
   }
   const { session } = item.row;
   if (isSidebarOrganizationShared()) {
-    if (isSidebarOrganizationReadOnly()) {
-      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-      return;
-    }
     const target = organizationTargetForSaved(session);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
     if (!target) {
       addEvent("This thread changed. Choose Settle again.", "error");
       return;
@@ -21472,11 +21578,8 @@ function unsettleSavedSidebarRow(key, { focus = true } = {}) {
   }
   const { session } = item.row;
   if (isSidebarOrganizationShared()) {
-    if (isSidebarOrganizationReadOnly()) {
-      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-      return;
-    }
     const target = organizationTargetForSaved(session);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
     if (!target) {
       addEvent("This thread changed. Choose Unsettle again.", "error");
       return;
@@ -21521,26 +21624,32 @@ function createTerminalTabSettlementButton(tab) {
   const shared = typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared();
   const sharedReadOnly = shared && typeof isSidebarOrganizationReadOnly === "function" && isSidebarOrganizationReadOnly();
   const sharedTarget = shared && typeof organizationTargetForTab === "function" ? organizationTargetForTab(tab) : null;
+  const capturedScopeKey = shared ? currentSidebarOrganizationScopeKey() : "";
+  const sharedStale = shared && isSidebarOrganizationScopeStale({ expectedScopeKey: capturedScopeKey, target: sharedTarget });
   const button = settled ? createUnsettleButton(title, targetKey) : make("button", "terminal-tab-settlement-button");
   if (!settled) {
     button.append(sessionMenuIcon(document, "settle"));
     button.type = "button";
     button.draggable = false;
     button.dataset.settlementAction = "settle";
-    button.disabled = ["input", "working"].includes(record.state) || sharedReadOnly || (shared && !sharedTarget);
+    button.disabled = ["input", "working"].includes(record.state) || sharedReadOnly || sharedStale || (shared && !sharedTarget);
     applyStyledTooltip(button, sharedReadOnly
       ? "Sidebar storage is read-only right now."
-      : shared && !sharedTarget
-        ? "Thread identity is still initializing."
-        : button.disabled
-          ? `Finish the current work or respond to pending input before settling ${title}.`
-          : `Settle ${title}. Move to Settled without closing or stopping it.`,
+      : sharedStale
+        ? "Sidebar workspace is refreshing."
+        : shared && !sharedTarget
+          ? "Thread identity is still initializing."
+          : button.disabled
+            ? `Finish the current work or respond to pending input before settling ${title}.`
+            : `Settle ${title}. Move to Settled without closing or stopping it.`,
       { ariaLabel: `Settle ${title}`, targetKey });
-  } else if (sharedReadOnly || (shared && !sharedTarget)) {
+  } else if (sharedReadOnly || sharedStale || (shared && !sharedTarget)) {
     button.disabled = true;
     applyStyledTooltip(button, sharedReadOnly
       ? "Sidebar storage is read-only right now."
-      : "Thread identity is still initializing.",
+      : sharedStale
+        ? "Sidebar workspace is refreshing."
+        : "Thread identity is still initializing.",
       { ariaLabel: `Unsettle ${title || "session"}`, targetKey });
   }
   button.addEventListener("click", event => {
@@ -21553,11 +21662,8 @@ function createTerminalTabSettlementButton(tab) {
       return;
     }
     if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()) {
-      if (isSidebarOrganizationReadOnly()) {
-        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-        return;
-      }
       const target = organizationTargetForTab(current);
+      if (!guardSharedSidebarMutation({ expectedScopeKey: capturedScopeKey || null, target })) return;
       if (!target) {
         addEvent("This thread is still initializing. Try again shortly.", "warn");
         return;
@@ -21697,7 +21803,9 @@ async function loadSavedSessions(serial) {
  * for a newer version; replayed or older events change nothing.
  */
 function handleSessionHistoryChanged(event) {
-  if (!historyBoot || !Number.isFinite(event?.historyVersion) || !newerHistoryVersion(event.historyVersion, historyVersion)) return;
+  if (!historyBoot || !Number.isFinite(event?.historyVersion)) return;
+  if (typeof event?.historyBoot === "string" && event.historyBoot && event.historyBoot !== historyBoot) return;
+  if (!newerHistoryVersion(event.historyVersion, historyVersion)) return;
   historyVersion = event.historyVersion;
   if (historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
     void refreshSavedSessions({ force: true }).then(() => renderTabs());
@@ -22063,10 +22171,14 @@ function sidebarOrganizationMenuItemState(id, row) {
   }
   if (!isSidebarOrganizationShared()) return {};
   const sharedReadOnly = isSidebarOrganizationReadOnly();
+  const sharedStale = isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null });
   if (id === "unpin-all") {
     const hasSharedPinned = (sidebarProjection?.pinned || []).some(item => item?.row?.kind !== "draft");
     if (hasSharedPinned && sharedReadOnly) {
       return { disabled: true, title: "Sidebar storage is read-only right now." };
+    }
+    if (hasSharedPinned && sharedStale) {
+      return { disabled: true, title: "Sidebar workspace is refreshing." };
     }
     return {};
   }
@@ -22075,7 +22187,11 @@ function sidebarOrganizationMenuItemState(id, row) {
     if (sharedReadOnly) {
       return { disabled: true, title: "Sidebar storage is read-only right now." };
     }
-    if (!organizationTargetForRow(row)) {
+    const target = organizationTargetForRow(row);
+    if (sharedStale || isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) {
+      return { disabled: true, title: "Sidebar workspace is refreshing." };
+    }
+    if (!target) {
       return { disabled: true, title: "Thread identity is still initializing." };
     }
   }
@@ -22125,12 +22241,14 @@ function describeSidebarGroupMenu(key, { focus = true } = {}) {
   const entries = sessionGroupMenuEntries({ section: fragment.shelfSection, members: targets });
   const title = terminalDisplayGroupTitle(fragment, threadDisplayTitle(fragment.tabs[0]?.title) || "group");
   const sharedReadOnly = isSidebarOrganizationReadOnly();
+  const sharedStale = isSidebarOrganizationScopeStale({ expectedScopeKey: sidebarProjection?.scopeKey || null });
   const orgActions = new Set(["pin-all", "unpin-all", "settle-all", "unsettle-all"]);
   return {
     heading: `${title} · ${members.length} thread${members.length === 1 ? "" : "s"}`,
     items: entries.map(entry => entry.separator ? entry : {
       ...entry,
       ...(sharedReadOnly && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar storage is read-only right now." } : {}),
+      ...(!sharedReadOnly && sharedStale && orgActions.has(entry.id) ? { disabled: true, title: "Sidebar workspace is refreshing." } : {}),
       run: () => void runSidebarGroupAction(entry.id, key, { focus }),
     }),
   };
@@ -22160,17 +22278,19 @@ async function runSidebarGroupAction(action, key, { focus = true } = {}) {
     return;
   }
   const shared = isSidebarOrganizationShared();
+  const expectedScopeKey = sidebarProjection?.scopeKey || null;
   if (action === "pin-all" || action === "unpin-all") {
     if (shared) {
-      if (isSidebarOrganizationReadOnly()) {
-        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-        return;
-      }
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
       // Pin in reverse so the group's first row becomes the newest pin.
       const ordered = action === "pin-all" ? [...members].reverse() : members;
       const batch = collectUniqueSharedActions(ordered, action === "pin-all" ? "pin" : "unpin");
       if (!batch.length) {
         addEvent("Threads in this group are still initializing. Try again shortly.", "warn");
+        return;
+      }
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
         return;
       }
       void sessionOrganizationSync.applyBatch(batch).then(result => {
@@ -22193,16 +22313,17 @@ async function runSidebarGroupAction(action, key, { focus = true } = {}) {
   }
   if (action === "settle-all") {
     if (shared) {
-      if (isSidebarOrganizationReadOnly()) {
-        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-        return;
-      }
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
       const eligible = members.filter(tab => {
         const record = sessionShelfRecord(tab);
         return !["input", "working"].includes(record.state) && !settledSessionIds.has(tab.id);
       });
       const batch = collectUniqueSharedActions(eligible, "settle");
       if (!batch.length) return;
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+        return;
+      }
       void sessionOrganizationSync.applyBatch(batch).then(result => {
         if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
       });
@@ -22221,12 +22342,13 @@ async function runSidebarGroupAction(action, key, { focus = true } = {}) {
   }
   if (action === "unsettle-all") {
     if (shared) {
-      if (isSidebarOrganizationReadOnly()) {
-        addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-        return;
-      }
+      if (!guardSharedSidebarMutation({ expectedScopeKey })) return;
       const batch = collectUniqueSharedActions(members, "unsettle");
       if (!batch.length) return;
+      if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+        addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+        return;
+      }
       if (members.some(tab => sessionShelfRecord(tab).state === "working")) {
         setSidebarSectionExpanded("working", true);
       }
@@ -22259,6 +22381,7 @@ async function runSidebarAction(action, key, { focus = true } = {}) {
   const { row } = item;
   const ref = row.ref;
   const shared = isSidebarOrganizationShared();
+  const expectedScopeKey = sidebarProjection?.scopeKey || null;
   try {
     switch (action) {
       case "open":
@@ -22271,11 +22394,8 @@ async function runSidebarAction(action, key, { focus = true } = {}) {
         if (row.kind === "draft" && isWorkspaceOrganizationSupported()) {
           setLocalDraftPinOrder(row.draft.id, action === "pin" ? true : null);
         } else if (shared) {
-          if (isSidebarOrganizationReadOnly()) {
-            addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-            return;
-          }
           const target = organizationTargetForRow(row);
+          if (!guardSharedSidebarMutation({ expectedScopeKey, target })) return;
           if (!target) {
             addEvent("This thread is still initializing. Try again shortly.", "warn");
             return;
@@ -22298,14 +22418,15 @@ async function runSidebarAction(action, key, { focus = true } = {}) {
         const pinnedItems = sidebarProjection?.pinned || [];
         if (shared) {
           const sharedPinned = pinnedItems.filter(pinned => pinned.row.kind !== "draft");
-          if (sharedPinned.length && isSidebarOrganizationReadOnly()) {
-            addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-            return;
-          }
+          if (sharedPinned.length && !guardSharedSidebarMutation({ expectedScopeKey })) return;
           for (const pinned of pinnedItems) {
             if (pinned.row.kind === "draft") setLocalDraftPinOrder(pinned.row.draft.id, null);
           }
           const batch = collectUniqueSharedActions(sharedPinned, "unpin", { resolveTarget: pinned => organizationTargetForRow(pinned.row) });
+          if (batch.some(entry => isSidebarOrganizationScopeStale({ expectedScopeKey, target: entry.target }))) {
+            addEvent("Sidebar workspace changed. Wait for refresh and try again.", "warn");
+            return;
+          }
           if (batch.length) {
             void sessionOrganizationSync.applyBatch(batch).then(result => {
               if (!result.ok && !result.partial) handleSharedOrganizationActionResult(result);
@@ -22339,11 +22460,8 @@ async function runSidebarAction(action, key, { focus = true } = {}) {
         if (row.kind === "saved") unsettleSavedSidebarRow(key, { focus });
         else if (row.kind === "live") {
           if (shared) {
-            if (isSidebarOrganizationReadOnly()) {
-              addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-              return;
-            }
             const target = organizationTargetForTab(row.tab);
+            if (!guardSharedSidebarMutation({ expectedScopeKey, target })) return;
             if (!target) {
               addEvent("This thread is still initializing. Try again shortly.", "warn");
               return;
@@ -22411,11 +22529,8 @@ function settleFromMenu(tab, { focus = true } = {}) {
     return;
   }
   if (isSidebarOrganizationShared()) {
-    if (isSidebarOrganizationReadOnly()) {
-      addEvent("Sidebar storage is read-only right now; sidebar edits are disabled until storage recovers.", "warn");
-      return;
-    }
     const target = organizationTargetForTab(current);
+    if (!guardSharedSidebarMutation({ expectedScopeKey: sidebarProjection?.scopeKey || null, target })) return;
     if (!target) {
       addEvent("This thread is still initializing. Try again shortly.", "warn");
       return;
@@ -22923,13 +23038,42 @@ function renderTabs() {
   if (mobilePhoneExperienceInstalled && isMobileShellV2Active()) renderMobilePhoneExperience();
 }
 
+const MAX_INACTIVE_COMMAND_CATALOG_CONCURRENCY = 2;
+let criticalStartupRefreshComplete = false;
+let inactiveCommandPrefetchInFlight = 0;
+let inactiveCommandPrefetchPass = 0;
+const inactiveCommandPrefetchAttemptedPass = registerTabScoped(new Map());
+
+function completeCriticalStartupRefresh() {
+  if (criticalStartupRefreshComplete) return;
+  criticalStartupRefreshComplete = true;
+  prefetchInactiveTabCommandCatalogs();
+}
+
 function prefetchInactiveTabCommandCatalogs() {
+  if (!criticalStartupRefreshComplete) return;
+  const pass = inactiveCommandPrefetchInFlight === 0
+    ? ++inactiveCommandPrefetchPass
+    : inactiveCommandPrefetchPass;
   for (const tab of tabs) {
-    if (!tab?.id || tab.id === activeTabId || commandCatalogsByTab.has(tab.id) || commandCatalogRefreshesByTab.has(tab.id)) continue;
+    if (inactiveCommandPrefetchInFlight >= MAX_INACTIVE_COMMAND_CATALOG_CONCURRENCY) break;
+    if (!tab?.id || tab.running !== true || tab.id === activeTabId || commandCatalogsByTab.has(tab.id) || commandCatalogRefreshesByTab.has(tab.id)) continue;
+    if (inactiveCommandPrefetchAttemptedPass.get(tab.id) === pass) continue;
+    inactiveCommandPrefetchAttemptedPass.set(tab.id, pass);
+    inactiveCommandPrefetchInFlight += 1;
     const refresh = refreshCommands(activeTabContext(tab.id))
       .catch(() => {})
       .finally(() => {
+        inactiveCommandPrefetchInFlight = Math.max(0, inactiveCommandPrefetchInFlight - 1);
         if (commandCatalogRefreshesByTab.get(tab.id) === refresh) commandCatalogRefreshesByTab.delete(tab.id);
+        if (tabs.some((item) => item?.id
+          && item.running === true
+          && item.id !== activeTabId
+          && !commandCatalogsByTab.has(item.id)
+          && !commandCatalogRefreshesByTab.has(item.id)
+          && inactiveCommandPrefetchAttemptedPass.get(item.id) !== pass)) {
+          prefetchInactiveTabCommandCatalogs();
+        }
       });
     commandCatalogRefreshesByTab.set(tab.id, refresh);
   }
@@ -23004,6 +23148,8 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   const nextTabs = response.data?.tabs || [];
   const snapshotComplete = response.data?.startupReady !== false && response.data?.complete !== false;
   if (!snapshotComplete) return tabs;
+  const responseBoot = response.data?.organization?.boot || response.data?.historyBoot || "";
+  if (responseBoot && retiredServerBootIdentities.has(responseBoot)) return tabs;
 
   let orgAdoption = null;
   const hasOrgResponse = Boolean(response.data?.organization);
@@ -23019,6 +23165,10 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
       return tabs;
     }
   }
+  if (responseBoot && !serverRestartInProgress) {
+    noteServerBootIdentity(responseBoot, { reconcile: false });
+  }
+  tabsAuthoritativeApplyCount += 1;
   if (hasAutoDraftField) {
     automaticWorkspaceDraft = response.data.automaticDraft && typeof response.data.automaticDraft === "object" && response.data.automaticDraft.revisionId
       ? { ...response.data.automaticDraft, slotId: AUTOMATIC_WORKSPACE_SLOT_ID }
@@ -24179,11 +24329,18 @@ async function closeAllTerminalTabs() {
 
 const STARTUP_TABS_RETRY_ATTEMPTS = 40;
 const STARTUP_TABS_RETRY_DELAY_MS = 250;
+const MAX_STARTUP_BOOT_HOPS = 4;
 
 async function refreshTabsDuringStartup({ selectStored = false } = {}) {
   for (let attempt = 0; attempt < STARTUP_TABS_RETRY_ATTEMPTS; attempt += 1) {
     try {
-      return await refreshTabs({ selectStored });
+      const applyBefore = tabsAuthoritativeApplyCount;
+      const loaded = await refreshTabs({ selectStored });
+      if (tabsAuthoritativeApplyCount > applyBefore) return loaded;
+      if (attempt + 1 >= STARTUP_TABS_RETRY_ATTEMPTS) {
+        throw new Error("Server tab catalog did not become ready in time.");
+      }
+      await delay(STARTUP_TABS_RETRY_DELAY_MS);
     } catch (error) {
       if (error?.statusCode !== 503 || attempt + 1 >= STARTUP_TABS_RETRY_ATTEMPTS) throw error;
       await delay(STARTUP_TABS_RETRY_DELAY_MS);
@@ -24192,43 +24349,119 @@ async function refreshTabsDuringStartup({ selectStored = false } = {}) {
   return refreshTabs({ selectStored });
 }
 
+function startStartupTabsCatalog() {
+  const promise = refreshTabsDuringStartup({ selectStored: true });
+  // Prevent unhandled rejections if the initial fetch fails before initializeTabs awaits it.
+  promise.catch(() => {});
+  initialStartupCatalogPromise = promise;
+  return promise;
+}
+
+async function waitForActiveStartupTabs() {
+  const pending = activeStartupTabsRequest?.promise || initialStartupCatalogPromise;
+  if (!pending) return;
+  await pending.catch(() => {});
+}
+
+async function loadTabsForInitialize() {
+  if (activeStartupTabsRequest) return activeStartupTabsRequest.promise;
+  const owned = { promise: null };
+  const promise = (async () => {
+    let consumedInitial = false;
+    for (let hop = 0; hop < MAX_STARTUP_BOOT_HOPS; hop += 1) {
+      const bootBefore = serverBootIdentity;
+      const applyBefore = tabsAuthoritativeApplyCount;
+      observedExternalBootDuringStartup = false;
+      let loadedTabs;
+      if (!consumedInitial && initialStartupCatalogPromise) {
+        consumedInitial = true;
+        const initialPromise = initialStartupCatalogPromise;
+        initialStartupCatalogPromise = null;
+        loadedTabs = await initialPromise;
+      } else {
+        loadedTabs = await refreshTabsDuringStartup({ selectStored: !initialTabsLoadSucceeded });
+      }
+      const appliedFresh = tabsAuthoritativeApplyCount > applyBefore;
+      const currentAppliedBoot = workspaceOrganizationContext?.boot || historyBoot || "";
+      const bootMovedDuringLoad = (appliedFresh && currentAppliedBoot && serverBootIdentity)
+        ? currentAppliedBoot !== serverBootIdentity
+        : (observedExternalBootDuringStartup
+          || (Boolean(serverBootIdentity) && Boolean(bootBefore) && serverBootIdentity !== bootBefore)
+          || (Boolean(serverBootIdentity) && Boolean(currentAppliedBoot) && currentAppliedBoot !== serverBootIdentity));
+      if (appliedFresh && !bootMovedDuringLoad) {
+        initialTabsLoadSucceeded = true;
+        pendingExternalBootReconcile = false;
+        return loadedTabs;
+      }
+      if (!bootMovedDuringLoad) {
+        throw new Error("Server tab catalog was superseded before startup completed.");
+      }
+      if (appliedFresh && !initialTabsLoadSucceeded) {
+        // The first authoritative load succeeded before a newer boot arrived; do not replay
+        // initial URL/reloadView selection on the follow-up boot fetch.
+        initialTabsLoadSucceeded = true;
+      }
+    }
+    throw new Error("Server restarted repeatedly during tab initialization.");
+  })();
+  owned.promise = promise;
+  activeStartupTabsRequest = owned;
+  try {
+    return await promise;
+  } finally {
+    if (activeStartupTabsRequest === owned) activeStartupTabsRequest = null;
+  }
+}
+
 async function initializeTabs() {
   const previousProject = projectTargetFromContext();
-  const loadedTabs = await startupCatalog;
-  // Durable groups can arrive before the initial tab catalog. Rehydrate them
-  // after tabs load so valid memberships are not filtered against an empty set.
-  restoreTerminalCustomGroups();
-  syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
-  restoreMobileContinuityState();
-  restoreDesktopDrafts();
-  if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
-  resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
-  startupViewReady = true;
-  renderTabs();
-  restoreActiveDraft();
-  reportDraftStorageError();
-  if (!loadedTabs.length) {
-    refreshSavedWorkspaces().catch((error) => {
-      addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
-    });
-  }
-  if (!activeTabId) {
-    refreshDraftContext().catch(() => {});
+  initializeTabsInProgressCount += 1;
+  let startupSucceeded = false;
+  try {
+    const loadedTabs = await loadTabsForInitialize();
+    startupSucceeded = true;
+    // Durable groups can arrive before the initial tab catalog. Rehydrate them
+    // after tabs load so valid memberships are not filtered against an empty set.
+    restoreTerminalCustomGroups();
+    syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+    restoreMobileContinuityState();
+    restoreDesktopDrafts();
+    if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
+    resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
+    startupViewReady = true;
+    renderTabs();
+    restoreActiveDraft();
+    reportDraftStorageError();
+    if (!loadedTabs.length) {
+      refreshSavedWorkspaces().catch((error) => {
+        addEvent(`Could not list saved workspaces: ${error.message || String(error)}`, "error");
+      });
+    }
+    if (!activeTabId) {
+      refreshDraftContext().catch(() => {});
+      focusPromptInput({ defer: true });
+      completeCriticalStartupRefresh();
+      await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+      return;
+    }
     focusPromptInput({ defer: true });
-    await refreshThemeCatalog(activeTabContext()).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
-    return;
+    const tabContext = activeTabContext();
+    connectEvents(tabContext);
+    await refreshAll(tabContext);
+    completeCriticalStartupRefresh();
+    noteRecentFullRefresh();
+    if (isCurrentTabContext(tabContext)) markTabOutputSeen();
+    if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
+      loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
+    }
+    refreshSamplingParametersForTabContext(tabContext);
+    await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
+  } finally {
+    initializeTabsInProgressCount = Math.max(0, initializeTabsInProgressCount - 1);
+    if (startupSucceeded && initializeTabsInProgressCount === 0 && pendingExternalBootReconcile && !serverRestartInProgress) {
+      reconcileAfterExternalBootChange();
+    }
   }
-  focusPromptInput({ defer: true });
-  const tabContext = activeTabContext();
-  connectEvents(tabContext);
-  await refreshAll(tabContext);
-  noteRecentFullRefresh();
-  if (isCurrentTabContext(tabContext)) markTabOutputSeen();
-  if (!subagentLaunchSlotDraftIsDirty() || subagentLaunchSlotConfigTabId !== activeTabId) {
-    loadSubagentLaunchSlotConfigWhenVisible().catch(() => {});
-  }
-  refreshSamplingParametersForTabContext(tabContext);
-  await refreshThemeCatalog(tabContext).catch((error) => addEvent(`Custom theme catalog refresh failed: ${error.message || String(error)}`, "warn"));
 }
 
 function chatEventTargetForLine(line) {
@@ -51686,6 +51919,7 @@ async function refreshAll(tabContext = activeTabContext()) {
       (reason) => ({ status: "rejected", reason }),
     );
     const [stateResult] = await Promise.allSettled([statePromise]);
+    completeCriticalStartupRefresh();
     runDeferredStartupTasksOnce();
     if (!isCurrentTabContext(tabContext)) return;
     reportRefreshFailures([stateResult]);
@@ -51702,6 +51936,7 @@ async function refreshAll(tabContext = activeTabContext()) {
     return;
   }
   const criticalResults = await Promise.allSettled([statePromise, messagesPromise]);
+  completeCriticalStartupRefresh();
   runDeferredStartupTasksOnce();
   if (!isCurrentTabContext(tabContext)) return;
   reportRefreshFailures(criticalResults);
@@ -51738,62 +51973,111 @@ function ensureActiveEventStream(tabContext = activeTabContext()) {
   if (!sessionEvents.source || sessionEvents.source.readyState === EventSource.CLOSED) connectEvents(tabContext);
 }
 
-async function reconcileForegroundState(reason = "resume") {
-  // A pageshow or focus refresh must not invalidate the startup selection.
-  await startupCatalog.catch(() => {});
-  if (document.visibilityState === "hidden") return;
-
-  const wasAway = mobileConnectionState === "away";
-  const transcriptCatchUpRequired = foregroundTranscriptCatchUpRequired;
-  mobileConnectionState = navigator.onLine === false ? "offline" : "reconnecting";
-  mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : "Reconnecting";
-  recordMobileDiagnostic("foreground reconcile", reason);
-  renderMobilePhoneExperience();
-  const tabResult = await Promise.allSettled([refreshTabs()]);
-  const tabContext = activeTabContext();
-
-  const results = [...tabResult];
-  if (tabContext.tabId && transcriptCatchUpRequired) {
-    const criticalResults = await Promise.allSettled([
-      refreshState(tabContext),
-      refreshMessages(tabContext, { authoritative: true }),
-    ]);
-    results.push(...criticalResults);
-    if (isCurrentTabContext(tabContext)) {
-      if (foregroundTranscriptSuppressedEvents > 0) {
-        recordMobileDiagnostic("foreground output coalesced", `${foregroundTranscriptSuppressedEvents} raw transcript updates replaced by one authoritative snapshot`);
-      }
-      backgroundReconnectSnapshotFresh = ![...tabResult, ...criticalResults].some((result) => result.status === "rejected");
-      foregroundTranscriptCatchUpRequired = false;
-      foregroundTranscriptSuppressedEvents = 0;
-      ensureActiveEventStream(tabContext);
-      scheduleForegroundSupplementalRefresh(tabContext);
-    }
-  } else if (tabContext.tabId) {
-    ensureActiveEventStream(tabContext);
-    results.push(...(await Promise.allSettled([refreshAll(tabContext)])));
-  }
-  if (!isCurrentTabContext(tabContext)) return;
-
-  const failed = results.some((result) => result.status === "rejected");
-  for (const result of results) {
-    if (result.status === "rejected") addEvent(`foreground refresh failed after ${reason}: ${result.reason?.message || String(result.reason)}`, "error");
-  }
-  if (failed || backendOffline || navigator.onLine === false) {
+async function recoverFailedInitialStartupFromForeground(reason, wasAway) {
+  try {
+    await initializeTabs();
+    foregroundTranscriptCatchUpRequired = false;
+    foregroundTranscriptSuppressedEvents = 0;
+    mobileConnectionState = backendOffline || navigator.onLine === false ? "offline" : "online";
+    mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : (wasAway ? "Continued while away · reconciled" : "Online · reconciled");
+    if (mobileConnectionState === "online") await applyPendingMobileNavigationTarget();
+  } catch (error) {
+    addEvent(`foreground refresh failed after ${reason}: ${error?.message || String(error)}`, "error");
     mobileConnectionState = "offline";
     mobileConnectionLabel = "Paused/offline";
-  } else {
-    mobileConnectionState = "online";
-    mobileConnectionLabel = wasAway ? "Continued while away · reconciled" : "Online · reconciled";
-    clearTimeout(mobileConnectionLabelResetTimer);
-    mobileConnectionLabelResetTimer = setTimeout(() => {
-      if (mobileConnectionState !== "online") return;
-      mobileConnectionLabel = "Online";
-      renderMobilePhoneExperience();
-    }, 45_000);
-    await applyPendingMobileNavigationTarget();
   }
   renderMobilePhoneExperience();
+}
+
+async function reconcileForegroundState(reason = "resume") {
+  if (foregroundReconcileInFlight) {
+    pendingForegroundReconcileReason = reason;
+    return foregroundReconcileInFlight;
+  }
+  const run = (async () => {
+    // A pageshow or focus refresh must not invalidate the active startup selection.
+    await waitForActiveStartupTabs();
+    if (document.visibilityState === "hidden") return;
+
+    const wasAway = mobileConnectionState === "away";
+    const transcriptCatchUpRequired = foregroundTranscriptCatchUpRequired;
+    mobileConnectionState = navigator.onLine === false ? "offline" : "reconnecting";
+    mobileConnectionLabel = mobileConnectionState === "offline" ? "Paused/offline" : "Reconnecting";
+    recordMobileDiagnostic("foreground reconcile", reason);
+    renderMobilePhoneExperience();
+    pendingExternalBootReconcile = false;
+
+    if (!initialTabsLoadSucceeded) {
+      await recoverFailedInitialStartupFromForeground(reason, wasAway);
+      return;
+    }
+
+    const tabResult = await Promise.allSettled([refreshTabs()]);
+    if (tabResult[0]?.status === "fulfilled" && isSidebarOrganizationShared()) {
+      const orgStatus = typeof sessionOrganizationSync.getStatus === "function" ? sessionOrganizationSync.getStatus() : null;
+      const orgNeedsCatchUp = !orgStatus
+        || !orgStatus.hasFullSnapshot
+        || orgStatus.readOnly
+        || Boolean(orgStatus.readError)
+        || (orgStatus.loadedRevision !== null && orgStatus.highestObservedRevision > orgStatus.loadedRevision);
+      if (orgNeedsCatchUp) void reconcileSidebarOrganizationOnForeground();
+    }
+    const tabContext = activeTabContext();
+
+    const results = [...tabResult];
+    if (tabContext.tabId && transcriptCatchUpRequired) {
+      const criticalResults = await Promise.allSettled([
+        refreshState(tabContext),
+        refreshMessages(tabContext, { authoritative: true }),
+      ]);
+      results.push(...criticalResults);
+      if (isCurrentTabContext(tabContext)) {
+        if (foregroundTranscriptSuppressedEvents > 0) {
+          recordMobileDiagnostic("foreground output coalesced", `${foregroundTranscriptSuppressedEvents} raw transcript updates replaced by one authoritative snapshot`);
+        }
+        backgroundReconnectSnapshotFresh = ![...tabResult, ...criticalResults].some((result) => result.status === "rejected");
+        foregroundTranscriptCatchUpRequired = false;
+        foregroundTranscriptSuppressedEvents = 0;
+        ensureActiveEventStream(tabContext);
+        scheduleForegroundSupplementalRefresh(tabContext);
+      }
+    } else if (tabContext.tabId) {
+      ensureActiveEventStream(tabContext);
+      results.push(...(await Promise.allSettled([refreshAll(tabContext)])));
+    }
+    if (!isCurrentTabContext(tabContext)) return;
+
+    const failed = results.some((result) => result.status === "rejected");
+    for (const result of results) {
+      if (result.status === "rejected") addEvent(`foreground refresh failed after ${reason}: ${result.reason?.message || String(result.reason)}`, "error");
+    }
+    if (failed || backendOffline || navigator.onLine === false) {
+      mobileConnectionState = "offline";
+      mobileConnectionLabel = "Paused/offline";
+    } else {
+      mobileConnectionState = "online";
+      mobileConnectionLabel = wasAway ? "Continued while away · reconciled" : "Online · reconciled";
+      clearTimeout(mobileConnectionLabelResetTimer);
+      mobileConnectionLabelResetTimer = setTimeout(() => {
+        if (mobileConnectionState !== "online") return;
+        mobileConnectionLabel = "Online";
+        renderMobilePhoneExperience();
+      }, 45_000);
+      await applyPendingMobileNavigationTarget();
+    }
+    renderMobilePhoneExperience();
+  })();
+  foregroundReconcileInFlight = run;
+  try {
+    return await run;
+  } finally {
+    if (foregroundReconcileInFlight === run) foregroundReconcileInFlight = null;
+    const queuedReason = pendingForegroundReconcileReason;
+    pendingForegroundReconcileReason = null;
+    if (queuedReason && document.visibilityState !== "hidden" && (foregroundTranscriptCatchUpRequired || pendingExternalBootReconcile || !initialTabsLoadSucceeded)) {
+      scheduleForegroundReconcile(queuedReason, 0);
+    }
+  }
 }
 
 // A tab activation/boot just ran the full refresh; the immediately following "event stream
@@ -51805,7 +52089,16 @@ function noteRecentFullRefresh() {
 }
 
 function scheduleForegroundReconcile(reason = "resume", delay = FOREGROUND_RECONCILE_DELAY_MS) {
-  if ((reason === "event stream reconnect" || reason === "page show") && performance.now() < recentFullRefreshFreshUntil && !foregroundTranscriptCatchUpRequired) return;
+  if ((reason === "event stream reconnect" || reason === "page show")
+    && initialTabsLoadSucceeded
+    && !pendingExternalBootReconcile
+    && performance.now() < recentFullRefreshFreshUntil
+    && !foregroundTranscriptCatchUpRequired) {
+    if (reason === "page show" && isSidebarOrganizationShared()) {
+      void reconcileSidebarOrganizationOnForeground();
+    }
+    return;
+  }
   clearTimeout(foregroundReconcileTimer);
   foregroundReconcileTimer = setTimeout(() => {
     foregroundReconcileTimer = null;
@@ -51902,17 +52195,58 @@ function resetServerActionControls() {
   updateServerActionButton();
 }
 
+function reconcileAfterExternalBootChange() {
+  if (activeStartupTabsRequest || initializeTabsInProgressCount > 0 || serverRestartInProgress) return;
+  if (externalBootReconcileInFlight || !pendingExternalBootReconcile) return;
+  pendingExternalBootReconcile = false;
+  externalBootReconcileInFlight = true;
+  const task = !initialTabsLoadSucceeded
+    ? initializeTabs()
+    : refreshTabs({ selectStored: false }).then(() => {
+      if (activeTabId) {
+        const ctx = activeTabContext();
+        ensureActiveEventStream(ctx);
+        return refreshAll(ctx);
+      }
+      return undefined;
+    });
+  void Promise.resolve(task)
+    .catch((error) => addEvent(error?.message || String(error), "error"))
+    .finally(() => {
+      externalBootReconcileInFlight = false;
+      if (pendingExternalBootReconcile && !activeStartupTabsRequest && initializeTabsInProgressCount === 0 && !serverRestartInProgress) {
+        reconcileAfterExternalBootChange();
+      }
+    });
+}
+
 // Server actions such as Stop leave the panel busy until this page sees the server again. When the
 // server was restarted outside this page (terminal, another browser tab), that busy state belongs to
 // the previous server process and must not stay selected and ready to run against the new one.
-function noteServerBootIdentity(bootIdentity) {
-  if (!bootIdentity) return false;
+function noteServerBootIdentity(bootIdentity, { reconcile = true } = {}) {
+  if (!bootIdentity || typeof bootIdentity !== "string") return false;
+  if (retiredServerBootIdentities.has(bootIdentity)) return false;
   const previousBootIdentity = serverBootIdentity;
+  if (!previousBootIdentity) {
+    serverBootIdentity = bootIdentity;
+    return false;
+  }
+  if (previousBootIdentity === bootIdentity) return false;
+  retiredServerBootIdentities.add(previousBootIdentity);
   serverBootIdentity = bootIdentity;
-  if (!previousBootIdentity || previousBootIdentity === bootIdentity || serverRestartInProgress) return false;
+  if (serverRestartInProgress) return false;
   resetServerActionControls();
   setServerActionStatus("Server restarted and reconnected.", "success");
   addEvent("Pi Web UI server restarted outside this page; server actions were reset", "warn");
+  if (activeStartupTabsRequest || initializeTabsInProgressCount > 0) {
+    observedExternalBootDuringStartup = true;
+    pendingExternalBootReconcile = true;
+    return true;
+  }
+  if (reconcile) {
+    pendingExternalBootReconcile = true;
+    reconcileAfterExternalBootChange();
+  }
   return true;
 }
 
@@ -51929,6 +52263,7 @@ async function waitForServerRestart(previousBootIdentity = serverBootIdentity) {
     try {
       const health = await api("/api/health", { scoped: false });
       if (!health.bootIdentity || health.bootIdentity === previousBootIdentity) continue;
+      if (previousBootIdentity) retiredServerBootIdentities.add(previousBootIdentity);
       serverBootIdentity = health.bootIdentity;
       setBackendOffline(false);
       await initializeTabs();
@@ -53483,13 +53818,16 @@ function handleEvent(event) {
   switch (event.type) {
     case "webui_connected": {
       const connectedTabId = event.tabId || activeTabId;
+      sessionStreamState = "open";
+      syncTabPolling();
       const resumedWithFreshSnapshot = eventStreamPausedForBackground && backgroundReconnectSnapshotFresh;
       eventStreamPausedForBackground = false;
       backgroundReconnectSnapshotFresh = false;
       if (resumedWithFreshSnapshot) foregroundReconnectSnapshotFreshUntil = performance.now() + 2_000;
       clearFeatureDecisionStateForTab(connectedTabId, { render: true });
       acceptOutputModeAcknowledgement(event);
-      if (event.bootIdentity) noteServerBootIdentity(event.bootIdentity);
+      const bootChanged = event.bootIdentity ? noteServerBootIdentity(event.bootIdentity, { reconcile: false }) : false;
+      if (bootChanged) pendingExternalBootReconcile = true;
       setWebuiVersion(event.version);
       agentBackend = event.agent || "pi";
       document.documentElement.dataset.agentBackend = agentBackend;
@@ -53505,8 +53843,10 @@ function handleEvent(event) {
       }
       addEvent(`connected to ${threadDisplayTitle(event.tabTitle) || "thread"} for ${event.cwd}`);
       handleSidebarOrganizationStreamGreeting(event);
+      handleSessionHistoryStreamGreeting(event);
       if (event.supervisorReplayGap === true && !resumedWithFreshSnapshot) scheduleSupervisorContinuityRefresh(event, { gap: true });
-      if (!resumedWithFreshSnapshot) scheduleForegroundReconcile("event stream reconnect", 0);
+      if (bootChanged) scheduleForegroundReconcile("event stream reconnect", 0);
+      else if (!resumedWithFreshSnapshot) scheduleForegroundReconcile("event stream reconnect", 0);
       break;
     }
     case "webui_supervisor_reconnected":
@@ -53534,6 +53874,8 @@ function handleEvent(event) {
       // reconnect loop against the deleted tab.
       if (!event.tabId || event.tabId === activeTabId) {
         sessionEvents.close();
+        sessionStreamState = "closed";
+        syncTabPolling();
         streamOutputController.cancel();
         clearRunIndicatorActivity();
       }
@@ -53954,6 +54296,8 @@ function handleEvent(event) {
 }
 
 function handleSessionStreamOpen(event, tabContext) {
+  sessionStreamState = "open";
+  syncTabPolling();
   if (!eventStreamPausedForBackground) refreshOptionalFeaturePackageStatuses().catch(() => {});
   if (performance.now() >= recentFullRefreshFreshUntil) activityIntercom.scheduleRefresh(projectTargetFromContext(tabContext), 0);
 }
@@ -53969,6 +54313,8 @@ function handleSessionStreamMessage(message, tabContext) {
 }
 
 function handleSessionStreamError() {
+  sessionStreamState = "error";
+  syncTabPolling();
   streamOutputController.flush();
   flushNormalStreamRenders("disconnect");
   streamOutputController.cancel();
@@ -54000,6 +54346,7 @@ function connectEvents(tabContext = activeTabContext(), { requestedMode = "auto"
   flushNormalStreamRenders("reconnect");
   cancelNormalStreamRenders();
   sessionEvents.close();
+  sessionStreamState = "closed";
   streamOutputController.cancel();
   fallbackStreamDerivedOutput("reconnect");
   resetCompactLiveOutput();
@@ -54007,13 +54354,18 @@ function connectEvents(tabContext = activeTabContext(), { requestedMode = "auto"
   outputModeAcknowledged = false;
   eventSourceOutputModeRequest = requestedMode === "normal" ? "normal" : "auto";
   eventSourceOutputModeFallbackAttempted = !!fallbackAttempted;
-  if (!tabContext.tabId) return;
+  if (!tabContext.tabId) {
+    syncTabPolling();
+    return;
+  }
   const parameters = new URLSearchParams({
     tab: tabContext.tabId,
     outputMode: eventSourceOutputModeRequest,
     outputModeProtocol: "1",
   });
+  sessionStreamState = "connecting";
   sessionEvents.connect(`/api/events?${parameters.toString()}`, tabContext);
+  syncTabPolling();
 }
 
 elements.copyServerCommandButton?.addEventListener("click", copyServerStartCommand);
@@ -55592,6 +55944,16 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 window.addEventListener("pageshow", () => scheduleForegroundReconcile("page show", 0));
+window.addEventListener("pageshow", () => syncTabPolling());
+window.addEventListener("pagehide", (event) => {
+  if (event?.persisted) {
+    attentionScheduler.stop();
+    historyVersionWatcher.stop();
+  } else {
+    attentionScheduler.dispose();
+    historyVersionWatcher.dispose();
+  }
+});
 window.addEventListener("focus", () => scheduleForegroundReconcile("window focus"));
 window.addEventListener("online", () => scheduleForegroundReconcile("network online", 0));
 window.addEventListener("offline", () => {
@@ -56429,7 +56791,7 @@ function runDeferredStartupTasksOnce() {
 
 refreshSidebarOutputMode().catch((error) => addEvent(error.message || String(error), "error"));
 refreshWebuiDefaults().catch((error) => addEvent(error.message || String(error), "error"));
-const startupCatalog = refreshTabsDuringStartup({ selectStored: true });
+const startupCatalog = startStartupTabsCatalog();
 const initialTabsPromise = initializeTabs()
   .catch((error) => addEvent(error.message, "error"))
   .finally(() => runDeferredStartupTasksOnce());

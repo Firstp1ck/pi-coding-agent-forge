@@ -16,8 +16,11 @@ let releaseCacheWrite;
 const cacheWrite = new Promise((resolve) => { releaseCacheWrite = resolve; });
 let cachePutCount = 0;
 let cacheMatchResult;
+const cacheAddedUrls = [];
 const cache = {
-  async addAll() {},
+  async addAll(urls) {
+    cacheAddedUrls.push(...urls);
+  },
   put: async () => {
     cachePutCount += 1;
     await cacheWrite;
@@ -116,5 +119,53 @@ assert.deepEqual(JSON.parse(JSON.stringify(focusedMessages)), [{
   type: "pi-webui:navigate:v1",
   target: { v: 1, route: "activity", tabId: "tab_12345678", runId: "run_12345678" },
 }], "an existing active client should receive only the validated opaque navigation target");
+
+// Verify install precaches all transitively imported browser modules from app.js,
+// including shared sidebar sync, migration, and workspace draft store modules.
+let installWork;
+handlers.get("install")({ waitUntil(promise) { installWork = promise; } });
+await installWork;
+const precachedSet = new Set(cacheAddedUrls);
+for (const requiredModule of [
+  "/session-organization-sync.mjs",
+  "/session-organization-migration.mjs",
+  "/workspace-draft-store.mjs",
+]) {
+  assert.ok(precachedSet.has(requiredModule), `${requiredModule} must be precached for offline shell boot`);
+}
+
+const visitedModules = new Set();
+async function collectRelativeBrowserImports(relativeFile) {
+  if (visitedModules.has(relativeFile)) return;
+  visitedModules.add(relativeFile);
+  const fileSource = await readFile(join(root, "public", relativeFile), "utf8");
+  for (const match of fileSource.matchAll(/(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?["']\.\/([^"']+)["']/g)) {
+    const dep = match[1];
+    assert.ok(
+      precachedSet.has(`/${dep}`),
+      `browser module /${dep} (imported by ${relativeFile}) must be in service-worker APP_SHELL`,
+    );
+    await collectRelativeBrowserImports(dep);
+  }
+}
+await collectRelativeBrowserImports("app.js");
+
+// Each newly added browser module must be intercepted and served from offline cache on timeout.
+for (const modulePath of [
+  "/session-organization-sync.mjs",
+  "/session-organization-migration.mjs",
+  "/workspace-draft-store.mjs",
+]) {
+  let moduleResponse;
+  let moduleLifetime;
+  handlers.get("fetch")({
+    request: { method: "GET", url: `https://webui.test${modulePath}`, mode: "cors" },
+    respondWith(promise) { moduleResponse = promise; },
+    waitUntil(promise) { moduleLifetime = promise; },
+  });
+  assert.ok(moduleResponse, `${modulePath} fetch must be intercepted by the service worker`);
+  assert.equal(await moduleResponse, cachedResponse, `${modulePath} should fall back to offline cache on network timeout`);
+  await moduleLifetime;
+}
 
 console.log("service-worker-lifecycle.test.mjs passed");

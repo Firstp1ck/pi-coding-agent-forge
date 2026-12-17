@@ -1,4 +1,4 @@
-const CACHE_NAME = "pi-webui-pwa-v223";
+const CACHE_NAME = "pi-webui-pwa-v224";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -58,10 +58,13 @@ const APP_SHELL = [
   "/session-shelf-state.mjs",
   "/session-shelves.mjs",
   "/session-organization.mjs",
+  "/session-organization-sync.mjs",
+  "/session-organization-migration.mjs",
   "/session-context-menu.mjs",
   "/session-rename-dialog.mjs",
   "/session-sidebar-actions.mjs",
   "/draft-conversations.mjs",
+  "/workspace-draft-store.mjs",
   "/workspace-choices.mjs",
   "/session-shelves.css",
   "/session-composer-store.mjs",
