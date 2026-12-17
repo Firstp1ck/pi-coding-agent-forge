@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { inspect } from "node:util";
 import { canonicalSessionPath, sessionPathKey } from "../lib/session-actions.mjs";
 import {
   HISTORY_CACHE_VERSION,
@@ -2106,4 +2108,196 @@ test("warm() handoff coalesces simultaneous consumers and guards against invalid
   const secondWarm = await h5.warm();
   assert.equal(secondWarm?.complete, true);
   assert.deepEqual(secondWarm?.sessions.map((s) => s.id).sort(), ["a", "c"]);
+});
+
+function scheduleNestedMicrotasks(depth, fn) {
+  let chain = Promise.resolve();
+  for (let i = 0; i < depth; i += 1) {
+    chain = chain.then(() => {});
+  }
+  return chain.then(fn);
+}
+
+test("warm() handoff and peek enforce final generation and TTL guards across the outer await boundary", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-warm-outer-await-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  await mkdir(sessDir);
+  const fileA = path.join(sessDir, "a.jsonl");
+
+  // 1. Invalidation landing during the outer await after consumeWarmResult() finishes
+  //    (for coalesced listCatalog() and warm() callers sharing activeWarmCheck) must
+  //    fall through to a fresh shared scan and never return the pre-invalidation title.
+  let listObservedPending = false;
+  let listObservedSettled = false;
+  for (let depth = 1; depth <= 12; depth += 1) {
+    await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Prompt", name: "Before" }));
+    await delay(40);
+
+    let scanCount = 0;
+    let armed = false;
+    let p1;
+    let p2;
+    let w1;
+    let p1PendingAtInvalidate = false;
+    let p2PendingAtInvalidate = false;
+    let w1PendingAtInvalidate = false;
+    let invalidateDone = Promise.resolve();
+
+    const history = createSessionHistory({
+      root: sessDir,
+      customDir: sessDir,
+      findOpen: () => null,
+      resume: () => null,
+      scanHooks: {
+        onScanStart: () => { scanCount += 1; },
+        onAfterWarmCheck: () => {
+          if (!armed) return;
+          armed = false;
+          invalidateDone = scheduleNestedMicrotasks(depth, () => {
+            p1PendingAtInvalidate = inspect(p1).includes("<pending>");
+            p2PendingAtInvalidate = inspect(p2).includes("<pending>");
+            w1PendingAtInvalidate = inspect(w1).includes("<pending>");
+            writeFileSync(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Prompt", name: "After" }));
+            history.invalidate([fileA]);
+          });
+        },
+      },
+    });
+
+    const initialWarm = await history.warm();
+    assert.equal(initialWarm?.sessions[0]?.title, "Before");
+    assert.equal(scanCount, 1);
+
+    armed = true;
+    p1 = history.listCatalog();
+    p2 = history.listCatalog();
+    w1 = history.warm();
+    const [r1, r2, rw] = await Promise.all([p1, p2, w1]);
+    await invalidateDone;
+
+    if (p1PendingAtInvalidate) {
+      listObservedPending = true;
+      assert.equal(r1.sessions[0].title, "After", `listCatalog() caller 1 returned stale warm title at microtask depth ${depth}`);
+      assert.equal(scanCount, 2, `listCatalog() must fall through to one shared fresh scan at microtask depth ${depth}`);
+    } else {
+      listObservedSettled = true;
+    }
+    if (p2PendingAtInvalidate) {
+      assert.equal(r2.sessions[0].title, "After", `listCatalog() caller 2 returned stale warm title at microtask depth ${depth}`);
+      assert.equal(scanCount, 2, `coalesced listCatalog() callers must share one fresh scan at microtask depth ${depth}`);
+    }
+    if (w1PendingAtInvalidate) {
+      assert.equal(rw?.sessions[0]?.title, "After", `coalesced warm() returned stale warm title at microtask depth ${depth}`);
+      assert.equal(scanCount, 2, `coalesced warm() must share one fresh scan at microtask depth ${depth}`);
+    }
+  }
+  assert.equal(listObservedPending, true, "sweep must exercise invalidation before listCatalog() settles");
+  assert.equal(listObservedSettled, true, "sweep must span past listCatalog() settlement");
+
+  // 2. Equivalent outer-await invalidation during warm() peek (peekFreshWarmResult) must
+  //    not return the stale warm snapshot; it must fall through to a fresh scan.
+  let warmObservedPending = false;
+  let warmObservedSettled = false;
+  for (let depth = 1; depth <= 12; depth += 1) {
+    await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Prompt", name: "Before" }));
+    await delay(40);
+
+    let scanCount = 0;
+    let armed = false;
+    let warmPeek;
+    let pendingAtInvalidate = false;
+    let invalidateDone = Promise.resolve();
+
+    const history = createSessionHistory({
+      root: sessDir,
+      customDir: sessDir,
+      findOpen: () => null,
+      resume: () => null,
+      scanHooks: {
+        onScanStart: () => { scanCount += 1; },
+        onAfterWarmCheck: () => {
+          if (!armed) return;
+          armed = false;
+          invalidateDone = scheduleNestedMicrotasks(depth, () => {
+            pendingAtInvalidate = inspect(warmPeek).includes("<pending>");
+            writeFileSync(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Prompt", name: "After" }));
+            history.invalidate([fileA]);
+          });
+        },
+      },
+    });
+
+    const initialWarm = await history.warm();
+    assert.equal(initialWarm?.sessions[0]?.title, "Before");
+    assert.equal(scanCount, 1);
+
+    armed = true;
+    warmPeek = history.warm();
+    const res = await warmPeek;
+    await invalidateDone;
+
+    if (pendingAtInvalidate) {
+      warmObservedPending = true;
+      assert.equal(res?.sessions[0]?.title, "After", `warm() peek returned stale warm title at microtask depth ${depth}`);
+      assert.equal(scanCount, 2, `warm() peek must fall through to a fresh scan at microtask depth ${depth}`);
+    } else {
+      warmObservedSettled = true;
+    }
+  }
+  assert.equal(warmObservedPending, true, "sweep must exercise invalidation before warm() peek settles");
+  assert.equal(warmObservedSettled, true, "sweep must span past warm() peek settlement");
+
+  // 3. TTL expiry landing during the outer await before listCatalog() returns must
+  //    also reject the expired warm result and run a fresh scan.
+  let ttlObservedPending = false;
+  let ttlObservedSettled = false;
+  for (let depth = 1; depth <= 12; depth += 1) {
+    await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Prompt", name: "Before" }));
+    await delay(40);
+
+    let fakeNow = 100_000;
+    let scanCount = 0;
+    let armed = false;
+    let readPromise;
+    let pendingAtExpiry = false;
+    let expiryDone = Promise.resolve();
+
+    const history = createSessionHistory({
+      root: sessDir,
+      customDir: sessDir,
+      findOpen: () => null,
+      resume: () => null,
+      now: () => fakeNow,
+      scanHooks: {
+        onScanStart: () => { scanCount += 1; },
+        onAfterWarmCheck: () => {
+          if (!armed) return;
+          armed = false;
+          expiryDone = scheduleNestedMicrotasks(depth, () => {
+            pendingAtExpiry = inspect(readPromise).includes("<pending>");
+            fakeNow += WARM_RESULT_TTL_MS + 1;
+          });
+        },
+      },
+    });
+
+    await history.warm();
+    assert.equal(scanCount, 1);
+
+    armed = true;
+    readPromise = history.listCatalog();
+    const res = await readPromise;
+    await expiryDone;
+
+    if (pendingAtExpiry) {
+      ttlObservedPending = true;
+      assert.equal(res.complete, true);
+      assert.equal(scanCount, 2, `expired warm handoff during outer await must trigger fresh scan at microtask depth ${depth}`);
+    } else {
+      ttlObservedSettled = true;
+    }
+  }
+  assert.equal(ttlObservedPending, true, "TTL sweep must exercise expiry before listCatalog() settles");
+  assert.equal(ttlObservedSettled, true, "TTL sweep must span past listCatalog() settlement");
 });
