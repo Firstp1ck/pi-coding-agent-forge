@@ -51,6 +51,7 @@ async function createRecoveryHarness(t, {
   bootIdentity = "boot-1",
   existingDir = null,
   fsOps = undefined,
+  workspacesFile: customWorkspacesFile = undefined,
   renameTabIdOnRestore = true,
   failCreateTabIds = new Set(),
   failStopTabIds = new Set(),
@@ -64,7 +65,9 @@ async function createRecoveryHarness(t, {
   const agentDir = path.join(dir, "agent");
   const sessionsDir = path.join(dir, "sessions");
   const projectDir = path.join(dir, "project");
-  const workspacesFile = path.join(dir, "config", "workspaces.json");
+  const workspacesFile = customWorkspacesFile === undefined
+    ? path.join(dir, "config", "workspaces.json")
+    : customWorkspacesFile;
   await mkdir(agentDir, { recursive: true });
   await mkdir(sessionsDir, { recursive: true });
   await mkdir(projectDir, { recursive: true });
@@ -1918,4 +1921,332 @@ test("recovered partial-stop membership never resurrects explicitly closed, sett
   assert.deepEqual(snap.groups, [{ title: "Keep Group", tabIds: ["st-keep", "survivor-keep"] }]);
   assert.equal(snap.activeTabId, null, "activeTabId from replaced/ineligible member must not bind to replacement by path");
   assert.ok(tReplacementLive);
+});
+
+test("partial stop sequential Save -> overwrite -> restart -> Load preserves unresolved recovery across v1-staged and scoped-only saves", async (t) => {
+  // Part A: v1-staged save + sequential overwrite + unchanged baseline + restart rebind + restart Load.
+  const failStopV1 = new Set(["survivor"]);
+  const h = await createRecoveryHarness(t, { failStopTabIds: failStopV1 });
+
+  const stageAuto = await h.store.stageWorkspaceSwitch({
+    targetKind: "new_workspace",
+    outgoingContext: { name: "selected", hasLocalDraftsHint: true, localDraftsDirty: true, openMembers: [] },
+  });
+  await h.store.commitWorkspaceSwitch(stageAuto.switchId);
+  const selectedAutoRev = h.store.getAutomaticDraftSummary().revisionId;
+
+  const tStopped = h.addLiveTab({ id: "stopped", title: "stopped", conversationStarted: false, verifiedSaved: null });
+  const tSurvivor = h.addLiveTab({ id: "survivor", title: "survivor", conversationStarted: false, verifiedSaved: null });
+  await h.identity.recordNewLiveTab(tStopped);
+  await h.identity.recordNewLiveTab(tSurvivor);
+  const stoppedToken = h.identity.targetForTab(tStopped).token;
+  const survivorToken = h.identity.targetForTab(tSurvivor).token;
+
+  const ctx0 = h.identity.publicContext();
+  await h.store.applyActions({
+    boot: ctx0.boot,
+    catalogId: ctx0.catalogId,
+    workspaceId: ctx0.workspaceId,
+    activationGeneration: ctx0.activationGeneration,
+    actions: [
+      { action: "pin", target: h.identity.targetForTab(tStopped), expectedRevision: 1 },
+      { action: "pin", target: h.identity.targetForTab(tSurvivor), expectedRevision: 1 },
+    ],
+  });
+
+  await assert.rejects(
+    h.workspaceSvc.loadWorkspace("automatic_draft", {
+      targetRevisionId: selectedAutoRev,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [
+        { id: tStopped.id, actionToken: h.issueToken(tStopped) },
+        { id: tSurvivor.id, actionToken: h.issueToken(tSurvivor) },
+      ],
+      groups: [{ title: "Group", tabIds: ["stopped", "survivor"] }],
+      activeTabId: "stopped",
+    }),
+    (err) => err?.code === "WORKSPACE_STOP_FAILED",
+  );
+  assert.equal(h.store.getAutomaticDraftSummary()?.revisionId, selectedAutoRev);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+
+  // First named Save captures both stopped + survivor and keeps unresolved recovery active.
+  const save1 = await h.workspaceSvc.saveWorkspace({ name: "Recovered" });
+  assert.equal(save1.workspace.tabCount, 2);
+  assert.equal(save1.workspace.groupCount, 1);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(h.store.getSnapshot().dirty, false);
+  assert.equal(h.store.getAutomaticDraftSummary()?.revisionId, selectedAutoRev);
+
+  // Sequential overwrite MUST still preserve both members, exact identities, group order, active selection, and pins.
+  const save2 = await h.workspaceSvc.saveWorkspace({ name: "Recovered", overwrite: true });
+  assert.equal(save2.workspace.id, save1.workspace.id);
+  assert.notEqual(save2.workspace.revisionId, save1.workspace.revisionId);
+  assert.equal(save2.workspace.tabCount, 2);
+  assert.equal(save2.workspace.groupCount, 1);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(h.store.getSnapshot().dirty, false);
+  assert.equal(h.store.getAutomaticDraftSummary()?.revisionId, selectedAutoRev);
+
+  const diskAfterSave2 = JSON.parse(await readFile(h.store.getStatus().storageFile, "utf8"));
+  const snap2 = diskAfterSave2.namedWorkspaces[save2.workspace.id].snapshot;
+  assert.deepEqual(snap2.openMembers.map((m) => m.liveToken), [stoppedToken, survivorToken]);
+  assert.deepEqual(snap2.groups, [{ title: "Group", tabIds: ["stopped", "survivor"] }]);
+  assert.equal(snap2.activeTabId, "stopped");
+  assert.ok(snap2.records[`transient:${stoppedToken}`]?.pinOrder > 0);
+  assert.ok(snap2.records[`transient:${survivorToken}`]?.pinOrder > 0);
+
+  // Unchanged named baseline check: leaving without edits must NOT overwrite selected automatic draft.
+  const probeUnchanged = await h.store.stageWorkspaceSwitch({
+    targetKind: "new_workspace",
+    outgoingContext: {},
+  });
+  assert.equal(probeUnchanged.willSaveAutomaticDraft, false);
+  assert.equal(probeUnchanged.preservedInNamedWorkspaceId, save2.workspace.id);
+  await h.store.abortWorkspaceSwitch(probeUnchanged.switchId, {
+    preserveStagedAutomaticDraft: false,
+    recoverOutgoing: false,
+    bumpActivationGeneration: false,
+  });
+  assert.equal(h.store.getAutomaticDraftSummary()?.revisionId, selectedAutoRev);
+
+  // Dirty flag check: mutating a pin marks dirty, and overwriting clears dirty while retaining unresolved recovery.
+  const ctxBeforeUnpin = h.identity.publicContext();
+  const survivorRecRev = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === survivorToken)?.revision;
+  await h.store.applyActions({
+    boot: ctxBeforeUnpin.boot,
+    catalogId: ctxBeforeUnpin.catalogId,
+    workspaceId: ctxBeforeUnpin.workspaceId,
+    activationGeneration: ctxBeforeUnpin.activationGeneration,
+    actions: [{ action: "unpin", target: h.identity.targetForTab(tSurvivor), expectedRevision: survivorRecRev }],
+  });
+  assert.equal(h.store.getSnapshot().dirty, true);
+  const save3 = await h.workspaceSvc.saveWorkspace({ name: "Recovered", overwrite: true });
+  assert.equal(save3.workspace.tabCount, 2);
+  assert.equal(h.store.getSnapshot().dirty, false);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+
+  // Restart with rebound survivor (dropUnmatchedTransients: true) -> stopped transient pin survives and overwrite stays intact!
+  const hRebound = await createRecoveryHarness(t, { existingDir: h.dir, bootIdentity: "boot-2" });
+  assert.equal(hRebound.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  const reboundSurvivor = hRebound.addLiveTab({
+    id: "survivor-rebound",
+    title: "survivor",
+    conversationStarted: false,
+    verifiedSaved: null,
+    restoredConversationKey: survivorToken,
+  });
+  await hRebound.store.rebindRetainedTabs({
+    bindings: [{
+      token: survivorToken,
+      tabId: reboundSurvivor.id,
+      createdAt: reboundSurvivor.createdAt,
+      generation: 1,
+    }],
+    dropUnmatchedTransients: true,
+  });
+  const save4 = await hRebound.workspaceSvc.saveWorkspace({
+    name: "Recovered",
+    overwrite: true,
+    groups: [{ title: "Group", tabIds: [reboundSurvivor.id] }],
+  });
+  assert.equal(save4.workspace.tabCount, 2);
+  assert.equal(hRebound.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(hRebound.store.getSnapshot().dirty, false);
+
+  // Fresh restart (0 live tabs) and Load -> launches BOTH stopped and survivor with group order, active selection, and pin!
+  const fresh = await createRecoveryHarness(t, { existingDir: h.dir, bootIdentity: "boot-3" });
+  const loaded = await fresh.workspaceSvc.loadWorkspace(save4.workspace.id, {
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(loaded.tabs.length, 2);
+  assert.deepEqual(loaded.tabs.map((tab) => tab.title), ["stopped", "survivor"]);
+  assert.deepEqual(loaded.tabs.map((tab) => tab.organizationTarget?.token), [stoppedToken, survivorToken]);
+  assert.deepEqual(loaded.groups, [{ title: "Group", tabIds: loaded.tabs.map((tab) => tab.id) }]);
+  assert.equal(loaded.tabs.find((tab) => tab.id === loaded.activeTabId)?.title, "stopped");
+  assert.ok(fresh.store.getSnapshot().records.some((r) => r.kind === "transient" && r.token === stoppedToken && r.pinOrder > 0));
+  assert.equal(fresh.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, false);
+
+  // Part B: Scoped-only save path (workspacesFile: null) sequential Save -> overwrite -> restart -> Load.
+  const failStopScoped = new Set(["survivor"]);
+  const hs = await createRecoveryHarness(t, {
+    failStopTabIds: failStopScoped,
+    workspacesFile: null,
+  });
+  const stageScopedAuto = await hs.store.stageWorkspaceSwitch({
+    targetKind: "new_workspace",
+    outgoingContext: { name: "selected-scoped", hasLocalDraftsHint: true, localDraftsDirty: true, openMembers: [] },
+  });
+  await hs.store.commitWorkspaceSwitch(stageScopedAuto.switchId);
+  const scopedAutoRev = hs.store.getAutomaticDraftSummary().revisionId;
+
+  const tsStopped = hs.addLiveTab({ id: "stopped", title: "stopped", conversationStarted: false, verifiedSaved: null });
+  const tsSurvivor = hs.addLiveTab({ id: "survivor", title: "survivor", conversationStarted: false, verifiedSaved: null });
+  await hs.identity.recordNewLiveTab(tsStopped);
+  await hs.identity.recordNewLiveTab(tsSurvivor);
+  const tsStoppedToken = hs.identity.targetForTab(tsStopped).token;
+  const tsSurvivorToken = hs.identity.targetForTab(tsSurvivor).token;
+
+  const ctxS = hs.identity.publicContext();
+  await hs.store.applyActions({
+    boot: ctxS.boot,
+    catalogId: ctxS.catalogId,
+    workspaceId: ctxS.workspaceId,
+    activationGeneration: ctxS.activationGeneration,
+    actions: [{ action: "pin", target: hs.identity.targetForTab(tsStopped), expectedRevision: 1 }],
+  });
+
+  await assert.rejects(
+    hs.workspaceSvc.loadWorkspace("automatic_draft", {
+      targetRevisionId: scopedAutoRev,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [
+        { id: tsStopped.id, actionToken: hs.issueToken(tsStopped) },
+        { id: tsSurvivor.id, actionToken: hs.issueToken(tsSurvivor) },
+      ],
+      groups: [{ title: "Scoped Group", tabIds: ["stopped", "survivor"] }],
+      activeTabId: "stopped",
+    }),
+    (err) => err?.code === "WORKSPACE_STOP_FAILED",
+  );
+  assert.equal(hs.store.getAutomaticDraftSummary()?.revisionId, scopedAutoRev);
+
+  const scopedSave1 = await hs.workspaceSvc.saveWorkspace({ name: "Scoped Recovered" });
+  assert.equal(scopedSave1.workspace.tabCount, 2);
+  assert.equal(hs.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(hs.store.getSnapshot().dirty, false);
+
+  const scopedSave2 = await hs.workspaceSvc.saveWorkspace({ name: "Scoped Recovered", overwrite: true });
+  assert.equal(scopedSave2.workspace.id, scopedSave1.workspace.id);
+  assert.equal(scopedSave2.workspace.tabCount, 2);
+  assert.equal(hs.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(hs.store.getSnapshot().dirty, false);
+  assert.equal(hs.store.getAutomaticDraftSummary()?.revisionId, scopedAutoRev);
+
+  const freshScoped = await createRecoveryHarness(t, {
+    existingDir: hs.dir,
+    bootIdentity: "boot-scoped-2",
+    workspacesFile: null,
+  });
+  const loadedScoped = await freshScoped.workspaceSvc.loadWorkspace(scopedSave2.workspace.id, {
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [],
+  });
+  assert.equal(loadedScoped.tabs.length, 2);
+  assert.deepEqual(loadedScoped.tabs.map((tab) => tab.title), ["stopped", "survivor"]);
+  assert.deepEqual(loadedScoped.tabs.map((tab) => tab.organizationTarget?.token), [tsStoppedToken, tsSurvivorToken]);
+  assert.deepEqual(loadedScoped.groups, [{ title: "Scoped Group", tabIds: loadedScoped.tabs.map((tab) => tab.id) }]);
+  assert.equal(loadedScoped.tabs.find((tab) => tab.id === loadedScoped.activeTabId)?.title, "stopped");
+  assert.ok(freshScoped.store.getSnapshot().records.some((r) => r.kind === "transient" && r.token === tsStoppedToken && r.pinOrder > 0));
+});
+
+test("unresolved recovery clears once members materialize or are removed and never resurrects closed, settled, retired, or replaced members across overwrites", async (t) => {
+  const failStop = new Set(["survivor-keep", "survivor-close"]);
+  const h = await createRecoveryHarness(t, { failStopTabIds: failStop });
+
+  const sKeep = path.join(h.sessionsDir, "seq-keep.jsonl");
+  const sSettle = path.join(h.sessionsDir, "seq-settle.jsonl");
+  const sRetire = path.join(h.sessionsDir, "seq-retire.jsonl");
+  const sReplace = path.join(h.sessionsDir, "seq-replace.jsonl");
+  await writeFile(sKeep, sessionLines({ id: "sid-seq-keep", cwd: h.projectDir, name: "Seq Keep" }));
+  await writeFile(sSettle, sessionLines({ id: "sid-seq-settle", cwd: h.projectDir, name: "Seq Settle" }));
+  await writeFile(sRetire, sessionLines({ id: "sid-seq-retire", cwd: h.projectDir, name: "Seq Retire" }));
+  await writeFile(sReplace, sessionLines({ id: "sid-seq-old", cwd: h.projectDir, name: "Seq Old" }));
+  await delay(30);
+
+  const stageAuto = await h.store.stageWorkspaceSwitch({
+    targetKind: "new_workspace",
+    outgoingContext: { name: "selected-filter", hasLocalDraftsHint: true, localDraftsDirty: true, openMembers: [] },
+  });
+  await h.store.commitWorkspaceSwitch(stageAuto.switchId);
+  const autoRev = h.store.getAutomaticDraftSummary().revisionId;
+
+  const tKeep = h.addLiveTab({ id: "st-keep", sessionFile: sKeep, sessionId: "sid-seq-keep", title: "Seq Keep" });
+  const tSettle = h.addLiveTab({ id: "st-settle", sessionFile: sSettle, sessionId: "sid-seq-settle", title: "Seq Settle" });
+  const tRetire = h.addLiveTab({ id: "st-retire", sessionFile: sRetire, sessionId: "sid-seq-retire", title: "Seq Retire" });
+  const tReplace = h.addLiveTab({ id: "st-replace", sessionFile: sReplace, sessionId: "sid-seq-old", title: "Seq Old" });
+  const tSurvKeep = h.addLiveTab({ id: "survivor-keep", title: "Survivor Keep", conversationStarted: false, verifiedSaved: null });
+  const tSurvClose = h.addLiveTab({ id: "survivor-close", title: "Survivor Close", conversationStarted: false, verifiedSaved: null });
+  await h.identity.recordNewLiveTab(tSurvKeep);
+  await h.identity.recordNewLiveTab(tSurvClose);
+  const survKeepToken = h.identity.targetForTab(tSurvKeep).token;
+  const survCloseTarget = h.identity.targetForTab(tSurvClose);
+
+  const ctx0 = h.identity.publicContext();
+  await h.store.applyActions({
+    boot: ctx0.boot,
+    catalogId: ctx0.catalogId,
+    workspaceId: ctx0.workspaceId,
+    activationGeneration: ctx0.activationGeneration,
+    actions: [
+      { action: "pin", target: { kind: "saved", path: sKeep, sessionId: "sid-seq-keep" }, expectedRevision: 0 },
+      { action: "unsettle", target: { kind: "saved", path: sSettle, sessionId: "sid-seq-settle" }, expectedRevision: 0 },
+      { action: "unsettle", target: { kind: "saved", path: sRetire, sessionId: "sid-seq-retire" }, expectedRevision: 0 },
+      { action: "pin", target: { kind: "saved", path: sReplace, sessionId: "sid-seq-old" }, expectedRevision: 0 },
+    ],
+  });
+
+  const allTabs = [tKeep, tSettle, tRetire, tReplace, tSurvKeep, tSurvClose];
+  await assert.rejects(
+    h.workspaceSvc.loadWorkspace("automatic_draft", {
+      targetRevisionId: autoRev,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: allTabs.map((tab) => ({ id: tab.id, actionToken: h.issueToken(tab) })),
+      groups: [{ title: "Seq Group", tabIds: ["st-keep", "survivor-keep"] }],
+      activeTabId: "st-keep",
+    }),
+    (err) => err?.code === "WORKSPACE_STOP_FAILED",
+  );
+
+  // First Save captures all 6 and retains unresolved recovery.
+  const save1 = await h.workspaceSvc.saveWorkspace({ name: "Seq Filter" });
+  assert.equal(save1.workspace.tabCount, 6);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+
+  // Between Save 1 and Overwrite Save 2: settle, retire, replace-on-disk, and explicitly close.
+  const ctx1 = h.identity.publicContext();
+  await h.store.applyActions({
+    boot: ctx1.boot,
+    catalogId: ctx1.catalogId,
+    workspaceId: ctx1.workspaceId,
+    activationGeneration: ctx1.activationGeneration,
+    actions: [{ action: "settle", target: { kind: "saved", path: sSettle, sessionId: "sid-seq-settle" }, expectedRevision: 1 }],
+  });
+  await h.store.retireDeletedConversation({ path: sRetire, sessionId: "sid-seq-retire" });
+  await writeFile(sReplace, sessionLines({ id: "sid-seq-hijack", cwd: h.projectDir, name: "Hijack" }));
+  h.sessionHistory.invalidate([sReplace]);
+  await h.store.recordCloseSettlement({ targets: [{ target: survCloseTarget }], reason: "close" });
+  h.identity.clearTab(tSurvClose);
+  h.tabs.delete(tSurvClose.id);
+  assert.equal(h.store.getSnapshot().dirty, true);
+
+  // Overwrite Save 2 drops all removed/ineligible members while keeping eligible unmaterialized st-keep + live survivor-keep.
+  const save2 = await h.workspaceSvc.saveWorkspace({ name: "Seq Filter", overwrite: true });
+  assert.equal(save2.workspace.tabCount, 2);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, true);
+  assert.equal(h.store.getSnapshot().dirty, false);
+
+  const disk2 = JSON.parse(await readFile(h.store.getStatus().storageFile, "utf8"));
+  const snap2 = disk2.namedWorkspaces[save2.workspace.id].snapshot;
+  assert.deepEqual(snap2.openMembers.map((m) => m.sessionId || m.liveToken), ["sid-seq-keep", survKeepToken]);
+  assert.deepEqual(snap2.groups, [{ title: "Seq Group", tabIds: ["st-keep", "survivor-keep"] }]);
+  assert.equal(snap2.activeTabId, "st-keep");
+
+  // Materialize st-keep as a live tab -> Overwrite Save 3 has zero unmaterialized recovered members, clearing the recovery flag!
+  h.addLiveTab({ id: "live-keep", sessionFile: sKeep, sessionId: "sid-seq-keep", title: "Seq Keep" });
+  const save3 = await h.workspaceSvc.saveWorkspace({ name: "Seq Filter", overwrite: true });
+  assert.equal(save3.workspace.tabCount, 2);
+  assert.equal(h.store.getActiveWorkspaceLayout().recoveredInterruptedOutgoing, false);
+  assert.equal(h.store.getSnapshot().dirty, false);
+  const disk3 = JSON.parse(await readFile(h.store.getStatus().storageFile, "utf8"));
+  const snap3 = disk3.namedWorkspaces[save3.workspace.id].snapshot;
+  assert.deepEqual(snap3.openMembers.map((m) => m.sessionId || m.liveToken), ["sid-seq-keep", survKeepToken]);
+  assert.deepEqual(snap3.groups, [{ title: "Seq Group", tabIds: ["live-keep", "survivor-keep"] }]);
+  assert.equal(snap3.activeTabId, "live-keep");
 });

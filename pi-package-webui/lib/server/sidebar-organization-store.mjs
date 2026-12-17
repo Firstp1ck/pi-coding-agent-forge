@@ -353,6 +353,9 @@ function validatePendingNamedSave(pending) {
   if (pending.capturedActivationGeneration !== undefined && (!Number.isSafeInteger(pending.capturedActivationGeneration) || pending.capturedActivationGeneration < 1)) {
     return false;
   }
+  if (pending.preserveRecoveredInterruptedOutgoing !== undefined && typeof pending.preserveRecoveredInterruptedOutgoing !== "boolean") {
+    return false;
+  }
   return true;
 }
 
@@ -809,6 +812,18 @@ export function createSidebarOrganizationStore({
     }
   }
 
+  function reconcileRecoveredOutgoingFlagAfterNamedSave(wc, preserveRecoveredInterruptedOutgoing) {
+    // Keep recoveredInterruptedOutgoing active across named saves and overwrites
+    // while unmaterialized recovered members remain in the active working copy,
+    // clearing it once all eligible members materialize or are removed.
+    const hasOpenMembers = Array.isArray(wc.openMembers) && wc.openMembers.length > 0;
+    if (wc.recoveredInterruptedOutgoing === true && preserveRecoveredInterruptedOutgoing !== false && hasOpenMembers) {
+      wc.recoveredInterruptedOutgoing = true;
+    } else {
+      delete wc.recoveredInterruptedOutgoing;
+    }
+  }
+
   function applyFinalizedNamedSave(workingState, {
     workspaceId,
     revisionId,
@@ -816,6 +831,7 @@ export function createSidebarOrganizationStore({
     savedAt,
     capturedStoreRevision,
     capturedActivationGeneration,
+    preserveRecoveredInterruptedOutgoing,
   }) {
     workingState.namedWorkspaces[workspaceId] = stagedRecord;
     const wc = workingState.activeWorkingCopy;
@@ -837,7 +853,6 @@ export function createSidebarOrganizationStore({
       wc.loadedRevisionId = revisionId;
       wc.loadedOriginActivationGeneration = null;
       wc.baselineMemberIdMap = {};
-      delete wc.recoveredInterruptedOutgoing;
       if (hasNewerEdits) {
         wc.dirty = true;
       } else {
@@ -848,6 +863,7 @@ export function createSidebarOrganizationStore({
         wc.activeTabId = stagedRecord.snapshot.activeTabId ?? null;
         wc.updatedAt = savedAt || stagedRecord.savedAt;
       }
+      reconcileRecoveredOutgoingFlagAfterNamedSave(wc, preserveRecoveredInterruptedOutgoing);
     }
     workingState.pendingNamedSave = null;
     workingState.revision += 1;
@@ -1381,6 +1397,7 @@ export function createSidebarOrganizationStore({
               savedAt: pending.savedAt,
               capturedStoreRevision: pending.capturedStoreRevision,
               capturedActivationGeneration: pending.capturedActivationGeneration,
+              preserveRecoveredInterruptedOutgoing: pending.preserveRecoveredInterruptedOutgoing,
             });
             report.recoveredNamedSave = { workspaceId: pending.workspaceId, revisionId: pending.revisionId, resolution: "finalized" };
             mutated = true;
@@ -1405,6 +1422,7 @@ export function createSidebarOrganizationStore({
             savedAt: pending.savedAt,
             capturedStoreRevision: pending.capturedStoreRevision,
             capturedActivationGeneration: pending.capturedActivationGeneration,
+            preserveRecoveredInterruptedOutgoing: pending.preserveRecoveredInterruptedOutgoing,
           });
           report.recoveredNamedSave = { workspaceId: pending.workspaceId, revisionId: pending.revisionId, resolution: "finalized" };
           mutated = true;
@@ -1423,6 +1441,7 @@ export function createSidebarOrganizationStore({
               savedAt: pending.savedAt,
               capturedStoreRevision: pending.capturedStoreRevision,
               capturedActivationGeneration: pending.capturedActivationGeneration,
+              preserveRecoveredInterruptedOutgoing: pending.preserveRecoveredInterruptedOutgoing,
             });
             report.recoveredNamedSave = { workspaceId: pending.workspaceId, revisionId: pending.revisionId, resolution: "finalized" };
             mutated = true;
@@ -3888,9 +3907,13 @@ export function createSidebarOrganizationStore({
       activeTabId,
       hasLocalDraftsHint,
       overwrite = false,
+      preserveRecoveredInterruptedOutgoing,
       workspaceId = state.activeWorkspaceId,
       activationGeneration = state.activationGeneration,
     } = input;
+    const preserveRecoveredOption = typeof preserveRecoveredInterruptedOutgoing === "boolean"
+      ? preserveRecoveredInterruptedOutgoing
+      : undefined;
     const trimmedName = typeof name === "string" ? name.trim() : "";
     if (!isNonEmptyBoundedString(trimmedName, MAX_WORKSPACE_NAME_LENGTH)) {
       throw storeError(400, "INVALID_WORKSPACE_NAME", "Workspace name is required");
@@ -4003,13 +4026,16 @@ export function createSidebarOrganizationStore({
           workingState.activeWorkingCopy.loadedRevisionId = revisionId;
           workingState.activeWorkingCopy.loadedOriginActivationGeneration = null;
           workingState.activeWorkingCopy.baselineMemberIdMap = {};
-          delete workingState.activeWorkingCopy.recoveredInterruptedOutgoing;
           workingState.activeWorkingCopy.dirty = false;
           workingState.activeWorkingCopy.hasLocalDraftsHint = Boolean(effectiveHasLocalDraftsHint);
           workingState.activeWorkingCopy.openMembers = structuredClone(snapshot.openMembers);
           workingState.activeWorkingCopy.groups = structuredClone(snapshot.groups);
           workingState.activeWorkingCopy.activeTabId = snapshot.activeTabId ?? null;
           workingState.activeWorkingCopy.updatedAt = savedAt;
+          reconcileRecoveredOutgoingFlagAfterNamedSave(
+            workingState.activeWorkingCopy,
+            preserveRecoveredOption,
+          );
           workingState.revision += 1;
           return {
             commit: true,
@@ -4036,6 +4062,9 @@ export function createSidebarOrganizationStore({
           previousRecord,
           capturedStoreRevision,
           capturedActivationGeneration,
+          ...(preserveRecoveredOption !== undefined
+            ? { preserveRecoveredInterruptedOutgoing: preserveRecoveredOption }
+            : {}),
           startedAt: savedAt,
         };
         return {
@@ -4052,6 +4081,7 @@ export function createSidebarOrganizationStore({
             previousRecord,
             capturedStoreRevision,
             capturedActivationGeneration,
+            preserveRecoveredInterruptedOutgoing: preserveRecoveredOption,
           },
         };
       }, { admitted: true });
@@ -4131,6 +4161,7 @@ export function createSidebarOrganizationStore({
                 savedAt,
                 capturedStoreRevision: staged.capturedStoreRevision,
                 capturedActivationGeneration: staged.capturedActivationGeneration,
+                preserveRecoveredInterruptedOutgoing: staged.preserveRecoveredInterruptedOutgoing,
               });
               return { commit: true, nextState: workingState, result: null };
             }
@@ -4162,6 +4193,7 @@ export function createSidebarOrganizationStore({
                 savedAt,
                 capturedStoreRevision: staged.capturedStoreRevision,
                 capturedActivationGeneration: staged.capturedActivationGeneration,
+                preserveRecoveredInterruptedOutgoing: staged.preserveRecoveredInterruptedOutgoing,
               });
               return { commit: true, nextState: workingState, result: null };
             }
@@ -4191,6 +4223,7 @@ export function createSidebarOrganizationStore({
           savedAt,
           capturedStoreRevision: staged.capturedStoreRevision,
           capturedActivationGeneration: staged.capturedActivationGeneration,
+          preserveRecoveredInterruptedOutgoing: staged.preserveRecoveredInterruptedOutgoing,
         });
         return {
           commit: true,

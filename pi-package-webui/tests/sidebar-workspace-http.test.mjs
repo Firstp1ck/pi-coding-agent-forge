@@ -850,21 +850,42 @@ test("real HTTP server: replaced identity at same path is skipped inside reserva
   assert.equal(savedRes.status, 201, JSON.stringify(savedRes.json));
   const checkedWsId = savedRes.json.data.workspace.id;
 
+  // Capture authoritative tabs after save (post-prime) so confirmation tokens match current verified state.
+  const tBeforeLegacy = await srv.jsonFetch("/api/tabs");
+  assert.equal(tBeforeLegacy.status, 200);
+  const orgBeforeLegacy = tBeforeLegacy.json.data.organization;
+  assert.equal(orgBeforeLegacy.boot, org0.boot);
+  assert.equal(orgBeforeLegacy.catalogId, org0.catalogId);
+  assert.equal(orgBeforeLegacy.workspaceId, org0.workspaceId);
+  assert.equal(orgBeforeLegacy.activationGeneration, org0.activationGeneration);
+  assert.deepEqual(
+    tBeforeLegacy.json.data.tabs.map((tab) => ({
+      id: tab.id,
+      kind: tab.organizationTarget?.kind,
+      sessionId: tab.organizationTarget?.sessionId,
+    })),
+    [
+      { id: r1.json.data.tab.id, kind: "saved", sessionId: "sid-original" },
+      { id: r2.json.data.tab.id, kind: "saved", sessionId: "sid-good" },
+    ],
+    "authoritative tabs after save must still match the intended verified identities before confirming load",
+  );
+
   // Load legacy v1 path-only workspace first: must load tabs with no inferred private choices.
   const loadLegacy = await srv.jsonFetch(`/api/workspaces/${encodeURIComponent(legacySaved.workspace.id)}/load`, {
     method: "POST",
     body: {
-      boot: org0.boot,
-      catalogId: org0.catalogId,
-      workspaceId: org0.workspaceId,
-      activationGeneration: org0.activationGeneration,
+      boot: orgBeforeLegacy.boot,
+      catalogId: orgBeforeLegacy.catalogId,
+      workspaceId: orgBeforeLegacy.workspaceId,
+      activationGeneration: orgBeforeLegacy.activationGeneration,
       groups: [],
       activeTabId: null,
       hasLocalDraftsHint: false,
       localDraftsDirty: false,
       replaceOpenTabs: true,
       autoSaveCurrent: true,
-      confirmedTabs: t0.json.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+      confirmedTabs: tBeforeLegacy.json.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
     },
   });
   assert.equal(loadLegacy.status, 200, JSON.stringify(loadLegacy.json));
@@ -878,8 +899,16 @@ test("real HTTP server: replaced identity at same path is skipped inside reserva
   await writeFile(sReplaced, sessionLines({ id: "sid-replacement-hijack", cwd: project, name: "Hijack" }));
   await delay(40);
 
+  // Ensure the restored legacy tab finishes startup priming before capturing its authoritative confirmation token.
+  const legacyState = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(loadLegacy.json.data.tabs[0].id)}`);
+  assert.equal(legacyState.status, 200);
+
   // Now load Identity Checked WS: sReplaced MUST be skipped with session_identity_mismatch, only sGood launched!
   const tLegacy = await srv.jsonFetch("/api/tabs");
+  assert.equal(tLegacy.status, 200);
+  assert.equal(tLegacy.json.data.tabs.length, 1);
+  assert.equal(tLegacy.json.data.tabs[0].id, loadLegacy.json.data.tabs[0].id);
+  assert.equal(tLegacy.json.data.tabs[0].sessionFile, sLegacyPath);
   const orgLegacy = tLegacy.json.data.organization;
   const loadChecked = await srv.jsonFetch(`/api/workspaces/${encodeURIComponent(checkedWsId)}/load`, {
     method: "POST",
@@ -1367,21 +1396,34 @@ child.on("exit", (code) => process.exit(code ?? 0));
   });
   assert.equal(savedTarget.status, 201);
 
+  // Capture authoritative tabs after save (post-prime) so confirmation token matches current verified state.
+  const tBeforeSwitch = await slowSrv.jsonFetch("/api/tabs");
+  assert.equal(tBeforeSwitch.status, 200);
+  const orgBeforeSwitch = tBeforeSwitch.json.data.organization;
+  assert.equal(orgBeforeSwitch.boot, org0.boot);
+  assert.equal(orgBeforeSwitch.catalogId, org0.catalogId);
+  assert.equal(orgBeforeSwitch.workspaceId, org0.workspaceId);
+  assert.equal(orgBeforeSwitch.activationGeneration, org0.activationGeneration);
+  assert.equal(tBeforeSwitch.json.data.tabs.length, 1);
+  const openTabBeforeSwitch = tBeforeSwitch.json.data.tabs[0];
+  assert.equal(openTabBeforeSwitch.id, openTab.id);
+  assert.deepEqual(openTabBeforeSwitch.organizationTarget, openTab.organizationTarget);
+
   // Start workspace switch (will pause inside stopping openTab).
   const switchReq = slowSrv.jsonFetch(`/api/workspaces/${encodeURIComponent(savedTarget.json.data.workspace.id)}/load`, {
     method: "POST",
     body: {
-      boot: org0.boot,
-      catalogId: org0.catalogId,
-      workspaceId: org0.workspaceId,
-      activationGeneration: org0.activationGeneration,
+      boot: orgBeforeSwitch.boot,
+      catalogId: orgBeforeSwitch.catalogId,
+      workspaceId: orgBeforeSwitch.workspaceId,
+      activationGeneration: orgBeforeSwitch.activationGeneration,
       groups: [],
-      activeTabId: openTab.id,
+      activeTabId: openTabBeforeSwitch.id,
       hasLocalDraftsHint: false,
       localDraftsDirty: false,
       replaceOpenTabs: true,
       autoSaveCurrent: true,
-      confirmedTabs: [{ id: openTab.id, actionToken: openTab.actionToken }],
+      confirmedTabs: [{ id: openTabBeforeSwitch.id, actionToken: openTabBeforeSwitch.actionToken }],
     },
   });
 
@@ -2301,6 +2343,12 @@ rl.on("line", (line) => {
   const blankPromo = loadSaved.json.data.outgoingPromotions?.find((p) => p.previousToken === initialBlankToken);
   assert.ok(blankPromo, `expected exit-flush promotion for ${initialBlankToken}: ${JSON.stringify(loadSaved.json.data.outgoingPromotions)}`);
   const promotedSessionId = blankPromo.target.sessionId;
+
+  // Ensure restored tabs finish startup priming before capturing authoritative confirmation tokens for loadAuto.
+  for (const tab of loadSaved.json.data.tabs) {
+    const restoredState = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+    assert.equal(restoredState.status, 200);
+  }
 
   // Check GET /api/tabs returns authoritative data.workspaceLayout matching webui_workspace_loaded!
   const tabsAfterLoadSaved = await srv.jsonFetch("/api/tabs");
