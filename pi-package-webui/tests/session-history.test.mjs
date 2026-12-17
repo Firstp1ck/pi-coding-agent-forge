@@ -1051,3 +1051,72 @@ test("resumeSaved guards pending joins, rechecks disk after awaits and before sp
   );
   assert.deepEqual(starts, [], "synchronous beforeLaunch must abort before spawn when file changes after prep");
 });
+
+test("resumeSaved with verifyOpenOwner rejects none, conflict, or wrong tab after launch, reuse, and pending join", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-post-await-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const fileA = path.join(root, "post-await-a.jsonl");
+  await writeFile(fileA, [
+    { type: "session", version: 3, id: "A", cwd: root, timestamp: new Date().toISOString() },
+    { type: "message", id: "a-u1", parentId: null, timestamp: new Date().toISOString(), message: { role: "user", content: "Prompt A" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+
+  // 1. Even if resume() returns a tab object without throwing, if verifyOpenOwner reports
+  //    none / conflict / mismatch / different tab after await, BOTH initiator and joiner reject 409.
+  for (const postStatus of [
+    { status: "none" },
+    { status: "conflict", code: "TARGET_BUSY", reason: "closing" },
+    { status: "mismatch", code: "SESSION_IDENTITY_MISMATCH", reason: "rpc_identity_mismatch" },
+    { status: "match", tab: { id: "different-tab", sessionFile: fileA, sessionId: "A" } },
+  ]) {
+    let phase = "before";
+    let releaseResume;
+    let resumeStarted;
+    const started = new Promise((resolve) => { resumeStarted = resolve; });
+    const hold = new Promise((resolve) => { releaseResume = resolve; });
+    const history = createSessionHistory({
+      root,
+      customDir: root,
+      verifyOpenOwner: () => (phase === "before" ? { status: "none" } : postStatus),
+      resume: async (entry) => {
+        resumeStarted();
+        await hold;
+        phase = "after";
+        return { id: "launched-tab", sessionFile: entry.path, sessionId: entry.id };
+      },
+    });
+    await history.list();
+    const first = history.resumeSaved({
+      sessionPath: fileA,
+      sessionId: "A",
+      requireCatalog: true,
+      prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Snapshot A" }] }),
+    });
+    await started;
+    const second = history.resumeSaved({ sessionPath: fileA, sessionId: "A", requireCatalog: true });
+    // Let the joiner finish inspecting disk and attach to the pending launch before releasing.
+    await delay(25);
+    releaseResume();
+    await assert.rejects(first, { statusCode: 409 }, `initiator must reject when post-launch owner is ${postStatus.status}`);
+    await assert.rejects(second, { statusCode: 409 }, `joiner must reject when post-launch owner is ${postStatus.status}`);
+  }
+
+  // 2. Reuse path rejects 409 when live owner changes generation or disappears during onResumed.
+  const tabA = { id: "tab-reuse-a", sessionFile: fileA, sessionId: "A" };
+  let ownerState = { status: "match", tab: tabA, generation: 1 };
+  const historyReuse = createSessionHistory({
+    root,
+    customDir: root,
+    verifyOpenOwner: () => ownerState,
+    resume: () => { throw new Error("reuse must not launch"); },
+    onResumed: async () => {
+      ownerState = { status: "match", tab: tabA, generation: 2 };
+      return { ok: true };
+    },
+  });
+  await historyReuse.list();
+  await assert.rejects(
+    historyReuse.resumeSaved({ sessionPath: fileA, sessionId: "A", requireCatalog: true }),
+    (err) => err?.statusCode === 409 && err?.code === "STALE_IDENTITY",
+  );
+});

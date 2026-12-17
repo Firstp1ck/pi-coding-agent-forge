@@ -2505,3 +2505,325 @@ test("unit: R2 retryMetadata and fallback Undo enforce descriptor-specific mutua
   liveTabs.delete(reopenedFallbackAfterFail.tab.id);
   identityService.clearTab(reopenedFallbackAfterFail.tab);
 });
+
+test("unit: concurrent [sidebar, picker, Undo] and [Undo, sidebar, picker] share one launch and preserve strict conflict/prior-open protections", async (t) => {
+  const root = await makeScratchDir("webui-lifecycle-undo-resume-race-");
+  t.after(() => rm(root, { recursive: true, force: true }).catch(() => {}));
+
+  const project = path.join(root, "project");
+  const agent = path.join(root, "agent");
+  const sessions = path.join(root, "sessions");
+  await mkdir(project, { recursive: true });
+  await mkdir(agent, { recursive: true });
+  await mkdir(sessions, { recursive: true });
+
+  const reservations = createSessionPathReservations();
+  const liveTabs = new Map();
+  let spawnCount = 0;
+  const discardedIds = [];
+  let nextCreateBarrier = null;
+
+  const bootIdentity = "boot-undo-race-1";
+  const store = createSidebarOrganizationStore({
+    agentDir: agent,
+    profileDir: agent,
+    sessionRoot: sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity,
+  });
+  await store.open();
+
+  let identityService;
+  const createManagedTab = async (opts) => {
+    if (nextCreateBarrier) {
+      const barrier = nextCreateBarrier;
+      nextCreateBarrier = null;
+      await barrier(opts);
+    }
+    if (typeof opts.beforeLaunch === "function") {
+      const check = opts.beforeLaunch({ phase: "spawn" });
+      if (check && typeof check.then === "function") await check;
+    }
+    spawnCount += 1;
+    const tab = {
+      id: `race-tab-${spawnCount}`,
+      createdAt: new Date(Date.now() + spawnCount).toISOString(),
+      cwd: opts.cwd,
+      sessionFile: opts.sessionFile,
+      sessionId: opts.verifiedSaved?.sessionId || null,
+      activity: { completionSerial: 0 },
+      organizationModeSeen: opts.organizationMode,
+    };
+    identityService.initTabIdentity(tab, { verifiedSaved: opts.verifiedSaved || null, preserveUndecided: false });
+    liveTabs.set(tab.id, tab);
+    if (opts.organizationMode === "resume") {
+      const rec = await identityService.recordResumeTab(tab, { verifiedSaved: opts.verifiedSaved });
+      if (rec && rec.ok === false) {
+        throw Object.assign(new Error("Resume recording failed"), { statusCode: 409, code: rec.code });
+      }
+    }
+    return tab;
+  };
+
+  const sessionHistory = createSessionHistory({
+    root: sessions,
+    customDir: sessions,
+    cacheFile: path.join(agent, "webui", "session-history-cache.v1.json"),
+    reservations,
+    findOpen: (file) => [...liveTabs.values()].find((tab) => tab.sessionFile === file) || null,
+    verifyOpenOwner: (verified) => identityService.inspectLiveOwnerForResume(verified),
+    resume: (entry, { verifiedSaved, beforeLaunch }) => createManagedTab({
+      cwd: entry.cwd,
+      sessionFile: entry.path,
+      verifiedSaved: verifiedSaved || { path: entry.path, sessionId: entry.id },
+      organizationMode: "resume",
+      beforeLaunch,
+    }),
+    onResumed: async ({ tab, verifiedSaved }) => identityService.recordResumeTab(tab, { verifiedSaved }),
+  });
+
+  identityService = createSidebarLiveIdentityService({
+    store,
+    sessionHistory,
+    bootIdentity,
+    getTabs: () => liveTabs.values(),
+    getTabById: (id) => liveTabs.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+  });
+
+  const lifecycle = createSidebarLifecycleService({
+    sidebarOrganization: identityService,
+    sessionHistory,
+    bootIdentity,
+    sessionPathReservations: reservations,
+    getTabs: () => liveTabs.values(),
+    liveSessionOwners: (key) => [...liveTabs.values()].filter((tab) => tab.sessionFile && reservations.key(tab.sessionFile) === key),
+    tabRestorableSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+    openSessionOnce: (file, launch, opts) => sessionHistory.openOnce(file, launch, opts),
+    createTab: createManagedTab,
+    discardTab: async (tab) => {
+      discardedIds.push(tab.id);
+      liveTabs.delete(tab.id);
+      identityService.clearTab(tab);
+    },
+  });
+
+  async function setupClosedPinnedSession(name, sessionId) {
+    const file = path.join(sessions, `${name}.jsonl`);
+    await writeFile(file, sessionLines({ id: sessionId, cwd: project, name }), "utf8");
+    const realFile = await realpath(file);
+    await sessionHistory.list();
+    const cur = identityService.getCurrentActivation();
+    const target = { kind: "saved", path: realFile, sessionId };
+    await store.applyActions({
+      boot: cur.boot,
+      catalogId: cur.catalogId,
+      workspaceId: cur.workspaceId,
+      activationGeneration: cur.activationGeneration,
+      actions: [{ action: "unsettle", target, expectedRevision: 0 }],
+    });
+    await store.applyActions({
+      boot: cur.boot,
+      catalogId: cur.catalogId,
+      workspaceId: cur.workspaceId,
+      activationGeneration: cur.activationGeneration,
+      actions: [{ action: "pin", target, expectedRevision: 1 }],
+    });
+    const tab = {
+      id: `orig-${name}`,
+      createdAt: new Date().toISOString(),
+      cwd: project,
+      sessionFile: realFile,
+      sessionId,
+      activity: { completionSerial: 0 },
+    };
+    identityService.initTabIdentity(tab, { verifiedSaved: { path: realFile, sessionId } });
+    liveTabs.set(tab.id, tab);
+    const preStop = await lifecycle.capturePreStopTabContext(tab);
+    const desc = { id: tab.id, cwd: project, sessionFile: realFile, title: name, titleSource: "auto" };
+    lifecycle.registerClosedDescriptor(desc, {
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: realFile, sessionId },
+      preStopIdentity: preStop.identity,
+      reason: "close",
+    });
+    tab.closedLifecycle = {
+      tabId: tab.id,
+      reason: "close",
+      descriptor: desc,
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: realFile, sessionId },
+      closedSessionPath: realFile,
+      preStopIdentity: preStop.identity,
+      mark: { boot: bootIdentity, serial: 0, at: null },
+    };
+    liveTabs.delete(tab.id);
+    identityService.clearTab(tab);
+    const settled = await lifecycle.settleClosedTabs([tab], { reason: "close" });
+    assert.equal(settled.ok, true);
+    return { file: realFile, sessionId, desc, tabId: tab.id };
+  }
+
+  // 1. Order A: Resume starts first (pauses in createTab), picker + Undo join ->
+  //    all 3 succeed with same tab ID, 1 launch, Undo restores pre-close top+pin ONCE!
+  const caseA = await setupClosedPinnedSession("order-resume-first", "sess-rf");
+  const spawnsBeforeA = spawnCount;
+  let markA;
+  let releaseA;
+  const pausedA = new Promise((resolve) => { markA = resolve; });
+  const gateA = new Promise((resolve) => { releaseA = resolve; });
+  nextCreateBarrier = async () => { markA(); await gateA; };
+
+  let removedA = false;
+  const sidebarA = sessionHistory.resumeSaved({ sessionPath: caseA.file, sessionId: caseA.sessionId, requireCatalog: true, source: "sidebar" });
+  await pausedA;
+  const pickerA = sessionHistory.resumeSaved({ sessionPath: caseA.file, requireCatalog: false, source: "picker" });
+  const undoA = lifecycle.reopenClosedTab({ descriptor: caseA.desc, body: { id: caseA.tabId }, removeDescriptor: () => { removedA = true; } });
+  // Duplicate concurrent Undo on same descriptor must reject 409 REOPEN_IN_PROGRESS.
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: caseA.desc, body: { id: caseA.tabId } }),
+    (err) => err?.statusCode === 409 && err?.code === "REOPEN_IN_PROGRESS",
+  );
+  releaseA();
+
+  const [resSideA, resPickA, resUndoA] = await Promise.all([sidebarA, pickerA, undoA]);
+  assert.equal(spawnCount - spawnsBeforeA, 1, "concurrent [sidebar, picker, Undo] must spawn once");
+  assert.equal(resSideA.tab.id, resPickA.tab.id);
+  assert.equal(resSideA.tab.id, resUndoA.tab.id);
+  assert.equal(removedA, true);
+  assert.equal(resUndoA.organizationRecord.place, "top");
+  assert.ok(resUndoA.organizationRecord.pinOrder >= 1);
+  liveTabs.delete(resSideA.tab.id);
+  identityService.clearTab(resSideA.tab);
+
+  // 2. Order B: Undo starts first (pauses in createTab), sidebar + picker join ->
+  //    all 3 succeed with same tab ID, 1 launch, Undo restores pre-close top+pin ONCE!
+  const caseB = await setupClosedPinnedSession("order-undo-first", "sess-uf");
+  const spawnsBeforeB = spawnCount;
+  let markB;
+  let releaseB;
+  const pausedB = new Promise((resolve) => { markB = resolve; });
+  const gateB = new Promise((resolve) => { releaseB = resolve; });
+  nextCreateBarrier = async () => { markB(); await gateB; };
+
+  let removedB = false;
+  const undoB = lifecycle.reopenClosedTab({ descriptor: caseB.desc, body: { id: caseB.tabId }, removeDescriptor: () => { removedB = true; } });
+  await pausedB;
+  const sidebarB = sessionHistory.resumeSaved({ sessionPath: caseB.file, sessionId: caseB.sessionId, requireCatalog: true, source: "sidebar" });
+  const pickerB = sessionHistory.resumeSaved({ sessionPath: caseB.file, requireCatalog: false, source: "picker" });
+  releaseB();
+
+  const [resUndoB, resSideB, resPickB] = await Promise.all([undoB, sidebarB, pickerB]);
+  assert.equal(spawnCount - spawnsBeforeB, 1, "concurrent [Undo, sidebar, picker] must spawn once");
+  assert.equal(resUndoB.tab.id, resSideB.tab.id);
+  assert.equal(resUndoB.tab.id, resPickB.tab.id);
+  assert.equal(removedB, true);
+  assert.equal(resUndoB.organizationRecord.place, "top");
+  assert.ok(resUndoB.organizationRecord.pinOrder >= 1);
+  liveTabs.delete(resUndoB.tab.id);
+  identityService.clearTab(resUndoB.tab);
+
+  // 3. Superseded Undo joining concurrent Resume MUST reject UNDO_SUPERSEDED WITHOUT discarding Resume's live tab!
+  const caseSup = await setupClosedPinnedSession("superseded-join", "sess-sup");
+  const recClosedSup = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === caseSup.sessionId);
+  let markSup;
+  let releaseSup;
+  const pausedSup = new Promise((resolve) => { markSup = resolve; });
+  const gateSup = new Promise((resolve) => { releaseSup = resolve; });
+  nextCreateBarrier = async () => { markSup(); await gateSup; };
+
+  const sideSup = sessionHistory.resumeSaved({ sessionPath: caseSup.file, sessionId: caseSup.sessionId, requireCatalog: true, source: "sidebar" });
+  await pausedSup;
+  const undoSup = lifecycle.reopenClosedTab({ descriptor: caseSup.desc, body: { id: caseSup.tabId } });
+  // Wait a microtask so Undo has validated and attached to Resume's pending reservation, then supersede the record!
+  await delay(10);
+  const curSup = identityService.getCurrentActivation();
+  await store.applyActions({
+    boot: curSup.boot,
+    catalogId: curSup.catalogId,
+    workspaceId: curSup.workspaceId,
+    activationGeneration: curSup.activationGeneration,
+    actions: [{ action: "unsettle", target: { kind: "saved", path: caseSup.file, sessionId: caseSup.sessionId }, expectedRevision: recClosedSup.revision }],
+  });
+  const discardsBeforeSup = discardedIds.length;
+  releaseSup();
+
+  const sideSupRes = await sideSup;
+  await assert.rejects(undoSup, (err) => err?.statusCode === 409 && err?.code === "UNDO_SUPERSEDED");
+  assert.equal(discardedIds.length, discardsBeforeSup, "rejected joined Undo must NEVER discard Resume's live tab");
+  assert.equal(liveTabs.get(sideSupRes.tab.id), sideSupRes.tab, "Resume's live tab must stay open");
+  const finalSupRec = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === caseSup.sessionId);
+  assert.equal(finalSupRec.place, "top");
+  assert.equal(finalSupRec.pinOrder, null, "newer choice (unpinned top) must not be overwritten by superseded Undo");
+
+  // 4. Unrelated prior open retains ALREADY_OPEN protection (both solo AND while a concurrent Resume is reusing it!).
+  const casePrior = await setupClosedPinnedSession("prior-open", "sess-prior");
+  const priorOpened = await sessionHistory.resumeSaved({ sessionPath: casePrior.file, sessionId: casePrior.sessionId, requireCatalog: true, source: "sidebar" });
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: casePrior.desc, body: { id: casePrior.tabId } }),
+    (err) => err?.statusCode === 409 && err?.code === "ALREADY_OPEN",
+  );
+  // Even if another Resume is currently in-flight reusing that already-open tab, Undo must still reject ALREADY_OPEN!
+  let markReuseHold;
+  let releaseReuseHold;
+  const reuseHeld = new Promise((resolve) => { markReuseHold = resolve; });
+  const reuseGate = new Promise((resolve) => { releaseReuseHold = resolve; });
+  const origRecordResume = store.recordResumeSavedConversation;
+  let pauseOnce = true;
+  store.recordResumeSavedConversation = async (args) => {
+    if (pauseOnce) {
+      pauseOnce = false;
+      markReuseHold();
+      await reuseGate;
+    }
+    return origRecordResume(args);
+  };
+  const concurrentReuse = sessionHistory.resumeSaved({ sessionPath: casePrior.file, sessionId: casePrior.sessionId, requireCatalog: true, source: "sidebar" });
+  await reuseHeld;
+  const undoDuringReuse = lifecycle.reopenClosedTab({ descriptor: casePrior.desc, body: { id: casePrior.tabId } });
+  await delay(10);
+  releaseReuseHold();
+  store.recordResumeSavedConversation = origRecordResume;
+  const reusedRes = await concurrentReuse;
+  assert.equal(reusedRes.tab.id, priorOpened.tab.id);
+  await assert.rejects(undoDuringReuse, (err) => err?.statusCode === 409 && err?.code === "ALREADY_OPEN");
+  assert.equal(liveTabs.get(priorOpened.tab.id), priorOpened.tab, "prior open tab stays untouched");
+  liveTabs.delete(priorOpened.tab.id);
+  identityService.clearTab(priorOpened.tab);
+
+  // 5. Generic path-only openOnce (no verified identity meta) is NOT shared by Undo.
+  const caseGeneric = await setupClosedPinnedSession("generic-open", "sess-gen");
+  let releaseGeneric;
+  const genericOpen = sessionHistory.openOnce(caseGeneric.file, () => new Promise((resolve) => { releaseGeneric = resolve; }));
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: caseGeneric.desc, body: { id: caseGeneric.tabId } }),
+    (err) => err?.statusCode === 409 && err?.code === "TARGET_BUSY",
+  );
+  releaseGeneric({ id: "generic-tab", sessionFile: caseGeneric.file });
+  await genericOpen;
+
+  // 6. Replaced file on disk with concurrent Resume for B rejects Undo for A without sharing B's tab.
+  const caseSwap = await setupClosedPinnedSession("swap-join", "sess-swap-a");
+  await writeFile(caseSwap.file, sessionLines({ id: "sess-swap-b", cwd: project, name: "Swap B" }), "utf8");
+  sessionHistory.invalidate([caseSwap.file]);
+  await sessionHistory.list();
+  let markSwap;
+  let releaseSwap;
+  const pausedSwap = new Promise((resolve) => { markSwap = resolve; });
+  const gateSwap = new Promise((resolve) => { releaseSwap = resolve; });
+  nextCreateBarrier = async () => { markSwap(); await gateSwap; };
+  const resumeB = sessionHistory.resumeSaved({ sessionPath: caseSwap.file, sessionId: "sess-swap-b", requireCatalog: true, source: "sidebar" });
+  await pausedSwap;
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: caseSwap.desc, body: { id: caseSwap.tabId } }),
+    (err) => err?.statusCode === 409 && err?.code === "IDENTITY_MISMATCH",
+  );
+  releaseSwap();
+  const resB = await resumeB;
+  assert.equal(resB.tab.sessionId, "sess-swap-b");
+  liveTabs.delete(resB.tab.id);
+  identityService.clearTab(resB.tab);
+});

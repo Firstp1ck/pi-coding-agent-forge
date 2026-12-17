@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
-import { startSessionServer } from "./fixtures/settled-session-server.mjs";
+import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const appSource = await readFile(path.join(packageRoot, "public", "app.js"), "utf8");
@@ -442,4 +442,99 @@ test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and
   assert.equal(sideSwitched.length, 0);
   assert.equal(sideRefreshed, 1);
   assert.match(sideEvents[0]?.msg || "", /changed/i);
+});
+
+test("HTTP concurrent [sidebar, picker, Undo] and [Undo, sidebar, picker] share one tab across real Pi and fake-pi ownership mode, while preserving prior-open protection", { timeout: 120_000 }, async (t) => {
+  for (const useFakePi of [false, true]) {
+    const srv = await startSessionServer(
+      useFakePi
+        ? { piBin: fakePiCli, extraEnv: { FAKE_PI_SESSION_OWNERSHIP: "1", FAKE_PI_CONTINUITY_MODE: "1" } }
+        : {},
+    );
+    t.after(srv.close);
+
+    const getTabs = async () => (await srv.jsonFetch("/api/tabs")).json.data;
+    const initialTabs = await getTabs();
+    const sourceTabId = initialTabs.tabs[0].id;
+    if (useFakePi) {
+      // Blank tabs without a persisted session file keep synthetic fake-session-* ownership IDs.
+      const blankState = (await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(sourceTabId)}`)).json.data;
+      assert.match(blankState.sessionId || "", /^fake-session-/);
+    }
+
+    for (const mode of ["solo", "resumeFirst", "undoFirst"]) {
+      const id = `${useFakePi ? "fake" : "real"}-${mode}`;
+      const file = path.join(srv.sessions, `${id}.jsonl`);
+      await writeFile(file, makeSampleSession({ id, cwd: srv.project, turns: 1, name: `Thread ${id}` }));
+      const listed = (await srv.jsonFetch("/api/tabs/history")).json.data.sessions.find((s) => s.path === file);
+      assert.equal(listed?.id, id);
+
+      const post = (route, body) => srv.jsonFetch(route, { method: "POST", body });
+      const pickerCall = () => post(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, { sessionPath: file });
+      const initial = await pickerCall();
+      assert.equal(initial.status, 200, JSON.stringify(initial.json));
+      const liveTab = initial.json.data.tab;
+      const liveState = (await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(liveTab.id)}`)).json.data;
+      assert.equal(liveState.sessionId, id, `${id}: RPC sessionId must match persisted header id`);
+      assert.equal(liveTab.organizationTarget?.sessionId, id);
+
+      // Pin the thread before closing so Undo proves pre-close choices are restored once.
+      const orgNow = (await getTabs()).organization;
+      const orgSnap = (await srv.jsonFetch("/api/session-organization")).json.data;
+      const rec = orgSnap.records.find((r) => r.kind === "saved" && r.sessionId === id);
+      const pinRes = await srv.jsonFetch("/api/session-organization", {
+        method: "PUT",
+        body: {
+          boot: orgNow.boot,
+          catalogId: orgNow.catalogId,
+          workspaceId: orgNow.workspaceId,
+          activationGeneration: orgNow.activationGeneration,
+          actions: [{ action: "pin", target: { kind: "saved", path: file, sessionId: id }, expectedRevision: rec?.revision ?? 0 }],
+        },
+      });
+      assert.equal(pinRes.status, 200, JSON.stringify(pinRes.json));
+
+      const closed = await post("/api/tabs/close", { ids: [liveTab.id] });
+      assert.equal(closed.status, 200, JSON.stringify(closed.json));
+      await srv.jsonFetch("/api/tabs/history");
+
+      const sidebarCall = () => post("/api/tabs/history", { sessionPath: file, sessionId: id });
+      const undoCall = () => post("/api/tabs/reopen", { id: liveTab.id });
+
+      const calls = mode === "solo"
+        ? [undoCall]
+        : mode === "undoFirst"
+          ? [undoCall, sidebarCall, pickerCall]
+          : [sidebarCall, pickerCall, undoCall];
+      const responses = await Promise.all(calls.map((fn) => fn()));
+
+      const statuses = responses.map((r) => r.status);
+      const expectedStatuses = mode === "solo" ? [201] : mode === "undoFirst" ? [201, 200, 200] : [200, 200, 201];
+      assert.deepEqual(statuses, expectedStatuses, `${id}: unexpected statuses ${JSON.stringify(responses.map((r) => r.json))}`);
+
+      const returnedTabIds = new Set(responses.map((r) => r.json.data?.tab?.id).filter(Boolean));
+      assert.equal(returnedTabIds.size, 1, `${id}: all callers must share one tab ID`);
+      const sharedTabId = [...returnedTabIds][0];
+      const liveForFile = (await getTabs()).tabs.filter((tab) => tab.sessionFile === file);
+      assert.equal(liveForFile.length, 1, `${id}: exactly one live process for saved file`);
+      assert.equal(liveForFile[0].id, sharedTabId);
+
+      const undoResp = responses.find((r) => r.status === 201);
+      assert.ok(undoResp.json.data.organizationRecord?.pinOrder >= 1, `${id}: Undo must restore pre-close pin`);
+
+      // Close and reopen via sidebar alone, then verify solo Undo rejects 409 ALREADY_OPEN without discarding the open tab.
+      const close2 = await post("/api/tabs/close", { ids: [sharedTabId] });
+      assert.equal(close2.status, 200);
+      await srv.jsonFetch("/api/tabs/history");
+      const priorSidebar = await sidebarCall();
+      assert.equal(priorSidebar.status, 200);
+      const blockedUndo = await post("/api/tabs/reopen", { id: sharedTabId });
+      assert.equal(blockedUndo.status, 409, `${id}: Undo after unrelated prior open must reject 409`);
+      assert.equal(blockedUndo.json.code, "ALREADY_OPEN");
+      const stillOpen = (await getTabs()).tabs.filter((tab) => tab.sessionFile === file);
+      assert.equal(stillOpen.length, 1);
+      assert.equal(stillOpen[0].id, priorSidebar.json.data.tab.id);
+      await post("/api/tabs/close", { ids: [stillOpen[0].id] });
+    }
+  }
 });

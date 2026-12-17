@@ -4954,6 +4954,25 @@ function verifyLiveResumeOwner(verified) {
       message: "This conversation is closing. Try again once it has closed.",
     };
   }
+  if (tabs.get(tab.id) !== tab) {
+    return {
+      status: "conflict",
+      code: "STALE_IDENTITY",
+      reason: "not_current_tab",
+      tab,
+      message: "This conversation is no longer active. Refresh the sidebar and try again.",
+    };
+  }
+  const currentKey = tabSessionPathKey(tab);
+  if (currentKey && currentKey !== key) {
+    return {
+      status: "mismatch",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "rpc_path_mismatch",
+      tab,
+      message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+    };
+  }
   const rpcId = tabSessionId(tab);
   if (rpcId && rpcId === verified?.id) {
     return { status: "match", tab, needsReconcile: false };
@@ -4965,6 +4984,73 @@ function verifyLiveResumeOwner(verified) {
     tab,
     message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
   };
+}
+
+function assertVerifiedResumeResponseTab(tab, verifiedSaved, { expectedGeneration = null, expectedActivation = null } = {}) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (!tab || tab.closing || tabs.get(tab.id) !== tab) {
+    throw Object.assign(
+      makeHttpError(409, "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+    );
+  }
+  const live = verifyLiveResumeOwner(verifiedSaved);
+  if (live.status !== "match" || live.tab !== tab) {
+    const code = live.code || "SESSION_IDENTITY_MISMATCH";
+    throw Object.assign(
+      makeHttpError(409, live.message || "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+      { code, sessionActionData: { code } },
+    );
+  }
+  if (
+    expectedGeneration !== null
+    && expectedGeneration !== undefined
+    && live.generation !== null
+    && live.generation !== undefined
+    && live.generation !== expectedGeneration
+  ) {
+    throw Object.assign(
+      makeHttpError(409, "Conversation changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+    );
+  }
+  if (
+    expectedActivation
+    && live.activation
+    && (
+      live.activation.boot !== expectedActivation.boot
+      || live.activation.catalogId !== expectedActivation.catalogId
+      || live.activation.workspaceId !== expectedActivation.workspaceId
+      || live.activation.activationGeneration !== expectedActivation.activationGeneration
+    )
+  ) {
+    throw Object.assign(
+      makeHttpError(409, "Workspace changed before response could be sent. Refresh the sidebar and try again."),
+      { code: "STALE_ACTIVATION", sessionActionData: { code: "STALE_ACTIVATION" } },
+    );
+  }
+  const meta = tabMeta(tab);
+  if (sidebarOrganization) {
+    const expectedKey = verifiedSaved?.key || (verifiedSaved?.path ? sessionPathKey(verifiedSaved.path) : "");
+    const expectedId = verifiedSaved?.id || verifiedSaved?.sessionId || "";
+    const target = meta.organizationTarget;
+    const isDegraded = Boolean(sidebarOrganization.publicContext()?.readOnly);
+    if (target?.kind === "saved") {
+      if (!expectedKey || !expectedId || target.sessionId !== expectedId || sessionPathKey(target.path) !== expectedKey) {
+        throw Object.assign(
+          makeHttpError(409, "Conversation identity changed before response could be sent. Refresh the sidebar and try again."),
+          { code: "SESSION_IDENTITY_MISMATCH", sessionActionData: { code: "SESSION_IDENTITY_MISMATCH" } },
+        );
+      }
+    } else if (!isDegraded) {
+      throw Object.assign(
+        makeHttpError(409, "Conversation identity is not verified for this saved session. Refresh the sidebar and try again."),
+        { code: "SESSION_IDENTITY_MISMATCH", sessionActionData: { code: "SESSION_IDENTITY_MISMATCH" } },
+      );
+    }
+  }
+  return meta;
 }
 
 const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
@@ -4991,11 +5077,11 @@ const sessionHistory = options.agent === "pi" && !options.noSession ? createSess
     beforeLaunch,
   }),
   onResumed: async ({ tab, verifiedSaved, launched, needsReconcile }) => {
-    if (launched || !sidebarOrganization) return;
+    if (launched || !sidebarOrganization) return { ok: true };
     if (needsReconcile) {
       await sidebarOrganization.reconcileTabIdentity(tab, { forceValidate: true }).catch(() => {});
     }
-    await sidebarOrganization.recordResumeTab(tab, { verifiedSaved }).catch(() => {});
+    return await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
   },
 }) : null;
 
@@ -7585,7 +7671,24 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   if (shutdownInProgress) throw shutdownLaunchError();
   if (sidebarOrganization) {
     if (resolvedOrgMode === "resume") {
-      await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
+      const recorded = await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
+      if (recorded && recorded.ok === false) {
+        const code = typeof recorded.code === "string" && recorded.code ? recorded.code : "SESSION_IDENTITY_MISMATCH";
+        if (code === "STORE_SHUTTING_DOWN") throw shutdownLaunchError();
+        if (code !== "STORE_READ_ONLY" && code !== "LOCK_TIMEOUT" && code !== "STORAGE_LIMIT_EXCEEDED") {
+          // Discard ONLY if this freshly created tab itself has a contradictory
+          // identity on generation 1; never discard a tab that was replaced
+          // in-place to a new conversation while recording was in flight.
+          const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+          if (code === "IDENTITY_MISMATCH" && snap?.generation === 1 && !tab.closing && tabs.get(tab.id) === tab) {
+            await discardTab(tab).catch(() => {});
+          }
+          throw Object.assign(
+            makeHttpError(409, "Conversation ownership changed while opening. Refresh the sidebar and try again."),
+            { code, sessionActionData: { code } },
+          );
+        }
+      }
     } else if (resolvedOrgMode === "new") {
       if (!verifiedSaved) await sidebarOrganization.reconcileTabIdentity(tab).catch(() => {});
       await sidebarOrganization.recordNewLiveTab(tab, { preserveUndecided: false });
@@ -10833,13 +10936,17 @@ async function resumeSessionInNewTab(sourceTab, sessionPath, { sessionId, includ
       : undefined,
   });
   const resumedTab = resumed.tab;
+  const resumedTabMeta = assertVerifiedResumeResponseTab(resumedTab, resumed.verifiedSaved, {
+    expectedGeneration: resumed.ownerGeneration,
+    expectedActivation: resumed.ownerActivation,
+  });
   const initialSnapshot = includeSnapshot && resumed.launched && resumed.snapshotMessages?.length
     ? buildInitialSnapshotPayload(resumedTab, resumed.snapshotMessages)
     : null;
   return rpcSuccess("switch_session", {
     message: "Opened the selected session.",
     result: { cancelled: false, sessionFile: resumed.verifiedSaved?.path || targetPath },
-    tab: tabMeta(resumedTab),
+    tab: resumedTabMeta,
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
     ...(initialSnapshot ? { initialSnapshot } : {}),
@@ -13387,7 +13494,11 @@ const server = createServer(async (req, res) => {
               }
             : undefined,
         });
-        const data = { tab: tabMeta(resumed.tab) };
+        const resumedTabMeta = assertVerifiedResumeResponseTab(resumed.tab, resumed.verifiedSaved, {
+          expectedGeneration: resumed.ownerGeneration,
+          expectedActivation: resumed.ownerActivation,
+        });
+        const data = { tab: resumedTabMeta };
         if (includeSnapshot && resumed.launched && resumed.snapshotMessages?.length) {
           const initialSnapshot = buildInitialSnapshotPayload(resumed.tab, resumed.snapshotMessages);
           if (initialSnapshot) data.initialSnapshot = initialSnapshot;
@@ -13592,6 +13703,14 @@ const server = createServer(async (req, res) => {
           if (position !== -1) closedRestorableTabs.splice(position, 1);
         },
       });
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+      if (!reopened.tab || reopened.tab.closing || tabs.get(reopened.tab.id) !== reopened.tab) {
+        throw Object.assign(
+          makeHttpError(409, "Conversation ownership changed before response could be sent. Refresh the sidebar and try again."),
+          { code: "STALE_IDENTITY", sessionActionData: { code: "STALE_IDENTITY" } },
+        );
+      }
       sendJson(res, 201, {
         ok: true,
         data: {

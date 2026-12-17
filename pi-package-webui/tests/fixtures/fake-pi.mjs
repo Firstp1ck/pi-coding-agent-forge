@@ -27,7 +27,7 @@
 //   own session identity, or a stable identity for a normalized session path.
 import { createHash, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, closeSync, openSync, readSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   BUILTIN_SAMPLING_APIS,
@@ -42,9 +42,38 @@ const sessionFile = sessionIndex !== -1
   ? process.argv[sessionIndex + 1]
   : process.env.FAKE_PI_CONTINUITY_MODE === "1" ? process.env.FAKE_PI_CONTINUITY_SESSION_FILE || undefined : undefined;
 const sessionOwnershipEnabled = process.env.FAKE_PI_SESSION_OWNERSHIP === "1";
-let ownedSessionId = sessionOwnershipEnabled
-  ? `fake-session-${sessionFile ? createHash("sha256").update(resolve(sessionFile)).digest("hex") : randomUUID()}`
-  : "fake-session";
+
+function readPersistedSessionId(filePath) {
+  if (!filePath) return null;
+  let fd;
+  try {
+    fd = openSync(filePath, "r");
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    const bytesRead = readSync(fd, buffer, 0, buffer.length, 0);
+    if (bytesRead <= 0) return null;
+    const nl = buffer.indexOf(10, 0);
+    const firstLine = (nl >= 0 && nl < bytesRead ? buffer.subarray(0, nl) : buffer.subarray(0, bytesRead))
+      .toString("utf8")
+      .replace(/\r$/, "");
+    const header = JSON.parse(firstLine);
+    if (header?.type === "session" && typeof header.id === "string" && header.id.trim()) {
+      return header.id.trim();
+    }
+  } catch {
+    // Nonexistent, unreadable, or malformed session files fall back cleanly.
+  } finally {
+    if (fd !== undefined) {
+      try { closeSync(fd); } catch {}
+    }
+  }
+  return null;
+}
+
+const persistedSessionId = readPersistedSessionId(sessionFile);
+let ownedSessionId = persistedSessionId
+  || (sessionOwnershipEnabled
+    ? `fake-session-${sessionFile ? createHash("sha256").update(resolve(sessionFile)).digest("hex") : randomUUID()}`
+    : "fake-session");
 let selectedModel = { provider: "fake", id: "fake-model" };
 
 let activeBash = 0;
