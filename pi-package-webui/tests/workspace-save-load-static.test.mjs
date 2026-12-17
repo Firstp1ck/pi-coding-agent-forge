@@ -57,10 +57,27 @@ assert.match(app, /const result = await loadWebuiWorkspace[\s\S]*?result === "ca
 assert.match(app, /function workspaceReplacementTabRow[\s\S]*?tabIndicator\(tab\)[\s\S]*?tab\.id === activeTabId[\s\S]*?normalizeDisplayPath\(tab\.cwd/, "The replacement dialog must identify each current tab's activity, active state, and cwd");
 assert.match(app, /function workspaceSaveCurrentDecision[\s\S]*?replaceOpenTabs: true[\s\S]*?groups: workspaceGroupsForSave\(\)[\s\S]*?activeTabId/, "Save-and-load must send only UI-owned group and active-tab metadata");
 assert.match(app, /workspaceReplaceDiscardButton[\s\S]*?replaceOpenTabs: true, discardCurrent: true/, "Discard-and-load must require its own explicit dialog action");
-assert.match(loadFlow, /const decision = await chooseWorkspaceReplacement[\s\S]*?Object\.keys\(decision\)\.length[\s\S]*?body: decision/, "Open-tab loading must send the WS1 decision body while zero-tab loading keeps an empty body");
+assert.match(loadFlow, /const decision = await chooseWorkspaceReplacement[\s\S]*?const requestBody = buildWorkspaceLoadBody\([\s\S]*?Object\.keys\(requestBody\)\.length[\s\S]*?body: requestBody/, "Workspace loading must build contract-compliant request bodies while keeping legacy zero-tab loads empty");
 assert.match(loadFlow, /workspace with that name already exists[\s\S]*?confirmLabel: "Overwrite & load"[\s\S]*?overwrite: true/, "Duplicate save-and-load names must confirm overwrite before retrying");
-assert.match(loadFlow, /data\.closedIds[\s\S]*?retireClosedWorkspaceTabContexts\(closedIds\)[\s\S]*?data\.savedCurrent\?\.workspaces/, "The client must reconcile closed tabs and optional saved-current workspace metadata");
+assert.match(loadFlow, /data\.closedIds[\s\S]*?retireClosedWorkspaceTabContexts\(closedIds\)/, "The client must reconcile closed tabs on load");
+assert.match(loadFlow, /data\.savedCurrent\?\.workspaces/, "Legacy save-and-load responses must still reconcile saved-current workspaces");
+assert.match(loadFlow, /data\.savedAutomaticDraft[\s\S]*?Previous workspace saved to Automatic draft in Load workspace/, "Automatic-save loads must tell the user where to find the saved draft");
+assert.match(loadFlow, /partialClosedIds[\s\S]*?retireClosedWorkspaceTabContexts\(partialClosedIds\)/, "Partial load failures must reconcile only confirmed closures and recover state");
+assert.match(loadFlow, /isWorkspaceContextConflictCode\(code\)[\s\S]*?refreshTabs\(\)[\s\S]*?refreshSavedWorkspaces/, "Context and competing switch conflicts must refresh authoritative state without blind retries");
 assert.match(app, /function retireClosedWorkspaceTabContexts[\s\S]*?clearAttachments[\s\S]*?composerStore\.clearTab[\s\S]*?projectFiles\.forgetTab[\s\S]*?removeSubagentTerminalViewsForParent/, "Workspace replacement must retire per-tab client state along with closed tabs");
+
+// Scoped workspace organization & automatic-draft contract assertions
+assert.match(html, /id="workspaceReplaceAutoSaveNotice"[\s\S]*?id="workspaceReplaceWarnings"[\s\S]*?id="workspaceReplaceSwitchButton"/, "Replacement dialog must include automatic-save notice, switch warnings, and switch button without a name prompt");
+assert.match(app, /function canSaveCurrentWorkspace\(\)[\s\S]*?isWorkspaceOrganizationSupported\(\)[\s\S]*?isWorkspaceOrganizationDegraded\(\)[\s\S]*?hasLocalWorkspaceDrafts\(\)[\s\S]*?hasSharedWorkspaceChoices\(\)/, "Explicit workspace save must allow draft-only, closed Unsettled, and pinned workspaces while blocking degraded storage");
+assert.match(app, /function renderAutomaticDraftBlock[\s\S]*?Automatic draft[\s\S]*?outside named workspaces/, "Automatic draft must be rendered distinctly outside the named workspaces list");
+assert.match(app, /AUTOMATIC_WORKSPACE_SLOT_ID/, "Automatic draft loads must target the automatic_draft slot");
+assert.match(app, /function workspaceSwitchWarningLines[\s\S]*?closeWarningLines[\s\S]*?unsaved terminal/, "Workspace switches must preserve active-work and unsaved-terminal warnings");
+assert.match(app, /event\?\.type === "webui_workspace_loaded"[\s\S]*?handleWorkspaceLoadedEvent[\s\S]*?event\?\.type === "webui_workspace_saved"[\s\S]*?handleWorkspaceSavedEvent[\s\S]*?event\?\.type === "webui_tab_closing" && event\?\.reason === "workspace_switch"[\s\S]*?handleWorkspaceSwitchTabClosingEvent/, "Event stream must handle workspace load, save, and workspace_switch tab closures");
+assert.match(app, /function registerWorkspaceOrganizationListener\(/, "app.js must expose registerWorkspaceOrganizationListener hook");
+assert.match(app, /function setSharedWorkspacePresenceProvider\(/, "app.js must expose setSharedWorkspacePresenceProvider hook");
+assert.match(app, /function adoptWorkspaceOrganizationContext\(/, "app.js must expose adoptWorkspaceOrganizationContext hook");
+assert.match(app, /function formatRecoverableDraftTextForUser[\s\S]*?draft-storage-recovery[\s\S]*?Recoverable unsent draft text/, "Storage errors must keep unsent draft text accessible and recoverable in the UI");
+assert.match(app, /event\.key === WORKSPACE_DRAFT_STORAGE_KEY[\s\S]*?mergeExternalStorageChange/, "Split panes must reconcile scoped draft storage changes without clobbering edits");
 
 assert.match(css, /body\.terminal-tabs-left \.terminal-sidebar-actions \{[\s\S]*?grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/, "The left tab layout must provide four action slots");
 assert.match(css, /\.workspace-saved-workspaces/, "Saved-workspace picker styles must be scoped");

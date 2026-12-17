@@ -17888,6 +17888,83 @@ button.workspace-dashboard-chip {
   font-weight: 700;
 }
 .workspace-replace-save-name span { font-size: var(--text-sm); }
+.workspace-replace-autosave-notice {
+  padding: 0.56rem 0.68rem;
+  border: 1px solid rgba(137, 180, 250, 0.36);
+  border-radius: 0.72rem;
+  background: rgba(137, 180, 250, 0.1);
+  color: var(--ctp-text);
+  font-size: var(--text-sm);
+}
+.workspace-replace-warnings {
+  display: grid;
+  gap: 0.34rem;
+  padding: 0.58rem 0.68rem;
+  border: 1px solid rgba(249, 226, 175, 0.42);
+  border-radius: 0.72rem;
+  background: rgba(249, 226, 175, 0.1);
+  color: var(--ctp-text);
+  font-size: var(--text-sm);
+}
+.workspace-replace-warnings ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 0.22rem;
+}
+.workspace-automatic-draft-section {
+  display: grid;
+  gap: 0.42rem;
+  padding: 0.62rem;
+  border: 1px solid rgba(148, 226, 213, 0.38);
+  border-radius: 0.78rem;
+  background: rgba(148, 226, 213, 0.08);
+}
+.workspace-automatic-draft-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+}
+.workspace-automatic-draft-kicker {
+  color: var(--ctp-teal);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.workspace-automatic-draft-note {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.workspace-named-section-heading {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-top: 0.2rem;
+}
+.draft-storage-recovery {
+  margin-top: 0.42rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.draft-storage-recovery summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: var(--text-xs);
+}
+.draft-storage-recovery-text {
+  width: 100%;
+  min-height: 5rem;
+  max-height: 14rem;
+  padding: 0.5rem;
+  font-family: var(--mono);
+  font-size: var(--text-xs);
+  resize: vertical;
+}
 .workspace-load-dialog menu,
 .workspace-replace-dialog menu {
   display: flex;
