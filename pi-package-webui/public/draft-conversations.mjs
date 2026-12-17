@@ -60,12 +60,16 @@ export function createDraftConversations({ storage = () => globalThis.localStora
   let error = "";
   let unreadable = false;
   let scopeAdapter = null;
+  let pendingDirty = false;
+  const pendingDeletedIds = new Set();
 
   function loadLegacyFromStorage() {
     records.clear();
     activeId = null;
     error = "";
     unreadable = false;
+    pendingDirty = false;
+    pendingDeletedIds.clear();
     try {
       const raw = storage().getItem(DRAFT_STORAGE_KEY);
       if (raw !== null) {
@@ -117,8 +121,15 @@ export function createDraftConversations({ storage = () => globalThis.localStora
 
   function persist({ markDirty = true, deletedIds = [] } = {}) {
     const saved = savedRecordsSnapshot();
+    const savedIds = new Set(saved.map(record => record.id));
+    for (const id of savedIds) pendingDeletedIds.delete(id);
+    const incomingDeleted = Array.isArray(deletedIds) ? deletedIds : [];
+    const mergedDeletedIds = [...new Set([...pendingDeletedIds, ...incomingDeleted])].filter(id => !savedIds.has(id));
+    const effectiveMarkDirty = Boolean(markDirty || pendingDirty);
     if (scopeAdapter) {
       if (saved.length > DRAFT_LIMITS.records || saved.some(record => record.text.length > DRAFT_LIMITS.text)) {
+        if (effectiveMarkDirty) pendingDirty = true;
+        for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
         error = "Browser drafts could not be saved. The browser draft storage limit was reached. Edits remain in this page only; copy them before closing or reloading.";
         return false;
       }
@@ -127,11 +138,19 @@ export function createDraftConversations({ storage = () => globalThis.localStora
         records: saved,
       };
       const result = scopeAdapter.writeSnapshot(snapshot, {
-        markDirty,
-        deletedIds: Array.isArray(deletedIds) ? deletedIds : [],
+        markDirty: effectiveMarkDirty,
+        deletedIds: mergedDeletedIds,
       });
       error = result?.error || "";
-      return result?.ok !== false;
+      const ok = result?.ok !== false;
+      if (ok) {
+        pendingDirty = false;
+        pendingDeletedIds.clear();
+      } else {
+        if (effectiveMarkDirty) pendingDirty = true;
+        for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
+      }
+      return ok;
     }
     if (unreadable) return false;
     try {
@@ -145,15 +164,21 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       });
       if (serialized.length > DRAFT_LIMITS.serialized) throw new Error("The browser draft storage limit was reached.");
       storage().setItem(DRAFT_STORAGE_KEY, serialized);
+      pendingDirty = false;
+      pendingDeletedIds.clear();
       error = "";
       return true;
     } catch (cause) {
+      if (effectiveMarkDirty) pendingDirty = true;
+      for (const id of mergedDeletedIds) pendingDeletedIds.add(id);
       error = `Browser drafts could not be saved. ${cause.message || cause} Edits remain in this page only; copy them before closing or reloading.`;
       return false;
     }
   }
 
   function applyScopedSnapshot(snapshot, { preserveBlankSelection = false } = {}) {
+    pendingDirty = false;
+    pendingDeletedIds.clear();
     const previousActive = activeId ? records.get(activeId) : null;
     const reuseEmptyBlank = preserveBlankSelection
       && previousActive
@@ -222,13 +247,14 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       if (!validCwd(cwd)) throw new Error("The draft workspace path is invalid or too long.");
       const record = records.get(id);
       if (!record) return false;
-      if ((record.cwd || "") !== cwd) {
+      const changed = (record.cwd || "") !== cwd;
+      if (changed) {
         if (cwd) record.cwd = cwd;
         else delete record.cwd;
         record.revision += 1;
         record.updatedAt = now();
       }
-      if (record.saved) persist({ markDirty: true });
+      if (record.saved && changed) persist({ markDirty: true });
       return true;
     },
     setTitle(id, title) {
@@ -236,13 +262,14 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       if (value && !validTitle(value)) throw new Error("The draft title is invalid or too long.");
       const record = records.get(id);
       if (!record) return false;
-      if ((record.title || "") !== value) {
+      const changed = (record.title || "") !== value;
+      if (changed) {
         if (value) record.title = value;
         else delete record.title;
         record.revision += 1;
         record.updatedAt = now();
       }
-      if (record.saved) persist({ markDirty: true });
+      if (record.saved && changed) persist({ markDirty: true });
       return true;
     },
     setPinOrder(id, pinOrder) {
@@ -252,13 +279,14 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       const record = records.get(id);
       if (!record) return false;
       const nextPin = pinOrder ?? undefined;
-      if (record.pinOrder !== nextPin) {
+      const changed = record.pinOrder !== nextPin;
+      if (changed) {
         if (nextPin !== undefined) record.pinOrder = nextPin;
         else delete record.pinOrder;
         record.revision += 1;
         record.updatedAt = now();
       }
-      if (record.saved) persist({ markDirty: true });
+      if (record.saved && changed) persist({ markDirty: true });
       return true;
     },
     edit(id, text) {
@@ -266,12 +294,13 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       if (!record) return false;
       const next = String(text);
       const hadText = Boolean(record.text.trim());
-      if (record.text !== next) {
+      const changed = record.text !== next;
+      if (changed) {
         record.text = next;
         record.revision += 1;
         record.updatedAt = now();
       }
-      if (record.saved) {
+      if (record.saved && changed) {
         const emptied = hadText && !next.trim();
         persist({ markDirty: true, deletedIds: emptied ? [id] : [] });
       }
@@ -279,9 +308,16 @@ export function createDraftConversations({ storage = () => globalThis.localStora
     },
     save(id) {
       const record = records.get(id);
+      const prevSavedFlag = Boolean(record?.saved);
       const wasSaved = Boolean(record?.saved && record.text.trim());
-      if (record) record.saved = Boolean(record.text.trim());
-      return persist({ markDirty: true, deletedIds: wasSaved && !record?.saved ? [id] : [] });
+      const nextSaved = Boolean(record && record.text.trim());
+      if (record) record.saved = nextSaved;
+      const becameSaved = !wasSaved && nextSaved;
+      const clearedSaved = (wasSaved || prevSavedFlag) && !nextSaved;
+      return persist({
+        markDirty: becameSaved || clearedSaved,
+        deletedIds: clearedSaved ? [id] : [],
+      });
     },
     select(id) {
       if (id !== null && !records.has(id)) return false;

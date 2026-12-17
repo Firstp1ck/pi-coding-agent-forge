@@ -203,3 +203,122 @@ test("old version-1 drafts remain readable and invalid workspace metadata never 
     assert.equal(legacy.store.get(record.id).cwd, undefined);
   }
 });
+
+test("scoped no-op edits and saves do not mark dirty while positive equal-clock edits, clears, and retry recovery do", () => {
+  const f = fixture();
+  const writes = [];
+  const disposes = [];
+  let failNextWrite = false;
+  const store = createDraftConversations({
+    storage: () => ({
+      getItem: () => null,
+      setItem() { throw new Error("Legacy storage must not be touched while scoped"); },
+    }),
+    randomId: () => "scoped-new",
+    now: () => 100,
+  });
+
+  store.bindScopeAdapter({
+    writeSnapshot(snapshot, opts = {}) {
+      writes.push({
+        snapshot: structuredClone(snapshot),
+        markDirty: opts.markDirty,
+        deletedIds: [...(opts.deletedIds || [])],
+      });
+      if (failNextWrite) return { ok: false, error: "Temporary quota error" };
+      return { ok: true, error: "" };
+    },
+    onDispose(id, opts) {
+      disposes.push({ id, ...opts });
+    },
+  }, {
+    activeId: null,
+    records: [{
+      id: "draft:existing",
+      text: "Unchanged draft text",
+      cwd: "/proj/a",
+      title: "Alpha",
+      pinOrder: 2,
+      revision: 1,
+      updatedAt: 100,
+    }],
+  });
+
+  // Viewing and leaving an unchanged draft must never emit markDirty:true or bump revision.
+  assert.equal(store.select("draft:existing"), true);
+  assert.equal(store.activeId, "draft:existing");
+  assert.equal(writes.at(-1).markDirty, false);
+  assert.equal(writes.at(-1).snapshot.activeId, "draft:existing");
+
+  const writesBeforeNoOp = writes.length;
+  assert.equal(store.edit("draft:existing", "Unchanged draft text"), true);
+  assert.equal(store.setCwd("draft:existing", "/proj/a"), true);
+  assert.equal(store.setTitle("draft:existing", "Alpha"), true);
+  assert.equal(store.setPinOrder("draft:existing", 2), true);
+  assert.equal(store.save("draft:existing"), true);
+  assert.equal(store.select(null), true);
+
+  const noOpWrites = writes.slice(writesBeforeNoOp);
+  assert.equal(noOpWrites.some(call => call.markDirty === true), false, "no-op edit/meta/save/select must never markDirty");
+  assert.equal(store.get("draft:existing").revision, 1);
+  assert.equal(store.activeId, null);
+
+  // Positive equal-clock controls: real text/title/pin/cwd changes and explicit clears MUST markDirty.
+  assert.equal(store.edit("draft:existing", "Edited at same clock"), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.get("draft:existing").revision, 2);
+
+  assert.equal(store.setTitle("draft:existing", "Beta"), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.get("draft:existing").revision, 3);
+  assert.equal(store.setTitle("draft:existing", ""), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.get("draft:existing").title, undefined);
+
+  assert.equal(store.setPinOrder("draft:existing", 5), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.setPinOrder("draft:existing", null), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.get("draft:existing").pinOrder, undefined);
+
+  assert.equal(store.setCwd("draft:existing", "/proj/b"), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.setCwd("draft:existing", ""), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.get("draft:existing").cwd, undefined);
+
+  // Explicit clear of saved text marks dirty with deletedIds.
+  assert.equal(store.edit("draft:existing", ""), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.deepEqual(writes.at(-1).deletedIds, ["draft:existing"]);
+
+  // Creating an empty blank draft and calling save() does not mark dirty; adding text and saving does.
+  const blankId = store.create();
+  const writesBeforeBlankSave = writes.length;
+  assert.equal(store.save(blankId), true);
+  assert.equal(writes.slice(writesBeforeBlankSave).some(call => call.markDirty === true), false);
+
+  assert.equal(store.edit(blankId, "Fresh draft"), true);
+  assert.equal(store.save(blankId), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(writes.at(-1).snapshot.records.find(r => r.id === blankId)?.text, "Fresh draft");
+
+  // Failed dirty edit followed by retry via save() must still carry markDirty:true until persisted.
+  failNextWrite = true;
+  assert.equal(store.edit(blankId, "Pending retry edit"), true);
+  assert.match(store.error, /Temporary quota error/);
+  failNextWrite = false;
+  assert.equal(store.save(blankId), true);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.equal(store.error, "");
+
+  // Removing a saved draft disposes and marks dirty with deletedIds.
+  assert.equal(store.remove(blankId, { reason: "discarded" }), true);
+  assert.equal(disposes.length, 1);
+  assert.equal(disposes[0].id, blankId);
+  assert.equal(writes.at(-1).markDirty, true);
+  assert.deepEqual(writes.at(-1).deletedIds, [blankId]);
+
+  // Legacy fixture unaffected.
+  assert.equal(f.raw(), null);
+});

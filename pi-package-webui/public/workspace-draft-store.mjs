@@ -86,6 +86,14 @@ function draftContentKey(draft) {
   ]);
 }
 
+function draftKnowledgeEntry(draft) {
+  return {
+    revision: draft.revision || 0,
+    updatedAt: draft.updatedAt || 0,
+    contentKey: draftContentKey(draft),
+  };
+}
+
 function composerContentKey(entry) {
   const id = entry.identity;
   const idParts = id.kind === "saved"
@@ -1697,10 +1705,10 @@ export function createWorkspaceDraftStore({
   // so unchanged UI state never resurrects sent drafts or deletes unseen concurrent edits.
   const lastKnownComposerTextByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(identityKey -> text)
   const lastKnownSettledComposerTextByCatalog = new Map(); // catalogId -> Map(identityKey -> text)
-  const knownLocalDraftsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(draftId -> { revision, updatedAt })
+  const knownLocalDraftsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(draftId -> { revision, updatedAt, contentKey })
   const observedExternalComposerTextsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(identityKey -> Set<text>)
   const observedExternalSettledTextsByCatalog = new Map(); // catalogId -> Map(identityKey -> Set<text>)
-  const observedExternalDraftsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(draftId -> { revision, updatedAt })
+  const observedExternalDraftsByScope = new Map(); // `${catalogId}\0${workspaceId}` -> Map(draftId -> Set<contentKey>)
   const recentComposerLineages = new Map(); // `${catalogId}\0${workspaceId}\0${identityKey}` -> { lineageId, version }
 
   function getStorage() {
@@ -2338,6 +2346,23 @@ export function createWorkspaceDraftStore({
     if (loaded) doc = loaded;
   }
 
+  function hasTouchedState() {
+    return touchedWorkingDrafts.size > 0
+      || touchedWorkingComposers.size > 0
+      || touchedWorkingDetachedSettled.size > 0
+      || touchedWorkingActivation.size > 0
+      || touchedAuthoritativeRestores.size > 0
+      || touchedOutgoingRecoveries.size > 0
+      || touchedOutgoingRecoveryDeletedComposers.size > 0
+      || touchedSettledComposers.size > 0
+      || touchedLegacyRecovery.size > 0
+      || touchedDisposedDrafts.size > 0
+      || touchedDisposedComposers.size > 0
+      || touchedRevisions.size > 0
+      || touchedWorkingMeta.size > 0
+      || touchedCatalogImported.size > 0;
+  }
+
   function clearTouchedState() {
     touchedWorkingDrafts.clear();
     touchedWorkingComposers.clear();
@@ -2375,7 +2400,7 @@ export function createWorkspaceDraftStore({
     knownDrafts.clear();
     observedExternalDraftsByScope.delete(sk);
     for (const draft of wc.drafts || []) {
-      knownDrafts.set(draft.id, { revision: draft.revision || 0, updatedAt: draft.updatedAt || 0 });
+      knownDrafts.set(draft.id, draftKnowledgeEntry(draft));
     }
   }
 
@@ -2771,7 +2796,6 @@ export function createWorkspaceDraftStore({
     const ts = now();
     const sk = scopeKey(catalogId, workspaceId);
     const knownDrafts = mapEntry(knownLocalDraftsByScope, sk);
-    const observedDrafts = mapEntry(observedExternalDraftsByScope, sk);
     const editBoot = activeContext && activeContext.catalogId === catalogId && activeContext.workspaceId === workspaceId
       ? activeContext.boot
       : wc.boot;
@@ -2796,30 +2820,29 @@ export function createWorkspaceDraftStore({
         for (const delId of explicitDeletes) {
           if (recById.delete(delId)) recChanged = true;
           knownDrafts.delete(delId);
-          observedDrafts.delete(delId);
+          clearObservedExternalText(observedExternalDraftsByScope, sk, delId);
         }
       }
       for (const draft of incoming) {
         if (isDraftDisposed(draft, catalog.disposedDrafts)) continue;
         const existing = recById.get(draft.id);
         const lastKnown = knownDrafts.get(draft.id);
-        const observed = observedDrafts.get(draft.id);
-        if (captureOnly) {
-          if (lastKnown && lastKnown.revision === (draft.revision || 0) && lastKnown.updatedAt === (draft.updatedAt || 0)) {
-            continue;
-          }
-          if (observed && observed.revision === (draft.revision || 0) && observed.updatedAt === (draft.updatedAt || 0)) {
-            continue;
-          }
-          if (existing && !isNewerDraft(draft, existing)) {
-            continue;
-          }
-        } else if (existing && !isNewerDraft(draft, existing)) {
+        const contentKey = draftContentKey(draft);
+        if (existing && draftContentKey(existing) === contentKey) {
+          knownDrafts.set(draft.id, draftKnowledgeEntry(draft));
+          clearObservedExternalText(observedExternalDraftsByScope, sk, draft.id);
+          continue;
+        }
+        if ((lastKnown && lastKnown.contentKey === contentKey)
+          || hasObservedExternalText(observedExternalDraftsByScope, sk, draft.id, contentKey)) {
+          continue;
+        }
+        if (existing && !isNewerDraft(draft, existing)) {
           continue;
         }
         recById.set(draft.id, draft);
-        knownDrafts.set(draft.id, { revision: draft.revision || 0, updatedAt: draft.updatedAt || 0 });
-        observedDrafts.delete(draft.id);
+        knownDrafts.set(draft.id, draftKnowledgeEntry(draft));
+        clearObservedExternalText(observedExternalDraftsByScope, sk, draft.id);
         recChanged = true;
       }
       if (recChanged) {
@@ -2838,15 +2861,11 @@ export function createWorkspaceDraftStore({
         syncActiveActivationBaselineIfMatching(catalogId, workspaceId, rec.boot, editAct, rec);
         catalog.updatedAt = ts;
       }
-      return;
-    }
-
-    const deltas = mapEntry(touchedWorkingDrafts, sk);
-    if (safePositiveInt(editAct)) {
-      touchedWorkingActivation.set(sk, { boot: editBoot || null, activationGeneration: editAct });
+      return recChanged;
     }
 
     const currentById = new Map((wc.drafts || []).map(d => [d.id, d]));
+    let anyDeleted = false;
 
     // Only delete drafts that THIS pane explicitly deleted (never unseen drafts merged from storage).
     if (!captureOnly) {
@@ -2854,12 +2873,13 @@ export function createWorkspaceDraftStore({
         ? deletedIds
         : [...knownDrafts.keys()].filter(id => !incomingIds.has(id));
       for (const delId of explicitDeletes) {
-        if (currentById.has(delId)) {
-          currentById.delete(delId);
+        const hadExisting = currentById.delete(delId);
+        const hadKnown = knownDrafts.delete(delId);
+        clearObservedExternalText(observedExternalDraftsByScope, sk, delId);
+        if (hadExisting || hadKnown) {
+          mapEntry(touchedWorkingDrafts, sk).set(delId, { deleted: true, at: ts });
+          anyDeleted = true;
         }
-        deltas.set(delId, { deleted: true, at: ts });
-        knownDrafts.delete(delId);
-        observedDrafts.delete(delId);
       }
     }
 
@@ -2868,50 +2888,65 @@ export function createWorkspaceDraftStore({
       if (isDraftDisposed(draft, catalog.disposedDrafts)) continue;
       const existing = currentById.get(draft.id);
       const lastKnown = knownDrafts.get(draft.id);
-      const observed = observedDrafts.get(draft.id);
-      if (captureOnly) {
-        // In capture mode, skip records unchanged in this pane so we never overwrite
-        // newer edits or resurrect explicit deletions made by another split pane.
-        if (lastKnown && lastKnown.revision === (draft.revision || 0) && lastKnown.updatedAt === (draft.updatedAt || 0)) {
-          continue;
-        }
-        if (observed && observed.revision === (draft.revision || 0) && observed.updatedAt === (draft.updatedAt || 0)) {
-          continue;
-        }
-        if (existing && !isNewerDraft(draft, existing)) {
-          continue;
-        }
-      } else if (existing && !isNewerDraft(draft, existing)) {
+      const contentKey = draftContentKey(draft);
+      if (existing && draftContentKey(existing) === contentKey) {
+        knownDrafts.set(draft.id, draftKnowledgeEntry(draft));
+        clearObservedExternalText(observedExternalDraftsByScope, sk, draft.id);
+        continue;
+      }
+      // Skip records unchanged in this pane so no-op saves/selects never mark dirty,
+      // overwrite equal-clock edits, or resurrect explicit deletions from another pane.
+      if ((lastKnown && lastKnown.contentKey === contentKey)
+        || hasObservedExternalText(observedExternalDraftsByScope, sk, draft.id, contentKey)) {
+        continue;
+      }
+      if (existing && !isNewerDraft(draft, existing)) {
         // Preserve a newer edit from another pane if our snapshot carries an older revision.
         continue;
       }
       currentById.set(draft.id, draft);
-      deltas.set(draft.id, { deleted: false, record: structuredClone(draft) });
-      knownDrafts.set(draft.id, { revision: draft.revision || 0, updatedAt: draft.updatedAt || 0 });
-      observedDrafts.delete(draft.id);
+      mapEntry(touchedWorkingDrafts, sk).set(draft.id, { deleted: false, record: structuredClone(draft) });
+      knownDrafts.set(draft.id, draftKnowledgeEntry(draft));
+      clearObservedExternalText(observedExternalDraftsByScope, sk, draft.id);
       anyChanged = true;
     }
 
-    wc.drafts = [...currentById.values()];
-    const validIds = new Set(wc.drafts.map(d => d.id));
+    if (anyChanged || anyDeleted) {
+      wc.drafts = [...currentById.values()];
+    }
+    const validIds = new Set((wc.drafts || []).map(d => d.id));
+    let activeIdChanged = false;
     if (!captureOnly && snapshot && Object.prototype.hasOwnProperty.call(snapshot, "activeId")) {
-      wc.activeDraftId = snapshot.activeId === "blank" || (typeof snapshot.activeId === "string" && validIds.has(snapshot.activeId))
+      const nextActiveDraftId = snapshot.activeId === "blank" || (typeof snapshot.activeId === "string" && validIds.has(snapshot.activeId))
         ? snapshot.activeId
         : null;
+      if (wc.activeDraftId !== nextActiveDraftId) {
+        wc.activeDraftId = nextActiveDraftId;
+        activeIdChanged = true;
+      }
     } else if (captureOnly && !wc.activeDraftId && snapshot && Object.prototype.hasOwnProperty.call(snapshot, "activeId")) {
       if (snapshot.activeId === "blank" || (typeof snapshot.activeId === "string" && validIds.has(snapshot.activeId))) {
         wc.activeDraftId = snapshot.activeId;
+        activeIdChanged = true;
       }
+    } else if (wc.activeDraftId && wc.activeDraftId !== "blank" && !validIds.has(wc.activeDraftId)) {
+      wc.activeDraftId = null;
+      activeIdChanged = true;
     }
-    if (markDirty && (anyChanged || (!captureOnly && Array.isArray(deletedIds) && deletedIds.length > 0))) {
+    if (markDirty && (anyChanged || anyDeleted)) {
       wc.dirty = true;
     }
-    if (anyChanged || !captureOnly) {
+    const mutated = anyChanged || anyDeleted || activeIdChanged;
+    if (mutated) {
+      if (safePositiveInt(editAct)) {
+        touchedWorkingActivation.set(sk, { boot: editBoot || null, activationGeneration: editAct });
+      }
       wc.updatedAt = ts;
       catalog.updatedAt = ts;
       touchedWorkingMeta.add(sk);
       syncActiveActivationBaselineIfMatching(catalogId, workspaceId, editBoot, editAct, wc);
     }
+    return mutated;
   }
 
   function writeComposerForTabInScope(catalogId, workspaceId, tab, text, { isExcludedSettled = false, markDirty = true } = {}) {
@@ -3290,7 +3325,7 @@ export function createWorkspaceDraftStore({
         if (!normalized) continue;
         wc.drafts.push(normalized);
         deltas.set(normalized.id, { deleted: false, record: structuredClone(normalized) });
-        knownDrafts.set(normalized.id, { revision: normalized.revision || 0, updatedAt: normalized.updatedAt || 0 });
+        knownDrafts.set(normalized.id, draftKnowledgeEntry(normalized));
         existingIds.add(normalized.id);
         importedAny = true;
       }
@@ -4219,11 +4254,14 @@ export function createWorkspaceDraftStore({
     saveStandaloneDrafts(snapshot, { markDirty = true, deletedIds = null } = {}) {
       if (!activeContext) return { ok: false, error: "No active workspace context." };
       refreshFromStorageMerge();
-      writeDraftSnapshotToWorkingCopy(activeContext.catalogId, activeContext.workspaceId, snapshot, {
+      const mutated = writeDraftSnapshotToWorkingCopy(activeContext.catalogId, activeContext.workspaceId, snapshot, {
         markDirty,
         deletedIds,
         captureOnly: false,
       });
+      if (!mutated && !unreadable && !error && !hasTouchedState()) {
+        return { ok: true, error: "" };
+      }
       const ok = persist();
       return { ok, error };
     },
@@ -4552,11 +4590,10 @@ export function createWorkspaceDraftStore({
       if (!ctx) return null;
       const scope = readScopeForActiveContext(ctx);
       const sk = scopeKey(ctx.catalogId, ctx.workspaceId);
-      const observedDrafts = mapEntry(observedExternalDraftsByScope, sk);
       const drafts = (scope?.drafts || [])
         .filter(d => !isDraftDisposed(d, ctx.catalog.disposedDrafts))
         .map(d => {
-          observedDrafts.set(d.id, { revision: d.revision || 0, updatedAt: d.updatedAt || 0 });
+          recordObservedExternalText(observedExternalDraftsByScope, sk, d.id, draftContentKey(d));
           return structuredClone(d);
         });
       const composers = {};
