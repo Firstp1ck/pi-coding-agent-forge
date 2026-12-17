@@ -5,6 +5,13 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
+import { createSessionContext } from "../public/session-context.mjs";
+import {
+  evaluateSidebarContextTransition,
+  sidebarCatalogKey,
+  sidebarContextScopeKey,
+} from "../public/sidebar-context-policy.mjs";
+import { normalizeWorkspaceOrganizationContext } from "../public/workspace-draft-store.mjs";
 
 const packageRoot = fileURLToPath(new URL("../", import.meta.url));
 const appSource = await readFile(path.join(packageRoot, "public", "app.js"), "utf8");
@@ -293,22 +300,72 @@ test("real Pi HTTP Resume avoids SessionManager.open on bad files, enforces miss
 });
 
 test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and sidebar reject mismatched organizationTarget before switching or caching", async () => {
+  const sharedContextHelpersSource = [
+    "getWorkspaceOrganizationContext",
+    "isWorkspaceOrganizationSupported",
+    "isSidebarOrganizationShared",
+    "workspaceContextOwnershipKey",
+    "browserRetiredBootSets",
+    "isBrowserBootRetired",
+    "captureBrowserContextRequestToken",
+    "evaluateIncomingBrowserOrganizationContext",
+    "syncResponseTabs",
+  ].map((name) => extractFunction(appSource, name)).join("\n");
   const pickerSource = extractFunction(appSource, "openNativeResumeSelector");
   const sidebarSource = extractFunction(appSource, "resumeSavedSession");
 
-  const runPickerCase = async ({ agentBackend, switchResponse, shared = true }) => {
+  const makeOrgContext = (overrides = {}) => normalizeWorkspaceOrganizationContext({
+    boot: "boot-1",
+    catalogId: "cat-1",
+    workspaceId: "ws-1",
+    initialWorkspaceId: "ws-1",
+    activationGeneration: 1,
+    revision: 1,
+    status: "ready",
+    readOnly: false,
+    ...overrides,
+  });
+
+  const runPickerCase = async ({ agentBackend, switchResponse, shared = true, beforeSwitchResolve = null, retiredBoots = [] }) => {
     const requests = [];
     const actions = new Map();
     const errors = [];
     const switched = [];
     const synced = [];
     const cached = [];
+    const drifts = [];
     let closedDialog = false;
     let orgRefreshes = 0;
     let onSelectCallback = null;
 
+    const sessionContext = createSessionContext();
+    sessionContext.activate("tab-source");
+    const initialOrg = shared ? makeOrgContext() : null;
     const ctx = {
       agentBackend,
+      nativeResumeRequestSerial: 0,
+      draftNavigationRevision: 1,
+      historyBoot: "boot-1",
+      serverBootIdentity: "boot-1",
+      activeTabId: "tab-source",
+      tabs: [{ id: "tab-source" }],
+      themeCustomizerState: null,
+      workspaceOrganizationContext: initialOrg,
+      retiredWorkspaceOrganizationBoots: new Set(retiredBoots),
+      retiredServerBootIdentities: new Set(retiredBoots),
+      highestSidebarActivationByCatalog: initialOrg
+        ? new Map([[sidebarCatalogKey(initialOrg), initialOrg.activationGeneration]])
+        : new Map(),
+      browserBootObservationSeq: 1,
+      browserContextObservationSeq: 1,
+      browserOnlineObservationSeq: 1,
+      evaluateSidebarContextTransition,
+      sidebarCatalogKey,
+      sidebarContextScopeKey,
+      normalizeWorkspaceOrganizationContext,
+      handleSessionOrganizationContextDrift(info) { drifts.push(info); },
+      activeTabContext: (tabId = ctx.activeTabId) => sessionContext.capture(tabId),
+      isCurrentTabContext: (tabContext) => sessionContext.isCurrent(tabContext),
       elements: {
         nativeCommandSearch: { value: "", oninput: null },
         nativeCommandActions: { replaceChildren() { actions.clear(); } },
@@ -327,12 +384,15 @@ test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and
         onSelectCallback = () => opts.onSelect(items[0]);
       },
       formatRelativeDate: () => "just now",
-      isSidebarOrganizationShared: () => shared,
-      sessionOrganizationSync: { refresh: () => { orgRefreshes += 1; return Promise.resolve(); } },
+      sessionOrganizationSync: shared
+        ? { refresh: () => { orgRefreshes += 1; return Promise.resolve(); } }
+        : null,
       provisionalTranscripts: new Set(),
       provisionalTranscriptDigests: new WeakMap(),
       cacheMessagesForTab(tabId, messages, key) { cached.push({ tabId, messages, key }); },
-      syncResponseTabs(res) { synced.push(res); return res.data?.tab || null; },
+      applyAuthoritativeTabSnapshot(nextTabs) { ctx.tabs = nextTabs; },
+      syncTabMetadata() {},
+      applyTabMetadata(tab) { synced.push(tab); },
       async switchTab(id) { switched.push(id); },
       async refreshAll() {},
       addTransientMessage() {},
@@ -346,14 +406,17 @@ test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and
             },
           };
         }
+        if (typeof beforeSwitchResolve === "function") {
+          beforeSwitchResolve(ctx);
+        }
         return switchResponse;
       },
     };
-    vm.runInNewContext(`${pickerSource}; this.openNativeResumeSelector = openNativeResumeSelector;`, ctx);
+    vm.runInNewContext(`${sharedContextHelpersSource}\n${pickerSource}\nthis.openNativeResumeSelector = openNativeResumeSelector;`, ctx);
     await ctx.openNativeResumeSelector("current");
     onSelectCallback();
     await actions.get("Resume").handler();
-    return { requests, errors, switched, synced, cached, closedDialog, orgRefreshes };
+    return { requests, errors, switched, synced, cached, drifts, closedDialog, orgRefreshes };
   };
 
   // 1. Pi picker sends selected session.id and switches on matching verified target.
@@ -370,10 +433,11 @@ test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and
   const piPost = piOk.requests.find((r) => r.url === "/api/switch-session");
   assert.deepEqual({ ...piPost.opts.body }, { sessionPath: "/sessions/shared.jsonl", sessionId: "sess-B", includeSnapshot: true });
   assert.deepEqual(piOk.switched, ["tab-B"]);
+  assert.equal(piOk.synced.length, 1);
   assert.equal(piOk.cached.length, 1);
   assert.equal(piOk.orgRefreshes, 1);
 
-  // 2. OMP picker omits sessionId.
+  // 2. OMP picker omits sessionId (explicit non-shared / legacy context).
   const ompOk = await runPickerCase({
     agentBackend: "omp",
     shared: false,
@@ -401,47 +465,153 @@ test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and
   assert.match(piMismatch.errors[0] || "", /changed/i);
 
   // 4. Sidebar resumeSavedSession rejects mismatched organizationTarget without applying metadata, caching, or switching tabs.
-  const sideEvents = [];
-  const sideApplied = [];
-  const sideCached = [];
-  const sideSwitched = [];
-  let sideRefreshed = 0;
-  const sideCtx = {
-    openingSession: null,
-    draftNavigationRevision: 1,
-    historyBoot: "boot-1",
-    activeTabId: "tab-other",
-    themeCustomizerState: null,
-    activeTabContext: () => ({ tabId: "tab-other" }),
-    isCurrentTabContext: () => true,
-    isSidebarOrganizationShared: () => true,
-    workspaceContextOwnershipKey: () => "ctx-1",
-    scheduleTabsRender() {},
-    applyTabMetadata(t) { sideApplied.push(t); },
-    sessionOrganizationSync: { refresh: () => Promise.resolve() },
-    provisionalTranscripts: new Set(),
-    provisionalTranscriptDigests: new WeakMap(),
-    cacheMessagesForTab(id, m) { sideCached.push({ id, m }); },
-    async switchTab(id) { sideSwitched.push(id); },
-    addEvent(msg, level) { sideEvents.push({ msg, level }); },
-    refreshSavedSessions() { sideRefreshed += 1; return Promise.resolve(); },
-    async api() {
-      return {
-        ok: true,
-        data: {
-          tab: { id: "tab-A", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-A" } },
-          initialSnapshot: { messages: [{ role: "user", content: "Wrong A" }], digest: "a".repeat(64) },
-        },
-      };
-    },
+  const runSidebarCase = async ({ response, retiredBoots = [] }) => {
+    const sideEvents = [];
+    const sideApplied = [];
+    const sideCached = [];
+    const sideSwitched = [];
+    const sideDrifts = [];
+    let sideRefreshed = 0;
+    const sessionContext = createSessionContext();
+    sessionContext.activate("tab-other");
+    const initialOrg = makeOrgContext();
+    const sideCtx = {
+      openingSession: null,
+      draftNavigationRevision: 1,
+      historyBoot: "boot-1",
+      serverBootIdentity: "boot-1",
+      activeTabId: "tab-other",
+      tabs: [{ id: "tab-other" }],
+      themeCustomizerState: null,
+      workspaceOrganizationContext: initialOrg,
+      retiredWorkspaceOrganizationBoots: new Set(retiredBoots),
+      retiredServerBootIdentities: new Set(retiredBoots),
+      highestSidebarActivationByCatalog: new Map([[sidebarCatalogKey(initialOrg), initialOrg.activationGeneration]]),
+      browserBootObservationSeq: 1,
+      browserContextObservationSeq: 1,
+      browserOnlineObservationSeq: 1,
+      evaluateSidebarContextTransition,
+      sidebarCatalogKey,
+      sidebarContextScopeKey,
+      normalizeWorkspaceOrganizationContext,
+      handleSessionOrganizationContextDrift(info) { sideDrifts.push(info); },
+      activeTabContext: (tabId = sideCtx.activeTabId) => sessionContext.capture(tabId),
+      isCurrentTabContext: (tabContext) => sessionContext.isCurrent(tabContext),
+      scheduleTabsRender() {},
+      applyTabMetadata(t) { sideApplied.push(t); },
+      applyAuthoritativeTabSnapshot(nextTabs) { sideCtx.tabs = nextTabs; },
+      syncTabMetadata() {},
+      sessionOrganizationSync: { refresh: () => Promise.resolve() },
+      provisionalTranscripts: new Set(),
+      provisionalTranscriptDigests: new WeakMap(),
+      cacheMessagesForTab(id, m) { sideCached.push({ id, m }); },
+      async switchTab(id) { sideSwitched.push(id); },
+      addEvent(msg, level) { sideEvents.push({ msg, level }); },
+      refreshSavedSessions() { sideRefreshed += 1; return Promise.resolve(); },
+      async api() { return response; },
+    };
+    vm.runInNewContext(`${sharedContextHelpersSource}\n${sidebarSource}\nthis.resumeSavedSession = resumeSavedSession;`, sideCtx);
+    await sideCtx.resumeSavedSession({ path: "/sessions/shared.jsonl", id: "sess-B" });
+    return { sideEvents, sideApplied, sideCached, sideSwitched, sideDrifts, sideRefreshed };
   };
-  vm.runInNewContext(`${sidebarSource}; this.resumeSavedSession = resumeSavedSession;`, sideCtx);
-  await sideCtx.resumeSavedSession({ path: "/sessions/shared.jsonl", id: "sess-B" });
-  assert.equal(sideApplied.length, 0);
-  assert.equal(sideCached.length, 0);
-  assert.equal(sideSwitched.length, 0);
-  assert.equal(sideRefreshed, 1);
-  assert.match(sideEvents[0]?.msg || "", /changed/i);
+
+  const sideMismatch = await runSidebarCase({
+    response: {
+      ok: true,
+      data: {
+        tab: { id: "tab-A", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-A" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Wrong A" }], digest: "a".repeat(64) },
+      },
+    },
+  });
+  assert.equal(sideMismatch.sideApplied.length, 0);
+  assert.equal(sideMismatch.sideCached.length, 0);
+  assert.equal(sideMismatch.sideSwitched.length, 0);
+  assert.equal(sideMismatch.sideRefreshed, 1);
+  assert.match(sideMismatch.sideEvents[0]?.msg || "", /changed/i);
+
+  // 5. Real picker context guards drop stale activation, ahead organization drift, and retired historyBoot before side effects.
+  const piScopeChanged = await runPickerCase({
+    agentBackend: "pi",
+    beforeSwitchResolve(ctx) {
+      ctx.workspaceOrganizationContext = makeOrgContext({ workspaceId: "ws-2", activationGeneration: 2 });
+    },
+    switchResponse: {
+      ok: true,
+      data: {
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Late B" }], digest: "b".repeat(64) },
+      },
+    },
+  });
+  assert.equal(piScopeChanged.synced.length, 0);
+  assert.equal(piScopeChanged.cached.length, 0);
+  assert.equal(piScopeChanged.switched.length, 0);
+  assert.equal(piScopeChanged.closedDialog, false);
+
+  const piAheadOrg = await runPickerCase({
+    agentBackend: "pi",
+    switchResponse: {
+      ok: true,
+      data: {
+        organization: makeOrgContext({ workspaceId: "ws-2", activationGeneration: 2 }),
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Ahead B" }], digest: "c".repeat(64) },
+      },
+    },
+  });
+  assert.equal(piAheadOrg.synced.length, 0);
+  assert.equal(piAheadOrg.cached.length, 0);
+  assert.equal(piAheadOrg.switched.length, 0);
+  assert.equal(piAheadOrg.closedDialog, false);
+  assert.equal(piAheadOrg.drifts.length, 1);
+  assert.equal(piAheadOrg.drifts[0].reason, "resume_picker_ahead");
+
+  const piRetiredBoot = await runPickerCase({
+    agentBackend: "pi",
+    retiredBoots: ["boot-retired-0"],
+    switchResponse: {
+      ok: true,
+      data: {
+        historyBoot: "boot-retired-0",
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+      },
+    },
+  });
+  assert.equal(piRetiredBoot.synced.length, 0);
+  assert.equal(piRetiredBoot.switched.length, 0);
+  assert.equal(piRetiredBoot.closedDialog, false);
+
+  // 6. Real sidebar context guards reject ahead organization drift and retired historyBoot before side effects.
+  const sideAheadOrg = await runSidebarCase({
+    response: {
+      ok: true,
+      data: {
+        organization: makeOrgContext({ workspaceId: "ws-2", activationGeneration: 2 }),
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Ahead B" }], digest: "c".repeat(64) },
+      },
+    },
+  });
+  assert.equal(sideAheadOrg.sideApplied.length, 0);
+  assert.equal(sideAheadOrg.sideCached.length, 0);
+  assert.equal(sideAheadOrg.sideSwitched.length, 0);
+  assert.equal(sideAheadOrg.sideDrifts.length, 1);
+  assert.equal(sideAheadOrg.sideDrifts[0].reason, "resume_picker_ahead");
+
+  const sideRetiredBoot = await runSidebarCase({
+    retiredBoots: ["boot-retired-0"],
+    response: {
+      ok: true,
+      data: {
+        historyBoot: "boot-retired-0",
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+      },
+    },
+  });
+  assert.equal(sideRetiredBoot.sideApplied.length, 0);
+  assert.equal(sideRetiredBoot.sideCached.length, 0);
+  assert.equal(sideRetiredBoot.sideSwitched.length, 0);
 });
 
 test("HTTP concurrent [sidebar, picker, Undo] and [Undo, sidebar, picker] share one tab across real Pi and fake-pi ownership mode, while preserving prior-open protection", { timeout: 120_000 }, async (t) => {
