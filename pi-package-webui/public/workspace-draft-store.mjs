@@ -1391,6 +1391,7 @@ export function createWorkspaceDraftStore({
   const touchedWorkingActivation = new Map(); // `${catalogId}\0${workspaceId}` -> { boot, activationGeneration }
   const touchedAuthoritativeRestores = new Map(); // `${catalogId}\0${workspaceId}` -> { boot, activationGeneration, baseRevisionId, capturedAt }
   const touchedOutgoingRecoveries = new Map(); // catalogId -> Map(recKey -> recoverySnapshot)
+  const touchedOutgoingRecoveryDeletedComposers = new Map(); // catalogId -> Map(recKey -> Map(identityKey -> { deleted, at, lineageId, maxVersion }))
   const touchedSettledComposers = new Map(); // catalogId -> Map(identityKey -> { deleted, entry, lineageId?, maxVersion? })
   const touchedLegacyRecovery = new Map(); // catalogId -> Map(recId -> { deleted, entry })
   const touchedDisposedDrafts = new Map(); // catalogId -> Map(draftId -> tombstone)
@@ -1476,13 +1477,60 @@ export function createWorkspaceDraftStore({
     return [...byToken.values()];
   }
 
+  function matchesActiveContextActivation(catalogId, workspaceId, boot, activationGeneration) {
+    if (!activeContext) return false;
+    if (activeContext.catalogId !== catalogId || activeContext.workspaceId !== workspaceId) return false;
+    return isSameActivation(activeContext.boot, activeContext.activationGeneration, boot, activationGeneration);
+  }
+
+  function transferDisplayedComposerKnowledge(
+    catalogId,
+    workspaceId,
+    transientKey,
+    savedKey,
+    { promotedText = null, suppressedTexts = [] } = {},
+  ) {
+    if (!catalogId || !workspaceId || !transientKey || !savedKey) return;
+    const sk = scopeKey(catalogId, workspaceId);
+    const knownComposers = mapEntry(lastKnownComposerTextByScope, sk);
+    const prevKnownText = knownComposers.has(transientKey) ? knownComposers.get(transientKey) : null;
+    const prevObservedSet = observedExternalComposerTextsByScope.get(sk)?.get(transientKey) || null;
+    const prevObservedTexts = prevObservedSet ? [...prevObservedSet] : [];
+
+    knownComposers.delete(transientKey);
+    clearObservedExternalText(observedExternalComposerTextsByScope, sk, transientKey);
+
+    const hasPromotedText = typeof promotedText === "string" && promotedText.trim().length > 0;
+    if (hasPromotedText && prevKnownText === promotedText) {
+      knownComposers.set(savedKey, promotedText);
+      observedExternalComposerTextsByScope.get(sk)?.get(savedKey)?.delete(promotedText);
+      for (const text of prevObservedTexts) {
+        if (text !== promotedText) {
+          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedKey, text);
+        }
+      }
+      return;
+    }
+
+    const toSuppress = [];
+    if (hasPromotedText) toSuppress.push(promotedText);
+    if (typeof prevKnownText === "string" && prevKnownText.trim()) toSuppress.push(prevKnownText);
+    for (const text of prevObservedTexts) toSuppress.push(text);
+    for (const text of suppressedTexts) toSuppress.push(text);
+    for (const text of toSuppress) {
+      if (typeof text === "string" && text.trim() && knownComposers.get(savedKey) !== text) {
+        recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedKey, text);
+      }
+    }
+  }
+
   function applyVerifiedPromotionsToComposerMap(
     catalog,
     composersMap,
     detachedSettledMap,
     promotions,
     ts,
-    { catalogId = null, workspaceId = null, recordDeltas = false } = {},
+    { catalogId = null, workspaceId = null, recordDeltas = false, updateDisplayedKnowledge = recordDeltas } = {},
   ) {
     if (!composersMap || !Array.isArray(promotions) || promotions.length === 0) {
       return { changed: false, deletedKeys: [], promotedKeys: [] };
@@ -1493,27 +1541,14 @@ export function createWorkspaceDraftStore({
     const sk = catalogId && workspaceId ? scopeKey(catalogId, workspaceId) : null;
     const deltas = recordDeltas && sk ? mapEntry(touchedWorkingComposers, sk) : null;
     const detachedDeltas = recordDeltas && sk ? mapEntry(touchedWorkingDetachedSettled, sk) : null;
-    const knownComposers = recordDeltas && sk ? mapEntry(lastKnownComposerTextByScope, sk) : null;
+    const shouldUpdateKnowledge = Boolean(updateDisplayedKnowledge && sk);
 
     for (const promo of promotions) {
       const { transientKey, savedIdentity } = promo;
       const prevEntry = composersMap[transientKey];
-      const prevKnownText = knownComposers && knownComposers.has(transientKey) ? knownComposers.get(transientKey) : null;
-      const prevObservedSet = sk ? observedExternalComposerTextsByScope.get(sk)?.get(transientKey) : null;
       if (!prevEntry) {
-        if (sk && recordDeltas) {
-          if (typeof prevKnownText === "string" && prevKnownText.trim() && knownComposers.get(savedIdentity.key) !== prevKnownText) {
-            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
-          }
-          if (prevObservedSet) {
-            for (const text of prevObservedSet) {
-              if (knownComposers?.get(savedIdentity.key) !== text) {
-                recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
-              }
-            }
-          }
-          if (knownComposers) knownComposers.delete(transientKey);
-          clearObservedExternalText(observedExternalComposerTextsByScope, sk, transientKey);
+        if (shouldUpdateKnowledge) {
+          transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key);
         }
         continue;
       }
@@ -1549,47 +1584,24 @@ export function createWorkspaceDraftStore({
           }
           if (deltas) deltas.set(savedIdentity.key, { deleted: false, entry: structuredClone(promoted) });
           if (detachedDeltas) detachedDeltas.set(savedIdentity.key, { detached: true, at: Math.max(promoted.updatedAt || 0, ts) });
-          if (knownComposers) knownComposers.set(savedIdentity.key, promoted.text);
-          if (sk) {
-            clearObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key);
-            if (typeof prevKnownText === "string" && prevKnownText.trim() && prevKnownText !== promoted.text) {
-              recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
-            }
-            if (prevObservedSet) {
-              for (const text of prevObservedSet) {
-                if (text !== promoted.text) recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
-              }
-            }
-          }
-          if (catalogId && workspaceId) {
+          if (shouldUpdateKnowledge) {
+            transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
+              promotedText: promoted.text,
+            });
             recentComposerLineages.set(recentLineageKey(catalogId, workspaceId, savedIdentity.key), { lineageId, version: prevVersion });
+            recentComposerLineages.delete(recentLineageKey(catalogId, workspaceId, transientKey));
           }
           promotedKeys.push(savedIdentity.key);
-        } else if (sk && recordDeltas) {
-          if (typeof prevKnownText === "string" && prevKnownText.trim() && prevKnownText !== existingNext.text) {
-            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
-          }
-          if (typeof prevEntry.text === "string" && prevEntry.text.trim() && prevEntry.text !== existingNext.text) {
-            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevEntry.text);
-          }
-          if (prevObservedSet) {
-            for (const text of prevObservedSet) {
-              if (text !== existingNext.text) recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
-            }
-          }
+        } else if (shouldUpdateKnowledge) {
+          transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
+            suppressedTexts: [prevEntry.text],
+          });
         }
-      } else if (sk && recordDeltas) {
-        if (typeof prevKnownText === "string" && prevKnownText.trim()) {
-          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
-        }
-        if (typeof prevEntry.text === "string" && prevEntry.text.trim()) {
-          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevEntry.text);
-        }
-        if (prevObservedSet) {
-          for (const text of prevObservedSet) {
-            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
-          }
-        }
+      } else if (shouldUpdateKnowledge) {
+        transferDisplayedComposerKnowledge(catalogId, workspaceId, transientKey, savedIdentity.key, {
+          suppressedTexts: [prevEntry.text],
+        });
+        recentComposerLineages.delete(recentLineageKey(catalogId, workspaceId, transientKey));
       }
 
       delete composersMap[transientKey];
@@ -1597,42 +1609,87 @@ export function createWorkspaceDraftStore({
       if (deltas) {
         deltas.set(transientKey, { deleted: true, at: ts, lineageId: prevLineageId, maxVersion: prevVersion });
       }
-      if (knownComposers) knownComposers.delete(transientKey);
-      if (sk) clearObservedExternalText(observedExternalComposerTextsByScope, sk, transientKey);
       changed = true;
     }
 
     return { changed, deletedKeys, promotedKeys };
   }
 
-  function applyVerifiedPromotionsToOutgoingRecovery(catalog, catalogId, wsId, boot, activationGeneration, promotions, ts) {
+  function recordOutgoingRecoveryDeletedComposers(catalogId, recKey, deletedKeys, ts) {
+    if (!Array.isArray(deletedKeys) || deletedKeys.length === 0) return;
+    const deletedMap = mapEntry(mapEntry(touchedOutgoingRecoveryDeletedComposers, catalogId), recKey);
+    for (const removed of deletedKeys) {
+      deletedMap.set(removed.transientKey, {
+        deleted: true,
+        at: ts,
+        lineageId: removed.lineageId,
+        maxVersion: removed.maxVersion,
+      });
+    }
+  }
+
+  function applyVerifiedPromotionsToOutgoingRecovery(
+    catalog,
+    catalogId,
+    wsId,
+    boot,
+    activationGeneration,
+    promotions,
+    ts,
+    { updateDisplayedKnowledge = false } = {},
+  ) {
     if (!Array.isArray(promotions) || promotions.length === 0) return false;
+    const shouldUpdateKnowledge = Boolean(
+      updateDisplayedKnowledge && matchesActiveContextActivation(catalogId, wsId, boot, activationGeneration),
+    );
     const match = findOutgoingRecoveryMatch(catalog, wsId, boot, activationGeneration);
-    if (!match?.rec) return false;
-    const hasMatch = promotions.some((promo) => Boolean(match.rec.composers?.[promo.transientKey]));
-    if (!hasMatch) return false;
+    const hasMatch = Boolean(match?.rec && promotions.some((promo) => Boolean(match.rec.composers?.[promo.transientKey])));
+    if (!match?.rec || !hasMatch) {
+      // Carry matching-activation displayed knowledge even when recovery is absent or already
+      // disposed/promoted so unchanged stale captures under the saved identity cannot revive it.
+      if (shouldUpdateKnowledge) {
+        for (const promo of promotions) {
+          transferDisplayedComposerKnowledge(catalogId, wsId, promo.transientKey, promo.savedIdentity.key);
+        }
+      }
+      return false;
+    }
+    const recKey = outgoingRecoveryKey(wsId, activationGeneration);
     if (getRecoveryActivations(match.rec).length > 1) {
       const forked = cloneRecoveryForActivationWrite(catalog, catalogId, wsId, boot, activationGeneration, ts);
       if (!forked.detachedSettled || typeof forked.detachedSettled !== "object") {
         forked.detachedSettled = normalizeDetachedSettledMap(match.rec.detachedSettled);
       }
-      const outcome = applyVerifiedPromotionsToComposerMap(catalog, forked.composers, forked.detachedSettled, promotions, ts);
+      const outcome = applyVerifiedPromotionsToComposerMap(catalog, forked.composers, forked.detachedSettled, promotions, ts, {
+        catalogId,
+        workspaceId: wsId,
+        recordDeltas: false,
+        updateDisplayedKnowledge: shouldUpdateKnowledge,
+      });
       if (!outcome.changed) return false;
       forked.capturedAt = Math.max(forked.capturedAt || 0, ts);
       upsertCoalescedRecovery(catalog, wsId, forked.boot, activationGeneration, forked);
-      const recKey = outgoingRecoveryKey(wsId, activationGeneration);
       mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(forked));
+      recordOutgoingRecoveryDeletedComposers(catalogId, recKey, outcome.deletedKeys, ts);
       syncActiveActivationBaselineIfMatching(catalogId, wsId, forked.boot, activationGeneration, forked);
       return true;
     }
     const rec = match.rec;
     if (!rec.detachedSettled || typeof rec.detachedSettled !== "object") rec.detachedSettled = {};
-    const outcome = applyVerifiedPromotionsToComposerMap(catalog, rec.composers, rec.detachedSettled, promotions, ts);
+    const outcome = applyVerifiedPromotionsToComposerMap(catalog, rec.composers, rec.detachedSettled, promotions, ts, {
+      catalogId,
+      workspaceId: wsId,
+      recordDeltas: false,
+      updateDisplayedKnowledge: shouldUpdateKnowledge,
+    });
     if (!outcome.changed) return false;
+    const recBoot = match.activation?.boot || rec.boot || boot || null;
+    rec.boot = recBoot;
     rec.capturedAt = Math.max(rec.capturedAt || 0, ts);
-    const touched = mapEntry(touchedOutgoingRecoveries, catalogId);
-    touched.set(match.key, structuredClone(rec));
-    syncActiveActivationBaselineIfMatching(catalogId, wsId, rec.boot, activationGeneration, rec);
+    upsertCoalescedRecovery(catalog, wsId, recBoot, activationGeneration, rec);
+    mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(rec));
+    recordOutgoingRecoveryDeletedComposers(catalogId, recKey, outcome.deletedKeys, ts);
+    syncActiveActivationBaselineIfMatching(catalogId, wsId, recBoot, activationGeneration, rec);
     return true;
   }
 
@@ -2105,7 +2162,7 @@ export function createWorkspaceDraftStore({
     return getMatchingActivationBaseline(ctx.catalogId, ctx.workspaceId, activeContext.boot, activeContext.activationGeneration);
   }
 
-  function mergeScopeSnapshotIntoRecovery(targetCat, catalogId, wsId, boot, activationGeneration, source, { recordTouched = false } = {}) {
+  function mergeScopeSnapshotIntoRecovery(targetCat, catalogId, wsId, boot, activationGeneration, source, { recordTouched = false, deletedComposers = null } = {}) {
     const actGen = safePositiveInt(activationGeneration);
     if (!wsId || !actGen || !source) return null;
     const recKey = outgoingRecoveryKey(wsId, actGen);
@@ -2132,6 +2189,13 @@ export function createWorkspaceDraftStore({
     }
 
     const composers = existing?.composers ? structuredClone(existing.composers) : {};
+    if (deletedComposers) {
+      for (const [key, delta] of deletedComposers) {
+        if (deletionDeltaAppliesToComposer(delta, composers[key])) {
+          delete composers[key];
+        }
+      }
+    }
     for (const [key, entry] of Object.entries(source.composers || {})) {
       if (!entry?.text?.trim() || isComposerDisposed(key, entry, targetCat.disposedComposers)) continue;
       if (isNewerComposer(entry, composers[key])) {
@@ -2281,6 +2345,7 @@ export function createWorkspaceDraftStore({
     touchedWorkingActivation.clear();
     touchedAuthoritativeRestores.clear();
     touchedOutgoingRecoveries.clear();
+    touchedOutgoingRecoveryDeletedComposers.clear();
     touchedSettledComposers.clear();
     touchedLegacyRecovery.clear();
     touchedDisposedDrafts.clear();
@@ -2386,9 +2451,18 @@ export function createWorkspaceDraftStore({
         }
       }
       const recDeltas = touchedOutgoingRecoveries.get(catalogId);
+      const recDeletedByKey = touchedOutgoingRecoveryDeletedComposers.get(catalogId);
       if (recDeltas) {
-        for (const [, recSnap] of recDeltas) {
-          mergeScopeSnapshotIntoRecovery(targetCat, catalogId, recSnap.workspaceId, recSnap.boot, recSnap.activationGeneration, recSnap);
+        for (const [recKey, recSnap] of recDeltas) {
+          mergeScopeSnapshotIntoRecovery(
+            targetCat,
+            catalogId,
+            recSnap.workspaceId,
+            recSnap.boot,
+            recSnap.activationGeneration,
+            recSnap,
+            { deletedComposers: recDeletedByKey?.get(recKey) || null },
+          );
         }
       }
 
@@ -3687,7 +3761,14 @@ export function createWorkspaceDraftStore({
         const verifiedOutgoingPromotions = normalizeVerifiedOutgoingPromotions(outgoingPromotions, previousTabs);
         if (verifiedOutgoingPromotions.length > 0) {
           const promoTs = now();
-          if (workingCopyMatchesActivation(prevWc, previousContext.boot, previousContext.activationGeneration)) {
+          const prevWcMatches = workingCopyMatchesActivation(prevWc, previousContext.boot, previousContext.activationGeneration);
+          const prevMatchesActive = matchesActiveContextActivation(
+            previousContext.catalogId,
+            previousContext.workspaceId,
+            previousContext.boot,
+            previousContext.activationGeneration,
+          );
+          if (prevWcMatches) {
             applyVerifiedPromotionsToComposerMap(
               prevCat,
               prevWc.composers,
@@ -3698,6 +3779,7 @@ export function createWorkspaceDraftStore({
                 catalogId: previousContext.catalogId,
                 workspaceId: previousContext.workspaceId,
                 recordDeltas: true,
+                updateDisplayedKnowledge: prevMatchesActive,
               },
             );
             touchedWorkingMeta.add(scopeKey(previousContext.catalogId, previousContext.workspaceId));
@@ -3710,6 +3792,7 @@ export function createWorkspaceDraftStore({
             previousContext.activationGeneration,
             verifiedOutgoingPromotions,
             promoTs,
+            { updateDisplayedKnowledge: !prevWcMatches && prevMatchesActive },
           );
         }
         if (workingCopyMatchesActivation(prevWc, previousContext.boot, previousContext.activationGeneration)) {
@@ -3759,6 +3842,7 @@ export function createWorkspaceDraftStore({
         const cat = ensureCatalog(doc, catalogId);
         const wc = cat.workingCopies[workspaceId] || null;
         const ts = now();
+        const shouldUpdateKnowledge = matchesActiveContextActivation(catalogId, workspaceId, boot, activationGeneration);
         if (workingCopyMatchesActivation(wc, boot, activationGeneration)) {
           const outcome = applyVerifiedPromotionsToComposerMap(
             cat,
@@ -3770,6 +3854,7 @@ export function createWorkspaceDraftStore({
               catalogId,
               workspaceId,
               recordDeltas: true,
+              updateDisplayedKnowledge: shouldUpdateKnowledge,
             },
           );
           if (outcome.changed) {
@@ -3787,6 +3872,7 @@ export function createWorkspaceDraftStore({
           activationGeneration,
           promotions,
           ts,
+          { updateDisplayedKnowledge: shouldUpdateKnowledge },
         );
       }
 
@@ -4074,16 +4160,32 @@ export function createWorkspaceDraftStore({
       const verifiedPromotions = normalizeVerifiedOutgoingPromotions(outgoingPromotions, tabs);
       if (verifiedPromotions.length > 0) {
         const promoTs = now();
+        const shouldUpdateKnowledge = matchesActiveContextActivation(
+          activeContext.catalogId,
+          targetWorkspaceId,
+          activeContext.boot,
+          targetAct,
+        );
         if (wcMatches) {
           applyVerifiedPromotionsToComposerMap(catalog, wc.composers, wc.detachedSettled, verifiedPromotions, promoTs, {
             catalogId: activeContext.catalogId,
             workspaceId: targetWorkspaceId,
             recordDeltas: true,
+            updateDisplayedKnowledge: shouldUpdateKnowledge,
           });
           touchedWorkingMeta.add(scopeKey(activeContext.catalogId, targetWorkspaceId));
         }
         if (targetAct) {
-          applyVerifiedPromotionsToOutgoingRecovery(catalog, activeContext.catalogId, targetWorkspaceId, activeContext.boot, targetAct, verifiedPromotions, promoTs);
+          applyVerifiedPromotionsToOutgoingRecovery(
+            catalog,
+            activeContext.catalogId,
+            targetWorkspaceId,
+            activeContext.boot,
+            targetAct,
+            verifiedPromotions,
+            promoTs,
+            { updateDisplayedKnowledge: !wcMatches && shouldUpdateKnowledge },
+          );
         }
       }
       if (wcMatches && targetAct) {
@@ -4207,6 +4309,7 @@ export function createWorkspaceDraftStore({
             catalogId: ctx.catalogId,
             workspaceId: ctx.workspaceId,
             recordDeltas: true,
+            updateDisplayedKnowledge: true,
           },
         );
         if (!outcome.changed) return false;
@@ -4224,6 +4327,7 @@ export function createWorkspaceDraftStore({
         activeContext.activationGeneration,
         promotions,
         ts,
+        { updateDisplayedKnowledge: true },
       )) {
         return persist();
       }
