@@ -204,6 +204,16 @@ Update [the related checklist](webui-session-sidebar.md) where verified. Preserv
 
 Run focused Node and Playwright checks during development, package and repository checks before delivery, dependency checks, local links and `git diff --check -- '*.md' ':(exclude)**/node_modules/**' ':(exclude)**/vendor/**'`. Independently review persistence, migration, authorization and recovery. Archive the plan only after verification, keep links valid, open and link the PR, review its final diff and leave it unmerged.
 
+## Problems
+
+The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks then exposed three more cases to cover before delivery.
+
+- Viewing a saved draft and returning to a live thread marks a named workspace as changed. The next switch can replace the automatic draft. Verify that viewing alone leaves the automatic revision intact and that editing still creates a new revision.
+- Two panes can show the same draft. If one pane sends it and the other edits it before the reply arrives, the reply can erase the newer text from storage. Reopen a fresh page to check the newer text survives. Test both a live composer awaiting a send response and a standalone draft awaiting creation of its first terminal. Keep a control where the sender types the next prompt in the same pane.
+- The optimized warm scan rejects the entire history when one cached session has a malformed working folder. Compare cold and warm results against the earlier scanner with a valid session beside the malformed one. Recheck timing after correcting this.
+
+The implementation workers resumed automatically after the provider quota reset. A detached test supervisor also recreated files after cleanup. The fixture now waits for shutdown before removing its temporary directory. Both normal teardown and an interruption after the first server stopped left the directory empty.
+
 ## Out of scope
 
 Cross-server sync, sending local drafts, an extra database, read-only preview on title click, seeding the authoritative messages cache, wire pagination, bypassing canonical path checks, weakening startup readiness, grouping saved rows into live folders and restoring live tab order after non-preserving shutdown remain outside this change. Defer extra history response caches and scan lifetimes until a measured need justifies their invalidation costs.
