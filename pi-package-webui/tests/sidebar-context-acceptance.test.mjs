@@ -1326,3 +1326,505 @@ test("app.js handleWorkspaceLoadedEvent forwards outgoingPromotions and reconcil
   assert.equal(h.workspaceDraftStore.getComposerTextForTab(tabB2), "live remap text");
   assert.equal(h.workspaceDraftStore.getComposerTextForTab(tabB1), "");
 });
+
+// ---------------------------------------------------------------------------
+// 7. Sol R1/R2 accepted regressions: named revision promotion lineage,
+//    real api() health GET coalescing across boots, and scoped workspace_switch closing
+// ---------------------------------------------------------------------------
+
+test("Sol R1 #1: promotion during named revision adoption preserves single lineage without reviving sent text across reload, edits, empty previousTabs, or late panes", () => {
+  // Case A: unchanged transient captured with previousTabs during named revision adoption + follow-up promoteTabIdentity.
+  {
+    const mem = memoryStorage();
+    let clock = 1000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, ...(instanceId ? { instanceId } : {}) });
+    const s = create("p1");
+    const a = blankTab("t1", "token1");
+    const promoted = savedTab("t1", "/proj/verified.jsonl", "sid", { organizationPromotedFromToken: "token1" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev1" });
+
+    s.adoptContext(makeOrg(), { tabs: [a] });
+    s.setComposerTextForTab(a, "private");
+    const r = s.adoptContext(named, {
+      tabs: [promoted],
+      previousTabs: [a],
+      previousComposerEntries: [["t1", "private"]],
+      savedRevisionId: "rev1",
+    });
+    assert.equal(r.transition, "revision");
+    // App's follow-up reconcileLiveTabIdentityPromotions calls promoteTabIdentity(a, promoted).
+    assert.equal(s.promoteTabIdentity(a, promoted), false, "transient must already be promoted without duplicate recreation");
+    assert.equal(s.getComposerTextForTab(promoted), "private");
+    assert.equal(s.getComposerTextForTab(a), "");
+
+    s.markComposerSent(promoted);
+    assert.equal(s.getComposerTextForTab(promoted), "");
+
+    const fresh = create("p-reload");
+    fresh.adoptContext({ ...named, activationGeneration: 3, revision: 3, loadedRevisionId: "rev1" }, { tabs: [promoted] });
+    assert.equal(fresh.getComposerTextForTab(promoted), "", "sent promoted text must not resurrect when reloading named revision");
+    assert.equal(fresh.getComposerTextForTab(a), "");
+  }
+
+  // Case B: independently edited text right before named save survives reload, and later send retires both versions while preserving brand-new text typed after send.
+  {
+    const mem = memoryStorage();
+    let clock = 2000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, ...(instanceId ? { instanceId } : {}) });
+    const s = create("p1");
+    const a = blankTab("t1", "token-edit");
+    const promoted = savedTab("t1", "/proj/edited.jsonl", "sid-edit", { organizationPromotedFromToken: "token-edit" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-edit" });
+
+    s.adoptContext(makeOrg(), { tabs: [a] });
+    s.setComposerTextForTab(a, "initial text");
+    s.adoptContext(named, {
+      tabs: [promoted],
+      previousTabs: [a],
+      previousComposerEntries: [["t1", "independently edited"]],
+      savedRevisionId: "rev-edit",
+    });
+    s.promoteTabIdentity(a, promoted);
+    assert.equal(s.getComposerTextForTab(promoted), "independently edited");
+
+    const reloadBeforeSend = create("p-before-send");
+    reloadBeforeSend.adoptContext({ ...named, activationGeneration: 2, revision: 3, loadedRevisionId: "rev-edit" }, { tabs: [promoted] });
+    assert.equal(reloadBeforeSend.getComposerTextForTab(promoted), "independently edited", "independently edited text must survive reload");
+
+    s.markComposerSent(promoted);
+    const reloadAfterSend = create("p-after-send");
+    reloadAfterSend.adoptContext({ ...named, activationGeneration: 3, revision: 4, loadedRevisionId: "rev-edit" }, { tabs: [promoted] });
+    assert.equal(reloadAfterSend.getComposerTextForTab(promoted), "", "sending edited promoted text must prevent revival");
+
+    reloadAfterSend.setComposerTextForTab(promoted, "fresh after send");
+    const reloadFreshEdit = create("p-fresh-edit");
+    reloadFreshEdit.adoptContext({ ...named, activationGeneration: 3, revision: 4 }, { tabs: [promoted] });
+    assert.equal(reloadFreshEdit.getComposerTextForTab(promoted), "fresh after send", "new text typed after send must be preserved");
+  }
+
+  // Case C: empty previousTabs falling back to promoted tabs preserves exact lineage.
+  {
+    const mem = memoryStorage();
+    let clock = 3000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, ...(instanceId ? { instanceId } : {}) });
+    const s = create("p1");
+    const a = blankTab("t1", "token-empty-prev");
+    const promoted = savedTab("t1", "/proj/empty-prev.jsonl", "sid-empty-prev", { organizationPromotedFromToken: "token-empty-prev" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-empty-prev" });
+
+    s.adoptContext(makeOrg(), { tabs: [a] });
+    s.setComposerTextForTab(a, "keep lineage");
+    s.adoptContext(named, {
+      tabs: [promoted],
+      previousTabs: [],
+      previousComposerEntries: [["t1", "keep lineage"]],
+      savedRevisionId: "rev-empty-prev",
+    });
+    s.markComposerSent(promoted);
+
+    const fresh = create("p-reload");
+    fresh.adoptContext({ ...named, activationGeneration: 3, revision: 3, loadedRevisionId: "rev-empty-prev" }, { tabs: [promoted] });
+    assert.equal(fresh.getComposerTextForTab(promoted), "", "empty previousTabs fallback must not fork lineage or resurrect sent text");
+  }
+
+  // Case D: another pane sends the transient text BEFORE this pane adopts named revision with stale UI text -> no revival, new text still works.
+  {
+    const mem = memoryStorage();
+    let clock = 4000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, ...(instanceId ? { instanceId } : {}) });
+    const pane1 = create("pane-1");
+    const pane2 = create("pane-2");
+    const a = blankTab("t1", "token-split");
+    const promoted = savedTab("t1", "/proj/split.jsonl", "sid-split", { organizationPromotedFromToken: "token-split" });
+    const named = makeOrg({ revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-split" });
+
+    pane1.adoptContext(makeOrg(), { tabs: [a] });
+    pane1.setComposerTextForTab(a, "sent by pane2");
+    pane2.adoptContext(makeOrg(), { tabs: [a] });
+    assert.equal(pane2.getComposerTextForTab(a), "sent by pane2");
+    pane2.markComposerSent(a);
+
+    pane1.adoptContext(named, {
+      tabs: [promoted],
+      previousTabs: [a],
+      previousComposerEntries: [["t1", "sent by pane2"]],
+      savedRevisionId: "rev-split",
+    });
+    pane1.promoteTabIdentity(a, promoted);
+    // Even a subsequent stale unchanged flush under promoted identity must not resurrect sent text.
+    pane1.setComposerTextForTab(promoted, "sent by pane2");
+    assert.equal(pane1.getComposerTextForTab(promoted), "");
+
+    const fresh = create("pane-reload");
+    fresh.adoptContext({ ...named, activationGeneration: 3, revision: 3, loadedRevisionId: "rev-split" }, { tabs: [promoted] });
+    assert.equal(fresh.getComposerTextForTab(promoted), "", "disposed transient sent on peer pane must never revive");
+
+    pane1.setComposerTextForTab(promoted, "genuinely new text");
+    assert.equal(pane1.getComposerTextForTab(promoted), "genuinely new text");
+  }
+
+  // Case E: stale pane on prior activation promotes in outgoing recovery without clobbering newer activation's working copy.
+  {
+    const mem = memoryStorage();
+    let clock = 5000;
+    const create = (instanceId) => createWorkspaceDraftStore({ storage: () => mem.storage, now: () => ++clock, ...(instanceId ? { instanceId } : {}) });
+    const pane1 = create("pane-stale");
+    const pane2 = create("pane-fresh");
+    const a = blankTab("t1", "token-stale-pane");
+    const promoted = savedTab("t1", "/proj/stale-pane.jsonl", "sid-stale", { organizationPromotedFromToken: "token-stale-pane" });
+
+    pane1.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    pane1.setComposerTextForTab(a, "act1 text");
+    pane2.adoptContext(makeOrg({ activationGeneration: 1, revision: 1 }), { tabs: [a] });
+    pane2.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 }), { tabs: [], previousTabs: [a] });
+    pane2.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 3, revision: 3 }), { tabs: [promoted] });
+    pane2.setComposerTextForTab(promoted, "act3 newer edit");
+
+    // Stale pane1 (still on activation 1) adopts a named revision for activation 1 with late edit.
+    pane1.adoptContext(
+      makeOrg({ activationGeneration: 1, revision: 2, sourceNamedWorkspaceId: "n1", sourceNamedRevisionId: "rev-act1" }),
+      { tabs: [promoted], previousTabs: [a], previousComposerEntries: [["t1", "act1 late edit"]], savedRevisionId: "rev-act1" },
+    );
+
+    const checkAct3 = create("pane-check-act3");
+    checkAct3.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 3, revision: 3 }), { tabs: [promoted] });
+    assert.equal(checkAct3.getComposerTextForTab(promoted), "act3 newer edit", "stale pane promotion must not overwrite act3 working copy");
+
+    const checkRev1 = create("pane-check-rev1");
+    checkRev1.adoptContext(
+      makeOrg({ workspaceId: "ws-a", activationGeneration: 4, revision: 4, loadedRevisionId: "rev-act1" }),
+      { tabs: [promoted] },
+    );
+    assert.equal(checkRev1.getComposerTextForTab(promoted), "act1 late edit", "stale pane late edit must be promoted cleanly into rev-act1");
+  }
+});
+
+test("Sol R2 #2: actual api() GET coalescing scopes /api/health by boot and online generation, preserving dedup, error guards, and legacy fallback", async () => {
+  // Part A: shared underlying deferred fetch across boots (refreshWebuiVersion + Retry)
+  {
+    const h = createFullIngressHarness();
+    const healthResolvers = [];
+    let healthRequests = 0;
+    let serverOrg = makeOrg({ boot: "boot-B", activationGeneration: 1, revision: 1 });
+
+    Object.assign(h, {
+      inFlightGetRequests: new Map(),
+      scopedModelsGetKey: () => "",
+      apiUncached: async (url) => {
+        if (url === "/api/tabs") {
+          return {
+            ok: true,
+            data: {
+              tabs: [],
+              historyBoot: serverOrg.boot,
+              organization: { ...serverOrg },
+              complete: true,
+            },
+          };
+        }
+        if (url === "/api/health") {
+          healthRequests += 1;
+          const idx = healthRequests;
+          return new Promise((resolve, reject) => {
+            healthResolvers.push({ idx, resolve, reject });
+          });
+        }
+        throw new Error(`Unexpected url: ${url}`);
+      },
+    });
+    vm.runInContext(extractAppFunction(APP_JS_SOURCE, "async function api("), h);
+
+    // 1) Two overlapping callers BEFORE boot-B legitimately coalesce to ONE underlying fetch.
+    const oldVersion = h.refreshWebuiVersion({ force: true });
+    const oldRetry = h.retryServerConnection();
+    await flushMicrotasks();
+    assert.equal(healthRequests, 1, "same-generation health callers must still deduplicate");
+
+    // 2) Authoritative /api/tabs adopts boot-B while request #1 is still pending.
+    await h.refreshTabs({ selectStored: true });
+    assert.equal(h.serverBootIdentity, "boot-B");
+
+    // 3) Fresh refreshWebuiVersion AND Retry started AFTER boot-B MUST NOT join request #1,
+    //    but DO coalesce with each other on request #2.
+    const freshVersion = h.refreshWebuiVersion({ force: true });
+    const freshRetry = h.retryServerConnection();
+    await flushMicrotasks();
+    assert.equal(healthRequests, 2, "post-boot-B health callers must start a fresh underlying request instead of joining pre-boot-B request");
+
+    // Resolve fresh request #2 with boot-B, THEN resolve stale request #1 with old boot-A + omp!
+    healthResolvers[1].resolve({ bootIdentity: "boot-B", agent: "pi", webuiVersion: "current", piVersion: "1.2.0" });
+    await Promise.all([freshVersion, freshRetry]);
+    healthResolvers[0].resolve({ bootIdentity: "boot-A", agent: "omp", webuiVersion: "oldVersion", piVersion: "0.0.1" });
+    await Promise.all([oldVersion, oldRetry]);
+
+    assert.equal(h.serverBootIdentity, "boot-B", "old coalesced health must not replace boot-B");
+    assert.equal(h.retiredServerBootIdentities.size, 0, "old coalesced health must not retire boot-B");
+    assert.equal(h.agentBackend, "pi", "old coalesced health must not overwrite backend");
+    assert.equal(h.webuiVersion, "current", "old coalesced health must not overwrite webuiVersion");
+
+    // 4) Stale pre-online error vs fresh failure guard through actual api():
+    const staleRetryErr = h.retryServerConnection();
+    await flushMicrotasks();
+    assert.equal(healthRequests, 3);
+    // Advance online observation via fresh tabs read before request #3 fails.
+    serverOrg = makeOrg({ boot: "boot-B", activationGeneration: 1, revision: 2 });
+    await h.refreshTabs();
+    h.backendOffline = false;
+    const freshRetryAfterOnline = h.retryServerConnection();
+    await flushMicrotasks();
+    assert.equal(healthRequests, 4, "post-online Retry must not join pre-online failing health request");
+    healthResolvers[2].reject(new Error("old network error"));
+    await staleRetryErr;
+    assert.equal(h.backendOffline, false, "stale pre-online health error must not mark backend offline");
+
+    // Genuine failure on fresh request #4 DOES mark backend offline.
+    healthResolvers[3].reject(new Error("real offline"));
+    await freshRetryAfterOnline;
+    assert.equal(h.backendOffline, true, "fresh health error must mark backend offline");
+
+    // 5) Genuine external restart after boot-B (boot-C) IS accepted and retires boot-B.
+    const restartCheck = h.refreshWebuiVersion({ force: true });
+    await flushMicrotasks();
+    assert.equal(healthRequests, 5);
+    healthResolvers[4].resolve({ bootIdentity: "boot-C", agent: "pi", webuiVersion: "3.0.0", piVersion: "2.0.0" });
+    await restartCheck;
+    assert.equal(h.serverBootIdentity, "boot-C");
+    assert.equal(h.retiredServerBootIdentities.has("boot-B"), true);
+    assert.equal(h.webuiVersion, "3.0.0");
+  }
+
+  // Part B: legacy bootless server fallback through actual api()
+  {
+    const h = createFullIngressHarness();
+    const healthResolvers = [];
+    let healthRequests = 0;
+    Object.assign(h, {
+      inFlightGetRequests: new Map(),
+      scopedModelsGetKey: () => "",
+      apiUncached: async (url) => {
+        if (url === "/api/tabs") {
+          return { ok: true, data: { tabs: [] } };
+        }
+        if (url === "/api/health") {
+          healthRequests += 1;
+          return new Promise((resolve, reject) => { healthResolvers.push({ resolve, reject }); });
+        }
+        throw new Error(`Unexpected url: ${url}`);
+      },
+    });
+    vm.runInContext(extractAppFunction(APP_JS_SOURCE, "async function api("), h);
+
+    // Same-generation legacy bootless calls dedup.
+    const legacyA = h.refreshWebuiVersion({ force: true });
+    const legacyA2 = h.refreshWebuiVersion({ force: true });
+    await flushMicrotasks();
+    assert.equal(healthRequests, 1);
+
+    // Authoritative legacy tabs load advances onlineSeq.
+    await h.refreshTabs({ selectStored: true });
+
+    // Fresh legacy refresh starts request #2 instead of joining stale pre-online request #1.
+    const legacyB = h.refreshWebuiVersion({ force: true });
+    await flushMicrotasks();
+    assert.equal(healthRequests, 2);
+
+    healthResolvers[1].resolve({ agent: "pi", webuiVersion: "1.5.0" });
+    await legacyB;
+    healthResolvers[0].resolve({ agent: "omp", webuiVersion: "0.1.0" });
+    await Promise.all([legacyA, legacyA2]);
+
+    assert.equal(h.webuiVersion, "1.5.0", "stale bootless health must not overwrite newer legacy version");
+    assert.equal(h.agentBackend, "pi", "stale bootless health must not overwrite legacy backend");
+  }
+});
+
+test("Sol R1 #3: handleWorkspaceSwitchTabClosingEvent enforces outgoing scope on shared servers, rejects stale/forward/unscoped payloads before any effect, and preserves legacy/unsupported behavior", async () => {
+  // Part A: shared server (organization supported)
+  {
+    let serverOrg = makeOrg({ boot: "boot-1", workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+    let serverTabs = [savedTab("t1", "/proj/a.jsonl", "sid-a")];
+    const h = createFullIngressHarness({
+      apiHandler: async (url) => {
+        if (url === "/api/tabs") {
+          return {
+            ok: true,
+            data: {
+              tabs: serverTabs.map((t) => ({ ...t })),
+              historyBoot: serverOrg.boot,
+              organization: { ...serverOrg },
+              complete: true,
+            },
+          };
+        }
+        return { ok: true, data: {} };
+      },
+    });
+
+    const orgA1 = { ...serverOrg };
+    await h.refreshTabs();
+
+    // Switch to ws-b activation 2 revision 2 with active tab t1 and unsent text.
+    const orgB2 = makeOrg({ boot: "boot-1", workspaceId: "ws-b", activationGeneration: 2, revision: 2 });
+    serverOrg = { ...orgB2 };
+    serverTabs = [savedTab("t1", "/proj/b.jsonl", "sid-b")];
+    await h.refreshTabs();
+    h.setActiveTabId("t1");
+    h.syncPromptInputOwner();
+    h.elements.promptInput.value = "unsent B2 draft";
+    h.composerStore.setDraft("t1", "unsent B2 draft");
+    h.lastObservedTabById.set("t1", serverTabs[0]);
+
+    const undoBefore = h.undoInvalidations;
+    const closedBefore = h.sessionEventsClosed;
+
+    // 1) Unscoped real-like event on shared server -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Prev",
+      reason: "workspace_switch",
+    });
+    // 2) Stale prior activation A1 wire payload -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Prev",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: orgA1,
+    });
+    // 3) Stale same-activation lower revision -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Prev",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: makeOrg({ boot: "boot-1", workspaceId: "ws-b", activationGeneration: 2, revision: 1 }),
+    });
+    // 4) Forward mismatched activation C3 (act 3 > act 2) -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Future",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: makeOrg({ boot: "boot-1", workspaceId: "ws-c", activationGeneration: 3, revision: 1 }),
+    });
+    // 5) Forward mismatched boot / catalog / workspace -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Other Boot",
+      reason: "workspace_switch",
+      boot: "boot-2",
+      organization: makeOrg({ boot: "boot-2", workspaceId: "ws-b", activationGeneration: 2, revision: 2 }),
+    });
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Other Cat",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: makeOrg({ boot: "boot-1", catalogId: "cat-other", workspaceId: "ws-b", activationGeneration: 2, revision: 2 }),
+    });
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Wrong WS",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: makeOrg({ boot: "boot-1", workspaceId: "ws-other", activationGeneration: 2, revision: 2 }),
+    });
+    // 6) Inconsistent boot vs organization.boot or malformed organization -> rejected BEFORE any effect.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Bad Boot",
+      reason: "workspace_switch",
+      boot: "boot-other",
+      organization: orgB2,
+    });
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Malformed",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: { boot: "boot-1" },
+    });
+
+    assert.equal(h.undoInvalidations, undoBefore, "mismatched/unscoped closing events must not invalidate Undo");
+    assert.equal(h.sessionEventsClosed, closedBefore, "mismatched/unscoped closing events must not close active stream");
+    assert.equal(h.workspaceSwitchRecoveryTimer, null, "mismatched/unscoped closing events must not schedule recovery timer");
+    assert.equal(h.lastObservedTabById.has("t1"), true, "mismatched/unscoped closing events must not evict live tab tracking");
+    assert.equal(h.workspaceDraftStore.getComposerTextForTab(serverTabs[0]), "", "mismatched/unscoped closing events must not capture current draft");
+
+    // 7) Genuine current outgoing wire payload (matching boot + organization B2) -> ACCEPTED!
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t1",
+      tabTitle: "Current B2",
+      reason: "workspace_switch",
+      boot: "boot-1",
+      organization: orgB2,
+    });
+    clearTimeout(h.workspaceSwitchRecoveryTimer);
+    assert.equal(h.undoInvalidations, undoBefore + 1, "genuine outgoing workspace_switch closing must invalidate Undo");
+    assert.equal(h.sessionEventsClosed, closedBefore + 1, "genuine outgoing workspace_switch closing must close active stream");
+    assert.equal(h.lastObservedTabById.has("t1"), false, "genuine outgoing workspace_switch closing must clear closed tab observation");
+    assert.equal(h.workspaceDraftStore.getComposerTextForTab(serverTabs[0]), "unsent B2 draft", "genuine outgoing workspace_switch closing must capture outgoing draft");
+  }
+
+  // Part B: older / unsupported server (--no-session / OMP / legacy without organization)
+  {
+    const h = createFullIngressHarness({
+      apiHandler: async (url) => {
+        if (url === "/api/tabs") {
+          return { ok: true, data: { tabs: [{ id: "t-leg", title: "Legacy" }], historyBoot: "boot-leg" } };
+        }
+        return { ok: true, data: {} };
+      },
+    });
+    await h.refreshTabs();
+    h.setActiveTabId("t-leg");
+    assert.equal(h.isWorkspaceOrganizationSupported(), false);
+
+    // Mismatched boot on unsupported server is rejected safely.
+    const undoStart = h.undoInvalidations;
+    const closedStart = h.sessionEventsClosed;
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t-leg",
+      tabTitle: "Legacy",
+      reason: "workspace_switch",
+      boot: "boot-other",
+    });
+    assert.equal(h.undoInvalidations, undoStart);
+    assert.equal(h.sessionEventsClosed, closedStart);
+
+    // Matching boot on unsupported server (OMP / --no-session) is accepted.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t-leg",
+      tabTitle: "Legacy",
+      reason: "workspace_switch",
+      boot: "boot-leg",
+    });
+    clearTimeout(h.workspaceSwitchRecoveryTimer);
+    h.workspaceSwitchRecoveryTimer = null;
+    assert.equal(h.undoInvalidations, undoStart + 1);
+    assert.equal(h.sessionEventsClosed, closedStart + 1);
+
+    // Older server with neither boot nor organization is still accepted.
+    await h.handleWorkspaceSwitchTabClosingEvent({
+      type: "webui_tab_closing",
+      tabId: "t-leg",
+      tabTitle: "Legacy",
+      reason: "workspace_switch",
+    });
+    clearTimeout(h.workspaceSwitchRecoveryTimer);
+    assert.equal(h.undoInvalidations, undoStart + 2);
+    assert.equal(h.sessionEventsClosed, closedStart + 2);
+  }
+});

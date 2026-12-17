@@ -1498,7 +1498,25 @@ export function createWorkspaceDraftStore({
     for (const promo of promotions) {
       const { transientKey, savedIdentity } = promo;
       const prevEntry = composersMap[transientKey];
-      if (!prevEntry) continue;
+      const prevKnownText = knownComposers && knownComposers.has(transientKey) ? knownComposers.get(transientKey) : null;
+      const prevObservedSet = sk ? observedExternalComposerTextsByScope.get(sk)?.get(transientKey) : null;
+      if (!prevEntry) {
+        if (sk && recordDeltas) {
+          if (typeof prevKnownText === "string" && prevKnownText.trim() && knownComposers.get(savedIdentity.key) !== prevKnownText) {
+            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
+          }
+          if (prevObservedSet) {
+            for (const text of prevObservedSet) {
+              if (knownComposers?.get(savedIdentity.key) !== text) {
+                recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
+              }
+            }
+          }
+          if (knownComposers) knownComposers.delete(transientKey);
+          clearObservedExternalText(observedExternalComposerTextsByScope, sk, transientKey);
+        }
+        continue;
+      }
       const prevLineageId = prevEntry.lineageId || null;
       const prevVersion = safePositiveInt(prevEntry.version) || 1;
       const disposed = isComposerDisposed(transientKey, prevEntry, catalog.disposedComposers)
@@ -1532,11 +1550,45 @@ export function createWorkspaceDraftStore({
           if (deltas) deltas.set(savedIdentity.key, { deleted: false, entry: structuredClone(promoted) });
           if (detachedDeltas) detachedDeltas.set(savedIdentity.key, { detached: true, at: Math.max(promoted.updatedAt || 0, ts) });
           if (knownComposers) knownComposers.set(savedIdentity.key, promoted.text);
-          if (sk) clearObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key);
+          if (sk) {
+            clearObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key);
+            if (typeof prevKnownText === "string" && prevKnownText.trim() && prevKnownText !== promoted.text) {
+              recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
+            }
+            if (prevObservedSet) {
+              for (const text of prevObservedSet) {
+                if (text !== promoted.text) recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
+              }
+            }
+          }
           if (catalogId && workspaceId) {
             recentComposerLineages.set(recentLineageKey(catalogId, workspaceId, savedIdentity.key), { lineageId, version: prevVersion });
           }
           promotedKeys.push(savedIdentity.key);
+        } else if (sk && recordDeltas) {
+          if (typeof prevKnownText === "string" && prevKnownText.trim() && prevKnownText !== existingNext.text) {
+            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
+          }
+          if (typeof prevEntry.text === "string" && prevEntry.text.trim() && prevEntry.text !== existingNext.text) {
+            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevEntry.text);
+          }
+          if (prevObservedSet) {
+            for (const text of prevObservedSet) {
+              if (text !== existingNext.text) recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
+            }
+          }
+        }
+      } else if (sk && recordDeltas) {
+        if (typeof prevKnownText === "string" && prevKnownText.trim()) {
+          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevKnownText);
+        }
+        if (typeof prevEntry.text === "string" && prevEntry.text.trim()) {
+          recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, prevEntry.text);
+        }
+        if (prevObservedSet) {
+          for (const text of prevObservedSet) {
+            recordObservedExternalText(observedExternalComposerTextsByScope, sk, savedIdentity.key, text);
+          }
         }
       }
 
@@ -1557,6 +1609,22 @@ export function createWorkspaceDraftStore({
     if (!Array.isArray(promotions) || promotions.length === 0) return false;
     const match = findOutgoingRecoveryMatch(catalog, wsId, boot, activationGeneration);
     if (!match?.rec) return false;
+    const hasMatch = promotions.some((promo) => Boolean(match.rec.composers?.[promo.transientKey]));
+    if (!hasMatch) return false;
+    if (getRecoveryActivations(match.rec).length > 1) {
+      const forked = cloneRecoveryForActivationWrite(catalog, catalogId, wsId, boot, activationGeneration, ts);
+      if (!forked.detachedSettled || typeof forked.detachedSettled !== "object") {
+        forked.detachedSettled = normalizeDetachedSettledMap(match.rec.detachedSettled);
+      }
+      const outcome = applyVerifiedPromotionsToComposerMap(catalog, forked.composers, forked.detachedSettled, promotions, ts);
+      if (!outcome.changed) return false;
+      forked.capturedAt = Math.max(forked.capturedAt || 0, ts);
+      upsertCoalescedRecovery(catalog, wsId, forked.boot, activationGeneration, forked);
+      const recKey = outgoingRecoveryKey(wsId, activationGeneration);
+      mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(forked));
+      syncActiveActivationBaselineIfMatching(catalogId, wsId, forked.boot, activationGeneration, forked);
+      return true;
+    }
     const rec = match.rec;
     if (!rec.detachedSettled || typeof rec.detachedSettled !== "object") rec.detachedSettled = {};
     const outcome = applyVerifiedPromotionsToComposerMap(catalog, rec.composers, rec.detachedSettled, promotions, ts);
@@ -1564,6 +1632,7 @@ export function createWorkspaceDraftStore({
     rec.capturedAt = Math.max(rec.capturedAt || 0, ts);
     const touched = mapEntry(touchedOutgoingRecoveries, catalogId);
     touched.set(match.key, structuredClone(rec));
+    syncActiveActivationBaselineIfMatching(catalogId, wsId, rec.boot, activationGeneration, rec);
     return true;
   }
 
@@ -3685,35 +3754,59 @@ export function createWorkspaceDraftStore({
         }
       }
 
+      function applyVerifiedPromotionsToScope(catalogId, workspaceId, boot, activationGeneration, promotions) {
+        if (!Array.isArray(promotions) || promotions.length === 0) return false;
+        const cat = ensureCatalog(doc, catalogId);
+        const wc = cat.workingCopies[workspaceId] || null;
+        const ts = now();
+        if (workingCopyMatchesActivation(wc, boot, activationGeneration)) {
+          const outcome = applyVerifiedPromotionsToComposerMap(
+            cat,
+            wc.composers,
+            wc.detachedSettled,
+            promotions,
+            ts,
+            {
+              catalogId,
+              workspaceId,
+              recordDeltas: true,
+            },
+          );
+          if (outcome.changed) {
+            touchedWorkingMeta.add(scopeKey(catalogId, workspaceId));
+            syncActiveActivationBaselineIfMatching(catalogId, workspaceId, boot, activationGeneration, wc);
+            return true;
+          }
+          return false;
+        }
+        return applyVerifiedPromotionsToOutgoingRecovery(
+          cat,
+          catalogId,
+          workspaceId,
+          boot,
+          activationGeneration,
+          promotions,
+          ts,
+        );
+      }
+
       if (transition === "same") {
         activeContext = nextContext;
         let needsPersistSame = false;
         const sameTabPromos = normalizeRestoredTabPromotions(tabs);
-        if (sameTabPromos.length > 0) {
-          const sameCat = ensureCatalog(doc, nextContext.catalogId);
-          const sameWc = sameCat.workingCopies[nextContext.workspaceId] || null;
-          if (workingCopyMatchesActivation(sameWc, nextContext.boot, nextContext.activationGeneration)) {
-            const outcome = applyVerifiedPromotionsToComposerMap(
-              sameCat,
-              sameWc.composers,
-              sameWc.detachedSettled,
-              sameTabPromos,
-              now(),
-              {
-                catalogId: nextContext.catalogId,
-                workspaceId: nextContext.workspaceId,
-                recordDeltas: true,
-              },
-            );
-            if (outcome.changed) {
-              touchedWorkingMeta.add(scopeKey(nextContext.catalogId, nextContext.workspaceId));
-              syncActiveActivationBaselineIfMatching(nextContext.catalogId, nextContext.workspaceId, nextContext.boot, nextContext.activationGeneration, sameWc);
-              needsPersistSame = true;
-            }
-          }
+        if (sameTabPromos.length > 0 || automaticDraft) {
+          refreshFromStorageMerge();
+        }
+        if (applyVerifiedPromotionsToScope(
+          nextContext.catalogId,
+          nextContext.workspaceId,
+          nextContext.boot,
+          nextContext.activationGeneration,
+          sameTabPromos,
+        )) {
+          needsPersistSame = true;
         }
         if (automaticDraft) {
-          refreshFromStorageMerge();
           if (reconcileAutomaticDraftHint(nextContext.catalogId, automaticDraft)) {
             needsPersistSame = true;
           }
@@ -3739,38 +3832,47 @@ export function createWorkspaceDraftStore({
             : null);
         let needsPersist = false;
         const revTabPromos = normalizeRestoredTabPromotions(tabs);
-        if (revTabPromos.length > 0) {
-          const revCat = ensureCatalog(doc, nextContext.catalogId);
-          const revWc = revCat.workingCopies[nextContext.workspaceId] || null;
-          if (workingCopyMatchesActivation(revWc, nextContext.boot, nextContext.activationGeneration)) {
-            const outcome = applyVerifiedPromotionsToComposerMap(
-              revCat,
-              revWc.composers,
-              revWc.detachedSettled,
-              revTabPromos,
-              now(),
-              {
-                catalogId: nextContext.catalogId,
-                workspaceId: nextContext.workspaceId,
-                recordDeltas: true,
-              },
-            );
-            if (outcome.changed) {
-              touchedWorkingMeta.add(scopeKey(nextContext.catalogId, nextContext.workspaceId));
-              syncActiveActivationBaselineIfMatching(nextContext.catalogId, nextContext.workspaceId, nextContext.boot, nextContext.activationGeneration, revWc);
-              needsPersist = true;
-            }
-          }
+        if (revTabPromos.length > 0 || namedRev || automaticDraft) {
+          refreshFromStorageMerge();
         }
         if (namedRev) {
+          const captureTabs = previousTabs.length ? previousTabs : tabs;
+          const captureTransientKeys = new Set();
+          for (const tab of Array.isArray(captureTabs) ? captureTabs : []) {
+            const id = resolveTabConversationIdentity(tab);
+            if (id?.kind === "transient") captureTransientKeys.add(id.key);
+          }
+          // Promote before capture only when captureTabs no longer carry the transient key;
+          // when captureTabs still hold the pre-promotion transient identity, capture first so
+          // unchanged text is skipped and real edits advance the same lineage before promotion.
+          const preCapturePromos = revTabPromos.filter((promo) => !captureTransientKeys.has(promo.transientKey));
+          const postCapturePromos = revTabPromos.filter((promo) => captureTransientKeys.has(promo.transientKey));
+          if (applyVerifiedPromotionsToScope(
+            nextContext.catalogId,
+            nextContext.workspaceId,
+            nextContext.boot,
+            nextContext.activationGeneration,
+            preCapturePromos,
+          )) {
+            needsPersist = true;
+          }
           captureScopeFromLive(nextContext.catalogId, nextContext.workspaceId, {
-            tabs: previousTabs.length ? previousTabs : tabs,
+            tabs: captureTabs,
             composerEntries: previousComposerEntries,
             draftSnapshot: previousDraftSnapshot,
             excludedSettledTabIds,
             pinnedTabIds,
             markDirty: false,
           });
+          if (applyVerifiedPromotionsToScope(
+            nextContext.catalogId,
+            nextContext.workspaceId,
+            nextContext.boot,
+            nextContext.activationGeneration,
+            postCapturePromos,
+          )) {
+            needsPersist = true;
+          }
           const catalog = ensureCatalog(doc, nextContext.catalogId);
           const wc = catalog.workingCopies[nextContext.workspaceId] || null;
           if (workingCopyMatchesActivation(wc, nextContext.boot, nextContext.activationGeneration)) {
@@ -3802,6 +3904,14 @@ export function createWorkspaceDraftStore({
           if (touchedOutgoingRecoveries.get(nextContext.catalogId)?.size) {
             needsPersist = true;
           }
+        } else if (applyVerifiedPromotionsToScope(
+          nextContext.catalogId,
+          nextContext.workspaceId,
+          nextContext.boot,
+          nextContext.activationGeneration,
+          revTabPromos,
+        )) {
+          needsPersist = true;
         }
         if (automaticDraft && reconcileAutomaticDraftHint(nextContext.catalogId, automaticDraft)) {
           needsPersist = true;
@@ -4081,26 +4191,43 @@ export function createWorkspaceDraftStore({
       const token = normalizePromotedFromToken(previousToken);
       const nextId = normalizeVerifiedSavedTarget(rawTarget);
       if (!token || !nextId) return false;
+      refreshFromStorageMerge();
       const ctx = activeCatalogAndWorkingCopy();
       if (!ctx) return false;
-      const outcome = applyVerifiedPromotionsToComposerMap(
+      const promotions = [{ previousToken: token, transientKey: transientConversationIdentityKey(token), savedIdentity: nextId }];
+      const ts = now();
+      if (workingCopyMatchesActivation(ctx.wc, activeContext.boot, activeContext.activationGeneration)) {
+        const outcome = applyVerifiedPromotionsToComposerMap(
+          ctx.catalog,
+          ctx.wc.composers,
+          ctx.wc.detachedSettled,
+          promotions,
+          ts,
+          {
+            catalogId: ctx.catalogId,
+            workspaceId: ctx.workspaceId,
+            recordDeltas: true,
+          },
+        );
+        if (!outcome.changed) return false;
+        const sk = scopeKey(ctx.catalogId, ctx.workspaceId);
+        touchedWorkingActivation.set(sk, { boot: activeContext.boot, activationGeneration: activeContext.activationGeneration });
+        touchedWorkingMeta.add(sk);
+        syncActiveActivationBaselineIfMatching(ctx.catalogId, ctx.workspaceId, activeContext.boot, activeContext.activationGeneration, ctx.wc);
+        return persist();
+      }
+      if (applyVerifiedPromotionsToOutgoingRecovery(
         ctx.catalog,
-        ctx.wc.composers,
-        ctx.wc.detachedSettled,
-        [{ previousToken: token, transientKey: transientConversationIdentityKey(token), savedIdentity: nextId }],
-        now(),
-        {
-          catalogId: ctx.catalogId,
-          workspaceId: ctx.workspaceId,
-          recordDeltas: true,
-        },
-      );
-      if (!outcome.changed) return false;
-      const sk = scopeKey(ctx.catalogId, ctx.workspaceId);
-      touchedWorkingActivation.set(sk, { boot: activeContext.boot, activationGeneration: activeContext.activationGeneration });
-      touchedWorkingMeta.add(sk);
-      syncActiveActivationBaselineIfMatching(ctx.catalogId, ctx.workspaceId, activeContext.boot, activeContext.activationGeneration, ctx.wc);
-      return persist();
+        ctx.catalogId,
+        ctx.workspaceId,
+        activeContext.boot,
+        activeContext.activationGeneration,
+        promotions,
+        ts,
+      )) {
+        return persist();
+      }
+      return false;
     },
 
     /**

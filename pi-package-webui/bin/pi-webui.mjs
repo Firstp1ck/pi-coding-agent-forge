@@ -11437,6 +11437,7 @@ async function closeTab(id, {
 
   let restorableState = null;
   let preStopIdentity = null;
+  let preStopOrganization = null;
   let preStopSessionFile;
   let preStopSessionId = null;
   try {
@@ -11457,6 +11458,34 @@ async function closeTab(id, {
     preStopIdentity = sidebarOrganization
       ? sidebarOrganization.captureTabIdentitySnapshot(tab)
       : preStopContext.identity;
+    if (sidebarOrganization && reason === "workspace_switch") {
+      const ctx = sidebarOrganization.publicContext();
+      const act = preStopIdentity?.tabActivation || preStopIdentity?.activation || null;
+      if (ctx && (!act || (
+        act.boot === ctx.boot
+        && act.catalogId === ctx.catalogId
+        && act.workspaceId === ctx.workspaceId
+        && act.activationGeneration === ctx.activationGeneration
+      ))) {
+        preStopOrganization = ctx;
+      } else if (act?.boot && act?.catalogId && act?.workspaceId && Number.isSafeInteger(act.activationGeneration) && act.activationGeneration >= 1) {
+        preStopOrganization = {
+          boot: act.boot,
+          catalogId: act.catalogId,
+          workspaceId: act.workspaceId,
+          initialWorkspaceId: ctx?.initialWorkspaceId || act.workspaceId,
+          activationGeneration: act.activationGeneration,
+          revision: 0,
+          status: ctx?.readOnly ? "degraded" : "ready",
+          readOnly: Boolean(ctx?.readOnly),
+          errorCode: ctx?.readOnly ? (ctx.errorCode || null) : null,
+          sourceNamedWorkspaceId: null,
+          sourceNamedRevisionId: null,
+          loadedRevisionId: null,
+          loadedOriginActivationGeneration: null,
+        };
+      }
+    }
     preStopSessionFile = (!options.noSession && (sessionFileFromState(restorableState) || tabRestorableSessionFile(tab))) || undefined;
     preStopSessionId = (!options.noSession && (
       (typeof restorableState?.sessionId === "string" && restorableState.sessionId.trim())
@@ -11533,6 +11562,8 @@ async function closeTab(id, {
     tabId: tab.id,
     tabTitle: tab.title,
     ...(reason ? { reason } : {}),
+    ...(reason === "workspace_switch" && bootIdentity ? { boot: bootIdentity } : {}),
+    ...(preStopOrganization ? { organization: preStopOrganization } : {}),
   };
   recordEvent(closingEvent);
   for (const client of [...tab.sseClients]) {
