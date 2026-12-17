@@ -366,6 +366,9 @@ function validatePendingSwitch(pending) {
   if (pending.toRevisionId !== null && !isNonEmptyBoundedString(pending.toRevisionId, 128)) return false;
   if (pending.phase !== "staged") return false;
   if (!validateStagedDestination(pending.stagedDestination)) return false;
+  if (pending.outgoingSnapshot !== undefined && pending.outgoingSnapshot !== null && !validateSnapshotShape(pending.outgoingSnapshot)) return false;
+  if (pending.forceDiscardOutgoing !== undefined && typeof pending.forceDiscardOutgoing !== "boolean") return false;
+  if (pending.outgoingName !== undefined && pending.outgoingName !== null && !isNonEmptyBoundedString(pending.outgoingName, MAX_WORKSPACE_NAME_LENGTH)) return false;
   if (pending.stagedAutomaticDraft !== null && !validateAutomaticDraftShape(pending.stagedAutomaticDraft)) return false;
   if (pending.previousAutomaticDraft !== null && !validateAutomaticDraftShape(pending.previousAutomaticDraft)) return false;
   return true;
@@ -450,6 +453,9 @@ function validatePersistedState(raw, expectedCatalogId) {
           return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy baselineMemberIdMap entry" };
         }
       }
+    }
+    if (wc.recoveredInterruptedOutgoing !== undefined && typeof wc.recoveredInterruptedOutgoing !== "boolean") {
+      return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy recoveredInterruptedOutgoing" };
     }
     if (!validateRecordsMap(wc.records)) {
       return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy records" };
@@ -789,6 +795,7 @@ export function createSidebarOrganizationStore({
       wc.loadedRevisionId = revisionId;
       wc.loadedOriginActivationGeneration = null;
       wc.baselineMemberIdMap = {};
+      delete wc.recoveredInterruptedOutgoing;
       if (hasNewerEdits) {
         wc.dirty = true;
       } else {
@@ -1043,9 +1050,58 @@ export function createSidebarOrganizationStore({
 
     if (candidate.pendingSwitch) {
       const pending = candidate.pendingSwitch;
-      // The switch did not commit before crash: activeWorkingCopy and automaticDraft
-      // are still consistent at their pre-switch values. Bump activationGeneration so
-      // no stale pre-crash edit or Undo can target the old generation.
+      const recoveredOutgoing = pending.outgoingSnapshot || pending.stagedAutomaticDraft?.snapshot || null;
+      let recoveredOutgoingSnapshot = false;
+      let savedRecoveredAutomaticDraft = false;
+
+      // Recover the captured outgoing membership/layout onto the source working copy
+      // BEFORE clearing pendingSwitch so tabs stopped before a crash (including newly
+      // opened unsaved members) are never dropped on restart, while never committing a
+      // phantom destination or modifying named saves.
+      if (recoveredOutgoing && candidate.activeWorkingCopy.workspaceId === pending.fromWorkspaceId) {
+        const wc = candidate.activeWorkingCopy;
+        wc.openMembers = structuredClone(recoveredOutgoing.openMembers || []);
+        wc.groups = structuredClone(recoveredOutgoing.groups || []);
+        wc.activeTabId = recoveredOutgoing.activeTabId ?? null;
+        wc.hasLocalDraftsHint = recoveredOutgoing.hasLocalDraftsHint === true;
+        wc.baselineMemberIdMap = {};
+        if (!wc.explicitClears) wc.explicitClears = {};
+        for (const [key, rec] of Object.entries(recoveredOutgoing.records || {})) {
+          if (!rec) continue;
+          const existing = wc.records[key];
+          if (!existing || (Number.isSafeInteger(rec.revision) && rec.revision > (existing.revision ?? 0))) {
+            wc.records[key] = structuredClone(rec);
+          }
+          reconcileExplicitClearAfterMutation(wc, key, wc.records[key]);
+        }
+        for (const [key, clearEntry] of Object.entries(recoveredOutgoing.explicitClears || {})) {
+          if (!clearEntry) continue;
+          if (!wc.explicitClears[key] && !wc.records[key]) {
+            wc.explicitClears[key] = structuredClone(clearEntry);
+          }
+        }
+        if (pending.stagedAutomaticDraft) {
+          wc.dirty = true;
+        }
+        wc.recoveredInterruptedOutgoing = true;
+        wc.updatedAt = nowIso(now);
+        recoveredOutgoingSnapshot = true;
+      }
+
+      // Preserve the staged outgoing draft into the single automatic draft slot ONLY
+      // for non-draft targets; when the user selected the existing automatic draft,
+      // retain that selected slot intact while activeWorkingCopy holds the recovered
+      // outgoing snapshot.
+      if (pending.toTargetKind !== "automatic_draft" && pending.stagedAutomaticDraft && !pending.forceDiscardOutgoing) {
+        const trial = structuredClone(candidate);
+        trial.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
+        trial.pendingSwitch = null;
+        if (countDistinctRecords(trial) <= maxStoreRecords) {
+          candidate.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
+          savedRecoveredAutomaticDraft = true;
+        }
+      }
+
       candidate.pendingSwitch = null;
       candidate.activationGeneration += 1;
       candidate.revision += 1;
@@ -1055,6 +1111,8 @@ export function createSidebarOrganizationStore({
         fromWorkspaceId: pending.fromWorkspaceId,
         toTargetKind: pending.toTargetKind,
         toTargetId: pending.toTargetId ?? null,
+        recoveredOutgoingSnapshot,
+        savedRecoveredAutomaticDraft,
         preservedAutomaticDraft: Boolean(candidate.automaticDraft),
       };
       mutated = true;
@@ -1134,6 +1192,24 @@ export function createSidebarOrganizationStore({
 
   function getAutomaticDraftSummary() {
     return automaticDraftSummary(state.automaticDraft);
+  }
+
+  /**
+   * Returns a read-only snapshot of the active workspace's durable restored
+   * layout (`openMembers`, `groups`, `activeTabId`, `baselineMemberIdMap`) for
+   * server-side projection onto verified live tabs.
+   */
+  function getActiveWorkspaceLayout() {
+    const wc = state.activeWorkingCopy;
+    return {
+      workspaceId: state.activeWorkspaceId,
+      activationGeneration: state.activationGeneration,
+      openMembers: structuredClone(wc.openMembers || []),
+      groups: structuredClone(wc.groups || []),
+      activeTabId: wc.activeTabId ?? null,
+      baselineMemberIdMap: { ...(wc.baselineMemberIdMap || {}) },
+      recoveredInterruptedOutgoing: wc.recoveredInterruptedOutgoing === true,
+    };
   }
 
   function getSnapshot({ sinceRevision, workspaceId, activationGeneration, hiddenPathKeys } = {}) {
@@ -2206,6 +2282,7 @@ export function createSidebarOrganizationStore({
       record.updatedAt = timestamp;
       wc.records[normalized.key] = record;
       reconcileExplicitClearAfterMutation(wc, normalized.key, record);
+      delete wc.recoveredInterruptedOutgoing;
       wc.dirty = true;
       wc.updatedAt = timestamp;
       workingState.revision += 1;
@@ -2252,6 +2329,7 @@ export function createSidebarOrganizationStore({
       record.revision = (existing?.revision ?? 0) + 1;
       record.updatedAt = timestamp;
       wc.records[saved.key] = record;
+      delete wc.recoveredInterruptedOutgoing;
       wc.dirty = true;
       wc.updatedAt = timestamp;
       workingState.revision += 1;
@@ -2576,7 +2654,7 @@ export function createSidebarOrganizationStore({
     });
   }
 
-  function checkUndoTicketSnapshot(ticketRef, snapshotState, { hiddenPathKeys, requireWritable = false } = {}) {
+  function checkUndoTicketSnapshot(ticketRef, snapshotState, { hiddenPathKeys, requireWritable = false, checkRevision = true } = {}) {
     if (requireWritable) {
       if (degraded) {
         return { ok: false, statusCode: 503, code: "STORE_READ_ONLY", message: "Sidebar store is read-only" };
@@ -2608,7 +2686,7 @@ export function createSidebarOrganizationStore({
         message: "Closed conversation is unavailable",
       };
     }
-    if (stored.closedIdentity.kind === "saved") {
+    if (checkRevision && stored.closedIdentity.kind === "saved") {
       const current = snapshotState.activeWorkingCopy.records[stored.closedIdentity.key] || null;
       if (!current || current.revision !== stored.postCloseRevision) {
         return {
@@ -2629,6 +2707,7 @@ export function createSidebarOrganizationStore({
     const initial = checkUndoTicketSnapshot(ticketRef, readState(), {
       hiddenPathKeys: readHidden(),
       requireWritable,
+      checkRevision: !verifyIdentity,
     });
     if (!initial.ok) return initial;
     if (verifyIdentity) {
@@ -2646,6 +2725,7 @@ export function createSidebarOrganizationStore({
       return checkUndoTicketSnapshot(ticketRef, readState(), {
         hiddenPathKeys: readHidden(),
         requireWritable,
+        checkRevision: true,
       });
     }
     return initial;
@@ -3043,10 +3123,10 @@ export function createSidebarOrganizationStore({
     assertNoDraftData(input, "named workspace save");
     const {
       name,
-      openMembers = [],
-      groups = [],
-      activeTabId = null,
-      hasLocalDraftsHint = false,
+      openMembers,
+      groups,
+      activeTabId,
+      hasLocalDraftsHint,
       overwrite = false,
       workspaceId = state.activeWorkspaceId,
       activationGeneration = state.activationGeneration,
@@ -3073,12 +3153,21 @@ export function createSidebarOrganizationStore({
           throw storeError(409, "NAMED_SAVE_IN_PROGRESS", "Another named workspace save is pending recovery");
         }
 
+        const wc = workingState.activeWorkingCopy;
+        const useRecoveredFallback = openMembers === undefined && wc.recoveredInterruptedOutgoing === true;
+        const effectiveOpenMembers = openMembers !== undefined ? openMembers : (useRecoveredFallback ? wc.openMembers : []);
+        const effectiveGroups = groups !== undefined ? groups : (useRecoveredFallback ? wc.groups : []);
+        const effectiveActiveTabId = activeTabId !== undefined ? activeTabId : (useRecoveredFallback ? wc.activeTabId : null);
+        const effectiveHasLocalDraftsHint = hasLocalDraftsHint !== undefined
+          ? hasLocalDraftsHint
+          : (useRecoveredFallback ? wc.hasLocalDraftsHint === true : false);
+
         const snapshot = captureWorkspaceSnapshot({
-          workingCopy: workingState.activeWorkingCopy,
-          openMembers,
-          groups,
-          activeTabId,
-          hasLocalDraftsHint,
+          workingCopy: wc,
+          openMembers: effectiveOpenMembers,
+          groups: effectiveGroups,
+          activeTabId: effectiveActiveTabId,
+          hasLocalDraftsHint: effectiveHasLocalDraftsHint,
         });
         if (!isSaveableWorkspaceSnapshot(snapshot)) {
           throw storeError(400, "WORKSPACE_EMPTY", "A workspace requires at least one open thread, saved Unsettled thread, pin, or local draft");
@@ -3152,8 +3241,9 @@ export function createSidebarOrganizationStore({
           workingState.activeWorkingCopy.loadedRevisionId = revisionId;
           workingState.activeWorkingCopy.loadedOriginActivationGeneration = null;
           workingState.activeWorkingCopy.baselineMemberIdMap = {};
+          delete workingState.activeWorkingCopy.recoveredInterruptedOutgoing;
           workingState.activeWorkingCopy.dirty = false;
-          workingState.activeWorkingCopy.hasLocalDraftsHint = Boolean(hasLocalDraftsHint);
+          workingState.activeWorkingCopy.hasLocalDraftsHint = Boolean(effectiveHasLocalDraftsHint);
           workingState.activeWorkingCopy.openMembers = structuredClone(snapshot.openMembers);
           workingState.activeWorkingCopy.groups = structuredClone(snapshot.groups);
           workingState.activeWorkingCopy.activeTabId = snapshot.activeTabId ?? null;
@@ -3648,6 +3738,9 @@ export function createSidebarOrganizationStore({
       }
 
       const switchId = `sw-${randomUUID()}`;
+      const outgoingName = typeof outgoingContext.name === "string" && outgoingContext.name.trim()
+        ? outgoingContext.name.trim().slice(0, MAX_WORKSPACE_NAME_LENGTH)
+        : null;
       workingState.pendingSwitch = {
         switchId,
         startedAt: timestamp,
@@ -3657,6 +3750,9 @@ export function createSidebarOrganizationStore({
         toTargetId: targetId ?? null,
         toRevisionId: destination.revisionId,
         stagedDestination: destination,
+        outgoingSnapshot,
+        forceDiscardOutgoing: forceDiscardOutgoing === true,
+        ...(outgoingName ? { outgoingName } : {}),
         stagedAutomaticDraft,
         previousAutomaticDraft: workingState.automaticDraft ? structuredClone(workingState.automaticDraft) : null,
         phase: "staged",
@@ -3685,6 +3781,272 @@ export function createSidebarOrganizationStore({
           preservedInNamedWorkspaceId: backedByUnchangedNamed ? wc.sourceNamedWorkspaceId : null,
           stagedAutomaticDraft: automaticDraftSummary(stagedAutomaticDraft),
           warnings,
+        },
+      };
+    });
+  }
+
+  /**
+   * Promotes verified exit-flushed outgoing open members and their transient
+   * records inside an active staged workspace switch (updating activeWorkingCopy,
+   * pendingSwitch.outgoingSnapshot, and pendingSwitch.stagedAutomaticDraft) and
+   * persists atomically before commitWorkspaceSwitch or partial-failure abort.
+   */
+  async function promotePendingSwitchOutgoingMembers({ switchId, promotions = [] } = {}) {
+    assertWritable();
+    if (!isNonEmptyBoundedString(switchId, 128)) {
+      throw storeError(400, "INVALID_SWITCH_ID", "switchId is required");
+    }
+    if (!Array.isArray(promotions) || promotions.length === 0) {
+      return {
+        ok: true,
+        promoted: [],
+        willSaveAutomaticDraft: Boolean(state.pendingSwitch?.stagedAutomaticDraft),
+        stagedAutomaticDraft: automaticDraftSummary(state.pendingSwitch?.stagedAutomaticDraft || null),
+        revision: state.revision,
+      };
+    }
+
+    const normalizedPromotions = [];
+    for (const item of promotions) {
+      const tabId = typeof item?.tabId === "string" ? item.tabId.trim() : "";
+      const transient = normalizeTransientIdentity(item?.transient);
+      const saved = normalizeSavedIdentity(item?.saved);
+      if (!tabId || !transient || !saved) continue;
+      normalizedPromotions.push({ tabId, transient, saved });
+    }
+    if (normalizedPromotions.length === 0) {
+      return {
+        ok: true,
+        promoted: [],
+        willSaveAutomaticDraft: Boolean(state.pendingSwitch?.stagedAutomaticDraft),
+        stagedAutomaticDraft: automaticDraftSummary(state.pendingSwitch?.stagedAutomaticDraft || null),
+        revision: state.revision,
+      };
+    }
+
+    const promoteRecordInScope = (scope, transientTarget, savedTarget, timestamp, { copyFromRecord = null } = {}) => {
+      if (!scope || !isPlainObject(scope.records)) return null;
+      const existingTransient = scope.records[transientTarget.key] || null;
+      const existingSaved = scope.records[savedTarget.key] || null;
+      const transientMatches = Boolean(existingTransient && transientIdentitiesMatch(existingTransient, transientTarget));
+      if (!transientMatches && !copyFromRecord) {
+        return existingSaved;
+      }
+      if (transientMatches) {
+        delete scope.records[transientTarget.key];
+      }
+      const sourceRecord = transientMatches ? existingTransient : copyFromRecord;
+      const nextRecord = existingSaved
+        ? structuredClone(existingSaved)
+        : createRecordFromTarget(savedTarget, timestamp);
+      if (nextRecord.place === undefined && sourceRecord?.place !== undefined) {
+        nextRecord.place = sourceRecord.place;
+        nextRecord.mark = sourceRecord.mark ? { ...sourceRecord.mark } : null;
+      }
+      if (nextRecord.pinOrder === undefined && sourceRecord?.pinOrder !== undefined) {
+        nextRecord.pinOrder = sourceRecord.pinOrder;
+      }
+      nextRecord.revision = Math.max(existingSaved?.revision ?? 0, sourceRecord?.revision ?? 0) + 1;
+      nextRecord.updatedAt = timestamp;
+      scope.records[savedTarget.key] = nextRecord;
+      reconcileExplicitClearAfterMutation(scope, savedTarget.key, nextRecord);
+      return nextRecord;
+    };
+
+    const promoteMemberInSnapshot = (snapshot, { tabId, transient, saved }, timestamp, promotedWorkingRecord) => {
+      if (!snapshot || typeof snapshot !== "object") return false;
+      let changed = false;
+      if (Array.isArray(snapshot.openMembers)) {
+        for (let i = 0; i < snapshot.openMembers.length; i += 1) {
+          const member = snapshot.openMembers[i];
+          if (!member || member.id !== tabId) continue;
+          if (member.legacyPathOnly === true) continue;
+          if (member.sessionFile && member.sessionId) continue;
+          if (member.liveToken !== transient.token) continue;
+          snapshot.openMembers[i] = {
+            ...member,
+            sessionFile: saved.path,
+            sessionId: saved.sessionId,
+            conversationStarted: true,
+            // Preserve the verified pre-stop liveToken so restored saved tabs
+            // maintain private browser composer continuity without path-only binding.
+            liveToken: transient.token,
+          };
+          changed = true;
+        }
+      }
+      if (Array.isArray(snapshot.openMemberKeys)) {
+        const nextKeys = [];
+        const seen = new Set();
+        for (const key of snapshot.openMemberKeys) {
+          const mapped = key === transient.key ? saved.key : key;
+          if (!seen.has(mapped)) {
+            seen.add(mapped);
+            nextKeys.push(mapped);
+          }
+          if (mapped !== key) changed = true;
+        }
+        snapshot.openMemberKeys = nextKeys;
+      }
+      const snapshotHadTransient = Boolean(
+        snapshot.records?.[transient.key] && transientIdentitiesMatch(snapshot.records[transient.key], transient),
+      );
+      const shouldCopyWorkingRecord = Boolean(
+        !snapshotHadTransient
+        && promotedWorkingRecord
+        && (promotedWorkingRecord.place === "top"
+          || (Number.isSafeInteger(promotedWorkingRecord.pinOrder) && promotedWorkingRecord.pinOrder > 0)),
+      );
+      if (snapshotHadTransient || shouldCopyWorkingRecord) {
+        promoteRecordInScope(snapshot, transient, saved, timestamp, {
+          copyFromRecord: shouldCopyWorkingRecord ? promotedWorkingRecord : null,
+        });
+        changed = true;
+      }
+      return changed;
+    };
+
+    return runSerializedWrite(async (workingState) => {
+      const pending = workingState.pendingSwitch;
+      if (!pending || pending.switchId !== switchId) {
+        throw storeError(409, "SWITCH_NOT_FOUND", "No matching staged workspace switch found");
+      }
+      assertEnvelopeContext({
+        boot: bootIdentity,
+        catalogId,
+        workspaceId: pending.fromWorkspaceId,
+        activationGeneration: pending.fromActivationGeneration,
+      }, workingState, {
+        requireBoot: false,
+        requireCatalog: false,
+      });
+
+      const wc = workingState.activeWorkingCopy;
+      const timestamp = nowIso(now);
+      const aliasesToRemember = [];
+      const applied = [];
+      let mutated = false;
+
+      for (const { tabId, transient, saved } of normalizedPromotions) {
+        const wcHadTransient = Boolean(wc.records[transient.key] && transientIdentitiesMatch(wc.records[transient.key], transient));
+        const promotedWcRecord = wcHadTransient
+          ? promoteRecordInScope(wc, transient, saved, timestamp)
+          : (wc.records[saved.key] || null);
+        if (wcHadTransient) {
+          wc.dirty = true;
+          wc.updatedAt = timestamp;
+          mutated = true;
+        }
+        if (Array.isArray(wc.openMembers)) {
+          for (let i = 0; i < wc.openMembers.length; i += 1) {
+            const member = wc.openMembers[i];
+            if (!member || member.id !== tabId || member.legacyPathOnly === true) continue;
+            if (member.sessionFile && member.sessionId) continue;
+            if (member.liveToken !== transient.token) continue;
+            wc.openMembers[i] = {
+              ...member,
+              sessionFile: saved.path,
+              sessionId: saved.sessionId,
+              conversationStarted: true,
+              liveToken: transient.token,
+            };
+            mutated = true;
+          }
+        }
+
+        const outgoingChanged = pending.outgoingSnapshot
+          ? promoteMemberInSnapshot(pending.outgoingSnapshot, { tabId, transient, saved }, timestamp, promotedWcRecord)
+          : false;
+        const draftChanged = pending.stagedAutomaticDraft?.snapshot
+          ? promoteMemberInSnapshot(pending.stagedAutomaticDraft.snapshot, { tabId, transient, saved }, timestamp, promotedWcRecord)
+          : false;
+
+        if (wcHadTransient || outgoingChanged || draftChanged) {
+          mutated = true;
+          applied.push({
+            tabId,
+            previousToken: transient.token,
+            saved: { kind: "saved", path: saved.path, sessionId: saved.sessionId },
+          });
+          aliasesToRemember.push([transient.token, {
+            savedKey: saved.key,
+            sessionId: saved.sessionId,
+            path: saved.path,
+            pathKey: saved.pathKey,
+            workspaceId: workingState.activeWorkspaceId,
+            activationGeneration: workingState.activationGeneration,
+          }]);
+        }
+      }
+
+      // If outgoing previously matched its named baseline (so stagedAutomaticDraft was null)
+      // but an exit-flushed promotion changed it, stage the promoted outgoing draft now
+      // unless the caller explicitly discarded outgoing.
+      if (mutated && !pending.stagedAutomaticDraft && !pending.forceDiscardOutgoing && pending.outgoingSnapshot) {
+        const namedBaseline = wc.sourceNamedWorkspaceId && wc.sourceNamedRevisionId
+          && workingState.namedWorkspaces[wc.sourceNamedWorkspaceId]?.revisionId === wc.sourceNamedRevisionId
+          ? workingState.namedWorkspaces[wc.sourceNamedWorkspaceId]
+          : null;
+        const stillMatchesNamed = Boolean(namedBaseline)
+          && !wc.dirty
+          && snapshotsEqualForNamedBaseline(pending.outgoingSnapshot, namedBaseline.snapshot, {
+            liveToBaselineIdMap: wc.baselineMemberIdMap || null,
+          });
+        if (!stillMatchesNamed && isSaveableWorkspaceSnapshot(pending.outgoingSnapshot)) {
+          const fallbackLabel = pending.outgoingName
+            || `Automatic draft ${timestamp.slice(0, 16).replace("T", " ")}`;
+          pending.stagedAutomaticDraft = {
+            slotId: "automatic_draft",
+            revisionId: `draft-${randomUUID()}`,
+            savedAt: timestamp,
+            name: fallbackLabel,
+            originWorkspaceId: wc.workspaceId,
+            originActivationGeneration: workingState.activationGeneration,
+            sourceNamedWorkspaceId: wc.sourceNamedWorkspaceId ?? null,
+            sourceNamedRevisionId: wc.sourceNamedRevisionId ?? null,
+            snapshot: structuredClone(pending.outgoingSnapshot),
+          };
+        }
+      }
+
+      if (!mutated) {
+        return {
+          commit: false,
+          result: {
+            ok: true,
+            promoted: [],
+            willSaveAutomaticDraft: Boolean(pending.stagedAutomaticDraft),
+            stagedAutomaticDraft: automaticDraftSummary(pending.stagedAutomaticDraft),
+            revision: workingState.revision,
+          },
+        };
+      }
+
+      const simulatedPostCommit = structuredClone(workingState);
+      simulatedPostCommit.activeWorkingCopy.records = structuredClone(pending.stagedDestination.records);
+      simulatedPostCommit.activeWorkingCopy.explicitClears = structuredClone(pending.stagedDestination.explicitClears || {});
+      if (pending.stagedAutomaticDraft) simulatedPostCommit.automaticDraft = pending.stagedAutomaticDraft;
+      simulatedPostCommit.pendingSwitch = null;
+      if (countDistinctRecords(simulatedPostCommit) > maxStoreRecords) {
+        throw storeError(507, "STORAGE_LIMIT_EXCEEDED", `Sidebar store record limit (${maxStoreRecords}) reached`);
+      }
+
+      workingState.revision += 1;
+      return {
+        commit: true,
+        nextState: workingState,
+        onCommitted: () => {
+          for (const [token, alias] of aliasesToRemember) {
+            rememberBounded(promotedTransients, token, alias, MAX_PROMOTION_ALIASES);
+          }
+        },
+        result: {
+          ok: true,
+          promoted: applied,
+          willSaveAutomaticDraft: Boolean(pending.stagedAutomaticDraft),
+          stagedAutomaticDraft: automaticDraftSummary(pending.stagedAutomaticDraft),
+          revision: workingState.revision,
         },
       };
     });
@@ -4029,6 +4391,7 @@ export function createSidebarOrganizationStore({
     ensurePersisted,
     getStatus,
     getAutomaticDraftSummary,
+    getActiveWorkspaceLayout,
     getSnapshot,
     isSavedConversationEligibleForSidebar,
     applyActions,
@@ -4049,6 +4412,7 @@ export function createSidebarOrganizationStore({
     saveNamedWorkspace,
     deleteNamedWorkspace,
     stageWorkspaceSwitch,
+    promotePendingSwitchOutgoingMembers,
     commitWorkspaceSwitch,
     reconcileRestoredWorkspaceMembers,
     abortWorkspaceSwitch,

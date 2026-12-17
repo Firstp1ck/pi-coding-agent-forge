@@ -5074,7 +5074,12 @@ function workspaceSwitchConflictError() {
 }
 
 function workspaceSwitchReadUnavailableError() {
-  return makeWorkspaceHttpError(503, "WORKSPACE_SWITCH_IN_PROGRESS", "A workspace switch is in progress. Retry shortly.");
+  return makeWorkspaceHttpError(
+    503,
+    "WORKSPACE_SWITCH_IN_PROGRESS",
+    "A workspace switch is in progress. Retry shortly.",
+    { retryable: true },
+  );
 }
 
 const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
@@ -7626,6 +7631,7 @@ function tabMeta(tab) {
     tab.historyFile = sessionFile;
     tab.historyPath = sessionHistory && sessionFile ? canonicalSessionPath(sessionFile) : undefined;
   }
+  const promotedFromToken = sidebarOrganization?.promotedFromTokenForTab?.(tab) || null;
   return {
     id: tab.id,
     index: tab.index,
@@ -7636,6 +7642,7 @@ function tabMeta(tab) {
     ...(tabSessionId(tab) && { sessionId: tabSessionId(tab) }),
     ...(tabHasSavedSession(tab, sessionFile) !== undefined && { hasSavedSession: tabHasSavedSession(tab, sessionFile) }),
     ...(sidebarOrganization ? { organizationTarget: sidebarOrganization.targetForTab(tab) } : {}),
+    ...(promotedFromToken ? { organizationPromotedFromToken: promotedFromToken } : {}),
     actionToken: tabActionToken(tab),
     canForkReply: options.agent === "pi" && !options.noSession,
     cwd: tab.cwd,
@@ -11373,6 +11380,8 @@ async function closeTab(id, {
     verifiedSaved: savedCheck.verifiedSaved,
     closedSessionPath: savedCheck.closedSessionPath,
     preStopIdentity,
+    preStopSessionFile: preStopSessionFile || null,
+    preStopSessionId: preStopSessionId || null,
     mark: {
       boot: bootIdentity,
       serial: Number.isSafeInteger(activity?.completionSerial) && activity.completionSerial >= 0 ? activity.completionSerial : 0,
@@ -13253,8 +13262,7 @@ const server = createServer(async (req, res) => {
       // Do not serve empty or partial tab catalogs during startup restoration
       // or workspace switches, so reconnecting browsers never observe partial state.
       if (!startupProbeReady) throw makeHttpError(503, "Startup and tab restoration have not completed.");
-      if (isWorkspaceSwitchInProgress()) throw workspaceSwitchReadUnavailableError();
-      const tabList = await listTabsWithReconciledActivity();
+      const { tabs: tabList, workspaceLayout } = await sidebarWorkspace.readConsistentTabsSnapshot(listTabsWithReconciledActivity);
       sendJson(res, 200, { ok: true, data: {
         tabs: tabList,
         historyBoot: sessionHistory ? bootIdentity : null,
@@ -13262,6 +13270,7 @@ const server = createServer(async (req, res) => {
         ...(sidebarOrganization ? {
           organization: sidebarOrganization.publicContext(),
           automaticDraft: sidebarOrganization.automaticDraftSummary(),
+          workspaceLayout,
         } : {}),
       } });
       return;

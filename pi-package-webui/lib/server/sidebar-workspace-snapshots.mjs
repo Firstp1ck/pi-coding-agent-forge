@@ -226,7 +226,9 @@ function canonicalMemberProjection(member, { rebasedId = null } = {}) {
     conversationStarted: member.conversationStarted === true,
     sessionFile: saved ? saved.pathKey : (member.sessionFile ?? null),
     sessionId: member.sessionId ?? null,
-    liveToken: member.liveToken ?? null,
+    // Verified saved identity supersedes any retained transient alias used for
+    // local composer continuity so leaving an unchanged named workspace stays clean.
+    liveToken: saved ? null : (member.liveToken ?? null),
   };
 }
 

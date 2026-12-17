@@ -800,3 +800,179 @@ test("named A -> dirty A -> B -> named A (changed tab IDs/indices & rebound blan
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("interrupted switch recovery after stops recovers captured outgoing new unsaved member, retains selected automatic draft, keeps single slot and named saves safe, and commits no phantom destination", async () => {
+  const { root, agentDir, sessionRoot, projectDir, workspacesFile } = await makeWorkspaceFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await store.open();
+
+    const sNamed = saved(sessionRoot, "named-safe.jsonl", "sid-named-safe");
+    const sSelectedAuto = saved(sessionRoot, "selected-auto.jsonl", "sid-selected-auto");
+    const initStatus = store.getStatus();
+
+    // 1. Create a Named Workspace N1 that must remain completely untouched.
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: initStatus.workspaceId,
+      activationGeneration: initStatus.activationGeneration,
+      actions: [{ action: "unsettle", target: sNamed, expectedRevision: 0 }],
+    });
+    const savedN1 = await store.saveNamedWorkspace({
+      name: "Named N1",
+      openMembers: [openMember("n1-tab", projectDir, sessionRoot, "named-safe.jsonl", "sid-named-safe")],
+      groups: [{ title: "Named Group", tabIds: ["n1-tab"] }],
+      activeTabId: "n1-tab",
+    });
+
+    // 2. Seed an existing Automatic Draft ("Selected Auto") containing sSelectedAuto + open member.
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: store.getStatus().workspaceId,
+      activationGeneration: store.getStatus().activationGeneration,
+      actions: [{ action: "unsettle", target: sSelectedAuto, expectedRevision: 0 }],
+    });
+    const seedToSource = await store.stageWorkspaceSwitch({
+      targetKind: "new_workspace",
+      outgoingContext: {
+        name: "Selected Auto",
+        openMembers: [openMember("auto-tab-1", projectDir, sessionRoot, "selected-auto.jsonl", "sid-selected-auto")],
+        groups: [{ title: "Auto Group", tabIds: ["auto-tab-1"] }],
+        activeTabId: "auto-tab-1",
+      },
+    });
+    const sourceCommit = await store.commitWorkspaceSwitch(seedToSource.switchId);
+    const sourceWsId = sourceCommit.workspaceId;
+    const selectedAutoRev = store.getAutomaticDraftSummary().revisionId;
+    assert.ok(selectedAutoRev);
+
+    // 3. In source workspace (activeWorkingCopy.openMembers is currently EMPTY on disk!),
+    //    add a brand-new pinned unsaved member and stage a switch to the selected automatic draft.
+    const newUnsavedTarget = {
+      kind: "transient",
+      token: "tok-new-unsaved-1",
+      boot: "boot-1",
+      tabId: "tab-new-unsaved",
+      createdAt: "2026-07-01T11:00:00.000Z",
+      generation: 1,
+    };
+    await store.recordNewLiveConversation({ target: newUnsavedTarget });
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: sourceWsId,
+      activationGeneration: sourceCommit.activationGeneration,
+      actions: [{ action: "pin", target: newUnsavedTarget, expectedRevision: 1 }],
+    });
+
+    const newUnsavedMember = openMember("tab-new-unsaved", projectDir, sessionRoot, null, null, {
+      title: "Brand New Unsaved",
+      conversationStarted: false,
+      liveToken: "tok-new-unsaved-1",
+    });
+    const stagedToAuto = await store.stageWorkspaceSwitch({
+      targetKind: "automatic_draft",
+      targetRevisionId: selectedAutoRev,
+      outgoingContext: {
+        name: "Source With Unsaved",
+        openMembers: [newUnsavedMember],
+        groups: [{ title: "Unsaved Group", tabIds: ["tab-new-unsaved"] }],
+        activeTabId: "tab-new-unsaved",
+        hasLocalDraftsHint: true,
+      },
+    });
+    assert.equal(stagedToAuto.willSaveAutomaticDraft, true);
+
+    // Simulate crash AFTER stopping outgoing tabs, BEFORE commitWorkspaceSwitch!
+    const restarted = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-2" });
+    const statusAfterCrash = await restarted.open();
+    assert.equal(statusAfterCrash.status, "ready");
+    assert.equal(statusAfterCrash.workspaceId, sourceWsId, "must stay on source workspace (no phantom destination)");
+    assert.equal(statusAfterCrash.activationGeneration, sourceCommit.activationGeneration + 1);
+    assert.equal(statusAfterCrash.recoveryReport.recoveredSwitch.resolution, "rolled_back_to_source");
+    assert.equal(statusAfterCrash.recoveryReport.recoveredSwitch.recoveredOutgoingSnapshot, true);
+    assert.equal(statusAfterCrash.recoveryReport.recoveredSwitch.savedRecoveredAutomaticDraft, false);
+    assert.equal(statusAfterCrash.recoveryReport.recoveredSwitch.preservedAutomaticDraft, true);
+
+    // Selected existing automatic draft must remain intact (single slot, not overwritten!).
+    assert.equal(restarted.getAutomaticDraftSummary()?.revisionId, selectedAutoRev);
+    assert.equal(restarted.getAutomaticDraftSummary()?.name, "Selected Auto");
+
+    // Named workspace N1 must remain untouched.
+    const listedAfterCrash = await restarted.listAllWorkspaces();
+    assert.equal(listedAfterCrash.workspaces.length, 1);
+    assert.equal(listedAfterCrash.workspaces[0].id, savedN1.workspace.id);
+    assert.equal(listedAfterCrash.workspaces[0].revisionId, savedN1.workspace.revisionId);
+
+    // Captured outgoing membership (the new unsaved member, group, activeTabId, pin) MUST be recovered!
+    const recoveredLayout = restarted.getActiveWorkspaceLayout();
+    assert.equal(recoveredLayout.recoveredInterruptedOutgoing, true);
+    assert.equal(recoveredLayout.openMembers.length, 1);
+    assert.equal(recoveredLayout.openMembers[0].id, "tab-new-unsaved");
+    assert.equal(recoveredLayout.openMembers[0].liveToken, "tok-new-unsaved-1");
+    assert.deepEqual(recoveredLayout.groups, [{ title: "Unsaved Group", tabIds: ["tab-new-unsaved"] }]);
+    assert.equal(recoveredLayout.activeTabId, "tab-new-unsaved");
+    const recoveredSnap = restarted.getSnapshot();
+    const unsavedRec = recoveredSnap.records.find((r) => r.kind === "transient" && r.token === "tok-new-unsaved-1");
+    assert.ok(unsavedRec && unsavedRec.place === "top" && unsavedRec.pinOrder > 0);
+
+    // Retrying the switch to Selected Auto after restart (with empty outgoingContext because tabs already stopped)
+    // swaps Selected Auto into active AND preserves the recovered new unsaved member in the single automaticDraft slot!
+    const retryStage = await restarted.stageWorkspaceSwitch({
+      targetKind: "automatic_draft",
+      targetRevisionId: selectedAutoRev,
+      outgoingContext: {},
+    });
+    assert.equal(retryStage.willSaveAutomaticDraft, true);
+    const retryCommit = await restarted.commitWorkspaceSwitch(retryStage.switchId);
+    assert.ok(restarted.getSnapshot().records.some((r) => r.sessionId === "sid-selected-auto"), "Selected Auto loaded cleanly");
+    assert.equal(retryCommit.automaticDraft.tabCount, 1);
+
+    // Swap back to automatic_draft and verify the new unsaved member + group + activeTabId + pin survived end-to-end!
+    const backStage = await restarted.stageWorkspaceSwitch({ targetKind: "automatic_draft", outgoingContext: {} });
+    const backCommit = await restarted.commitWorkspaceSwitch(backStage.switchId);
+    assert.equal(backCommit.destination.openMembers.length, 1);
+    assert.equal(backCommit.destination.openMembers[0].liveToken, "tok-new-unsaved-1");
+    assert.deepEqual(backCommit.destination.groups, [{ title: "Unsaved Group", tabIds: ["tab-new-unsaved"] }]);
+    assert.equal(backCommit.destination.activeTabId, "tab-new-unsaved");
+    assert.ok(restarted.getSnapshot().records.some((r) => r.kind === "transient" && r.token === "tok-new-unsaved-1" && r.pinOrder > 0));
+
+    // 4. Also verify interrupted switch to a NAMED target recovers outgoing new unsaved member without committing phantom Named N1!
+    const unsavedForNamed = {
+      kind: "transient",
+      token: "tok-unsaved-named-crash",
+      boot: "boot-2",
+      tabId: "tab-unsaved-2",
+      createdAt: "2026-07-02T11:00:00.000Z",
+      generation: 1,
+    };
+    await restarted.recordNewLiveConversation({ target: unsavedForNamed });
+    const stageToNamedCrash = await restarted.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: savedN1.workspace.id,
+      outgoingContext: {
+        name: "Interrupted Non-Draft Outgoing",
+        openMembers: [openMember("tab-unsaved-2", projectDir, sessionRoot, null, null, {
+          conversationStarted: false,
+          liveToken: "tok-unsaved-named-crash",
+        })],
+        groups: [{ title: "G2", tabIds: ["tab-unsaved-2"] }],
+        activeTabId: "tab-unsaved-2",
+      },
+    });
+    assert.equal(stageToNamedCrash.willSaveAutomaticDraft, true);
+
+    const restarted2 = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-3" });
+    const statusAfterNamedCrash = await restarted2.open();
+    assert.equal(statusAfterNamedCrash.workspaceId, backCommit.workspaceId, "must not commit phantom Named N1 destination");
+    assert.equal(statusAfterNamedCrash.recoveryReport.recoveredSwitch.recoveredOutgoingSnapshot, true);
+    assert.equal(statusAfterNamedCrash.recoveryReport.recoveredSwitch.savedRecoveredAutomaticDraft, true);
+    assert.equal(restarted2.getActiveWorkspaceLayout().openMembers[0]?.liveToken, "tok-unsaved-named-crash");
+    assert.equal(restarted2.getAutomaticDraftSummary()?.name, "Interrupted Non-Draft Outgoing");
+    assert.equal((await restarted2.listAllWorkspaces()).workspaces.length, 1, "Named N1 untouched and single automatic draft slot preserved");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
