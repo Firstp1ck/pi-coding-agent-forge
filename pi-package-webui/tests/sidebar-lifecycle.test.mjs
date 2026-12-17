@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, open, readdir, readFile, realpath, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -1454,7 +1454,7 @@ test("process: shutdown promotion on SIGINT with delayed exit-flushed save (no b
   }
 });
 
-async function createR1LifecycleHarness(t) {
+async function createR1LifecycleHarness(t, { fsOps } = {}) {
   const root = await makeScratchDir("webui-lifecycle-r1-");
   t.after(() => rm(root, { recursive: true, force: true }).catch(() => {}));
 
@@ -1501,6 +1501,7 @@ async function createR1LifecycleHarness(t) {
     agent: "pi",
     bootIdentity,
     lockTimeoutMs: 250,
+    ...(fsOps ? { fsOps } : {}),
   });
   await store.open();
 
@@ -1542,6 +1543,7 @@ async function createR1LifecycleHarness(t) {
         sessionFile: opts.sessionFile,
         sessionId: opts.verifiedSaved?.sessionId || null,
         activity: { completionSerial: 0 },
+        organizationModeSeen: opts.organizationMode,
       };
       identityService.initTabIdentity(tab, { verifiedSaved: opts.verifiedSaved || null, preserveUndecided: false });
       liveTabs.set(tab.id, tab);
@@ -2180,4 +2182,326 @@ test("process: SIGINT bounded stop terminates stubborn child, promotes exit-flus
   assert.ok(promoted, "exit-flushed tab must be promoted even when another child delays stop");
   assert.equal(promoted.place, "top");
   assert.ok(promoted.pinOrder > 0);
+});
+
+test("unit: R2 retryMetadata and fallback Undo enforce descriptor-specific mutual exclusion and preserve persisted state", async (t) => {
+  let pendingRenamePause = null;
+  let pendingRenameFailure = null;
+  const fsOps = {
+    lstat,
+    mkdir,
+    open,
+    readFile,
+    readdir,
+    rm,
+    rmdir,
+    stat,
+    async rename(src, dst) {
+      const resolvedDst = path.resolve(dst);
+      if (pendingRenameFailure && resolvedDst === pendingRenameFailure.target) {
+        const err = pendingRenameFailure.error;
+        pendingRenameFailure = null;
+        throw err;
+      }
+      if (pendingRenamePause && resolvedDst === pendingRenamePause.target) {
+        const pause = pendingRenamePause;
+        pendingRenamePause = null;
+        pause.markPaused();
+        await pause.releasePromise;
+      }
+      return rename(src, dst);
+    },
+  };
+
+  function armPauseStoreRename(targetPath) {
+    let markPaused;
+    let release;
+    const paused = new Promise((resolve) => { markPaused = resolve; });
+    const releasePromise = new Promise((resolve) => { release = resolve; });
+    pendingRenamePause = { target: path.resolve(targetPath), markPaused, releasePromise };
+    return { paused, release };
+  }
+
+  function armFailNextStoreRename(targetPath, error) {
+    pendingRenameFailure = { target: path.resolve(targetPath), error };
+  }
+
+  const { project, agent, sessions, bootIdentity, store, identityService, lifecycle, liveTabs, hooks, holdStoreLock } = await createR1LifecycleHarness(t, { fsOps });
+
+  async function readPersistedRecord(sessionId) {
+    const fresh = createSidebarOrganizationStore({
+      agentDir: agent,
+      profileDir: agent,
+      sessionRoot: sessions,
+      customDir: true,
+      agent: "pi",
+      bootIdentity: `boot-r2-verify-${Date.now()}`,
+    });
+    await fresh.open();
+    return fresh.getSnapshot({ hiddenPathKeys: new Set() }).records.find(
+      (r) => r.kind === "saved" && r.sessionId === sessionId,
+    ) || null;
+  }
+
+  async function makeFailedCloseSavedThread({ filename, sessionId, name, tabId }) {
+    const file = path.join(sessions, filename);
+    await writeFile(file, sessionLines({ id: sessionId, cwd: project, name }), "utf8");
+    const real = await realpath(file);
+    const cur = identityService.getCurrentActivation();
+    const target = { kind: "saved", path: real, sessionId };
+    await store.applyActions({
+      boot: cur.boot,
+      catalogId: cur.catalogId,
+      workspaceId: cur.workspaceId,
+      activationGeneration: cur.activationGeneration,
+      actions: [{ action: "unsettle", target, expectedRevision: 0 }],
+    });
+    const pinRes = await store.applyActions({
+      boot: cur.boot,
+      catalogId: cur.catalogId,
+      workspaceId: cur.workspaceId,
+      activationGeneration: cur.activationGeneration,
+      actions: [{ action: "pin", target, expectedRevision: 1 }],
+    });
+    assert.equal(pinRes.results[0].record.revision, 2);
+    assert.equal(pinRes.results[0].record.place, "top");
+    const pinOrder = pinRes.results[0].record.pinOrder;
+    assert.ok(pinOrder > 0);
+
+    const tab = {
+      id: tabId,
+      createdAt: new Date().toISOString(),
+      cwd: project,
+      sessionFile: real,
+      sessionId,
+      activity: { completionSerial: 0 },
+    };
+    identityService.initTabIdentity(tab, { verifiedSaved: { path: real, sessionId } });
+    liveTabs.set(tab.id, tab);
+    const preStop = await lifecycle.capturePreStopTabContext(tab);
+    const desc = { id: tab.id, cwd: project, sessionFile: real, title: name, titleSource: "auto" };
+    lifecycle.registerClosedDescriptor(desc, {
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: real, sessionId },
+      preStopIdentity: preStop.identity,
+      reason: "close",
+    });
+    tab.closedLifecycle = {
+      tabId: tab.id,
+      reason: "close",
+      descriptor: desc,
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: real, sessionId },
+      closedSessionPath: real,
+      preStopIdentity: preStop.identity,
+      mark: { boot: bootIdentity, serial: 0, at: null },
+    };
+    liveTabs.delete(tab.id);
+    identityService.clearTab(tab);
+
+    const releaseLock = await holdStoreLock();
+    const failed = await lifecycle.settleClosedTabs([tab], { reason: "close" });
+    releaseLock();
+    assert.equal(failed.ok, false);
+    assert.equal(failed.error.code, "LOCK_TIMEOUT");
+    assert.ok(failed.error.retryId);
+    assert.equal(lifecycle.getClosedDescriptorState(desc).undoTicket, null);
+    return { real, tab, desc, pinOrder, retryId: failed.error.retryId };
+  }
+
+  // 1. Exact Sol R1-2 overlap repro:
+  //    Saved pinned Top at rev2 -> failed Close metadata -> retryMetadata paused
+  //    at final atomic rename (after locked verifyRetryTarget guard) -> overlapping
+  //    fallback Undo MUST reject with 409 before choosing fallback, unrelated thread
+  //    must NOT be blocked, and subsequent Undo after release MUST use installed
+  //    ticket to restore pin and Top placement on disk.
+  const threadA = await makeFailedCloseSavedThread({
+    filename: "r2-a.jsonl",
+    sessionId: "sess-r2-a",
+    name: "R2-A",
+    tabId: "t-r2-a",
+  });
+  const threadOther = await makeFailedCloseSavedThread({
+    filename: "r2-other.jsonl",
+    sessionId: "sess-r2-other",
+    name: "R2-Other",
+    tabId: "t-r2-other",
+  });
+
+  const pauseA = armPauseStoreRename(store.storageFile);
+  const retryPromiseA = lifecycle.retryMetadata(threadA.retryId, { allowedKinds: ["close_settlement"] });
+  t.after(async () => {
+    pauseA.release();
+    await retryPromiseA.catch(() => {});
+  });
+  await pauseA.paused;
+
+  // Overlapping duplicate retryMetadata rejects with 409 without clearing the first retry's lock.
+  await assert.rejects(
+    lifecycle.retryMetadata(threadA.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409
+      && err?.code === "METADATA_RETRY_IN_PROGRESS"
+      && err?.sessionActionData?.organizationMetadataError?.retryable === true,
+  );
+
+  let removedA = false;
+  await assert.rejects(
+    lifecycle.reopenClosedTab({
+      descriptor: threadA.desc,
+      body: { id: threadA.tab.id },
+      removeDescriptor: () => { removedA = true; },
+    }),
+    (err) => err?.statusCode === 409 && err?.code === "METADATA_RETRY_IN_PROGRESS",
+  );
+  assert.equal(hooks.spawnCount, 0, "overlapping Undo during retryMetadata must not spawn Pi");
+  assert.equal(removedA, false, "rejected Undo must keep descriptor intact");
+  assert.equal(lifecycle.getClosedDescriptorState(threadA.desc).reopened, false);
+
+  // Unrelated thread must NOT be blocked while threadA's retryMetadata is paused.
+  let removedOther = false;
+  const reopenedOther = await lifecycle.reopenClosedTab({
+    descriptor: threadOther.desc,
+    body: { id: threadOther.tab.id },
+    removeDescriptor: () => { removedOther = true; },
+  });
+  assert.equal(reopenedOther.tab.sessionId, "sess-r2-other");
+  assert.equal(removedOther, true);
+  assert.equal(hooks.spawnCount, 1);
+  liveTabs.delete(reopenedOther.tab.id);
+  identityService.clearTab(reopenedOther.tab);
+
+  // Release paused rename -> retryMetadata finishes and installs Undo ticket.
+  pauseA.release();
+  const retryResultA = await retryPromiseA;
+  assert.equal(retryResultA.retried, true);
+  assert.equal(retryResultA.committed, true);
+  assert.ok(lifecycle.getClosedDescriptorState(threadA.desc).undoTicket, "retry must install Undo ticket");
+  assert.equal(lifecycle.getClosedDescriptorState(threadA.desc).metadataFailed, false);
+  assert.equal(lifecycle.getClosedDescriptorState(threadA.desc).metadataRetryId, null);
+
+  const persistedSettledA = await readPersistedRecord("sess-r2-a");
+  assert.equal(persistedSettledA.place, "settled");
+  assert.equal(persistedSettledA.pinOrder, null);
+  assert.equal(persistedSettledA.revision, 3);
+
+  // Subsequent Undo uses the installed ticket and restores Top + pinOrder on disk!
+  const reopenedA = await lifecycle.reopenClosedTab({
+    descriptor: threadA.desc,
+    body: { id: threadA.tab.id },
+    removeDescriptor: () => { removedA = true; },
+  });
+  assert.equal(removedA, true);
+  assert.equal(reopenedA.tab.organizationModeSeen, "undo");
+  assert.equal(reopenedA.organizationRecord.place, "top");
+  assert.equal(reopenedA.organizationRecord.pinOrder, threadA.pinOrder);
+  const persistedRestoredA = await readPersistedRecord("sess-r2-a");
+  assert.equal(persistedRestoredA.place, "top");
+  assert.equal(persistedRestoredA.pinOrder, threadA.pinOrder);
+  liveTabs.delete(reopenedA.tab.id);
+  identityService.clearTab(reopenedA.tab);
+
+  // 2. Opposite-order guard preserved: fallback Undo starts first and pauses mid-flight ->
+  //    overlapping retryMetadata rejects with 409 REOPEN_IN_PROGRESS (retryable: true)
+  //    without mutating store, then Undo succeeds and post-Undo retry rejects with 409 REVISION_CONFLICT.
+  const threadOpp = await makeFailedCloseSavedThread({
+    filename: "r2-opp.jsonl",
+    sessionId: "sess-r2-opp",
+    name: "R2-Opp",
+    tabId: "t-r2-opp",
+  });
+  let markValidatePaused;
+  let releaseValidate;
+  const validatePaused = new Promise((resolve) => { markValidatePaused = resolve; });
+  const validateRelease = new Promise((resolve) => { releaseValidate = resolve; });
+  t.after(() => releaseValidate());
+  hooks.onValidateTarget = async (arg) => {
+    if (arg?.sessionId === "sess-r2-opp") {
+      hooks.onValidateTarget = null;
+      markValidatePaused();
+      await validateRelease;
+    }
+  };
+  let removedOpp = false;
+  const undoOppPromise = lifecycle.reopenClosedTab({
+    descriptor: threadOpp.desc,
+    body: { id: threadOpp.tab.id },
+    removeDescriptor: () => { removedOpp = true; },
+  });
+  await validatePaused;
+
+  await assert.rejects(
+    lifecycle.retryMetadata(threadOpp.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409
+      && err?.code === "REOPEN_IN_PROGRESS"
+      && err?.sessionActionData?.organizationMetadataError?.retryable === true
+      && err?.sessionActionData?.organizationMetadataError?.retryId === threadOpp.retryId,
+  );
+  releaseValidate();
+  const reopenedOpp = await undoOppPromise;
+  assert.equal(reopenedOpp.tab.sessionId, "sess-r2-opp");
+  assert.equal(removedOpp, true);
+
+  await assert.rejects(
+    lifecycle.retryMetadata(threadOpp.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409
+      && err?.code === "REVISION_CONFLICT"
+      && err?.sessionActionData?.organizationMetadataError?.retryable === false,
+  );
+  const persistedOpp = await readPersistedRecord("sess-r2-opp");
+  assert.equal(persistedOpp.place, "top");
+  assert.equal(persistedOpp.pinOrder, threadOpp.pinOrder);
+  liveTabs.delete(reopenedOpp.tab.id);
+  identityService.clearTab(reopenedOpp.tab);
+
+  // 3. Cleanup on persistence failure: failed retryMetadata clears descriptor lock so
+  //    subsequent retryMetadata OR fallback Undo succeeds cleanly.
+  const threadFailRetry = await makeFailedCloseSavedThread({
+    filename: "r2-fail-retry.jsonl",
+    sessionId: "sess-r2-fail-retry",
+    name: "R2-FailRetry",
+    tabId: "t-r2-fail-retry",
+  });
+  armFailNextStoreRename(store.storageFile, Object.assign(new Error("simulated rename failure"), { code: "EIO" }));
+  await assert.rejects(
+    lifecycle.retryMetadata(threadFailRetry.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 503
+      && err?.code === "METADATA_PERSIST_FAILED"
+      && err?.sessionActionData?.organizationMetadataError?.retryable === true,
+  );
+  const recoveredRetry = await lifecycle.retryMetadata(threadFailRetry.retryId, { allowedKinds: ["close_settlement"] });
+  assert.equal(recoveredRetry.retried, true);
+  assert.equal(recoveredRetry.committed, true);
+  const reopenedAfterRecovery = await lifecycle.reopenClosedTab({
+    descriptor: threadFailRetry.desc,
+    body: { id: threadFailRetry.tab.id },
+  });
+  assert.equal(reopenedAfterRecovery.organizationRecord.place, "top");
+  assert.equal(reopenedAfterRecovery.organizationRecord.pinOrder, threadFailRetry.pinOrder);
+  const persistedRecovered = await readPersistedRecord("sess-r2-fail-retry");
+  assert.equal(persistedRecovered.place, "top");
+  assert.equal(persistedRecovered.pinOrder, threadFailRetry.pinOrder);
+  liveTabs.delete(reopenedAfterRecovery.tab.id);
+  identityService.clearTab(reopenedAfterRecovery.tab);
+
+  const threadFailUndo = await makeFailedCloseSavedThread({
+    filename: "r2-fail-undo.jsonl",
+    sessionId: "sess-r2-fail-undo",
+    name: "R2-FailUndo",
+    tabId: "t-r2-fail-undo",
+  });
+  armFailNextStoreRename(store.storageFile, Object.assign(new Error("simulated rename failure 2"), { code: "EIO" }));
+  await assert.rejects(
+    lifecycle.retryMetadata(threadFailUndo.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 503 && err?.code === "METADATA_PERSIST_FAILED",
+  );
+  const reopenedFallbackAfterFail = await lifecycle.reopenClosedTab({
+    descriptor: threadFailUndo.desc,
+    body: { id: threadFailUndo.tab.id },
+  });
+  assert.equal(reopenedFallbackAfterFail.tab.sessionId, "sess-r2-fail-undo");
+  const persistedFailUndo = await readPersistedRecord("sess-r2-fail-undo");
+  assert.equal(persistedFailUndo.place, "top");
+  assert.equal(persistedFailUndo.pinOrder, threadFailUndo.pinOrder);
+  liveTabs.delete(reopenedFallbackAfterFail.tab.id);
+  identityService.clearTab(reopenedFallbackAfterFail.tab);
 });

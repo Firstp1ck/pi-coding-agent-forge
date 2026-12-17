@@ -29,6 +29,7 @@ const SAFE_LIFECYCLE_MESSAGES = Object.freeze({
   TARGET_BUSY: "This conversation is being changed or opened. Refresh and try again.",
   ALREADY_OPEN: "This conversation is already open in a terminal.",
   REOPEN_IN_PROGRESS: "This closed thread is already being reopened.",
+  METADATA_RETRY_IN_PROGRESS: "Close metadata retry is in progress for this closed thread. Retry shortly.",
   METADATA_RETRY_NOT_FOUND: "Metadata retry handle was not found or already completed.",
   METADATA_PERSIST_FAILED: "Sidebar organization metadata could not be saved; retry metadata update.",
 });
@@ -86,6 +87,14 @@ function classifyMetadataFailure(error) {
       statusCode: 409,
       code: "REOPEN_IN_PROGRESS",
       message: SAFE_LIFECYCLE_MESSAGES.REOPEN_IN_PROGRESS,
+      retryable: true,
+    };
+  }
+  if (rawCode === "METADATA_RETRY_IN_PROGRESS") {
+    return {
+      statusCode: 409,
+      code: "METADATA_RETRY_IN_PROGRESS",
+      message: SAFE_LIFECYCLE_MESSAGES.METADATA_RETRY_IN_PROGRESS,
       retryable: true,
     };
   }
@@ -155,6 +164,7 @@ export function createSidebarLifecycleService({
 
   const descriptorState = new WeakMap();
   const inFlightReopens = new WeakSet();
+  const inFlightMetadataRetries = new WeakSet();
   const pendingMetadataRetries = new Map();
 
   function getStore() {
@@ -643,8 +653,9 @@ export function createSidebarLifecycleService({
     for (const group of entry.groups) {
       const remainingItems = [];
       for (const item of group.items) {
+        const descriptor = item.descriptor || null;
         const verifyRetryTarget = ({ target }) => {
-          const descState = item.descriptor ? descriptorState.get(item.descriptor) : null;
+          const descState = descriptor ? descriptorState.get(descriptor) : null;
           if (descState?.reopened) {
             return {
               ok: false,
@@ -653,7 +664,7 @@ export function createSidebarLifecycleService({
               message: "Closed conversation was already reopened by Undo; metadata retry rejected.",
             };
           }
-          if (item.descriptor && inFlightReopens.has(item.descriptor)) {
+          if (descriptor && inFlightReopens.has(descriptor)) {
             return {
               ok: false,
               statusCode: 409,
@@ -675,7 +686,22 @@ export function createSidebarLifecycleService({
           return { ok: true };
         };
 
+        let markedRetry = false;
         try {
+          // Enforce descriptor-specific mutual exclusion synchronously before
+          // awaiting persistence through Undo ticket installation so fallback
+          // Undo cannot observe a missing ticket while retry writes to disk.
+          if (descriptor && inFlightReopens.has(descriptor)) {
+            throw lifecycleHttpError(409, "REOPEN_IN_PROGRESS");
+          }
+          if (descriptor && inFlightMetadataRetries.has(descriptor)) {
+            throw lifecycleHttpError(409, "METADATA_RETRY_IN_PROGRESS");
+          }
+          if (descriptor) {
+            inFlightMetadataRetries.add(descriptor);
+            markedRetry = true;
+          }
+
           const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
             targets: [item.retryTarget],
             reason: entry.reason,
@@ -683,16 +709,16 @@ export function createSidebarLifecycleService({
             activationGeneration: group.activationGeneration,
             verifyRetryTarget,
           }));
-          if (result?.committed) {
-            committedAny = true;
-            sidebarOrganization.broadcastRevision(result.revision);
-          }
           const ticket = Array.isArray(result?.undoTickets) ? result.undoTickets[0] || null : null;
-          const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+          const state = descriptor ? descriptorState.get(descriptor) : null;
           if (state) {
             if (ticket) state.undoTicket = ticket;
             state.metadataFailed = false;
             state.metadataRetryId = null;
+          }
+          if (result?.committed) {
+            committedAny = true;
+            sidebarOrganization.broadcastRevision(result.revision);
           }
         } catch (error) {
           const classified = classifyMetadataFailure(error);
@@ -700,10 +726,14 @@ export function createSidebarLifecycleService({
           if (classified.retryable) {
             remainingItems.push(item);
           } else {
-            const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+            const state = descriptor ? descriptorState.get(descriptor) : null;
             if (state && state.metadataRetryId === id) {
               state.metadataRetryId = null;
             }
+          }
+        } finally {
+          if (markedRetry) {
+            inFlightMetadataRetries.delete(descriptor);
           }
         }
       }
@@ -852,6 +882,11 @@ export function createSidebarLifecycleService({
     }
     if (inFlightReopens.has(descriptor)) {
       throw lifecycleHttpError(409, "REOPEN_IN_PROGRESS");
+    }
+    if (inFlightMetadataRetries.has(descriptor)) {
+      throw lifecycleHttpError(409, "METADATA_RETRY_IN_PROGRESS", SAFE_LIFECYCLE_MESSAGES.METADATA_RETRY_IN_PROGRESS, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
     }
 
     inFlightReopens.add(descriptor);
