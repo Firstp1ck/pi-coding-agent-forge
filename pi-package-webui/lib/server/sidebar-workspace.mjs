@@ -181,6 +181,18 @@ export function createSidebarWorkspaceService({
 } = {}) {
   let switchInProgress = false;
   let switchSequence = 0;
+  let pendingUncertainTransaction = null;
+  let activeRecoveryPromise = null;
+  const restoredSwitchIds = new Set();
+
+  function rememberRestoredSwitch(switchId) {
+    if (!switchId) return;
+    if (restoredSwitchIds.has(switchId)) restoredSwitchIds.delete(switchId);
+    restoredSwitchIds.add(switchId);
+    while (restoredSwitchIds.size > 64) {
+      restoredSwitchIds.delete(restoredSwitchIds.values().next().value);
+    }
+  }
 
   function isScopedMode() {
     return Boolean(sidebarOrganization && sidebarOrganization.getStore?.() && sessionHistory);
@@ -611,7 +623,9 @@ export function createSidebarWorkspaceService({
 
   async function restoreLegacyV1Member(member, { committedActivation, warnings }) {
     const beforeLaunch = makeRestoreBeforeLaunchGuard(committedActivation);
+    beforeLaunch();
     const preflighted = await legacyWorkspaceLoadDescriptor(member, warnings);
+    beforeLaunch();
     // Legacy path-only entries cannot prove continuity for private choices or live tokens.
     const launchProps = {
       id: preflighted.id,
@@ -655,11 +669,13 @@ export function createSidebarWorkspaceService({
 
   async function restoreUnsavedMember(member, { destination, committedActivation, warnings }) {
     const beforeLaunch = makeRestoreBeforeLaunchGuard(committedActivation);
+    beforeLaunch();
     const noProjectIdentity = await resolveNoProjectWorkspace(agentDir, {
       cwd: member.cwd,
       workspaceKind: member.workspaceKind,
       noProjectId: member.noProjectId,
     });
+    beforeLaunch();
     let resolvedCwd = member.cwd;
     if (noProjectIdentity.workspaceKind !== "no-project") {
       try {
@@ -696,11 +712,265 @@ export function createSidebarWorkspaceService({
     });
   }
 
+  /**
+   * Completes destination restoration and client notification strictly once for
+   * a durably committed switch transaction (used on both normal commit, immediate
+   * lost-acknowledgement reconciliation, and deferred post-outage recovery).
+   */
+  async function completeCommittedRestore(tx, committed) {
+    const store = getStore();
+    const destination = committed.destination;
+    const committedActivation = {
+      workspaceId: committed.workspaceId,
+      activationGeneration: committed.activationGeneration,
+    };
+
+    const warnings = Array.isArray(tx.warnings) ? tx.warnings.map((w) => ({ ...w })) : [];
+    const idMap = {};
+    const liveToBaselineIdMap = {};
+    const transientBindings = [];
+    let restoredCount = 0;
+
+    if (!restoredSwitchIds.has(committed.switchId)) {
+      rememberRestoredSwitch(committed.switchId);
+      const beforeLaunch = makeRestoreBeforeLaunchGuard(committedActivation);
+      for (const member of Array.isArray(destination.openMembers) ? destination.openMembers : []) {
+        try {
+          beforeLaunch();
+        } catch (guardError) {
+          const message = guardError?.statusCode && guardError.statusCode < 500
+            ? formatCliError(guardError)
+            : sanitizeError(guardError);
+          warnings.push(workspaceLoadWarning(member.id, "tab_create_failed", `Could not restore this thread: ${message}`));
+          break;
+        }
+        try {
+          let tab = null;
+          if (!destination.legacyV1Only && member.sessionFile && member.sessionId && !member.legacyPathOnly) {
+            tab = await restoreVerifiedSavedMember(member, { committedActivation, warnings });
+          } else if (destination.legacyV1Only || member.legacyPathOnly) {
+            tab = await restoreLegacyV1Member(member, { committedActivation, warnings });
+          } else {
+            tab = await restoreUnsavedMember(member, { destination, committedActivation, warnings });
+          }
+          if (tab) {
+            idMap[member.id] = tab.id;
+            liveToBaselineIdMap[tab.id] = member.id;
+            restoredCount += 1;
+            if (!destination.legacyV1Only && !member.sessionFile && typeof member.liveToken === "string" && member.liveToken.trim()) {
+              const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+              if (snap?.transient?.token) {
+                transientBindings.push({
+                  token: snap.transient.token,
+                  tabId: tab.id,
+                  createdAt: snap.transient.createdAt,
+                  generation: snap.transient.generation,
+                });
+              }
+            }
+          }
+        } catch (error) {
+          const message = error?.statusCode && error.statusCode < 500
+            ? formatCliError(error)
+            : sanitizeError(error);
+          warnings.push(workspaceLoadWarning(member.id, "tab_create_failed", `Could not restore this thread: ${message}`));
+          if (error?.code === "STALE_ACTIVATION" || error?.code === "STORE_SHUTTING_DOWN") {
+            break;
+          }
+        }
+      }
+
+      if (Object.keys(liveToBaselineIdMap).length > 0 || transientBindings.length > 0) {
+        await sidebarOrganization.withStoreWrite(() => store.reconcileRestoredWorkspaceMembers({
+          workspaceId: committedActivation.workspaceId,
+          activationGeneration: committedActivation.activationGeneration,
+          transientBindings,
+          liveToBaselineIdMap,
+        })).catch(() => {});
+      }
+    }
+
+    const groups = (Array.isArray(destination.groups) ? destination.groups : [])
+      .map((group) => ({
+        title: group.title,
+        tabIds: (Array.isArray(group.tabIds) ? group.tabIds : []).map((tabId) => idMap[tabId]).filter(Boolean),
+      }))
+      .filter((group) => group.tabIds.length > 0);
+    const activeTabId = destination.activeTabId ? idMap[destination.activeTabId] || null : null;
+    const expectedOpenCount = Array.isArray(destination.openMembers) ? destination.openMembers.length : 0;
+    const partial = expectedOpenCount > 0 && restoredCount < expectedOpenCount;
+
+    const listed = await store.listAllWorkspaces();
+    const orgCtx = publicContext();
+    const liveTabsSnapshot = listTabs();
+    const savedAutomaticDraft = committed.savedAutomaticDraft !== undefined
+      ? Boolean(committed.savedAutomaticDraft)
+      : Boolean(tx.willSaveAutomaticDraft);
+    const visibleOutgoingPromotions = Array.isArray(tx.visibleOutgoingPromotions) ? tx.visibleOutgoingPromotions : [];
+    const closedIds = Array.isArray(tx.closedIds) ? tx.closedIds : [];
+    const savedCurrent = tx.savedCurrent || null;
+
+    if (pendingUncertainTransaction?.switchId === committed.switchId) {
+      pendingUncertainTransaction = null;
+    }
+
+    const data = {
+      tabs: liveTabsSnapshot,
+      idMap,
+      groups,
+      activeTabId,
+      warnings,
+      closedIds,
+      partial,
+      organization: orgCtx,
+      loadedRevisionId: orgCtx.loadedRevisionId,
+      loadedOriginActivationGeneration: orgCtx.loadedOriginActivationGeneration,
+      savedAutomaticDraft,
+      automaticDraft: listed.automaticDraft,
+      workspaces: listed.workspaces,
+      ...(visibleOutgoingPromotions.length > 0 ? { outgoingPromotions: visibleOutgoingPromotions } : {}),
+      ...(savedCurrent ? { savedCurrent } : {}),
+    };
+
+    broadcastServerEvent({
+      type: "webui_workspace_loaded",
+      workspaceId: committed.workspaceId,
+      workspaceName: destination.name,
+      targetWorkspaceId: tx.targetId ?? committed.workspaceId,
+      tabCount: liveTabsSnapshot.length,
+      warningCount: warnings.length,
+      closedIds,
+      idMap,
+      groups,
+      activeTabId,
+      warnings,
+      partial,
+      tabs: liveTabsSnapshot,
+      organization: orgCtx,
+      loadedRevisionId: orgCtx.loadedRevisionId,
+      loadedOriginActivationGeneration: orgCtx.loadedOriginActivationGeneration,
+      savedAutomaticDraft,
+      automaticDraft: listed.automaticDraft,
+      workspaces: listed.workspaces,
+      ...(visibleOutgoingPromotions.length > 0 ? { outgoingPromotions: visibleOutgoingPromotions } : {}),
+      ...(savedCurrent ? { savedCurrentId: savedCurrent.workspace.id } : {}),
+    });
+
+    return data;
+  }
+
+  /**
+   * Reconciles and recovers any pending/uncertain workspace switch before
+   * accepting new reads or mutations. Assumes switch serialization is already
+   * held when `holdingSwitchLock` is true.
+   */
+  async function runSwitchRecovery({ holdingSwitchLock = false } = {}) {
+    if (!isScopedMode()) return { ok: true, recovered: false, resolution: "clean" };
+    const store = getStore();
+    if (!pendingUncertainTransaction && !store.needsSwitchRecovery?.()) {
+      return { ok: true, recovered: false, resolution: "clean" };
+    }
+
+    const execute = async () => {
+      const tx = pendingUncertainTransaction;
+      const contextOverride = tx
+        ? {
+            switchId: tx.switchId,
+            phase: tx.phase || "commit",
+            fromWorkspaceId: tx.fromWorkspaceId,
+            fromActivationGeneration: tx.fromActivationGeneration,
+            destination: tx.destination || null,
+            expectedCommit: tx.expectedCommit || null,
+            ...(tx.phase === "abort"
+              ? {
+                  preserveStagedAutomaticDraft: Boolean(tx.preserveStagedAutomaticDraft),
+                  recoverOutgoing: Boolean(tx.recoverOutgoing),
+                  bumpActivationGeneration: Boolean(tx.bumpActivationGeneration),
+                }
+              : {}),
+          }
+        : null;
+
+      const rec = await sidebarOrganization.withStoreWrite(() => store.recoverPendingSwitch(contextOverride));
+      if (!rec.ok) {
+        return {
+          ok: false,
+          recovered: false,
+          degraded: true,
+          code: rec.code,
+          message: rec.message,
+          recoverable: rec.recoverable,
+        };
+      }
+
+      if (rec.resolution === "committed" && rec.commitResult) {
+        pendingUncertainTransaction = null;
+        if (tx && tx.switchId === rec.commitResult.switchId && !restoredSwitchIds.has(tx.switchId)) {
+          const loadData = await completeCommittedRestore(tx, rec.commitResult);
+          return {
+            ok: true,
+            recovered: true,
+            resolution: "committed",
+            data: loadData,
+          };
+        }
+        sidebarOrganization.broadcastRevision(rec.commitResult.revision);
+        return {
+          ok: true,
+          recovered: true,
+          resolution: "committed",
+        };
+      }
+
+      pendingUncertainTransaction = null;
+      if (rec.recovered) {
+        sidebarOrganization.broadcastRevision(rec.revision);
+      }
+      return {
+        ok: true,
+        recovered: Boolean(rec.recovered),
+        resolution: rec.resolution,
+        report: rec.report || null,
+      };
+    };
+
+    if (holdingSwitchLock) {
+      return execute();
+    }
+
+    if (activeRecoveryPromise) {
+      return activeRecoveryPromise;
+    }
+
+    switchInProgress = true;
+    switchSequence += 1;
+    const promise = execute().finally(() => {
+      switchSequence += 1;
+      switchInProgress = false;
+      if (activeRecoveryPromise === promise) {
+        activeRecoveryPromise = null;
+      }
+    });
+    activeRecoveryPromise = promise;
+    return promise;
+  }
+
+  async function recoverPendingSwitch() {
+    if (!isStartupReady()) {
+      throw makeWorkspaceHttpError(503, "STARTUP_INCOMPLETE", "Startup and tab restoration have not completed.");
+    }
+    if (switchInProgress && !activeRecoveryPromise) {
+      throw makeWorkspaceHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS", "A workspace switch is in progress. Retry shortly.");
+    }
+    return runSwitchRecovery({ holdingSwitchLock: false });
+  }
+
   async function listWorkspaces() {
     assertNotSwitchingForRead();
     if (!isScopedMode()) {
       return { workspaces: await legacyWorkspaces.list() };
     }
+    await runSwitchRecovery({ holdingSwitchLock: false });
     const store = getStore();
     try {
       const listed = await store.listAllWorkspaces();
@@ -756,6 +1026,7 @@ export function createSidebarWorkspaceService({
       return data;
     }
 
+    await runSwitchRecovery({ holdingSwitchLock: false });
     const store = getStore();
     if (store.getStatus().readOnly) {
       throw makeWorkspaceHttpError(503, "STORE_READ_ONLY", "Sidebar organization storage is currently read-only.", publicContext());
@@ -842,6 +1113,7 @@ export function createSidebarWorkspaceService({
     if (requestedId === AUTOMATIC_WORKSPACE_SLOT_ID) {
       throw makeWorkspaceHttpError(404, "WORKSPACE_NOT_FOUND", "Workspace not found");
     }
+    await runSwitchRecovery({ holdingSwitchLock: false });
     const store = getStore();
     if (store.getStatus().readOnly) {
       throw makeWorkspaceHttpError(503, "STORE_READ_ONLY", "Sidebar organization storage is currently read-only.", publicContext());
@@ -995,6 +1267,7 @@ export function createSidebarWorkspaceService({
   }
 
   async function loadScopedWorkspace(id, body = {}) {
+    await runSwitchRecovery({ holdingSwitchLock: true });
     const store = getStore();
     if (store.getStatus().readOnly) {
       throw makeWorkspaceHttpError(503, "STORE_READ_ONLY", "Sidebar organization storage is currently read-only.", publicContext());
@@ -1148,17 +1421,33 @@ export function createSidebarWorkspaceService({
         activationGeneration: outgoingActivation.activationGeneration,
       }));
     } catch (error) {
+      if (error?.uncertain === true || store.getStatus().readOnly) {
+        sidebarOrganization.broadcastRevision();
+      }
       throw mapStoreError(error);
     }
 
     // Final pre-stop revalidation after staging.
-    const abortWithoutDestroyingDraft = async (preserveOutgoing = false) => {
+    const abortWithoutDestroyingDraft = async (preserveOutgoing = false, { recoverOutgoing = false } = {}) => {
       try {
         return await sidebarOrganization.withStoreWrite(() => store.abortWorkspaceSwitch(staged.switchId, {
           preserveStagedAutomaticDraft: preserveOutgoing,
+          recoverOutgoing,
         }));
-      } catch {
-        return null;
+      } catch (abortError) {
+        if (abortError?.uncertain === true || store.getStatus().readOnly) {
+          pendingUncertainTransaction = {
+            switchId: staged.switchId,
+            phase: "abort",
+            fromWorkspaceId: outgoingActivation.workspaceId,
+            fromActivationGeneration: outgoingActivation.activationGeneration,
+            preserveStagedAutomaticDraft: preserveOutgoing,
+            recoverOutgoing,
+            bumpActivationGeneration: false,
+          };
+          sidebarOrganization.broadcastRevision();
+        }
+        return { ok: false, aborted: false, savedAutomaticDraft: false, error: abortError };
       }
     };
 
@@ -1299,7 +1588,7 @@ export function createSidebarWorkspaceService({
         // Never overwrite a selected automatic draft when stopping failed!
         // On partial stops for a non-draft target, preserve the staged outgoing draft.
         const shouldPreserveOutgoing = closedIds.length > 0 && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
-        const abortResult = await abortWithoutDestroyingDraft(shouldPreserveOutgoing);
+        const abortResult = await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: closedIds.length > 0 });
         const listedAfterFail = await store.listAllWorkspaces().catch(() => ({ workspaces: [], automaticDraft: automaticDraftSummary() }));
         const orgAfterFail = publicContext();
         const firstFailure = closeReport.failed[0];
@@ -1325,7 +1614,12 @@ export function createSidebarWorkspaceService({
 
       if (promotionError) {
         const shouldPreserveOutgoing = closedIds.length > 0 && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
-        const abortResult = await abortWithoutDestroyingDraft(shouldPreserveOutgoing);
+        const abortResult = store.getStatus().readOnly
+          ? { ok: false, aborted: false, savedAutomaticDraft: false }
+          : await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: closedIds.length > 0 });
+        if (promotionError?.uncertain === true || store.getStatus().readOnly) {
+          sidebarOrganization.broadcastRevision();
+        }
         const listedAfterErr = await store.listAllWorkspaces().catch(() => ({ workspaces: [], automaticDraft: automaticDraftSummary() }));
         const mapped = mapStoreError(promotionError);
         throw makeWorkspaceHttpError(mapped.statusCode, mapped.code, mapped.message, {
@@ -1346,134 +1640,53 @@ export function createSidebarWorkspaceService({
     try {
       committed = await sidebarOrganization.withStoreWrite(() => store.commitWorkspaceSwitch(staged.switchId));
     } catch (error) {
+      if (error?.code === "SIMULATED_CRASH") throw error;
+      if (error?.uncertain === true || store.getStatus().readOnly) {
+        pendingUncertainTransaction = {
+          switchId: staged.switchId,
+          phase: "commit",
+          targetId: id,
+          fromWorkspaceId: outgoingActivation.workspaceId,
+          fromActivationGeneration: outgoingActivation.activationGeneration,
+          destination: staged.destination,
+          expectedCommit: {
+            workspaceId: staged.destination.workspaceId,
+            activationGeneration: outgoingActivation.activationGeneration + 1,
+          },
+          warnings: staged.warnings,
+          closedIds,
+          willSaveAutomaticDraft,
+          visibleOutgoingPromotions,
+          savedCurrent,
+        };
+      }
+      if (error?.recovered === true || error?.uncertain === true || error?.reconciled === true) {
+        sidebarOrganization.broadcastRevision();
+      }
       const listedAfterErr = await store.listAllWorkspaces().catch(() => ({ workspaces: [], automaticDraft: automaticDraftSummary() }));
       const mapped = mapStoreError(error);
       throw makeWorkspaceHttpError(mapped.statusCode, mapped.code, mapped.message, {
         closedIds,
         tabs: listTabs(),
         activeTabId: firstTabId(),
-        savedAutomaticDraft: false,
+        savedAutomaticDraft: Boolean(error?.savedAutomaticDraft),
         automaticDraft: listedAfterErr.automaticDraft,
         workspaces: listedAfterErr.workspaces,
         organization: publicContext(),
+        ...(error?.recovered === true ? { recovered: true, recoveryResolution: error.recoveryResolution || "rolled_back_to_source" } : {}),
+        ...(error?.uncertain === true ? { uncertain: true, recoverable: error.recoverable !== false } : {}),
+        ...(visibleOutgoingPromotions.length > 0 ? { outgoingPromotions: visibleOutgoingPromotions } : {}),
       });
     }
 
-    const destination = committed.destination;
-    const committedActivation = {
-      workspaceId: committed.workspaceId,
-      activationGeneration: committed.activationGeneration,
-    };
-
-    // Restore ONLY destination.openMembers (never launch saved-only metadata rows).
-    const warnings = Array.isArray(staged.warnings) ? staged.warnings.map((w) => ({ ...w })) : [];
-    const idMap = {};
-    const liveToBaselineIdMap = {};
-    const transientBindings = [];
-    let restoredCount = 0;
-
-    for (const member of Array.isArray(destination.openMembers) ? destination.openMembers : []) {
-      try {
-        let tab = null;
-        if (!destination.legacyV1Only && member.sessionFile && member.sessionId && !member.legacyPathOnly) {
-          tab = await restoreVerifiedSavedMember(member, { committedActivation, warnings });
-        } else if (destination.legacyV1Only || member.legacyPathOnly) {
-          tab = await restoreLegacyV1Member(member, { committedActivation, warnings });
-        } else {
-          tab = await restoreUnsavedMember(member, { destination, committedActivation, warnings });
-        }
-        if (tab) {
-          idMap[member.id] = tab.id;
-          liveToBaselineIdMap[tab.id] = member.id;
-          restoredCount += 1;
-          if (!destination.legacyV1Only && !member.sessionFile && typeof member.liveToken === "string" && member.liveToken.trim()) {
-            const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
-            if (snap?.transient?.token) {
-              transientBindings.push({
-                token: snap.transient.token,
-                tabId: tab.id,
-                createdAt: snap.transient.createdAt,
-                generation: snap.transient.generation,
-              });
-            }
-          }
-        }
-      } catch (error) {
-        const message = error?.statusCode && error.statusCode < 500
-          ? formatCliError(error)
-          : sanitizeError(error);
-        warnings.push(workspaceLoadWarning(member.id, "tab_create_failed", `Could not restore this thread: ${message}`));
-      }
-    }
-
-    // Rebind restored unsaved transient identities and persist live->baseline map
-    // without marking the restored named workspace dirty.
-    if (Object.keys(liveToBaselineIdMap).length > 0 || transientBindings.length > 0) {
-      await sidebarOrganization.withStoreWrite(() => store.reconcileRestoredWorkspaceMembers({
-        workspaceId: committedActivation.workspaceId,
-        activationGeneration: committedActivation.activationGeneration,
-        transientBindings,
-        liveToBaselineIdMap,
-      })).catch(() => {});
-    }
-
-    const groups = (Array.isArray(destination.groups) ? destination.groups : [])
-      .map((group) => ({
-        title: group.title,
-        tabIds: (Array.isArray(group.tabIds) ? group.tabIds : []).map((tabId) => idMap[tabId]).filter(Boolean),
-      }))
-      .filter((group) => group.tabIds.length > 0);
-    const activeTabId = destination.activeTabId ? idMap[destination.activeTabId] || null : null;
-    const expectedOpenCount = Array.isArray(destination.openMembers) ? destination.openMembers.length : 0;
-    const partial = expectedOpenCount > 0 && restoredCount < expectedOpenCount;
-
-    const listed = await store.listAllWorkspaces();
-    const orgCtx = publicContext();
-    const liveTabsSnapshot = listTabs();
-
-    const data = {
-      tabs: liveTabsSnapshot,
-      idMap,
-      groups,
-      activeTabId,
-      warnings,
+    return completeCommittedRestore({
+      targetId: id,
+      warnings: staged.warnings,
       closedIds,
-      partial,
-      organization: orgCtx,
-      loadedRevisionId: orgCtx.loadedRevisionId,
-      loadedOriginActivationGeneration: orgCtx.loadedOriginActivationGeneration,
-      savedAutomaticDraft: Boolean(willSaveAutomaticDraft),
-      automaticDraft: listed.automaticDraft,
-      workspaces: listed.workspaces,
-      ...(visibleOutgoingPromotions.length > 0 ? { outgoingPromotions: visibleOutgoingPromotions } : {}),
-      ...(savedCurrent ? { savedCurrent } : {}),
-    };
-
-    broadcastServerEvent({
-      type: "webui_workspace_loaded",
-      workspaceId: committed.workspaceId,
-      workspaceName: destination.name,
-      targetWorkspaceId: id,
-      tabCount: liveTabsSnapshot.length,
-      warningCount: warnings.length,
-      closedIds,
-      idMap,
-      groups,
-      activeTabId,
-      warnings,
-      partial,
-      tabs: liveTabsSnapshot,
-      organization: orgCtx,
-      loadedRevisionId: orgCtx.loadedRevisionId,
-      loadedOriginActivationGeneration: orgCtx.loadedOriginActivationGeneration,
-      savedAutomaticDraft: Boolean(willSaveAutomaticDraft),
-      automaticDraft: listed.automaticDraft,
-      workspaces: listed.workspaces,
-      ...(visibleOutgoingPromotions.length > 0 ? { outgoingPromotions: visibleOutgoingPromotions } : {}),
-      ...(savedCurrent ? { savedCurrentId: savedCurrent.workspace.id } : {}),
-    });
-
-    return data;
+      willSaveAutomaticDraft,
+      visibleOutgoingPromotions,
+      savedCurrent,
+    }, committed);
   }
 
   function baselineMemberVerifiedKey(member) {
@@ -1650,6 +1863,9 @@ export function createSidebarWorkspaceService({
    */
   async function readConsistentTabsSnapshot(reconcileTabsFn) {
     assertNotSwitchingForRead();
+    if (isScopedMode()) {
+      await runSwitchRecovery({ holdingSwitchLock: false });
+    }
     const switchSeqBefore = switchSequence;
     const activationBefore = sidebarOrganization ? sidebarOrganization.getCurrentActivation() : null;
     const tabList = await reconcileTabsFn();
@@ -1714,6 +1930,7 @@ export function createSidebarWorkspaceService({
     saveWorkspace,
     deleteWorkspace,
     loadWorkspace,
+    recoverPendingSwitch,
     captureScopedOpenMembers,
     buildAuthoritativeWorkspaceLayout,
     readConsistentTabsSnapshot,
