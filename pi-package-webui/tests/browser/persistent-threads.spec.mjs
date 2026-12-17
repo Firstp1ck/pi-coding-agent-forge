@@ -36,26 +36,58 @@ test('opening a saved thread with zero live tabs keeps it settled across reloads
 });
 
 test('Unsettle moves a saved session to the top list without replacing the selected session or its draft', async ({ page, ownership }, info) => {
+  const historyPosts = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/tabs/history') {
+      historyPosts.push(request.postDataJSON?.() ?? null);
+    }
+  });
+  const waitForOrganizationPut = async action => {
+    const responsePromise = page.waitForResponse(
+      res => res.request().method() === 'PUT' && new URL(res.url()).pathname === '/api/session-organization',
+    );
+    await action();
+    const res = await responsePromise;
+    expect(res.status(), 'PUT /api/session-organization status').toBe(200);
+  };
+
   await page.goto(ownership.baseURL);
   await expect(page.locator('#chat')).toContainText('fake answer');
   await page.locator('#promptInput').fill('Keep this conversation selected');
   const current = page.locator('#tabBar [data-tab-id]:has([aria-selected="true"])');
   const activeId = await current.getAttribute('data-tab-id');
+  const beforeTabIds = (await ownership.api('/api/tabs')).tabs.map(tab => tab.id).sort();
+  expect(beforeTabIds).toHaveLength(2);
   await settled(page).click();
   const saved = shelf(page, 'settled').getByRole('button', { name: /^Unsettle Ownership resume target/ });
   await expect(saved).toBeVisible();
   // The top list has no header and cannot be collapsed.
   await expect(page.locator('[data-session-shelf-toggle="top"], [data-session-shelf-toggle="inbox"]')).toHaveCount(0);
-  await saved.click();
+  await waitForOrganizationPut(() => saved.click());
   await expect(shelf(page, 'top')).toBeVisible();
-  await expect(shelf(page, 'top').locator('[data-tab-id]')).toHaveCount(3);
+  await expect(shelf(page, 'top').locator('[data-tab-id]')).toHaveCount(2);
+  const topSaved = shelf(page, 'top').locator('[data-saved-session]');
+  await expect(topSaved).toHaveCount(1);
+  await expect(topSaved).toHaveAttribute('data-saved-session', ownership.sessionPath);
+  await expect(shelf(page, 'settled').locator('[data-saved-session]')).toHaveCount(0);
   await expect(settled(page)).toContainText('0');
+  await expect(topSaved).toBeFocused();
   await expect(current).toHaveAttribute('data-tab-id', activeId);
   await expect(page.locator('#promptInput')).toHaveValue('Keep this conversation selected');
+  expect(historyPosts).toEqual([]);
+  const tabsAfterUnsettle = (await ownership.api('/api/tabs')).tabs;
+  expect(tabsAfterUnsettle.map(tab => tab.id).sort()).toEqual(beforeTabIds);
+  expect(tabsAfterUnsettle.filter(tab => tab.sessionFile === ownership.sessionPath)).toHaveLength(0);
+
+  // Explicitly clicking the moved title opens it live at the top for live Settle and keyboard Unsettle coverage.
+  await topSaved.click();
+  await expect(shelf(page, 'top').locator('[data-tab-id]')).toHaveCount(3);
+  await expect(shelf(page, 'top').locator('[data-saved-session]')).toHaveCount(0);
+  expect(historyPosts).toHaveLength(1);
   const opened = (await ownership.api('/api/tabs')).tabs.filter(tab => tab.sessionFile === ownership.sessionPath);
   expect(opened).toHaveLength(1);
   const row = `[data-tab-id="${opened[0].id}"]`;
-  await shelf(page, 'top').locator(row).locator('[data-settlement-action="settle"]').click();
+  await waitForOrganizationPut(() => shelf(page, 'top').locator(row).locator('[data-settlement-action="settle"]').click());
   const live = shelf(page, 'settled').locator(row);
   await live.getByRole('tab').click();
   await expect(live.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
@@ -66,7 +98,7 @@ test('Unsettle moves a saved session to the top list without replacing the selec
   const frame = await page.addStyleTag({ content: '[data-settlement-action="restore"] { outline: 2px solid #20baa6; outline-offset: 0; }' });
   await sidebar.screenshot({ path: info.outputPath('unsettle-marked.png') });
   await frame.evaluate(node => node.remove());
-  await control.press('Enter');
+  await waitForOrganizationPut(() => control.press('Enter'));
   await expect(shelf(page, 'top').locator(row)).toBeVisible();
   await page.reload();
   await expect(shelf(page, 'top').locator(row)).toBeVisible();

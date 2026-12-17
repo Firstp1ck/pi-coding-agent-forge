@@ -42,6 +42,56 @@ async function chooseFromMenu(page, row, label) {
   await expect(menu(page)).toBeHidden();
 }
 
+async function waitForOrganizationPut(page, action) {
+  const responsePromise = page.waitForResponse(
+    res => res.request().method() === 'PUT' && new URL(res.url()).pathname === '/api/session-organization',
+  );
+  await action();
+  const res = await responsePromise;
+  expect(res.status(), 'PUT /api/session-organization status').toBe(200);
+  return res;
+}
+
+async function reloadPage(page) {
+  const orgReady = page.waitForResponse(
+    res => res.request().method() === 'GET' && new URL(res.url()).pathname === '/api/session-organization' && res.status() === 200,
+  );
+  await page.reload();
+  await orgReady;
+  await expect(shelfBody(page, 'top')).toBeVisible();
+  await expect(shelfToggle(page, 'settled')).toBeVisible();
+}
+
+async function withFreshBrowser(browser, history, check) {
+  const context = await browser.newContext({
+    serviceWorkers: 'block',
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: 'reduce',
+  });
+  expect((await context.storageState()).origins).toEqual([]);
+  const freshPage = await context.newPage();
+  try {
+    const orgReady = freshPage.waitForResponse(
+      res => res.request().method() === 'GET' && new URL(res.url()).pathname === '/api/session-organization' && res.status() === 200,
+    );
+    await freshPage.goto(history.baseURL);
+    await orgReady;
+    const chooser = freshPage.locator('#layoutChoiceDialog');
+    await expect(chooser).toBeVisible();
+    await chooser.locator('button[value="focused"]').click();
+    await expect(chooser).toBeHidden();
+    await expect(shelfBody(freshPage, 'top')).toBeVisible();
+    await expect(shelfToggle(freshPage, 'settled')).toBeVisible();
+    expect(await freshPage.evaluate(() => ({
+      org: localStorage.getItem('pi-webui-session-organization-v1'),
+      shelves: localStorage.getItem('pi-webui-session-shelves-v1'),
+    }))).toEqual({ org: null, shelves: null });
+    await check(freshPage);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Every sidebar request that could open, close, rename or delete a conversation. */
 function recordMutations(page) {
   const mutations = [];
@@ -146,67 +196,264 @@ test('saved history: pin without opening survives reload and restart, cancel the
   expect(resumed).toEqual([]);
 });
 
-test('Saved thread remembered at the top stays there with zero tabs across reload and restart, and opening its title keeps it there', async ({ page, history }) => {
+test('Saved thread remembered at the top survives non-preserving SIGINT shutdown across reload, fresh browser and restart', async ({ browser, page, history }) => {
   test.info().setTimeout(test.info().timeout + 180_000);
   await history.closeAllTabs();
-  await history.writeSession('delta', 'Delta at top', 'Question about delta');
+  await history.writeSession('delta', 'Delta live unsettled', 'Question about delta');
+  await history.writeSession('pinlive', 'Pinlive live pinned', 'Question about pinlive');
+  await history.writeSession('topsaved', 'Topsaved unpinned', 'Question about topsaved');
+  await history.writeSession('pinsaved', 'Pinsaved pinned', 'Question about pinsaved');
   await history.writeSession('omega', 'Omega unknown', 'Question about omega');
   const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
-  const inTop = path => shelfBody(page, 'top').locator(`[data-saved-session=${JSON.stringify(path)}]`);
-  const inSettled = path => shelfBody(page, 'settled').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const inTop = (targetPage, path) => shelfBody(targetPage, 'top').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const inSettled = (targetPage, path) => shelfBody(targetPage, 'settled').locator(`[data-saved-session=${JSON.stringify(path)}]`);
   const liveIds = async () => (await history.api('/api/tabs')).tabs.map(tab => tab.id);
+  const startsFor = async pattern => (await history.starts()).filter(start => start.args.some(arg => pattern.test(arg)));
 
   await openPage(page, history);
   await expandSettled(page);
-  // Unsettle resumes the closed thread into the top list, unpinned.
-  await chooseFromMenu(page, savedRow(page, entry.delta.path), 'Unsettle');
+
+  // Explicitly open delta and pinlive by clicking their titles, then Unsettle delta (unpinned) and Pin pinlive.
+  await rowControl(savedRow(page, entry.delta.path)).click();
   await expect.poll(liveIds).toHaveLength(1);
-  const [firstTab] = await liveIds();
-  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${firstTab}`)}]`)).toHaveCount(1);
+  const [deltaTabId] = await liveIds();
+  await history.knownLiveTab(deltaTabId);
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, deltaTabId), 'Unsettle'));
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${deltaTabId}`)}]`)).toHaveCount(1);
+  await expect(liveRow(page, deltaTabId)).not.toHaveClass(/terminal-tab-pinned/);
 
-  // The terminal goes away without an explicit close in this browser, as after a restart.
-  await history.closeAllTabs();
-  await history.restart();
-  // Startup opens a default blank terminal; close it so this view has zero tabs.
-  await history.closeAllTabs();
-  await page.reload();
-  await expect(shelfBody(page, 'top')).toBeVisible();
-  expect(await liveIds()).toEqual([]);
-  const startsAfterRestart = (await history.starts()).length;
-  await expect(inTop(entry.delta.path)).toHaveCount(1);
-  await expect(savedRow(page, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
-  await expect(rowControl(savedRow(page, entry.delta.path))).toContainText('Saved');
-  await expandSettled(page);
-  await expect(inSettled(entry.omega.path)).toHaveCount(1);
-  await expect(inSettled(entry.delta.path)).toHaveCount(0);
-  await page.reload();
-  await expect(inTop(entry.delta.path)).toHaveCount(1);
-  expect(await liveIds()).toEqual([]);
-  expect((await history.starts()).length, 'remembering placement never launches Pi').toBe(startsAfterRestart);
+  await rowControl(savedRow(page, entry.pinlive.path)).click();
+  await expect.poll(liveIds).toHaveLength(2);
+  const pinLiveTabId = (await liveIds()).find(id => id !== deltaTabId);
+  await history.knownLiveTab(pinLiveTabId);
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, pinLiveTabId), 'Pin'));
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${pinLiveTabId}`)}]`)).toHaveCount(1);
+  await expect(liveRow(page, pinLiveTabId)).toHaveClass(/terminal-tab-pinned/);
 
-  // Opening the title keeps the thread at the top instead of settling it.
+  // Keep topsaved (unpinned) and pinsaved (pinned) as saved top rows with zero launches.
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, savedRow(page, entry.topsaved.path), 'Unsettle'));
+  await expect(inTop(page, entry.topsaved.path)).toHaveCount(1);
+  await expect(savedRow(page, entry.topsaved.path)).not.toHaveClass(/terminal-tab-pinned/);
+
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, savedRow(page, entry.pinsaved.path), 'Pin'));
+  await expect(inTop(page, entry.pinsaved.path)).toHaveCount(1);
+  await expect(savedRow(page, entry.pinsaved.path)).toHaveClass(/terminal-tab-pinned/);
+
+  expect(await startsFor(/topsaved|pinsaved|omega/)).toEqual([]);
+  const beforeTabs = await history.api('/api/tabs');
+  const beforeBoot = beforeTabs.organization.boot;
+  expect(beforeTabs.tabs).toHaveLength(2);
+  const startsBeforeRestart = (await history.starts()).length;
+
+  // Send a true non-preserving SIGINT shutdown without calling closeAllTabs().
+  await history.restart({ signal: 'SIGINT' });
+  const afterTabs = await history.api('/api/tabs');
+  const savedPaths = new Set(Object.values(entry).map(item => item.path));
+  expect(afterTabs.organization.boot).not.toBe(beforeBoot);
+  expect(afterTabs.tabs.filter(tab => tab.hasSavedSession || savedPaths.has(tab.sessionFile))).toEqual([]);
+  expect((await history.starts()).slice(startsBeforeRestart).filter(start => start.args.some(arg => /delta|pinlive|topsaved|pinsaved|omega/.test(arg)))).toEqual([]);
+
+  const assertPreserved = async targetPage => {
+    await expect(inTop(targetPage, entry.delta.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+    await expect(rowControl(savedRow(targetPage, entry.delta.path))).toContainText('Saved');
+    await expect(inTop(targetPage, entry.pinlive.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.pinlive.path)).toHaveClass(/terminal-tab-pinned/);
+    await expect(inTop(targetPage, entry.topsaved.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.topsaved.path)).not.toHaveClass(/terminal-tab-pinned/);
+    await expect(inTop(targetPage, entry.pinsaved.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.pinsaved.path)).toHaveClass(/terminal-tab-pinned/);
+    await expandSettled(targetPage);
+    await expect(inSettled(targetPage, entry.omega.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.omega.path)).not.toHaveClass(/terminal-tab-pinned/);
+    for (const id of ['delta', 'pinlive', 'topsaved', 'pinsaved']) {
+      await expect(inSettled(targetPage, entry[id].path)).toHaveCount(0);
+    }
+  };
+
+  await reloadPage(page);
+  await assertPreserved(page);
+  await withFreshBrowser(browser, history, assertPreserved);
+
+  // Close only the unrelated default blank startup tab to verify zero-tab persistence and explicit title reopen.
+  expect(afterTabs.tabs.every(tab => !tab.hasSavedSession && !savedPaths.has(tab.sessionFile))).toBe(true);
+  await history.closeAllTabs();
+  const startsAtZeroTabs = (await history.starts()).length;
+  await reloadPage(page);
+  expect(await liveIds()).toEqual([]);
+  await assertPreserved(page);
+  expect((await history.starts()).length, 'remembering placement never launches Pi').toBe(startsAtZeroTabs);
+
+  // Explicitly clicking the remembered top title reopens it at the top instead of settling it.
   await rowControl(savedRow(page, entry.delta.path)).click();
   await expect.poll(liveIds).toHaveLength(1);
   const [reopened] = await liveIds();
-  const reopenedRow = page.locator(`#tabBar [data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`);
   await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`)).toHaveCount(1);
   await expect(shelfBody(page, 'settled').locator(`[data-sidebar-key=${JSON.stringify(`tab:${reopened}`)}]`)).toHaveCount(0);
-  await expect(reopenedRow).toHaveCount(1);
+  await expect(liveRow(page, reopened)).not.toHaveClass(/terminal-tab-pinned/);
+});
 
-  // Without a terminal again, the top row offers Settle, which moves it without launching Pi.
+test('explicit Close settles live pinned and top threads and clears pins across reload, fresh browser and restart', async ({ browser, page, history }) => {
+  test.info().setTimeout(test.info().timeout + 180_000);
   await history.closeAllTabs();
-  await page.reload();
-  await expect(inTop(entry.delta.path)).toHaveCount(1);
-  const startsBeforeSettle = (await history.starts()).length;
+  await history.writeSession('closeui', 'Close via menu', 'Question about UI close');
+  await history.writeSession('closeapi', 'Close via server API', 'Question about API close');
+  const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
+  const inTop = (targetPage, path) => shelfBody(targetPage, 'top').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const inSettled = (targetPage, path) => shelfBody(targetPage, 'settled').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const liveIds = async () => (await history.api('/api/tabs')).tabs.map(tab => tab.id);
+
+  await openPage(page, history);
+  const mutations = recordMutations(page);
+  await expandSettled(page);
+
+  // Open both saved threads live, Unsettle and Pin both in top.
+  await rowControl(savedRow(page, entry.closeui.path)).click();
+  await expect.poll(liveIds).toHaveLength(1);
+  const [uiTabId] = await liveIds();
+  await history.knownLiveTab(uiTabId);
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, uiTabId), 'Unsettle'));
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, uiTabId), 'Pin'));
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${uiTabId}`)}]`)).toHaveCount(1);
+  await expect(liveRow(page, uiTabId)).toHaveClass(/terminal-tab-pinned/);
+
+  await rowControl(savedRow(page, entry.closeapi.path)).click();
+  await expect.poll(liveIds).toHaveLength(2);
+  const apiTabId = (await liveIds()).find(id => id !== uiTabId);
+  await history.knownLiveTab(apiTabId);
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, apiTabId), 'Unsettle'));
+  await waitForOrganizationPut(page, () => chooseFromMenu(page, liveRow(page, apiTabId), 'Pin'));
+  await expect(shelfBody(page, 'top').locator(`[data-sidebar-key=${JSON.stringify(`tab:${apiTabId}`)}]`)).toHaveCount(1);
+  await expect(liveRow(page, apiTabId)).toHaveClass(/terminal-tab-pinned/);
+
+  // Explicit Close from the UI menu and directly through POST /api/tabs/close both settle and clear pins.
+  await chooseFromMenu(page, liveRow(page, uiTabId), 'Close terminal');
+  await expect(liveRow(page, uiTabId)).toHaveCount(0);
+  await expect(page.locator('#undoToast')).toBeVisible();
+  expect(mutations.filter(item => item.pathname === '/api/tabs/close').map(item => item.body.ids)).toEqual([[uiTabId]]);
+
+  await history.api('/api/tabs/close', { ids: [apiTabId], allowEmpty: true });
+  expect(await liveIds()).toEqual([]);
+
+  const assertSettledUnpinned = async targetPage => {
+    await expandSettled(targetPage);
+    for (const id of ['closeui', 'closeapi']) {
+      await expect(inTop(targetPage, entry[id].path)).toHaveCount(0);
+      await expect(inSettled(targetPage, entry[id].path)).toHaveCount(1);
+      await expect(savedRow(targetPage, entry[id].path)).not.toHaveClass(/terminal-tab-pinned/);
+    }
+  };
+
+  await reloadPage(page);
+  await assertSettledUnpinned(page);
+  await withFreshBrowser(browser, history, assertSettledUnpinned);
+
+  const beforeBoot = (await history.api('/api/tabs')).organization.boot;
+  const startsBeforeRestart = (await history.starts()).length;
+  await history.restart({ signal: 'SIGINT' });
+  expect((await history.api('/api/tabs')).organization.boot).not.toBe(beforeBoot);
+  expect((await history.starts()).slice(startsBeforeRestart).filter(start => start.args.some(arg => /closeui|closeapi/.test(arg)))).toEqual([]);
+
+  await reloadPage(page);
+  await assertSettledUnpinned(page);
+  await withFreshBrowser(browser, history, assertSettledUnpinned);
+});
+
+test('metadata-only Unsettle and Settle move saved rows with zero tabs and zero Pi launches', async ({ browser, page, history }) => {
+  test.info().setTimeout(test.info().timeout + 120_000);
+  await history.closeAllTabs();
+  await history.writeSession('delta', 'Delta metadata top', 'Question about delta');
+  await history.writeSession('omega', 'Omega settled', 'Question about omega');
+  const entry = Object.fromEntries((await history.catalog()).sessions.map(item => [item.id, item]));
+  const inTop = (targetPage, path) => shelfBody(targetPage, 'top').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const inSettled = (targetPage, path) => shelfBody(targetPage, 'settled').locator(`[data-saved-session=${JSON.stringify(path)}]`);
+  const liveIds = async () => (await history.api('/api/tabs')).tabs.map(tab => tab.id);
+  const baselineStarts = (await history.starts()).length;
+
+  await openPage(page, history);
+  const mutations = recordMutations(page);
+  expect(await liveIds()).toEqual([]);
+  await expect(shelfToggle(page, 'settled')).toContainText('2');
+  await expandSettled(page);
+
+  // Unsettle moves the saved row to top with zero live tabs and zero Pi launches.
+  await rowControl(savedRow(page, entry.delta.path)).click({ button: 'right' });
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Resume thread', 'Pin', 'Rename…', 'Unsettle', 'Delete session…']);
+  await expect(menu(page).locator('[role="separator"]')).toHaveCount(1);
+  await waitForOrganizationPut(page, () => menu(page).getByRole('menuitem', { name: 'Unsettle', exact: true }).click());
+  await expect(menu(page)).toBeHidden();
+  await expect(inTop(page, entry.delta.path)).toHaveCount(1);
+  await expect(savedRow(page, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+  await expect(rowControl(savedRow(page, entry.delta.path))).toContainText('Saved');
+  await expect(rowControl(savedRow(page, entry.delta.path))).toBeFocused();
+  await expect(inSettled(page, entry.delta.path)).toHaveCount(0);
+  await expect(shelfToggle(page, 'settled')).toContainText('1');
+  expect(mutations).toEqual([]);
+  expect(await liveIds()).toEqual([]);
+  expect((await history.starts()).length).toBe(baselineStarts);
+
+  const assertTopSaved = async targetPage => {
+    await expect(inTop(targetPage, entry.delta.path)).toHaveCount(1);
+    await expect(savedRow(targetPage, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+    await expect(rowControl(savedRow(targetPage, entry.delta.path))).toContainText('Saved');
+    await expect(shelfToggle(targetPage, 'settled')).toContainText('1');
+    await expandSettled(targetPage);
+    await expect(inSettled(targetPage, entry.omega.path)).toHaveCount(1);
+    await expect(inSettled(targetPage, entry.delta.path)).toHaveCount(0);
+  };
+
+  await reloadPage(page);
+  await assertTopSaved(page);
+  await withFreshBrowser(browser, history, assertTopSaved);
+  expect((await history.starts()).length).toBe(baselineStarts);
+
+  // Restart via SIGINT without any close call before testing preservation.
+  const beforeBoot = (await history.api('/api/tabs')).organization.boot;
+  await history.restart({ signal: 'SIGINT' });
+  const afterRestartTabs = await history.api('/api/tabs');
+  expect(afterRestartTabs.organization.boot).not.toBe(beforeBoot);
+  expect((await history.starts()).slice(baselineStarts).filter(start => start.args.some(arg => /delta|omega/.test(arg)))).toEqual([]);
+  expect(afterRestartTabs.tabs.every(tab => !tab.hasSavedSession && ![entry.delta.path, entry.omega.path].includes(tab.sessionFile))).toBe(true);
+  await history.closeAllTabs();
+  const startsBeforeTopActions = (await history.starts()).length;
+
+  await reloadPage(page);
+  await assertTopSaved(page);
+  await withFreshBrowser(browser, history, assertTopSaved);
+
+  // Top saved row exposes inline Settle, keeps current Open label without terminal Close, and Settle clears Pin with zero launches.
   await expect(savedRow(page, entry.delta.path).locator('[data-settlement-action="settle"] svg')).toBeVisible();
   await rowControl(savedRow(page, entry.delta.path)).click({ button: 'right' });
   await expect(menu(page).getByRole('menuitem')).toHaveText(['Resume thread', 'Pin', 'Rename…', 'Settle', 'Delete session…']);
-  await menu(page).getByRole('menuitem', { name: 'Settle', exact: true }).click();
+  await expect(menu(page).locator('[role="separator"]')).toHaveCount(1);
+  await waitForOrganizationPut(page, () => menu(page).getByRole('menuitem', { name: 'Pin', exact: true }).click());
+  await expect(savedRow(page, entry.delta.path)).toHaveClass(/terminal-tab-pinned/);
+
   await expandSettled(page);
-  await expect(inSettled(entry.delta.path)).toHaveCount(1);
-  await expect(inTop(entry.delta.path)).toHaveCount(0);
+  await rowControl(savedRow(page, entry.delta.path)).click({ button: 'right' });
+  await expect(menu(page).getByRole('menuitem')).toHaveText(['Resume thread', 'Unpin', 'Rename…', 'Settle', 'Delete session…']);
+  await expect(menu(page).locator('[role="separator"]')).toHaveCount(1);
+  await waitForOrganizationPut(page, () => menu(page).getByRole('menuitem', { name: 'Settle', exact: true }).click());
+  await expect(inSettled(page, entry.delta.path)).toHaveCount(1);
+  await expect(inTop(page, entry.delta.path)).toHaveCount(0);
+  await expect(savedRow(page, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+  await expect(rowControl(savedRow(page, entry.delta.path))).toBeFocused();
+  await expect(shelfToggle(page, 'settled')).toContainText('2');
   expect(await liveIds()).toEqual([]);
-  expect((await history.starts()).length).toBe(startsBeforeSettle);
+  expect((await history.starts()).length).toBe(startsBeforeTopActions);
+
+  const assertSettledAfterAction = async targetPage => {
+    await expect(shelfToggle(targetPage, 'settled')).toContainText('2');
+    await expandSettled(targetPage);
+    await expect(inSettled(targetPage, entry.delta.path)).toHaveCount(1);
+    await expect(inTop(targetPage, entry.delta.path)).toHaveCount(0);
+    await expect(savedRow(targetPage, entry.delta.path)).not.toHaveClass(/terminal-tab-pinned/);
+  };
+
+  await reloadPage(page);
+  await assertSettledAfterAction(page);
+  await withFreshBrowser(browser, history, assertSettledAfterAction);
+  expect((await history.starts()).length).toBe(startsBeforeTopActions);
 });
 
 test('a zero-tab saved history view shows a rename made by another client without a reload', async ({ page, history }) => {

@@ -33,26 +33,58 @@ function killWindowsTree(pid) {
   });
 }
 
-async function stopServer(child) {
-  if (!child?.pid) return;
+async function stopServer(child, { signal = "SIGTERM", baseURL, request, graceMs = 6_000 } = {}) {
+  if (!child?.pid) return { exitCode: null, signalCode: null, clean: true };
   const exited = child.exitCode !== null || child.signalCode !== null
-    ? Promise.resolve()
-    : new Promise(resolve => child.once("exit", resolve));
+    ? Promise.resolve({ exitCode: child.exitCode, signalCode: child.signalCode })
+    : new Promise(resolve => child.once("exit", (exitCode, signalCode) => resolve({ exitCode, signalCode })));
+  const waitWithTimeout = async ms => {
+    let timer;
+    try {
+      return await Promise.race([
+        exited.then(result => ({ ...result, timedOut: false })),
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve({ exitCode: null, signalCode: null, timedOut: true }), ms);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   if (isWindows) {
+    if (signal === "SIGINT" && baseURL && request) {
+      await request.fetch(`${baseURL}/api/shutdown`, { method: "POST", timeout: 5_000 }).catch(() => {});
+      const graceful = await waitWithTimeout(graceMs);
+      if (!graceful.timedOut) {
+        return {
+          exitCode: graceful.exitCode,
+          signalCode: graceful.signalCode,
+          clean: graceful.exitCode === 0 && graceful.signalCode === null,
+        };
+      }
+    }
     await killWindowsTree(child.pid);
-    await Promise.race([exited, delay(3_000)]);
-    return;
+    const forced = await waitWithTimeout(3_000);
+    return { exitCode: forced.exitCode, signalCode: forced.signalCode, clean: false };
   }
-  const signalGroup = signal => {
-    try { process.kill(-child.pid, signal); } catch (error) {
+  const signalProcess = (pid, sig) => {
+    try { process.kill(pid, sig); } catch (error) {
       if (error.code !== "ESRCH") throw error;
     }
   };
-  signalGroup("SIGTERM");
-  await Promise.race([exited, delay(3_000)]);
-  // The server can exit before its Pi children.
-  signalGroup("SIGKILL");
-  await Promise.race([exited, delay(1_000)]);
+  // Signal the WebUI server process itself first so its shutdown sequence can
+  // capture live RPC identities, stop Pi children, and flush durable stores
+  // before any process-group cleanup.
+  signalProcess(child.pid, signal);
+  const graceful = await waitWithTimeout(graceMs);
+  // The server can exit before its Pi children, or hang past the grace window.
+  signalProcess(-child.pid, "SIGKILL");
+  const finalResult = graceful.timedOut ? await waitWithTimeout(1_000) : graceful;
+  return {
+    exitCode: finalResult.exitCode,
+    signalCode: finalResult.signalCode,
+    clean: !graceful.timedOut && graceful.exitCode === 0 && graceful.signalCode === null,
+  };
 }
 
 async function jsonLines(file) {
@@ -201,9 +233,11 @@ await rename(target, path.join(${JSON.stringify(trashDir)}, path.basename(target
           if (ids.length) await api("/api/tabs/close", { ids, allowEmpty: true });
           expect((await api("/api/tabs")).tabs).toEqual([]);
         },
-        async restart() {
-          await stopServer(child);
+        async restart({ signal = "SIGINT" } = {}) {
+          const stop = await stopServer(child, { signal, baseURL, request });
+          expect(stop.clean, `Expected clean ${signal} shutdown before restart, got ${JSON.stringify(stop)}\n${output}`).toBe(true);
           await start();
+          return stop;
         },
       });
     } finally {
