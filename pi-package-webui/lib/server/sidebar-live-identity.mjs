@@ -7,6 +7,8 @@ import {
 
 const SAFE_ERROR_CODE_RE = /^[A-Z0-9_]{1,64}$/;
 const MAX_CONVERSATION_KEY_LENGTH = 512;
+const DEFAULT_MAX_PROMOTION_ATTEMPTS = 5;
+const DEFAULT_PROMOTION_RETRY_COOLDOWN_MS = 5_000;
 
 function sanitizeErrorCode(code) {
   if (typeof code === "string" && SAFE_ERROR_CODE_RE.test(code)) return code;
@@ -75,10 +77,19 @@ export function createSidebarLiveIdentityService({
   onFirstSave = () => {},
   onScheduleSupervisorMetadata = () => {},
   now = Date.now,
+  maxPromotionAttempts = DEFAULT_MAX_PROMOTION_ATTEMPTS,
+  promotionRetryCooldownMs = DEFAULT_PROMOTION_RETRY_COOLDOWN_MS,
 } = {}) {
   if (!store) throw new TypeError("store is required");
   if (!sessionHistory) throw new TypeError("sessionHistory is required");
   if (typeof bootIdentity !== "string" || !bootIdentity) throw new TypeError("bootIdentity is required");
+
+  const promotionAttemptLimit = Number.isSafeInteger(maxPromotionAttempts) && maxPromotionAttempts >= 1
+    ? maxPromotionAttempts
+    : DEFAULT_MAX_PROMOTION_ATTEMPTS;
+  const retryCooldownMs = Number.isFinite(promotionRetryCooldownMs) && promotionRetryCooldownMs >= 0
+    ? promotionRetryCooldownMs
+    : DEFAULT_PROMOTION_RETRY_COOLDOWN_MS;
 
   const identities = new WeakMap();
   let inFlightStoreWrites = 0;
@@ -207,6 +218,8 @@ export function createSidebarLiveIdentityService({
       generation,
       transient,
       saved,
+      pendingPromotion: null,
+      firstSaveNotified: Boolean(saved),
       unresolved: false,
       replacementInFlight: false,
       replacedSavedKey: null,
@@ -215,6 +228,8 @@ export function createSidebarLiveIdentityService({
       activation: getCurrentActivation(),
       activityAt: positiveIntTimestamp(now()),
       queue: Promise.resolve(),
+      activeReconcile: null,
+      queuedReconcile: null,
     };
     identities.set(tab, state);
     return state;
@@ -297,8 +312,94 @@ export function createSidebarLiveIdentityService({
     return null;
   }
 
+  function activationsMatch(a, b) {
+    return Boolean(a && b)
+      && a.boot === b.boot
+      && a.catalogId === b.catalogId
+      && a.workspaceId === b.workspaceId
+      && a.activationGeneration === b.activationGeneration;
+  }
+
+  function hasTransientRecordInStore(token) {
+    if (!token) return false;
+    const snap = store.getSnapshot({ hiddenPathKeys: new Set() });
+    return Array.isArray(snap.records)
+      && snap.records.some((record) => record?.kind === "transient" && record.token === token);
+  }
+
+  function notifyFirstSaveOnce(tab, state, savedTarget) {
+    if (state.firstSaveNotified) return;
+    state.firstSaveNotified = true;
+    onFirstSave(tab, stripWireTarget(savedTarget));
+  }
+
+  function isPendingPromotionCurrent(tab, state, currentActivation = getCurrentActivation()) {
+    const pending = state?.pendingPromotion;
+    if (!pending) return false;
+    if (tabIsClosing(tab) || getTabById(tab.id) !== tab) return false;
+    if (state.saved || state.unresolved || state.replacementInFlight) return false;
+    if (state.generation !== pending.generation) return false;
+    if (!transientIdentitiesMatch(state.transient, pending.transient)) return false;
+    if (!activationsMatch(state.activation, pending.activation)) return false;
+    if (!activationsMatch(currentActivation, pending.activation)) return false;
+    return true;
+  }
+
+  function findLiveTabPendingPromotionForSaved(target) {
+    if (!target || target.kind !== "saved") return null;
+    const currentActivation = getCurrentActivation();
+    for (const tab of getTabs()) {
+      if (!tab || tabIsClosing(tab)) continue;
+      const state = identities.get(tab);
+      if (!state || state.saved || state.unresolved || state.replacementInFlight) continue;
+      if (state.pendingPromotion) {
+        if (!isPendingPromotionCurrent(tab, state, currentActivation)) {
+          state.pendingPromotion = null;
+        } else if (
+          state.pendingPromotion.saved.pathKey === target.pathKey
+          && state.pendingPromotion.saved.sessionId === target.sessionId
+        ) {
+          return tab;
+        }
+      }
+      if (!activationsMatch(state.activation, currentActivation)) continue;
+      const file = tabSessionFile(tab);
+      const sid = tabSessionId(tab);
+      if (file && sid === target.sessionId && sessionPathKey(file) === target.pathKey) {
+        return tab;
+      }
+    }
+    return null;
+  }
+
+  function hasPendingPromotionForTarget(target) {
+    if (!target) return false;
+    const currentActivation = getCurrentActivation();
+    for (const tab of getTabs()) {
+      if (!tab || tabIsClosing(tab)) continue;
+      const state = identities.get(tab);
+      if (!state?.pendingPromotion) continue;
+      if (!isPendingPromotionCurrent(tab, state, currentActivation)) {
+        state.pendingPromotion = null;
+        continue;
+      }
+      if (target.kind === "transient" && transientIdentitiesMatch(state.pendingPromotion.transient, target)) {
+        return true;
+      }
+      if (
+        target.kind === "saved"
+        && state.pendingPromotion.saved.pathKey === target.pathKey
+        && state.pendingPromotion.saved.sessionId === target.sessionId
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function currentActivityForTarget(target) {
-    const tab = findLiveTabForTarget(target);
+    const tab = findLiveTabForTarget(target)
+      || (target?.kind === "saved" ? findLiveTabPendingPromotionForSaved(target) : null);
     if (!tab) {
       return {
         working: false,
@@ -317,6 +418,17 @@ export function createSidebarLiveIdentityService({
     const tab = findLiveTabForTarget(target);
     if (!tab) {
       return { ok: false, statusCode: 409, code: "STALE_IDENTITY", message: "Conversation identity is no longer active; refresh sidebar state." };
+    }
+    const state = identities.get(tab);
+    if (state && !activationsMatch(state.activation, getCurrentActivation())) {
+      state.pendingPromotion = null;
+      return { ok: false, statusCode: 409, code: "STALE_IDENTITY", message: "Conversation identity is no longer active; refresh sidebar state." };
+    }
+    if (state?.pendingPromotion) {
+      if (isPendingPromotionCurrent(tab, state)) {
+        return { ok: false, statusCode: 409, code: "TARGET_BUSY", message: "This conversation is being changed. Refresh and try again." };
+      }
+      state.pendingPromotion = null;
     }
     return { ok: true, tab };
   }
@@ -338,92 +450,256 @@ export function createSidebarLiveIdentityService({
   /**
    * Verifies whether an unsaved live tab has persisted its first valid session
    * file on disk and atomically promotes its transient record to the verified
-   * durable saved identity.
+   * durable saved identity. Keeps promotion pending and retriable until
+   * persisted so transient store failures never split tab and snapshot state.
    */
-  function reconcileTabIdentity(tab, { forceValidate = false } = {}) {
-    if (!tab || tabIsClosing(tab)) return Promise.resolve({ ok: false, promoted: false, reason: "closed" });
-    return enqueueTabWork(tab, async () => {
-      const state = ensureTabIdentity(tab);
-      if (!state || tabIsClosing(tab) || getTabById(tab.id) !== tab) {
-        return { ok: false, promoted: false, reason: "closed" };
+  async function runReconcileTabIdentity(tab, { forceValidate = false } = {}) {
+    const state = ensureTabIdentity(tab);
+    if (!state || tabIsClosing(tab) || getTabById(tab.id) !== tab) {
+      if (state) state.pendingPromotion = null;
+      return { ok: false, promoted: false, reason: "closed" };
+    }
+    if (state.replacementInFlight || state.unresolved) {
+      return {
+        ok: true,
+        promoted: false,
+        reason: state.unresolved ? "unresolved" : "replacement_in_flight",
+      };
+    }
+    const currentActivation = getCurrentActivation();
+    if (!activationsMatch(state.activation, currentActivation)) {
+      state.pendingPromotion = null;
+      return { ok: false, promoted: false, reason: "stale_activation" };
+    }
+    if (state.pendingPromotion && !isPendingPromotionCurrent(tab, state, currentActivation)) {
+      state.pendingPromotion = null;
+    }
+
+    const file = tabSessionFile(tab);
+    const sessionId = tabSessionId(tab);
+    if (!file || !sessionId) {
+      return { ok: true, promoted: false, pending: Boolean(state.pendingPromotion), target: targetForTab(tab) };
+    }
+    if (state.saved && !state.pendingPromotion && !forceValidate) {
+      const currentKey = sessionPathKey(file);
+      if (currentKey && currentKey === state.saved.pathKey && sessionId === state.saved.sessionId) {
+        return { ok: true, promoted: false, target: stripWireTarget(state.saved) };
       }
-      if (state.replacementInFlight || state.unresolved) {
+    }
+
+    if (state.pendingPromotion && !forceValidate) {
+      const pending = state.pendingPromotion;
+      const currentKey = sessionPathKey(file);
+      const sameCandidate = currentKey === pending.saved.pathKey && sessionId === pending.saved.sessionId;
+      if (sameCandidate && store.getStatus().readOnly && pending.lastErrorCode === "STORE_READ_ONLY") {
         return {
-          ok: true,
+          ok: false,
           promoted: false,
-          reason: state.unresolved ? "unresolved" : "replacement_in_flight",
+          pending: true,
+          retryDeferred: true,
+          code: "STORE_READ_ONLY",
+          target: targetForTab(tab),
         };
       }
-      const file = tabSessionFile(tab);
-      const sessionId = tabSessionId(tab);
-      if (!file || !sessionId) {
-        return { ok: true, promoted: false, target: targetForTab(tab) };
-      }
-      if (state.saved && !forceValidate) {
-        const currentKey = sessionPathKey(file);
-        if (currentKey && currentKey === state.saved.pathKey && sessionId === state.saved.sessionId) {
-          return { ok: true, promoted: false, target: stripWireTarget(state.saved) };
+      if (sameCandidate && pending.attempts >= promotionAttemptLimit) {
+        const elapsed = now() - pending.lastAttemptAt;
+        if (elapsed >= 0 && elapsed < retryCooldownMs) {
+          return {
+            ok: false,
+            promoted: false,
+            pending: true,
+            retryDeferred: true,
+            code: pending.lastErrorCode,
+            target: targetForTab(tab),
+          };
         }
       }
+    }
 
-      const genBefore = state.generation;
-      const transientBefore = state.transient;
-      const activationBefore = state.activation;
-      const validation = await sessionHistory.validateTarget({
-        sessionPath: file,
-        sessionId,
-      });
-      if (!validation || (validation.ok !== true && validation.status !== "hidden")) {
-        return { ok: true, promoted: false, target: targetForTab(tab) };
-      }
+    const genBefore = state.generation;
+    const transientBefore = state.transient;
+    const activationBefore = currentActivation;
+    const validation = await sessionHistory.validateTarget({
+      sessionPath: file,
+      sessionId,
+    });
+    if (!validation || (validation.ok !== true && validation.status !== "hidden")) {
+      return { ok: true, promoted: false, pending: Boolean(state.pendingPromotion), target: targetForTab(tab) };
+    }
+    if (
+      tabIsClosing(tab)
+      || getTabById(tab.id) !== tab
+      || state.generation !== genBefore
+      || state.replacementInFlight
+      || state.unresolved
+    ) {
       if (tabIsClosing(tab) || getTabById(tab.id) !== tab || state.generation !== genBefore) {
+        state.pendingPromotion = null;
+      }
+      return { ok: false, promoted: false, reason: "superseded" };
+    }
+    if (!activationsMatch(getCurrentActivation(), activationBefore) || !activationsMatch(state.activation, activationBefore)) {
+      state.pendingPromotion = null;
+      return { ok: false, promoted: false, reason: "stale_activation" };
+    }
+    if (tabSessionFile(tab) !== file || tabSessionId(tab) !== sessionId) {
+      return { ok: false, promoted: false, reason: "changed" };
+    }
+
+    const savedTarget = normalizeSavedIdentity({
+      kind: "saved",
+      path: validation.path,
+      sessionId: validation.id,
+    });
+    if (!savedTarget) {
+      return { ok: true, promoted: false, pending: Boolean(state.pendingPromotion), target: targetForTab(tab) };
+    }
+
+    const isTabStillCurrent = () => !tabIsClosing(tab)
+      && getTabById(tab.id) === tab
+      && state.generation === genBefore
+      && !state.replacementInFlight
+      && !state.unresolved
+      && activationsMatch(getCurrentActivation(), activationBefore)
+      && activationsMatch(state.activation, activationBefore)
+      && tabSessionFile(tab) === file
+      && tabSessionId(tab) === sessionId;
+
+    const handleDegradedFirstSave = (incrementAttempt) => {
+      if (!isTabStillCurrent()) {
+        state.pendingPromotion = null;
         return { ok: false, promoted: false, reason: "superseded" };
       }
-      if (tabSessionFile(tab) !== file || tabSessionId(tab) !== sessionId) {
-        return { ok: false, promoted: false, reason: "changed" };
+      // Degraded read-only store: ordinary tabs must still notify first save
+      // for history updates, while keeping state.saved unset only if the
+      // read-only snapshot already holds a transient record for this tab.
+      notifyFirstSaveOnce(tab, state, savedTarget);
+      if (hasTransientRecordInStore(transientBefore.token)) {
+        const prevAttempts = state.pendingPromotion?.saved?.key === savedTarget.key
+          && state.pendingPromotion?.generation === genBefore
+          ? state.pendingPromotion.attempts
+          : 0;
+        state.pendingPromotion = {
+          saved: savedTarget,
+          transient: transientBefore,
+          generation: genBefore,
+          activation: activationBefore,
+          attempts: prevAttempts + (incrementAttempt ? 1 : 0),
+          lastAttemptAt: now(),
+          lastErrorCode: "STORE_READ_ONLY",
+        };
+        onScheduleSupervisorMetadata(tab);
+        return { ok: false, promoted: false, pending: true, code: "STORE_READ_ONLY", target: targetForTab(tab) };
+      }
+      state.saved = savedTarget;
+      state.pendingPromotion = null;
+      state.unresolved = false;
+      onScheduleSupervisorMetadata(tab);
+      return { ok: true, promoted: false, target: stripWireTarget(savedTarget) };
+    };
+
+    const wasSaved = Boolean(state.saved);
+    if (!wasSaved) {
+      if (store.getStatus().readOnly) {
+        return handleDegradedFirstSave(false);
       }
 
-      const savedTarget = normalizeSavedIdentity({
-        kind: "saved",
-        path: validation.path,
-        sessionId: validation.id,
-      });
-      if (!savedTarget) {
-        return { ok: true, promoted: false, target: targetForTab(tab) };
-      }
-
-      const wasSaved = Boolean(state.saved);
       let promoted = false;
-      if (!wasSaved && !store.getStatus().readOnly) {
-        try {
-          const res = await withStoreWrite(() => store.promoteTransientToSaved({
-            transient: transientBefore,
-            saved: savedTarget,
-            workspaceId: activationBefore.workspaceId,
-            activationGeneration: activationBefore.activationGeneration,
-          }));
-          if (res?.promoted) {
-            promoted = true;
-            broadcastRevision(res.revision);
-          }
-        } catch (error) {
-          if (error?.code === "STALE_WORKSPACE" || error?.code === "STALE_ACTIVATION") {
-            return { ok: false, promoted: false, reason: "stale_activation" };
-          }
-          if (!isIgnorableLifecycleStoreError(error) && error?.code !== "STALE_IDENTITY") {
-            throw error;
-          }
+      try {
+        const res = await withStoreWrite(() => store.promoteTransientToSaved({
+          transient: transientBefore,
+          saved: savedTarget,
+          workspaceId: activationBefore.workspaceId,
+          activationGeneration: activationBefore.activationGeneration,
+        }));
+        if (res?.promoted) {
+          promoted = true;
+          broadcastRevision(res.revision);
         }
+      } catch (error) {
+        if (error?.code === "STALE_WORKSPACE" || error?.code === "STALE_ACTIVATION") {
+          state.pendingPromotion = null;
+          return { ok: false, promoted: false, reason: "stale_activation", code: error.code };
+        }
+        if (error?.code === "STALE_IDENTITY") {
+          state.pendingPromotion = null;
+          return { ok: false, promoted: false, reason: "stale_identity", code: error.code };
+        }
+        if (error?.code === "STORE_READ_ONLY") {
+          return handleDegradedFirstSave(true);
+        }
+        if (isIgnorableLifecycleStoreError(error)) {
+          if (isTabStillCurrent()) {
+            const prevAttempts = state.pendingPromotion?.saved?.key === savedTarget.key
+              && state.pendingPromotion?.generation === genBefore
+              ? state.pendingPromotion.attempts
+              : 0;
+            state.pendingPromotion = {
+              saved: savedTarget,
+              transient: transientBefore,
+              generation: genBefore,
+              activation: activationBefore,
+              attempts: prevAttempts + 1,
+              lastAttemptAt: now(),
+              lastErrorCode: error.code,
+            };
+          } else {
+            state.pendingPromotion = null;
+          }
+          return {
+            ok: false,
+            promoted: false,
+            pending: Boolean(state.pendingPromotion),
+            code: error.code,
+            target: targetForTab(tab),
+          };
+        }
+        throw error;
+      }
+
+      state.pendingPromotion = null;
+      if (!isTabStillCurrent()) {
+        return { ok: false, promoted, reason: "superseded" };
       }
 
       state.saved = savedTarget;
       state.unresolved = false;
-      if (!wasSaved) {
-        onFirstSave(tab, stripWireTarget(savedTarget));
-      }
+      notifyFirstSaveOnce(tab, state, savedTarget);
       onScheduleSupervisorMetadata(tab);
       return { ok: true, promoted, target: stripWireTarget(savedTarget) };
-    });
+    }
+
+    state.saved = savedTarget;
+    state.pendingPromotion = null;
+    state.unresolved = false;
+    onScheduleSupervisorMetadata(tab);
+    return { ok: true, promoted: false, target: stripWireTarget(savedTarget) };
+  }
+
+  function reconcileTabIdentity(tab, { forceValidate = false } = {}) {
+    if (!tab || tabIsClosing(tab)) return Promise.resolve({ ok: false, promoted: false, reason: "closed" });
+    const state = ensureTabIdentity(tab);
+    if (!state) return Promise.resolve({ ok: false, promoted: false, reason: "closed" });
+    if (!forceValidate && state.activeReconcile) {
+      if (!state.queuedReconcile) {
+        const queued = enqueueTabWork(tab, () => {
+          if (state.queuedReconcile === queued) state.queuedReconcile = null;
+          state.activeReconcile = queued;
+          return runReconcileTabIdentity(tab, { forceValidate: false });
+        }).finally(() => {
+          if (state.queuedReconcile === queued) state.queuedReconcile = null;
+          if (state.activeReconcile === queued) state.activeReconcile = null;
+        });
+        state.queuedReconcile = queued;
+      }
+      return state.queuedReconcile;
+    }
+    const run = enqueueTabWork(tab, () => runReconcileTabIdentity(tab, { forceValidate }))
+      .finally(() => {
+        if (state.activeReconcile === run) state.activeReconcile = null;
+      });
+    state.activeReconcile = run;
+    return run;
   }
 
   /**
@@ -440,6 +716,7 @@ export function createSidebarLiveIdentityService({
     probeTabState = null,
   } = {}) {
     const bindings = [];
+    const deferredRetainedPromotions = [];
     for (const tab of initialTabs) {
       if (!tab || tabIsClosing(tab)) continue;
       const state = ensureTabIdentity(tab);
@@ -448,27 +725,28 @@ export function createSidebarLiveIdentityService({
       }
       const file = tabSessionFile(tab);
       const sessionId = tabSessionId(tab);
-      if (file && sessionId && !state.saved) {
+      let verifiedSavedTarget = state.saved;
+      if (file && sessionId && !verifiedSavedTarget) {
         const validation = await sessionHistory.validateTarget({ sessionPath: file, sessionId }).catch(() => null);
         if (validation && (validation.ok === true || validation.status === "hidden")) {
-          const savedTarget = normalizeSavedIdentity({
+          verifiedSavedTarget = normalizeSavedIdentity({
             kind: "saved",
             path: validation.path,
             sessionId: validation.id,
           });
-          if (savedTarget) state.saved = savedTarget;
         }
       }
       if (restoredFromSupervisor && state.hadConversationKey) {
-        if (state.saved) {
+        if (verifiedSavedTarget) {
           bindings.push({
             token: state.transient.token,
             saved: {
               kind: "saved",
-              path: state.saved.path,
-              sessionId: state.saved.sessionId,
+              path: verifiedSavedTarget.path,
+              sessionId: verifiedSavedTarget.sessionId,
             },
           });
+          deferredRetainedPromotions.push({ state, savedTarget: verifiedSavedTarget });
         } else {
           bindings.push({
             token: state.transient.token,
@@ -477,6 +755,9 @@ export function createSidebarLiveIdentityService({
             generation: state.generation,
           });
         }
+      } else if (verifiedSavedTarget) {
+        state.saved = verifiedSavedTarget;
+        state.firstSaveNotified = true;
       }
     }
 
@@ -487,11 +768,45 @@ export function createSidebarLiveIdentityService({
           bindings,
           dropUnmatchedTransients: true,
         }));
+        for (const { state, savedTarget } of deferredRetainedPromotions) {
+          state.saved = savedTarget;
+          state.pendingPromotion = null;
+          state.firstSaveNotified = true;
+        }
         if (result && (result.rebound.length > 0 || result.promoted.length > 0 || result.dropped.length > 0)) {
           broadcastRevision(result.revision);
         }
       } catch (error) {
         if (!isIgnorableLifecycleStoreError(error)) throw error;
+        for (const { state, savedTarget } of deferredRetainedPromotions) {
+          state.pendingPromotion = {
+            saved: savedTarget,
+            transient: state.transient,
+            generation: state.generation,
+            activation: state.activation,
+            attempts: 1,
+            lastAttemptAt: now(),
+            lastErrorCode: error.code,
+          };
+        }
+      }
+    } else {
+      for (const { state, savedTarget } of deferredRetainedPromotions) {
+        if (!hasTransientRecordInStore(state.transient.token)) {
+          state.saved = savedTarget;
+          state.pendingPromotion = null;
+          state.firstSaveNotified = true;
+        } else {
+          state.pendingPromotion = {
+            saved: savedTarget,
+            transient: state.transient,
+            generation: state.generation,
+            activation: state.activation,
+            attempts: 0,
+            lastAttemptAt: now(),
+            lastErrorCode: "STORE_READ_ONLY",
+          };
+        }
       }
     }
 
@@ -546,6 +861,8 @@ export function createSidebarLiveIdentityService({
       });
       if (normalized) {
         state.saved = normalized;
+        state.pendingPromotion = null;
+        state.firstSaveNotified = true;
         state.unresolved = false;
       }
     }
@@ -583,7 +900,7 @@ export function createSidebarLiveIdentityService({
     return {
       previousTarget: internalTargetForTab(tab),
       previousFile: tabSessionFile(tab),
-      previousSavedKey: state.saved?.key || null,
+      previousSavedKey: state.saved?.key || state.pendingPromotion?.saved?.key || null,
       generation: state.generation,
       activation: getCurrentActivation(),
     };
@@ -622,6 +939,8 @@ export function createSidebarLiveIdentityService({
           generation: state.generation,
         });
         state.saved = null;
+        state.pendingPromotion = null;
+        state.firstSaveNotified = false;
         state.hadConversationKey = false;
         state.preserveUndecided = false;
         state.activation = getCurrentActivation();
@@ -835,6 +1154,8 @@ export function createSidebarLiveIdentityService({
     currentActivityForTarget,
     findLiveTabForTarget,
     findLiveTabByTransientToken,
+    findLiveTabPendingPromotionForSaved,
+    hasPendingPromotionForTarget,
     verifyLiveTransientTarget,
     reconcileTabIdentity,
     awaitTabPendingWork,

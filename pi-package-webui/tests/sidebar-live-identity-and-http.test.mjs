@@ -583,3 +583,360 @@ test("end-to-end compatibility with public/session-organization-sync.mjs control
   assert.equal(settleOutcome.record.place, "settled");
   assert.equal(settleOutcome.record.pinOrder, null);
 });
+
+function createTestGate() {
+  let arrived;
+  let release;
+  const reached = new Promise((resolve) => { arrived = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  return {
+    reached,
+    async wait() {
+      arrived();
+      await gate;
+    },
+    release() {
+      release();
+    },
+  };
+}
+
+test("§6 Settle rechecks authoritative live activity after async saved-target verification (work, pending input, completion serial)", async (t) => {
+  const h = await createTestHarness(t);
+  const savedFile = path.join(h.sessionsDir, "delayed-settle.jsonl");
+  await writeFile(savedFile, makeSessionContent({ id: "sess-delayed", cwd: h.projectDir }));
+  const tab = h.addTab({
+    id: "tab-delayed",
+    sessionFile: savedFile,
+    sessionId: "sess-delayed",
+    identityOptions: { verifiedSaved: { path: savedFile, sessionId: "sess-delayed" } },
+  });
+  await h.identity.recordNewLiveTab(tab);
+  const target = h.identity.targetForTab(tab);
+  const ctx = h.identity.publicContext();
+
+  // Pin the active top thread so Settle would clear pinOrder if it slipped through.
+  const initialRev = h.store.getSnapshot().records[0].revision;
+  const pinRes = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target, expectedRevision: initialRev }],
+  });
+  assert.equal(pinRes.statusCode, 200);
+  const pinnedRev = pinRes.payload.data.results[0].record.revision;
+  assert.equal(pinRes.payload.data.results[0].record.pinOrder, 1);
+
+  const origValidate = h.sessionHistory.validateTarget;
+  let activeGate = null;
+  h.sessionHistory.validateTarget = async (...args) => {
+    const gate = activeGate;
+    activeGate = null;
+    if (gate) await gate.wait();
+    return origValidate(...args);
+  };
+
+  // 1. Work starts during async saved-target verification -> Settle MUST return
+  //    409 CONVERSATION_ACTIVE and retain the pin even while wake queues behind the lock.
+  activeGate = createTestGate();
+  const workGate = activeGate;
+  const settleWorkPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target, expectedRevision: pinnedRev }],
+  });
+  await workGate.reached;
+  tab.working = true;
+  const queuedWake = h.identity.noteTabActivityEvent(tab, { reason: "work_start" });
+  workGate.release();
+
+  const settleWorkRes = await settleWorkPromise;
+  await queuedWake;
+  assert.equal(settleWorkRes.statusCode, 409, "Settle must conflict when work starts during verification await");
+  assert.equal(settleWorkRes.payload.data.committed, false);
+  assert.equal(settleWorkRes.payload.data.results[0].code, "CONVERSATION_ACTIVE");
+  let rec = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-delayed");
+  assert.equal(rec.place, "top");
+  assert.equal(rec.pinOrder, 1, "pin must be retained when Settle conflicts on concurrent work");
+
+  // 2. Pending input starts during async saved-target verification -> Settle MUST conflict and retain pin.
+  tab.working = false;
+  tab.pendingInput = false;
+  activeGate = createTestGate();
+  const inputGate = activeGate;
+  const settleInputPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target, expectedRevision: pinnedRev }],
+  });
+  await inputGate.reached;
+  tab.pendingInput = true;
+  const queuedInputWake = h.identity.noteTabActivityEvent(tab, { reason: "pending_input" });
+  inputGate.release();
+
+  const settleInputRes = await settleInputPromise;
+  await queuedInputWake;
+  assert.equal(settleInputRes.statusCode, 409, "Settle must conflict when pending input arrives during verification await");
+  assert.equal(settleInputRes.payload.data.committed, false);
+  assert.equal(settleInputRes.payload.data.results[0].code, "CONVERSATION_ACTIVE");
+  rec = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-delayed");
+  assert.equal(rec.place, "top");
+  assert.equal(rec.pinOrder, 1, "pin must be retained when Settle conflicts on concurrent pending input");
+
+  // 3. Completion serial advances while idle during verification await -> Settle records
+  //    the authoritative post-await mark so a delayed wake for that serial cannot resurrect it.
+  tab.working = false;
+  tab.pendingInput = false;
+  tab.completionSerial = 1;
+  tab.activityAt = 1_700_000_001_000;
+  activeGate = createTestGate();
+  const serialGate = activeGate;
+  const settleSerialPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target, expectedRevision: pinnedRev }],
+  });
+  await serialGate.reached;
+  tab.completionSerial = 2;
+  tab.activityAt = 1_700_000_005_000;
+  serialGate.release();
+
+  const settleSerialRes = await settleSerialPromise;
+  assert.equal(settleSerialRes.statusCode, 200);
+  assert.equal(settleSerialRes.payload.data.results[0].record.place, "settled");
+  assert.equal(settleSerialRes.payload.data.results[0].record.mark.serial, 2, "Settle mark must reflect post-await completionSerial");
+  assert.equal(settleSerialRes.payload.data.results[0].record.mark.at, 1_700_000_005_000);
+  const delayedWake = await h.identity.noteTabActivityEvent(tab, { reason: "delayed_turn_done", touchActivityAt: false });
+  assert.equal(delayedWake.woken, false);
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-delayed").place, "settled");
+});
+
+test("§5 failed promotion (LOCK_TIMEOUT) stays pending without split identities or stale edits, bounds retries, and recovers cleanly", async (t) => {
+  const h = await createTestHarness(t, { bootIdentity: "boot-promo-1" });
+  const file1 = path.join(h.sessionsDir, "promo-recover.jsonl");
+  const tab1 = h.addTab({ id: "tab-promo-1", sessionFile: file1, sessionId: "sess-promo-1" });
+  const transient1 = h.identity.targetForTab(tab1);
+  const ctx = h.identity.publicContext();
+
+  // Pin blank tab1 before first save.
+  const pin1 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: transient1, expectedRevision: 0 }],
+  });
+  assert.equal(pin1.statusCode, 200);
+  assert.equal(pin1.payload.data.results[0].record.pinOrder, 1);
+
+  // Persist session file on disk and inject LOCK_TIMEOUT for promotion attempts.
+  await writeFile(file1, makeSessionContent({ id: "sess-promo-1", cwd: h.projectDir }));
+  const origPromote = h.store.promoteTransientToSaved;
+  let failRemaining = 3;
+  let promoteCalls = 0;
+  h.store.promoteTransientToSaved = async (...args) => {
+    promoteCalls += 1;
+    if (failRemaining > 0) {
+      failRemaining -= 1;
+      throw Object.assign(new Error("Simulated lock timeout"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+    }
+    return origPromote(...args);
+  };
+
+  // Attempt 1 fails with LOCK_TIMEOUT: MUST NOT set state.saved or split identities.
+  const failedAttempt = await h.identity.reconcileTabIdentity(tab1);
+  assert.equal(failedAttempt.ok, false);
+  assert.equal(failedAttempt.promoted, false);
+  assert.equal(failedAttempt.pending, true);
+  assert.equal(failedAttempt.code, "LOCK_TIMEOUT");
+  assert.equal(h.identity.targetForTab(tab1).kind, "transient", "failed promotion must not prematurely advertise saved target");
+  assert.equal(h.identity.targetForTab(tab1).token, transient1.token);
+  assert.equal(h.firstSaves.length, 0);
+
+  // Public GET snapshot matches the live transient target (no split/orphan identity).
+  const snapPending = await h.httpGet();
+  assert.equal(snapPending.statusCode, 200);
+  assert.equal(snapPending.payload.data.records.length, 1);
+  assert.equal(snapPending.payload.data.records[0].kind, "transient");
+  assert.equal(snapPending.payload.data.records[0].token, transient1.token);
+  assert.equal(snapPending.payload.data.records[0].pinOrder, 1);
+
+  // While promotion is still blocked, BOTH stale transient edits and premature saved edits
+  // MUST be rejected with 409 TARGET_BUSY without splitting or dropping pinOrder.
+  const blockedStalePut = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unpin", target: transient1, expectedRevision: 1 }],
+  });
+  assert.equal(blockedStalePut.statusCode, 409);
+  assert.equal(blockedStalePut.payload.data.committed, false);
+  assert.equal(blockedStalePut.payload.data.results[0].code, "TARGET_BUSY");
+  assert.equal(h.store.getSnapshot().records[0].pinOrder, 1, "blocked stale transient op must preserve pin");
+
+  const blockedSavedPut = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: { kind: "saved", path: file1, sessionId: "sess-promo-1" }, expectedRevision: 0 }],
+  });
+  assert.equal(blockedSavedPut.statusCode, 409);
+  assert.equal(blockedSavedPut.payload.data.committed, false);
+  assert.equal(blockedSavedPut.payload.data.results[0].code, "TARGET_BUSY");
+  assert.equal(h.store.getSnapshot().records.length, 1, "premature saved op must not create split saved record");
+  assert.equal(h.store.getSnapshot().records[0].pinOrder, 1);
+
+  // Recovery: next reconciliation retries (not fast-pathed!) and persists promotion atomically.
+  const recovered = await h.identity.reconcileTabIdentity(tab1);
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.promoted, true);
+  assert.equal(recovered.target.kind, "saved");
+  assert.equal(recovered.target.sessionId, "sess-promo-1");
+  assert.equal(h.identity.targetForTab(tab1).kind, "saved");
+  assert.equal(h.identity.targetForTab(tab1).sessionId, "sess-promo-1");
+  assert.equal(h.firstSaves.length, 1);
+
+  // Public GET snapshot now exposes only the promoted saved record with pinOrder: 1 (zero orphan transient).
+  const snapRecovered = await h.httpGet();
+  assert.equal(snapRecovered.statusCode, 200);
+  assert.equal(snapRecovered.payload.data.records.length, 1);
+  assert.equal(snapRecovered.payload.data.records[0].kind, "saved");
+  assert.equal(snapRecovered.payload.data.records[0].sessionId, "sess-promo-1");
+  assert.equal(snapRecovered.payload.data.records[0].pinOrder, 1);
+  assert.equal(snapRecovered.payload.data.records.some((r) => r.kind === "transient"), false);
+
+  // Stale transient write after recovery returns 409 IDENTITY_PROMOTED with promotedTo + currentState.
+  const staleAfterRecovery = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unpin", target: transient1, expectedRevision: 1 }],
+  });
+  assert.equal(staleAfterRecovery.statusCode, 409);
+  assert.equal(staleAfterRecovery.payload.data.results[0].code, "IDENTITY_PROMOTED");
+  assert.equal(staleAfterRecovery.payload.data.results[0].promotedTo.kind, "saved");
+  assert.equal(staleAfterRecovery.payload.data.results[0].promotedTo.sessionId, "sess-promo-1");
+  assert.equal(staleAfterRecovery.payload.data.results[0].currentState.pinOrder, 1);
+
+  // Bounded retries: persistent LOCK_TIMEOUT stops hammering the store after cap, then recovers after cooldown.
+  const file2 = path.join(h.sessionsDir, "promo-bounded.jsonl");
+  const tab2 = h.addTab({ id: "tab-promo-2", sessionFile: file2, sessionId: "sess-promo-2" });
+  const transient2 = h.identity.targetForTab(tab2);
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: transient2, expectedRevision: 0 }],
+  });
+  await writeFile(file2, makeSessionContent({ id: "sess-promo-2", cwd: h.projectDir }));
+  failRemaining = 100;
+  promoteCalls = 0;
+  for (let i = 0; i < 8; i += 1) {
+    await h.identity.reconcileTabIdentity(tab2);
+  }
+  assert.equal(promoteCalls, 5, "promotion retries must be bounded when lock timeouts persist");
+  assert.equal(h.identity.targetForTab(tab2).kind, "transient");
+
+  // Once cooldown elapses and lock clears, recovery succeeds on the next reconcile.
+  failRemaining = 0;
+  h.advanceClock(10_000);
+  const tab2Recovered = await h.identity.reconcileTabIdentity(tab2);
+  assert.equal(tab2Recovered.ok, true);
+  assert.equal(tab2Recovered.promoted, true);
+  assert.equal(h.identity.targetForTab(tab2).kind, "saved");
+  assert.equal(h.identity.targetForTab(tab2).sessionId, "sess-promo-2");
+
+  // Replacement clears pending promotion so successor never inherits predecessor state.
+  const file3 = path.join(h.sessionsDir, "promo-replace.jsonl");
+  const tab3 = h.addTab({ id: "tab-promo-3", sessionFile: file3, sessionId: "sess-promo-3" });
+  await writeFile(file3, makeSessionContent({ id: "sess-promo-3", cwd: h.projectDir }));
+  failRemaining = 1;
+  const tab3Failed = await h.identity.reconcileTabIdentity(tab3);
+  assert.equal(tab3Failed.pending, true);
+  const cap3 = h.identity.beginInPlaceReplacement(tab3);
+  await h.identity.completeInPlaceReplacement(tab3, cap3, { cancelled: false, followUpStateOk: false });
+  assert.equal(h.identity.targetForTab(tab3), null);
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file3, pathKey: file3, sessionId: "sess-promo-3" }), false);
+
+  // Live ownership loss (tab removed from live map) clears pending promotion without persisting.
+  const file4 = path.join(h.sessionsDir, "promo-lost-owner.jsonl");
+  const tab4 = h.addTab({ id: "tab-promo-4", sessionFile: file4, sessionId: "sess-promo-4" });
+  await writeFile(file4, makeSessionContent({ id: "sess-promo-4", cwd: h.projectDir }));
+  failRemaining = 1;
+  assert.equal((await h.identity.reconcileTabIdentity(tab4)).pending, true);
+  h.tabs.delete(tab4.id);
+  const lostOwnerRes = await h.identity.reconcileTabIdentity(tab4);
+  assert.equal(lostOwnerRes.ok, false);
+  assert.equal(lostOwnerRes.reason, "closed");
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file4, pathKey: file4, sessionId: "sess-promo-4" }), false);
+
+  // Activation change while promotion is pending aborts retry and clears pending state.
+  const file5 = path.join(h.sessionsDir, "promo-stale-act.jsonl");
+  const tab5 = h.addTab({ id: "tab-promo-5", sessionFile: file5, sessionId: "sess-promo-5" });
+  await writeFile(file5, makeSessionContent({ id: "sess-promo-5", cwd: h.projectDir }));
+  failRemaining = 1;
+  assert.equal((await h.identity.reconcileTabIdentity(tab5)).pending, true);
+  const origGetStatus = h.store.getStatus;
+  h.store.getStatus = () => ({ ...origGetStatus(), activationGeneration: ctx.activationGeneration + 1 });
+  const staleActRes = await h.identity.reconcileTabIdentity(tab5);
+  h.store.getStatus = origGetStatus;
+  assert.equal(staleActRes.ok, false);
+  assert.equal(staleActRes.reason, "stale_activation");
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file5, pathKey: file5, sessionId: "sess-promo-5" }), false);
+
+  // Ordinary degraded tabs must still work (first save notifies history without crashing).
+  const degDir = await makeTempDir("webui-sidebar-degraded-unit-");
+  t.after(() => rm(degDir, { recursive: true, force: true }));
+  const degAgent = path.join(degDir, "agent");
+  const degSessions = path.join(degDir, "sessions");
+  const degProject = path.join(degDir, "project");
+  await mkdir(degAgent, { recursive: true });
+  await mkdir(degSessions, { recursive: true });
+  await mkdir(degProject, { recursive: true });
+  const degStore = createSidebarOrganizationStore({
+    agentDir: degAgent,
+    profileDir: degAgent,
+    sessionRoot: degSessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-deg",
+  });
+  await mkdir(path.dirname(degStore.getStatus().storageFile), { recursive: true });
+  await writeFile(degStore.getStatus().storageFile, "{corrupt json\n", "utf8");
+  await degStore.open();
+  assert.equal(degStore.getStatus().readOnly, true);
+
+  const degHistory = createSessionHistory({ root: degSessions, customDir: degSessions, findOpen: () => null, resume: () => null });
+  const degTabs = new Map();
+  const degFirstSaves = [];
+  const degIdentity = createSidebarLiveIdentityService({
+    store: degStore,
+    sessionHistory: degHistory,
+    bootIdentity: "boot-deg",
+    getTabs: () => degTabs.values(),
+    getTabById: (id) => degTabs.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId || null,
+    onFirstSave: (tab, saved) => degFirstSaves.push({ tabId: tab.id, saved }),
+  });
+  const degFile = path.join(degSessions, "deg-1.jsonl");
+  const degTab = { id: "tab-deg-1", createdAt: new Date().toISOString(), sessionFile: degFile, sessionId: "sess-deg-1" };
+  degTabs.set(degTab.id, degTab);
+  degIdentity.initTabIdentity(degTab);
+  await writeFile(degFile, makeSessionContent({ id: "sess-deg-1", cwd: degProject }));
+  const degReconcile = await degIdentity.reconcileTabIdentity(degTab);
+  assert.equal(degReconcile.ok, true);
+  assert.equal(degIdentity.targetForTab(degTab).kind, "saved");
+  assert.equal(degFirstSaves.length, 1);
+});
