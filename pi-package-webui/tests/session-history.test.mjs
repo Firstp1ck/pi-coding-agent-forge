@@ -671,3 +671,167 @@ test("invalidate matches linked and aliased paths without a realpath per cached 
   assert.equal(entries.length, count);
   assert.deepEqual(rescanned, ["s3.jsonl"], "only the invalidated file leaves the scan cache");
 });
+
+test("disk cache validates rows individually, preserves adjacent good entries, and rebuilds incompatible rows once", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-cache-validate-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cacheFile = path.join(root, "cache", "session-history-cache.v1.json");
+  const sessDir = path.join(root, "sessions");
+  const missingCwd = path.join(root, "gone-project");
+  await mkdir(sessDir, { recursive: true });
+  const ts = "2026-02-20T10:00:00.000Z";
+
+  const fileGood = path.join(sessDir, "good.jsonl");
+  const fileEmpty = path.join(sessDir, "empty.jsonl");
+  const fileBroken = path.join(sessDir, "broken.jsonl");
+  const fileHidden = path.join(sessDir, "hidden.jsonl");
+  const fileAbsentHasMessages = path.join(sessDir, "legacy-no-has-messages.jsonl");
+  const fileBadTuple = path.join(sessDir, "bad-tuple.jsonl");
+  const fileBadModified = path.join(sessDir, "bad-modified.jsonl");
+
+  await writeFile(fileGood, [
+    { type: "session", version: 3, id: "good-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Good prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileEmpty, [
+    { type: "session", version: 3, id: "empty-id", timestamp: ts, cwd: root },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBroken, "not valid session jsonl\n");
+  await writeFile(fileHidden, [
+    { type: "session", version: 3, id: "hidden-id", timestamp: ts, cwd: missingCwd },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Hidden prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileAbsentHasMessages, [
+    { type: "session", version: 3, id: "legacy-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Legacy prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBadTuple, [
+    { type: "session", version: 3, id: "tuple-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Tuple prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await writeFile(fileBadModified, [
+    { type: "session", version: 3, id: "mod-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Modified prompt" } },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await delay(40);
+
+  // Seed a clean v1 cache first.
+  const seed = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const seedCatalog = await seed.listCatalog();
+  await seed.flushCache();
+  assert.equal(seedCatalog.complete, true);
+  assert.equal(seedCatalog.sessions.find((entry) => entry.id === "empty-id")?.hasMessages, false);
+  assert.deepEqual(seedCatalog.hiddenPaths, [canonicalSessionPath(fileHidden)]);
+
+  // Verify a fresh restart performs zero reads for all unchanged files (valid, empty, negative, hidden).
+  const warmRestartScans = [];
+  const warmRestart = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => warmRestartScans.push(path.basename(file)),
+  });
+  const warmCatalog = await warmRestart.listCatalog();
+  assert.deepEqual(warmRestartScans, [], "valid v1 cache must serve all unchanged files with zero rescans");
+  assert.deepEqual(warmCatalog, seedCatalog);
+
+  // Edit one file and verify exactly one rescan occurs.
+  await writeFile(fileGood, [
+    { type: "session", version: 3, id: "good-id", timestamp: ts, cwd: root },
+    { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: "Good prompt" } },
+    { type: "session_info", id: "s1", parentId: "u1", timestamp: ts, name: "Edited Good" },
+  ].map(JSON.stringify).join("\n") + "\n");
+  await delay(40);
+  const oneEditScans = [];
+  const afterEdit = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => oneEditScans.push(path.basename(file)),
+  });
+  const editedList = await afterEdit.list();
+  await afterEdit.flushCache();
+  assert.deepEqual(oneEditScans, ["good.jsonl"], "editing one file rescans only that file");
+  assert.equal(editedList.find((entry) => entry.id === "good-id")?.title, "Edited Good");
+
+  // Build a mixed cache file with good entries alongside malformed rows:
+  // absent hasMessages, bad stat integer encodings, invalid modified, bad path match, relative missingFolderCwd.
+  const raw = JSON.parse(await readFile(cacheFile, "utf8"));
+  const byBase = new Map(raw.entries.map((row) => [path.basename(row[0]), row]));
+  const legacyRow = structuredClone(byBase.get("legacy-no-has-messages.jsonl"));
+  delete legacyRow[2].hasMessages;
+  const badTupleRow = structuredClone(byBase.get("bad-tuple.jsonl"));
+  badTupleRow[1][0] = "0x10"; // invalid hex encoding that BigInt() would otherwise accept
+  const badModifiedRow = structuredClone(byBase.get("bad-modified.jsonl"));
+  badModifiedRow[2].modified = "not-a-parseable-date";
+  const omittedModifiedRow = structuredClone(byBase.get("empty.jsonl"));
+  delete omittedModifiedRow[2].modified;
+
+  const mixedEntries = [
+    byBase.get("good.jsonl"),
+    omittedModifiedRow, // valid entry with optional modified omitted
+    byBase.get("broken.jsonl"), // null negative entry
+    byBase.get("hidden.jsonl"), // absolute missingFolderCwd sentinel
+    legacyRow,
+    badTupleRow,
+    badModifiedRow,
+    // Extra malformed rows that must be dropped individually without hurting adjacent good entries:
+    [path.join(sessDir, "empty-tuple.jsonl"), ["", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "space-tuple.jsonl"), [" 1", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "neg-size.jsonl"), ["1", "1", "-5", "1", "1"], null],
+    [path.join(sessDir, "leading-zero.jsonl"), ["01", "1", "1", "1", "1"], null],
+    [path.join(sessDir, "float-tuple.jsonl"), ["1", "1", "1.5", "1", "1"], null],
+    [path.join(sessDir, "num-tuple.jsonl"), [1, 2, 3, 4, 5], null],
+    [path.join(sessDir, "bad-sentinel.jsonl"), ["1", "1", "1", "1", "1"], { missingFolderCwd: "relative/dir" }],
+    [path.join(sessDir, "mismatch-path.jsonl"), ["1", "1", "1", "1", "1"], {
+      path: path.join(sessDir, "other.jsonl"), id: "x", cwd: root, title: "X", hasMessages: false, sortTime: 1,
+    }],
+    [path.join(sessDir, "nan-sort.jsonl"), ["1", "1", "1", "1", "1"], {
+      path: path.join(sessDir, "nan-sort.jsonl"), id: "x", cwd: root, title: "X", hasMessages: false, sortTime: null,
+    }],
+    "not-a-row-tuple",
+  ];
+  await writeFile(cacheFile, JSON.stringify({ ...raw, entries: mixedEntries }));
+
+  const mixedScans = [];
+  const mixedHistory = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => mixedScans.push(path.basename(file)),
+  });
+  const mixedCatalog = await mixedHistory.listCatalog();
+  await mixedHistory.flushCache();
+  assert.equal(mixedCatalog.complete, true);
+  assert.deepEqual(
+    mixedScans.sort(),
+    ["bad-modified.jsonl", "bad-tuple.jsonl", "legacy-no-has-messages.jsonl"],
+    "only malformed rows are rescanned; adjacent good, empty, negative, and hidden sentinel entries warm-hit",
+  );
+  assert.deepEqual(mixedCatalog.hiddenPaths, [canonicalSessionPath(fileHidden)]);
+
+  // The rebuilt cache on disk must now warm-hit everything with zero rescans on the next restart.
+  const postRebuildScans = [];
+  const postRebuild = createSessionHistory({
+    root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+    onFileScan: (file) => postRebuildScans.push(path.basename(file)),
+  });
+  const postRebuildCatalog = await postRebuild.listCatalog();
+  assert.deepEqual(postRebuildScans, [], "incompatible entries are rebuilt once and persisted cleanly");
+  assert.deepEqual(postRebuildCatalog, mixedCatalog);
+
+  // Malformed valid JSON (wrong shape / version / flat / root) falls back cleanly and rebuilds once.
+  for (const invalidPayload of [
+    "null",
+    "[]",
+    JSON.stringify({ version: 2, root: sessDir, flat: true, entries: [] }),
+    JSON.stringify({ version: 1, root: sessDir, flat: false, entries: raw.entries }),
+    JSON.stringify({ version: 1, root: path.join(root, "other-root"), flat: true, entries: raw.entries }),
+    "{corrupt-json",
+  ]) {
+    await writeFile(cacheFile, invalidPayload);
+    const scans = [];
+    const instance = createSessionHistory({
+      root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null,
+      onFileScan: (file) => scans.push(path.basename(file)),
+    });
+    const list = await instance.list();
+    await instance.flushCache();
+    assert.equal(list.length, 5);
+    assert.equal(scans.length, 7, "incompatible top-level cache rescans all files once");
+  }
+});

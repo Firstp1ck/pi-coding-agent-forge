@@ -1,11 +1,32 @@
-import { open, readdir, realpath, stat } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
 
 const SCAN_CONCURRENCY = 16;
 const IO_BUFFER_SIZE = 512 * 1024;
+const HEADER_READ_BYTES = 64 * 1024;
 const MAX_CACHE_ENTRIES = 16_384;
 const RACY_STAT_WINDOW_NS = 25_000_000n;
+const READ_NOFOLLOW_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0);
+
+function scannedPathKey(file) {
+  return process.platform === "win32" ? file.toLowerCase() : file;
+}
+
+function relativeSegmentsIfInside(baseDir, candidatePath) {
+  const rel = process.platform === "win32"
+    ? path.relative(baseDir.toLowerCase(), candidatePath.toLowerCase())
+    : path.relative(baseDir, candidatePath);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+  const parts = rel.split(path.sep).filter(Boolean);
+  return parts.length ? parts : null;
+}
+
+function isDanglingSymlinkError(error) {
+  return error?.code === "ENOENT" || error?.code === "ENOTDIR" || error?.code === "ELOOP";
+}
 
 async function mapConcurrent(items, limit, worker) {
   const results = new Array(items.length);
@@ -19,35 +40,107 @@ async function mapConcurrent(items, limit, worker) {
   return results;
 }
 
-async function resolveInside(root, file) {
-  const resolved = await realpath(file).catch(() => null);
-  if (!resolved) return null;
+async function resolveInsideDetailed(root, file, { allowDanglingSymlink = false } = {}) {
+  let resolved;
+  try {
+    resolved = await realpath(file);
+  } catch (error) {
+    if (allowDanglingSymlink && isDanglingSymlinkError(error)) {
+      return { status: "skip" };
+    }
+    return { status: "error", error };
+  }
   const relative = path.relative(root, resolved);
-  return relative && !relative.startsWith("..") && !path.isAbsolute(relative) ? resolved : null;
+  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+    return { status: "skip" };
+  }
+  return { status: "ok", path: resolved };
 }
 
 async function discover(root, flat) {
-  const read = dir => readdir(dir, { withFileTypes: true }).catch(() => []);
-  let dirs = [root];
-  if (!flat) {
-    const projects = (await read(root)).filter(entry => entry.isDirectory() || entry.isSymbolicLink());
-    dirs = await mapConcurrent(projects, 32, entry => resolveInside(root, path.join(root, entry.name)));
+  let complete = true;
+  let rootEntries;
+  try {
+    rootEntries = await readdir(root, { withFileTypes: true });
+  } catch {
+    return { candidates: [], complete: false };
   }
-  const files = await mapConcurrent([...new Set(dirs.filter(Boolean))], 32, async dir =>
-    (await read(dir)).filter(entry => entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink()))
-      .map(entry => ({ dir, name: entry.name })));
-  const candidates = await mapConcurrent(files.flat(), 32, async ({ dir, name }) => {
-    const file = await resolveInside(root, path.join(dir, name));
-    if (!file?.endsWith(".jsonl")) return null;
-    const stats = await stat(file, { bigint: true }).catch(() => null);
-    if (!stats?.isFile()) return null;
+
+  const expectedDepth = flat ? 1 : 2;
+  let dirs = [{ dir: root, fromSymlink: false }];
+  if (!flat) {
+    const projects = rootEntries.filter(entry => entry.isDirectory() || entry.isSymbolicLink());
+    const resolvedDirs = await mapConcurrent(projects, 32, async entry => {
+      const isLink = entry.isSymbolicLink();
+      const res = await resolveInsideDetailed(root, path.join(root, entry.name), { allowDanglingSymlink: isLink });
+      if (res.status === "error") {
+        complete = false;
+        return null;
+      }
+      if (res.status !== "ok") return null;
+      const dirParts = relativeSegmentsIfInside(root, res.path);
+      if (!dirParts || dirParts.length !== 1) return null;
+      return { dir: res.path, fromSymlink: isLink };
+    });
+    const dedupedDirs = new Map();
+    for (const item of resolvedDirs) {
+      if (!item) continue;
+      const prev = dedupedDirs.get(item.dir);
+      if (!prev || (prev.fromSymlink && !item.fromSymlink)) {
+        dedupedDirs.set(item.dir, item);
+      }
+    }
+    dirs = [...dedupedDirs.values()];
+  }
+
+  const files = await mapConcurrent(dirs, 32, async ({ dir, fromSymlink }) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch (error) {
+      if (fromSymlink && error?.code === "ENOTDIR") return [];
+      complete = false;
+      return [];
+    }
+    return entries
+      .filter(entry => entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink()))
+      .map(entry => ({ dir, name: entry.name, isLink: entry.isSymbolicLink() }));
+  });
+
+  const candidates = await mapConcurrent(files.flat(), 32, async ({ dir, name, isLink }) => {
+    const res = await resolveInsideDetailed(root, path.join(dir, name), { allowDanglingSymlink: isLink });
+    if (res.status === "error") {
+      complete = false;
+      return null;
+    }
+    if (res.status !== "ok") return null;
+    const file = res.path;
+    if (!file.endsWith(".jsonl")) return null;
+    const fileParts = relativeSegmentsIfInside(root, file);
+    if (!fileParts || fileParts.length !== expectedDepth) return null;
+    let stats;
+    try {
+      stats = await lstat(file, { bigint: true });
+    } catch (error) {
+      if (isLink && isDanglingSymlinkError(error)) return null;
+      complete = false;
+      return null;
+    }
+    if (stats.isSymbolicLink()) {
+      complete = false;
+      return null;
+    }
+    if (!stats.isFile()) return null;
     return { file, name, stats };
   });
 
   // Match Pi's tie order before the stable sort by conversation activity.
   const ordered = candidates.filter(Boolean).sort((a, b) =>
     (!flat && Number(b.stats.mtimeNs - a.stats.mtimeNs)) || b.name.localeCompare(a.name));
-  return [...new Map(ordered.map(item => [item.file, item])).values()];
+  return {
+    candidates: [...new Map(ordered.map(item => [item.file, item])).values()],
+    complete,
+  };
 }
 
 function applyLine(state, bytes) {
@@ -93,7 +186,7 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
   const size = Number(stats.size);
   while (offset < size) {
     const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, size - offset), offset);
-    if (!bytesRead) return null;
+    if (!bytesRead) return { kind: "short_read" };
     const chunk = buffer.subarray(0, bytesRead);
     let start = 0;
     while (start < bytesRead) {
@@ -129,21 +222,25 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
         tail = (tail + segment.subarray(-OVERLAP_BYTES).toString("latin1")).slice(-OVERLAP_BYTES);
       }
       if (newline >= 0 || offset + end === size) {
-        if (!skipping && !continued && part.length) applyLine(state, part);
+        if (!skipping && !continued && part.length) {
+          try { applyLine(state, part); }
+          catch { return { kind: "invalid" }; }
+        }
         if (!skipping && continued) {
           const line = Buffer.allocUnsafe(offset + end - lineStart);
           let filled = 0;
           while (filled < line.length) {
             const read = await handle.read(line, filled, line.length - filled, lineStart + filled);
-            if (!read.bytesRead) return null;
+            if (!read.bytesRead) return { kind: "short_read" };
             filled += read.bytesRead;
           }
-          applyLine(state, line);
+          try { applyLine(state, line); }
+          catch { return { kind: "invalid" }; }
         }
         if (state.header && !headerChecked) {
           headerChecked = true;
           if (isFolderMissing && await isFolderMissing(state.header.cwd)) {
-            return { missingFolderCwd: state.header.cwd };
+            return { kind: "hidden", missingFolderCwd: state.header.cwd };
           }
         }
         skipping = false;
@@ -154,17 +251,23 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
     }
     offset += bytesRead;
   }
-  if (!state.header) return null;
+  if (!state.header) return { kind: "invalid" };
   const { id, cwd, timestamp } = state.header;
   const created = new Date(timestamp);
   const headerTime = typeof timestamp === "string" ? created.getTime() : NaN;
-  const modified = new Date(state.activity || (Number.isFinite(headerTime) ? headerTime : Math.round(Number(stats.mtimeNs) / 1e6)));
+  const fallbackMs = Math.round(Number(stats.mtimeNs) / 1e6);
+  const modified = new Date(state.activity || (Number.isFinite(headerTime) ? headerTime : fallbackMs));
+  const resolvedDate = [modified, created].find(date => Number.isFinite(date.getTime()));
+  const sortTime = resolvedDate ? resolvedDate.getTime() : (Number.isFinite(fallbackMs) ? fallbackMs : 0);
   return {
-    path: file, id, cwd,
-    hasMessages: Boolean(state.hasMessages),
-    title: (state.name || state.firstMessage || "(no messages)").replace(/\s+/g, " ").trim().slice(0, 160),
-    modified: [modified, created].find(date => Number.isFinite(date.getTime()))?.toISOString(),
-    sortTime: modified.getTime(),
+    kind: "session",
+    meta: {
+      path: file, id, cwd,
+      hasMessages: Boolean(state.hasMessages),
+      title: (state.name || state.firstMessage || "(no messages)").replace(/\s+/g, " ").trim().slice(0, 160),
+      modified: resolvedDate?.toISOString(),
+      sortTime,
+    },
   };
 }
 
@@ -193,24 +296,298 @@ export async function sessionFolderMissing(cwd) {
   }
 }
 
-/**
- * List saved Pi sessions under `root`, newest activity first.
- *
- * With `withRevision`, each entry also reports whether it has user text for
- * title suggestions and the revision of the file its metadata came from.
- * Mutations compare the revision against a fresh stat before changing the file.
- */
-export async function scanSessionHistory({ root, customDir, cache, onFileScan, onCacheMutation, withRevision = false }) {
-  const directory = await realpath(root).catch(() => null);
-  if (!directory) {
-    if (cache?.size) {
-      cache.clear();
-      onCacheMutation?.();
+function parseBoundedSessionHeader(buffer, bytesRead, totalSize) {
+  const truncated = BigInt(bytesRead) < totalSize;
+  const text = buffer.toString("utf8", 0, bytesRead);
+  const lines = text.split("\n");
+  if (truncated) lines.pop();
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
     }
-    return [];
+    if (!entry) continue;
+    if (
+      typeof entry !== "object" ||
+      Array.isArray(entry) ||
+      entry.type !== "session" ||
+      typeof entry.id !== "string" ||
+      !entry.id ||
+      typeof entry.cwd !== "string" ||
+      !path.isAbsolute(entry.cwd)
+    ) {
+      return null;
+    }
+    return entry;
+  }
+  return null;
+}
+
+/**
+ * Validate a single saved conversation target against the scanner's exact
+ * discovery and identity rules without performing a full directory scan.
+ *
+ * Enforces canonical root confinement, flat vs per-project directory depth,
+ * `.jsonl` suffix, regular non-symlink target, pre/post handle and path stat
+ * identity, bounded 64 KiB header parsing with exact `sessionId` match, and
+ * working folder availability.
+ *
+ * Returns `{ ok: true, status: "valid", path, key, id, cwd, revision, stats }`,
+ * `{ ok: false, status: "hidden", reason: "missing_folder", path, key, id, cwd, revision }`,
+ * `{ ok: false, status: "busy", reason: "mutating", path?, key }`,
+ * or `{ ok: false, status: "unavailable", reason }`.
+ */
+export async function validateSavedSessionTarget({
+  root,
+  customDir,
+  sessionPath,
+  sessionId,
+  cwd,
+  reservations,
+  hooks,
+} = {}) {
+  const unavailable = (reason) => ({ ok: false, status: "unavailable", reason });
+
+  if (typeof sessionId !== "string" || !sessionId) {
+    return unavailable("invalid_session_id");
+  }
+  if (cwd !== undefined && (typeof cwd !== "string" || !cwd || !path.isAbsolute(cwd))) {
+    return unavailable("invalid_cwd");
+  }
+  const rawPath = typeof sessionPath === "string" ? sessionPath.trim() : "";
+  if (!rawPath || rawPath.includes("\0") || !path.isAbsolute(rawPath)) {
+    return unavailable("invalid_path");
+  }
+  if (rawPath.split(/[\\/]+/).includes("..")) {
+    return unavailable("invalid_path");
+  }
+  const target = normalizeSessionFilePath(rawPath);
+  if (!target || !target.endsWith(".jsonl")) {
+    return unavailable("invalid_path");
+  }
+
+  const resolvedRoot = normalizeSessionFilePath(root);
+  if (!resolvedRoot) {
+    return unavailable("root_unavailable");
+  }
+  let canonicalRoot;
+  try {
+    canonicalRoot = await realpath(resolvedRoot);
+    const rootStats = await stat(canonicalRoot);
+    if (!rootStats.isDirectory()) return unavailable("root_unavailable");
+  } catch {
+    return unavailable("root_unavailable");
+  }
+
+  const flat = Boolean(customDir);
+  const expectedDepth = flat ? 1 : 2;
+  const lexicalFromCanonical = relativeSegmentsIfInside(canonicalRoot, target);
+  const lexicalFromConfigured = relativeSegmentsIfInside(resolvedRoot, target);
+  const lexicalParts = lexicalFromCanonical || lexicalFromConfigured;
+  const matchedBase = lexicalFromCanonical ? canonicalRoot : (lexicalFromConfigured ? resolvedRoot : null);
+  if (!lexicalParts || !matchedBase) {
+    return unavailable("outside_root");
+  }
+  if (lexicalParts.length !== expectedDepth) {
+    return unavailable("invalid_depth");
+  }
+
+  let expectedCanonicalParent = canonicalRoot;
+  if (!flat) {
+    const projectDirPath = path.join(matchedBase, lexicalParts[0]);
+    let projectLinkStats;
+    try {
+      projectLinkStats = await lstat(projectDirPath);
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return unavailable("missing");
+      return unavailable("io_error");
+    }
+    if (!projectLinkStats.isDirectory() && !projectLinkStats.isSymbolicLink()) {
+      return unavailable("invalid_depth");
+    }
+    let canonicalProjectDir;
+    try {
+      canonicalProjectDir = await realpath(projectDirPath);
+      const projectStats = await stat(canonicalProjectDir);
+      if (!projectStats.isDirectory()) return unavailable("invalid_depth");
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return unavailable("missing");
+      return unavailable("io_error");
+    }
+    const projectRel = relativeSegmentsIfInside(canonicalRoot, canonicalProjectDir);
+    if (!projectRel) return unavailable("outside_root");
+    if (projectRel.length !== 1) return unavailable("invalid_depth");
+    expectedCanonicalParent = canonicalProjectDir;
+  }
+
+  let linkStats;
+  try {
+    linkStats = await lstat(target, { bigint: true });
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return unavailable("missing");
+    return unavailable("io_error");
+  }
+  if (linkStats.isSymbolicLink()) {
+    return unavailable("symlink");
+  }
+  if (!linkStats.isFile()) {
+    return unavailable("not_regular_file");
+  }
+
+  let canonicalTarget;
+  try {
+    canonicalTarget = await realpath(target);
+  } catch (error) {
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return unavailable("missing");
+    return unavailable("io_error");
+  }
+  if (!canonicalTarget.endsWith(".jsonl")) {
+    return unavailable("invalid_path");
+  }
+  const canonicalParts = relativeSegmentsIfInside(canonicalRoot, canonicalTarget);
+  if (!canonicalParts) {
+    return unavailable("outside_root");
+  }
+  if (canonicalParts.length !== expectedDepth) {
+    return unavailable("invalid_depth");
+  }
+  const expectedCanonicalTarget = path.join(expectedCanonicalParent, path.basename(target));
+  if (scannedPathKey(canonicalTarget) !== scannedPathKey(expectedCanonicalTarget)) {
+    return unavailable("outside_root");
+  }
+
+  const key = sessionPathKey(canonicalTarget);
+  if (reservations?.isMutating(key)) {
+    return { ok: false, status: "busy", reason: "mutating", path: canonicalTarget, key };
+  }
+
+  let handle;
+  try {
+    handle = await open(target, READ_NOFOLLOW_FLAGS);
+  } catch (error) {
+    if (error?.code === "ELOOP") return unavailable("symlink");
+    if (error?.code === "ENOENT" || error?.code === "ENOTDIR") return unavailable("missing");
+    return unavailable("open_failed");
+  }
+
+  let afterHandle;
+  let header;
+  try {
+    const beforeHandle = await handle.stat({ bigint: true });
+    if (!beforeHandle.isFile() || !matches(linkStats, beforeHandle)) {
+      return unavailable("changed");
+    }
+    if (hooks?.onBeforeRead) {
+      await hooks.onBeforeRead(canonicalTarget, { handle, stats: beforeHandle });
+    }
+    const toRead = Number(beforeHandle.size < BigInt(HEADER_READ_BYTES) ? beforeHandle.size : BigInt(HEADER_READ_BYTES));
+    const buffer = Buffer.allocUnsafe(toRead);
+    let filled = 0;
+    while (filled < toRead) {
+      const { bytesRead } = await handle.read(buffer, filled, toRead - filled, filled);
+      if (!bytesRead) return unavailable("short_read");
+      filled += bytesRead;
+    }
+    header = parseBoundedSessionHeader(buffer, filled, beforeHandle.size);
+    if (hooks?.onAfterRead) {
+      await hooks.onAfterRead(canonicalTarget, { handle, stats: beforeHandle, header });
+    }
+    afterHandle = await handle.stat({ bigint: true });
+    const afterPath = await lstat(target, { bigint: true }).catch(() => null);
+    const afterCanonical = scannedPathKey(canonicalTarget) === scannedPathKey(target)
+      ? afterPath
+      : await lstat(canonicalTarget, { bigint: true }).catch(() => null);
+    if (
+      !afterHandle.isFile() ||
+      !afterPath || afterPath.isSymbolicLink() || !afterPath.isFile() ||
+      !afterCanonical || afterCanonical.isSymbolicLink() || !afterCanonical.isFile() ||
+      !matches(beforeHandle, afterHandle) ||
+      !matches(afterHandle, afterPath) ||
+      !matches(afterHandle, afterCanonical)
+    ) {
+      return unavailable("changed");
+    }
+  } catch {
+    return unavailable("io_error");
+  } finally {
+    await handle.close().catch(() => {});
+  }
+
+  if (!header) {
+    return unavailable("invalid_header");
+  }
+  if (header.id !== sessionId) {
+    return unavailable("id_mismatch");
+  }
+  if (cwd !== undefined && header.cwd !== cwd) {
+    return unavailable("cwd_mismatch");
+  }
+  if (reservations?.isMutating(key)) {
+    return { ok: false, status: "busy", reason: "mutating", path: canonicalTarget, key };
+  }
+
+  const revision = sessionFileRevision(afterHandle);
+  if (await sessionFolderMissing(header.cwd)) {
+    return {
+      ok: false,
+      status: "hidden",
+      reason: "missing_folder",
+      path: canonicalTarget,
+      key,
+      id: header.id,
+      cwd: header.cwd,
+      revision,
+    };
+  }
+
+  return {
+    ok: true,
+    status: "valid",
+    path: canonicalTarget,
+    key,
+    id: header.id,
+    cwd: header.cwd,
+    revision,
+    stats: afterHandle,
+  };
+}
+
+/**
+ * Scan saved Pi sessions under `root`, reporting catalog completeness and
+ * server-only hidden paths (sessions whose working folder is currently absent).
+ *
+ * Never clears or prunes unseen cache entries when discovery or any file read
+ * is incomplete, preserves good cache entries on I/O or mid-read race failures,
+ * and never caches interrupted reads as negative results.
+ */
+export async function scanSessionHistoryCatalog({
+  root,
+  customDir,
+  cache,
+  onFileScan,
+  onCacheMutation,
+  withRevision = false,
+  isStale,
+  hooks,
+}) {
+  let directory;
+  try {
+    directory = await realpath(root);
+  } catch {
+    return { sessions: [], complete: false, hiddenPaths: [] };
   }
   const stableBefore = BigInt(Date.now()) * 1_000_000n - RACY_STAT_WINDOW_NS;
-  const files = await discover(directory, Boolean(customDir));
+  const discovery = await discover(directory, Boolean(customDir));
+  if (isStale?.()) {
+    return { sessions: [], complete: false, hiddenPaths: [] };
+  }
+  const files = discovery.candidates;
+  let scanComplete = discovery.complete;
+  const hiddenPaths = new Set();
   const folderMissingPromises = new Map();
   const isFolderMissing = (cwd) => {
     let pending = folderMissingPromises.get(cwd);
@@ -223,36 +600,81 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
   let cacheMutated = false;
   const buffers = [];
   const entries = await mapConcurrent(files, SCAN_CONCURRENCY, async candidate => {
+    if (isStale?.()) return null;
     const { file, stats } = candidate;
     const cached = cache?.get(file);
     if (cached && matches(cached.stats, stats)) {
-      if (cached.meta?.missingFolderCwd) {
-        if (await isFolderMissing(cached.meta.missingFolderCwd)) return null;
+      if (cached.meta === null) return null;
+      if (cached.meta.missingFolderCwd) {
+        if (await isFolderMissing(cached.meta.missingFolderCwd)) {
+          hiddenPaths.add(file);
+          return null;
+        }
         // Folder returned; fall through and read the full file now.
       } else {
-        return withRevision && cached.meta ? { ...cached.meta, revision: sessionFileRevision(stats) } : cached.meta;
+        return withRevision ? { ...cached.meta, revision: sessionFileRevision(stats) } : { ...cached.meta };
       }
     }
-    if (cached) {
-      cache.delete(file);
-      cacheMutated = true;
+    const scanCallbackResult = onFileScan?.(file);
+    if (scanCallbackResult && typeof scanCallbackResult.then === "function") {
+      await scanCallbackResult;
     }
-    onFileScan?.(file);
+    if (isStale?.()) return null;
     const buffer = buffers.pop() || Buffer.allocUnsafe(IO_BUFFER_SIZE);
     let handle;
     try {
-      handle = await open(file, "r");
+      handle = await open(file, READ_NOFOLLOW_FLAGS);
       const current = await handle.stat({ bigint: true });
-      if (current.dev !== stats.dev || current.ino !== stats.ino) return null;
-      const meta = await readMetadata(handle, { file, stats: current }, buffer, isFolderMissing);
-      // A same-size rewrite can share the original timestamp on a coarse clock.
-      if (cache && matches(stats, current) && stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
-        cache.set(file, { stats, meta });
-        cacheMutated = true;
+      if (!current.isFile() || !matches(stats, current)) {
+        scanComplete = false;
+        return null;
       }
-      if (!meta || meta.missingFolderCwd) return null;
-      return withRevision ? { ...meta, revision: sessionFileRevision(current) } : meta;
+      if (hooks?.onBeforeRead) {
+        await hooks.onBeforeRead(file, { handle, stats: current });
+      }
+      const readResult = await readMetadata(handle, { file, stats: current }, buffer, isFolderMissing);
+      if (readResult.kind === "short_read") {
+        scanComplete = false;
+        return null;
+      }
+      if (hooks?.onAfterRead) {
+        await hooks.onAfterRead(file, { handle, stats: current, readResult });
+      }
+      const afterHandle = await handle.stat({ bigint: true });
+      const afterPath = await lstat(file, { bigint: true });
+      if (
+        !afterHandle.isFile() ||
+        afterPath.isSymbolicLink() ||
+        !afterPath.isFile() ||
+        !matches(current, afterHandle) ||
+        !matches(afterHandle, afterPath)
+      ) {
+        scanComplete = false;
+        return null;
+      }
+      const metaToCache = readResult.kind === "invalid"
+        ? null
+        : readResult.kind === "hidden"
+          ? { missingFolderCwd: readResult.missingFolderCwd }
+          : readResult.meta;
+      // A same-size rewrite can share the original timestamp on a coarse clock.
+      if (cache) {
+        if (stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
+          cache.set(file, { stats, meta: metaToCache });
+          cacheMutated = true;
+        } else if (cached) {
+          cache.delete(file);
+          cacheMutated = true;
+        }
+      }
+      if (readResult.kind === "invalid") return null;
+      if (readResult.kind === "hidden") {
+        hiddenPaths.add(file);
+        return null;
+      }
+      return withRevision ? { ...readResult.meta, revision: sessionFileRevision(afterHandle) } : { ...readResult.meta };
     } catch {
+      scanComplete = false;
       return null;
     } finally {
       await handle?.close().catch(() => {});
@@ -260,12 +682,18 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
     }
   });
 
+  if (isStale?.()) {
+    return { sessions: [], complete: false, hiddenPaths: [] };
+  }
+
   if (cache) {
-    const paths = new Set(files.map(({ file }) => file));
-    for (const key of cache.keys()) {
-      if (!paths.has(key)) {
-        cache.delete(key);
-        cacheMutated = true;
+    if (scanComplete) {
+      const paths = new Set(files.map(({ file }) => file));
+      for (const key of cache.keys()) {
+        if (!paths.has(key)) {
+          cache.delete(key);
+          cacheMutated = true;
+        }
       }
     }
     while (cache.size > MAX_CACHE_ENTRIES) {
@@ -281,7 +709,31 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
   await mapConcurrent(folders, SCAN_CONCURRENCY, async cwd => {
     if (await isFolderMissing(cwd)) missing.add(cwd);
   });
-  return sessions.filter(entry => !missing.has(entry.cwd))
+  const visible = [];
+  for (const entry of sessions) {
+    if (missing.has(entry.cwd)) {
+      hiddenPaths.add(entry.path);
+    } else {
+      visible.push(entry);
+    }
+  }
+  const projected = visible
     .sort((a, b) => b.sortTime - a.sortTime)
     .map(({ sortTime, hasMessages, ...entry }) => withRevision ? { ...entry, hasMessages } : entry);
+  return {
+    sessions: projected,
+    complete: scanComplete,
+    hiddenPaths: [...hiddenPaths].sort(),
+  };
+}
+
+/**
+ * List saved Pi sessions under `root`, newest activity first.
+ *
+ * With `withRevision`, each entry also reports whether it has user text for
+ * title suggestions and the revision of the file its metadata came from.
+ * Mutations compare the revision against a fresh stat before changing the file.
+ */
+export async function scanSessionHistory(options) {
+  return (await scanSessionHistoryCatalog(options)).sessions;
 }

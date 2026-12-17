@@ -1,13 +1,25 @@
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { canonicalSessionPath, isSessionPathAllowed, sessionPathKey } from "../session-actions.mjs";
+import { canonicalSessionPath, isSessionPathAllowed, normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
 import { createSessionPathReservations } from "./session-file-actions.mjs";
-import { scanSessionHistory, sessionFolderMissing } from "./session-history-scanner.mjs";
+import {
+  scanSessionHistory,
+  scanSessionHistoryCatalog,
+  sessionFolderMissing,
+  validateSavedSessionTarget,
+} from "./session-history-scanner.mjs";
 
-const HISTORY_CACHE_VERSION = 1;
+export const HISTORY_CACHE_VERSION = 1;
+export const WARM_RESULT_TTL_MS = 5_000;
 // A scan that overlapped a mutation is repeated so no response reflects the
 // file before the mutation. Bound the retries so a busy writer cannot stall it.
 const MAX_SCAN_ATTEMPTS = 3;
+
+const UNSIGNED_INT_RE = /^(?:0|[1-9]\d*)$/;
+const SIGNED_INT_RE = /^(?:0|-?[1-9]\d*)$/;
+let diskSaveSeq = 0;
+
+export { validateSavedSessionTarget };
 
 /**
  * Comparison key for a path the scanner produced (scan cache and catalog keys).
@@ -108,43 +120,159 @@ export async function readSavedSessionSnapshot(file, entry, sdk, { maxBytes = MA
   return sdk.buildSessionContext(entries, entries.at(-1)?.id, byId).messages;
 }
 
-function isValidCachedScanMeta(meta) {
-  if (meta === null) return true;
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
-  if (typeof meta.missingFolderCwd === "string") return true;
-  return typeof meta.id === "string"
-    && typeof meta.cwd === "string"
-    && typeof meta.title === "string"
-    && typeof meta.modified === "string"
-    && typeof meta.hasMessages === "boolean";
-}
-
-async function loadDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
-  if (!cacheFile) return;
+async function resolveCanonicalRoot(value) {
+  const normalized = normalizeSessionFilePath(value);
+  if (!normalized) return "";
   try {
-    const raw = JSON.parse(await readFile(cacheFile, "utf8"));
-    if (raw?.version !== HISTORY_CACHE_VERSION || raw.root !== expectedRoot || raw.flat !== flat || !Array.isArray(raw.entries)) return;
-    for (const row of raw.entries) {
-      if (!Array.isArray(row) || row.length !== 3) continue;
-      const [file, statTuple, meta] = row;
-      if (typeof file !== "string" || !Array.isArray(statTuple) || statTuple.length !== 5) continue;
-      if (!isValidCachedScanMeta(meta)) continue;
-      const stats = {
-        dev: BigInt(statTuple[0]),
-        ino: BigInt(statTuple[1]),
-        size: BigInt(statTuple[2]),
-        mtimeNs: BigInt(statTuple[3]),
-        ctimeNs: BigInt(statTuple[4]),
-      };
-      scanCache.set(file, { stats, meta });
-    }
+    return await realpath(normalized);
   } catch {
-    scanCache.clear();
+    return canonicalSessionPath(normalized);
   }
 }
 
-async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
+function isCachePathInsideRoot(canonicalRoot, file, flat) {
+  const rel = process.platform === "win32"
+    ? path.relative(canonicalRoot.toLowerCase(), file.toLowerCase())
+    : path.relative(canonicalRoot, file);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return false;
+  const parts = rel.split(path.sep).filter(Boolean);
+  return parts.length === (flat ? 1 : 2);
+}
+
+function parseCachedStatTuple(statTuple) {
+  if (!Array.isArray(statTuple) || statTuple.length !== 5) return null;
+  const [devRaw, inoRaw, sizeRaw, mtimeRaw, ctimeRaw] = statTuple;
+  if (
+    typeof devRaw !== "string" || !UNSIGNED_INT_RE.test(devRaw) ||
+    typeof inoRaw !== "string" || !UNSIGNED_INT_RE.test(inoRaw) ||
+    typeof sizeRaw !== "string" || !UNSIGNED_INT_RE.test(sizeRaw) ||
+    typeof mtimeRaw !== "string" || !SIGNED_INT_RE.test(mtimeRaw) ||
+    typeof ctimeRaw !== "string" || !SIGNED_INT_RE.test(ctimeRaw)
+  ) {
+    return null;
+  }
+  try {
+    return {
+      dev: BigInt(devRaw),
+      ino: BigInt(inoRaw),
+      size: BigInt(sizeRaw),
+      mtimeNs: BigInt(mtimeRaw),
+      ctimeNs: BigInt(ctimeRaw),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function validateCachedScanMeta(file, meta) {
+  if (meta === null) return { valid: true, value: null };
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return { valid: false };
+  if (Object.prototype.hasOwnProperty.call(meta, "missingFolderCwd")) {
+    if (Object.keys(meta).length !== 1) return { valid: false };
+    if (typeof meta.missingFolderCwd !== "string" || !meta.missingFolderCwd || !path.isAbsolute(meta.missingFolderCwd)) {
+      return { valid: false };
+    }
+    return { valid: true, value: { missingFolderCwd: meta.missingFolderCwd } };
+  }
+  if (
+    meta.path !== file ||
+    typeof meta.id !== "string" || !meta.id ||
+    typeof meta.cwd !== "string" || !meta.cwd || !path.isAbsolute(meta.cwd) ||
+    typeof meta.title !== "string" ||
+    typeof meta.hasMessages !== "boolean" ||
+    typeof meta.sortTime !== "number" || !Number.isFinite(meta.sortTime)
+  ) {
+    return { valid: false };
+  }
+  if (meta.modified !== undefined) {
+    if (typeof meta.modified !== "string" || !meta.modified || !Number.isFinite(Date.parse(meta.modified))) {
+      return { valid: false };
+    }
+  }
+  return {
+    valid: true,
+    value: {
+      path: meta.path,
+      id: meta.id,
+      cwd: meta.cwd,
+      hasMessages: meta.hasMessages,
+      title: meta.title,
+      modified: meta.modified,
+      sortTime: meta.sortTime,
+    },
+  };
+}
+
+async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
+  const entries = new Map();
+  if (!cacheFile) return { entries, dirty: false };
+  let text;
+  try {
+    text = await readFile(cacheFile, "utf8");
+  } catch (error) {
+    return { entries, dirty: error?.code !== "ENOENT" };
+  }
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { entries, dirty: true };
+  }
+  if (
+    !raw || typeof raw !== "object" || Array.isArray(raw) ||
+    raw.version !== HISTORY_CACHE_VERSION ||
+    raw.flat !== flat ||
+    typeof raw.root !== "string" || !raw.root || !path.isAbsolute(raw.root) ||
+    !Array.isArray(raw.entries)
+  ) {
+    return { entries, dirty: true };
+  }
+  const expectedCanonicalRoot = await resolveCanonicalRoot(expectedRoot);
+  const cachedCanonicalRoot = await resolveCanonicalRoot(raw.root);
+  if (
+    !expectedCanonicalRoot ||
+    !cachedCanonicalRoot ||
+    scannedPathKey(cachedCanonicalRoot) !== scannedPathKey(expectedCanonicalRoot)
+  ) {
+    return { entries, dirty: true };
+  }
+
+  let dirty = raw.root !== expectedCanonicalRoot;
+  for (const row of raw.entries) {
+    if (!Array.isArray(row) || row.length !== 3) {
+      dirty = true;
+      continue;
+    }
+    const [file, statTuple, meta] = row;
+    if (
+      typeof file !== "string" ||
+      !file ||
+      !path.isAbsolute(file) ||
+      !file.endsWith(".jsonl") ||
+      !isCachePathInsideRoot(expectedCanonicalRoot, file, flat)
+    ) {
+      dirty = true;
+      continue;
+    }
+    const stats = parseCachedStatTuple(statTuple);
+    if (!stats) {
+      dirty = true;
+      continue;
+    }
+    const validated = validateCachedScanMeta(file, meta);
+    if (!validated.valid) {
+      dirty = true;
+      continue;
+    }
+    if (entries.has(file)) dirty = true;
+    entries.set(file, { stats, meta: validated.value });
+  }
+  return { entries, dirty };
+}
+
+async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache, onBeforeDiskSave) {
   if (!cacheFile) return;
+  const canonicalRoot = await resolveCanonicalRoot(expectedRoot);
   const entries = [];
   for (const [file, { stats, meta }] of scanCache) {
     entries.push([
@@ -153,16 +281,27 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
       meta,
     ]);
   }
-  const payload = JSON.stringify({ version: HISTORY_CACHE_VERSION, root: expectedRoot, flat, entries });
+  const payload = JSON.stringify({ version: HISTORY_CACHE_VERSION, root: canonicalRoot || expectedRoot, flat, entries });
   const dir = path.dirname(cacheFile);
-  const tmpFile = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
+  const tmpFile = `${cacheFile}.${process.pid}.${Date.now()}.${++diskSaveSeq}.tmp`;
   try {
+    if (onBeforeDiskSave) {
+      await onBeforeDiskSave({ cacheFile, root: canonicalRoot || expectedRoot, flat, entries });
+    }
     await mkdir(dir, { recursive: true });
     await writeFile(tmpFile, payload, { encoding: "utf8", mode: 0o600 });
     await rename(tmpFile, cacheFile);
   } catch {
     await rm(tmpFile, { force: true }).catch(() => {});
   }
+}
+
+function cloneCatalogResult(result) {
+  return {
+    sessions: result.sessions.map((entry) => ({ ...entry })),
+    complete: Boolean(result.complete),
+    hiddenPaths: [...result.hiddenPaths],
+  };
 }
 
 /**
@@ -172,25 +311,145 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
  * other path that opens or mutates saved sessions, so launches, deletes and
  * offline renames of one canonical file never overlap. `invalidate()` must run
  * after each mutation: it drops the file from the catalog and scan cache,
- * forces any overlapping scan to repeat, and orders the corrected disk-cache
- * write after older writes.
+ * clears any warmed result, forces any overlapping scan to repeat, and orders
+ * the corrected disk-cache write after older writes.
  */
-export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations(), onFileScan }) {
+export function createSessionHistory({
+  root,
+  customDir,
+  cacheFile,
+  findOpen,
+  resume,
+  reservations = createSessionPathReservations(),
+  onFileScan,
+  now = Date.now,
+  warmTtlMs = WARM_RESULT_TTL_MS,
+  scanHooks,
+}) {
   const scanCache = new Map();
   const flat = Boolean(customDir);
   let catalog = new Map();
   let catalogByKey = new Map();
-  let loading;
+  let catalogGeneration = -1;
   let diskCacheLoaded = false;
+  let diskCacheLoadPromise = null;
+  let diskCacheDirty = false;
   let diskSaveChain = Promise.resolve();
   let mutationGeneration = 0;
+  const preLoadInvalidatedKeys = new Set();
+  let activeScan = null;
+  let warmResult = null;
 
   function scheduleDiskCacheSave() {
     if (!cacheFile) return;
     const snapshot = new Map(scanCache);
     diskSaveChain = diskSaveChain
       .catch(() => {})
-      .then(() => saveDiskScanCache(cacheFile, root, flat, snapshot));
+      .then(() => saveDiskScanCache(cacheFile, root, flat, snapshot, scanHooks?.onBeforeDiskSave));
+  }
+
+  async function ensureDiskCacheLoaded() {
+    if (!cacheFile || diskCacheLoaded) return;
+    if (!diskCacheLoadPromise) {
+      diskCacheLoadPromise = (async () => {
+        const { entries, dirty } = await loadDiskScanCache(cacheFile, root, flat);
+        let invalidatedAny = false;
+        for (const [file, value] of entries) {
+          if (preLoadInvalidatedKeys.has(scannedPathKey(file))) {
+            invalidatedAny = true;
+            continue;
+          }
+          scanCache.set(file, value);
+        }
+        preLoadInvalidatedKeys.clear();
+        diskCacheLoaded = true;
+        if (dirty || invalidatedAny) diskCacheDirty = true;
+      })();
+    }
+    await diskCacheLoadPromise;
+  }
+
+  function consumeWarmResult() {
+    if (!warmResult) return null;
+    const candidate = warmResult;
+    warmResult = null;
+    const age = now() - candidate.completedAt;
+    if (
+      candidate.generation !== mutationGeneration ||
+      !candidate.result?.complete ||
+      age < 0 ||
+      age > warmTtlMs
+    ) {
+      return null;
+    }
+    return cloneCatalogResult(candidate.result);
+  }
+
+  function peekFreshWarmResult() {
+    if (!warmResult) return null;
+    const age = now() - warmResult.completedAt;
+    if (
+      warmResult.generation !== mutationGeneration ||
+      !warmResult.result?.complete ||
+      age < 0 ||
+      age > warmTtlMs
+    ) {
+      warmResult = null;
+      return null;
+    }
+    return cloneCatalogResult(warmResult.result);
+  }
+
+  function startScan({ initiatedByWarm }) {
+    const scanGeneration = mutationGeneration;
+    const record = {
+      generation: scanGeneration,
+      initiatedByWarm,
+      consumedByList: !initiatedByWarm,
+      promise: null,
+    };
+    const promise = (async () => {
+      await ensureDiskCacheLoaded();
+      if (scanGeneration !== mutationGeneration) {
+        return { stale: true, generation: scanGeneration, result: null };
+      }
+      const workingCache = new Map(scanCache);
+      let mutated = false;
+      const result = await scanSessionHistoryCatalog({
+        root,
+        customDir,
+        cache: workingCache,
+        onFileScan,
+        withRevision: true,
+        onCacheMutation: () => { mutated = true; },
+        isStale: () => scanGeneration !== mutationGeneration,
+        hooks: scanHooks,
+      });
+      if (scanGeneration !== mutationGeneration) {
+        return { stale: true, generation: scanGeneration, result: null };
+      }
+      scanCache.clear();
+      for (const [key, value] of workingCache) scanCache.set(key, value);
+      if (scanGeneration >= catalogGeneration) {
+        catalogGeneration = scanGeneration;
+        catalog = new Map(result.sessions.map((entry) => [entry.path, { ...entry }]));
+        catalogByKey = new Map(result.sessions.map((entry) => [scannedPathKey(entry.path), { ...entry }]));
+      }
+      const shouldSave = Boolean(cacheFile) && (mutated || (diskCacheDirty && result.complete));
+      if (diskCacheDirty && result.complete) diskCacheDirty = false;
+      if (shouldSave) scheduleDiskCacheSave();
+      if (record.initiatedByWarm && !record.consumedByList) {
+        warmResult = result.complete
+          ? { generation: scanGeneration, completedAt: now(), result: cloneCatalogResult(result) }
+          : null;
+      }
+      return { stale: false, generation: scanGeneration, result };
+    })().finally(() => {
+      if (activeScan === record) activeScan = null;
+    });
+    record.promise = promise;
+    activeScan = record;
+    return record;
   }
 
   /**
@@ -253,6 +512,98 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
     return catalog.get(sessionPath) || catalogByKey.get(sessionPathKey(sessionPath)) || null;
   }
 
+  /**
+   * Read the full history catalog, coalescing concurrent reads for the same
+   * `mutationGeneration` and consuming a fresh one-shot `warm()` result once.
+   *
+   * Returns `{ sessions, complete, hiddenPaths }`. Callers must keep
+   * `hiddenPaths` server-only.
+   */
+  async function listCatalog() {
+    const warmed = consumeWarmResult();
+    if (warmed) return warmed;
+
+    let staleWaits = 0;
+    for (let attempt = 1; ; attempt += 1) {
+      while (activeScan && activeScan.generation !== mutationGeneration) {
+        if (staleWaits >= MAX_SCAN_ATTEMPTS) {
+          throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
+        }
+        staleWaits += 1;
+        await activeScan.promise.catch(() => {});
+      }
+      const warmedAfterWait = consumeWarmResult();
+      if (warmedAfterWait) return warmedAfterWait;
+
+      let scan;
+      if (activeScan && activeScan.generation === mutationGeneration) {
+        activeScan.consumedByList = true;
+        scan = activeScan;
+      } else {
+        scan = startScan({ initiatedByWarm: false });
+      }
+      const outcome = await scan.promise;
+      if (!outcome.stale && outcome.generation === mutationGeneration) {
+        return cloneCatalogResult(outcome.result);
+      }
+      if (attempt >= MAX_SCAN_ATTEMPTS) {
+        throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
+      }
+    }
+  }
+
+  /**
+   * Best-effort startup warmup. Shares an in-flight scan at the current
+   * generation or caches its complete result for one `list()`/`listCatalog()`
+   * handoff within `warmTtlMs` (5 s). Never rejects unhandled and never lets a
+   * superseded result replace a newer catalog.
+   */
+  async function warm() {
+    const existing = peekFreshWarmResult();
+    if (existing) return existing;
+
+    try {
+      let waits = 0;
+      while (activeScan && activeScan.generation !== mutationGeneration) {
+        if (waits >= MAX_SCAN_ATTEMPTS) return null;
+        waits += 1;
+        await activeScan.promise.catch(() => {});
+      }
+      const afterWait = peekFreshWarmResult();
+      if (afterWait) return afterWait;
+
+      const scan = activeScan && activeScan.generation === mutationGeneration
+        ? activeScan
+        : startScan({ initiatedByWarm: true });
+      const outcome = await scan.promise;
+      if (outcome.stale || outcome.generation !== mutationGeneration) {
+        warmResult = null;
+        return null;
+      }
+      return cloneCatalogResult(outcome.result);
+    } catch {
+      warmResult = null;
+      return null;
+    }
+  }
+
+  /**
+   * Bounded single-target validation against the scanner's exact membership
+   * and identity rules, without running a full catalog scan or trusting cached
+   * entries alone.
+   */
+  async function validateTarget({ sessionPath, sessionId, cwd, hooks } = {}) {
+    return validateSavedSessionTarget({
+      root,
+      customDir,
+      sessionPath,
+      sessionId,
+      cwd,
+      reservations,
+      hooks,
+    });
+  }
+
   return {
     openOnce,
     reservations,
@@ -264,14 +615,18 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       return diskSaveChain;
     },
     /**
-     * Forget mutated files. Overlapping scans repeat, the catalog and scan
-     * cache drop the files, and the corrected disk cache is written after any
-     * write that an older scan scheduled.
+     * Forget mutated files. Overlapping scans repeat, any warmed handoff is
+     * cleared, the catalog and scan cache drop the files, and the corrected
+     * disk cache is written after any write that an older scan scheduled.
      */
     invalidate(sessionPaths = []) {
       mutationGeneration += 1;
+      warmResult = null;
       const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
       if (!keys.size) return;
+      if (!diskCacheLoaded) {
+        for (const key of keys) preLoadInvalidatedKeys.add(key);
+      }
       for (const [file] of catalog) if (keys.has(scannedPathKey(file))) catalog.delete(file);
       for (const key of keys) catalogByKey.delete(key);
       let removed = false;
@@ -283,38 +638,12 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       }
       if (removed) scheduleDiskCacheSave();
     },
-    list() {
-      // A mutation can finish while a scan is still reading the old file.
-      // A later request must observe a scan that started after that mutation.
-      const next = (loading || Promise.resolve()).catch(() => {}).then(async () => {
-        if (cacheFile && !diskCacheLoaded) {
-          diskCacheLoaded = true;
-          await loadDiskScanCache(cacheFile, root, flat, scanCache);
-        }
-        for (let attempt = 1; ; attempt += 1) {
-          const generation = mutationGeneration;
-          let mutated = false;
-          const entries = await scanSessionHistory({
-            root,
-            customDir,
-            cache: scanCache,
-            onFileScan,
-            withRevision: true,
-            onCacheMutation: () => { mutated = true; },
-          });
-          if (generation !== mutationGeneration) {
-            if (attempt < MAX_SCAN_ATTEMPTS) continue;
-            throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
-          }
-          catalog = new Map(entries.map(entry => [entry.path, entry]));
-          catalogByKey = new Map(entries.map(entry => [scannedPathKey(entry.path), entry]));
-          if (mutated && cacheFile) scheduleDiskCacheSave();
-          return entries;
-        }
-      }).finally(() => { if (loading === next) loading = null; });
-      loading = next;
-      return next;
+    listCatalog,
+    async list() {
+      return (await listCatalog()).sessions;
     },
+    warm,
+    validateTarget,
     async open({ sessionPath, sessionId }, prepareSnapshot) {
       const entry = findEntry(sessionPath);
       if (!entry || entry.id !== sessionId) throw historyError(409, "Refresh the sidebar before opening this session.");
