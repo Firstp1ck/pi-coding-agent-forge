@@ -105,6 +105,7 @@ function makeInitialState(catalogId, initialWorkspaceId, timestampIso) {
     automaticDraft: null,
     pendingNamedSave: null,
     pendingSwitch: null,
+    lastCommittedSwitch: null,
   };
 }
 
@@ -369,8 +370,24 @@ function validatePendingSwitch(pending) {
   if (pending.outgoingSnapshot !== undefined && pending.outgoingSnapshot !== null && !validateSnapshotShape(pending.outgoingSnapshot)) return false;
   if (pending.forceDiscardOutgoing !== undefined && typeof pending.forceDiscardOutgoing !== "boolean") return false;
   if (pending.outgoingName !== undefined && pending.outgoingName !== null && !isNonEmptyBoundedString(pending.outgoingName, MAX_WORKSPACE_NAME_LENGTH)) return false;
+  if (pending.lastPromotionId !== undefined && pending.lastPromotionId !== null && !isNonEmptyBoundedString(pending.lastPromotionId, 128)) return false;
   if (pending.stagedAutomaticDraft !== null && !validateAutomaticDraftShape(pending.stagedAutomaticDraft)) return false;
   if (pending.previousAutomaticDraft !== null && !validateAutomaticDraftShape(pending.previousAutomaticDraft)) return false;
+  return true;
+}
+
+function validateLastCommittedSwitch(entry) {
+  if (!isPlainObject(entry)) return false;
+  assertNoDraftData(entry, "stored lastCommittedSwitch");
+  if (!isNonEmptyBoundedString(entry.switchId, 128)) return false;
+  if (normalizeWorkspaceId(entry.fromWorkspaceId) !== entry.fromWorkspaceId) return false;
+  if (!Number.isSafeInteger(entry.fromActivationGeneration) || entry.fromActivationGeneration < 1) return false;
+  if (normalizeWorkspaceId(entry.workspaceId) !== entry.workspaceId) return false;
+  if (!Number.isSafeInteger(entry.activationGeneration) || entry.activationGeneration < 1) return false;
+  if (!Number.isSafeInteger(entry.revision) || entry.revision < 0) return false;
+  if (!isValidIsoTimestamp(entry.committedAt)) return false;
+  if (typeof entry.savedAutomaticDraft !== "boolean") return false;
+  if (entry.automaticDraftRevisionId !== null && !isNonEmptyBoundedString(entry.automaticDraftRevisionId, 128)) return false;
   return true;
 }
 
@@ -489,6 +506,11 @@ function validatePersistedState(raw, expectedCatalogId) {
     if (raw.pendingSwitch !== null && raw.pendingSwitch !== undefined) {
       if (!validatePendingSwitch(raw.pendingSwitch)) {
         return { ok: false, code: "CORRUPT_STORE", message: "Invalid pendingSwitch" };
+      }
+    }
+    if (raw.lastCommittedSwitch !== null && raw.lastCommittedSwitch !== undefined) {
+      if (!validateLastCommittedSwitch(raw.lastCommittedSwitch)) {
+        return { ok: false, code: "CORRUPT_STORE", message: "Invalid lastCommittedSwitch" };
       }
     }
     if (countDistinctRecords(raw) > MAX_STORE_RECORDS) {
@@ -669,6 +691,7 @@ export function createSidebarOrganizationStore({
   let degraded = false;
   let degradedErrorCode = null;
   let degradedErrorMessage = null;
+  let pendingSwitchRecovery = null;
   let acceptingWrites = true;
   let shutdownDeadline = null;
   const admittedOperations = new Set();
@@ -711,16 +734,32 @@ export function createSidebarOrganizationStore({
     };
   }
 
-  function enterDegraded(code, message) {
+  function isPermanentDegradedCode(code) {
+    return code === "CORRUPT_STORE" || code === "UNSUPPORTED_VERSION" || code === "FOREIGN_CATALOG";
+  }
+
+  function enterDegraded(code, message, { switchRecovery = undefined } = {}) {
     degraded = true;
     degradedErrorCode = code;
     degradedErrorMessage = message;
+    if (isPermanentDegradedCode(code)) {
+      pendingSwitchRecovery = null;
+    } else if (switchRecovery !== undefined) {
+      pendingSwitchRecovery = switchRecovery;
+    }
   }
 
   function clearDegraded() {
     degraded = false;
     degradedErrorCode = null;
     degradedErrorMessage = null;
+    pendingSwitchRecovery = null;
+  }
+
+  function retireAllUndoTickets() {
+    for (const ticket of undoTickets.values()) {
+      ticket.retired = true;
+    }
   }
 
   function assertNotDegraded() {
@@ -899,7 +938,12 @@ export function createSidebarOrganizationStore({
     return { writeResult, cleanupError };
   }
 
-  function runSerializedWrite(operation, { allowDuringShutdown = false, admitted = false, timeoutMs } = {}) {
+  function runSerializedWrite(operation, {
+    allowDuringShutdown = false,
+    admitted = false,
+    timeoutMs,
+    onPersistError = null,
+  } = {}) {
     if (!admitted) {
       assertWritable({ allowDuringShutdown });
     } else {
@@ -929,12 +973,24 @@ export function createSidebarOrganizationStore({
           return outcome.result;
         }
         const nextState = outcome?.nextState || workingState;
-        const { cleanupError: writeCleanupError } = await persistCandidateState(nextState);
-        outcome?.onCommitted?.();
-        if (writeCleanupError && outcome?.result && typeof outcome.result === "object") {
-          outcome.result.cleanupError = writeCleanupError;
+        try {
+          const { cleanupError: writeCleanupError } = await persistCandidateState(nextState);
+          outcome?.onCommitted?.();
+          if (writeCleanupError && outcome?.result && typeof outcome.result === "object") {
+            outcome.result.cleanupError = writeCleanupError;
+          }
+          return outcome?.result;
+        } catch (persistError) {
+          if (typeof onPersistError === "function") {
+            return await onPersistError(persistError, {
+              workingState,
+              nextState,
+              outcome,
+              existedOnDisk: !disk.missing,
+            });
+          }
+          throw persistError;
         }
-        return outcome?.result;
       }, {
         ...lockOptions(timeoutMs),
         onCleanupError: (err) => {
@@ -955,6 +1011,327 @@ export function createSidebarOrganizationStore({
       }).catch(() => {});
     }
     return tracked;
+  }
+
+  /**
+   * Single shared rollback rule for clearing a staged `pendingSwitch` across
+   * restart recovery (`open()`), in-process commit-failure reconciliation,
+   * explicit switch aborts, and deferred recovery.
+   */
+  function applyPendingSwitchRollback(candidate, {
+    recoverOutgoing = true,
+    preserveStagedAutomaticDraft = true,
+    bumpActivationGeneration = true,
+    bumpRevisionOnClear = true,
+  } = {}) {
+    const pending = candidate?.pendingSwitch;
+    if (!pending) return null;
+
+    const recoveredOutgoing = pending.outgoingSnapshot || pending.stagedAutomaticDraft?.snapshot || null;
+    let recoveredOutgoingSnapshot = false;
+    let savedRecoveredAutomaticDraft = false;
+
+    // Recover captured outgoing membership/layout onto the source working copy
+    // before clearing pendingSwitch so stopped tabs (including newly opened
+    // unsaved members) are never dropped, while never committing a phantom
+    // destination or modifying named saves.
+    if (recoverOutgoing && recoveredOutgoing && candidate.activeWorkingCopy.workspaceId === pending.fromWorkspaceId) {
+      const wc = candidate.activeWorkingCopy;
+      wc.openMembers = structuredClone(recoveredOutgoing.openMembers || []);
+      wc.groups = structuredClone(recoveredOutgoing.groups || []);
+      wc.activeTabId = recoveredOutgoing.activeTabId ?? null;
+      wc.hasLocalDraftsHint = recoveredOutgoing.hasLocalDraftsHint === true;
+      wc.baselineMemberIdMap = {};
+      if (!wc.explicitClears) wc.explicitClears = {};
+      for (const [key, rec] of Object.entries(recoveredOutgoing.records || {})) {
+        if (!rec) continue;
+        const existing = wc.records[key];
+        if (!existing || (Number.isSafeInteger(rec.revision) && rec.revision > (existing.revision ?? 0))) {
+          wc.records[key] = structuredClone(rec);
+        }
+        reconcileExplicitClearAfterMutation(wc, key, wc.records[key]);
+      }
+      for (const [key, clearEntry] of Object.entries(recoveredOutgoing.explicitClears || {})) {
+        if (!clearEntry) continue;
+        if (!wc.explicitClears[key] && !wc.records[key]) {
+          wc.explicitClears[key] = structuredClone(clearEntry);
+        }
+      }
+      if (pending.stagedAutomaticDraft) {
+        wc.dirty = true;
+      }
+      wc.recoveredInterruptedOutgoing = true;
+      wc.updatedAt = nowIso(now);
+      recoveredOutgoingSnapshot = true;
+    }
+
+    // Preserve the staged outgoing draft into the single automatic draft slot
+    // only for non-draft targets; when the user selected the existing automatic
+    // draft, retain that selected slot intact while activeWorkingCopy holds the
+    // recovered outgoing snapshot.
+    if (
+      preserveStagedAutomaticDraft
+      && pending.toTargetKind !== "automatic_draft"
+      && pending.stagedAutomaticDraft
+      && !pending.forceDiscardOutgoing
+    ) {
+      const trial = structuredClone(candidate);
+      trial.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
+      trial.pendingSwitch = null;
+      if (countDistinctRecords(trial) <= maxStoreRecords) {
+        candidate.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
+        savedRecoveredAutomaticDraft = true;
+      }
+    }
+
+    candidate.pendingSwitch = null;
+    if (bumpActivationGeneration) {
+      candidate.activationGeneration += 1;
+    }
+    if (bumpRevisionOnClear || savedRecoveredAutomaticDraft || recoveredOutgoingSnapshot) {
+      candidate.revision += 1;
+    }
+
+    return {
+      switchId: pending.switchId,
+      resolution: "rolled_back_to_source",
+      fromWorkspaceId: pending.fromWorkspaceId,
+      toTargetKind: pending.toTargetKind,
+      toTargetId: pending.toTargetId ?? null,
+      recoveredOutgoingSnapshot,
+      savedRecoveredAutomaticDraft,
+      preservedAutomaticDraft: Boolean(candidate.automaticDraft),
+    };
+  }
+
+  function buildCommitSwitchResult(committedState, {
+    switchId,
+    destination = null,
+    reconciledAfterError = false,
+  } = {}) {
+    const wc = committedState.activeWorkingCopy;
+    const effectiveDestination = destination ? structuredClone(destination) : {
+      targetKind: wc.loadedOriginActivationGeneration !== null
+        ? "automatic_draft"
+        : (wc.sourceNamedWorkspaceId ? "named" : "new_workspace"),
+      workspaceId: committedState.activeWorkspaceId,
+      name: "",
+      savedAt: wc.createdAt || wc.updatedAt || nowIso(now),
+      revisionId: wc.loadedRevisionId ?? null,
+      sourceNamedWorkspaceId: wc.sourceNamedWorkspaceId ?? null,
+      sourceNamedRevisionId: wc.sourceNamedRevisionId ?? null,
+      loadedOriginActivationGeneration: wc.loadedOriginActivationGeneration ?? null,
+      legacyV1Only: false,
+      hasLocalDraftsHint: wc.hasLocalDraftsHint === true,
+      records: structuredClone(wc.records || {}),
+      explicitClears: structuredClone(wc.explicitClears || {}),
+      openMembers: structuredClone(wc.openMembers || []),
+      groups: structuredClone(wc.groups || []),
+      activeTabId: wc.activeTabId ?? null,
+    };
+    return {
+      ok: true,
+      committed: true,
+      ...(reconciledAfterError ? { reconciledAfterError: true } : {}),
+      switchId,
+      workspaceId: committedState.activeWorkspaceId,
+      activationGeneration: committedState.activationGeneration,
+      loadedRevisionId: wc.loadedRevisionId ?? null,
+      loadedOriginActivationGeneration: wc.loadedOriginActivationGeneration ?? null,
+      revision: committedState.revision,
+      destination: effectiveDestination,
+      automaticDraft: automaticDraftSummary(committedState.automaticDraft),
+      savedAutomaticDraft: Boolean(committedState.lastCommittedSwitch?.switchId === switchId
+        ? committedState.lastCommittedSwitch.savedAutomaticDraft
+        : false),
+    };
+  }
+
+  /**
+   * Reconciles durable switch state on disk while holding the store lock.
+   *
+   * Decides whether a transaction committed, remains staged (requiring unified
+   * rollback), was already resolved/superseded, or cannot be verified (entering
+   * recoverable degraded mode without clobbering files).
+   */
+  async function reconcileSwitchOnDiskLocked(disk, context = {}, {
+    allowRollback = true,
+    rollbackOptions = null,
+  } = {}) {
+    const phase = context.phase || "commit";
+    const switchId = context.switchId || null;
+
+    if (!disk.ok) {
+      if (isPermanentDegradedCode(disk.code)) {
+        enterDegraded(disk.code, disk.message);
+        return { outcome: "degraded", code: disk.code, message: disk.message, recoverable: false };
+      }
+      enterDegraded("SWITCH_RECOVERY_REQUIRED", disk.message, { switchRecovery: context });
+      return { outcome: "degraded", code: "SWITCH_RECOVERY_REQUIRED", message: disk.message, recoverable: true };
+    }
+
+    if (disk.missing) {
+      if (phase === "stage") {
+        clearDegraded();
+        return { outcome: "not_staged", state };
+      }
+      const message = "Sidebar store file is unavailable during switch reconciliation";
+      enterDegraded("SWITCH_RECOVERY_REQUIRED", message, { switchRecovery: context });
+      return { outcome: "degraded", code: "SWITCH_RECOVERY_REQUIRED", message, recoverable: true };
+    }
+
+    const diskState = disk.state;
+
+    if (phase === "stage") {
+      if (switchId && diskState.pendingSwitch?.switchId === switchId) {
+        if (!allowRollback) {
+          state = structuredClone(diskState);
+          loaded = true;
+          clearDegraded();
+          return { outcome: "staged", state: diskState };
+        }
+        // Deferred recovery of an uncertain staging write (no tabs were stopped):
+        // fall through to the unified pendingSwitch rollback path below.
+      } else {
+        state = structuredClone(diskState);
+        loaded = true;
+        clearDegraded();
+        if (!diskState.pendingSwitch) {
+          return { outcome: "not_staged", state: diskState };
+        }
+        return { outcome: "other_switch_in_progress", state: diskState };
+      }
+    }
+
+    if (phase === "promote") {
+      state = structuredClone(diskState);
+      loaded = true;
+      clearDegraded();
+      if (
+        switchId
+        && diskState.pendingSwitch?.switchId === switchId
+        && context.promotionId
+        && diskState.pendingSwitch?.lastPromotionId === context.promotionId
+      ) {
+        return { outcome: "promoted", state: diskState };
+      }
+      if (switchId && diskState.pendingSwitch?.switchId === switchId) {
+        return { outcome: "not_promoted", state: diskState };
+      }
+      return { outcome: "superseded", state: diskState };
+    }
+
+    // Check durable commit identity first: switchId + activation + revision.
+    const lastCommitted = diskState.lastCommittedSwitch || null;
+    if (phase !== "abort" && switchId && !diskState.pendingSwitch && lastCommitted?.switchId === switchId) {
+      state = structuredClone(diskState);
+      loaded = true;
+      clearDegraded();
+      retireAllUndoTickets();
+      const expected = context.expectedCommit || null;
+      const matchesActiveActivation = (!expected?.workspaceId || diskState.activeWorkspaceId === expected.workspaceId)
+        && (!expected?.activationGeneration || diskState.activationGeneration === expected.activationGeneration)
+        && (!Number.isSafeInteger(expected?.revision) || diskState.revision >= expected.revision);
+      const report = {
+        switchId,
+        resolution: matchesActiveActivation ? "reconciled_committed" : "reconciled_committed_superseded",
+        workspaceId: diskState.activeWorkspaceId,
+        activationGeneration: diskState.activationGeneration,
+        revision: diskState.revision,
+        preservedAutomaticDraft: Boolean(diskState.automaticDraft),
+      };
+      lastRecoveryReport = {
+        recoveredNamedSave: null,
+        recoveredSwitch: report,
+        degradedReason: null,
+      };
+      return {
+        outcome: matchesActiveActivation ? "committed" : "committed_superseded",
+        state: diskState,
+        report,
+      };
+    }
+
+    if (diskState.pendingSwitch) {
+      if (switchId && diskState.pendingSwitch.switchId !== switchId) {
+        state = structuredClone(diskState);
+        loaded = true;
+        clearDegraded();
+        return { outcome: "other_switch_in_progress", state: diskState };
+      }
+      if (!allowRollback) {
+        state = structuredClone(diskState);
+        loaded = true;
+        return { outcome: "pending", state: diskState };
+      }
+
+      const effectiveRollbackOptions = rollbackOptions || {
+        recoverOutgoing: true,
+        preserveStagedAutomaticDraft: true,
+        bumpActivationGeneration: true,
+        bumpRevisionOnClear: true,
+      };
+      const rolledBack = structuredClone(diskState);
+      const report = applyPendingSwitchRollback(rolledBack, effectiveRollbackOptions);
+      try {
+        await persistCandidateState(rolledBack);
+        if (effectiveRollbackOptions.bumpActivationGeneration) {
+          retireAllUndoTickets();
+        }
+        lastRecoveryReport = {
+          recoveredNamedSave: null,
+          recoveredSwitch: report,
+          degradedReason: null,
+        };
+        return { outcome: "rolled_back", state: rolledBack, report };
+      } catch (rollbackError) {
+        // Re-read once in case the rollback rename landed before throwing.
+        const recheck = await readDiskState();
+        if (
+          recheck.ok
+          && !recheck.missing
+          && !recheck.state.pendingSwitch
+          && recheck.state.activationGeneration === rolledBack.activationGeneration
+          && recheck.state.revision >= rolledBack.revision
+        ) {
+          state = structuredClone(recheck.state);
+          loaded = true;
+          clearDegraded();
+          if (effectiveRollbackOptions.bumpActivationGeneration) {
+            retireAllUndoTickets();
+          }
+          lastRecoveryReport = {
+            recoveredNamedSave: null,
+            recoveredSwitch: report,
+            degradedReason: null,
+          };
+          return { outcome: "rolled_back", state: recheck.state, report };
+        }
+        if (!recheck.ok && isPermanentDegradedCode(recheck.code)) {
+          enterDegraded(recheck.code, recheck.message);
+          return { outcome: "degraded", code: recheck.code, message: recheck.message, recoverable: false, cause: rollbackError };
+        }
+        const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+        enterDegraded("SWITCH_RECOVERY_REQUIRED", message, { switchRecovery: context });
+        return { outcome: "degraded", code: "SWITCH_RECOVERY_REQUIRED", message, recoverable: true, cause: rollbackError };
+      }
+    }
+
+    // No pendingSwitch on disk and not committed under this switchId.
+    state = structuredClone(diskState);
+    loaded = true;
+    clearDegraded();
+    if (phase === "abort") {
+      return { outcome: "aborted", state: diskState };
+    }
+    if (
+      Number.isSafeInteger(context.fromActivationGeneration)
+      && diskState.activationGeneration > context.fromActivationGeneration
+    ) {
+      retireAllUndoTickets();
+      return { outcome: "superseded", state: diskState };
+    }
+    return { outcome: "already_cleared", state: diskState };
   }
 
   /**
@@ -1049,72 +1426,12 @@ export function createSidebarOrganizationStore({
     }
 
     if (candidate.pendingSwitch) {
-      const pending = candidate.pendingSwitch;
-      const recoveredOutgoing = pending.outgoingSnapshot || pending.stagedAutomaticDraft?.snapshot || null;
-      let recoveredOutgoingSnapshot = false;
-      let savedRecoveredAutomaticDraft = false;
-
-      // Recover the captured outgoing membership/layout onto the source working copy
-      // BEFORE clearing pendingSwitch so tabs stopped before a crash (including newly
-      // opened unsaved members) are never dropped on restart, while never committing a
-      // phantom destination or modifying named saves.
-      if (recoveredOutgoing && candidate.activeWorkingCopy.workspaceId === pending.fromWorkspaceId) {
-        const wc = candidate.activeWorkingCopy;
-        wc.openMembers = structuredClone(recoveredOutgoing.openMembers || []);
-        wc.groups = structuredClone(recoveredOutgoing.groups || []);
-        wc.activeTabId = recoveredOutgoing.activeTabId ?? null;
-        wc.hasLocalDraftsHint = recoveredOutgoing.hasLocalDraftsHint === true;
-        wc.baselineMemberIdMap = {};
-        if (!wc.explicitClears) wc.explicitClears = {};
-        for (const [key, rec] of Object.entries(recoveredOutgoing.records || {})) {
-          if (!rec) continue;
-          const existing = wc.records[key];
-          if (!existing || (Number.isSafeInteger(rec.revision) && rec.revision > (existing.revision ?? 0))) {
-            wc.records[key] = structuredClone(rec);
-          }
-          reconcileExplicitClearAfterMutation(wc, key, wc.records[key]);
-        }
-        for (const [key, clearEntry] of Object.entries(recoveredOutgoing.explicitClears || {})) {
-          if (!clearEntry) continue;
-          if (!wc.explicitClears[key] && !wc.records[key]) {
-            wc.explicitClears[key] = structuredClone(clearEntry);
-          }
-        }
-        if (pending.stagedAutomaticDraft) {
-          wc.dirty = true;
-        }
-        wc.recoveredInterruptedOutgoing = true;
-        wc.updatedAt = nowIso(now);
-        recoveredOutgoingSnapshot = true;
-      }
-
-      // Preserve the staged outgoing draft into the single automatic draft slot ONLY
-      // for non-draft targets; when the user selected the existing automatic draft,
-      // retain that selected slot intact while activeWorkingCopy holds the recovered
-      // outgoing snapshot.
-      if (pending.toTargetKind !== "automatic_draft" && pending.stagedAutomaticDraft && !pending.forceDiscardOutgoing) {
-        const trial = structuredClone(candidate);
-        trial.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
-        trial.pendingSwitch = null;
-        if (countDistinctRecords(trial) <= maxStoreRecords) {
-          candidate.automaticDraft = structuredClone(pending.stagedAutomaticDraft);
-          savedRecoveredAutomaticDraft = true;
-        }
-      }
-
-      candidate.pendingSwitch = null;
-      candidate.activationGeneration += 1;
-      candidate.revision += 1;
-      report.recoveredSwitch = {
-        switchId: pending.switchId,
-        resolution: "rolled_back_to_source",
-        fromWorkspaceId: pending.fromWorkspaceId,
-        toTargetKind: pending.toTargetKind,
-        toTargetId: pending.toTargetId ?? null,
-        recoveredOutgoingSnapshot,
-        savedRecoveredAutomaticDraft,
-        preservedAutomaticDraft: Boolean(candidate.automaticDraft),
-      };
+      report.recoveredSwitch = applyPendingSwitchRollback(candidate, {
+        recoverOutgoing: true,
+        preserveStagedAutomaticDraft: true,
+        bumpActivationGeneration: true,
+        bumpRevisionOnClear: true,
+      });
       mutated = true;
     }
 
@@ -1122,6 +1439,177 @@ export function createSidebarOrganizationStore({
       await persistCandidateState(candidate);
     }
     return { ok: true, mutated, report, timeoutMs };
+  }
+
+  /**
+   * Reconciles and recovers any uncertain or interrupted workspace switch under
+   * the store lock using the same rollback rules as restart recovery.
+   *
+   * Never clears permanent corruption/version-mismatch degraded states and never
+   * clobbers files when I/O remains unavailable.
+   */
+  async function recoverPendingSwitch(contextOverride = null, { timeoutMs } = {}) {
+    if (degraded && !pendingSwitchRecovery) {
+      return {
+        ok: false,
+        status: "degraded",
+        recovered: false,
+        code: degradedErrorCode || "STORE_READ_ONLY",
+        message: degradedErrorMessage || "Sidebar store is degraded",
+        recoverable: false,
+      };
+    }
+
+    const effectiveContext = contextOverride && typeof contextOverride === "object"
+      ? {
+          ...(pendingSwitchRecovery || {}),
+          ...contextOverride,
+          ...(pendingSwitchRecovery?.expectedCommit || contextOverride?.expectedCommit
+            ? {
+                expectedCommit: {
+                  ...(contextOverride.expectedCommit || {}),
+                  ...(pendingSwitchRecovery?.expectedCommit || {}),
+                },
+              }
+            : {}),
+        }
+      : (pendingSwitchRecovery || (state.pendingSwitch
+          ? {
+              switchId: state.pendingSwitch.switchId,
+              phase: "commit",
+              fromWorkspaceId: state.pendingSwitch.fromWorkspaceId,
+              fromActivationGeneration: state.pendingSwitch.fromActivationGeneration,
+            }
+          : null));
+
+    if (!effectiveContext) {
+      return {
+        ok: true,
+        status: "ready",
+        recovered: false,
+        resolution: "clean",
+        workspaceId: state.activeWorkspaceId,
+        activationGeneration: state.activationGeneration,
+        revision: state.revision,
+      };
+    }
+
+    const rollbackOptions = effectiveContext.phase === "stage"
+      ? {
+          recoverOutgoing: false,
+          preserveStagedAutomaticDraft: false,
+          bumpActivationGeneration: false,
+          bumpRevisionOnClear: false,
+        }
+      : effectiveContext.phase === "abort"
+        ? {
+            recoverOutgoing: effectiveContext.recoverOutgoing === true,
+            preserveStagedAutomaticDraft: effectiveContext.preserveStagedAutomaticDraft === true,
+            bumpActivationGeneration: effectiveContext.bumpActivationGeneration === true,
+            bumpRevisionOnClear: false,
+          }
+        : {
+            recoverOutgoing: true,
+            preserveStagedAutomaticDraft: true,
+            bumpActivationGeneration: true,
+            bumpRevisionOnClear: true,
+          };
+
+    try {
+      return await enqueueFileMutation(storageFile, () => withPrivateFileLock(storageFile, async () => {
+        if (degraded && !pendingSwitchRecovery) {
+          return {
+            ok: false,
+            status: "degraded",
+            recovered: false,
+            code: degradedErrorCode || "STORE_READ_ONLY",
+            message: degradedErrorMessage || "Sidebar store is degraded",
+            recoverable: false,
+          };
+        }
+        const disk = await readDiskState();
+        const rec = await reconcileSwitchOnDiskLocked(disk, effectiveContext, {
+          allowRollback: true,
+          rollbackOptions,
+        });
+        if (rec.outcome === "degraded") {
+          return {
+            ok: false,
+            status: "degraded",
+            recovered: false,
+            code: rec.code,
+            message: rec.message,
+            recoverable: rec.recoverable,
+          };
+        }
+        if (rec.outcome === "committed") {
+          return {
+            ok: true,
+            status: "ready",
+            recovered: true,
+            resolution: "committed",
+            report: rec.report,
+            commitResult: buildCommitSwitchResult(rec.state, {
+              switchId: effectiveContext.switchId,
+              destination: effectiveContext.destination || null,
+              reconciledAfterError: true,
+            }),
+            workspaceId: rec.state.activeWorkspaceId,
+            activationGeneration: rec.state.activationGeneration,
+            revision: rec.state.revision,
+          };
+        }
+        if (rec.outcome === "committed_superseded" || rec.outcome === "superseded") {
+          return {
+            ok: true,
+            status: "ready",
+            recovered: true,
+            resolution: rec.outcome,
+            report: rec.report || null,
+            workspaceId: rec.state.activeWorkspaceId,
+            activationGeneration: rec.state.activationGeneration,
+            revision: rec.state.revision,
+          };
+        }
+        if (rec.outcome === "rolled_back") {
+          return {
+            ok: true,
+            status: "ready",
+            recovered: true,
+            resolution: "rolled_back_to_source",
+            report: rec.report,
+            savedAutomaticDraft: Boolean(rec.report?.savedRecoveredAutomaticDraft),
+            workspaceId: rec.state.activeWorkspaceId,
+            activationGeneration: rec.state.activationGeneration,
+            revision: rec.state.revision,
+          };
+        }
+        return {
+          ok: true,
+          status: "ready",
+          recovered: rec.outcome !== "other_switch_in_progress",
+          resolution: rec.outcome,
+          workspaceId: rec.state.activeWorkspaceId,
+          activationGeneration: rec.state.activationGeneration,
+          revision: rec.state.revision,
+        };
+      }, lockOptions(timeoutMs)));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      enterDegraded("SWITCH_RECOVERY_REQUIRED", message, { switchRecovery: effectiveContext });
+      return {
+        ok: false,
+        status: "degraded",
+        recovered: false,
+        code: "SWITCH_RECOVERY_REQUIRED",
+        message,
+        recoverable: true,
+      };
+    }
+  }
+
+  function needsSwitchRecovery() {
+    return Boolean(pendingSwitchRecovery || (!degraded && state.pendingSwitch));
   }
 
   /**
@@ -1145,6 +1633,14 @@ export function createSidebarOrganizationStore({
     clearDegraded();
 
     if (state.pendingNamedSave || state.pendingSwitch) {
+      const switchContext = state.pendingSwitch
+        ? {
+            switchId: state.pendingSwitch.switchId,
+            phase: "commit",
+            fromWorkspaceId: state.pendingSwitch.fromWorkspaceId,
+            fromActivationGeneration: state.pendingSwitch.fromActivationGeneration,
+          }
+        : null;
       try {
         await enqueueFileMutation(storageFile, () => withPrivateFileLock(storageFile, async () => {
           const latest = await readDiskState();
@@ -1161,7 +1657,10 @@ export function createSidebarOrganizationStore({
           }
         }, lockOptions()));
       } catch (error) {
-        enterDegraded(error?.code || "RECOVERY_FAILED", error instanceof Error ? error.message : String(error));
+        const code = error?.code || "RECOVERY_FAILED";
+        enterDegraded(code, error instanceof Error ? error.message : String(error), {
+          switchRecovery: switchContext && !isPermanentDegradedCode(code) ? switchContext : undefined,
+        });
       }
     }
 
@@ -1185,6 +1684,7 @@ export function createSidebarOrganizationStore({
       loadedOriginActivationGeneration: state.activeWorkingCopy.loadedOriginActivationGeneration ?? null,
       loaded,
       hasAutomaticDraft: Boolean(state.automaticDraft),
+      pendingSwitchRecovery: Boolean(pendingSwitchRecovery),
       pendingRetirementCount: pendingRetirements.size,
       recoveryReport: lastRecoveryReport ? structuredClone(lastRecoveryReport) : null,
     };
@@ -3545,6 +4045,7 @@ export function createSidebarOrganizationStore({
       throw storeError(400, "INVALID_DRAFT_HINT", "localDraftsDirty must be a boolean");
     }
 
+    const switchId = `sw-${randomUUID()}`;
     return runSerializedWrite(async (workingState) => {
       assertEnvelopeContext({ boot: bootIdentity, catalogId, workspaceId, activationGeneration }, workingState, {
         requireBoot: false,
@@ -3737,7 +4238,6 @@ export function createSidebarOrganizationStore({
         }
       }
 
-      const switchId = `sw-${randomUUID()}`;
       const outgoingName = typeof outgoingContext.name === "string" && outgoingContext.name.trim()
         ? outgoingContext.name.trim().slice(0, MAX_WORKSPACE_NAME_LENGTH)
         : null;
@@ -3783,6 +4283,36 @@ export function createSidebarOrganizationStore({
           warnings,
         },
       };
+    }, {
+      onPersistError: async (persistError, { outcome }) => {
+        const disk = await readDiskState();
+        const rec = await reconcileSwitchOnDiskLocked(disk, {
+          switchId,
+          phase: "stage",
+          fromWorkspaceId: outcome?.result?.fromWorkspaceId || workspaceId,
+          fromActivationGeneration: outcome?.result?.fromActivationGeneration || activationGeneration,
+        }, { allowRollback: false });
+        if (rec.outcome === "staged") {
+          return { ...outcome.result, reconciledAfterError: true };
+        }
+        if (rec.outcome === "other_switch_in_progress") {
+          throw storeError(409, "SWITCH_IN_PROGRESS", "A workspace switch is already staged");
+        }
+        if (rec.outcome === "degraded") {
+          throw storeError(
+            503,
+            "STORE_READ_ONLY",
+            `Workspace switch staging outcome is uncertain; storage recovery required (${rec.message})`,
+            {
+              degradedErrorCode: rec.code,
+              uncertain: true,
+              recoverable: rec.recoverable,
+              originalErrorCode: persistError?.code || null,
+            },
+          );
+        }
+        throw persistError;
+      },
     });
   }
 
@@ -3907,6 +4437,7 @@ export function createSidebarOrganizationStore({
       return changed;
     };
 
+    const promotionId = `promo-${randomUUID()}`;
     return runSerializedWrite(async (workingState) => {
       const pending = workingState.pendingSwitch;
       if (!pending || pending.switchId !== switchId) {
@@ -4032,6 +4563,7 @@ export function createSidebarOrganizationStore({
         throw storeError(507, "STORAGE_LIMIT_EXCEEDED", `Sidebar store record limit (${maxStoreRecords}) reached`);
       }
 
+      pending.lastPromotionId = promotionId;
       workingState.revision += 1;
       return {
         commit: true,
@@ -4049,13 +4581,44 @@ export function createSidebarOrganizationStore({
           revision: workingState.revision,
         },
       };
+    }, {
+      onPersistError: async (persistError, { outcome }) => {
+        const disk = await readDiskState();
+        const rec = await reconcileSwitchOnDiskLocked(disk, {
+          switchId,
+          phase: "promote",
+          promotionId,
+        }, { allowRollback: false });
+        if (rec.outcome === "promoted") {
+          outcome?.onCommitted?.();
+          return { ...outcome.result, reconciledAfterError: true };
+        }
+        if (rec.outcome === "superseded") {
+          throw storeError(409, "SWITCH_NOT_FOUND", "Staged workspace switch was superseded");
+        }
+        if (rec.outcome === "degraded") {
+          throw storeError(
+            503,
+            "STORE_READ_ONLY",
+            `Workspace switch promotion outcome is uncertain; storage recovery required (${rec.message})`,
+            {
+              degradedErrorCode: rec.code,
+              uncertain: true,
+              recoverable: rec.recoverable,
+              originalErrorCode: persistError?.code || null,
+            },
+          );
+        }
+        throw persistError;
+      },
     });
   }
 
   /**
    * Commits a staged workspace switch in ONE atomic replacement: updates active
    * workspace pointer, increments activationGeneration (including A -> B -> A),
-   * replaces the automatic draft slot if staged, and clears pendingSwitch (§7a).
+   * replaces the automatic draft slot if staged, records durable commit identity,
+   * and clears pendingSwitch (§7a). Reconciles uncertain write errors under lock.
    */
   async function commitWorkspaceSwitch(switchId) {
     assertWritable();
@@ -4064,74 +4627,212 @@ export function createSidebarOrganizationStore({
     }
 
     return runAdmittedOperation(async () => {
+      let switchContext = {
+        switchId,
+        phase: "commit",
+        fromWorkspaceId: state.pendingSwitch?.switchId === switchId ? state.pendingSwitch.fromWorkspaceId : state.activeWorkspaceId,
+        fromActivationGeneration: state.pendingSwitch?.switchId === switchId ? state.pendingSwitch.fromActivationGeneration : state.activationGeneration,
+        destination: state.pendingSwitch?.switchId === switchId ? structuredClone(state.pendingSwitch.stagedDestination) : null,
+        expectedCommit: null,
+      };
+
       await testHooks.beforeSwitchCommit?.(switchId);
 
-      return runSerializedWrite(async (workingState) => {
-        const pending = workingState.pendingSwitch;
-        if (!pending || pending.switchId !== switchId) {
-          throw storeError(409, "SWITCH_NOT_FOUND", "No matching staged workspace switch found");
-        }
+      try {
+        return await runSerializedWrite(async (workingState) => {
+          const pending = workingState.pendingSwitch;
+          if (!pending || pending.switchId !== switchId) {
+            throw storeError(409, "SWITCH_NOT_FOUND", "No matching staged workspace switch found");
+          }
 
-        const timestamp = nowIso(now);
-        const dest = pending.stagedDestination;
-        const nextWorkspaceId = dest.workspaceId;
-        const nextGeneration = workingState.activationGeneration + 1;
+          const timestamp = nowIso(now);
+          const dest = pending.stagedDestination;
+          const nextWorkspaceId = dest.workspaceId;
+          const nextGeneration = workingState.activationGeneration + 1;
+          const nextRevision = workingState.revision + 1;
 
-        const loadedRevisionId = dest.revisionId ?? null;
-        const loadedOriginActivationGeneration = dest.targetKind === "automatic_draft"
-          && Number.isSafeInteger(dest.loadedOriginActivationGeneration)
-          && dest.loadedOriginActivationGeneration >= 1
-          ? dest.loadedOriginActivationGeneration
-          : null;
+          const loadedRevisionId = dest.revisionId ?? null;
+          const loadedOriginActivationGeneration = dest.targetKind === "automatic_draft"
+            && Number.isSafeInteger(dest.loadedOriginActivationGeneration)
+            && dest.loadedOriginActivationGeneration >= 1
+            ? dest.loadedOriginActivationGeneration
+            : null;
 
-        workingState.activeWorkspaceId = nextWorkspaceId;
-        workingState.activationGeneration = nextGeneration;
-        workingState.activeWorkingCopy = {
-          workspaceId: nextWorkspaceId,
-          createdAt: dest.savedAt || timestamp,
-          updatedAt: timestamp,
-          sourceNamedWorkspaceId: dest.sourceNamedWorkspaceId ?? null,
-          sourceNamedRevisionId: dest.sourceNamedRevisionId ?? null,
-          loadedRevisionId,
-          loadedOriginActivationGeneration,
-          dirty: false,
-          hasLocalDraftsHint: dest.hasLocalDraftsHint === true,
-          records: structuredClone(dest.records || {}),
-          explicitClears: structuredClone(dest.explicitClears || {}),
-          openMembers: structuredClone(dest.openMembers || []),
-          groups: structuredClone(dest.groups || []),
-          activeTabId: dest.activeTabId ?? null,
-          baselineMemberIdMap: {},
-        };
-        if (pending.stagedAutomaticDraft) {
-          workingState.automaticDraft = pending.stagedAutomaticDraft;
-        }
-        workingState.pendingSwitch = null;
-        workingState.revision += 1;
-
-        return {
-          commit: true,
-          nextState: workingState,
-          onCommitted: () => {
-            // Invalidate all prior Undo tickets ONLY after the activation change commits.
-            for (const ticket of undoTickets.values()) {
-              ticket.retired = true;
-            }
-          },
-          result: {
-            ok: true,
-            committed: true,
+          switchContext = {
             switchId,
+            phase: "commit",
+            fromWorkspaceId: pending.fromWorkspaceId,
+            fromActivationGeneration: pending.fromActivationGeneration,
+            destination: structuredClone(dest),
+            expectedCommit: {
+              workspaceId: nextWorkspaceId,
+              activationGeneration: nextGeneration,
+              revision: nextRevision,
+            },
+          };
+
+          workingState.activeWorkspaceId = nextWorkspaceId;
+          workingState.activationGeneration = nextGeneration;
+          workingState.activeWorkingCopy = {
             workspaceId: nextWorkspaceId,
-            activationGeneration: nextGeneration,
+            createdAt: dest.savedAt || timestamp,
+            updatedAt: timestamp,
+            sourceNamedWorkspaceId: dest.sourceNamedWorkspaceId ?? null,
+            sourceNamedRevisionId: dest.sourceNamedRevisionId ?? null,
             loadedRevisionId,
             loadedOriginActivationGeneration,
-            revision: workingState.revision,
-            destination: structuredClone(dest),
-            automaticDraft: automaticDraftSummary(workingState.automaticDraft),
+            dirty: false,
+            hasLocalDraftsHint: dest.hasLocalDraftsHint === true,
+            records: structuredClone(dest.records || {}),
+            explicitClears: structuredClone(dest.explicitClears || {}),
+            openMembers: structuredClone(dest.openMembers || []),
+            groups: structuredClone(dest.groups || []),
+            activeTabId: dest.activeTabId ?? null,
+            baselineMemberIdMap: {},
+          };
+          if (pending.stagedAutomaticDraft) {
+            workingState.automaticDraft = pending.stagedAutomaticDraft;
+          }
+          workingState.pendingSwitch = null;
+          workingState.revision = nextRevision;
+          workingState.lastCommittedSwitch = {
+            switchId,
+            fromWorkspaceId: pending.fromWorkspaceId,
+            fromActivationGeneration: pending.fromActivationGeneration,
+            workspaceId: nextWorkspaceId,
+            activationGeneration: nextGeneration,
+            revision: nextRevision,
+            committedAt: timestamp,
+            savedAutomaticDraft: Boolean(pending.stagedAutomaticDraft),
+            automaticDraftRevisionId: pending.stagedAutomaticDraft?.revisionId ?? null,
+          };
+
+          return {
+            commit: true,
+            nextState: workingState,
+            onCommitted: () => {
+              // Invalidate all prior Undo tickets ONLY after the activation change commits.
+              retireAllUndoTickets();
+            },
+            result: buildCommitSwitchResult(workingState, { switchId, destination: dest }),
+          };
+        }, {
+          admitted: true,
+          onPersistError: async (persistError) => {
+            const disk = await readDiskState();
+            const rec = await reconcileSwitchOnDiskLocked(disk, switchContext, {
+              allowRollback: true,
+              rollbackOptions: {
+                recoverOutgoing: true,
+                preserveStagedAutomaticDraft: true,
+                bumpActivationGeneration: true,
+                bumpRevisionOnClear: true,
+              },
+            });
+            if (rec.outcome === "committed") {
+              return buildCommitSwitchResult(rec.state, {
+                switchId,
+                destination: switchContext.destination,
+                reconciledAfterError: true,
+              });
+            }
+            if (rec.outcome === "committed_superseded" || rec.outcome === "superseded") {
+              throw storeError(
+                409,
+                "STALE_ACTIVATION",
+                "Workspace switch was superseded by a newer activation; refresh workspace state",
+                { reconciled: true, resolution: rec.outcome },
+              );
+            }
+            if (rec.outcome === "other_switch_in_progress") {
+              throw storeError(409, "SWITCH_IN_PROGRESS", "Another workspace switch is staged");
+            }
+            if (rec.outcome === "rolled_back") {
+              throw storeError(
+                persistError?.statusCode || 500,
+                persistError?.code || "SWITCH_COMMIT_FAILED",
+                persistError instanceof Error ? persistError.message : String(persistError),
+                {
+                  recovered: true,
+                  recoveryResolution: "rolled_back_to_source",
+                  recoveryReport: rec.report,
+                  savedAutomaticDraft: Boolean(rec.report?.savedRecoveredAutomaticDraft),
+                },
+              );
+            }
+            if (rec.outcome === "already_cleared") {
+              throw storeError(
+                persistError?.statusCode || 500,
+                persistError?.code || "SWITCH_COMMIT_FAILED",
+                persistError instanceof Error ? persistError.message : String(persistError),
+                {
+                  recovered: true,
+                  recoveryResolution: "already_cleared",
+                  savedAutomaticDraft: false,
+                },
+              );
+            }
+            throw storeError(
+              503,
+              "STORE_READ_ONLY",
+              `Workspace switch outcome is uncertain; storage recovery required (${rec.message})`,
+              {
+                degradedErrorCode: rec.code,
+                uncertain: true,
+                recoverable: rec.recoverable,
+                originalErrorCode: persistError?.code || null,
+              },
+            );
           },
-        };
-      }, { admitted: true });
+        });
+      } catch (error) {
+        if (error?.code === "SIMULATED_CRASH") throw error;
+        if (
+          error?.recovered === true
+          || error?.uncertain === true
+          || error?.reconciled === true
+          || error?.code === "SWITCH_NOT_FOUND"
+          || error?.code === "INVALID_SWITCH_ID"
+          || error?.code === "STALE_ACTIVATION"
+          || error?.code === "STORE_READ_ONLY"
+          || error?.code === "SWITCH_IN_PROGRESS"
+        ) {
+          throw error;
+        }
+        // Pre-lock or lock-timeout failure while pendingSwitch may still be on disk:
+        // reconcile under lock or enter recoverable degraded mode.
+        const rec = await recoverPendingSwitch(switchContext);
+        if (rec.ok && rec.resolution === "committed" && rec.commitResult) {
+          return rec.commitResult;
+        }
+        if (rec.ok && rec.resolution === "rolled_back_to_source") {
+          throw storeError(
+            error?.statusCode || 500,
+            error?.code || "SWITCH_COMMIT_FAILED",
+            error instanceof Error ? error.message : String(error),
+            {
+              recovered: true,
+              recoveryResolution: "rolled_back_to_source",
+              recoveryReport: rec.report,
+              savedAutomaticDraft: Boolean(rec.savedAutomaticDraft),
+            },
+          );
+        }
+        if (!rec.ok) {
+          throw storeError(
+            503,
+            "STORE_READ_ONLY",
+            `Workspace switch outcome is uncertain; storage recovery required (${rec.message})`,
+            {
+              degradedErrorCode: rec.code,
+              uncertain: true,
+              recoverable: rec.recoverable,
+              originalErrorCode: error?.code || null,
+            },
+          );
+        }
+        throw error;
+      }
     });
   }
 
@@ -4226,55 +4927,156 @@ export function createSidebarOrganizationStore({
         nextState: workingState,
         result: { ok: true, revision: workingState.revision, rebound },
       };
+    }, {
+      onPersistError: async (persistError) => {
+        const disk = await readDiskState();
+        if (disk.ok && !disk.missing) {
+          state = structuredClone(disk.state);
+          loaded = true;
+        }
+        throw persistError;
+      },
     });
   }
 
   /**
-   * Aborts a staged workspace switch without changing active workspace or
-   * activation generation (§7a). When `preserveStagedAutomaticDraft` is true
-   * (partial stop failure on a non-draft target), preserves the staged outgoing
-   * draft without ever overwriting a selected automatic draft that failed to load.
+   * Aborts a staged workspace switch using the shared rollback rule (§7a).
+   * When `preserveStagedAutomaticDraft` is true (partial stop failure on a
+   * non-draft target), preserves the staged outgoing draft without ever
+   * overwriting a selected automatic draft that failed to load.
    */
-  async function abortWorkspaceSwitch(switchId, { preserveStagedAutomaticDraft = false } = {}) {
+  async function abortWorkspaceSwitch(switchId, {
+    preserveStagedAutomaticDraft = false,
+    recoverOutgoing = false,
+    bumpActivationGeneration = false,
+  } = {}) {
     assertWritable();
     if (!isNonEmptyBoundedString(switchId, 128)) {
       throw storeError(400, "INVALID_SWITCH_ID", "switchId is required");
     }
-    return runSerializedWrite(async (workingState) => {
-      const pending = workingState.pendingSwitch;
-      if (!pending || pending.switchId !== switchId) {
+    const abortContext = {
+      switchId,
+      phase: "abort",
+      preserveStagedAutomaticDraft: preserveStagedAutomaticDraft === true,
+      recoverOutgoing: recoverOutgoing === true,
+      bumpActivationGeneration: bumpActivationGeneration === true,
+    };
+    const abortRollbackOptions = {
+      recoverOutgoing: recoverOutgoing === true,
+      preserveStagedAutomaticDraft: preserveStagedAutomaticDraft === true,
+      bumpActivationGeneration: bumpActivationGeneration === true,
+      bumpRevisionOnClear: false,
+    };
+    try {
+      return await runSerializedWrite(async (workingState) => {
+        const pending = workingState.pendingSwitch;
+        if (!pending || pending.switchId !== switchId) {
+          return {
+            commit: false,
+            result: {
+              ok: true,
+              aborted: false,
+              savedAutomaticDraft: false,
+              workspaceId: workingState.activeWorkspaceId,
+              activationGeneration: workingState.activationGeneration,
+              automaticDraft: automaticDraftSummary(workingState.automaticDraft),
+            },
+          };
+        }
+        const report = applyPendingSwitchRollback(workingState, abortRollbackOptions);
         return {
-          commit: false,
+          commit: true,
+          nextState: workingState,
+          onCommitted: () => {
+            if (bumpActivationGeneration === true) {
+              retireAllUndoTickets();
+            }
+          },
           result: {
             ok: true,
-            aborted: false,
-            savedAutomaticDraft: false,
+            aborted: true,
+            savedAutomaticDraft: Boolean(report?.savedRecoveredAutomaticDraft),
+            recoveredOutgoingSnapshot: Boolean(report?.recoveredOutgoingSnapshot),
             workspaceId: workingState.activeWorkspaceId,
             activationGeneration: workingState.activationGeneration,
             automaticDraft: automaticDraftSummary(workingState.automaticDraft),
           },
         };
+      }, {
+        onPersistError: async (persistError, { outcome }) => {
+          const disk = await readDiskState();
+          const rec = await reconcileSwitchOnDiskLocked(disk, abortContext, {
+            allowRollback: true,
+            rollbackOptions: abortRollbackOptions,
+          });
+          if (rec.outcome === "aborted") {
+            if (bumpActivationGeneration === true) {
+              retireAllUndoTickets();
+            }
+            return {
+              ok: true,
+              aborted: true,
+              reconciledAfterError: true,
+              savedAutomaticDraft: Boolean(outcome?.result?.savedAutomaticDraft && rec.state.automaticDraft),
+              recoveredOutgoingSnapshot: Boolean(outcome?.result?.recoveredOutgoingSnapshot),
+              workspaceId: rec.state.activeWorkspaceId,
+              activationGeneration: rec.state.activationGeneration,
+              automaticDraft: automaticDraftSummary(rec.state.automaticDraft),
+            };
+          }
+          if (rec.outcome === "rolled_back") {
+            return {
+              ok: true,
+              aborted: true,
+              reconciledAfterError: true,
+              savedAutomaticDraft: Boolean(rec.report?.savedRecoveredAutomaticDraft),
+              recoveredOutgoingSnapshot: Boolean(rec.report?.recoveredOutgoingSnapshot),
+              workspaceId: rec.state.activeWorkspaceId,
+              activationGeneration: rec.state.activationGeneration,
+              automaticDraft: automaticDraftSummary(rec.state.automaticDraft),
+            };
+          }
+          throw storeError(
+            503,
+            "STORE_READ_ONLY",
+            `Workspace switch abort outcome is uncertain; storage recovery required (${rec.message})`,
+            {
+              degradedErrorCode: rec.code,
+              uncertain: true,
+              recoverable: rec.recoverable,
+              originalErrorCode: persistError?.code || null,
+            },
+          );
+        },
+      });
+    } catch (error) {
+      if (error?.uncertain === true || error?.code === "STORE_READ_ONLY" || error?.code === "INVALID_SWITCH_ID") {
+        throw error;
       }
-      let savedAutomaticDraft = false;
-      if (preserveStagedAutomaticDraft === true && pending.stagedAutomaticDraft && pending.toTargetKind !== "automatic_draft") {
-        workingState.automaticDraft = pending.stagedAutomaticDraft;
-        workingState.revision += 1;
-        savedAutomaticDraft = true;
-      }
-      workingState.pendingSwitch = null;
-      return {
-        commit: true,
-        nextState: workingState,
-        result: {
+      const rec = await recoverPendingSwitch(abortContext);
+      if (rec.ok && (rec.resolution === "rolled_back_to_source" || rec.resolution === "aborted" || rec.resolution === "already_cleared")) {
+        return {
           ok: true,
           aborted: true,
-          savedAutomaticDraft,
-          workspaceId: workingState.activeWorkspaceId,
-          activationGeneration: workingState.activationGeneration,
-          automaticDraft: automaticDraftSummary(workingState.automaticDraft),
+          reconciledAfterError: true,
+          savedAutomaticDraft: Boolean(rec.savedAutomaticDraft),
+          workspaceId: rec.workspaceId,
+          activationGeneration: rec.activationGeneration,
+          automaticDraft: automaticDraftSummary(state.automaticDraft),
+        };
+      }
+      throw storeError(
+        503,
+        "STORE_READ_ONLY",
+        `Workspace switch abort outcome is uncertain; storage recovery required (${rec.message || (error instanceof Error ? error.message : String(error))})`,
+        {
+          degradedErrorCode: rec.code || "SWITCH_RECOVERY_REQUIRED",
+          uncertain: true,
+          recoverable: rec.recoverable !== false,
+          originalErrorCode: error?.code || null,
         },
-      };
-    });
+      );
+    }
   }
 
   /**
@@ -4416,6 +5218,8 @@ export function createSidebarOrganizationStore({
     commitWorkspaceSwitch,
     reconcileRestoredWorkspaceMembers,
     abortWorkspaceSwitch,
+    recoverPendingSwitch,
+    needsSwitchRecovery,
     beginShutdown,
   };
 }
