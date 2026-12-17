@@ -1916,11 +1916,28 @@ try {
     body: { tab: newSessionTitleTabId },
   });
   assert.equal(freshSession.status, 200, `new session should succeed: ${freshSession.body?.error || ""}`);
-  assert.equal(freshSession.body?.tab?.title, defaultNewSessionTabTitle, "new-session responses should immediately reset automatic terminal-tab titles");
-  assert.equal(freshSession.body?.tab?.titleSource, "default", "a reset title should be eligible for the new session's first-prompt naming");
-  assert.equal(freshSession.body?.tab?.conversationStarted, false, "the new session should reset conversation-title tracking");
-  const closeNewSessionTitleTab = await request("127.0.0.1", "/api/tabs/close", { method: "POST", body: { ids: [newSessionTitleTabId] } });
-  assert.equal(closeNewSessionTitleTab.status, 200, "new-session title test tab should close before later endpoint checks");
+  const freshSessionTabId = freshSession.body?.data?.nextTabId;
+  assert.ok(freshSessionTabId && freshSessionTabId !== newSessionTitleTabId, "normal project /api/new-session should open a separate thread");
+  assert.equal(freshSession.body?.data?.tab?.id, freshSessionTabId, "data.tab should describe the new thread");
+  assert.equal(freshSession.body?.data?.tab?.titleSource, "default", "the new thread should start with a default title eligible for first-prompt naming");
+  assert.equal(freshSession.body?.data?.tab?.conversationStarted, false, "the new thread should start with conversation-title tracking false");
+  assert.equal(freshSession.body?.data?.tab?.cwd, cwd, "the new thread should inherit the source tab's cwd");
+  assert.equal(freshSession.body?.data?.sourceTab?.id, newSessionTitleTabId, "data.sourceTab should identify the unchanged source tab");
+  assert.equal(freshSession.body?.data?.sourceTab?.title, autoNamedTab.body?.tab?.title, "source tab should keep its automatic title");
+  assert.equal(freshSession.body?.tab?.title, autoNamedTab.body?.tab?.title, "outer compatibility tab should preserve the unchanged source tab");
+  assert.equal(freshSession.body?.tab?.titleSource, "auto", "source tab should remain auto-named");
+  assert.equal(freshSession.body?.tab?.conversationStarted, true, "source tab should keep conversation-title tracking");
+  const explicitParentReplacement = await request("127.0.0.1", "/api/new-session", {
+    method: "POST",
+    body: { tab: newSessionTitleTabId, parentSession: "explicit-parent-session" },
+  });
+  assert.equal(explicitParentReplacement.status, 200, `explicit parentSession replacement should succeed: ${explicitParentReplacement.body?.error || ""}`);
+  assert.equal(explicitParentReplacement.body?.data?.nextTabId, undefined, "explicit parentSession should preserve in-place replacement");
+  assert.equal(explicitParentReplacement.body?.tab?.title, defaultNewSessionTabTitle, "in-place new-session responses should immediately reset automatic terminal-tab titles");
+  assert.equal(explicitParentReplacement.body?.tab?.titleSource, "default", "a reset title should be eligible for the new session's first-prompt naming");
+  assert.equal(explicitParentReplacement.body?.tab?.conversationStarted, false, "the replaced session should reset conversation-title tracking");
+  const closeNewSessionTitleTab = await request("127.0.0.1", "/api/tabs/close", { method: "POST", body: { ids: [newSessionTitleTabId, freshSessionTabId] } });
+  assert.equal(closeNewSessionTitleTab.status, 200, "new-session title test tabs should close before later endpoint checks");
 
   const forkSourceTab = await request("127.0.0.1", "/api/tabs", { method: "POST", body: { cwd, title: "fork-running-source" } });
   assert.equal(forkSourceTab.status, 201, `fork source tab should open: ${forkSourceTab.body?.error || ""}`);

@@ -4816,8 +4816,12 @@ function commandFromPost(pathname, body) {
     }
     case "/api/abort-bash":
       return { type: "abort_bash" };
-    case "/api/new-session":
-      return body.parentSession ? { type: "new_session", parentSession: String(body.parentSession) } : { type: "new_session" };
+    case "/api/new-session": {
+      const parentSession = body.parentSession !== undefined && body.parentSession !== null
+        ? String(body.parentSession).trim()
+        : "";
+      return parentSession ? { type: "new_session", parentSession } : { type: "new_session" };
+    }
     case "/api/model": {
       const provider = String(body.provider || "").trim();
       const modelId = String(body.modelId || "").trim();
@@ -7520,6 +7524,8 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
     compactionQueueDraining: false,
     cwdChangeInProgress: false,
     noProjectResetInProgress: false,
+    newSessionInProgress: false,
+    inPlaceReplacementInProgress: false,
     transitionGeneration: 0,
     transitionInFlight: null,
     closing: false,
@@ -7540,7 +7546,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, strictPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
@@ -7648,14 +7654,20 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
         console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
       }).finally(() => { tab.startupPrime = null; });
     } else {
-      await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
+      await primeTabRpc(tab, { strict: strictPrime || identity.workspaceKind === "no-project" });
     }
-    if (shutdownInProgress) throw shutdownLaunchError();
+    if (shutdownInProgress) {
+      if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
+      throw shutdownLaunchError();
+    }
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
-    if (error?.code === "STORE_SHUTTING_DOWN") throw error;
-    if (identity.workspaceKind === "no-project") {
-      await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected No Project tab: ${sanitizeError(cleanupError)}`));
+    if (error?.code === "STORE_SHUTTING_DOWN") {
+      if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
+      throw error;
+    }
+    if (strictPrime || identity.workspaceKind === "no-project") {
+      await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected tab: ${sanitizeError(cleanupError)}`));
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
     if (!tab.rpc.isRunning()) {
@@ -7668,7 +7680,10 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
   }
-  if (shutdownInProgress) throw shutdownLaunchError();
+  if (shutdownInProgress) {
+    if (!shutdownPreservesSessions) await discardTab(tab).catch(() => {});
+    throw shutdownLaunchError();
+  }
   if (sidebarOrganization) {
     if (resolvedOrgMode === "resume") {
       const recorded = await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
@@ -9104,6 +9119,8 @@ function resetAutomaticTabTitleForNewSession(tab) {
 function beginTabTransition(tab, kind) {
   if (!tab || tab.closing || !tabs.has(tab.id)) throw makeHttpError(409, `${tab?.title || "Tab"} is closing`);
   if (tab.noProjectResetInProgress) throw makeHttpError(409, "A new No Project conversation is already starting");
+  if (tab.newSessionInProgress) throw makeHttpError(409, "A new session is already starting from this thread");
+  if (tab.inPlaceReplacementInProgress) throw makeHttpError(409, `${tab.title} is replacing its session`);
   if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
   if (tab.transitionInFlight) {
     if (tab.transitionInFlight.kind === "cwd") throw makeHttpError(409, `${tab.title} is already changing its working folder`);
@@ -9138,22 +9155,170 @@ function directStopFailureDetail(stopResult) {
   return "the previous Pi process tree did not terminate cleanly";
 }
 
-async function createNoProjectResetTab(source) {
-  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
-  if (source.noProjectResetInProgress || source.cwdChangeInProgress || source.transitionInFlight || source.closing) {
-    throw makeHttpError(409, "A No Project session change is already in progress");
+function shouldOpenSeparateNewSessionTab(tab, { parentSession } = {}) {
+  if (!tab) return false;
+  if (tab.workspaceKind === "no-project") return true;
+  if (options.agent === "omp") return false;
+  return !parentSession;
+}
+
+async function createFreshConversationTab(source) {
+  if (!optionalFeatureStartupReady) {
+    throw makeHttpError(503, "Optional feature startup audit is still checking; retry after /api/health is ready");
   }
-  source.noProjectResetInProgress = true;
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+  if (!source || source.closing || tabs.get(source.id) !== source) {
+    throw makeHttpError(409, `${source?.title || "Tab"} is closing`);
+  }
+  const isNoProject = source.workspaceKind === "no-project";
+  if (
+    source.noProjectResetInProgress
+    || source.newSessionInProgress
+    || source.cwdChangeInProgress
+    || source.transitionInFlight
+    || source.inPlaceReplacementInProgress
+    || tabSessionBeingMutated(source)
+  ) {
+    throw makeHttpError(
+      409,
+      isNoProject
+        ? "A No Project session change is already in progress"
+        : "A new session is already starting from this thread",
+    );
+  }
+  if (isNoProject) source.noProjectResetInProgress = true;
+  source.newSessionInProgress = true;
+  const startTransitionGeneration = Number(source.transitionGeneration) || 0;
+  const startCwd = source.cwd;
+  const startWorkspaceKind = source.workspaceKind || null;
+  const startNoProjectId = source.noProjectId || null;
+  const startGitWorkspace = source.gitWorkspace ? structuredClone(source.gitWorkspace) : null;
+  const startOrgSnap = sidebarOrganization ? sidebarOrganization.captureTabIdentitySnapshot(source) : null;
+  const startActivation = sidebarOrganization ? sidebarOrganization.getCurrentActivation() : null;
+  let capturedSessionId = tabSessionId(source);
+  let capturedSessionKey = tabSessionPathKey(source);
+
+  const assertTransitionStillValid = (phase = "prepare") => {
+    if (shutdownInProgress) throw shutdownLaunchError();
+    if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
+    if (startActivation && sidebarOrganization) {
+      const nowActivation = sidebarOrganization.getCurrentActivation();
+      if (
+        nowActivation.workspaceId !== startActivation.workspaceId
+        || nowActivation.activationGeneration !== startActivation.activationGeneration
+      ) {
+        throw makeWorkspaceHttpError(409, "STALE_ACTIVATION", "Workspace activation changed before the new thread could launch.");
+      }
+    }
+    if (
+      source.closing
+      || tabs.get(source.id) !== source
+      || (Number(source.transitionGeneration) || 0) !== startTransitionGeneration
+    ) {
+      throw makeHttpError(409, `${source.title || "Thread"} changed or closed before the new thread could start.`);
+    }
+    if (
+      source.cwd !== startCwd
+      || (source.workspaceKind || null) !== startWorkspaceKind
+      || (source.noProjectId || null) !== startNoProjectId
+      || source.cwdChangeInProgress
+      || source.transitionInFlight
+      || source.inPlaceReplacementInProgress
+      || tabSessionBeingMutated(source)
+    ) {
+      throw makeHttpError(409, `${source.title || "Thread"} changed before the new thread could start.`);
+    }
+    if (startOrgSnap && sidebarOrganization) {
+      const nowSnap = sidebarOrganization.captureTabIdentitySnapshot(source);
+      if (!nowSnap || nowSnap.generation !== startOrgSnap.generation) {
+        throw makeHttpError(409, `${source.title || "Thread"} identity changed before the new thread could start.`);
+      }
+    }
+    if (capturedSessionId && tabSessionId(source) && tabSessionId(source) !== capturedSessionId) {
+      throw makeHttpError(409, `${source.title || "Thread"} session changed before the new thread could start.`);
+    }
+    if (capturedSessionKey && tabSessionPathKey(source) && tabSessionPathKey(source) !== capturedSessionKey) {
+      throw makeHttpError(409, `${source.title || "Thread"} session changed before the new thread could start.`);
+    }
+    if (phase === "spawn") {
+      enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
+      if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+        throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+      }
+      if (
+        source.lastState?.isStreaming
+        || source.lastState?.isCompacting
+        || (source.activity?.runStarted === true && source.activity?.isWorking === true)
+      ) {
+        throw makeHttpError(
+          409,
+          `Wait for the current agent run or compaction to finish before ${isNoProject ? "starting a new No Project conversation" : "starting a new conversation"}.`,
+        );
+      }
+    }
+  };
+
+  let createdTab = null;
   try {
     enforceNaturalConversationCommandAllowed(source, { type: "new_session" });
-    await requireIdleForSessionAction(source, "starting a new No Project conversation");
-    if (source.compactionQueueDraining || compactionQueueForTab(source).length) throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
-    await resolveNoProjectWorkspace(agentDir, source);
-    const next = await createTab({ freshNoProject: true });
-    return { nextTabId: next.id, tab: tabMeta(next), tabs: listTabs(), sourceTab: tabMeta(source) };
+    if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+      throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+    }
+    await requireIdleForSessionAction(
+      source,
+      isNoProject ? "starting a new No Project conversation" : "starting a new conversation",
+    );
+    assertTransitionStillValid("after-idle");
+    if (!capturedSessionId) capturedSessionId = tabSessionId(source);
+    if (!capturedSessionKey) capturedSessionKey = tabSessionPathKey(source);
+    if (source.compactionQueueDraining || compactionQueueForTab(source).length) {
+      throw makeHttpError(409, "Wait for queued compaction work before starting a new conversation");
+    }
+    if (isNoProject) {
+      await resolveNoProjectWorkspace(agentDir, source);
+      assertTransitionStillValid("after-resolve");
+    }
+    const next = await createTab({
+      ...(isNoProject
+        ? { freshNoProject: true }
+        : {
+            cwd: startCwd,
+            gitWorkspace: startGitWorkspace,
+          }),
+      organizationMode: "new",
+      strictPrime: true,
+      beforeLaunch: ({ phase }) => {
+        assertTransitionStillValid(phase);
+      },
+    });
+    createdTab = next;
+    assertTransitionStillValid("after-launch");
+    return {
+      nextTabId: next.id,
+      tab: tabMeta(next),
+      tabs: listTabs(),
+      sourceTab: tabMeta(source),
+      ...(sessionHistory ? { historyBoot: bootIdentity } : {}),
+      ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+    };
+  } catch (error) {
+    if (createdTab && tabs.get(createdTab.id) === createdTab) {
+      if (!(shutdownInProgress && shutdownPreservesSessions)) {
+        await discardTab(createdTab).catch((cleanupError) => {
+          console.warn(`failed to clean up aborted new-session tab: ${sanitizeError(cleanupError)}`);
+        });
+      }
+    }
+    throw error;
   } finally {
-    source.noProjectResetInProgress = false;
+    if (isNoProject) source.noProjectResetInProgress = false;
+    source.newSessionInProgress = false;
   }
+}
+
+async function createNoProjectResetTab(source) {
+  return createFreshConversationTab(source);
 }
 
 function responseWithTab(response, tab) {
@@ -10835,50 +11000,68 @@ async function runForkCommand(tab, target) {
 
 async function runCloneCommand(tab) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
-  await requireIdleForSessionAction(tab, "cloning the session");
-  invalidateTabMessagesCache(tab);
-  const previousFile = tabRestorableSessionFile(tab);
-  const replacement = sidebarOrganization?.beginInPlaceReplacement(tab) || null;
-  let response;
+  if (
+    !tab
+    || tab.closing
+    || tabs.get(tab.id) !== tab
+    || tab.transitionInFlight
+    || tab.cwdChangeInProgress
+    || tab.noProjectResetInProgress
+    || tab.newSessionInProgress
+    || tab.inPlaceReplacementInProgress
+    || tabSessionBeingMutated(tab)
+  ) {
+    throw makeHttpError(409, `${tab?.title || "Thread"} is changing. Try again when it has finished.`);
+  }
+  tab.inPlaceReplacementInProgress = true;
   try {
-    response = await tab.rpc.send({ type: "clone" });
-  } catch (error) {
-    sidebarOrganization?.abortInPlaceReplacement(tab);
-    throw error;
-  }
-  if (response.success === false) {
-    sidebarOrganization?.abortInPlaceReplacement(tab);
-    return response;
-  }
-  if (response.data?.cancelled) {
-    await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, { cancelled: true });
+    await requireIdleForSessionAction(tab, "cloning the session");
+    invalidateTabMessagesCache(tab);
+    const previousFile = tabRestorableSessionFile(tab);
+    const replacement = sidebarOrganization?.beginInPlaceReplacement(tab) || null;
+    let response;
+    try {
+      response = await tab.rpc.send({ type: "clone" });
+    } catch (error) {
+      sidebarOrganization?.abortInPlaceReplacement(tab);
+      throw error;
+    }
+    if (response.success === false) {
+      sidebarOrganization?.abortInPlaceReplacement(tab);
+      return response;
+    }
+    if (response.data?.cancelled) {
+      await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, { cancelled: true });
+      return rpcSuccess("clone", {
+        message: "Clone cancelled.",
+        result: response.data,
+        tab: tabMeta(tab),
+      });
+    }
+    const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+    if (state.ok) rememberTabState(tab, state.data);
+    else {
+      forgetTabState(tab);
+      tab.savedSessionProbe = null;
+    }
+    if (sessionHistory) {
+      sessionHistory.invalidate([previousFile, tabRestorableSessionFile(tab)]);
+    }
+    await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, {
+      cancelled: false,
+      followUpStateOk: state.ok,
+    });
+    if (sessionHistory) {
+      bumpHistoryVersion("saved");
+    }
     return rpcSuccess("clone", {
-      message: "Clone cancelled.",
+      message: "Cloned the current session.",
       result: response.data,
       tab: tabMeta(tab),
     });
+  } finally {
+    tab.inPlaceReplacementInProgress = false;
   }
-  const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-  if (state.ok) rememberTabState(tab, state.data);
-  else {
-    forgetTabState(tab);
-    tab.savedSessionProbe = null;
-  }
-  if (sessionHistory) {
-    sessionHistory.invalidate([previousFile, tabRestorableSessionFile(tab)]);
-  }
-  await sidebarOrganization?.completeInPlaceReplacement(tab, replacement, {
-    cancelled: false,
-    followUpStateOk: state.ok,
-  });
-  if (sessionHistory) {
-    bumpHistoryVersion("saved");
-  }
-  return rpcSuccess("clone", {
-    message: "Cloned the current session.",
-    result: response.data,
-    tab: tabMeta(tab),
-  });
 }
 
 /**
@@ -11299,12 +11482,16 @@ async function handleNativeSlashCommand(tab, body, req) {
     }
     case "new": {
       if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
-      if (tab.workspaceKind === "no-project") {
-        if (parsed.args) throw makeHttpError(400, "Use /new without arguments to start a No Project conversation");
-        const created = await createNoProjectResetTab(tab);
+      if (shouldOpenSeparateNewSessionTab(tab)) {
+        if (tab.workspaceKind === "no-project" && parsed.args) {
+          throw makeHttpError(400, "Use /new without arguments to start a No Project conversation");
+        }
+        const created = await createFreshConversationTab(tab);
         return respondNative("new", {
           status: "succeeded",
-          message: "Started a new No Project conversation in a new thread.",
+          message: tab.workspaceKind === "no-project"
+            ? "Started a new No Project conversation in a new thread."
+            : "Started a new session in a new thread.",
           ...created,
           refresh: ["tabs", "state"],
         });
@@ -11996,7 +12183,7 @@ async function deleteSavedSessionRequestData(body) {
     // While stopping, closing and the close transition belong to this delete.
     const ownClose = stopping && liveTab.transitionInFlight?.kind === "close";
     if ((!stopping && liveTab.closing) || (liveTab.transitionInFlight && !ownClose) ||
-        liveTab.cwdChangeInProgress || liveTab.noProjectResetInProgress) {
+        liveTab.cwdChangeInProgress || liveTab.noProjectResetInProgress || liveTab.newSessionInProgress || liveTab.inPlaceReplacementInProgress) {
       throw changed(`${liveTab.title} is changing. Try again when it has finished.`);
     }
     // Pi's own last word before the stop: a switch to another conversation
@@ -12153,7 +12340,7 @@ async function renameSessionTargetData(body) {
     if (tabSessionBeingMutated(tab)) {
       throw makeHttpError(409, "This conversation is being changed. Refresh and try again.");
     }
-    if (tab.transitionInFlight || tab.cwdChangeInProgress || tab.noProjectResetInProgress) {
+    if (tab.transitionInFlight || tab.cwdChangeInProgress || tab.noProjectResetInProgress || tab.newSessionInProgress || tab.inPlaceReplacementInProgress) {
       throw makeHttpError(409, `${tab.title} is changing. Try again when it has finished.`);
     }
     // Pi appends the new name to the file. Holding the path keeps a delete,
@@ -15165,12 +15352,27 @@ const server = createServer(async (req, res) => {
         }
         const tab = getRequestedTab(req, url, body);
         enforceNaturalConversationCommandAllowed(tab, command);
-        invalidateTabMessagesCache(tab);
-        if (command.type === "new_session" && tab.workspaceKind === "no-project") {
-          const created = await createNoProjectResetTab(tab);
+        if (command.type === "new_session" && shouldOpenSeparateNewSessionTab(tab, command)) {
+          const created = await createFreshConversationTab(tab);
           sendJson(res, 200, responseWithTab(rpcSuccess("new_session", created), tab));
           return;
         }
+        if (
+          command.type === "new_session"
+          && (
+            tab.closing
+            || tabs.get(tab.id) !== tab
+            || tab.transitionInFlight
+            || tab.cwdChangeInProgress
+            || tab.noProjectResetInProgress
+            || tab.newSessionInProgress
+            || tab.inPlaceReplacementInProgress
+            || tabSessionBeingMutated(tab)
+          )
+        ) {
+          throw makeHttpError(409, `${tab.title || "Thread"} is changing. Try again when it has finished.`);
+        }
+        invalidateTabMessagesCache(tab);
         if (command.type === "abort" || options.agent === "omp" && command.type === "new_session") await cancelPendingExtensionUiRequests(tab);
         const queuedForCompaction = maybeQueueCommandDuringCompaction(tab, command);
         if (queuedForCompaction) {
@@ -15187,63 +15389,68 @@ const server = createServer(async (req, res) => {
         const replacement = command.type === "new_session" && sidebarOrganization
           ? sidebarOrganization.beginInPlaceReplacement(tab)
           : null;
+        if (command.type === "new_session") tab.inPlaceReplacementInProgress = true;
         if (startsVisibleWork) {
           maybeNameTabForConversation(tab, command);
           markTabWorking(tab);
         }
         let response;
         try {
-          response = command.type === "set_thinking_level"
-            ? await setThinkingLevelForTab(tab, command.level)
-            : command.type === "bash"
-              ? await sendQueuedBashCommand(tab, command)
-              : await tab.rpc.send(command);
-        } catch (error) {
-          if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
-          if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
-            markTabIdle(tab);
+          try {
+            response = command.type === "set_thinking_level"
+              ? await setThinkingLevelForTab(tab, command.level)
+              : command.type === "bash"
+                ? await sendQueuedBashCommand(tab, command)
+                : await tab.rpc.send(command);
+          } catch (error) {
+            if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
+            if (startsVisibleWork && !wasWorkingBeforeSend && !tab.activity?.runStarted && isDefinitePreSendRpcError(error)) {
+              markTabIdle(tab);
+            }
+            throw error;
           }
-          throw error;
-        }
-        if (command.type === "bash" && response.success !== false) {
-          const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
-          if (trustWarning) response = { ...response, warnings: [trustWarning] };
-        }
-        if (response.success === false) {
-          if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
-          if (startsVisibleWork) markTabIdle(tab);
-        }
-        if (response.success !== false && command.type === "new_session") {
-          if (response.data?.cancelled === true) {
-            if (replacement) await sidebarOrganization.completeInPlaceReplacement(tab, replacement, { cancelled: true });
-          } else {
-            tab.conversationStarted = false;
-            resetAutomaticTabTitleForNewSession(tab);
-            forgetTabState(tab);
-            rememberTabState(tab, response.data);
-            clearPendingExtensionUiRequests(tab);
-            clearExtensionStatuses(tab);
-            clearExtensionWidgets(tab);
-            clearWebuiSubagents(tab);
-            resetNaturalConversationMode(tab);
-            resetCodexFastMode(tab);
-            await applyWebuiDefaultsToNewTab(tab);
-            if (replacement) {
-              const followUpState = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
-              if (followUpState.ok) rememberTabState(tab, followUpState.data);
-              else tab.savedSessionProbe = null;
-              if (sessionHistory) {
-                sessionHistory.invalidate([replacement.previousFile, tabRestorableSessionFile(tab)]);
-              }
-              await sidebarOrganization.completeInPlaceReplacement(tab, replacement, {
-                cancelled: false,
-                followUpStateOk: followUpState.ok,
-              });
-              if (sessionHistory && replacement.previousFile) {
-                bumpHistoryVersion("saved");
+          if (command.type === "bash" && response.success !== false) {
+            const trustWarning = remoteShellTrustWarning(req, networkStatus().open);
+            if (trustWarning) response = { ...response, warnings: [trustWarning] };
+          }
+          if (response.success === false) {
+            if (replacement) sidebarOrganization.abortInPlaceReplacement(tab);
+            if (startsVisibleWork) markTabIdle(tab);
+          }
+          if (response.success !== false && command.type === "new_session") {
+            if (response.data?.cancelled === true) {
+              if (replacement) await sidebarOrganization.completeInPlaceReplacement(tab, replacement, { cancelled: true });
+            } else {
+              tab.conversationStarted = false;
+              resetAutomaticTabTitleForNewSession(tab);
+              forgetTabState(tab);
+              rememberTabState(tab, response.data);
+              clearPendingExtensionUiRequests(tab);
+              clearExtensionStatuses(tab);
+              clearExtensionWidgets(tab);
+              clearWebuiSubagents(tab);
+              resetNaturalConversationMode(tab);
+              resetCodexFastMode(tab);
+              await applyWebuiDefaultsToNewTab(tab);
+              if (replacement) {
+                const followUpState = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
+                if (followUpState.ok) rememberTabState(tab, followUpState.data);
+                else tab.savedSessionProbe = null;
+                if (sessionHistory) {
+                  sessionHistory.invalidate([replacement.previousFile, tabRestorableSessionFile(tab)]);
+                }
+                await sidebarOrganization.completeInPlaceReplacement(tab, replacement, {
+                  cancelled: false,
+                  followUpStateOk: followUpState.ok,
+                });
+                if (sessionHistory && replacement.previousFile) {
+                  bumpHistoryVersion("saved");
+                }
               }
             }
           }
+        } finally {
+          if (command.type === "new_session") tab.inPlaceReplacementInProgress = false;
         }
         sendJson(res, response.success === false ? 400 : 200, responseWithTab(response, tab));
         return;

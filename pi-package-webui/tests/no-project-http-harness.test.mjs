@@ -192,8 +192,14 @@ await import(${JSON.stringify(pathToFileURL(fakePi).href)});
     assert.equal((await log(commandLog)).filter((entry) => entry.direction === "command" && entry.type === "new_session").length, 0, "No Project reset never sends new_session to any RPC");
     const projectReset = await post("/api/new-session", initial);
     assert.equal(projectReset.status, 200);
-    assert.equal(projectReset.body.data.nextTabId, undefined);
+    assert.equal(projectReset.body.data.nextTabId, projectReset.body.data.tab.id);
+    assert.notEqual(projectReset.body.data.tab.id, initial.id);
+    assert.equal(projectReset.body.data.sourceTab.id, initial.id);
+    assert.equal(projectReset.body.data.tab.cwd, project);
+    assert.notEqual(projectReset.body.data.tab.workspaceKind, "no-project");
     assert.equal(projectReset.body.tab.cwd, project);
+    assert.equal((await log(commandLog)).filter((entry) => entry.direction === "command" && entry.type === "new_session").length, 0, "separate project New session never sends new_session to any RPC");
+    assert.equal((await request("/api/tabs/close", { ids: [projectReset.body.data.tab.id] })).status, 200);
 
     const beforeFailure = (await tabs()).map(identity);
     const leavesBeforeFailure = await readdir(path.dirname(first.cwd));
