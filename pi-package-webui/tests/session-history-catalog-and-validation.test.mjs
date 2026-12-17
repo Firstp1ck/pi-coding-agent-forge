@@ -11,7 +11,7 @@ import {
   createSessionHistory,
   validateSavedSessionTarget,
 } from "../lib/server/session-history.mjs";
-import { scanSessionHistoryCatalog } from "../lib/server/session-history-scanner.mjs";
+import { FOLDER_CHECK_CONCURRENCY, scanSessionHistoryCatalog } from "../lib/server/session-history-scanner.mjs";
 
 function makeSessionContent({ id, cwd, prompt = "Hello task", name, ts = "2026-03-01T10:00:00.000Z" }) {
   const lines = [
@@ -1093,4 +1093,347 @@ test("validateTarget accepts configured symlink root inside canonical root in fl
       { ok: false, status: "unavailable", reason: "symlink" },
     );
   }
+});
+
+test("first relative segment starting with '..' is rejected consistently across discovery, disk cache, and bounded validation in both layouts", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-dotdot-prefix-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  const workCwd = path.join(base, "workspace");
+  await mkdir(workCwd);
+
+  // --- Flat layout: ..thread.jsonl rejected, valid siblings & alias retained ---
+  const flatRoot = path.join(base, "flat-sessions");
+  const flatConfigured = path.join(flatRoot, "configured");
+  const flatCacheFile = path.join(base, "flat-cache.v1.json");
+  await mkdir(flatRoot);
+  await symlink(flatRoot, flatConfigured, process.platform === "win32" ? "junction" : "dir");
+
+  const flatValid = path.join(flatRoot, "valid.jsonl");
+  const flatSingleDot = path.join(flatRoot, ".dot.jsonl");
+  const flatInnerDots = path.join(flatRoot, "a..b.jsonl");
+  const flatLeadingDotDot = path.join(flatRoot, "..thread.jsonl");
+  await writeFile(flatValid, makeSessionContent({ id: "flat-valid", cwd: workCwd, prompt: "Valid flat" }));
+  await writeFile(flatSingleDot, makeSessionContent({ id: "flat-dot", cwd: workCwd, prompt: "Single dot flat" }));
+  await writeFile(flatInnerDots, makeSessionContent({ id: "flat-inner-dots", cwd: workCwd, prompt: "Inner dots flat" }));
+  await writeFile(flatLeadingDotDot, makeSessionContent({ id: "flat-dotdot", cwd: workCwd, prompt: "Leading dotdot flat" }));
+  await delay(40);
+
+  const flatHistory = createSessionHistory({
+    root: flatConfigured,
+    customDir: flatConfigured,
+    cacheFile: flatCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  const flatCatalog = await flatHistory.listCatalog();
+  await flatHistory.flushCache();
+  assert.equal(flatCatalog.complete, true);
+  assert.deepEqual(
+    flatCatalog.sessions.map((entry) => entry.id).sort(),
+    ["flat-dot", "flat-inner-dots", "flat-valid"],
+    "flat discovery must reject ..thread.jsonl while retaining valid siblings",
+  );
+
+  // Bounded validation agrees for both canonical and configured-alias paths.
+  assert.equal(
+    (await flatHistory.validateTarget({ sessionPath: flatLeadingDotDot, sessionId: "flat-dotdot" })).ok,
+    false,
+  );
+  assert.equal(
+    (await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "..thread.jsonl"), sessionId: "flat-dotdot" })).ok,
+    false,
+  );
+  assert.equal(
+    (await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "valid.jsonl"), sessionId: "flat-valid" })).ok,
+    true,
+  );
+
+  // Poison disk cache with a well-formed entry for ..thread.jsonl; reload must reject it and rewrite cleanly.
+  const flatRawCache = JSON.parse(await readFile(flatCacheFile, "utf8"));
+  const flatValidRow = flatRawCache.entries.find((row) => path.basename(row[0]) === "valid.jsonl");
+  assert.ok(flatValidRow);
+  flatRawCache.entries.push([
+    canonicalSessionPath(flatLeadingDotDot),
+    flatValidRow[1],
+    {
+      path: canonicalSessionPath(flatLeadingDotDot),
+      id: "flat-dotdot",
+      cwd: workCwd,
+      hasMessages: true,
+      title: "Poisoned flat",
+      modified: "2026-03-01T10:00:00.000Z",
+      sortTime: Date.parse("2026-03-01T10:00:00.000Z"),
+    },
+  ]);
+  await writeFile(flatCacheFile, JSON.stringify(flatRawCache));
+
+  const flatReloadScans = [];
+  const flatReloaded = createSessionHistory({
+    root: flatConfigured,
+    customDir: flatConfigured,
+    cacheFile: flatCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => flatReloadScans.push(path.basename(file)),
+  });
+  const flatReloadCatalog = await flatReloaded.listCatalog();
+  await flatReloaded.flushCache();
+  assert.deepEqual(flatReloadScans, [], "valid cached siblings must still warm-hit after dropping poisoned ..thread.jsonl row");
+  assert.deepEqual(
+    flatReloadCatalog.sessions.map((entry) => entry.id).sort(),
+    ["flat-dot", "flat-inner-dots", "flat-valid"],
+  );
+  const flatCleanedCache = JSON.parse(await readFile(flatCacheFile, "utf8"));
+  assert.equal(
+    flatCleanedCache.entries.some((row) => path.basename(row[0]) === "..thread.jsonl"),
+    false,
+    "disk cache must purge ..thread.jsonl entry",
+  );
+
+  // --- Per-project layout: ..project/session.jsonl rejected, valid project & alias retained ---
+  const projRoot = path.join(base, "proj-sessions");
+  const projConfigured = path.join(projRoot, "configured");
+  const projCacheFile = path.join(base, "proj-cache.v1.json");
+  const projValidDir = path.join(projRoot, "project-a");
+  const projDotDotDir = path.join(projRoot, "..project");
+  await mkdir(projValidDir, { recursive: true });
+  await mkdir(projDotDotDir, { recursive: true });
+  await symlink(projRoot, projConfigured, process.platform === "win32" ? "junction" : "dir");
+  await symlink(projDotDotDir, path.join(projRoot, "alias-to-dotdot"), process.platform === "win32" ? "junction" : "dir");
+
+  const projValidFile = path.join(projValidDir, "session.jsonl");
+  const projDotDotFile = path.join(projDotDotDir, "session.jsonl");
+  await writeFile(projValidFile, makeSessionContent({ id: "proj-valid", cwd: workCwd, prompt: "Valid project" }));
+  await writeFile(projDotDotFile, makeSessionContent({ id: "proj-dotdot", cwd: workCwd, prompt: "Dotdot project" }));
+  await delay(40);
+
+  const projHistory = createSessionHistory({
+    root: projConfigured,
+    customDir: undefined,
+    cacheFile: projCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  const projCatalog = await projHistory.listCatalog();
+  await projHistory.flushCache();
+  assert.equal(projCatalog.complete, true);
+  assert.deepEqual(
+    projCatalog.sessions.map((entry) => entry.id),
+    ["proj-valid"],
+    "per-project discovery must reject ..project/session.jsonl (and symlinks targeting it)",
+  );
+
+  assert.equal(
+    (await projHistory.validateTarget({ sessionPath: projDotDotFile, sessionId: "proj-dotdot" })).ok,
+    false,
+  );
+  assert.equal(
+    (await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "..project", "session.jsonl"), sessionId: "proj-dotdot" })).ok,
+    false,
+  );
+  assert.equal(
+    (await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "project-a", "session.jsonl"), sessionId: "proj-valid" })).ok,
+    true,
+  );
+
+  // Poison per-project disk cache with ..project/session.jsonl and verify reload purges it.
+  const projRawCache = JSON.parse(await readFile(projCacheFile, "utf8"));
+  const projValidRow = projRawCache.entries.find((row) => row[2]?.id === "proj-valid");
+  assert.ok(projValidRow);
+  projRawCache.entries.push([
+    canonicalSessionPath(projDotDotFile),
+    projValidRow[1],
+    {
+      path: canonicalSessionPath(projDotDotFile),
+      id: "proj-dotdot",
+      cwd: workCwd,
+      hasMessages: true,
+      title: "Poisoned project",
+      modified: "2026-03-01T10:00:00.000Z",
+      sortTime: Date.parse("2026-03-01T10:00:00.000Z"),
+    },
+  ]);
+  await writeFile(projCacheFile, JSON.stringify(projRawCache));
+
+  const projReloadScans = [];
+  const projReloaded = createSessionHistory({
+    root: projConfigured,
+    customDir: undefined,
+    cacheFile: projCacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => projReloadScans.push(path.basename(file)),
+  });
+  const projReloadCatalog = await projReloaded.listCatalog();
+  await projReloaded.flushCache();
+  assert.deepEqual(projReloadScans, []);
+  assert.deepEqual(projReloadCatalog.sessions.map((entry) => entry.id), ["proj-valid"]);
+  const projCleanedCache = JSON.parse(await readFile(projCacheFile, "utf8"));
+  assert.equal(
+    projCleanedCache.entries.some((row) => row[0].includes("..project")),
+    false,
+    "disk cache must purge ..project/session.jsonl entry",
+  );
+});
+
+test("createSessionHistory tracks server-only hiddenPathKeys and catalogVisibility across warm, partial scans, recovery, and invalidation", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-visibility-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  const movedAway = path.join(base, "sessions-unmounted");
+  const folderVisible = path.join(base, "proj-visible");
+  const folderHidden = path.join(base, "proj-hidden");
+  await mkdir(sessDir);
+  await mkdir(folderVisible);
+  // folderHidden starts missing.
+  const fileVisible = path.join(sessDir, "visible.jsonl");
+  const fileHidden = path.join(sessDir, "hidden.jsonl");
+  await writeFile(fileVisible, makeSessionContent({ id: "vis", cwd: folderVisible, prompt: "Visible" }));
+  await writeFile(fileHidden, makeSessionContent({ id: "hid", cwd: folderHidden, prompt: "Hidden" }));
+  await delay(40);
+
+  const history = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+  });
+
+  // Before any scan, visibility reports ready: false.
+  assert.equal(history.catalogVisibility().ready, false);
+  assert.equal(history.hiddenPathKeys().size, 0);
+
+  // warm() populates both hiddenPathKeys and visiblePathKeys.
+  const warmed = await history.warm();
+  assert.equal(warmed?.complete, true);
+  const hiddenKey = sessionPathKey(fileHidden);
+  const visibleKey = sessionPathKey(fileVisible);
+  const returnedHidden = history.hiddenPathKeys();
+  assert.deepEqual([...returnedHidden], [hiddenKey]);
+  // Defensive copy check: mutating returned Set cannot alter internal state.
+  returnedHidden.clear();
+  assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey]);
+
+  const vis1 = history.catalogVisibility();
+  assert.equal(vis1.ready, true);
+  assert.equal(vis1.complete, true);
+  assert.deepEqual([...vis1.visiblePathKeys], [visibleKey]);
+  assert.deepEqual([...vis1.hiddenPathKeys], [hiddenKey]);
+
+  // Empty invalidate([]) and targeted invalidate([fileVisible]) keep unrelated hidden keys intact.
+  history.invalidate([]);
+  assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey]);
+  history.invalidate([fileVisible]);
+  assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey]);
+
+  // Partial / incomplete scan (root temporarily unmounted) preserves known hidden keys.
+  await rename(sessDir, movedAway);
+  const partial = await history.listCatalog();
+  assert.equal(partial.complete, false);
+  assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey], "incomplete scan must not drop known hidden keys");
+  assert.equal(history.catalogVisibility().complete, false);
+
+  // Restore root and hidden folder -> recovery removes hiddenKey and promotes it to visiblePathKeys.
+  await rename(movedAway, sessDir);
+  await mkdir(folderHidden);
+  const recovered = await history.listCatalog();
+  assert.equal(recovered.complete, true);
+  assert.equal(history.hiddenPathKeys().size, 0);
+  assert.deepEqual([...history.catalogVisibility().visiblePathKeys].sort(), [hiddenKey, visibleKey].sort());
+
+  // Removing folderHidden + bounded validateTarget records hiddenKey; restoring + validateTarget clears it.
+  await rm(folderHidden, { recursive: true });
+  const valHidden = await history.validateTarget({ sessionPath: fileHidden, sessionId: "hid" });
+  assert.equal(valHidden.status, "hidden");
+  assert.equal(history.hiddenPathKeys().has(hiddenKey), true);
+
+  await mkdir(folderHidden);
+  const valOk = await history.validateTarget({ sessionPath: fileHidden, sessionId: "hid" });
+  assert.equal(valOk.ok, true);
+  assert.equal(history.hiddenPathKeys().has(hiddenKey), false);
+
+  // Explicit path invalidation removes that specific hidden key (e.g. after deletion).
+  await rm(folderHidden, { recursive: true });
+  await history.listCatalog();
+  assert.equal(history.hiddenPathKeys().has(hiddenKey), true);
+  history.invalidate([fileHidden]);
+  assert.equal(history.hiddenPathKeys().has(hiddenKey), false);
+});
+
+test("warm scan checks many unique cwds in bounded parallel without deduplication loss or bypassing validation", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-cwd-parallel-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  await mkdir(sessDir);
+
+  const uniqueCount = 96;
+  const visibleCwds = [];
+  const missingCwds = [];
+  for (let i = 0; i < uniqueCount; i += 1) {
+    const dir = path.join(base, `proj-${String(i).padStart(3, "0")}`);
+    if (i % 3 === 0) {
+      missingCwds.push(dir);
+    } else {
+      await mkdir(dir);
+      visibleCwds.push(dir);
+    }
+  }
+
+  // Write 2 files per unique cwd (192 files total) to verify both dedup and bounded concurrency.
+  const allCwds = [...visibleCwds, ...missingCwds];
+  for (let i = 0; i < allCwds.length; i += 1) {
+    const cwd = allCwds[i];
+    for (let copy = 0; copy < 2; copy += 1) {
+      const id = `s-${i}-${copy}`;
+      await writeFile(
+        path.join(sessDir, `${id}.jsonl`),
+        makeSessionContent({ id, cwd, prompt: `Task ${id}` }),
+      );
+    }
+  }
+  await delay(40);
+
+  const cache = new Map();
+  // Cold seed first.
+  const cold = await scanSessionHistoryCatalog({ root: sessDir, customDir: sessDir, cache, withRevision: true });
+  assert.equal(cold.complete, true);
+  assert.equal(cold.sessions.length, visibleCwds.length * 2);
+  assert.equal(cold.hiddenPaths.length, missingCwds.length * 2);
+
+  // Warm scan with instrumented checkFolder to observe concurrency and deduplication.
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const checkedCounts = new Map();
+  const rescanned = [];
+  const missingSet = new Set(missingCwds);
+  const warm = await scanSessionHistoryCatalog({
+    root: sessDir,
+    customDir: sessDir,
+    cache,
+    withRevision: true,
+    onFileScan: (file) => rescanned.push(file),
+    checkFolder: async (cwd) => {
+      checkedCounts.set(cwd, (checkedCounts.get(cwd) || 0) + 1);
+      inFlight += 1;
+      if (inFlight > maxInFlight) maxInFlight = inFlight;
+      await delay(5);
+      inFlight -= 1;
+      return missingSet.has(cwd);
+    },
+  });
+
+  assert.equal(warm.complete, true);
+  assert.deepEqual(rescanned, [], "warm scan performs zero file reads for unchanged sessions");
+  assert.equal(warm.sessions.length, visibleCwds.length * 2);
+  assert.equal(warm.hiddenPaths.length, missingCwds.length * 2);
+  assert.equal(checkedCounts.size, uniqueCount, "every unique cwd (visible + cached hidden) is checked live");
+  for (const [cwd, count] of checkedCounts) {
+    assert.equal(count, 1, `cwd ${cwd} must be checked exactly once per scan`);
+  }
+  assert.ok(maxInFlight > 1, `expected parallel folder checks, got maxInFlight=${maxInFlight}`);
+  assert.ok(
+    maxInFlight <= FOLDER_CHECK_CONCURRENCY,
+    `maxInFlight (${maxInFlight}) must not exceed FOLDER_CHECK_CONCURRENCY (${FOLDER_CHECK_CONCURRENCY})`,
+  );
 });
