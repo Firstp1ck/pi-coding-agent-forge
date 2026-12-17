@@ -47,6 +47,7 @@ const STORE_ERROR_STATUS = Object.freeze({
   STALE_WORKSPACE: 409,
   STALE_ACTIVATION: 409,
   STORE_READ_ONLY: 503,
+  READ_FAILED: 503,
   STORE_SHUTTING_DOWN: 503,
   PRIVATE_STORE_LOCK_TIMEOUT: 503,
   LOCK_TIMEOUT: 503,
@@ -429,6 +430,282 @@ export function createSidebarWorkspaceService({
   async function captureScopedOpenMembers() {
     const { openMembers } = await captureScopedOpenMembersWithPreStop();
     return openMembers;
+  }
+
+  function verifiedSavedKeyForMember(member) {
+    if (!member || member.legacyPathOnly === true) return null;
+    if (!member.sessionFile || !member.sessionId) return null;
+    const saved = normalizeSavedIdentity({
+      kind: "saved",
+      path: member.sessionFile,
+      sessionId: member.sessionId,
+    });
+    return saved ? saved.key : null;
+  }
+
+  function allocateRecoveredMemberId(baseId, usedIds) {
+    const candidate = typeof baseId === "string" && baseId.trim() ? baseId.trim() : "recovered";
+    if (!usedIds.has(candidate)) {
+      usedIds.add(candidate);
+      return candidate;
+    }
+    const prefix = `recovered-${candidate.replace(/[^A-Za-z0-9._:-]/g, "_").slice(0, 96)}`;
+    for (let suffix = 1; suffix < 10_000; suffix += 1) {
+      const next = `${prefix}-${suffix}`;
+      if (!usedIds.has(next)) {
+        usedIds.add(next);
+        return next;
+      }
+    }
+    const fallback = `recovered-${Date.now()}`;
+    usedIds.add(fallback);
+    return fallback;
+  }
+
+  /**
+   * Merges eligible recovered interrupted outgoing members with verified live
+   * tabs (survivors plus any newly opened tabs) without binding by path alone,
+   * duplicating survivors, or resurrecting explicitly removed, settled,
+   * deleted, superseded, or path-replaced identities.
+   */
+  async function mergeRecoveredOutgoingWithLive({
+    liveMembers = [],
+    preStopByTabId = null,
+    activeLayout = null,
+    requestedGroups = undefined,
+    requestedActiveTabId = undefined,
+    requestedHasLocalDraftsHint = false,
+  } = {}) {
+    const store = getStore();
+    const recoveredMembers = Array.isArray(activeLayout?.openMembers) ? activeLayout.openMembers : [];
+    const recoveredGroups = Array.isArray(activeLayout?.groups) ? activeLayout.groups : [];
+    const recoveredActiveTabId = typeof activeLayout?.activeTabId === "string" ? activeLayout.activeTabId : null;
+    const mergedHasLocalDraftsHint = Boolean(requestedHasLocalDraftsHint || activeLayout?.hasLocalDraftsHint === true);
+
+    const liveBySavedKey = new Map();
+    const liveByTransientToken = new Map();
+    const liveIdSet = new Set();
+
+    for (const live of liveMembers) {
+      if (!live || typeof live.id !== "string") continue;
+      liveIdSet.add(live.id);
+      const savedKey = verifiedSavedKeyForMember(live);
+      if (savedKey && !liveBySavedKey.has(savedKey)) {
+        liveBySavedKey.set(savedKey, live);
+      }
+      const liveToken = !live.legacyPathOnly && typeof live.liveToken === "string" && live.liveToken.trim()
+        ? live.liveToken.trim()
+        : null;
+      if (liveToken && !liveByTransientToken.has(liveToken)) {
+        liveByTransientToken.set(liveToken, live);
+      }
+      const preStop = preStopByTabId?.get(live.id) || null;
+      const preStopToken = typeof preStop?.transient?.token === "string" && preStop.transient.token.trim()
+        ? preStop.transient.token.trim()
+        : null;
+      if (preStopToken && !liveByTransientToken.has(preStopToken)) {
+        liveByTransientToken.set(preStopToken, live);
+      }
+    }
+
+    const mergedMembers = [];
+    const claimedLiveIds = new Set();
+    const recoveredToEffectiveId = new Map();
+    const recoveredOnlyEffectiveIds = new Set();
+    const usedMergedIds = new Set(liveIdSet);
+
+    const matchLiveMember = (savedKey, transientToken) => {
+      if (savedKey) {
+        const bySaved = liveBySavedKey.get(savedKey);
+        if (bySaved && !claimedLiveIds.has(bySaved.id)) return bySaved;
+      }
+      if (transientToken) {
+        const byTransient = liveByTransientToken.get(transientToken);
+        if (byTransient && !claimedLiveIds.has(byTransient.id)) return byTransient;
+      }
+      return null;
+    };
+
+    for (const recMember of recoveredMembers) {
+      if (!recMember || typeof recMember !== "object") continue;
+      if (recMember.legacyPathOnly === true || (recMember.sessionFile && !recMember.sessionId)) continue;
+
+      const recSavedKey = verifiedSavedKeyForMember(recMember);
+      const recTransientToken = !recMember.sessionFile && typeof recMember.liveToken === "string" && recMember.liveToken.trim()
+        ? recMember.liveToken.trim()
+        : null;
+
+      // 1. Pair with an already-live survivor strictly by verified saved identity
+      //    or exact transient token (never by file path or tab ID alone).
+      const directLive = matchLiveMember(recSavedKey, recTransientToken);
+      if (directLive) {
+        claimedLiveIds.add(directLive.id);
+        recoveredToEffectiveId.set(recMember.id, directLive.id);
+        mergedMembers.push(directLive);
+        continue;
+      }
+
+      // 2. Evaluate store-level eligibility for non-live recovered stopped members.
+      const elig = typeof store?.evaluateRecoveredMemberEligibility === "function"
+        ? store.evaluateRecoveredMemberEligibility(recMember)
+        : (recSavedKey
+            ? { eligible: true, kind: "saved", key: recSavedKey, saved: normalizeSavedIdentity({ kind: "saved", path: recMember.sessionFile, sessionId: recMember.sessionId }) }
+            : (recTransientToken ? { eligible: true, kind: "transient", key: transientIdentityKey(recTransientToken), token: recTransientToken } : { eligible: false }));
+      if (!elig?.eligible) continue;
+
+      // If a recovered transient promoted in the store to a saved identity that
+      // is already represented by a live survivor, deduplicate onto the live tab.
+      if (elig.kind === "saved" && elig.promotedFromToken) {
+        const promotedLive = matchLiveMember(elig.key, null);
+        if (promotedLive) {
+          claimedLiveIds.add(promotedLive.id);
+          recoveredToEffectiveId.set(recMember.id, promotedLive.id);
+          mergedMembers.push(promotedLive);
+          continue;
+        }
+      }
+
+      // 3. For non-live recovered saved members, reject confirmed deletions and
+      //    positive path-replacement mismatches while preserving hidden/busy rows.
+      if (elig.kind === "saved" && elig.saved) {
+        if (sessionPathReservations?.wasDeleted(elig.saved.pathKey)) {
+          continue;
+        }
+        const validation = await sessionHistory.validateTarget({
+          sessionPath: elig.saved.path,
+          sessionId: elig.saved.sessionId,
+        }).catch(() => null);
+        if (
+          validation
+          && validation.ok !== true
+          && (
+            validation.reason === "id_mismatch"
+            || validation.reason === "deleted"
+            || validation.reason === "outside_root"
+            || validation.reason === "symlink"
+          )
+        ) {
+          continue;
+        }
+      }
+
+      const effectiveId = allocateRecoveredMemberId(recMember.id, usedMergedIds);
+      const retainedMember = elig.kind === "saved" && elig.promotedFromToken && elig.saved
+        ? {
+            ...recMember,
+            id: effectiveId,
+            sessionFile: elig.saved.path,
+            sessionId: elig.saved.sessionId,
+            conversationStarted: true,
+            liveToken: elig.promotedFromToken,
+          }
+        : (effectiveId === recMember.id ? { ...recMember } : { ...recMember, id: effectiveId });
+
+      recoveredToEffectiveId.set(recMember.id, effectiveId);
+      recoveredOnlyEffectiveIds.add(effectiveId);
+      mergedMembers.push(retainedMember);
+    }
+
+    // Append any newly opened or unmatched live tabs after recovered/matched members.
+    for (const live of liveMembers) {
+      if (!live || claimedLiveIds.has(live.id)) continue;
+      mergedMembers.push(live);
+    }
+
+    const mergedMemberIds = new Set(mergedMembers.map((member) => member.id));
+
+    let mergedGroups = [];
+    if (requestedGroups === undefined) {
+      for (const group of recoveredGroups) {
+        if (!group || typeof group.title !== "string" || !group.title.trim()) continue;
+        const tabIds = [];
+        const seen = new Set();
+        for (const oldId of Array.isArray(group.tabIds) ? group.tabIds : []) {
+          const mappedId = recoveredToEffectiveId.get(oldId);
+          if (!mappedId || !mergedMemberIds.has(mappedId) || seen.has(mappedId)) continue;
+          seen.add(mappedId);
+          tabIds.push(mappedId);
+        }
+        if (tabIds.length > 0) {
+          mergedGroups.push({ title: group.title.trim(), tabIds });
+        }
+      }
+    } else {
+      const explicitGroups = Array.isArray(requestedGroups) ? requestedGroups : [];
+      for (const group of explicitGroups) {
+        if (!group || typeof group.title !== "string" || !group.title.trim()) continue;
+        const tabIds = [];
+        const seen = new Set();
+        for (const tabId of Array.isArray(group.tabIds) ? group.tabIds : []) {
+          if (typeof tabId !== "string" || !mergedMemberIds.has(tabId) || seen.has(tabId)) continue;
+          seen.add(tabId);
+          tabIds.push(tabId);
+        }
+        if (tabIds.length > 0) {
+          mergedGroups.push({ title: group.title.trim(), tabIds });
+        }
+      }
+      const alreadyGroupedRecovered = new Set();
+      for (const group of mergedGroups) {
+        for (const tabId of group.tabIds) {
+          if (recoveredOnlyEffectiveIds.has(tabId)) alreadyGroupedRecovered.add(tabId);
+        }
+      }
+      for (const recGroup of recoveredGroups) {
+        if (!recGroup || typeof recGroup.title !== "string" || !recGroup.title.trim()) continue;
+        const recMappedIds = [];
+        const seenMapped = new Set();
+        for (const oldId of Array.isArray(recGroup.tabIds) ? recGroup.tabIds : []) {
+          const mappedId = recoveredToEffectiveId.get(oldId);
+          if (!mappedId || !mergedMemberIds.has(mappedId) || seenMapped.has(mappedId)) continue;
+          seenMapped.add(mappedId);
+          recMappedIds.push(mappedId);
+        }
+        const recOnlyIds = recMappedIds.filter(
+          (id) => recoveredOnlyEffectiveIds.has(id) && !alreadyGroupedRecovered.has(id),
+        );
+        if (recOnlyIds.length === 0) continue;
+        for (const id of recOnlyIds) alreadyGroupedRecovered.add(id);
+
+        const title = recGroup.title.trim();
+        const existingGroup = mergedGroups.find((group) => group.title === title);
+        if (existingGroup) {
+          const allowedSet = new Set([...existingGroup.tabIds, ...recOnlyIds]);
+          const ordered = [];
+          const seenOrdered = new Set();
+          for (const id of recMappedIds) {
+            if (!allowedSet.has(id) || seenOrdered.has(id)) continue;
+            seenOrdered.add(id);
+            ordered.push(id);
+          }
+          for (const id of existingGroup.tabIds) {
+            if (seenOrdered.has(id)) continue;
+            seenOrdered.add(id);
+            ordered.push(id);
+          }
+          existingGroup.tabIds = ordered;
+        } else {
+          mergedGroups.push({ title, tabIds: recOnlyIds });
+        }
+      }
+    }
+
+    let mergedActiveTabId = null;
+    if (typeof requestedActiveTabId === "string" && mergedMemberIds.has(requestedActiveTabId)) {
+      mergedActiveTabId = requestedActiveTabId;
+    } else if (requestedActiveTabId === undefined || (requestedActiveTabId === null && liveMembers.length === 0)) {
+      const mappedActive = recoveredActiveTabId ? recoveredToEffectiveId.get(recoveredActiveTabId) : null;
+      if (mappedActive && mergedMemberIds.has(mappedActive)) {
+        mergedActiveTabId = mappedActive;
+      }
+    }
+
+    return {
+      openMembers: mergedMembers,
+      groups: mergedGroups,
+      activeTabId: mergedActiveTabId,
+      hasLocalDraftsHint: mergedHasLocalDraftsHint,
+    };
   }
 
   async function legacyWorkspaceLoadDescriptor(descriptor, warnings) {
@@ -868,6 +1145,17 @@ export function createSidebarWorkspaceService({
     if (!isScopedMode()) return { ok: true, recovered: false, resolution: "clean" };
     const store = getStore();
     if (!pendingUncertainTransaction && !store.needsSwitchRecovery?.()) {
+      const status = store.getStatus();
+      if (status.readOnly) {
+        return {
+          ok: false,
+          recovered: false,
+          degraded: true,
+          code: status.errorCode || "STORE_READ_ONLY",
+          message: "Sidebar organization storage is in non-recoverable read-only degraded mode.",
+          recoverable: false,
+        };
+      }
       return { ok: true, recovered: false, resolution: "clean" };
     }
 
@@ -1045,27 +1333,38 @@ export function createSidebarWorkspaceService({
     const hasLocalDraftsHint = validateBooleanHint(body.hasLocalDraftsHint, "hasLocalDraftsHint");
     validateBooleanHint(body.localDraftsDirty, "localDraftsDirty");
 
-    const openMembers = await captureScopedOpenMembers();
+    const { openMembers: liveOpenMembers, preStopByTabId } = await captureScopedOpenMembersWithPreStop();
     const activeLayout = typeof store.getActiveWorkspaceLayout === "function"
       ? store.getActiveWorkspaceLayout()
       : null;
-    const useRecoveredOutgoing = openMembers.length === 0 && activeLayout?.recoveredInterruptedOutgoing === true;
+    const hasRecoveredOutgoing = activeLayout?.recoveredInterruptedOutgoing === true;
+    const mergedSaveOutgoing = hasRecoveredOutgoing
+      ? await mergeRecoveredOutgoingWithLive({
+          liveMembers: liveOpenMembers,
+          preStopByTabId,
+          activeLayout,
+          requestedGroups: body.groups,
+          requestedActiveTabId: body.activeTabId,
+          requestedHasLocalDraftsHint: hasLocalDraftsHint,
+        })
+      : {
+          openMembers: liveOpenMembers,
+          groups: Array.isArray(body.groups) ? body.groups : [],
+          activeTabId: typeof body.activeTabId === "string" ? body.activeTabId : null,
+          hasLocalDraftsHint,
+        };
     const trimmedName = typeof body.name === "string" && body.name.trim()
       ? body.name.trim()
-      : defaultWorkspaceName(useRecoveredOutgoing ? activeLayout.openMembers : openMembers, defaultCwd());
+      : defaultWorkspaceName(mergedSaveOutgoing.openMembers, defaultCwd());
 
     let saved;
     try {
       saved = await sidebarOrganization.withStoreWrite(() => store.saveNamedWorkspace({
         name: trimmedName,
-        openMembers: useRecoveredOutgoing ? undefined : openMembers,
-        groups: useRecoveredOutgoing && (!Array.isArray(body.groups) || body.groups.length === 0)
-          ? undefined
-          : (Array.isArray(body.groups) ? body.groups : []),
-        activeTabId: useRecoveredOutgoing && !(typeof body.activeTabId === "string" && body.activeTabId)
-          ? undefined
-          : (typeof body.activeTabId === "string" ? body.activeTabId : null),
-        hasLocalDraftsHint: useRecoveredOutgoing && !hasLocalDraftsHint ? undefined : hasLocalDraftsHint,
+        openMembers: mergedSaveOutgoing.openMembers,
+        groups: mergedSaveOutgoing.groups,
+        activeTabId: mergedSaveOutgoing.activeTabId,
+        hasLocalDraftsHint: mergedSaveOutgoing.hasLocalDraftsHint,
         overwrite: body.overwrite === true,
         workspaceId: envContext.workspaceId,
         activationGeneration: envContext.activationGeneration,
@@ -1320,7 +1619,7 @@ export function createSidebarWorkspaceService({
     const activeLayoutBeforeStage = typeof store.getActiveWorkspaceLayout === "function"
       ? store.getActiveWorkspaceLayout()
       : null;
-    const useRecoveredOutgoing = openTabIds.length === 0 && activeLayoutBeforeStage?.recoveredInterruptedOutgoing === true;
+    const hadRecoveredOutgoing = activeLayoutBeforeStage?.recoveredInterruptedOutgoing === true;
 
     // Revalidate that no tabs, tokens, activity, or activation drifted while capturing.
     if (!openTabsUnchanged(openTabIds)) {
@@ -1345,22 +1644,40 @@ export function createSidebarWorkspaceService({
 
     // Legacy explicit save-and-load compatibility: save outgoing workspace by name first.
     let savedCurrent;
+    let mergedSaveCurrent = null;
     let outgoingGroups = body.groups !== undefined ? (Array.isArray(body.groups) ? body.groups : []) : undefined;
     let outgoingActiveTabId = body.activeTabId !== undefined ? (typeof body.activeTabId === "string" ? body.activeTabId : null) : undefined;
     if (intent.saveCurrent && openTabIds.length > 0) {
+      const saveCurrentGroups = Array.isArray(intent.saveCurrent.groups) ? intent.saveCurrent.groups : [];
+      const saveCurrentActiveTabId = typeof intent.saveCurrent.activeTabId === "string" ? intent.saveCurrent.activeTabId : null;
+      mergedSaveCurrent = hadRecoveredOutgoing
+        ? await mergeRecoveredOutgoingWithLive({
+            liveMembers: openMembers,
+            preStopByTabId,
+            activeLayout: activeLayoutBeforeStage,
+            requestedGroups: intent.saveCurrent.groups !== undefined ? saveCurrentGroups : undefined,
+            requestedActiveTabId: intent.saveCurrent.activeTabId !== undefined ? saveCurrentActiveTabId : undefined,
+            requestedHasLocalDraftsHint: hasLocalDraftsHint,
+          })
+        : {
+            openMembers,
+            groups: saveCurrentGroups,
+            activeTabId: saveCurrentActiveTabId,
+            hasLocalDraftsHint,
+          };
       const saveName = typeof intent.saveCurrent.name === "string" && intent.saveCurrent.name.trim()
         ? intent.saveCurrent.name.trim()
-        : defaultWorkspaceName(openMembers, defaultCwd());
-      outgoingGroups = Array.isArray(intent.saveCurrent.groups) ? intent.saveCurrent.groups : [];
-      outgoingActiveTabId = typeof intent.saveCurrent.activeTabId === "string" ? intent.saveCurrent.activeTabId : null;
+        : defaultWorkspaceName(mergedSaveCurrent.openMembers, defaultCwd());
+      outgoingGroups = mergedSaveCurrent.groups;
+      outgoingActiveTabId = mergedSaveCurrent.activeTabId;
       let savedResult;
       try {
         savedResult = await sidebarOrganization.withStoreWrite(() => store.saveNamedWorkspace({
           name: saveName,
-          openMembers,
-          groups: outgoingGroups,
-          activeTabId: outgoingActiveTabId,
-          hasLocalDraftsHint,
+          openMembers: mergedSaveCurrent.openMembers,
+          groups: mergedSaveCurrent.groups,
+          activeTabId: mergedSaveCurrent.activeTabId,
+          hasLocalDraftsHint: mergedSaveCurrent.hasLocalDraftsHint,
           overwrite: intent.saveCurrent.overwrite === true,
           workspaceId: outgoingActivation.workspaceId,
           activationGeneration: outgoingActivation.activationGeneration,
@@ -1401,6 +1718,28 @@ export function createSidebarWorkspaceService({
     }
 
     // Stage destination + outgoing recovery durably BEFORE stopping any tabs.
+    const latestLayoutForStage = typeof store.getActiveWorkspaceLayout === "function"
+      ? store.getActiveWorkspaceLayout()
+      : activeLayoutBeforeStage;
+    const stillHasRecoveredOutgoing = latestLayoutForStage?.recoveredInterruptedOutgoing === true;
+    const mergedStageOutgoing = mergedSaveCurrent
+      ? mergedSaveCurrent
+      : stillHasRecoveredOutgoing
+        ? await mergeRecoveredOutgoingWithLive({
+            liveMembers: openMembers,
+            preStopByTabId,
+            activeLayout: latestLayoutForStage,
+            requestedGroups: outgoingGroups,
+            requestedActiveTabId: outgoingActiveTabId,
+            requestedHasLocalDraftsHint: hasLocalDraftsHint,
+          })
+        : {
+            openMembers,
+            groups: outgoingGroups,
+            activeTabId: outgoingActiveTabId,
+            hasLocalDraftsHint,
+          };
+
     let staged;
     try {
       staged = await sidebarOrganization.withStoreWrite(() => store.stageWorkspaceSwitch({
@@ -1408,12 +1747,10 @@ export function createSidebarWorkspaceService({
         targetId,
         targetRevisionId,
         outgoingContext: {
-          openMembers: useRecoveredOutgoing ? undefined : openMembers,
-          groups: useRecoveredOutgoing && (!Array.isArray(outgoingGroups) || outgoingGroups.length === 0)
-            ? undefined
-            : outgoingGroups,
-          activeTabId: useRecoveredOutgoing && !outgoingActiveTabId ? undefined : outgoingActiveTabId,
-          hasLocalDraftsHint: useRecoveredOutgoing && !hasLocalDraftsHint ? undefined : hasLocalDraftsHint,
+          openMembers: mergedStageOutgoing.openMembers,
+          groups: mergedStageOutgoing.groups,
+          activeTabId: mergedStageOutgoing.activeTabId,
+          hasLocalDraftsHint: mergedStageOutgoing.hasLocalDraftsHint,
           localDraftsDirty,
         },
         forceDiscardOutgoing: intent.discardCurrent === true,
@@ -1435,7 +1772,10 @@ export function createSidebarWorkspaceService({
           recoverOutgoing,
         }));
       } catch (abortError) {
-        if (abortError?.uncertain === true || store.getStatus().readOnly) {
+        if (
+          abortError?.recoverable !== false
+          && (abortError?.uncertain === true || (store.getStatus().readOnly && store.needsSwitchRecovery?.()))
+        ) {
           pendingUncertainTransaction = {
             switchId: staged.switchId,
             phase: "abort",
@@ -1587,8 +1927,9 @@ export function createSidebarWorkspaceService({
       if (closeReport.failed.length > 0) {
         // Never overwrite a selected automatic draft when stopping failed!
         // On partial stops for a non-draft target, preserve the staged outgoing draft.
-        const shouldPreserveOutgoing = closedIds.length > 0 && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
-        const abortResult = await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: closedIds.length > 0 });
+        const hasRecoveredMembers = closedIds.length > 0 || stillHasRecoveredOutgoing;
+        const shouldPreserveOutgoing = hasRecoveredMembers && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
+        const abortResult = await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: hasRecoveredMembers });
         const listedAfterFail = await store.listAllWorkspaces().catch(() => ({ workspaces: [], automaticDraft: automaticDraftSummary() }));
         const orgAfterFail = publicContext();
         const firstFailure = closeReport.failed[0];
@@ -1613,10 +1954,22 @@ export function createSidebarWorkspaceService({
       }
 
       if (promotionError) {
-        const shouldPreserveOutgoing = closedIds.length > 0 && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
+        const hasRecoveredMembers = closedIds.length > 0 || stillHasRecoveredOutgoing;
+        const shouldPreserveOutgoing = hasRecoveredMembers && targetKind !== "automatic_draft" && willSaveAutomaticDraft === true;
         const abortResult = store.getStatus().readOnly
           ? { ok: false, aborted: false, savedAutomaticDraft: false }
-          : await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: closedIds.length > 0 });
+          : await abortWithoutDestroyingDraft(shouldPreserveOutgoing, { recoverOutgoing: hasRecoveredMembers });
+        if (
+          promotionError?.recoverable !== false
+          && (promotionError?.uncertain === true || (store.getStatus().readOnly && store.needsSwitchRecovery?.()))
+        ) {
+          pendingUncertainTransaction = {
+            switchId: staged.switchId,
+            phase: "promote",
+            fromWorkspaceId: outgoingActivation.workspaceId,
+            fromActivationGeneration: outgoingActivation.activationGeneration,
+          };
+        }
         if (promotionError?.uncertain === true || store.getStatus().readOnly) {
           sidebarOrganization.broadcastRevision();
         }
@@ -1641,7 +1994,10 @@ export function createSidebarWorkspaceService({
       committed = await sidebarOrganization.withStoreWrite(() => store.commitWorkspaceSwitch(staged.switchId));
     } catch (error) {
       if (error?.code === "SIMULATED_CRASH") throw error;
-      if (error?.uncertain === true || store.getStatus().readOnly) {
+      if (
+        error?.recoverable !== false
+        && (error?.uncertain === true || (store.getStatus().readOnly && store.needsSwitchRecovery?.()))
+      ) {
         pendingUncertainTransaction = {
           switchId: staged.switchId,
           phase: "commit",
