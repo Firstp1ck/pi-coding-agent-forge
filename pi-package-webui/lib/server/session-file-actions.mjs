@@ -119,6 +119,7 @@ export function sessionFileMatchesRevisionSync(sessionPath, revision) {
  */
 export function createSessionPathReservations({ tombstoneLimit = 512 } = {}) {
   const opening = new Map();
+  const openingMeta = new Map();
   const mutating = new Set();
   const tombstones = new Set();
 
@@ -134,6 +135,12 @@ export function createSessionPathReservations({ tombstoneLimit = 512 } = {}) {
     pendingOpen(key) {
       return opening.get(key) || null;
     },
+    /** Returns `{ promise, meta }` for a pending launch on `key`, or null. */
+    pendingOpenInfo(key) {
+      const promise = opening.get(key);
+      if (!promise) return null;
+      return { promise, meta: openingMeta.get(key) || null };
+    },
     isBusy(key) {
       return Boolean(key) && (opening.has(key) || mutating.has(key));
     },
@@ -144,11 +151,18 @@ export function createSessionPathReservations({ tombstoneLimit = 512 } = {}) {
     hasMutations() {
       return mutating.size > 0;
     },
-    /** Register a launch. Throws 409 while the key is being mutated. */
-    trackOpen(key, pending) {
+    /** Register a launch with optional identity metadata. Throws 409 while the key is busy. */
+    trackOpen(key, pending, meta = null) {
       if (mutating.has(key)) throw busyError("mutating");
+      if (opening.has(key)) throw busyError("opening");
       opening.set(key, pending);
-      pending.finally(() => { if (opening.get(key) === pending) opening.delete(key); }).catch(() => {});
+      if (meta !== null && meta !== undefined) openingMeta.set(key, meta);
+      pending.finally(() => {
+        if (opening.get(key) === pending) {
+          opening.delete(key);
+          openingMeta.delete(key);
+        }
+      }).catch(() => {});
       return pending;
     },
     /**

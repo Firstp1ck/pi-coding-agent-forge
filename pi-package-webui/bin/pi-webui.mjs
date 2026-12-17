@@ -4929,6 +4929,44 @@ const sessionActionTokens = createActionTokens({ bootIdentity });
 // Advances whenever saved history may have changed, so zero-tab views and
 // reconnecting browsers know to refetch the catalog.
 let historyVersion = 0;
+function verifyLiveResumeOwner(verified) {
+  if (sidebarOrganization) {
+    return sidebarOrganization.inspectLiveOwnerForResume(verified);
+  }
+  const key = verified?.key || (verified?.path ? sessionPathKey(verified.path) : "");
+  const owners = liveSessionOwners(key);
+  if (owners.length === 0) return { status: "none" };
+  if (owners.length > 1) {
+    return {
+      status: "conflict",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "multiple_owners",
+      message: "Multiple open tabs reference this session file path. Refresh the sidebar and try again.",
+    };
+  }
+  const tab = owners[0];
+  if (tab.closing) {
+    return {
+      status: "conflict",
+      code: "TARGET_BUSY",
+      reason: "closing",
+      tab,
+      message: "This conversation is closing. Try again once it has closed.",
+    };
+  }
+  const rpcId = tabSessionId(tab);
+  if (rpcId && rpcId === verified?.id) {
+    return { status: "match", tab, needsReconcile: false };
+  }
+  return {
+    status: "mismatch",
+    code: "SESSION_IDENTITY_MISMATCH",
+    reason: rpcId ? "rpc_identity_mismatch" : "unverified_owner",
+    tab,
+    message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+  };
+}
+
 const sessionHistory = options.agent === "pi" && !options.noSession ? createSessionHistory({
   root: sessionStorageDir,
   customDir: configuredSessionDir(),
@@ -4938,13 +4976,27 @@ const sessionHistory = options.agent === "pi" && !options.noSession ? createSess
     const key = sessionPathKey(file);
     return [...tabs.values()].find(tab => tabSessionPathKey(tab) === key);
   },
-  resume: (entry, { deferPrime }) => createTab({
+  verifyOpenOwner: verified => verifyLiveResumeOwner(verified),
+  resume: (entry, { deferPrime, verifiedSaved, sessionName, source, beforeLaunch }) => createTab({
     deferPrime,
-    title: uniqueTabTitle(entry.title, null), titleSource: "auto",
+    title: source === "picker"
+      ? (sessionName ? uniqueTabTitle(sessionName, null) : undefined)
+      : (entry.title ? uniqueTabTitle(entry.title, null) : undefined),
+    titleSource: source === "picker"
+      ? (sessionName ? "explicit" : undefined)
+      : "auto",
     conversationStarted: true, cwd: entry.cwd, sessionFile: entry.path,
-    verifiedSaved: { path: entry.path, sessionId: entry.id },
+    verifiedSaved: verifiedSaved || { path: entry.path, sessionId: entry.id },
     organizationMode: "resume",
+    beforeLaunch,
   }),
+  onResumed: async ({ tab, verifiedSaved, launched, needsReconcile }) => {
+    if (launched || !sidebarOrganization) return;
+    if (needsReconcile) {
+      await sidebarOrganization.reconcileTabIdentity(tab, { forceValidate: true }).catch(() => {});
+    }
+    await sidebarOrganization.recordResumeTab(tab, { verifiedSaved }).catch(() => {});
+  },
 }) : null;
 
 await initializeWebuiShellRollout({
@@ -4983,6 +5035,7 @@ const sidebarOrganization = sidebarOrganizationStore && sessionHistory
       getTabs: () => tabs.values(),
       getTabById: (id) => tabs.get(id) || null,
       tabSessionFile: (tab) => tabRestorableSessionFile(tab),
+      tabSessionPathKeys: (tab) => tabSessionPathKeys(tab),
       tabSessionId: (tab) => tabSessionId(tab),
       tabIsClosing: (tab) => Boolean(tab?.closing),
       currentTabActivity: (tab) => currentTabOrganizationActivity(tab),
@@ -10734,81 +10787,58 @@ function openSessionOnce(sessionFile, launch, { requireFile = false } = {}) {
   return sessionHistory ? sessionHistory.openOnce(sessionFile, launch, { requireFile }) : launch();
 }
 
-async function resumeSessionInNewTab(sourceTab, sessionPath, { includeSnapshot = false } = {}) {
+async function resumeSessionInNewTab(sourceTab, sessionPath, { sessionId, includeSnapshot = false } = {}) {
   requirePersistentSessions();
   const targetPath = resolveTabPath(sourceTab, sessionPath);
   if (!targetPath) throw makeHttpError(400, "sessionPath is required");
   if (!targetPath.endsWith(".jsonl")) throw makeHttpError(400, "sessionPath must point to a .jsonl session file");
   requireAllowedSessionPath(targetPath);
-  const targetStats = await stat(targetPath).catch(() => null);
-  if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
-  let snapshotMessages = null;
-  let resumedVerifiedSaved = null;
-  const resumedTab = await openSessionOnce(targetPath, async () => {
-    let sessionName;
-    let sessionCwd;
-    let resolvedSessionFile = targetPath;
-    let resolvedSessionId = null;
-    if (options.agent === "omp") {
-      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((info) => path.resolve(info.path) === targetPath);
+
+  if (options.agent === "omp" || !sessionHistory) {
+    const targetStats = await stat(targetPath).catch(() => null);
+    if (!targetStats?.isFile()) throw makeHttpError(404, `Session file not found: ${targetPath}`);
+    const resumedTab = await openSessionOnce(targetPath, async () => {
+      const info = (await sendWebuiHelperCommand(sourceTab, "sessions-list", { scope: "all", sessionDir: configuredSessionDir() })).sessions.find((item) => path.resolve(item.path) === targetPath);
       if (!info) throw makeHttpError(404, "OMP session is not in the native session catalog");
-      sessionName = info.name;
-      sessionCwd = info.cwd;
-      resolvedSessionFile = info.path;
-    } else {
-      const file = await open(targetPath, "r");
-      let header = null;
-      const snapshotMeta = {};
-      try {
-        const prefix = Buffer.allocUnsafe(Math.min(64 * 1024, targetStats.size));
-        const { bytesRead } = await file.read(prefix, 0, prefix.length, 0);
-        try { header = JSON.parse(prefix.toString("utf8", 0, bytesRead).split("\n", 1)[0]); }
-        catch { header = null; }
-        if (header?.type === "session" && typeof header.id === "string" && header.id && typeof header.cwd === "string" && path.isAbsolute(header.cwd)) {
-          sessionCwd = header.cwd;
-          resolvedSessionId = header.id;
-          if (includeSnapshot) {
-            snapshotMessages = await readSavedSessionSnapshot(file, { path: targetPath, id: header.id, cwd: header.cwd }, piCodingAgentSdk, { meta: snapshotMeta }).catch(() => null);
-          }
-        }
-      } finally {
-        await file.close();
-      }
-      if (!sessionCwd) {
-        const manager = SessionManager.open(targetPath, configuredSessionDir());
-        sessionName = manager.getSessionName();
-        sessionCwd = manager.getCwd();
-        resolvedSessionFile = manager.getSessionFile();
-        resolvedSessionId = manager.getHeader?.()?.id || manager.getSessionId?.() || null;
-      } else {
-        sessionName = snapshotMeta.sessionName;
-      }
-      if (resolvedSessionFile && resolvedSessionId) {
-        resumedVerifiedSaved = { path: resolvedSessionFile, sessionId: resolvedSessionId };
-      }
-    }
-    return createTab({
-      deferPrime: Boolean(snapshotMessages?.length),
-      title: sessionName ? uniqueTabTitle(sessionName, null) : undefined,
-      titleSource: sessionName ? "explicit" : undefined,
-      conversationStarted: true,
-      cwd: sessionCwd,
-      sessionFile: resolvedSessionFile,
-      verifiedSaved: resumedVerifiedSaved,
-      organizationMode: "resume",
+      return createTab({
+        deferPrime: false,
+        title: info.name ? uniqueTabTitle(info.name, null) : undefined,
+        titleSource: info.name ? "explicit" : undefined,
+        conversationStarted: true,
+        cwd: info.cwd,
+        sessionFile: info.path,
+        organizationMode: "resume",
+      });
+    }, { requireFile: true });
+    return rpcSuccess("switch_session", {
+      message: "Opened the selected session.",
+      result: { cancelled: false, sessionFile: targetPath },
+      tab: tabMeta(resumedTab),
+      tabs: listTabs(),
+      sourceTab: tabMeta(sourceTab),
     });
-  }, { requireFile: true });
-  if (sidebarOrganization && !resumedVerifiedSaved) {
-    // Reused an already-open tab; ensure Resume preserves latest choice / defaults unknown to Settled.
-    await sidebarOrganization.reconcileTabIdentity(resumedTab).catch(() => {});
-    await sidebarOrganization.recordResumeTab(resumedTab).catch(() => {});
   }
-  const initialSnapshot = includeSnapshot && snapshotMessages?.length && resumedTab.startupPrime
-    ? buildInitialSnapshotPayload(resumedTab, snapshotMessages)
+
+  const resumed = await sessionHistory.resumeSaved({
+    sessionPath: targetPath,
+    sessionId,
+    requireCatalog: false,
+    source: "picker",
+    prepareSnapshot: includeSnapshot
+      ? async (file, entry) => {
+          const snapshotMeta = {};
+          const messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk, { meta: snapshotMeta }).catch(() => null);
+          return { messages, sessionName: snapshotMeta.sessionName };
+        }
+      : undefined,
+  });
+  const resumedTab = resumed.tab;
+  const initialSnapshot = includeSnapshot && resumed.launched && resumed.snapshotMessages?.length
+    ? buildInitialSnapshotPayload(resumedTab, resumed.snapshotMessages)
     : null;
   return rpcSuccess("switch_session", {
     message: "Opened the selected session.",
-    result: { cancelled: false, sessionFile: targetPath },
+    result: { cancelled: false, sessionFile: resumed.verifiedSaved?.path || targetPath },
     tab: tabMeta(resumedTab),
     tabs: listTabs(),
     sourceTab: tabMeta(sourceTab),
@@ -13344,20 +13374,22 @@ const server = createServer(async (req, res) => {
         if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
         if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
         const body = await readJsonBody(req);
-        let messages;
-        const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
-          messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
-          return Boolean(messages?.length);
-        } : undefined);
-        if (sidebarOrganization && body?.sessionPath && body?.sessionId) {
-          // Covers reusing an already-open tab as well as freshly launched tabs.
-          await sidebarOrganization.recordResumeTab(tab, {
-            verifiedSaved: { path: body.sessionPath, sessionId: body.sessionId },
-          }).catch(() => {});
-        }
-        const data = { tab: tabMeta(tab) };
-        if (messages?.length && tab.startupPrime) {
-          const initialSnapshot = buildInitialSnapshotPayload(tab, messages);
+        const includeSnapshot = body?.includeSnapshot === true;
+        const resumed = await sessionHistory.resumeSaved({
+          sessionPath: body?.sessionPath,
+          sessionId: body?.sessionId,
+          requireCatalog: true,
+          source: "sidebar",
+          prepareSnapshot: includeSnapshot
+            ? async (file, entry) => {
+                const messages = await readSavedSessionSnapshot(file, entry, piCodingAgentSdk).catch(() => null);
+                return { messages };
+              }
+            : undefined,
+        });
+        const data = { tab: tabMeta(resumed.tab) };
+        if (includeSnapshot && resumed.launched && resumed.snapshotMessages?.length) {
+          const initialSnapshot = buildInitialSnapshotPayload(resumed.tab, resumed.snapshotMessages);
           if (initialSnapshot) data.initialSnapshot = initialSnapshot;
         }
         sendJson(res, 200, { ok: true, data }, { "cache-control": "private, no-store" });
@@ -14314,11 +14346,15 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/switch-session" && req.method === "POST") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
       if (isWorkspaceSwitchInProgress()) throw workspaceSwitchConflictError();
       const body = await readJsonBody(req);
       const tab = getRequestedTab(req, url, body);
       ensureNaturalConversationRouteAllowed(tab, "session switching is blocked");
-      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path, { includeSnapshot: body?.includeSnapshot === true });
+      const response = await resumeSessionInNewTab(tab, body.sessionPath || body.path, {
+        sessionId: body?.sessionId,
+        includeSnapshot: body?.includeSnapshot === true,
+      });
       sendJson(res, response.success === false ? 400 : 200, response);
       return;
     }

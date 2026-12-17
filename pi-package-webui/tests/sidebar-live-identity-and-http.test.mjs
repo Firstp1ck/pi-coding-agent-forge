@@ -1611,3 +1611,83 @@ test("R2-3: failed startup rebind retains and retries verified rebind across sav
   assert.equal(degId.targetForTab(degTabBlank).kind, "saved");
   assert.equal(degFirstSaves.length, 1);
 });
+
+test("Resume owner inspection and recordResumeTab reject mismatched, unverified, closing, replacing, and stale-activation tabs without relabeling", async (t) => {
+  const h = await createTestHarness(t);
+  const sharedFile = path.join(h.sessionsDir, "shared-resume.jsonl");
+  await writeFile(sharedFile, makeSessionContent({ id: "sess-A", cwd: h.projectDir }));
+
+  // 1. Live tab owning verified A: matches A, rejects B, refuses relabeling via recordResumeTab.
+  const tabA = h.addTab({
+    id: "tab-A",
+    sessionFile: sharedFile,
+    sessionId: "sess-A",
+    identityOptions: { verifiedSaved: { path: sharedFile, sessionId: "sess-A" } },
+  });
+  await h.identity.recordResumeTab(tabA, { verifiedSaved: { path: sharedFile, sessionId: "sess-A" } });
+  const ctx = h.identity.publicContext();
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: { kind: "saved", path: sharedFile, sessionId: "sess-A" }, expectedRevision: 1 }],
+  });
+  const revPinned = h.store.getStatus().revision;
+
+  assert.equal(h.identity.inspectLiveOwnerForResume({ path: sharedFile, sessionId: "sess-A" }).status, "match");
+  const mismatch = h.identity.inspectLiveOwnerForResume({ path: sharedFile, sessionId: "sess-B" });
+  assert.equal(mismatch.status, "mismatch");
+  assert.equal(mismatch.code, "SESSION_IDENTITY_MISMATCH");
+
+  const relabelAttempt = await h.identity.recordResumeTab(tabA, {
+    verifiedSaved: { path: sharedFile, sessionId: "sess-B" },
+  });
+  assert.equal(relabelAttempt.ok, false);
+  assert.equal(relabelAttempt.code, "IDENTITY_MISMATCH");
+  assert.equal(h.identity.targetForTab(tabA).sessionId, "sess-A", "live tab A must never be relabeled to B");
+  assert.equal(h.store.getStatus().revision, revPinned, "mismatched recordResumeTab must not advance store revision");
+  const records = h.store.getSnapshot().records;
+  assert.equal(records.find((r) => r.sessionId === "sess-A")?.pinOrder, 1);
+  assert.equal(records.some((r) => r.sessionId === "sess-B"), false);
+
+  // 2. Closing, replacing, and unresolved tabs are rejected by both inspectLiveOwnerForResume and recordResumeTab.
+  tabA.closing = true;
+  assert.equal(h.identity.inspectLiveOwnerForResume({ path: sharedFile, sessionId: "sess-A" }).status, "conflict");
+  assert.equal((await h.identity.recordResumeTab(tabA, { verifiedSaved: { path: sharedFile, sessionId: "sess-A" } })).ok, false);
+  tabA.closing = false;
+
+  const captured = h.identity.beginInPlaceReplacement(tabA);
+  assert.equal(h.identity.inspectLiveOwnerForResume({ path: sharedFile, sessionId: "sess-A" }).status, "conflict");
+  assert.equal((await h.identity.recordResumeTab(tabA, { verifiedSaved: { path: sharedFile, sessionId: "sess-A" } })).code, "TARGET_BUSY");
+  await h.identity.completeInPlaceReplacement(tabA, captured, { followUpStateOk: false });
+  assert.equal(h.identity.inspectLiveOwnerForResume({ path: sharedFile, sessionId: "sess-A" }).status, "conflict");
+  assert.equal((await h.identity.recordResumeTab(tabA, { verifiedSaved: { path: sharedFile, sessionId: "sess-A" } })).code, "UNRESOLVED_SAVED_IDENTITY");
+  h.tabs.delete(tabA.id);
+  h.identity.clearTab(tabA);
+
+  // 3. Unverified transient tab holding a reserved path (no RPC sessionId) or mismatched RPC sessionId must never match.
+  const reservedFile = path.join(h.sessionsDir, "reserved-only.jsonl");
+  await writeFile(reservedFile, makeSessionContent({ id: "sess-real", cwd: h.projectDir }));
+  const blankTab = h.addTab({ id: "tab-blank-res", sessionFile: reservedFile, sessionId: null });
+  const unverified = h.identity.inspectLiveOwnerForResume({ path: reservedFile, sessionId: "sess-real" });
+  assert.equal(unverified.status, "conflict");
+  assert.equal(unverified.reason, "unverified_owner");
+
+  blankTab.sessionId = "fake-session-mismatched";
+  const mismatchedRpc = h.identity.inspectLiveOwnerForResume({ path: reservedFile, sessionId: "sess-real" });
+  assert.equal(mismatchedRpc.status, "mismatch");
+  assert.equal(mismatchedRpc.reason, "rpc_identity_mismatch");
+  const mismatchedRecord = await h.identity.recordResumeTab(blankTab, {
+    verifiedSaved: { path: reservedFile, sessionId: "sess-real" },
+  });
+  assert.equal(mismatchedRecord.ok, false);
+  assert.equal(mismatchedRecord.code, "IDENTITY_MISMATCH");
+
+  // Matching verified RPC (before promotion completes) matches with needsReconcile=true.
+  blankTab.sessionId = "sess-real";
+  const matchedRpc = h.identity.inspectLiveOwnerForResume({ path: reservedFile, sessionId: "sess-real" });
+  assert.equal(matchedRpc.status, "match");
+  assert.equal(matchedRpc.tab, blankTab);
+  assert.equal(matchedRpc.needsReconcile, true);
+});

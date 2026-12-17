@@ -70,6 +70,7 @@ export function createSidebarLiveIdentityService({
   getTabs = () => [],
   getTabById = () => null,
   tabSessionFile = () => undefined,
+  tabSessionPathKeys = null,
   tabSessionId = () => null,
   tabIsClosing = (tab) => Boolean(tab?.closing),
   currentTabActivity = () => ({ working: false, pendingInput: false, completionSerial: 0, activityAt: null }),
@@ -1370,20 +1371,243 @@ export function createSidebarLiveIdentityService({
     }
   }
 
+  function pathKeysForTab(tab) {
+    if (typeof tabSessionPathKeys === "function") {
+      const provided = tabSessionPathKeys(tab);
+      if (provided instanceof Set) return provided;
+      if (Array.isArray(provided)) return new Set(provided.filter(Boolean));
+    }
+    const keys = new Set();
+    const file = tabSessionFile(tab);
+    const key = file ? sessionPathKey(file) : "";
+    if (key) keys.add(key);
+    return keys;
+  }
+
+  /**
+   * Inspects live tabs associated with a verified saved file path before Resume
+   * decides between reuse and launch. Never matches by path alone or mismatched
+   * RPC identity, and rejects ambiguous, closing, replacing, unresolved, or
+   * different-conversation live owners.
+   */
+  function inspectLiveOwnerForResume(verifiedSaved) {
+    const normalized = normalizeSavedIdentity({
+      kind: "saved",
+      path: verifiedSaved?.path,
+      sessionId: verifiedSaved?.sessionId || verifiedSaved?.id,
+    });
+    if (!normalized) {
+      return {
+        status: "conflict",
+        code: "INVALID_TARGET",
+        reason: "invalid_target",
+        message: "Verified saved session identity is required.",
+      };
+    }
+
+    const associated = [];
+    for (const tab of getTabs()) {
+      if (!tab) continue;
+      const state = identities.get(tab);
+      if (
+        pathKeysForTab(tab).has(normalized.pathKey)
+        || state?.saved?.pathKey === normalized.pathKey
+        || state?.pendingPromotion?.saved?.pathKey === normalized.pathKey
+      ) {
+        associated.push(tab);
+      }
+    }
+
+    if (associated.length === 0) {
+      return { status: "none" };
+    }
+    if (associated.length > 1) {
+      return {
+        status: "conflict",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "multiple_owners",
+        message: "Multiple open tabs reference this session file path. Refresh the sidebar and try again.",
+      };
+    }
+
+    const tab = associated[0];
+    if (tabIsClosing(tab)) {
+      return {
+        status: "conflict",
+        code: "TARGET_BUSY",
+        reason: "closing",
+        tab,
+        message: "This conversation is closing. Try again once it has closed.",
+      };
+    }
+
+    const state = identities.get(tab);
+    const currentActivation = getCurrentActivation();
+    if (state && !activationsMatch(state.activation, currentActivation)) {
+      return {
+        status: "conflict",
+        code: "STALE_ACTIVATION",
+        reason: "stale_activation",
+        tab,
+        message: "Workspace changed while checking this session. Refresh and try again.",
+      };
+    }
+    if (state?.replacementInFlight) {
+      return {
+        status: "conflict",
+        code: "TARGET_BUSY",
+        reason: "replacement_in_flight",
+        tab,
+        message: "This conversation is being changed. Refresh the sidebar and try again.",
+      };
+    }
+    if (state?.unresolved) {
+      return {
+        status: "conflict",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "unresolved",
+        tab,
+        message: "Another conversation is open at this file path with unresolved identity. Refresh the sidebar and try again.",
+      };
+    }
+
+    if (state?.saved) {
+      const currentFile = tabSessionFile(tab);
+      const currentKey = currentFile ? sessionPathKey(currentFile) : "";
+      if (
+        state.saved.pathKey === normalized.pathKey
+        && state.saved.sessionId === normalized.sessionId
+        && (!currentKey || currentKey === normalized.pathKey)
+      ) {
+        return {
+          status: "match",
+          tab,
+          verifiedSaved: stripWireTarget(state.saved),
+          needsReconcile: false,
+        };
+      }
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "saved_identity_mismatch",
+        tab,
+        ownerSessionId: state.saved.sessionId,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+
+    if (state?.pendingPromotion && isPendingPromotionCurrent(tab, state, currentActivation)) {
+      if (
+        state.pendingPromotion.saved.pathKey === normalized.pathKey
+        && state.pendingPromotion.saved.sessionId === normalized.sessionId
+      ) {
+        return {
+          status: "match",
+          tab,
+          verifiedSaved: stripWireTarget(state.pendingPromotion.saved),
+          needsReconcile: true,
+        };
+      }
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "pending_promotion_mismatch",
+        tab,
+        ownerSessionId: state.pendingPromotion.saved.sessionId,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+
+    const rpcFile = tabSessionFile(tab);
+    const rpcKey = rpcFile ? sessionPathKey(rpcFile) : "";
+    const rpcId = tabSessionId(tab);
+    if (rpcKey === normalized.pathKey && rpcId) {
+      if (rpcId === normalized.sessionId) {
+        return {
+          status: "match",
+          tab,
+          verifiedSaved: stripWireTarget(normalized),
+          needsReconcile: true,
+        };
+      }
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "rpc_identity_mismatch",
+        tab,
+        ownerSessionId: rpcId,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+
+    return {
+      status: "conflict",
+      code: "SESSION_IDENTITY_MISMATCH",
+      reason: "unverified_owner",
+      tab,
+      message: "Another unverified conversation holds this session file path. Refresh the sidebar and try again.",
+    };
+  }
+
   /**
    * Records Resume of a verified saved conversation: preserves latest placement
    * and pin under concurrent edits, defaulting unknown saved rows to Settled.
+   * Refuses to relabel an already-verified live tab to a different conversation
+   * or commit across a stale workspace activation.
    */
   async function recordResumeTab(tab, { verifiedSaved = null } = {}) {
+    if (!tab || typeof tab !== "object" || tabIsClosing(tab)) {
+      return { ok: false, committed: false, code: "STALE_IDENTITY" };
+    }
+    const existingTab = getTabById(tab.id);
+    if (existingTab && existingTab !== tab) {
+      return { ok: false, committed: false, code: "STALE_IDENTITY" };
+    }
     const state = ensureTabIdentity(tab);
     if (!state) return { ok: false, committed: false };
+    if (state.replacementInFlight) {
+      return { ok: false, committed: false, code: "TARGET_BUSY" };
+    }
+    if (state.unresolved) {
+      return { ok: false, committed: false, code: "UNRESOLVED_SAVED_IDENTITY" };
+    }
+    const currentActivation = getCurrentActivation();
+    if (!activationsMatch(state.activation, currentActivation)) {
+      return { ok: false, committed: false, code: "STALE_ACTIVATION" };
+    }
     if (verifiedSaved) {
       const normalized = normalizeSavedIdentity({
         kind: "saved",
         path: verifiedSaved.path,
         sessionId: verifiedSaved.sessionId,
       });
-      if (normalized) {
+      if (!normalized) {
+        return { ok: false, committed: false, code: "UNRESOLVED_SAVED_IDENTITY" };
+      }
+      if (state.saved) {
+        if (state.saved.pathKey !== normalized.pathKey || state.saved.sessionId !== normalized.sessionId) {
+          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+        }
+      } else {
+        if (
+          state.pendingPromotion
+          && isPendingPromotionCurrent(tab, state, currentActivation)
+          && (
+            state.pendingPromotion.saved.pathKey !== normalized.pathKey
+            || state.pendingPromotion.saved.sessionId !== normalized.sessionId
+          )
+        ) {
+          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+        }
+        const currentFile = tabSessionFile(tab);
+        const currentKey = currentFile ? sessionPathKey(currentFile) : "";
+        if (currentKey && currentKey !== normalized.pathKey) {
+          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+        }
+        const currentRpcId = tabSessionId(tab);
+        if (currentRpcId && currentRpcId !== normalized.sessionId) {
+          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+        }
         state.saved = normalized;
         state.pendingPromotion = null;
         state.firstSaveNotified = true;
@@ -1392,15 +1616,14 @@ export function createSidebarLiveIdentityService({
     }
     const target = state.saved;
     if (!target) return { ok: false, committed: false, code: "UNRESOLVED_SAVED_IDENTITY" };
-    state.activation = getCurrentActivation();
     if (store.getStatus().readOnly) {
       return { ok: true, committed: false, revision: store.getStatus().revision };
     }
     try {
       const res = await withStoreWrite(() => store.recordResumeSavedConversation({
         target,
-        workspaceId: state.activation.workspaceId,
-        activationGeneration: state.activation.activationGeneration,
+        workspaceId: currentActivation.workspaceId,
+        activationGeneration: currentActivation.activationGeneration,
       }));
       if (res?.committed) broadcastRevision(res.revision);
       return res;
@@ -1877,6 +2100,7 @@ export function createSidebarLiveIdentityService({
     reconcilePendingForTargets,
     awaitTabPendingWork,
     reconcileStartupTabs,
+    inspectLiveOwnerForResume,
     recordNewLiveTab,
     recordResumeTab,
     beginInPlaceReplacement,

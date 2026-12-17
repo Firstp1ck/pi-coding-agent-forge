@@ -22103,6 +22103,15 @@ async function resumeSavedSession(session) {
     if (shared && workspaceContextOwnershipKey() !== orgContextKey) return;
     const tab = response.data?.tab;
     if (!tab?.id) return;
+    if (session.id) {
+      const target = tab.organizationTarget;
+      const matchesTarget = target?.kind === "saved"
+        ? target.sessionId === session.id
+        : !(shared && Object.prototype.hasOwnProperty.call(tab, "organizationTarget"));
+      if (!matchesTarget) {
+        throw new Error("The selected session changed before it could be opened. Refresh the sidebar and try again.");
+      }
+    }
     if (!shared) {
       // Legacy servers without shared sync preserve placement locally: a remembered
       // top row stays at the top; any other idle saved row stays settled while keeping its pin.
@@ -49038,15 +49047,36 @@ async function openNativeResumeSelector(scope = "current", { query = "" } = {}) 
       if (!selectedItem || selectedItem.disabled) return;
       setNativeCommandError("");
       try {
-        const result = await nativeCommandApi("/api/switch-session", { method: "POST", body: { sessionPath: selectedItem.session.path, includeSnapshot: true } });
+        const selectedSessionId = agentBackend !== "omp" && typeof selectedItem.session?.id === "string" && selectedItem.session.id.trim()
+          ? selectedItem.session.id.trim()
+          : "";
+        const result = await nativeCommandApi("/api/switch-session", {
+          method: "POST",
+          body: {
+            sessionPath: selectedItem.session.path,
+            ...(selectedSessionId ? { sessionId: selectedSessionId } : {}),
+            includeSnapshot: true,
+          },
+        });
+        const returnedTab = result.tab || result.data?.tab || null;
+        if (selectedSessionId && returnedTab) {
+          const target = returnedTab.organizationTarget;
+          const matchesTarget = target?.kind === "saved"
+            ? target.sessionId === selectedSessionId
+            : !(isSidebarOrganizationShared() && Object.prototype.hasOwnProperty.call(returnedTab, "organizationTarget"));
+          if (!matchesTarget) {
+            throw new Error("The selected session changed before it could be opened. Refresh and try again.");
+          }
+        }
         const resumedTab = syncResponseTabs(result);
         closeNativeCommandDialog();
         if (resumedTab?.id) {
+          if (isSidebarOrganizationShared()) void sessionOrganizationSync.refresh({ full: false, reason: "resume" });
           if (result.data?.initialSnapshot?.messages?.length) {
             const { messages, digest } = result.data.initialSnapshot;
             provisionalTranscripts.add(messages);
             if (digest) provisionalTranscriptDigests.set(messages, digest);
-            cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedItem.session.id || ""}`);
+            cacheMessagesForTab(resumedTab.id, messages, `${resumedTab.id}|${selectedSessionId || selectedItem.session.id || ""}`);
           }
           await switchTab(resumedTab.id);
         } else await refreshAll();

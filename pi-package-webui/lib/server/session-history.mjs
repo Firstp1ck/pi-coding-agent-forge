@@ -1,12 +1,14 @@
-import { mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { lstat, mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { canonicalSessionPath, isSessionPathAllowed, normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
-import { createSessionPathReservations } from "./session-file-actions.mjs";
+import { createSessionPathReservations, sessionFileMatchesRevisionSync } from "./session-file-actions.mjs";
 import {
   canonicalRootPrefix,
   isCanonicalPathAtDepth,
   scanSessionHistory,
   scanSessionHistoryCatalog,
+  sessionFileRevision,
   sessionFolderMissing,
   validateSavedSessionTarget,
   verifySessionHistoryDiscoveryStamp,
@@ -21,6 +23,8 @@ const MAX_SCAN_ATTEMPTS = 3;
 const UNSIGNED_INT_RE = /^(?:0|[1-9]\d*)$/;
 const SIGNED_INT_RE = /^(?:0|-?[1-9]\d*)$/;
 const IS_WIN32 = process.platform === "win32";
+const READ_NOFOLLOW_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0);
+const RESUME_HEADER_READ_BYTES = 64 * 1024;
 let diskSaveSeq = 0;
 
 export { validateSavedSessionTarget };
@@ -38,8 +42,22 @@ function scannedPathKey(file) {
   return IS_WIN32 ? file.toLowerCase() : file;
 }
 
-function historyError(statusCode, message) {
-  return Object.assign(new Error(message), { statusCode });
+function historyError(statusCode, message, extra = {}) {
+  return Object.assign(new Error(message), { statusCode, ...extra });
+}
+
+function statsMatchExact(a, b) {
+  return Boolean(a && b)
+    && a.dev === b.dev
+    && a.ino === b.ino
+    && a.size === b.size
+    && a.mtimeNs === b.mtimeNs
+    && a.ctimeNs === b.ctimeNs;
+}
+
+function isPathInsideCanonicalRoot(canonicalRoot, target) {
+  const relative = path.relative(canonicalRoot, target);
+  return Boolean(relative) && !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
 export async function listSessionHistory({ root, customDir }) {
@@ -333,7 +351,9 @@ export function createSessionHistory({
   customDir,
   cacheFile,
   findOpen,
+  verifyOpenOwner,
   resume,
+  onResumed,
   reservations = createSessionPathReservations(),
   onFileScan,
   now = Date.now,
@@ -575,7 +595,7 @@ export function createSessionHistory({
     const canonical = canonicalSessionPath(sessionPath);
     const key = sessionPathKey(sessionPath);
     if (reservations.isMutating(key)) {
-      throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.");
+      throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
     }
     const pending = reservations.pendingOpen(key);
     if (pending) return pending;
@@ -590,32 +610,475 @@ export function createSessionHistory({
     return reservations.trackOpen(key, guarded);
   }
 
-  async function openSavedSession(entry, prepareSnapshot) {
-    if (!isSessionPathAllowed(entry.path, [root])) throw historyError(403, "Session is outside the Pi session directory.");
-    const info = await stat(entry.path).catch(() => null);
-    if (!info?.isFile()) throw historyError(404, "Saved session no longer exists.");
-    // SessionManager.open can migrate a file or create a new session. Validate
-    // the selected identity read-only before asking Pi to resume it.
-    const file = await open(entry.path, "r");
-    try {
-      const buffer = Buffer.alloc(64 * 1024);
-      const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
-      let header;
-      try { header = JSON.parse(buffer.toString("utf8", 0, bytesRead).split("\n", 1)[0]); }
-      catch { throw historyError(409, "Cannot read the saved session header."); }
-      if (header?.type !== "session" || header.id !== entry.id || header.cwd !== entry.cwd || !path.isAbsolute(entry.cwd)) {
-        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.");
-      }
-      if (await sessionFolderMissing(entry.cwd)) {
-        throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.");
-      }
-      if (prepareSnapshot) await prepareSnapshot(file, entry);
-    } finally {
-      await file.close();
+  function verifyLiveOwner(verified) {
+    if (typeof verifyOpenOwner === "function") {
+      return verifyOpenOwner(verified);
     }
-    // Saved session identity and folder are already validated above; prime Pi in
-    // the background so both snapshot opens and Unsettle return without blocking.
-    return findOpen(entry.path) || resume(entry, { deferPrime: true });
+    const tab = findOpen ? findOpen(verified.path) : null;
+    if (!tab) return { status: "none" };
+    if (tab.closing) {
+      return {
+        status: "conflict",
+        code: "TARGET_BUSY",
+        reason: "closing",
+        tab,
+        message: "This conversation is closing. Try again once it has closed.",
+      };
+    }
+    const ownerSavedId = tab.organizationTarget?.kind === "saved" ? tab.organizationTarget.sessionId : null;
+    const ownerRpcId = typeof tab.sessionId === "string" && tab.sessionId ? tab.sessionId : null;
+    const knownOwnerId = ownerSavedId || ownerRpcId;
+    if (knownOwnerId && knownOwnerId !== verified.id) {
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "identity_mismatch",
+        tab,
+        ownerSessionId: knownOwnerId,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+    return { status: "match", tab, needsReconcile: false };
+  }
+
+  async function inspectResumeFile(targetPath, {
+    key,
+    expectedSessionId = null,
+    expectedCwd = null,
+    keepHandle = false,
+    catalogTitle = undefined,
+    outsideMessage = "Session is outside the Pi session directory.",
+  } = {}) {
+    if (!isSessionPathAllowed(targetPath, [root])) {
+      throw historyError(403, outsideMessage, { code: "OUTSIDE_SESSION_DIR" });
+    }
+    let linkStats;
+    try {
+      linkStats = await lstat(targetPath, { bigint: true });
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+        throw historyError(404, reservations.wasDeleted(key) ? "This conversation was deleted." : "Saved session no longer exists.", { code: "MISSING" });
+      }
+      throw error;
+    }
+    if (linkStats.isSymbolicLink()) {
+      throw historyError(403, "Session files that are symbolic links cannot be opened from the Web UI.", { code: "SYMLINK_FORBIDDEN" });
+    }
+    if (!linkStats.isFile()) {
+      throw historyError(400, "sessionPath must point to a regular session file", { code: "INVALID_PATH" });
+    }
+
+    const canonicalRoot = await realpath(root).catch(() => null);
+    let canonicalPath;
+    try {
+      canonicalPath = await realpath(targetPath);
+    } catch (error) {
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+        throw historyError(404, reservations.wasDeleted(key) ? "This conversation was deleted." : "Saved session no longer exists.", { code: "MISSING" });
+      }
+      throw error;
+    }
+    if (!canonicalRoot || !canonicalPath.endsWith(".jsonl") || !isPathInsideCanonicalRoot(canonicalRoot, canonicalPath)) {
+      throw historyError(403, outsideMessage, { code: "OUTSIDE_SESSION_DIR" });
+    }
+    const canonicalKey = sessionPathKey(canonicalPath);
+    if (!canonicalKey || canonicalKey !== key) {
+      throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_CHANGED" });
+    }
+
+    let handle;
+    try {
+      handle = await open(targetPath, READ_NOFOLLOW_FLAGS);
+    } catch (error) {
+      if (error?.code === "ELOOP") {
+        throw historyError(403, "Session files that are symbolic links cannot be opened from the Web UI.", { code: "SYMLINK_FORBIDDEN" });
+      }
+      if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+        throw historyError(404, reservations.wasDeleted(key) ? "This conversation was deleted." : "Saved session no longer exists.", { code: "MISSING" });
+      }
+      throw error;
+    }
+
+    let released = false;
+    const closeHandle = async () => {
+      if (released) return;
+      released = true;
+      await handle.close().catch(() => {});
+    };
+
+    try {
+      const beforeStats = await handle.stat({ bigint: true });
+      if (!beforeStats.isFile() || !statsMatchExact(linkStats, beforeStats)) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_CHANGED" });
+      }
+      const toRead = Number(beforeStats.size < BigInt(RESUME_HEADER_READ_BYTES) ? beforeStats.size : BigInt(RESUME_HEADER_READ_BYTES));
+      const buffer = Buffer.allocUnsafe(toRead);
+      let filled = 0;
+      while (filled < toRead) {
+        const { bytesRead } = await handle.read(buffer, filled, toRead - filled, filled);
+        if (!bytesRead) {
+          throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_CHANGED" });
+        }
+        filled += bytesRead;
+      }
+      const newlineIndex = buffer.indexOf(10, 0);
+      if (newlineIndex < 0 && beforeStats.size > BigInt(RESUME_HEADER_READ_BYTES)) {
+        throw historyError(409, "Cannot read the saved session header.", { code: "INVALID_HEADER" });
+      }
+      const firstLine = (newlineIndex >= 0 ? buffer.subarray(0, newlineIndex) : buffer.subarray(0, filled))
+        .toString("utf8")
+        .replace(/\r$/, "");
+      let header;
+      try {
+        header = JSON.parse(firstLine);
+      } catch {
+        throw historyError(409, "Cannot read the saved session header.", { code: "INVALID_HEADER" });
+      }
+      if (
+        header?.type !== "session"
+        || typeof header.id !== "string"
+        || !header.id
+        || typeof header.cwd !== "string"
+        || !path.isAbsolute(header.cwd)
+      ) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "INVALID_HEADER" });
+      }
+      if ((expectedSessionId && header.id !== expectedSessionId) || (expectedCwd && header.cwd !== expectedCwd)) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+      }
+
+      const afterStats = await handle.stat({ bigint: true });
+      const afterPath = await lstat(targetPath, { bigint: true }).catch(() => null);
+      if (
+        !afterStats.isFile()
+        || !afterPath
+        || afterPath.isSymbolicLink()
+        || !afterPath.isFile()
+        || !statsMatchExact(beforeStats, afterStats)
+        || !statsMatchExact(afterStats, afterPath)
+      ) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_CHANGED" });
+      }
+
+      if (await sessionFolderMissing(header.cwd)) {
+        throw historyError(404, "The original working folder is missing. Restore it and refresh the sidebar to reopen this session.", { code: "MISSING_WORKING_FOLDER" });
+      }
+
+      const verified = {
+        path: canonicalPath,
+        key: canonicalKey,
+        id: header.id,
+        cwd: header.cwd,
+        revision: sessionFileRevision(afterStats),
+        ...(catalogTitle !== undefined ? { title: catalogTitle } : {}),
+      };
+      if (!keepHandle) {
+        await closeHandle();
+        return { verified, handle: null };
+      }
+      return { verified, handle, closeHandle };
+    } catch (error) {
+      await closeHandle();
+      throw error;
+    }
+  }
+
+  /**
+   * Single verified Pi Resume operation shared by sidebar (`POST /api/tabs/history`)
+   * and picker (`POST /api/switch-session`). Holds the canonical path reservation
+   * while verifying the file, header identity, working folder, and any live or
+   * pending owner; prepares snapshots only for a verified new launch; re-verifies
+   * before spawning; and records organization once.
+   */
+  async function resumeSaved({
+    sessionPath,
+    sessionId,
+    requireCatalog = false,
+    prepareSnapshot,
+    source = "sidebar",
+  } = {}) {
+    let targetPath;
+    let expectedSessionId = null;
+    let expectedCwd = null;
+    let catalogTitle;
+    const outsideMessage = source === "picker"
+      ? "sessionPath must stay inside the Pi session directory"
+      : "Session is outside the Pi session directory.";
+
+    if (requireCatalog) {
+      if (typeof sessionPath !== "string" || !sessionPath.trim() || typeof sessionId !== "string" || !sessionId.trim()) {
+        throw historyError(409, "Refresh the sidebar before opening this session.", { code: "STALE_CATALOG" });
+      }
+      const entry = findEntry(sessionPath);
+      if (!entry || entry.id !== sessionId) {
+        throw historyError(409, "Refresh the sidebar before opening this session.", { code: "STALE_CATALOG" });
+      }
+      const requestedNormalized = normalizeSessionFilePath(sessionPath);
+      if (requestedNormalized && requestedNormalized !== entry.path) {
+        const requestedLink = await lstat(requestedNormalized).catch(() => null);
+        if (requestedLink?.isSymbolicLink()) {
+          throw historyError(403, "Session files that are symbolic links cannot be opened from the Web UI.", { code: "SYMLINK_FORBIDDEN" });
+        }
+      }
+      if (!isSessionPathAllowed(entry.path, [root])) {
+        throw historyError(403, outsideMessage, { code: "OUTSIDE_SESSION_DIR" });
+      }
+      targetPath = entry.path;
+      expectedSessionId = entry.id;
+      expectedCwd = entry.cwd;
+      catalogTitle = entry.title;
+    } else {
+      targetPath = normalizeSessionFilePath(sessionPath);
+      if (!targetPath) {
+        throw historyError(400, "sessionPath is required", { code: "INVALID_PATH" });
+      }
+      if (!targetPath.endsWith(".jsonl")) {
+        throw historyError(400, "sessionPath must point to a .jsonl session file", { code: "INVALID_PATH" });
+      }
+      if (sessionId !== undefined && sessionId !== null) {
+        if (typeof sessionId !== "string" || !sessionId.trim()) {
+          throw historyError(400, "sessionId must be a non-empty string", { code: "INVALID_SESSION_ID" });
+        }
+        expectedSessionId = sessionId.trim();
+      }
+      if (!isSessionPathAllowed(targetPath, [root])) {
+        throw historyError(403, outsideMessage, { code: "OUTSIDE_SESSION_DIR" });
+      }
+    }
+
+    const key = sessionPathKey(targetPath);
+    if (!key) {
+      throw historyError(400, "sessionPath is required", { code: "INVALID_PATH" });
+    }
+    if (reservations.isMutating(key)) {
+      throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
+    }
+
+    // Reject symlink files before inspecting or joining the target file's reservation.
+    const preLink = await lstat(targetPath).catch(() => null);
+    if (preLink?.isSymbolicLink()) {
+      throw historyError(403, "Session files that are symbolic links cannot be opened from the Web UI.", { code: "SYMLINK_FORBIDDEN" });
+    }
+    if (reservations.isMutating(key)) {
+      throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
+    }
+
+    const pendingInfo = reservations.pendingOpenInfo(key);
+    if (pendingInfo) {
+      const meta = pendingInfo.meta;
+      if (meta?.kind !== "resume") {
+        throw historyError(409, "This conversation is being opened. Try again when it has opened.", { code: "TARGET_BUSY" });
+      }
+      if (meta.expectedSessionId && expectedSessionId && meta.expectedSessionId !== expectedSessionId) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+      }
+      let pendingIdentity;
+      try {
+        pendingIdentity = await meta.identityReady;
+      } catch {
+        throw historyError(409, "This conversation is being opened. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
+      }
+      if (
+        !pendingIdentity
+        || (expectedSessionId && pendingIdentity.id !== expectedSessionId)
+        || (expectedCwd && pendingIdentity.cwd !== expectedCwd)
+      ) {
+        throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+      }
+      // Independently verify the current file on disk matches the pending launch's
+      // verified identity before joining, so a replacement or legacy path-only caller
+      // can never join a stale in-flight launch.
+      await inspectResumeFile(targetPath, {
+        key,
+        expectedSessionId: expectedSessionId || pendingIdentity.id,
+        expectedCwd: expectedCwd || pendingIdentity.cwd,
+        keepHandle: false,
+        catalogTitle,
+        outsideMessage,
+      });
+      const tab = await pendingInfo.promise;
+      const liveAfter = verifyLiveOwner(pendingIdentity);
+      if (liveAfter.status === "mismatch") {
+        throw historyError(409, liveAfter.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.", { code: liveAfter.code || "SESSION_IDENTITY_MISMATCH" });
+      }
+      return {
+        tab,
+        launched: false,
+        reused: true,
+        joinedPending: true,
+        verifiedSaved: pendingIdentity,
+        snapshotMessages: null,
+      };
+    }
+
+    let resolveIdentity;
+    let rejectIdentity;
+    let identitySettled = false;
+    const identityReady = new Promise((resolve, reject) => {
+      resolveIdentity = resolve;
+      rejectIdentity = reject;
+    });
+    identityReady.catch(() => {});
+
+    const resultPromise = Promise.resolve().then(async () => {
+      try {
+        const inspected = await inspectResumeFile(targetPath, {
+          key,
+          expectedSessionId,
+          expectedCwd,
+          keepHandle: typeof prepareSnapshot === "function",
+          catalogTitle,
+          outsideMessage,
+        });
+        const { verified, handle, closeHandle } = inspected;
+        identitySettled = true;
+        resolveIdentity(verified);
+
+        let snapshotMessages = null;
+        let sessionName;
+        try {
+          const owner = verifyLiveOwner(verified);
+          if (owner.status === "match") {
+            if (closeHandle) await closeHandle();
+            if (typeof onResumed === "function") {
+              await onResumed({
+                tab: owner.tab,
+                verifiedSaved: { path: verified.path, sessionId: verified.id },
+                launched: false,
+                needsReconcile: Boolean(owner.needsReconcile),
+              });
+            }
+            return {
+              tab: owner.tab,
+              launched: false,
+              reused: true,
+              joinedPending: false,
+              verifiedSaved: verified,
+              snapshotMessages: null,
+            };
+          }
+          if (owner.status !== "none") {
+            throw historyError(
+              409,
+              owner.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+              { code: owner.code || "SESSION_IDENTITY_MISMATCH" },
+            );
+          }
+
+          if (typeof prepareSnapshot === "function") {
+            const prepared = await prepareSnapshot(handle, verified);
+            if (Array.isArray(prepared)) {
+              snapshotMessages = prepared;
+            } else if (prepared && typeof prepared === "object") {
+              if (Array.isArray(prepared.messages)) snapshotMessages = prepared.messages;
+              if (typeof prepared.sessionName === "string" && prepared.sessionName.trim()) {
+                sessionName = prepared.sessionName.trim();
+              }
+            }
+          }
+        } finally {
+          if (closeHandle) await closeHandle();
+        }
+
+        let launchRevision = verified.revision;
+        if (typeof prepareSnapshot === "function") {
+          if (reservations.isMutating(verified.key)) {
+            throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
+          }
+          const rechecked = await inspectResumeFile(verified.path, {
+            key: verified.key,
+            expectedSessionId: verified.id,
+            expectedCwd: verified.cwd,
+            keepHandle: false,
+            catalogTitle: verified.title,
+            outsideMessage,
+          });
+          if (rechecked.verified.revision !== verified.revision) {
+            snapshotMessages = null;
+            launchRevision = rechecked.verified.revision;
+          }
+          const ownerAfterPrep = verifyLiveOwner(verified);
+          if (ownerAfterPrep.status === "match") {
+            if (typeof onResumed === "function") {
+              await onResumed({
+                tab: ownerAfterPrep.tab,
+                verifiedSaved: { path: verified.path, sessionId: verified.id },
+                launched: false,
+                needsReconcile: Boolean(ownerAfterPrep.needsReconcile),
+              });
+            }
+            return {
+              tab: ownerAfterPrep.tab,
+              launched: false,
+              reused: true,
+              joinedPending: false,
+              verifiedSaved: verified,
+              snapshotMessages: null,
+            };
+          }
+          if (ownerAfterPrep.status !== "none") {
+            throw historyError(
+              409,
+              ownerAfterPrep.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+              { code: ownerAfterPrep.code || "SESSION_IDENTITY_MISMATCH" },
+            );
+          }
+        }
+
+        const beforeLaunch = () => {
+          if (reservations.isMutating(verified.key)) {
+            throw historyError(409, "This conversation is being changed. Refresh the sidebar and try again.", { code: "TARGET_BUSY" });
+          }
+          if (!sessionFileMatchesRevisionSync(verified.path, launchRevision)) {
+            throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_CHANGED" });
+          }
+          const liveNow = verifyLiveOwner(verified);
+          if (liveNow.status !== "none") {
+            throw historyError(
+              409,
+              liveNow.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+              { code: liveNow.code || "SESSION_IDENTITY_MISMATCH" },
+            );
+          }
+        };
+        beforeLaunch();
+
+        const hasSnapshot = Boolean(snapshotMessages?.length);
+        const deferPrime = source === "picker" ? hasSnapshot : true;
+        const tab = await resume(verified, {
+          deferPrime,
+          verifiedSaved: { path: verified.path, sessionId: verified.id },
+          sessionName,
+          hasSnapshot,
+          source,
+          beforeLaunch,
+        });
+        return {
+          tab,
+          launched: true,
+          reused: false,
+          joinedPending: false,
+          verifiedSaved: verified,
+          snapshotMessages: hasSnapshot ? snapshotMessages : null,
+        };
+      } catch (error) {
+        if (!identitySettled) {
+          identitySettled = true;
+          rejectIdentity(error);
+        }
+        throw error;
+      }
+    });
+
+    const tabPromise = resultPromise.then((res) => res.tab);
+    tabPromise.catch(() => {});
+    reservations.trackOpen(key, tabPromise, {
+      kind: "resume",
+      expectedSessionId,
+      expectedCwd,
+      identityReady,
+    });
+    return await resultPromise;
   }
 
   function findEntry(sessionPath) {
@@ -836,10 +1299,16 @@ export function createSessionHistory({
     },
     warm,
     validateTarget,
+    resumeSaved,
     async open({ sessionPath, sessionId }, prepareSnapshot) {
-      const entry = findEntry(sessionPath);
-      if (!entry || entry.id !== sessionId) throw historyError(409, "Refresh the sidebar before opening this session.");
-      return openOnce(entry.path, () => openSavedSession(entry, prepareSnapshot), { requireFile: true });
+      const result = await resumeSaved({
+        sessionPath,
+        sessionId,
+        requireCatalog: true,
+        prepareSnapshot,
+        source: "sidebar",
+      });
+      return result.tab;
     },
   };
 }
