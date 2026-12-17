@@ -988,3 +988,192 @@ test("R2-3: rebindRetainedTabs guards workspace/activation and preserves unrelat
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("R1-1: validateUndoReopen rechecks latest state after async verifyIdentity", async () => {
+  const { root, agentDir, sessionRoot } = await makeFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-r1-1" });
+    await store.open();
+    const st = store.getStatus();
+    const target = saved(sessionRoot, "undo-race.jsonl", "sid-undo-race");
+
+    // Seed top + pinned -> close -> Undo ticket at postCloseRevision.
+    await store.applyActions({
+      boot: "boot-r1-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "unsettle", target, expectedRevision: 0 }],
+    });
+    await store.applyActions({
+      boot: "boot-r1-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target, expectedRevision: 1 }],
+    });
+    const closed = await store.recordCloseSettlement({ targets: [target], reason: "close" });
+    const ticket = closed.undoTickets[0];
+    assert.equal(ticket.postCloseRevision, 3);
+
+    // Concurrent edit during async verifyIdentity wait must reject with UNDO_SUPERSEDED.
+    let gateReached;
+    let releaseGate;
+    const reached = new Promise((r) => { gateReached = r; });
+    const gate = new Promise((r) => { releaseGate = r; });
+
+    const validationPromise = store.validateUndoReopen({
+      undoTicket: ticket,
+      verifyIdentity: async () => {
+        gateReached();
+        await gate;
+        return { ok: true };
+      },
+    });
+
+    await reached;
+    const remoteEdit = await store.applyActions({
+      boot: "boot-r1-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target, expectedRevision: ticket.postCloseRevision }],
+    });
+    assert.equal(remoteEdit.statusCode, 200);
+    releaseGate();
+
+    const check = await validationPromise;
+    assert.equal(check.ok, false, "edit during verifyIdentity wait must invalidate Undo");
+    assert.equal(check.statusCode, 409);
+    assert.equal(check.code, "UNDO_SUPERSEDED");
+    assert.equal(check.currentState?.revision, 4);
+
+    // Workspace switch during verifyIdentity wait must also invalidate Undo.
+    const closed2 = await store.recordCloseSettlement({ targets: [target], reason: "close" });
+    const ticket2 = closed2.undoTickets[0];
+    let gate2Reached;
+    let releaseGate2;
+    const reached2 = new Promise((r) => { gate2Reached = r; });
+    const gate2 = new Promise((r) => { releaseGate2 = r; });
+
+    const switchValidation = store.validateUndoReopen({
+      undoTicket: ticket2,
+      verifyIdentity: async () => {
+        gate2Reached();
+        await gate2;
+        return { ok: true };
+      },
+    });
+    await reached2;
+    const staged = await store.stageWorkspaceSwitch({ targetKind: "new_workspace" });
+    await store.commitWorkspaceSwitch(staged.switchId);
+    releaseGate2();
+
+    const switchCheck = await switchValidation;
+    assert.equal(switchCheck.ok, false, "workspace switch during verifyIdentity wait must invalidate Undo");
+    assert.equal(switchCheck.statusCode, 409);
+    assert.ok(switchCheck.code === "STALE_ACTIVATION" || switchCheck.code === "UNDO_UNAVAILABLE");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("R1-2: recordCloseSettlement guards retries with expected revisions inside store lock for saved, transient, and promotion", async () => {
+  const { root, agentDir, sessionRoot } = await makeFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-r1-2" });
+    await store.open();
+    const st = store.getStatus();
+    const s1 = saved(sessionRoot, "retry-saved.jsonl", "sid-retry-saved");
+
+    // 1. Saved thread: top + pin1 (rev 2) -> remote unpin (rev 3) + pin2 (rev 4) -> guarded retry at rev 2 conflicts!
+    await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "unsettle", target: s1, expectedRevision: 0 }],
+    });
+    await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: s1, expectedRevision: 1 }],
+    });
+    await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "unpin", target: s1, expectedRevision: 2 }],
+    });
+    const repin = await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: s1, expectedRevision: 3 }],
+    });
+    assert.equal(repin.results[0].record.pinOrder, 2);
+    assert.equal(repin.results[0].record.revision, 4);
+
+    await assert.rejects(
+      store.recordCloseSettlement({
+        targets: [{ target: s1, expectedRevision: 2 }],
+        reason: "close",
+        workspaceId: st.workspaceId,
+        activationGeneration: st.activationGeneration,
+      }),
+      (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+    );
+    const recAfterConflict = store.getSnapshot().records.find((r) => r.sessionId === "sid-retry-saved");
+    assert.equal(recAfterConflict.place, "top");
+    assert.equal(recAfterConflict.pinOrder, 2);
+    assert.equal(recAfterConflict.revision, 4);
+
+    // 2. Promotion retry guard: transient rev 2 promoting to saved rev 0 -> remote edits saved to rev 1 -> conflicts!
+    const tPromo = issueTransientIdentity({ boot: "boot-r1-2", tabId: "t-promo", createdAt: "c-promo", generation: 1 });
+    const sPromo = saved(sessionRoot, "retry-promo.jsonl", "sid-retry-promo");
+    await store.recordNewLiveConversation({ target: tPromo });
+    await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: tPromo, expectedRevision: 1 }],
+    });
+    await store.applyActions({
+      boot: "boot-r1-2",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: sPromo, expectedRevision: 0 }],
+    });
+    await assert.rejects(
+      store.recordCloseSettlement({
+        targets: [{ target: sPromo, promoteFromTransient: tPromo, expectedRevision: 0, expectedTransientRevision: 2 }],
+        reason: "close",
+        workspaceId: st.workspaceId,
+        activationGeneration: st.activationGeneration,
+      }),
+      (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+    );
+    assert.ok(store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === tPromo.token), "transient must not be deleted on conflict");
+    assert.equal(store.getSnapshot().records.find((r) => r.sessionId === "sid-retry-promo")?.revision, 1);
+
+    // 3. Matching expectedRevision succeeds cleanly.
+    const tClean = issueTransientIdentity({ boot: "boot-r1-2", tabId: "t-clean", createdAt: "c-clean", generation: 1 });
+    await store.recordNewLiveConversation({ target: tClean });
+    const okRetry = await store.recordCloseSettlement({
+      targets: [{ target: tClean, expectedRevision: 1 }],
+      reason: "close",
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+    });
+    assert.equal(okRetry.ok, true);
+    assert.equal(okRetry.committed, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

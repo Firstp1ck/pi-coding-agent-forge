@@ -2284,6 +2284,7 @@ export function createSidebarOrganizationStore({
     reason,
     workspaceId = state.activeWorkspaceId,
     activationGeneration = state.activationGeneration,
+    verifyRetryTarget = null,
   } = {}) {
     if (!CLOSE_SETTLEMENT_REASONS.has(reason) && !NON_SETTLING_CLOSE_REASONS.has(reason)) {
       throw storeError(400, "INVALID_CLOSE_REASON", `Unknown close reason ${JSON.stringify(reason)}`);
@@ -2319,10 +2320,29 @@ export function createSidebarOrganizationStore({
           throw storeError(400, "INVALID_TARGET", "Close settlement promotion requires valid transient and saved targets");
         }
       }
+      let expectedRevision;
+      if (item?.expectedRevision !== undefined && item?.expectedRevision !== null) {
+        if (!Number.isSafeInteger(item.expectedRevision) || item.expectedRevision < 0) {
+          throw storeError(400, "INVALID_REVISION", "Close settlement retry expectedRevision must be a non-negative integer");
+        }
+        expectedRevision = item.expectedRevision;
+      }
+      let expectedTransientRevision;
+      if (item?.expectedTransientRevision !== undefined && item?.expectedTransientRevision !== null) {
+        if (!promoteFromTransient) {
+          throw storeError(400, "INVALID_REVISION", "expectedTransientRevision requires promoteFromTransient");
+        }
+        if (!Number.isSafeInteger(item.expectedTransientRevision) || item.expectedTransientRevision < 0) {
+          throw storeError(400, "INVALID_REVISION", "Close settlement retry expectedTransientRevision must be a non-negative integer");
+        }
+        expectedTransientRevision = item.expectedTransientRevision;
+      }
       return {
         target,
         mark: item?.mark ? normalizeCompletionMark(item.mark) : null,
         promoteFromTransient,
+        expectedRevision,
+        expectedTransientRevision,
       };
     });
 
@@ -2332,6 +2352,83 @@ export function createSidebarOrganizationStore({
         requireCatalog: false,
       });
       const wc = workingState.activeWorkingCopy;
+
+      // Verify retry-only revision and lifecycle guards inside the store lock
+      // before mutating any record so stale retries never overwrite newer edits.
+      for (const { target, promoteFromTransient, expectedRevision, expectedTransientRevision } of normalizedTargets) {
+        if (typeof verifyRetryTarget === "function") {
+          const guard = verifyRetryTarget({ target, promoteFromTransient });
+          if (!guard || guard.ok !== true) {
+            throw storeError(
+              guard?.statusCode || 409,
+              guard?.code || "REVISION_CONFLICT",
+              guard?.message || "Conversation changed since close; metadata retry rejected",
+              guard?.currentState !== undefined ? { currentState: guard.currentState } : {},
+            );
+          }
+        }
+        const existing = wc.records[target.key] || null;
+        if (expectedRevision !== undefined) {
+          if (target.kind === "saved") {
+            if (pendingRetirements.has(target.key)) {
+              throw storeError(409, "REVISION_CONFLICT", "Conversation was deleted since close; metadata retry rejected", {
+                currentState: null,
+              });
+            }
+            const currentRevision = existing ? existing.revision : 0;
+            if (currentRevision !== expectedRevision) {
+              throw storeError(409, "REVISION_CONFLICT", "Conversation organization changed since close; metadata retry rejected", {
+                expectedRevision,
+                currentRevision,
+                currentState: publicRecordView(existing),
+              });
+            }
+          } else {
+            if (existing && !transientIdentitiesMatch(existing, target)) {
+              throw storeError(409, "STALE_IDENTITY", "Transient identity no longer matches; metadata retry rejected", {
+                currentState: publicRecordView(existing),
+              });
+            }
+            const superseded = supersededTransients.get(target.token);
+            if (promotedTransients.has(target.token) || (superseded && superseded.generation >= target.generation)) {
+              throw storeError(409, "REVISION_CONFLICT", "Conversation identity changed since close; metadata retry rejected", {
+                currentState: publicRecordView(existing),
+              });
+            }
+            const currentRevision = existing ? existing.revision : 0;
+            if (currentRevision !== expectedRevision) {
+              throw storeError(409, "REVISION_CONFLICT", "Conversation organization changed since close; metadata retry rejected", {
+                expectedRevision,
+                currentRevision,
+                currentState: publicRecordView(existing),
+              });
+            }
+          }
+        }
+        if (promoteFromTransient && expectedTransientRevision !== undefined) {
+          const existingTransient = wc.records[promoteFromTransient.key] || null;
+          if (existingTransient && !transientIdentitiesMatch(existingTransient, promoteFromTransient)) {
+            throw storeError(409, "STALE_IDENTITY", "Transient identity no longer matches; metadata retry rejected", {
+              currentState: publicRecordView(existingTransient),
+            });
+          }
+          const superseded = supersededTransients.get(promoteFromTransient.token);
+          if (promotedTransients.has(promoteFromTransient.token) || (superseded && superseded.generation >= promoteFromTransient.generation)) {
+            throw storeError(409, "REVISION_CONFLICT", "Conversation was promoted or replaced since close; metadata retry rejected", {
+              currentState: publicRecordView(existing),
+            });
+          }
+          const currentTransientRevision = existingTransient ? existingTransient.revision : 0;
+          if (currentTransientRevision !== expectedTransientRevision) {
+            throw storeError(409, "REVISION_CONFLICT", "Conversation organization changed since close; metadata retry rejected", {
+              expectedRevision: expectedTransientRevision,
+              currentRevision: currentTransientRevision,
+              currentState: publicRecordView(existingTransient),
+            });
+          }
+        }
+      }
+
       const timestamp = nowIso(now);
       const ticketsToStore = [];
       const createdTickets = [];
@@ -2432,7 +2529,15 @@ export function createSidebarOrganizationStore({
     });
   }
 
-  async function checkUndoTicketValid(ticketRef, workingState, { verifyIdentity, hiddenPathKeys } = {}) {
+  function checkUndoTicketSnapshot(ticketRef, snapshotState, { hiddenPathKeys, requireWritable = false } = {}) {
+    if (requireWritable) {
+      if (degraded) {
+        return { ok: false, statusCode: 503, code: "STORE_READ_ONLY", message: "Sidebar store is read-only" };
+      }
+      if (!acceptingWrites) {
+        return { ok: false, statusCode: 503, code: "STORE_SHUTTING_DOWN", message: "Sidebar store is shutting down" };
+      }
+    }
     const undoId = typeof ticketRef === "string" ? ticketRef : ticketRef?.undoId;
     const stored = undoId ? undoTickets.get(undoId) : null;
     if (!stored || stored.consumed || stored.retired) {
@@ -2444,7 +2549,7 @@ export function createSidebarOrganizationStore({
     if (stored.boot !== bootIdentity) {
       return { ok: false, statusCode: 409, code: "STALE_BOOT", message: "Undo expired across server restart" };
     }
-    if (stored.workspaceId !== workingState.activeWorkspaceId || stored.activationGeneration !== workingState.activationGeneration) {
+    if (stored.workspaceId !== snapshotState.activeWorkspaceId || stored.activationGeneration !== snapshotState.activationGeneration) {
       return { ok: false, statusCode: 409, code: "STALE_ACTIVATION", message: "Workspace changed since close; Undo rejected" };
     }
     const hidden = normalizeHiddenSet(hiddenPathKeys);
@@ -2456,19 +2561,8 @@ export function createSidebarOrganizationStore({
         message: "Closed conversation is unavailable",
       };
     }
-    if (verifyIdentity) {
-      const verified = await verifyIdentity(stored.closedIdentity);
-      if (!verified || verified.ok !== true) {
-        return {
-          ok: false,
-          statusCode: verified?.statusCode || 409,
-          code: verified?.code || "IDENTITY_MISMATCH",
-          message: verified?.message || "Closed conversation identity no longer matches",
-        };
-      }
-    }
     if (stored.closedIdentity.kind === "saved") {
-      const current = workingState.activeWorkingCopy.records[stored.closedIdentity.key] || null;
+      const current = snapshotState.activeWorkingCopy.records[stored.closedIdentity.key] || null;
       if (!current || current.revision !== stored.postCloseRevision) {
         return {
           ok: false,
@@ -2482,17 +2576,54 @@ export function createSidebarOrganizationStore({
     return { ok: true, ticket: stored };
   }
 
+  async function checkUndoTicketValid(ticketRef, getState, { verifyIdentity, hiddenPathKeys, getHiddenPathKeys, requireWritable = false } = {}) {
+    const readState = typeof getState === "function" ? getState : () => getState;
+    const readHidden = typeof getHiddenPathKeys === "function" ? getHiddenPathKeys : () => hiddenPathKeys;
+    const initial = checkUndoTicketSnapshot(ticketRef, readState(), {
+      hiddenPathKeys: readHidden(),
+      requireWritable,
+    });
+    if (!initial.ok) return initial;
+    if (verifyIdentity) {
+      const verified = await verifyIdentity(initial.ticket.closedIdentity);
+      if (!verified || verified.ok !== true) {
+        return {
+          ok: false,
+          statusCode: verified?.statusCode || 409,
+          code: verified?.code || "IDENTITY_MISMATCH",
+          message: verified?.message || "Closed conversation identity no longer matches",
+        };
+      }
+      // Recheck latest activation, retirement, visibility, and revision after
+      // async disk verification so concurrent edits/switches never slip through.
+      return checkUndoTicketSnapshot(ticketRef, readState(), {
+        hiddenPathKeys: readHidden(),
+        requireWritable,
+      });
+    }
+    return initial;
+  }
+
+  /**
+   * Synchronously validates an Undo ticket against current live store state
+   * (no disk I/O), suitable as a zero-yield pre-launch guard immediately before spawn.
+   */
+  function validateUndoReopenSync({ undoTicket, hiddenPathKeys } = {}) {
+    const check = checkUndoTicketSnapshot(undoTicket, state, { hiddenPathKeys, requireWritable: true });
+    if (!check.ok) return check;
+    return { ok: true, statusCode: 200, ticket: structuredClone(check.ticket) };
+  }
+
   /**
    * Validates an Undo ticket BEFORE launching a reopened terminal (§6).
    */
-  async function validateUndoReopen({ undoTicket, verifyIdentity, hiddenPathKeys } = {}) {
-    if (degraded) {
-      return { ok: false, statusCode: 503, code: "STORE_READ_ONLY", message: "Sidebar store is read-only" };
-    }
-    if (!acceptingWrites) {
-      return { ok: false, statusCode: 503, code: "STORE_SHUTTING_DOWN", message: "Sidebar store is shutting down" };
-    }
-    const check = await checkUndoTicketValid(undoTicket, state, { verifyIdentity, hiddenPathKeys });
+  async function validateUndoReopen({ undoTicket, verifyIdentity, hiddenPathKeys, getHiddenPathKeys } = {}) {
+    const check = await checkUndoTicketValid(undoTicket, () => state, {
+      verifyIdentity,
+      hiddenPathKeys,
+      getHiddenPathKeys,
+      requireWritable: true,
+    });
     if (!check.ok) return check;
     return { ok: true, statusCode: 200, ticket: structuredClone(check.ticket) };
   }
@@ -2501,7 +2632,7 @@ export function createSidebarOrganizationStore({
    * Commits a validated Undo reopen: restores pre-close placement and pin onto
    * the reopened target (replacing all old identity fields and rebasing marks).
    */
-  async function commitUndoReopen({ undoTicket, reopenedTarget, rebasedMark = null, verifyIdentity, hiddenPathKeys } = {}) {
+  async function commitUndoReopen({ undoTicket, reopenedTarget, rebasedMark = null, verifyIdentity, hiddenPathKeys, getHiddenPathKeys } = {}) {
     const target = normalizeOrganizationTarget(reopenedTarget);
     if (!target) throw storeError(400, "INVALID_TARGET", "reopenedTarget must be a valid saved or transient identity");
     let normalizedRebasedMark = null;
@@ -2511,10 +2642,14 @@ export function createSidebarOrganizationStore({
         throw storeError(400, "INVALID_MARK", "rebasedMark must be a valid completion mark");
       }
     }
-    const hidden = normalizeHiddenSet(hiddenPathKeys);
+    const readHidden = typeof getHiddenPathKeys === "function" ? getHiddenPathKeys : () => hiddenPathKeys;
 
     return runSerializedWrite(async (workingState) => {
-      const check = await checkUndoTicketValid(undoTicket, workingState, { verifyIdentity, hiddenPathKeys });
+      const check = await checkUndoTicketValid(undoTicket, () => workingState, {
+        verifyIdentity,
+        hiddenPathKeys,
+        getHiddenPathKeys,
+      });
       if (!check.ok) {
         throw storeError(check.statusCode, check.code, check.message, {
           ...(check.currentState !== undefined ? { currentState: check.currentState } : {}),
@@ -2522,6 +2657,7 @@ export function createSidebarOrganizationStore({
       }
       const stored = check.ticket;
       if (target.kind === "saved") {
+        const hidden = normalizeHiddenSet(readHidden());
         if (hidden.has(target.pathKey)) {
           throw storeError(409, "TARGET_UNAVAILABLE", "Reopened conversation is unavailable");
         }
@@ -2533,6 +2669,12 @@ export function createSidebarOrganizationStore({
               verifiedTarget?.code || "IDENTITY_MISMATCH",
               verifiedTarget?.message || "Reopened conversation identity no longer matches",
             );
+          }
+          const postTargetCheck = checkUndoTicketSnapshot(undoTicket, workingState, { hiddenPathKeys: readHidden() });
+          if (!postTargetCheck.ok) {
+            throw storeError(postTargetCheck.statusCode, postTargetCheck.code, postTargetCheck.message, {
+              ...(postTargetCheck.currentState !== undefined ? { currentState: postTargetCheck.currentState } : {}),
+            });
           }
         }
       }
@@ -3703,6 +3845,7 @@ export function createSidebarOrganizationStore({
     wakeConversationIfStale,
     recordCloseSettlement,
     validateUndoReopen,
+    validateUndoReopenSync,
     commitUndoReopen,
     retireDeletedConversation,
     retryPendingRetirements,

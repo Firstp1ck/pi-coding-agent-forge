@@ -82,7 +82,7 @@ async function writeLifecycleFakePi(dir) {
   const scriptPath = path.join(dir, "lifecycle-fake-pi.mjs");
   await writeFile(scriptPath, `#!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
@@ -96,6 +96,18 @@ const explicitSession = argVal("--session");
 const sessionDir = argVal("--session-dir");
 const noSession = args.includes("--no-session");
 const flushOnExit = process.env.FAKE_LIFECYCLE_FLUSH_ON_EXIT === "1";
+const stubbornCwd = process.env.FAKE_LIFECYCLE_STUBBORN_CWD || "";
+const isStubborn = Boolean(stubbornCwd && path.resolve(process.cwd()) === path.resolve(stubbornCwd));
+if (process.env.FAKE_LIFECYCLE_SPAWN_LOG) {
+  try { appendFileSync(process.env.FAKE_LIFECYCLE_SPAWN_LOG, process.pid + "\\t" + process.cwd() + "\\n", "utf8"); } catch {}
+}
+if (isStubborn && process.env.FAKE_LIFECYCLE_STUBBORN_PID_FILE) {
+  try { writeFileSync(process.env.FAKE_LIFECYCLE_STUBBORN_PID_FILE, String(process.pid), "utf8"); } catch {}
+}
+if (isStubborn) {
+  // Safety self-exit so a failed test never leaves a stubborn process behind.
+  setTimeout(() => process.exit(0), 15_000).unref();
+}
 
 let sessionFile = explicitSession || undefined;
 let sessionId = "sess-" + randomUUID().slice(0, 8);
@@ -136,11 +148,11 @@ function exitClean(code) {
   process.exit(code);
 }
 
-process.on("SIGTERM", () => exitClean(0));
-process.on("SIGINT", () => exitClean(0));
+process.on("SIGTERM", () => { if (!isStubborn) exitClean(0); });
+process.on("SIGINT", () => { if (!isStubborn) exitClean(0); });
 
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
-rl.on("close", () => exitClean(0));
+rl.on("close", () => { if (!isStubborn) exitClean(0); });
 rl.on("line", (line) => {
   if (!line.trim()) return;
   let cmd;
@@ -1440,4 +1452,732 @@ test("process: shutdown promotion on SIGINT with delayed exit-flushed save (no b
     assert.equal(reboundRec.place, "top");
     assert.ok(reboundRec.pinOrder > 0);
   }
+});
+
+async function createR1LifecycleHarness(t) {
+  const root = await makeScratchDir("webui-lifecycle-r1-");
+  t.after(() => rm(root, { recursive: true, force: true }).catch(() => {}));
+
+  const project = path.join(root, "project");
+  const agent = path.join(root, "agent");
+  const sessions = path.join(root, "sessions");
+  await mkdir(project, { recursive: true });
+  await mkdir(agent, { recursive: true });
+  await mkdir(sessions, { recursive: true });
+
+  const reservations = createSessionPathReservations();
+  const liveTabs = new Map();
+  const baseSessionHistory = createSessionHistory({
+    root: sessions,
+    customDir: true,
+    cacheFile: path.join(agent, "webui", "session-history-cache.v1.json"),
+    reservations,
+    findOpen: (file) => [...liveTabs.values()].find((tab) => tab.sessionFile === file) || null,
+  });
+
+  const hooks = {
+    onValidateTarget: null,
+    onCreatePrep: null,
+    onPostSpawn: null,
+    spawnCount: 0,
+    discardedIds: [],
+  };
+  const sessionHistory = {
+    ...baseSessionHistory,
+    async validateTarget(arg) {
+      if (hooks.onValidateTarget) {
+        await hooks.onValidateTarget(arg);
+      }
+      return baseSessionHistory.validateTarget(arg);
+    },
+  };
+
+  const bootIdentity = "boot-r1-unit";
+  const store = createSidebarOrganizationStore({
+    agentDir: agent,
+    profileDir: agent,
+    sessionRoot: sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity,
+    lockTimeoutMs: 250,
+  });
+  await store.open();
+
+  const identityService = createSidebarLiveIdentityService({
+    store,
+    sessionHistory,
+    bootIdentity,
+    getTabs: () => liveTabs.values(),
+    getTabById: (id) => liveTabs.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+  });
+
+  const lifecycle = createSidebarLifecycleService({
+    sidebarOrganization: identityService,
+    sessionHistory,
+    bootIdentity,
+    sessionPathReservations: reservations,
+    getTabs: () => liveTabs.values(),
+    liveSessionOwners: (key) => [...liveTabs.values()].filter((tab) => tab.sessionFile && reservations.key(tab.sessionFile) === key),
+    tabRestorableSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+    openSessionOnce: (file, launch, opts) => baseSessionHistory.openOnce(file, launch, opts),
+    createTab: async (opts) => {
+      if (hooks.onCreatePrep) {
+        const hook = hooks.onCreatePrep;
+        hooks.onCreatePrep = null;
+        await hook(opts);
+      }
+      if (typeof opts.beforeLaunch === "function") {
+        const res = opts.beforeLaunch({ phase: "spawn" });
+        if (res && typeof res.then === "function") await res;
+      }
+      hooks.spawnCount += 1;
+      const tab = {
+        id: `reopened-r1-${hooks.spawnCount}`,
+        createdAt: new Date(Date.now() + hooks.spawnCount).toISOString(),
+        cwd: opts.cwd,
+        sessionFile: opts.sessionFile,
+        sessionId: opts.verifiedSaved?.sessionId || null,
+        activity: { completionSerial: 0 },
+      };
+      identityService.initTabIdentity(tab, { verifiedSaved: opts.verifiedSaved || null, preserveUndecided: false });
+      liveTabs.set(tab.id, tab);
+      if (hooks.onPostSpawn) {
+        const hook = hooks.onPostSpawn;
+        hooks.onPostSpawn = null;
+        await hook(tab);
+      }
+      return tab;
+    },
+    discardTab: async (tab) => {
+      hooks.discardedIds.push(tab.id);
+      liveTabs.delete(tab.id);
+      identityService.clearTab(tab);
+    },
+  });
+
+  async function holdStoreLock() {
+    let release;
+    const ready = new Promise((resolve) => {
+      void withPrivateFileLock(store.storageFile, async () => {
+        resolve();
+        await new Promise((done) => { release = done; });
+      }, { timeoutMs: 10_000 });
+    });
+    await ready;
+    return release;
+  }
+
+  return {
+    root,
+    project,
+    agent,
+    sessions,
+    bootIdentity,
+    store,
+    identityService,
+    sessionHistory,
+    lifecycle,
+    liveTabs,
+    hooks,
+    holdStoreLock,
+  };
+}
+
+test("unit: R1-1 validateUndoReopen during disk verification and createTab async prep rejects superseded Undo before Pi launch", async (t) => {
+  const { project, sessions, bootIdentity, store, identityService, lifecycle, liveTabs, hooks } = await createR1LifecycleHarness(t);
+  const fileA = path.join(sessions, "r1-a.jsonl");
+  await writeFile(fileA, sessionLines({ id: "sess-r1-a", cwd: project, name: "R1-A" }), "utf8");
+  const realA = await realpath(fileA);
+
+  const cur = identityService.getCurrentActivation();
+  const targetA = { kind: "saved", path: realA, sessionId: "sess-r1-a" };
+  await store.applyActions({
+    boot: cur.boot,
+    catalogId: cur.catalogId,
+    workspaceId: cur.workspaceId,
+    activationGeneration: cur.activationGeneration,
+    actions: [{ action: "unsettle", target: targetA, expectedRevision: 0 }],
+  });
+  await store.applyActions({
+    boot: cur.boot,
+    catalogId: cur.catalogId,
+    workspaceId: cur.workspaceId,
+    activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: targetA, expectedRevision: 1 }],
+  });
+
+  const makeClosedA = async (id) => {
+    const tab = { id, createdAt: new Date().toISOString(), cwd: project, sessionFile: realA, sessionId: "sess-r1-a", activity: { completionSerial: 0 } };
+    identityService.initTabIdentity(tab, { verifiedSaved: { path: realA, sessionId: "sess-r1-a" } });
+    liveTabs.set(tab.id, tab);
+    const preStop = await lifecycle.capturePreStopTabContext(tab);
+    const desc = { id: tab.id, cwd: project, sessionFile: realA, title: "R1-A", titleSource: "auto" };
+    lifecycle.registerClosedDescriptor(desc, {
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: realA, sessionId: "sess-r1-a" },
+      preStopIdentity: preStop.identity,
+      reason: "close",
+    });
+    tab.closedLifecycle = {
+      tabId: tab.id,
+      reason: "close",
+      descriptor: desc,
+      savedAtClose: true,
+      verifiedSaved: { kind: "saved", path: realA, sessionId: "sess-r1-a" },
+      closedSessionPath: realA,
+      preStopIdentity: preStop.identity,
+      mark: { boot: bootIdentity, serial: 0, at: null },
+    };
+    liveTabs.delete(tab.id);
+    identityService.clearTab(tab);
+    const settled = await lifecycle.settleClosedTabs([tab], { reason: "close" });
+    assert.equal(settled.ok, true);
+    const postCloseRev = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === "sess-r1-a").revision;
+    return { tab, desc, postCloseRev };
+  };
+
+  // 1a: Concurrent edit arrives during the 2nd validateTarget call (inside openSessionOnce reservation).
+  const first = await makeClosedA("t-r1-a1");
+  let validateCalls = 0;
+  hooks.onValidateTarget = async () => {
+    validateCalls += 1;
+    if (validateCalls === 2) {
+      const nowCtx = identityService.getCurrentActivation();
+      await store.applyActions({
+        boot: nowCtx.boot,
+        catalogId: nowCtx.catalogId,
+        workspaceId: nowCtx.workspaceId,
+        activationGeneration: nowCtx.activationGeneration,
+        actions: [{ action: "pin", target: targetA, expectedRevision: first.postCloseRev }],
+      });
+    }
+  };
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: first.desc, body: { id: first.tab.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "UNDO_SUPERSEDED",
+  );
+  hooks.onValidateTarget = null;
+  assert.equal(hooks.spawnCount, 0, "R1-1a: edit during disk verification must reject BEFORE launching Pi");
+
+  // 1b: Concurrent edit arrives during createTab async preparation -> beforeLaunch aborts BEFORE spawn!
+  const second = await makeClosedA("t-r1-a2");
+  hooks.onCreatePrep = async () => {
+    const nowCtx = identityService.getCurrentActivation();
+    await store.applyActions({
+      boot: nowCtx.boot,
+      catalogId: nowCtx.catalogId,
+      workspaceId: nowCtx.workspaceId,
+      activationGeneration: nowCtx.activationGeneration,
+      actions: [{ action: "unsettle", target: targetA, expectedRevision: second.postCloseRev }],
+    });
+  };
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: second.desc, body: { id: second.tab.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "UNDO_SUPERSEDED",
+  );
+  assert.equal(hooks.spawnCount, 0, "R1-1b: edit during createTab async prep must abort via beforeLaunch BEFORE spawn");
+
+  // 1c: Post-launch conflict handling still discards if edit arrives AFTER spawn.
+  const third = await makeClosedA("t-r1-a3");
+  hooks.onPostSpawn = async () => {
+    const nowCtx = identityService.getCurrentActivation();
+    await store.applyActions({
+      boot: nowCtx.boot,
+      catalogId: nowCtx.catalogId,
+      workspaceId: nowCtx.workspaceId,
+      activationGeneration: nowCtx.activationGeneration,
+      actions: [{ action: "pin", target: targetA, expectedRevision: third.postCloseRev }],
+    });
+  };
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: third.desc, body: { id: third.tab.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "UNDO_SUPERSEDED",
+  );
+  assert.equal(hooks.spawnCount, 1);
+  assert.equal(hooks.discardedIds.length, 1);
+});
+
+test("unit: R1-2 retryMetadata checks preserved saved/transient/promotion revisions and guards retries after successful Undo", async (t) => {
+  const { project, sessions, bootIdentity, store, identityService, lifecycle, liveTabs, holdStoreLock } = await createR1LifecycleHarness(t);
+  const fileB = path.join(sessions, "r1-b.jsonl");
+  const fileC = path.join(sessions, "r1-c.jsonl");
+  const fileP = path.join(sessions, "r1-promo.jsonl");
+  await writeFile(fileB, sessionLines({ id: "sess-r1-b", cwd: project, name: "R1-B" }), "utf8");
+  await writeFile(fileC, sessionLines({ id: "sess-r1-c", cwd: project, name: "R1-C" }), "utf8");
+  await writeFile(fileP, sessionLines({ id: "sess-r1-p", cwd: project, name: "R1-P" }), "utf8");
+  const [realB, realC, realP] = await Promise.all([realpath(fileB), realpath(fileC), realpath(fileP)]);
+
+  const cur = identityService.getCurrentActivation();
+
+  // 2a: Exact Sol scenario — Saved top+pin1 rev2 -> failed Close -> remote Unpin (rev3) + Pin (pin2 rev4) -> retry MUST conflict!
+  const targetB = { kind: "saved", path: realB, sessionId: "sess-r1-b" };
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "unsettle", target: targetB, expectedRevision: 0 }],
+  });
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: targetB, expectedRevision: 1 }],
+  });
+  const tabB = { id: "t-r1-b", createdAt: new Date().toISOString(), cwd: project, sessionFile: realB, sessionId: "sess-r1-b", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabB, { verifiedSaved: { path: realB, sessionId: "sess-r1-b" } });
+  liveTabs.set(tabB.id, tabB);
+  const preStopB = await lifecycle.capturePreStopTabContext(tabB);
+  const descB = { id: tabB.id, cwd: project, sessionFile: realB, title: "R1-B", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(descB, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realB, sessionId: "sess-r1-b" },
+    preStopIdentity: preStopB.identity,
+    reason: "close",
+  });
+  tabB.closedLifecycle = {
+    tabId: tabB.id, reason: "close", descriptor: descB, savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realB, sessionId: "sess-r1-b" }, closedSessionPath: realB,
+    preStopIdentity: preStopB.identity, mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tabB.id);
+  identityService.clearTab(tabB);
+
+  const releaseB = await holdStoreLock();
+  const failedB = await lifecycle.settleClosedTabs([tabB], { reason: "close" });
+  releaseB();
+  assert.equal(failedB.ok, false);
+  assert.equal(failedB.error.code, "LOCK_TIMEOUT");
+
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "unpin", target: targetB, expectedRevision: 2 }],
+  });
+  const repinB = await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: targetB, expectedRevision: 3 }],
+  });
+  assert.equal(repinB.results[0].record.pinOrder, 2);
+  assert.equal(repinB.results[0].record.revision, 4);
+
+  await assert.rejects(
+    lifecycle.retryMetadata(failedB.error.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+  );
+  const recB = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === "sess-r1-b");
+  assert.equal(recB.place, "top");
+  assert.equal(recB.pinOrder, 2);
+  assert.equal(recB.revision, 4);
+
+  // 2b: Promotion close failure -> remote edit on newly saved target -> retry MUST conflict without overwriting or dropping transient!
+  const tabP = { id: "t-r1-p", createdAt: new Date().toISOString(), cwd: project, sessionFile: realP, sessionId: "sess-r1-p", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabP);
+  liveTabs.set(tabP.id, tabP);
+  await identityService.recordNewLiveTab(tabP);
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: identityService.targetForTab(tabP), expectedRevision: 1 }],
+  });
+  const preStopP = await lifecycle.capturePreStopTabContext(tabP);
+  const descP = { id: tabP.id, cwd: project, sessionFile: realP, title: "R1-P", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(descP, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realP, sessionId: "sess-r1-p" },
+    preStopIdentity: preStopP.identity,
+    reason: "close",
+  });
+  tabP.closedLifecycle = {
+    tabId: tabP.id, reason: "close", descriptor: descP, savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realP, sessionId: "sess-r1-p" }, closedSessionPath: realP,
+    preStopIdentity: preStopP.identity, mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tabP.id);
+  identityService.clearTab(tabP);
+
+  const releaseP = await holdStoreLock();
+  const failedP = await lifecycle.settleClosedTabs([tabP], { reason: "close" });
+  releaseP();
+  assert.equal(failedP.ok, false);
+
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: { kind: "saved", path: realP, sessionId: "sess-r1-p" }, expectedRevision: 0 }],
+  });
+  await assert.rejects(
+    lifecycle.retryMetadata(failedP.error.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+  );
+  const recPSaved = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.kind === "saved" && r.sessionId === "sess-r1-p");
+  assert.equal(recPSaved.revision, 1);
+  assert.ok(recPSaved.pinOrder > 0);
+  assert.ok(
+    store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.kind === "transient" && r.token === preStopP.identity.transient.token),
+    "promotion conflict must not drop transient record",
+  );
+
+  // 2c: Guard retries after successful Undo (saved AND unsaved) even when store revision did not change!
+  const targetC = { kind: "saved", path: realC, sessionId: "sess-r1-c" };
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "unsettle", target: targetC, expectedRevision: 0 }],
+  });
+  await store.applyActions({
+    boot: cur.boot, catalogId: cur.catalogId, workspaceId: cur.workspaceId, activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: targetC, expectedRevision: 1 }],
+  });
+  const tabC = { id: "t-r1-c", createdAt: new Date().toISOString(), cwd: project, sessionFile: realC, sessionId: "sess-r1-c", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabC, { verifiedSaved: { path: realC, sessionId: "sess-r1-c" } });
+  liveTabs.set(tabC.id, tabC);
+  const preStopC = await lifecycle.capturePreStopTabContext(tabC);
+  const descC = { id: tabC.id, cwd: project, sessionFile: realC, title: "R1-C", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(descC, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realC, sessionId: "sess-r1-c" },
+    preStopIdentity: preStopC.identity,
+    reason: "close",
+  });
+  tabC.closedLifecycle = {
+    tabId: tabC.id, reason: "close", descriptor: descC, savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realC, sessionId: "sess-r1-c" }, closedSessionPath: realC,
+    preStopIdentity: preStopC.identity, mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tabC.id);
+  identityService.clearTab(tabC);
+
+  const releaseC = await holdStoreLock();
+  const failedC = await lifecycle.settleClosedTabs([tabC], { reason: "close" });
+  releaseC();
+  assert.equal(failedC.ok, false);
+
+  const reopenedC = await lifecycle.reopenClosedTab({ descriptor: descC, body: { id: tabC.id } });
+  assert.equal(reopenedC.tab.sessionId, "sess-r1-c");
+  await assert.rejects(
+    lifecycle.retryMetadata(failedC.error.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+  );
+  const recC = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === "sess-r1-c");
+  assert.equal(recC.place, "top");
+  assert.ok(recC.pinOrder > 0);
+  liveTabs.delete(reopenedC.tab.id);
+  identityService.clearTab(reopenedC.tab);
+
+  // Unsaved transient failed close -> Undo succeeds -> retryMetadata MUST reject without deleting transient!
+  const tabU = { id: "t-r1-u-retry", createdAt: new Date().toISOString(), cwd: project, sessionFile: undefined, sessionId: null, activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabU);
+  liveTabs.set(tabU.id, tabU);
+  await identityService.recordNewLiveTab(tabU);
+  const preStopU = await lifecycle.capturePreStopTabContext(tabU);
+  const descU = { id: tabU.id, cwd: project, sessionFile: undefined, title: "Unsaved", titleSource: "default" };
+  lifecycle.registerClosedDescriptor(descU, {
+    savedAtClose: false,
+    verifiedSaved: null,
+    preStopIdentity: preStopU.identity,
+    reason: "close",
+  });
+  tabU.closedLifecycle = {
+    tabId: tabU.id, reason: "close", descriptor: descU, savedAtClose: false,
+    verifiedSaved: null, closedSessionPath: null,
+    preStopIdentity: preStopU.identity, mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tabU.id);
+  identityService.clearTab(tabU);
+
+  const releaseU = await holdStoreLock();
+  const failedU = await lifecycle.settleClosedTabs([tabU], { reason: "close" });
+  releaseU();
+  assert.equal(failedU.ok, false);
+  const reopenedU = await lifecycle.reopenClosedTab({ descriptor: descU, body: { id: tabU.id } });
+  assert.ok(reopenedU.tab);
+  await assert.rejects(
+    lifecycle.retryMetadata(failedU.error.retryId, { allowedKinds: ["close_settlement"] }),
+    (err) => err?.statusCode === 409 && err?.code === "REVISION_CONFLICT",
+  );
+});
+
+test("unit: R1-3 fallback reopen after metadata failure normalizes canonical saved identity and still rejects replacement", async (t) => {
+  const { project, sessions, identityService, lifecycle, liveTabs, hooks } = await createR1LifecycleHarness(t);
+  const fileD = path.join(sessions, "r1-d.jsonl");
+  const fileE = path.join(sessions, "r1-e.jsonl");
+  await writeFile(fileD, sessionLines({ id: "sess-r1-d", cwd: project, name: "R1-D" }), "utf8");
+  await writeFile(fileE, sessionLines({ id: "sess-r1-e", cwd: project, name: "R1-E" }), "utf8");
+  const [realD, realE] = await Promise.all([realpath(fileD), realpath(fileE)]);
+
+  // Unchanged valid file E with verifiedSaved containing only {kind, path, sessionId} (no pathKey) must reopen!
+  const tabE = { id: "t-r1-e", createdAt: new Date().toISOString(), cwd: project, sessionFile: realE, sessionId: "sess-r1-e", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabE, { verifiedSaved: { path: realE, sessionId: "sess-r1-e" } });
+  liveTabs.set(tabE.id, tabE);
+  const preStopE = await lifecycle.capturePreStopTabContext(tabE);
+  const descE = { id: tabE.id, cwd: project, sessionFile: realE, title: "R1-E", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(descE, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realE, sessionId: "sess-r1-e" },
+    preStopIdentity: preStopE.identity,
+    reason: "close",
+  });
+  liveTabs.delete(tabE.id);
+  identityService.clearTab(tabE);
+
+  const reopenedE = await lifecycle.reopenClosedTab({ descriptor: descE, body: { id: tabE.id } });
+  assert.equal(reopenedE.tab.sessionId, "sess-r1-e");
+  assert.equal(hooks.spawnCount, 1);
+
+  // Replaced file D must still be rejected with 409 IDENTITY_MISMATCH without launching Pi.
+  const tabD = { id: "t-r1-d", createdAt: new Date().toISOString(), cwd: project, sessionFile: realD, sessionId: "sess-r1-d", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabD, { verifiedSaved: { path: realD, sessionId: "sess-r1-d" } });
+  liveTabs.set(tabD.id, tabD);
+  const preStopD = await lifecycle.capturePreStopTabContext(tabD);
+  const descD = { id: tabD.id, cwd: project, sessionFile: realD, title: "R1-D", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(descD, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: realD, sessionId: "sess-r1-d" },
+    preStopIdentity: preStopD.identity,
+    reason: "close",
+  });
+  liveTabs.delete(tabD.id);
+  identityService.clearTab(tabD);
+
+  await writeFile(realD, sessionLines({ id: "sess-r1-d-replaced", cwd: project, name: "Replaced D" }), "utf8");
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: descD, body: { id: tabD.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "IDENTITY_MISMATCH",
+  );
+  assert.equal(hooks.spawnCount, 1, "R1-3: replaced file must NOT launch Pi");
+});
+
+test("unit: R1-4 fallback reopen without ticket or client context requires same server activation (A->B and A->B->A) and preserves legacy/OMP", async (t) => {
+  const { project, store, identityService, lifecycle, liveTabs, hooks } = await createR1LifecycleHarness(t);
+
+  const tabU = { id: "t-r1-unsaved", createdAt: new Date().toISOString(), cwd: project, sessionFile: undefined, sessionId: null, activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tabU);
+  liveTabs.set(tabU.id, tabU);
+  const preStopU = await lifecycle.capturePreStopTabContext(tabU);
+  const descU = { id: tabU.id, cwd: project, sessionFile: undefined, title: "Unsaved A", titleSource: "default" };
+  lifecycle.registerClosedDescriptor(descU, {
+    savedAtClose: false,
+    verifiedSaved: null,
+    preStopIdentity: preStopU.identity,
+    reason: "close",
+  });
+  liveTabs.delete(tabU.id);
+  identityService.clearTab(tabU);
+
+  // Switch A -> B.
+  const wsAId = store.getStatus().workspaceId;
+  const savedA = await store.saveNamedWorkspace({ name: "R1-WS-A", openMembers: [], hasLocalDraftsHint: true });
+  const stageB = await store.stageWorkspaceSwitch({ targetKind: "new_workspace" });
+  await store.commitWorkspaceSwitch(stageB.switchId);
+  assert.notEqual(store.getStatus().workspaceId, wsAId);
+
+  // No optional client context fields sent -> MUST still reject in B before launch!
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: descU, body: { id: tabU.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "STALE_ACTIVATION",
+  );
+  assert.equal(hooks.spawnCount, 0, "R1-4: unsaved Close A -> switch B -> Undo must reject before launch");
+
+  // Switch B -> A (same workspaceId, bumped activationGeneration!).
+  const stageBackA = await store.stageWorkspaceSwitch({ targetKind: "named", targetId: savedA.workspace.id });
+  await store.commitWorkspaceSwitch(stageBackA.switchId);
+  assert.equal(store.getStatus().workspaceId, wsAId);
+
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: descU, body: { id: tabU.id } }),
+    (err) => err?.statusCode === 409 && err?.code === "STALE_ACTIVATION",
+  );
+  assert.equal(hooks.spawnCount, 0, "R1-4: unsaved Close A -> B -> A -> Undo must reject before launch");
+
+  // True legacy/OMP (sidebarOrganization: null) remains unaffected.
+  let legacySpawns = 0;
+  const legacyLifecycle = createSidebarLifecycleService({
+    sidebarOrganization: null,
+    sessionHistory: null,
+    bootIdentity: "boot-legacy",
+    createTab: async (opts) => {
+      legacySpawns += 1;
+      return { id: `legacy-${legacySpawns}`, cwd: opts.cwd };
+    },
+  });
+  const descLegacy = { id: "legacy-closed", cwd: project, title: "Legacy", titleSource: "default" };
+  legacyLifecycle.registerClosedDescriptor(descLegacy, { savedAtClose: false, reason: "close" });
+  const legacyReopen = await legacyLifecycle.reopenClosedTab({ descriptor: descLegacy, body: { id: descLegacy.id } });
+  assert.equal(legacySpawns, 1);
+  assert.equal(legacyReopen.tab.id, "legacy-1");
+});
+
+test("unit: shutdown reserves promotion and cache budget when child stop delays and drains in-flight launches", async (t) => {
+  const { project, agent, sessions, store, identityService, lifecycle, liveTabs } = await createR1LifecycleHarness(t);
+
+  const delayedFile = path.join(sessions, "shutdown-budget.jsonl");
+  const tab = {
+    id: "t-shut-budget",
+    createdAt: new Date().toISOString(),
+    cwd: project,
+    sessionFile: delayedFile,
+    sessionId: "sess-shut-budget",
+    rpc: { isRunning: () => true },
+    activity: { completionSerial: 0 },
+  };
+  identityService.initTabIdentity(tab);
+  liveTabs.set(tab.id, tab);
+  await identityService.recordNewLiveTab(tab);
+  const cur = identityService.getCurrentActivation();
+  await store.applyActions({
+    boot: cur.boot,
+    catalogId: cur.catalogId,
+    workspaceId: cur.workspaceId,
+    activationGeneration: cur.activationGeneration,
+    actions: [{ action: "pin", target: identityService.targetForTab(tab), expectedRevision: 1 }],
+  });
+
+  let launchDrained = false;
+  const shutCtrl = lifecycle.beginShutdownSequence({
+    hardDeadlineMs: 1_200,
+    postStopReserveMs: 450,
+  });
+  await shutCtrl.beforeChildStop({
+    drainInFlightLaunches: async () => {
+      await delay(30);
+      launchDrained = true;
+    },
+  });
+  assert.equal(launchDrained, true, "beforeChildStop must drain in-flight launches within budget");
+
+  // Simulate a delayed/hung child stop that stalls far past the whole shutdown deadline
+  // while another child already flushed its session file during stop.
+  const stopOutcome = await shutCtrl.runChildStop(async () => {
+    await delay(40);
+    await writeFile(delayedFile, sessionLines({ id: "sess-shut-budget", cwd: project, name: "Budget Flush" }), "utf8");
+    await delay(5_000);
+  });
+  assert.equal(stopOutcome.timedOut, true, "delayed stop must be bounded by childStopBudgetMs");
+  assert.ok(shutCtrl.remainingMs() >= 250, `expected reserved post-stop budget, got ${shutCtrl.remainingMs()}ms`);
+
+  const after = await shutCtrl.afterChildStop();
+  assert.equal(after.promotedCount, 1, "delayed stop must NOT starve exit-flushed promotion");
+  assert.equal(after.cacheFlushed, true, "delayed stop must NOT starve history cache flush");
+
+  const reopenedStore = createSidebarOrganizationStore({
+    agentDir: agent,
+    profileDir: agent,
+    sessionRoot: sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-r1-verify",
+  });
+  await reopenedStore.open();
+  const promoted = reopenedStore.getSnapshot({ hiddenPathKeys: new Set() }).records.find(
+    (r) => r.kind === "saved" && r.sessionId === "sess-shut-budget",
+  );
+  assert.ok(promoted, "promoted record must be durable on disk");
+  assert.equal(promoted.place, "top");
+  assert.ok(promoted.pinOrder > 0);
+});
+
+test("process: SIGINT bounded stop terminates stubborn child, promotes exit-flushed tab, and leaves zero orphaned concurrent launches", { timeout: 60_000 }, async (t) => {
+  if (isWindows) return;
+  const root = await makeScratchDir("webui-lifecycle-shut-budget-");
+  const piBin = await writeLifecycleFakePi(root);
+  const stubbornCwd = path.join(root, "stubborn-project");
+  const stubbornPidFile = path.join(root, "stubborn.pid");
+  const spawnLogFile = path.join(root, "spawns.log");
+  await mkdir(stubbornCwd, { recursive: true });
+
+  const port = await freePort();
+  const srv = await spawnLoopbackWebui({
+    root,
+    port,
+    piBin,
+    supervised: false,
+    extraEnv: {
+      PI_WEBUI_SHUTDOWN_DEADLINE_MS: "2500",
+      FAKE_LIFECYCLE_FLUSH_ON_EXIT: "1",
+      FAKE_LIFECYCLE_SESSION_PREFIX: "budget-flush",
+      FAKE_LIFECYCLE_STUBBORN_CWD: stubbornCwd,
+      FAKE_LIFECYCLE_STUBBORN_PID_FILE: stubbornPidFile,
+      FAKE_LIFECYCLE_SPAWN_LOG: spawnLogFile,
+    },
+  });
+  t.after(async () => {
+    await srv.stop("SIGINT").catch(() => {});
+    // Ensure any lingering test PID is cleaned up if assertions failed.
+    const rawLog = await readFile(spawnLogFile, "utf8").catch(() => "");
+    for (const line of rawLog.split("\n")) {
+      const pid = Number.parseInt(line.split("\t")[0], 10);
+      if (Number.isInteger(pid) && pid > 1) {
+        try { process.kill(pid, "SIGKILL"); } catch {}
+      }
+    }
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  });
+
+  // Tab 1: normal pinned blank tab that flushes its first save on exit.
+  const createdNormal = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+  assert.equal(createdNormal.status, 201);
+  const normalTab = createdNormal.json.data.tab;
+  const org = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const normalRec = org.records.find((r) => r.kind === "transient" && r.token === normalTab.organizationTarget.token);
+  const pinRes = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org.boot,
+      catalogId: org.catalogId,
+      workspaceId: org.workspaceId,
+      activationGeneration: org.activationGeneration,
+      actions: [{ action: "pin", target: normalTab.organizationTarget, expectedRevision: normalRec.revision }],
+    },
+  });
+  assert.equal(pinRes.status, 200);
+
+  // Tab 2: stubborn child that ignores SIGTERM (requires bounded grace -> SIGKILL).
+  const createdStubborn = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: stubbornCwd } });
+  assert.equal(createdStubborn.status, 201);
+  const stubbornPid = Number.parseInt((await readFile(stubbornPidFile, "utf8")).trim(), 10);
+  assert.ok(Number.isInteger(stubbornPid) && stubbornPid > 1);
+  assert.equal(supervisorPidIsAlive(stubbornPid), true, "stubborn child should be running before SIGINT");
+
+  // Trigger a concurrent tab launch right alongside SIGINT to verify pre-spawn guard & drain.
+  const racingCreate = srv.jsonFetch("/api/tabs", {
+    method: "POST",
+    body: { cwd: srv.project },
+    timeoutMs: 5_000,
+  }).catch((error) => ({ error }));
+
+  const exitInfo = await srv.stop("SIGINT", 5_000);
+  const raceResult = await racingCreate;
+  assert.equal(exitInfo.code, 0, `expected clean exit 0 on SIGINT within budget, got ${JSON.stringify(exitInfo)}\n${srv.getLogs()}`);
+  if (!raceResult.error) {
+    assert.ok(
+      raceResult.status === 503 || raceResult.status === 201,
+      `racing POST /api/tabs must either fail cleanly with 503 or complete before stop; got ${raceResult.status}`,
+    );
+  }
+
+  // Verify stubborn child AND every spawned Pi child is dead after SIGINT (zero orphans).
+  for (let i = 0; i < 20 && supervisorPidIsAlive(stubbornPid); i += 1) await delay(50);
+  assert.equal(supervisorPidIsAlive(stubbornPid), false, "SIGINT must terminate stubborn child via bounded SIGKILL");
+  const rawLog = await readFile(spawnLogFile, "utf8");
+  const spawnedPids = rawLog
+    .split("\n")
+    .map((line) => Number.parseInt(line.split("\t")[0], 10))
+    .filter((pid) => Number.isInteger(pid) && pid > 1);
+  for (const pid of spawnedPids) {
+    for (let i = 0; i < 10 && supervisorPidIsAlive(pid); i += 1) await delay(50);
+    assert.equal(supervisorPidIsAlive(pid), false, `spawned child PID ${pid} must not survive SIGINT`);
+  }
+
+  // Verify Tab 1's exit-flushed session WAS promoted & persisted despite stubborn Tab 2!
+  const verifyStore = createSidebarOrganizationStore({
+    agentDir: srv.agent,
+    profileDir: srv.agent,
+    sessionRoot: srv.sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-post-budget-verify",
+  });
+  await verifyStore.open();
+  const promoted = verifyStore.getSnapshot({ hiddenPathKeys: new Set() }).records.find(
+    (r) => r.kind === "saved" && r.sessionId === normalTab.sessionId,
+  );
+  assert.ok(promoted, "exit-flushed tab must be promoted even when another child delays stop");
+  assert.equal(promoted.place, "top");
+  assert.ok(promoted.pinOrder > 0);
 });

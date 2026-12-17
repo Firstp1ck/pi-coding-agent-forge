@@ -7336,11 +7336,19 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, verifiedSaved = null, organizationMode } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, verifiedSaved = null, organizationMode, beforeLaunch = null } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
   await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (typeof beforeLaunch === "function") {
+    const prepareGuard = beforeLaunch({ phase: "prepare", cwd: cwd || options.cwd, sessionFile });
+    if (prepareGuard && typeof prepareGuard.then === "function") {
+      await prepareGuard;
+      if (shutdownInProgress) throw shutdownLaunchError();
+    }
+  }
   const resolvedOrgMode = organizationMode || (startupProbeReady ? "new" : "startup");
   const tabIndex = Number.isInteger(index) && index > 0 ? index : nextTabIndex;
   nextTabIndex = Math.max(nextTabIndex, tabIndex + 1);
@@ -7357,6 +7365,17 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   const piArgs = launch.args;
   if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
   const piCommand = await resolvePiCommand(piArgs);
+  await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
+  // Final synchronous guard right before child spawn so shutdown, superseded
+  // Undo tickets, or workspace activation changes never start a new Pi process.
+  if (shutdownInProgress) throw shutdownLaunchError();
+  if (typeof beforeLaunch === "function") {
+    const spawnGuard = beforeLaunch({ phase: "spawn", tabId: id, cwd: tabCwd, sessionFile });
+    if (spawnGuard && typeof spawnGuard.then === "function") {
+      await spawnGuard;
+      if (shutdownInProgress) throw shutdownLaunchError();
+    }
+  }
   const createdAt = new Date().toISOString();
   const rpc = rpcSupervisor
     ? new SupervisorPiRpcProcess({ supervisor: rpcSupervisor, tabId: id, displayCommand: piCommand.displayCommand, cwd: tabCwd, snapshot: { startedAt: createdAt, running: false } })
@@ -7384,16 +7403,21 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   tabs.set(id, tab);
   workspaceFilesLiveWatcher.subscribe(tab.id, tab.cwd);
   try {
-    await assertEffectAdmission(nativeAdmissionState.root, nativeAdmissionState.participant.canonicalRoots);
     if (rpc instanceof SupervisorPiRpcProcess) {
-      const snapshot = await rpcSupervisor.createTab({
+      const snapshot = await trackInFlightChildSpawn(rpcSupervisor.createTab({
         tabId: id,
         metadata: supervisedTabMetadata(tab, { prompt: launch.prompt }),
         child: supervisedChild(piCommand, tabCwd),
-      });
+      }));
       rpc.applySnapshot(snapshot);
     } else {
-      await rpc.start();
+      await trackInFlightChildSpawn(rpc.start());
+    }
+    if (shutdownInProgress) {
+      if (!shutdownPreservesSessions) {
+        await discardTab(tab).catch(() => {});
+      }
+      throw shutdownLaunchError();
     }
     tab.prompt = launch.prompt;
     if (deferPrime && sessionFile && !freshNoProject) {
@@ -7407,8 +7431,10 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
     } else {
       await primeTabRpc(tab, { strict: identity.workspaceKind === "no-project" });
     }
+    if (shutdownInProgress) throw shutdownLaunchError();
     if (!sessionFile) await applyWebuiDefaultsToNewTab(tab);
   } catch (error) {
+    if (error?.code === "STORE_SHUTTING_DOWN") throw error;
     if (identity.workspaceKind === "no-project") {
       await discardTab(tab).catch((cleanupError) => console.warn(`failed to stop rejected No Project tab: ${sanitizeError(cleanupError)}`));
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
@@ -7423,6 +7449,7 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       throw new Error(`Pi RPC process failed while starting ${tabTitle}: ${sanitizeError(error)}`);
     }
   }
+  if (shutdownInProgress) throw shutdownLaunchError();
   if (sidebarOrganization) {
     if (resolvedOrgMode === "resume") {
       await sidebarOrganization.recordResumeTab(tab, { verifiedSaved });
@@ -9096,21 +9123,23 @@ async function performTabCwdUpdate(tab, cwd) {
 
     let rpc;
     if (oldRpc instanceof SupervisorPiRpcProcess) {
+      if (shutdownInProgress) throw shutdownLaunchError();
       let snapshot;
       try {
-        snapshot = await oldRpc.replace({
+        snapshot = await trackInFlightChildSpawn(oldRpc.replace({
           child: supervisedChild(piCommand, nextCwd),
           metadata: supervisedTabMetadata(tab, { cwd: nextCwd, prompt: launch.prompt, workspaceKind: identity.workspaceKind || null, noProjectId: identity.noProjectId || null }),
           displayCommand: piCommand.displayCommand,
-        });
+        }));
       } catch (error) {
         const detail = sanitizeError(error);
         broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
         throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
       }
-      if (!activeTransition.isCurrent()) {
+      if (!activeTransition.isCurrent() || shutdownInProgress) {
         oldRpc.dispose();
-        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (!shutdownPreservesSessions) await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
       clearTransientTabState();
@@ -9131,13 +9160,14 @@ async function performTabCwdUpdate(tab, cwd) {
       if (!activeTransition.isCurrent()) {
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
+      if (shutdownInProgress) throw shutdownLaunchError();
       clearTransientTabState();
       tab.rpcUnsubscribe?.();
       tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: nextCwd, env: piRpcEnvironment() });
       attachRpcToTab(tab, rpc);
       try {
-        await rpc.start();
+        await trackInFlightChildSpawn(rpc.start());
       } catch (error) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
@@ -9145,10 +9175,11 @@ async function performTabCwdUpdate(tab, cwd) {
         broadcastTabEvent(tab, { type: "webui_cwd_change_failed", tabId: tab.id, tabTitle: tab.title, cwd: nextCwd, error: detail });
         throw makeHttpError(502, `Could not restart ${tab.title} in ${displayPath(nextCwd)}: ${detail}`);
       }
-      if (!activeTransition.isCurrent()) {
+      if (!activeTransition.isCurrent() || shutdownInProgress) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
-        await rpc.stop().catch(() => {});
+        if (!shutdownPreservesSessions) await rpc.stop().catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed while changing working folders`);
       }
     }
@@ -9231,15 +9262,17 @@ async function restartTabRpc(tab, reason = "reload", restart = null) {
       // or rejected replace never permanently detaches live event delivery.
       if (restart) await writeNativeRestartMarker(restart, tab.id, metadata, child);
       if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      if (shutdownInProgress) throw shutdownLaunchError();
       const reloadingEvent = { type: "webui_tab_reloading", tabId: tab.id, tabTitle: tab.title, cwd: tab.cwd, reason, sessionFile: state.data?.sessionFile };
       broadcastTabEvent(tab, reloadingEvent);
-      const snapshot = await oldRpc.replace({
+      const snapshot = await trackInFlightChildSpawn(oldRpc.replace({
         child, metadata, restart,
         displayCommand: piCommand.displayCommand,
-      });
-      if (!transition.isCurrent()) {
+      }));
+      if (!transition.isCurrent() || shutdownInProgress) {
         oldRpc.dispose();
-        await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (!shutdownPreservesSessions) await rpcSupervisor?.closeTab?.(tab.id).catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed during reload`);
       }
       clearTransientTabState();
@@ -9265,22 +9298,24 @@ async function restartTabRpc(tab, reason = "reload", restart = null) {
         throw makeHttpError(502, `Could not stop existing Pi process for ${tab.title} before reload: ${detail}`);
       }
       if (!transition.isCurrent()) throw makeHttpError(409, `${tab.title} was closed during reload`);
+      if (shutdownInProgress) throw shutdownLaunchError();
       clearTransientTabState();
       tab.rpcUnsubscribe?.();
       tab.rpcUnsubscribe = undefined;
       rpc = new PiRpcProcess({ ...piCommand, cwd: tab.cwd, env: piRpcEnvironment() });
       attachRpcToTab(tab, rpc);
       try {
-        await rpc.start();
+        await trackInFlightChildSpawn(rpc.start());
       } catch (error) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
         throw error;
       }
-      if (!transition.isCurrent()) {
+      if (!transition.isCurrent() || shutdownInProgress) {
         tab.rpcUnsubscribe?.();
         tab.rpcUnsubscribe = undefined;
-        await rpc.stop().catch(() => {});
+        if (!shutdownPreservesSessions) await rpc.stop().catch(() => {});
+        if (shutdownInProgress) throw shutdownLaunchError();
         throw makeHttpError(409, `${tab.title} was closed during reload`);
       }
     }
@@ -15110,8 +15145,43 @@ function sweepWebuiTempArtifacts() {
 }
 
 let shutdownInProgress = false;
+let shutdownPreservesSessions = false;
+const inFlightChildSpawns = new Set();
 let nativeAdmissionPollStop = null;
 let nativeUpdateJobPollStop = null;
+
+function shutdownLaunchError() {
+  const error = makeHttpError(503, "Pi Web UI is shutting down.");
+  error.code = "STORE_SHUTTING_DOWN";
+  error.sessionActionData = { code: "STORE_SHUTTING_DOWN" };
+  return error;
+}
+
+function trackInFlightChildSpawn(promise) {
+  const tracked = Promise.resolve(promise);
+  inFlightChildSpawns.add(tracked);
+  tracked.finally(() => {
+    inFlightChildSpawns.delete(tracked);
+  }).catch(() => {});
+  return tracked;
+}
+
+async function drainInFlightChildSpawns(budgetMs) {
+  const pending = [...inFlightChildSpawns];
+  if (pending.length === 0 || !Number.isFinite(budgetMs) || budgetMs <= 0) return;
+  let timer = null;
+  try {
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, budgetMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
 
 function startNonOverlappingAsyncLoop(task, intervalMs) {
   let stopped = false;
@@ -15267,6 +15337,7 @@ if (restoreTabs.length) console.log(`Restored Web UI tabs: ${initialTabs.length}
 async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {}) {
   if (shutdownInProgress) return;
   shutdownInProgress = true;
+  shutdownPreservesSessions = Boolean(preserveSessions);
   sseAdmissionGeneration += 1;
   const rawDeadline = Number.parseInt(process.env.PI_WEBUI_SHUTDOWN_DEADLINE_MS || "", 10);
   const shutdownHardDeadlineMs = Number.isFinite(rawDeadline) && rawDeadline >= 500 && rawDeadline <= 15_000
@@ -15293,27 +15364,40 @@ async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {})
     stopAppRunnerForTab(tab, "server shutdown", { force: true });
   }
 
-  // Capture live RPC identities while RPC is still reachable and drain
+  // Drain any already-started child spawns (new launches are rejected before
+  // spawn), capture live RPC identities while RPC is reachable, and drain
   // accepted organization writes before stopping children or detaching.
-  await lifecycleShutdown.beforeChildStop().catch(() => {});
+  await lifecycleShutdown.beforeChildStop({
+    drainInFlightLaunches: (budgetMs) => drainInFlightChildSpawns(budgetMs),
+  }).catch(() => {});
 
+  // Stop children (SIGINT) or detach supervisor (SIGTERM) within a bounded
+  // phase budget that preserves the post-stop promotion/cache reserve.
   try {
-    if (rpcSupervisor) {
-      if (preserveSessions) await detachRpcSupervisor();
-      else {
-        try {
-          if (rpcSupervisor.isConnected()) await rpcSupervisor.shutdown();
-        } finally {
-          rpcSupervisor.close();
-          rpcSupervisor = null;
+    const stopOutcome = await lifecycleShutdown.runChildStop(async (stopBudgetMs) => {
+      if (rpcSupervisor) {
+        if (preserveSessions) {
+          await detachRpcSupervisor();
+        } else if (rpcSupervisor.isConnected()) {
+          await rpcSupervisor.shutdown();
         }
+      } else {
+        const graceMs = Math.max(50, Math.floor(stopBudgetMs * 0.5));
+        const killTimeoutMs = Math.max(50, Math.min(stopBudgetMs - graceMs, Math.floor(stopBudgetMs * 0.45)));
+        await Promise.all([...tabs.values()].map((tab) => (
+          Promise.resolve(tab.rpc.stop({ graceMs, killTimeoutMs })).catch(() => {})
+        )));
       }
-    } else {
-      await Promise.all([...tabs.values()].map((tab) => Promise.resolve(tab.rpc.stop()).catch(() => {})));
-    }
+    });
+    if (stopOutcome?.error) throw stopOutcome.error;
   } catch (error) {
     if (isBenignRpcShutdownError(error)) console.log("Web UI RPC supervisor already disconnected; continuing shutdown.");
     else console.error("Web UI RPC shutdown failed:", sanitizeError(error));
+  } finally {
+    if (rpcSupervisor && !preserveSessions) {
+      rpcSupervisor.close();
+      rpcSupervisor = null;
+    }
   }
 
   // Verify exit-flushed files against captured identity, flush final promotions

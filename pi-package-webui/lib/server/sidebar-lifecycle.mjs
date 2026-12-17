@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstat, realpath, stat } from "node:fs/promises";
 import { sessionPathKey } from "../session-actions.mjs";
+import { normalizeSavedIdentity } from "./sidebar-identity.mjs";
 
 export const EXPLICIT_CLIENT_CLOSE_REASONS = new Set(["close", "classic_close", "group_close"]);
 export const NON_SETTLING_CLOSE_REASONS = new Set(["workspace_switch", "shutdown"]);
@@ -21,6 +22,8 @@ const SAFE_LIFECYCLE_MESSAGES = Object.freeze({
   STALE_ACTIVATION: "Workspace activation changed; refresh sidebar state.",
   UNDO_UNAVAILABLE: "Undo is no longer available for this closed thread.",
   UNDO_SUPERSEDED: "Conversation organization changed since close; Undo rejected.",
+  REVISION_CONFLICT: "Conversation organization changed since close; metadata retry rejected.",
+  STALE_IDENTITY: "Conversation identity changed since close; refresh sidebar state.",
   IDENTITY_MISMATCH: "Closed conversation identity no longer matches; Undo rejected.",
   TARGET_UNAVAILABLE: "Closed conversation is no longer available.",
   TARGET_BUSY: "This conversation is being changed or opened. Refresh and try again.",
@@ -67,8 +70,24 @@ function classifyMetadataFailure(error) {
     || rawCode === "STALE_WORKSPACE"
     || rawCode === "STALE_BOOT"
     || rawCode === "STALE_CATALOG"
+    || rawCode === "REVISION_CONFLICT"
+    || rawCode === "STALE_IDENTITY"
   ) {
-    return { statusCode: 409, code: rawCode, message: SAFE_LIFECYCLE_MESSAGES[rawCode], retryable: false };
+    return {
+      statusCode: 409,
+      code: rawCode,
+      message: SAFE_LIFECYCLE_MESSAGES[rawCode],
+      retryable: false,
+      ...(error?.currentState !== undefined ? { currentState: error.currentState } : {}),
+    };
+  }
+  if (rawCode === "REOPEN_IN_PROGRESS") {
+    return {
+      statusCode: 409,
+      code: "REOPEN_IN_PROGRESS",
+      message: SAFE_LIFECYCLE_MESSAGES.REOPEN_IN_PROGRESS,
+      retryable: true,
+    };
   }
   return {
     statusCode: 503,
@@ -179,14 +198,26 @@ export function createSidebarLifecycleService({
     skipDiskValidation = false,
   } = {}) {
     if (verifiedSavedOverride && verifiedSavedOverride.path && verifiedSavedOverride.sessionId) {
+      const normalized = normalizeSavedIdentity({
+        kind: "saved",
+        path: verifiedSavedOverride.path,
+        sessionId: verifiedSavedOverride.sessionId,
+      });
       return {
         savedAtClose: true,
-        verifiedSaved: {
-          kind: "saved",
-          path: verifiedSavedOverride.path,
-          sessionId: verifiedSavedOverride.sessionId,
-        },
-        closedSessionPath: verifiedSavedOverride.path,
+        verifiedSaved: normalized
+          ? {
+              kind: "saved",
+              path: normalized.path,
+              pathKey: normalized.pathKey,
+              sessionId: normalized.sessionId,
+            }
+          : {
+              kind: "saved",
+              path: verifiedSavedOverride.path,
+              sessionId: verifiedSavedOverride.sessionId,
+            },
+        closedSessionPath: normalized?.path || verifiedSavedOverride.path,
       };
     }
     if (skipDiskValidation) {
@@ -201,14 +232,26 @@ export function createSidebarLifecycleService({
           sessionId: candidateId,
         }).catch(() => null);
         if (validation && (validation.ok === true || validation.status === "hidden")) {
+          const normalized = normalizeSavedIdentity({
+            kind: "saved",
+            path: validation.path,
+            sessionId: validation.id,
+          });
           return {
             savedAtClose: true,
-            verifiedSaved: {
-              kind: "saved",
-              path: validation.path,
-              sessionId: validation.id,
-            },
-            closedSessionPath: validation.path,
+            verifiedSaved: normalized
+              ? {
+                  kind: "saved",
+                  path: normalized.path,
+                  pathKey: normalized.pathKey,
+                  sessionId: normalized.sessionId,
+                }
+              : {
+                  kind: "saved",
+                  path: validation.path,
+                  sessionId: validation.id,
+                },
+            closedSessionPath: normalized?.path || validation.path,
           };
         }
       }
@@ -232,12 +275,27 @@ export function createSidebarLifecycleService({
     reason = "close",
   } = {}) {
     if (!descriptor || isNonSettlingCloseReason(reason)) return null;
+    const normalizedVerifiedSaved = verifiedSaved
+      ? (normalizeSavedIdentity(verifiedSaved) || { ...verifiedSaved })
+      : null;
+    const activation = sidebarOrganization
+      ? { ...(preStopIdentity?.activation || sidebarOrganization.getCurrentActivation()) }
+      : null;
     const entry = {
       savedAtClose: Boolean(savedAtClose),
-      verifiedSaved: verifiedSaved ? { ...verifiedSaved } : null,
+      verifiedSaved: normalizedVerifiedSaved
+        ? {
+            kind: "saved",
+            path: normalizedVerifiedSaved.path,
+            ...(normalizedVerifiedSaved.pathKey ? { pathKey: normalizedVerifiedSaved.pathKey } : {}),
+            sessionId: normalizedVerifiedSaved.sessionId,
+          }
+        : null,
       preStopIdentity: preStopIdentity || null,
+      activation,
       reason,
       undoTicket: null,
+      reopened: false,
       metadataFailed: false,
       metadataRetryId: null,
     };
@@ -318,17 +376,63 @@ export function createSidebarLifecycleService({
       });
     }
 
+    function snapshotRevisionsForActivation(activation) {
+      const byKey = new Map();
+      try {
+        const snap = store.getSnapshot({ hiddenPathKeys: new Set() });
+        if (
+          snap
+          && snap.workspaceId === activation.workspaceId
+          && snap.activationGeneration === activation.activationGeneration
+          && Array.isArray(snap.records)
+        ) {
+          for (const rec of snap.records) {
+            if (!rec || !Number.isSafeInteger(rec.revision)) continue;
+            if (rec.kind === "saved" && rec.sessionId && rec.pathKey) {
+              byKey.set(`saved:${rec.sessionId}\u0000${rec.pathKey}`, rec.revision);
+            } else if (rec.kind === "transient" && rec.token) {
+              byKey.set(`transient:${rec.token}`, rec.revision);
+            }
+          }
+        }
+      } catch {
+        // Best-effort snapshot; absent records default to revision 0.
+      }
+      return byKey;
+    }
+
     const undoTicketsByTabId = {};
     let committedAny = false;
     let firstFailure = null;
     const failedItems = [];
 
     for (const { activation, items } of grouped.values()) {
+      const revByKey = snapshotRevisionsForActivation(activation);
       const targets = items.map((item) => ({
         target: item.target,
         ...(item.promoteFromTransient ? { promoteFromTransient: item.promoteFromTransient } : {}),
         ...(item.mark ? { mark: item.mark } : {}),
       }));
+      const retryEntries = items.map((item, idx) => {
+        let expectedRevision = 0;
+        if (item.target.kind === "saved") {
+          const normalized = normalizeSavedIdentity(item.target);
+          expectedRevision = normalized ? (revByKey.get(normalized.key) ?? 0) : 0;
+        } else if (item.target.kind === "transient" && item.target.token) {
+          expectedRevision = revByKey.get(`transient:${item.target.token}`) ?? 0;
+        }
+        const retryTarget = {
+          ...targets[idx],
+          expectedRevision,
+          ...(item.promoteFromTransient
+            ? { expectedTransientRevision: revByKey.get(`transient:${item.promoteFromTransient.token}`) ?? 0 }
+            : {}),
+        };
+        return {
+          ...item,
+          retryTarget,
+        };
+      });
       try {
         const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
           targets,
@@ -357,7 +461,7 @@ export function createSidebarLifecycleService({
       } catch (error) {
         const classified = classifyMetadataFailure(error);
         if (!firstFailure) firstFailure = classified;
-        failedItems.push({ activation, items, targets, classified });
+        failedItems.push({ activation, items: retryEntries, classified });
       }
     }
 
@@ -370,11 +474,10 @@ export function createSidebarLifecycleService({
           retryId,
           kind: "close_settlement",
           reason,
-          groups: retryableGroups.map(({ activation, items, targets }) => ({
+          groups: retryableGroups.map(({ activation, items }) => ({
             workspaceId: activation.workspaceId,
             activationGeneration: activation.activationGeneration,
             items,
-            targets,
           })),
         }, MAX_PENDING_METADATA_RETRIES);
       }
@@ -538,32 +641,78 @@ export function createSidebarLifecycleService({
     const remainingGroups = [];
     let firstFailure = null;
     for (const group of entry.groups) {
-      try {
-        const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
-          targets: group.targets,
-          reason: entry.reason,
-          workspaceId: group.workspaceId,
-          activationGeneration: group.activationGeneration,
-        }));
-        if (result?.committed) {
-          committedAny = true;
-          sidebarOrganization.broadcastRevision(result.revision);
-        }
-        const tickets = Array.isArray(result?.undoTickets) ? result.undoTickets : [];
-        for (let i = 0; i < group.items.length; i += 1) {
-          const item = group.items[i];
-          const ticket = tickets[i] || null;
+      const remainingItems = [];
+      for (const item of group.items) {
+        const verifyRetryTarget = ({ target }) => {
+          const descState = item.descriptor ? descriptorState.get(item.descriptor) : null;
+          if (descState?.reopened) {
+            return {
+              ok: false,
+              statusCode: 409,
+              code: "REVISION_CONFLICT",
+              message: "Closed conversation was already reopened by Undo; metadata retry rejected.",
+            };
+          }
+          if (item.descriptor && inFlightReopens.has(item.descriptor)) {
+            return {
+              ok: false,
+              statusCode: 409,
+              code: "REOPEN_IN_PROGRESS",
+              message: SAFE_LIFECYCLE_MESSAGES.REOPEN_IN_PROGRESS,
+            };
+          }
+          if (target.kind === "saved") {
+            const key = target.pathKey || sessionPathKey(target.path);
+            if (key && liveSessionOwners(key).length > 0) {
+              return {
+                ok: false,
+                statusCode: 409,
+                code: "REVISION_CONFLICT",
+                message: "Conversation is already open again; metadata retry rejected.",
+              };
+            }
+          }
+          return { ok: true };
+        };
+
+        try {
+          const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
+            targets: [item.retryTarget],
+            reason: entry.reason,
+            workspaceId: group.workspaceId,
+            activationGeneration: group.activationGeneration,
+            verifyRetryTarget,
+          }));
+          if (result?.committed) {
+            committedAny = true;
+            sidebarOrganization.broadcastRevision(result.revision);
+          }
+          const ticket = Array.isArray(result?.undoTickets) ? result.undoTickets[0] || null : null;
           const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
           if (state) {
             if (ticket) state.undoTicket = ticket;
             state.metadataFailed = false;
             state.metadataRetryId = null;
           }
+        } catch (error) {
+          const classified = classifyMetadataFailure(error);
+          if (!firstFailure) firstFailure = classified;
+          if (classified.retryable) {
+            remainingItems.push(item);
+          } else {
+            const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+            if (state && state.metadataRetryId === id) {
+              state.metadataRetryId = null;
+            }
+          }
         }
-      } catch (error) {
-        const classified = classifyMetadataFailure(error);
-        if (!firstFailure) firstFailure = classified;
-        if (classified.retryable) remainingGroups.push(group);
+      }
+      if (remainingItems.length > 0) {
+        remainingGroups.push({
+          workspaceId: group.workspaceId,
+          activationGeneration: group.activationGeneration,
+          items: remainingItems,
+        });
       }
     }
 
@@ -576,6 +725,7 @@ export function createSidebarLifecycleService({
       throw lifecycleHttpError(firstFailure.statusCode, firstFailure.code, firstFailure.message, {
         organization: currentOrganizationContext(),
         organizationMetadataPartial: true,
+        ...(firstFailure.currentState !== undefined ? { currentState: firstFailure.currentState } : {}),
         organizationMetadataError: {
           code: firstFailure.code,
           message: firstFailure.message,
@@ -599,9 +749,18 @@ export function createSidebarLifecycleService({
     return async (identity) => {
       if (!identity || identity.kind !== "saved") return { ok: true };
       if (!sessionHistory) return { ok: true };
+      const normalized = normalizeSavedIdentity(identity);
+      if (!normalized) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: "IDENTITY_MISMATCH",
+          message: SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH,
+        };
+      }
       const validation = await sessionHistory.validateTarget({
-        sessionPath: identity.path,
-        sessionId: identity.sessionId,
+        sessionPath: normalized.path,
+        sessionId: normalized.sessionId,
       }).catch(() => null);
       if (!validation) {
         return {
@@ -619,7 +778,7 @@ export function createSidebarLifecycleService({
           message: SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY,
         };
       }
-      if (validation.ok !== true || validation.id !== identity.sessionId || validation.key !== identity.pathKey) {
+      if (validation.ok !== true || validation.id !== normalized.sessionId || validation.key !== normalized.pathKey) {
         const mismatch = validation.reason === "id_mismatch" || validation.reason === "cwd_mismatch";
         return {
           ok: false,
@@ -630,6 +789,27 @@ export function createSidebarLifecycleService({
       }
       return { ok: true };
     };
+  }
+
+  function assertCapturedActivationMatches(capturedActivation) {
+    if (!sidebarOrganization) return;
+    const current = sidebarOrganization.getCurrentActivation();
+    const org = currentOrganizationContext();
+    if (!capturedActivation) {
+      throw lifecycleHttpError(409, "STALE_ACTIVATION", SAFE_LIFECYCLE_MESSAGES.STALE_ACTIVATION, { organization: org });
+    }
+    if (capturedActivation.boot !== current.boot) {
+      throw lifecycleHttpError(409, "STALE_BOOT", SAFE_LIFECYCLE_MESSAGES.STALE_BOOT, { organization: org });
+    }
+    if (capturedActivation.catalogId !== current.catalogId) {
+      throw lifecycleHttpError(409, "STALE_CATALOG", SAFE_LIFECYCLE_MESSAGES.STALE_CATALOG, { organization: org });
+    }
+    if (
+      capturedActivation.workspaceId !== current.workspaceId
+      || capturedActivation.activationGeneration !== current.activationGeneration
+    ) {
+      throw lifecycleHttpError(409, "STALE_ACTIVATION", SAFE_LIFECYCLE_MESSAGES.STALE_ACTIVATION, { organization: org });
+    }
   }
 
   function assertOptionalClientContextMatches(clientCtx) {
@@ -685,11 +865,11 @@ export function createSidebarLifecycleService({
       if (sidebarOrganization && store && undoState?.undoTicket) {
         const undoTicket = undoState.undoTicket;
         const verifyIdentity = makeSavedIdentityVerifier();
-        const hiddenPathKeys = sessionHistory ? sessionHistory.hiddenPathKeys() : new Set();
+        const getHiddenPathKeys = () => (sessionHistory ? sessionHistory.hiddenPathKeys() : new Set());
 
         const preCheck = await store.validateUndoReopen({
           undoTicket,
-          hiddenPathKeys,
+          getHiddenPathKeys,
           verifyIdentity,
         });
         if (!preCheck.ok) {
@@ -707,6 +887,38 @@ export function createSidebarLifecycleService({
         const isSaved = Boolean(undoState.savedAtClose && undoState.verifiedSaved);
         const reservationPath = isSaved ? undoState.verifiedSaved.path : descriptor.sessionFile;
         const reservationKey = reservationPath ? sessionPathKey(reservationPath) : "";
+
+        const preLaunchGuard = () => {
+          if (isShuttingDown()) {
+            throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+          }
+          if (isWorkspaceSwitchInProgress()) {
+            throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+          }
+          assertOptionalClientContextMatches(optionalClientCtx);
+          if (isSaved && liveSessionOwners(reservationKey).length > 0) {
+            throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+              organization: currentOrganizationContext(),
+            });
+          }
+          if (typeof store.validateUndoReopenSync === "function") {
+            const syncCheck = store.validateUndoReopenSync({
+              undoTicket,
+              hiddenPathKeys: getHiddenPathKeys(),
+            });
+            if (!syncCheck.ok) {
+              throw lifecycleHttpError(
+                syncCheck.statusCode || 409,
+                syncCheck.code || "UNDO_UNAVAILABLE",
+                syncCheck.message,
+                {
+                  ...(syncCheck.currentState !== undefined ? { currentState: syncCheck.currentState } : {}),
+                  organization: currentOrganizationContext(),
+                },
+              );
+            }
+          }
+        };
 
         if (isSaved) {
           if (sessionPathReservations?.isBusy(reservationKey)) {
@@ -760,7 +972,7 @@ export function createSidebarLifecycleService({
           // (openOnce registers `opening`, while validateTarget only rejects `mutating`).
           const innerCheck = await store.validateUndoReopen({
             undoTicket,
-            hiddenPathKeys: sessionHistory ? sessionHistory.hiddenPathKeys() : new Set(),
+            getHiddenPathKeys,
             verifyIdentity,
           });
           if (!innerCheck.ok) {
@@ -775,6 +987,8 @@ export function createSidebarLifecycleService({
             );
           }
 
+          preLaunchGuard();
+
           const tab = await createTab({
             title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
             titleSource: descriptor.titleSource,
@@ -787,6 +1001,7 @@ export function createSidebarLifecycleService({
               ? { path: undoState.verifiedSaved.path, sessionId: undoState.verifiedSaved.sessionId }
               : null,
             organizationMode: "undo",
+            beforeLaunch: preLaunchGuard,
           });
 
           try {
@@ -811,7 +1026,7 @@ export function createSidebarLifecycleService({
               undoTicket,
               reopenedTarget,
               rebasedMark,
-              hiddenPathKeys: sessionHistory ? sessionHistory.hiddenPathKeys() : new Set(),
+              getHiddenPathKeys,
               verifyIdentity,
             }));
           } catch (error) {
@@ -838,6 +1053,7 @@ export function createSidebarLifecycleService({
         }
 
         removeDescriptor();
+        undoState.reopened = true;
         return {
           tab: reopenedTab,
           organization: currentOrganizationContext(),
@@ -846,11 +1062,34 @@ export function createSidebarLifecycleService({
       }
 
       // Legacy / OMP / --no-session / degraded-at-close reopen path.
+      // When shared sidebar organization is enabled, still require the exact
+      // server activation captured at close regardless of optional client fields.
+      const capturedActivation = undoState?.activation || undoState?.preStopIdentity?.activation || null;
+      assertCapturedActivationMatches(capturedActivation);
+
       const isVerifiedSaved = Boolean(undoState?.savedAtClose && undoState?.verifiedSaved);
+      const fallbackPath = isVerifiedSaved ? undoState.verifiedSaved.path : descriptor.sessionFile;
+      const fallbackKey = fallbackPath ? sessionPathKey(fallbackPath) : "";
       const savedAtRequest = isVerifiedSaved
         || Boolean(undoState?.savedAtClose)
         || Boolean(savedClosedFallback)
         || Boolean(descriptor.sessionFile && (await stat(descriptor.sessionFile).catch(() => null))?.isFile());
+
+      const fallbackPreLaunchGuard = () => {
+        if (isShuttingDown()) {
+          throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+        }
+        if (isWorkspaceSwitchInProgress()) {
+          throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+        }
+        assertCapturedActivationMatches(capturedActivation);
+        assertOptionalClientContextMatches(optionalClientCtx);
+        if (isVerifiedSaved && fallbackKey && liveSessionOwners(fallbackKey).length > 0) {
+          throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+            ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+          });
+        }
+      };
 
       if (sessionHistory && isVerifiedSaved) {
         const check = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
@@ -866,20 +1105,28 @@ export function createSidebarLifecycleService({
           });
         }
       }
+      fallbackPreLaunchGuard();
 
       const orgReadOnly = Boolean(store?.getStatus().readOnly);
       const tab = await openSessionOnce(
-        isVerifiedSaved ? undoState.verifiedSaved.path : descriptor.sessionFile,
+        fallbackPath,
         async () => {
-          if (isWorkspaceSwitchInProgress()) {
-            throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
-          }
+          fallbackPreLaunchGuard();
           if (sessionHistory && isVerifiedSaved) {
             const inner = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
             if (!inner.ok) {
-              throw lifecycleHttpError(inner.statusCode || 409, inner.code, inner.message);
+              throw lifecycleHttpError(inner.statusCode || 409, inner.code, inner.message, {
+                ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+              });
+            }
+          } else if (sessionHistory && undoState && !undoState.savedAtClose && descriptor.sessionFile) {
+            if ((await lstat(descriptor.sessionFile).catch(() => null)) !== null) {
+              throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+                ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+              });
             }
           }
+          fallbackPreLaunchGuard();
           return createTab({
             title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
             titleSource: descriptor.titleSource,
@@ -887,19 +1134,21 @@ export function createSidebarLifecycleService({
             cwd: descriptor.cwd,
             workspaceKind: descriptor.workspaceKind,
             noProjectId: descriptor.noProjectId,
-            sessionFile: isVerifiedSaved ? undoState.verifiedSaved.path : descriptor.sessionFile,
+            sessionFile: fallbackPath,
             ...(isVerifiedSaved
               ? { verifiedSaved: { path: undoState.verifiedSaved.path, sessionId: undoState.verifiedSaved.sessionId } }
               : {}),
             ...(sidebarOrganization
               ? { organizationMode: orgReadOnly ? "undo" : (isVerifiedSaved ? "resume" : "new") }
               : {}),
+            beforeLaunch: fallbackPreLaunchGuard,
           });
         },
         { requireFile: savedAtRequest },
       );
 
       removeDescriptor();
+      if (undoState) undoState.reopened = true;
       return {
         tab,
         ...(sidebarOrganization
@@ -928,10 +1177,18 @@ export function createSidebarLifecycleService({
     hardDeadlineMs = DEFAULT_SHUTDOWN_HARD_DEADLINE_MS,
     rpcProbeTimeoutMs = 800,
     drainCapMs = 1_200,
+    postStopReserveMs,
+    launchDrainCapMs = 300,
   } = {}) {
     const startMs = now();
-    const hardDeadline = startMs + Math.max(100, hardDeadlineMs);
+    const totalBudgetMs = Math.max(200, hardDeadlineMs);
+    const hardDeadline = startMs + totalBudgetMs;
     const remainingMs = () => Math.max(0, hardDeadline - now());
+    const effectivePostStopReserveMs = Number.isFinite(postStopReserveMs) && postStopReserveMs >= 0
+      ? Math.min(postStopReserveMs, Math.floor(totalBudgetMs * 0.7))
+      : Math.min(1_200, Math.max(250, Math.floor(totalBudgetMs * 0.35)));
+    const effectivePreStopCapMs = Math.min(drainCapMs, Math.max(80, Math.floor(totalBudgetMs * 0.25)));
+    const childStopBudgetMs = () => Math.max(0, remainingMs() - effectivePostStopReserveMs);
     const store = getStore();
 
     // Synchronously close write admission immediately so concurrent writes fail
@@ -948,8 +1205,20 @@ export function createSidebarLifecycleService({
 
     let capturedCandidates = [];
 
-    async function beforeChildStop() {
-      const phaseBudget = Math.min(drainCapMs, remainingMs());
+    async function beforeChildStop({ drainInFlightLaunches = null } = {}) {
+      const preStopDeadline = Math.min(hardDeadline - effectivePostStopReserveMs, now() + effectivePreStopCapMs);
+      const preStopRemainingMs = () => Math.max(0, preStopDeadline - now());
+
+      if (typeof drainInFlightLaunches === "function") {
+        const launchBudget = Math.min(launchDrainCapMs, preStopRemainingMs());
+        if (launchBudget > 0) {
+          await raceWithTimeout(
+            Promise.resolve().then(() => drainInFlightLaunches(launchBudget)).catch(() => {}),
+            launchBudget,
+          );
+        }
+      }
+
       const captureTask = (async () => {
         if (!sidebarOrganization || !sessionHistory || !store) return [];
 
@@ -967,7 +1236,7 @@ export function createSidebarLifecycleService({
         const candidates = [];
         await Promise.all(openTabs.map(async (tab) => {
           try {
-            const waitBudget = Math.min(300, remainingMs());
+            const waitBudget = Math.min(300, preStopRemainingMs());
             if (waitBudget > 0) {
               await raceWithTimeout(sidebarOrganization.awaitTabPendingWork(tab).catch(() => {}), waitBudget);
             }
@@ -979,7 +1248,7 @@ export function createSidebarLifecycleService({
 
             let stateData = null;
             if (!snapshot.saved) {
-              const probeBudget = Math.min(rpcProbeTimeoutMs, remainingMs());
+              const probeBudget = Math.min(rpcProbeTimeoutMs, preStopRemainingMs());
               if (probeBudget > 0 && tab.rpc?.isRunning?.()) {
                 const stateResult = await raceWithTimeout(
                   probeTabState(tab, probeBudget).catch(() => ({ ok: false })),
@@ -1016,10 +1285,36 @@ export function createSidebarLifecycleService({
 
       const [candidates] = await Promise.all([
         captureTask,
-        phaseBudget > 0 ? raceWithTimeout(drainPromise, phaseBudget) : Promise.resolve(),
+        preStopRemainingMs() > 0 ? raceWithTimeout(drainPromise, preStopRemainingMs()) : Promise.resolve(),
       ]);
       capturedCandidates = candidates;
       return { candidates: capturedCandidates };
+    }
+
+    async function runChildStop(stopFn) {
+      const budgetMs = childStopBudgetMs();
+      const startedAt = now();
+      if (typeof stopFn !== "function") {
+        return { ok: true, timedOut: false, budgetMs, elapsedMs: 0 };
+      }
+      if (budgetMs <= 0) {
+        return { ok: false, timedOut: true, budgetMs: 0, elapsedMs: 0 };
+      }
+      const outcome = await raceWithTimeout(
+        Promise.resolve()
+          .then(() => stopFn(budgetMs))
+          .then(
+            () => ({ ok: true, timedOut: false }),
+            (error) => ({ ok: false, timedOut: false, error }),
+          ),
+        budgetMs,
+        { ok: false, timedOut: true },
+      );
+      return {
+        ...outcome,
+        budgetMs,
+        elapsedMs: Math.max(0, now() - startedAt),
+      };
     }
 
     async function afterChildStop() {
@@ -1027,9 +1322,11 @@ export function createSidebarLifecycleService({
       const verifiedPaths = [];
 
       if (sidebarOrganization && sessionHistory && capturedCandidates.length > 0 && remainingMs() > 0) {
+        const rem = remainingMs();
+        const verifyDeadline = now() + (rem > 160 ? Math.max(80, Math.floor(rem * 0.4)) : rem);
         await Promise.all(capturedCandidates.map(async (candidate) => {
           if (!candidate.sessionFile || !candidate.sessionId) return;
-          const verifyBudget = remainingMs();
+          const verifyBudget = Math.max(0, verifyDeadline - now());
           if (verifyBudget <= 0) return;
           const validation = await raceWithTimeout(
             sessionHistory.validateTarget({
@@ -1056,7 +1353,9 @@ export function createSidebarLifecycleService({
 
       let storeResult = { ok: true, drained: true, promotedCount: 0, timedOut: false, errors: [] };
       if (store) {
-        const storeBudget = remainingMs();
+        const rem = remainingMs();
+        const cacheReserve = sessionHistory && rem > 150 ? Math.min(200, Math.floor(rem * 0.25)) : 0;
+        const storeBudget = Math.max(0, rem - cacheReserve);
         if (storeBudget > 0) {
           storeResult = await raceWithTimeout(
             store.beginShutdown({ deadlineMs: storeBudget, finalPromotions }).catch((error) => ({
@@ -1102,8 +1401,11 @@ export function createSidebarLifecycleService({
 
     return {
       hardDeadline,
+      postStopReserveMs: effectivePostStopReserveMs,
       remainingMs,
+      childStopBudgetMs,
       beforeChildStop,
+      runChildStop,
       afterChildStop,
     };
   }
