@@ -2300,3 +2300,341 @@ test("Sol R2 Finding 3: mergeExternalStorageChange keeps displayed pane knowledg
   assert.equal(resDraft2.restoredDrafts.records.find(r => r.id === "draft:d1")?.text, "Draft 1 real subsequent edit");
   assert.equal(resDraft2.restoredDrafts.records.find(r => r.id === "draft:d2")?.text, "Draft 2 from A");
 });
+
+test("§7b viewing an unchanged standalone draft in loaded Named A keeps localDraftsDirty false while real equal-clock edits and clears mark dirty", () => {
+  const fixedNow = () => 50_000;
+  const mem = memoryStorage();
+  const tabA = savedTab("t-a1", "/proj/a1.jsonl", "sess-a1");
+  const orgInitA = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgNamedA1 = makeOrg({
+    workspaceId: "ws-a",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 1,
+    revision: 2,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-A1",
+    loadedRevisionId: "rev-A1",
+  });
+  const orgB2 = makeOrg({
+    workspaceId: "ws-b",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 2,
+    revision: 3,
+    sourceNamedWorkspaceId: "ws-b",
+    sourceNamedRevisionId: "rev-B1",
+    loadedRevisionId: "rev-B1",
+  });
+
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow, instanceId: "view-main" });
+  const drafts = createDraftConversations({ storage: () => mem.storage, randomId: () => "view-1", now: fixedNow });
+  const bindDrafts = (snapshot) => {
+    drafts.bindScopeAdapter({
+      writeSnapshot: (snap, opts) => store.saveStandaloneDrafts(snap, opts),
+      onDispose: (id, opts) => store.markDraftDisposed(id, opts),
+    }, snapshot);
+  };
+
+  // 1. Seed Named A with one live tab + one standalone draft and save rev-A1.
+  const initA = store.adoptContext(orgInitA, { tabs: [tabA] });
+  bindDrafts(initA.restoredDrafts);
+  const draftId = drafts.create();
+  drafts.edit(draftId, "PRIVATE_UNCHANGED_VIEW_DRAFT");
+  drafts.setCwd(draftId, "/proj/a");
+  drafts.setTitle(draftId, "Alpha Draft");
+  drafts.setPinOrder(draftId, 2);
+  drafts.save(draftId);
+  drafts.select(null);
+
+  store.snapshotNamedRevision("rev-A1", {
+    tabs: [tabA],
+    composerEntries: [],
+    draftSnapshot: drafts.exportSnapshot(),
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  store.adoptContext(orgNamedA1, { tabs: [tabA] });
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, false);
+
+  // 2. Dirty A and switch to B so Dirty A occupies automatic_draft (rev-auto-1).
+  store.setComposerTextForTab(tabA, "Dirty A composer for automatic_draft");
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, true);
+  store.adoptContext(orgB2, {
+    tabs: [],
+    previousTabs: [tabA],
+    previousComposerEntries: [["t-a1", "Dirty A composer for automatic_draft"]],
+    previousDraftSnapshot: drafts.exportSnapshot(),
+    savedAutomaticDraft: true,
+    automaticDraft: {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      revisionId: "rev-auto-1",
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: 1,
+    },
+  });
+
+  // 3. Load Named A (activation 3), click its standalone draft strictly to view it,
+  //    then return to live tab without editing (exact saveClientDraft({ leaving: true }) path).
+  const orgNamedA3 = makeOrg({
+    workspaceId: "ws-a",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 3,
+    revision: 4,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-A1",
+    loadedRevisionId: "rev-A1",
+  });
+  const loadedA3 = store.adoptContext(orgNamedA3, { tabs: [tabA] });
+  drafts.replaceScopedSnapshot(loadedA3.restoredDrafts);
+  assert.equal(store.getWorkspaceDraftSignals().hasLocalDraftsHint, true);
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, false);
+
+  // Click draft to view -> selection persists on reload, localDraftsDirty stays false.
+  assert.equal(drafts.select(draftId), true);
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, false);
+  const reloadSelected = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+  const restoredSelected = reloadSelected.adoptContext(orgNamedA3, { tabs: [tabA] });
+  assert.equal(restoredSelected.restoredDrafts.activeId, draftId, "active draft selection must survive reload");
+  assert.equal(reloadSelected.getWorkspaceDraftSignals().localDraftsDirty, false);
+
+  // Leave draft without editing (saveClientDraft({ leaving: true }) -> edit + save, then select(null)).
+  drafts.edit(draftId, "PRIVATE_UNCHANGED_VIEW_DRAFT");
+  drafts.save(draftId);
+  drafts.select(null);
+  assert.equal(store.getWorkspaceDraftSignals().hasLocalDraftsHint, true);
+  assert.equal(
+    store.getWorkspaceDraftSignals().localDraftsDirty,
+    false,
+    "viewing and leaving an unchanged standalone draft must not set localDraftsDirty",
+  );
+
+  // Direct store.saveStandaloneDrafts with an identical snapshot and markDirty:true must also stay clean.
+  assert.equal(store.saveStandaloneDrafts(drafts.exportSnapshot(), { markDirty: true, deletedIds: [] }).ok, true);
+  assert.equal(
+    store.getWorkspaceDraftSignals().localDraftsDirty,
+    false,
+    "direct no-op saveStandaloneDrafts with identical draft must not mark dirty",
+  );
+
+  const reloadAfterView = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+  const restoredAfterView = reloadAfterView.adoptContext(orgNamedA3, { tabs: [tabA] });
+  assert.equal(restoredAfterView.restoredDrafts.activeId, null);
+  assert.equal(restoredAfterView.restoredDrafts.records[0]?.text, "PRIVATE_UNCHANGED_VIEW_DRAFT");
+  assert.equal(reloadAfterView.getWorkspaceDraftSignals().localDraftsDirty, false);
+
+  // 4. Positive equal-clock edit controls: every real edit/clear/delete MUST mark localDraftsDirty:true and survive reload.
+  let nextAct = 4;
+  function loadFreshNamedA() {
+    const act = nextAct++;
+    const org = makeOrg({
+      workspaceId: "ws-a",
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act + 1,
+      sourceNamedWorkspaceId: "ws-a",
+      sourceNamedRevisionId: "rev-A1",
+      loadedRevisionId: "rev-A1",
+    });
+    const freshStore = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow, instanceId: `pos-${act}` });
+    const freshDrafts = createDraftConversations({ storage: () => mem.storage, randomId: () => `new-${act}`, now: fixedNow });
+    const loaded = freshStore.adoptContext(org, { tabs: [tabA] });
+    freshDrafts.bindScopeAdapter({
+      writeSnapshot: (snap, opts) => freshStore.saveStandaloneDrafts(snap, opts),
+      onDispose: (id, opts) => freshStore.markDraftDisposed(id, opts),
+    }, loaded.restoredDrafts);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, false);
+    return { org, freshStore, freshDrafts };
+  }
+
+  // (a) Equal-clock text edit
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.edit(draftId, "Edited text on same clock");
+    freshDrafts.save(draftId);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.equal(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records[0]?.text, "Edited text on same clock");
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (b) Equal-clock title change & explicit clear
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.setTitle(draftId, "");
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.equal(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records[0]?.title, undefined);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (c) Equal-clock pin change & explicit unpin
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.setPinOrder(draftId, null);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.equal(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records[0]?.pinOrder, undefined);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (d) Equal-clock cwd clear (to No Project)
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.setCwd(draftId, "");
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.equal(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records[0]?.cwd, undefined);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (e) Equal-clock, equal-revision direct saveStandaloneDrafts text edit
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    const snap = freshDrafts.exportSnapshot();
+    snap.records[0].text = "Direct equal-clock equal-rev edit";
+    assert.equal(freshStore.saveStandaloneDrafts(snap, { markDirty: true, deletedIds: [] }).ok, true);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.equal(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records[0]?.text, "Direct equal-clock equal-rev edit");
+  }
+
+  // (f) Explicit text clear to empty
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.edit(draftId, "");
+    freshDrafts.save(draftId);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.deepEqual(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records, []);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (g) Direct saveStandaloneDrafts deletion by omission (deletedIds: null)
+  {
+    const { org, freshStore } = loadFreshNamedA();
+    assert.equal(freshStore.saveStandaloneDrafts({ activeId: null, records: [] }, { markDirty: true }).ok, true);
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.deepEqual(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records, []);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+
+  // (h) Explicit discard removal (keep last because markDraftDisposed tombstones draftId)
+  {
+    const { org, freshStore, freshDrafts } = loadFreshNamedA();
+    freshDrafts.remove(draftId, { reason: "discarded" });
+    assert.equal(freshStore.getWorkspaceDraftSignals().localDraftsDirty, true);
+    const check = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+    assert.deepEqual(check.adoptContext(org, { tabs: [tabA] }).restoredDrafts.records, []);
+    assert.equal(check.getWorkspaceDraftSignals().localDraftsDirty, true);
+  }
+});
+
+test("§7b split-pane no-op draft view/leave never overwrites equal-clock edits, resurrects deletions, or churns stale recoveries", () => {
+  const fixedNow = () => 60_000;
+  const mem = memoryStorage();
+  const orgA1 = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  const paneA = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow, instanceId: "sp-a" });
+  const paneB = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow, instanceId: "sp-b" });
+  paneA.adoptContext(orgA1, { tabs: [] });
+  paneA.saveStandaloneDrafts({
+    activeId: "draft:sp1",
+    records: [{ id: "draft:sp1", text: "Initial shared draft", revision: 1, updatedAt: 60_000 }],
+  });
+
+  const initB = paneB.adoptContext(orgA1, { tabs: [] });
+  const draftsB = createDraftConversations({ storage: () => mem.storage, randomId: () => "sp-b-new", now: fixedNow });
+  draftsB.bindScopeAdapter({
+    writeSnapshot: (snap, opts) => paneB.saveStandaloneDrafts(snap, opts),
+    onDispose: (id, opts) => paneB.markDraftDisposed(id, opts),
+  }, initB.restoredDrafts);
+
+  // 1. Pane A edits draft:sp1 at the EXACT same clock and same revision; Pane B leaves unchanged -> Pane A's edit survives.
+  paneA.saveStandaloneDrafts({
+    activeId: "draft:sp1",
+    records: [{ id: "draft:sp1", text: "Pane A equal-clock edit", revision: 1, updatedAt: 60_000 }],
+  });
+  draftsB.edit("draft:sp1", "Initial shared draft");
+  draftsB.save("draft:sp1");
+  draftsB.select(null);
+
+  const checkEdit = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+  assert.equal(checkEdit.adoptContext(orgA1, { tabs: [] }).restoredDrafts.records[0]?.text, "Pane A equal-clock edit");
+
+  // 2. Pane A deletes draft:sp1 without tombstone; Pane B (still holding unchanged Initial shared draft) leaves -> no resurrection.
+  paneA.saveStandaloneDrafts({ activeId: null, records: [] }, { deletedIds: ["draft:sp1"] });
+  assert.equal(paneB.saveStandaloneDrafts({
+    activeId: null,
+    records: [{ id: "draft:sp1", text: "Initial shared draft", revision: 1, updatedAt: 60_000 }],
+  }, { markDirty: false, deletedIds: [] }).ok, true);
+  const checkDel = createWorkspaceDraftStore({ storage: () => mem.storage, now: fixedNow });
+  assert.deepEqual(checkDel.adoptContext(orgA1, { tabs: [] }).restoredDrafts.records, []);
+
+  // 3. Stale pane on older activation: unchanged save does not churn outgoing recovery, real late edit does save.
+  const memStale = memoryStorage();
+  let clock = 70_000;
+  const sA = createWorkspaceDraftStore({ storage: () => memStale.storage, now: () => (clock += 10), instanceId: "stale-a" });
+  const sB = createWorkspaceDraftStore({ storage: () => memStale.storage, now: () => (clock += 10), instanceId: "stale-b" });
+  sA.adoptContext(orgA1, { tabs: [] });
+  const seedTs = clock;
+  sA.saveStandaloneDrafts({
+    activeId: "draft:st1",
+    records: [{ id: "draft:st1", text: "Act 1 draft", revision: 1, updatedAt: seedTs }],
+  });
+  const initStaleB = sB.adoptContext(orgA1, { tabs: [] });
+  sA.snapshotNamedRevision("rev-S1", {
+    tabs: [],
+    composerEntries: [],
+    draftSnapshot: { activeId: "draft:st1", records: [{ id: "draft:st1", text: "Act 1 draft", revision: 1, updatedAt: seedTs }] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  sA.adoptContext(makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 }), {
+    tabs: [],
+    previousDraftSnapshot: { activeId: "draft:st1", records: [{ id: "draft:st1", text: "Act 1 draft", revision: 1, updatedAt: seedTs }] },
+    savedAutomaticDraft: true,
+    automaticDraft: { slotId: AUTOMATIC_WORKSPACE_SLOT_ID, revisionId: "rev-auto-s1", originWorkspaceId: "ws-a", originActivationGeneration: 1 },
+  });
+  sA.adoptContext(makeOrg({
+    workspaceId: "ws-a",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 3,
+    revision: 3,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-S1",
+    loadedRevisionId: "rev-S1",
+  }), { tabs: [] });
+
+  const rawBeforeStaleNoOp = memStale.map.get(WORKSPACE_DRAFT_STORAGE_KEY);
+  assert.equal(sB.saveStandaloneDrafts(initStaleB.restoredDrafts, { markDirty: true, deletedIds: [] }).ok, true);
+  assert.equal(
+    memStale.map.get(WORKSPACE_DRAFT_STORAGE_KEY),
+    rawBeforeStaleNoOp,
+    "stale pane no-op save must not rewrite storage or bump outgoing recovery",
+  );
+
+  // Real late edit in stale Pane B still routes into activation 1 outgoing recovery without polluting activation 3!
+  const lateTs = (clock += 10);
+  assert.equal(sB.saveStandaloneDrafts({
+    activeId: "draft:st1",
+    records: [{ id: "draft:st1", text: "Late edit from stale Act 1 pane", revision: 2, updatedAt: lateTs }],
+  }, { markDirty: true, deletedIds: [] }).ok, true);
+  const checkStale = createWorkspaceDraftStore({ storage: () => memStale.storage, now: () => (clock += 10) });
+  const act3Check = checkStale.adoptContext(makeOrg({
+    workspaceId: "ws-a",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 3,
+    revision: 3,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-S1",
+    loadedRevisionId: "rev-S1",
+  }), { tabs: [] });
+  assert.equal(act3Check.restoredDrafts.records[0]?.text, "Act 1 draft", "activation 3 must stay isolated from stale Act 1 edit");
+  const autoCheck = checkStale.adoptContext(makeOrg({
+    workspaceId: "ws-a",
+    initialWorkspaceId: "ws-a",
+    activationGeneration: 4,
+    revision: 4,
+    loadedRevisionId: "rev-auto-s1",
+    loadedOriginActivationGeneration: 1,
+  }), { tabs: [] });
+  assert.equal(autoCheck.restoredDrafts.records[0]?.text, "Late edit from stale Act 1 pane");
+});
