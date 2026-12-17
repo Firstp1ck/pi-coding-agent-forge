@@ -1,0 +1,1443 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { createSessionHistory } from "../lib/server/session-history.mjs";
+import { createSessionPathReservations } from "../lib/server/session-file-actions.mjs";
+import { computeCatalogId, sidebarStoreFile } from "../lib/server/sidebar-identity.mjs";
+import { createSidebarLiveIdentityService } from "../lib/server/sidebar-live-identity.mjs";
+import { createSidebarOrganizationStore } from "../lib/server/sidebar-organization-store.mjs";
+import { createSidebarLifecycleService } from "../lib/server/sidebar-lifecycle.mjs";
+import { withPrivateFileLock } from "../lib/server/private-json-store.mjs";
+import { connectRpcSupervisor } from "../lib/rpc-supervisor-client.mjs";
+import { readSupervisorState, supervisorPaths, supervisorPidIsAlive } from "../lib/rpc-supervisor-state.mjs";
+import { isWindows } from "./fixtures/settled-session-server.mjs";
+
+const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+const serverScript = path.join(packageRoot, "bin", "pi-webui.mjs");
+const SCRATCH_BASE = "/mnt/SSD_NVME_4TB/Development/Build/tmp";
+
+async function makeScratchDir(prefix) {
+  const base = await mkdir(SCRATCH_BASE, { recursive: true }).then(() => SCRATCH_BASE).catch(() => tmpdir());
+  return mkdtemp(path.join(base, prefix));
+}
+
+async function freePort() {
+  const srv = createServer();
+  await new Promise((resolve, reject) => {
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = srv.address();
+  await new Promise((resolve, reject) => srv.close((err) => (err ? reject(err) : resolve())));
+  return port;
+}
+
+function sessionLines({ id, cwd, name, prompt = "Lifecycle test prompt" }) {
+  const base = Date.UTC(2026, 6, 1, 10, 0, 0);
+  const lines = [
+    { type: "session", version: 3, id, timestamp: new Date(base).toISOString(), cwd },
+    {
+      type: "message",
+      id: `${id}-u`,
+      parentId: null,
+      timestamp: new Date(base + 1_000).toISOString(),
+      message: { role: "user", content: prompt, timestamp: base + 1_000 },
+    },
+    {
+      type: "message",
+      id: `${id}-a`,
+      parentId: `${id}-u`,
+      timestamp: new Date(base + 2_000).toISOString(),
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "Done." }],
+        timestamp: base + 2_000,
+      },
+    },
+  ];
+  if (name) {
+    lines.push({
+      type: "session_info",
+      id: `${id}-n`,
+      parentId: `${id}-a`,
+      timestamp: new Date(base + 3_000).toISOString(),
+      name,
+    });
+  }
+  return `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`;
+}
+
+/**
+ * Writes a lightweight deterministic fake-Pi RPC binary inside the test scratch
+ * dir. Supports delayed exit-flushed session saves (`FAKE_LIFECYCLE_FLUSH_ON_EXIT=1`)
+ * and reading existing session headers when launched with `--session <file>`.
+ */
+async function writeLifecycleFakePi(dir) {
+  const scriptPath = path.join(dir, "lifecycle-fake-pi.mjs");
+  await writeFile(scriptPath, `#!/usr/bin/env node
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+const args = process.argv.slice(2);
+const argVal = (flag) => {
+  const idx = args.indexOf(flag);
+  return idx !== -1 ? args[idx + 1] : undefined;
+};
+
+const explicitSession = argVal("--session");
+const sessionDir = argVal("--session-dir");
+const noSession = args.includes("--no-session");
+const flushOnExit = process.env.FAKE_LIFECYCLE_FLUSH_ON_EXIT === "1";
+
+let sessionFile = explicitSession || undefined;
+let sessionId = "sess-" + randomUUID().slice(0, 8);
+let sessionName = "";
+
+if (sessionFile && existsSync(sessionFile)) {
+  try {
+    const firstLine = readFileSync(sessionFile, "utf8").split("\\n", 1)[0];
+    const parsed = JSON.parse(firstLine);
+    if (parsed?.type === "session" && typeof parsed.id === "string" && parsed.id) {
+      sessionId = parsed.id;
+    }
+  } catch {}
+} else if (!sessionFile && !noSession && sessionDir) {
+  const prefix = process.env.FAKE_LIFECYCLE_SESSION_PREFIX || "delayed";
+  sessionFile = path.join(sessionDir, prefix + "-" + sessionId + ".jsonl");
+}
+
+function flushSessionIfNeeded() {
+  if (!flushOnExit || noSession || !sessionFile || existsSync(sessionFile)) return;
+  try {
+    mkdirSync(path.dirname(sessionFile), { recursive: true });
+    const now = Date.now();
+    const lines = [
+      { type: "session", version: 3, id: sessionId, timestamp: new Date(now).toISOString(), cwd: process.cwd() },
+      { type: "message", id: sessionId + "-u", parentId: null, timestamp: new Date(now + 1).toISOString(), message: { role: "user", content: "Delayed flush", timestamp: now + 1 } },
+      { type: "message", id: sessionId + "-a", parentId: sessionId + "-u", timestamp: new Date(now + 2).toISOString(), message: { role: "assistant", content: [{ type: "text", text: "Saved on exit." }], timestamp: now + 2 } },
+    ];
+    writeFileSync(sessionFile, lines.map((l) => JSON.stringify(l)).join("\\n") + "\\n", "utf8");
+  } catch {}
+}
+
+let exited = false;
+function exitClean(code) {
+  if (exited) return;
+  exited = true;
+  flushSessionIfNeeded();
+  process.exit(code);
+}
+
+process.on("SIGTERM", () => exitClean(0));
+process.on("SIGINT", () => exitClean(0));
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => exitClean(0));
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let cmd;
+  try { cmd = JSON.parse(line); } catch { return; }
+  const id = cmd.id;
+  if (cmd.type === "get_state") {
+    process.stdout.write(JSON.stringify({
+      id,
+      type: "response",
+      command: "get_state",
+      success: true,
+      data: {
+        sessionId: noSession ? undefined : sessionId,
+        sessionFile: noSession ? undefined : sessionFile,
+        sessionName: sessionName || undefined,
+        isStreaming: false,
+        isCompacting: false,
+        pendingMessageCount: 0,
+        messageCount: sessionFile && existsSync(sessionFile) ? 2 : 0,
+        thinkingLevel: "off",
+        model: { provider: "fake", id: "fake-model" },
+      },
+    }) + "\\n");
+    return;
+  }
+  if (cmd.type === "get_commands") {
+    process.stdout.write(JSON.stringify({ id, type: "response", command: "get_commands", success: true, data: { commands: [] } }) + "\\n");
+    return;
+  }
+  if (cmd.type === "get_messages") {
+    process.stdout.write(JSON.stringify({ id, type: "response", command: "get_messages", success: true, data: { messages: [] } }) + "\\n");
+    return;
+  }
+  if (cmd.type === "set_session_name") {
+    sessionName = String(cmd.name || "");
+    process.stdout.write(JSON.stringify({ id, type: "response", command: "set_session_name", success: true, data: {} }) + "\\n");
+    return;
+  }
+  process.stdout.write(JSON.stringify({ id, type: "response", command: cmd.type, success: true, data: {} }) + "\\n");
+});
+`, "utf8");
+  await chmod(scriptPath, 0o755);
+  return scriptPath;
+}
+
+async function spawnLoopbackWebui({
+  root,
+  port,
+  piBin,
+  supervised = false,
+  extraArgs = [],
+  extraEnv = {},
+  includeCwd = false,
+  noSession = false,
+  setup = null,
+}) {
+  const project = path.join(root, "project");
+  const agent = path.join(root, "agent");
+  const sessions = path.join(root, "sessions");
+  const home = path.join(root, "home");
+  const coordDir = path.join(root, "coord");
+  for (const dir of [project, agent, sessions, home, coordDir, path.join(root, "config"), path.join(root, "cache"), path.join(root, "state")]) {
+    await mkdir(dir, { recursive: true });
+  }
+  const settingsFile = path.join(root, "settings.json");
+  await writeFile(settingsFile, "{}\n", { flag: "wx" }).catch(() => {});
+  if (typeof setup === "function") {
+    await setup({ project, agent, sessions });
+  }
+
+  const args = [
+    serverScript,
+    ...(includeCwd ? ["--cwd", project] : []),
+    "--host", "127.0.0.1",
+    "--port", String(port),
+    "--pi", piBin,
+    ...(noSession ? ["--no-session"] : []),
+    ...extraArgs,
+    ...(noSession ? [] : ["--", "--session-dir", sessions]),
+  ];
+
+  const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PI_") && !k.startsWith("FAKE_")));
+  const child = spawn(process.execPath, args, {
+    detached: !isWindows,
+    windowsHide: true,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...cleanEnv,
+      NODE_ENV: "test",
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: path.join(root, "config"),
+      XDG_CACHE_HOME: path.join(root, "cache"),
+      XDG_STATE_HOME: path.join(root, "state"),
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: "/dev/null",
+      PI_OFFLINE: "1",
+      PI_CODING_AGENT_DIR: agent,
+      PI_SESSION_SUMMARY_CONFIG_FILE: path.join(root, "session-summary.json"),
+      PI_WEBUI_SETTINGS_FILE: settingsFile,
+      PI_WEBUI_UPDATE_TEST_HOME: coordDir,
+      PI_WEBUI_RPC_SUPERVISOR: supervised ? "1" : "0",
+      ...extraEnv,
+    },
+  });
+
+  let logs = "";
+  let spawnError = null;
+  child.on("error", (err) => { spawnError = err; });
+  child.stdout.on("data", (d) => { logs = (logs + d).slice(-16_000); });
+  child.stderr.on("data", (d) => { logs = (logs + d).slice(-16_000); });
+
+  const baseURL = `http://127.0.0.1:${port}`;
+  let ready = false;
+  const deadline = Date.now() + 25_000;
+  while (Date.now() < deadline && child.exitCode === null && !spawnError) {
+    try {
+      const res = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(500) });
+      if (res.ok) {
+        ready = true;
+        break;
+      }
+    } catch {}
+    await delay(60);
+  }
+  assert.equal(ready, true, `Loopback server failed to start: ${spawnError?.message || ""}\n${logs}`);
+
+  async function jsonFetch(pathname, opts = {}) {
+    const res = await fetch(`${baseURL}${pathname}`, {
+      ...opts,
+      headers: opts.body !== undefined && typeof opts.body !== "string"
+        ? { "content-type": "application/json", ...(opts.headers || {}) }
+        : opts.headers,
+      body: opts.body !== undefined && typeof opts.body !== "string" ? JSON.stringify(opts.body) : opts.body,
+      signal: AbortSignal.timeout(opts.timeoutMs || 15_000),
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch {}
+    return { status: res.status, json, text };
+  }
+
+  async function stop(signal = "SIGINT", waitMs = 6_000) {
+    const exited = child.exitCode !== null || child.signalCode !== null
+      ? Promise.resolve({ code: child.exitCode, signal: child.signalCode })
+      : new Promise((resolve) => child.once("exit", (code, sig) => resolve({ code, signal: sig })));
+    if (child.exitCode === null && child.signalCode === null) {
+      try { child.kill(signal); } catch {}
+      const outcome = await Promise.race([exited, delay(waitMs).then(() => null)]);
+      if (outcome) return outcome;
+      if (!isWindows) {
+        try { process.kill(-child.pid, "SIGKILL"); } catch {}
+      } else {
+        try { child.kill("SIGKILL"); } catch {}
+      }
+      return await Promise.race([exited, delay(1_000).then(() => ({ code: null, signal: "SIGKILL" }))]);
+    }
+    return exited;
+  }
+
+  async function cleanupSupervisor() {
+    if (!supervised) return;
+    const paths = await supervisorPaths({ agentDir: agent, port });
+    const remaining = await readSupervisorState(paths).catch(() => null);
+    if (remaining && supervisorPidIsAlive(remaining.pid)) {
+      const client = await connectRpcSupervisor({ agentDir: agent, port, controllerId: "lifecycle-test-cleanup", connectTimeoutMs: 1_500 }).catch(() => null);
+      if (client) {
+        try { await client.shutdown(); } catch {}
+        client.close();
+      }
+      for (let i = 0; i < 30 && supervisorPidIsAlive(remaining.pid); i += 1) await delay(80);
+    }
+  }
+
+  return {
+    root,
+    project,
+    agent,
+    sessions,
+    port,
+    baseURL,
+    child,
+    jsonFetch,
+    stop,
+    cleanupSupervisor,
+    getLogs: () => logs,
+  };
+}
+
+test("unit: sidebarLifecycle enforces Undo tickets, A->B->A, replacement rejection, reservation revalidation, and metadata retry", async (t) => {
+  const root = await makeScratchDir("webui-lifecycle-unit-");
+  t.after(() => rm(root, { recursive: true, force: true }).catch(() => {}));
+
+  const project = path.join(root, "project");
+  const agent = path.join(root, "agent");
+  const sessions = path.join(root, "sessions");
+  await mkdir(project, { recursive: true });
+  await mkdir(agent, { recursive: true });
+  await mkdir(sessions, { recursive: true });
+
+  const fileA = path.join(sessions, "alpha.jsonl");
+  await writeFile(fileA, sessionLines({ id: "sess-a", cwd: project, name: "Alpha" }), "utf8");
+  const canonicalA = await realpath(fileA);
+
+  const reservations = createSessionPathReservations();
+  const liveTabs = new Map();
+  const broadcasts = [];
+  const sessionHistory = createSessionHistory({
+    root: sessions,
+    customDir: true,
+    cacheFile: path.join(agent, "webui", "session-history-cache.v1.json"),
+    reservations,
+    findOpen: (file) => [...liveTabs.values()].find((tab) => tab.sessionFile === file) || null,
+  });
+
+  const bootIdentity = "boot-unit-1";
+  const store = createSidebarOrganizationStore({
+    agentDir: agent,
+    profileDir: agent,
+    sessionRoot: sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity,
+  });
+  await store.open();
+
+  const identityService = createSidebarLiveIdentityService({
+    store,
+    sessionHistory,
+    bootIdentity,
+    getTabs: () => liveTabs.values(),
+    getTabById: (id) => liveTabs.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+    onOrganizationChanged: (ev) => broadcasts.push(ev),
+  });
+
+  let createTabCount = 0;
+  let discardedIds = [];
+  let workspaceSwitchInProgress = false;
+  let nextCreateHook = null;
+
+  const lifecycle = createSidebarLifecycleService({
+    sidebarOrganization: identityService,
+    sessionHistory,
+    bootIdentity,
+    sessionPathReservations: reservations,
+    isWorkspaceSwitchInProgress: () => workspaceSwitchInProgress,
+    getTabs: () => liveTabs.values(),
+    liveSessionOwners: (key) => [...liveTabs.values()].filter((tab) => tab.sessionFile && reservations.key(tab.sessionFile) === key),
+    tabRestorableSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId,
+    openSessionOnce: (file, launch, opts) => sessionHistory.openOnce(file, launch, opts),
+    createTab: async (opts) => {
+      createTabCount += 1;
+      const tab = {
+        id: `reopened-${createTabCount}`,
+        createdAt: new Date(Date.now() + createTabCount).toISOString(),
+        cwd: opts.cwd,
+        sessionFile: opts.sessionFile,
+        sessionId: opts.verifiedSaved?.sessionId || null,
+        activity: { completionSerial: 0 },
+        organizationModeSeen: opts.organizationMode,
+      };
+      identityService.initTabIdentity(tab, { verifiedSaved: opts.verifiedSaved || null, preserveUndecided: false });
+      liveTabs.set(tab.id, tab);
+      if (nextCreateHook) {
+        const hook = nextCreateHook;
+        nextCreateHook = null;
+        await hook(tab);
+      }
+      return tab;
+    },
+    discardTab: async (tab) => {
+      discardedIds.push(tab.id);
+      liveTabs.delete(tab.id);
+      identityService.clearTab(tab);
+    },
+  });
+
+  // Client close reason sanitization: never allows workspace_switch or shutdown.
+  assert.equal(lifecycle.normalizeClientCloseReason("workspace_switch", 1), "close");
+  assert.equal(lifecycle.normalizeClientCloseReason("shutdown", 2), "group_close");
+  assert.equal(lifecycle.normalizeClientCloseReason("classic_close", 1), "classic_close");
+
+  // 1. Blank pinned tab that flushes its first save right before/at close:
+  //    atomic promoteFromTransient + settle preserves preCloseSnapshot for Undo.
+  const tab1 = {
+    id: "t-delayed",
+    createdAt: new Date().toISOString(),
+    cwd: project,
+    sessionFile: canonicalA,
+    sessionId: "sess-a",
+    activity: { completionSerial: 3 },
+  };
+  identityService.initTabIdentity(tab1);
+  liveTabs.set(tab1.id, tab1);
+  await identityService.recordNewLiveTab(tab1);
+  const ctx = identityService.getCurrentActivation();
+  const pinRes = await store.applyActions({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: identityService.targetForTab(tab1), expectedRevision: 1 }],
+  });
+  assert.equal(pinRes.ok, true);
+  assert.equal(pinRes.results[0].record.pinOrder, 1);
+
+  const preStop = await lifecycle.capturePreStopTabContext(tab1);
+  assert.equal(preStop.identity.saved, null, "tab1 was still transient before close");
+  const savedCheck = await lifecycle.verifySavedAtClose({
+    sessionFile: canonicalA,
+    sessionId: "sess-a",
+    preStopIdentity: preStop.identity,
+  });
+  assert.equal(savedCheck.savedAtClose, true);
+  assert.equal(savedCheck.verifiedSaved.sessionId, "sess-a");
+
+  const desc1 = { id: tab1.id, cwd: project, sessionFile: canonicalA, title: "Alpha", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(desc1, {
+    savedAtClose: true,
+    verifiedSaved: savedCheck.verifiedSaved,
+    preStopIdentity: preStop.identity,
+    reason: "close",
+  });
+  tab1.closedLifecycle = {
+    tabId: tab1.id,
+    reason: "close",
+    descriptor: desc1,
+    savedAtClose: true,
+    verifiedSaved: savedCheck.verifiedSaved,
+    closedSessionPath: savedCheck.closedSessionPath,
+    preStopIdentity: preStop.identity,
+    mark: { boot: bootIdentity, serial: 3, at: Date.now() },
+  };
+  liveTabs.delete(tab1.id);
+  identityService.clearTab(tab1);
+
+  const settled = await lifecycle.settleClosedTabs([tab1], { reason: "close" });
+  assert.equal(settled.ok, true);
+  assert.equal(settled.committed, true);
+  assert.ok(settled.undoTicketsByTabId[tab1.id]);
+
+  // Verify transient record is gone and saved record is settled + unpinned.
+  const snapAfterClose = store.getSnapshot({ hiddenPathKeys: new Set() });
+  assert.equal(snapAfterClose.records.some((r) => r.kind === "transient"), false, "no orphaned transient record");
+  const recA = snapAfterClose.records.find((r) => r.kind === "saved" && r.sessionId === "sess-a");
+  assert.equal(recA.place, "settled");
+  assert.equal(recA.pinOrder, null);
+
+  // 2. Undo while workspace switch is in progress -> 409 before launch.
+  workspaceSwitchInProgress = true;
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: desc1, body: { id: tab1.id } }),
+    (err) => err.statusCode === 409 && err.code === "WORKSPACE_SWITCH_IN_PROGRESS",
+  );
+  assert.equal(createTabCount, 0);
+  workspaceSwitchInProgress = false;
+
+  // 3. Successful Undo restores pre-close pin & top placement, ignores tampered
+  //    client path/identity, uses organizationMode: "undo" without clobbering,
+  //    and revalidates inside reservation without self-conflict.
+  let removedDesc1 = false;
+  const reopened = await lifecycle.reopenClosedTab({
+    descriptor: desc1,
+    body: { id: tab1.id, sessionPath: "/tmp/evil.jsonl", sessionId: "evil-id" },
+    removeDescriptor: () => { removedDesc1 = true; },
+  });
+  assert.equal(createTabCount, 1);
+  assert.equal(removedDesc1, true);
+  assert.equal(reopened.tab.organizationModeSeen, "undo");
+  assert.equal(reopened.organizationRecord.kind, "saved");
+  assert.equal(reopened.organizationRecord.sessionId, "sess-a");
+  assert.equal(reopened.organizationRecord.place, "top");
+  assert.equal(reopened.organizationRecord.pinOrder, 1);
+
+  // 4. Mid-launch race: a concurrent org edit bumps revision while createTab runs ->
+  //    commitUndoReopen rejects with UNDO_SUPERSEDED and discards the newly created tab!
+  const tab2 = reopened.tab;
+  const preStop2 = await lifecycle.capturePreStopTabContext(tab2);
+  const desc2 = { id: tab2.id, cwd: project, sessionFile: canonicalA, title: "Alpha", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(desc2, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: canonicalA, sessionId: "sess-a" },
+    preStopIdentity: preStop2.identity,
+    reason: "direct_delete",
+  });
+  tab2.closedLifecycle = {
+    tabId: tab2.id,
+    reason: "direct_delete",
+    descriptor: desc2,
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: canonicalA, sessionId: "sess-a" },
+    closedSessionPath: canonicalA,
+    preStopIdentity: preStop2.identity,
+    mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tab2.id);
+  identityService.clearTab(tab2);
+  const settled2 = await lifecycle.settleClosedTabs([tab2], { reason: "direct_delete" });
+  assert.equal(settled2.ok, true);
+
+  const postCloseRec = store.getSnapshot({ hiddenPathKeys: new Set() }).records.find((r) => r.sessionId === "sess-a");
+  nextCreateHook = async () => {
+    const cur = identityService.getCurrentActivation();
+    await store.applyActions({
+      boot: cur.boot,
+      catalogId: cur.catalogId,
+      workspaceId: cur.workspaceId,
+      activationGeneration: cur.activationGeneration,
+      actions: [{
+        action: "pin",
+        target: { kind: "saved", path: canonicalA, sessionId: "sess-a" },
+        expectedRevision: postCloseRec.revision,
+      }],
+    });
+  };
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: desc2, body: { id: tab2.id } }),
+    (err) => err.statusCode === 409 && err.code === "UNDO_SUPERSEDED",
+  );
+  assert.equal(discardedIds.length, 1, "superseded mid-launch Undo must discard the launched tab");
+  assert.equal(liveTabs.size, 0);
+
+  // 5. A -> B -> A workspace switch rejects prior Undo BEFORE launching Pi!
+  const tab3 = { id: "t-aba", createdAt: new Date().toISOString(), cwd: project, sessionFile: canonicalA, sessionId: "sess-a", activity: { completionSerial: 0 } };
+  identityService.initTabIdentity(tab3, { verifiedSaved: { path: canonicalA, sessionId: "sess-a" } });
+  liveTabs.set(tab3.id, tab3);
+  const preStop3 = await lifecycle.capturePreStopTabContext(tab3);
+  const desc3 = { id: tab3.id, cwd: project, sessionFile: canonicalA, title: "Alpha", titleSource: "auto" };
+  lifecycle.registerClosedDescriptor(desc3, {
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: canonicalA, sessionId: "sess-a" },
+    preStopIdentity: preStop3.identity,
+    reason: "close",
+  });
+  tab3.closedLifecycle = {
+    tabId: tab3.id,
+    reason: "close",
+    descriptor: desc3,
+    savedAtClose: true,
+    verifiedSaved: { kind: "saved", path: canonicalA, sessionId: "sess-a" },
+    closedSessionPath: canonicalA,
+    preStopIdentity: preStop3.identity,
+    mark: { boot: bootIdentity, serial: 0, at: null },
+  };
+  liveTabs.delete(tab3.id);
+  identityService.clearTab(tab3);
+  await lifecycle.settleClosedTabs([tab3], { reason: "close" });
+
+  // Switch A -> B -> A using store staged switch.
+  const originWsId = store.getStatus().workspaceId;
+  const savedA = await store.saveNamedWorkspace({ name: "WS-A", openMembers: [], hasLocalDraftsHint: true });
+  const stageB = await store.stageWorkspaceSwitch({ targetKind: "new_workspace" });
+  await store.commitWorkspaceSwitch(stageB.switchId);
+  const stageBackA = await store.stageWorkspaceSwitch({ targetKind: "named", targetId: savedA.workspace.id });
+  await store.commitWorkspaceSwitch(stageBackA.switchId);
+  assert.equal(store.getStatus().workspaceId, originWsId, "returned to workspace A");
+  assert.equal(store.getStatus().activationGeneration, 3, "activationGeneration incremented across A->B->A");
+
+  const createsBeforeAba = createTabCount;
+  await assert.rejects(
+    lifecycle.reopenClosedTab({ descriptor: desc3, body: { id: tab3.id } }),
+    (err) => err.statusCode === 409 && (err.code === "STALE_ACTIVATION" || err.code === "UNDO_UNAVAILABLE"),
+  );
+  assert.equal(createTabCount, createsBeforeAba, "A->B->A Undo must reject before launching Pi");
+
+  // 6. Unsaved settled tab Undo rebases completion mark onto fresh transient identity.
+  const tabUnsaved = { id: "t-unsaved", createdAt: new Date().toISOString(), cwd: project, sessionFile: undefined, sessionId: null, activity: { completionSerial: 5 } };
+  identityService.initTabIdentity(tabUnsaved);
+  liveTabs.set(tabUnsaved.id, tabUnsaved);
+  const curA = identityService.getCurrentActivation();
+  await store.applyActions({
+    boot: curA.boot,
+    catalogId: curA.catalogId,
+    workspaceId: curA.workspaceId,
+    activationGeneration: curA.activationGeneration,
+    actions: [{
+      action: "settle",
+      target: identityService.targetForTab(tabUnsaved),
+      expectedRevision: 0,
+      mark: { boot: bootIdentity, serial: 5, at: Date.now() },
+    }],
+  });
+  const preStopUnsaved = await lifecycle.capturePreStopTabContext(tabUnsaved);
+  const descUnsaved = { id: tabUnsaved.id, cwd: project, sessionFile: undefined, title: "Blank", titleSource: "default" };
+  lifecycle.registerClosedDescriptor(descUnsaved, {
+    savedAtClose: false,
+    verifiedSaved: null,
+    preStopIdentity: preStopUnsaved.identity,
+    reason: "close",
+  });
+  tabUnsaved.closedLifecycle = {
+    tabId: tabUnsaved.id,
+    reason: "close",
+    descriptor: descUnsaved,
+    savedAtClose: false,
+    verifiedSaved: null,
+    closedSessionPath: null,
+    preStopIdentity: preStopUnsaved.identity,
+    mark: { boot: bootIdentity, serial: 5, at: Date.now() },
+  };
+  liveTabs.delete(tabUnsaved.id);
+  identityService.clearTab(tabUnsaved);
+  const settledUnsaved = await lifecycle.settleClosedTabs([tabUnsaved], { reason: "close" });
+  assert.equal(settledUnsaved.ok, true);
+
+  const reopenedUnsaved = await lifecycle.reopenClosedTab({ descriptor: descUnsaved, body: { id: tabUnsaved.id } });
+  assert.equal(reopenedUnsaved.organizationRecord.kind, "transient");
+  assert.equal(reopenedUnsaved.organizationRecord.tabId, reopenedUnsaved.tab.id);
+  assert.notEqual(reopenedUnsaved.organizationRecord.token, preStopUnsaved.identity.transient.token);
+  assert.equal(reopenedUnsaved.organizationRecord.place, "settled");
+  assert.deepEqual(reopenedUnsaved.organizationRecord.mark, { boot: bootIdentity, serial: 0, at: null });
+  liveTabs.delete(reopenedUnsaved.tab.id);
+  identityService.clearTab(reopenedUnsaved.tab);
+
+  // 7. Shutdown sequence refuses new writes, verifies exit-flushed file, promotes, and flushes cache.
+  const delayedFile = path.join(sessions, "exit-flush.jsonl");
+  const tabShutdown = {
+    id: "t-shut",
+    createdAt: new Date().toISOString(),
+    cwd: project,
+    sessionFile: delayedFile,
+    sessionId: "sess-exit",
+    rpc: { isRunning: () => true },
+    activity: { completionSerial: 0 },
+  };
+  identityService.initTabIdentity(tabShutdown);
+  liveTabs.set(tabShutdown.id, tabShutdown);
+  await identityService.recordNewLiveTab(tabShutdown);
+  const curShut = identityService.getCurrentActivation();
+  await store.applyActions({
+    boot: curShut.boot,
+    catalogId: curShut.catalogId,
+    workspaceId: curShut.workspaceId,
+    activationGeneration: curShut.activationGeneration,
+    actions: [{ action: "pin", target: identityService.targetForTab(tabShutdown), expectedRevision: 1 }],
+  });
+
+  const shutCtrl = lifecycle.beginShutdownSequence({ hardDeadlineMs: 3_000 });
+  // New writes must be rejected immediately!
+  await assert.rejects(
+    store.applyActions({
+      boot: curShut.boot,
+      catalogId: curShut.catalogId,
+      workspaceId: curShut.workspaceId,
+      activationGeneration: curShut.activationGeneration,
+      actions: [{ action: "unpin", target: identityService.targetForTab(tabShutdown), expectedRevision: 2 }],
+    }),
+    (err) => err.code === "STORE_SHUTTING_DOWN",
+  );
+  await shutCtrl.beforeChildStop();
+  // Simulate Pi flushing the file during child stop:
+  await writeFile(delayedFile, sessionLines({ id: "sess-exit", cwd: project, name: "Exit flushed" }), "utf8");
+  const shutOutcome = await shutCtrl.afterChildStop();
+  assert.equal(shutOutcome.promotedCount, 1);
+  assert.equal(shutOutcome.cacheFlushed, true);
+
+  // Reopen store in a fresh instance to prove durability on disk.
+  const reopenedStore = createSidebarOrganizationStore({
+    agentDir: agent,
+    profileDir: agent,
+    sessionRoot: sessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-unit-2",
+  });
+  await reopenedStore.open();
+  const persisted = reopenedStore.getSnapshot({ hiddenPathKeys: new Set() });
+  const exitRecord = persisted.records.find((r) => r.kind === "saved" && r.sessionId === "sess-exit");
+  assert.ok(exitRecord, "exit-flushed conversation must be promoted and persisted");
+  assert.equal(exitRecord.place, "top");
+  assert.ok(exitRecord.pinOrder > 0);
+  assert.equal(persisted.records.some((r) => r.kind === "transient" && r.token === tabShutdown.id), false);
+});
+
+test("process: direct DELETE, Classic close, partial group close, Undo validation, and delayed-save close over loopback", { timeout: 60_000 }, async (t) => {
+  const root = await makeScratchDir("webui-lifecycle-close-");
+  const piBin = await writeLifecycleFakePi(root);
+  const port = await freePort();
+  let fileA;
+  let fileB;
+  let fileC;
+  const srv = await spawnLoopbackWebui({
+    root,
+    port,
+    piBin,
+    supervised: false,
+    setup: async ({ project, sessions }) => {
+      fileA = path.join(sessions, "a.jsonl");
+      fileB = path.join(sessions, "b.jsonl");
+      fileC = path.join(sessions, "c.jsonl");
+      await writeFile(fileA, sessionLines({ id: "sess-a", cwd: project, name: "Alpha" }), "utf8");
+      await writeFile(fileB, sessionLines({ id: "sess-b", cwd: project, name: "Beta" }), "utf8");
+      await writeFile(fileC, sessionLines({ id: "sess-c", cwd: project, name: "Gamma" }), "utf8");
+    },
+  });
+  t.after(async () => {
+    await srv.stop("SIGINT");
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  });
+
+  const realA = await realpath(fileA);
+  const realB = await realpath(fileB);
+  const realC = await realpath(fileC);
+
+  const hist = await srv.jsonFetch("/api/tabs/history");
+  assert.equal(hist.status, 200);
+  const initTabs = await srv.jsonFetch("/api/tabs");
+  const org = initTabs.json.data.organization;
+  assert.equal(org.status, "ready");
+
+  // Pin A, B, C before opening them.
+  const pinBatch = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org.boot,
+      catalogId: org.catalogId,
+      workspaceId: org.workspaceId,
+      activationGeneration: org.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: realA, sessionId: "sess-a" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: realB, sessionId: "sess-b" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: realC, sessionId: "sess-c" }, expectedRevision: 0 },
+      ],
+    },
+  });
+  assert.equal(pinBatch.status, 200, JSON.stringify(pinBatch.json));
+
+  const openA = await srv.jsonFetch("/api/tabs/history", { method: "POST", body: { sessionPath: realA, sessionId: "sess-a" } });
+  const openB = await srv.jsonFetch("/api/tabs/history", { method: "POST", body: { sessionPath: realB, sessionId: "sess-b" } });
+  const openC = await srv.jsonFetch("/api/tabs/history", { method: "POST", body: { sessionPath: realC, sessionId: "sess-c" } });
+  const tabA = openA.json.data.tab;
+  const tabB = openB.json.data.tab;
+  const tabC = openC.json.data.tab;
+
+  // 1. Direct DELETE /api/tabs/:id settles + unpins A, leaves B & C pinned.
+  const delA = await srv.jsonFetch(`/api/tabs/${encodeURIComponent(tabA.id)}`, { method: "DELETE" });
+  assert.equal(delA.status, 200, JSON.stringify(delA.json));
+  assert.ok(delA.json.data.organization.revision > org.revision);
+  const afterDelA = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const recA1 = afterDelA.records.find((r) => r.sessionId === "sess-a");
+  const recB1 = afterDelA.records.find((r) => r.sessionId === "sess-b");
+  assert.equal(recA1.place, "settled");
+  assert.equal(recA1.pinOrder, null);
+  assert.ok(recB1.pinOrder > 0);
+
+  // 2. Undo A restores pin BEFORE browser refresh and ignores tampered client path/id.
+  const undoA = await srv.jsonFetch("/api/tabs/reopen", {
+    method: "POST",
+    body: { id: tabA.id, sessionPath: realB, sessionId: "sess-b" },
+  });
+  assert.equal(undoA.status, 201, JSON.stringify(undoA.json));
+  assert.equal(undoA.json.data.tab.sessionId, "sess-a");
+  assert.equal(undoA.json.data.organizationRecord.sessionId, "sess-a");
+  assert.ok(undoA.json.data.organizationRecord.pinOrder > 0, "Undo must restore A's pin");
+  const tabA2 = undoA.json.data.tab;
+
+  // 3. Partial group close: valid token for B, stale token for C -> only B is settled & unpinned!
+  const tabsNow = (await srv.jsonFetch("/api/tabs")).json.data.tabs;
+  const liveB = tabsNow.find((item) => item.id === tabB.id);
+  const partialClose = await srv.jsonFetch("/api/tabs/close", {
+    method: "POST",
+    body: {
+      ids: [tabB.id, tabC.id],
+      allowEmpty: true,
+      actionTokens: {
+        [tabB.id]: liveB.actionToken,
+        [tabC.id]: "a1.stale.stale",
+      },
+    },
+  });
+  assert.equal(partialClose.status, 200, JSON.stringify(partialClose.json));
+  assert.deepEqual(partialClose.json.data.closedIds, [tabB.id]);
+  assert.deepEqual(partialClose.json.data.failed.map((f) => f.id), [tabC.id]);
+  const afterPartial = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(afterPartial.records.find((r) => r.sessionId === "sess-b").place, "settled");
+  assert.equal(afterPartial.records.find((r) => r.sessionId === "sess-b").pinOrder, null);
+  assert.ok(afterPartial.records.find((r) => r.sessionId === "sess-c").pinOrder > 0, "failed stop C stays pinned");
+
+  // 4. Supersede B's choice after close -> Undo B rejects with 409 without launching Pi!
+  const recBClosed = afterPartial.records.find((r) => r.sessionId === "sess-b");
+  const pinBAgain = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: afterPartial.boot,
+      catalogId: afterPartial.catalogId,
+      workspaceId: afterPartial.workspaceId,
+      activationGeneration: afterPartial.activationGeneration,
+      actions: [{ action: "pin", target: { kind: "saved", path: realB, sessionId: "sess-b" }, expectedRevision: recBClosed.revision }],
+    },
+  });
+  assert.equal(pinBAgain.status, 200);
+  const tabsBeforeSuperseded = (await srv.jsonFetch("/api/tabs")).json.data.tabs.length;
+  const undoBSuperseded = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: tabB.id } });
+  assert.equal(undoBSuperseded.status, 409, JSON.stringify(undoBSuperseded.json));
+  assert.equal(undoBSuperseded.json.code, "UNDO_SUPERSEDED");
+  assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, tabsBeforeSuperseded, "rejected Undo must not launch a tab");
+
+  // 5. Classic close A2, then replace A's file on disk with a different sessionId ->
+  //    Undo rejects with 409 IDENTITY_MISMATCH without launching Pi!
+  const classicCloseA = await srv.jsonFetch("/api/tabs/close", {
+    method: "POST",
+    body: { ids: [tabA2.id], allowEmpty: true, reason: "classic_close" },
+  });
+  assert.equal(classicCloseA.status, 200);
+  await writeFile(realA, sessionLines({ id: "sess-a-replaced", cwd: srv.project, name: "Replaced" }), "utf8");
+  const tabsBeforeReplaced = (await srv.jsonFetch("/api/tabs")).json.data.tabs.length;
+  const undoAReplaced = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: tabA2.id } });
+  assert.equal(undoAReplaced.status, 409, JSON.stringify(undoAReplaced.json));
+  assert.equal(undoAReplaced.json.code, "IDENTITY_MISMATCH");
+  assert.equal((await srv.jsonFetch("/api/tabs")).json.data.tabs.length, tabsBeforeReplaced);
+
+  // 6. Unsaved blank tab pin -> close -> Undo restores pin on fresh transient target!
+  const createdBlank = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+  assert.equal(createdBlank.status, 201);
+  const blankTab = createdBlank.json.data.tab;
+  assert.equal(blankTab.organizationTarget?.kind, "transient");
+  const orgBeforeBlankPin = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const blankRec = orgBeforeBlankPin.records.find((r) => r.kind === "transient" && r.token === blankTab.organizationTarget.token);
+  const pinBlank = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: orgBeforeBlankPin.boot,
+      catalogId: orgBeforeBlankPin.catalogId,
+      workspaceId: orgBeforeBlankPin.workspaceId,
+      activationGeneration: orgBeforeBlankPin.activationGeneration,
+      actions: [{ action: "pin", target: blankTab.organizationTarget, expectedRevision: blankRec.revision }],
+    },
+  });
+  assert.equal(pinBlank.status, 200);
+  const closeBlank = await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids: [blankTab.id], allowEmpty: true } });
+  assert.equal(closeBlank.status, 200);
+  const orgAfterBlankClose = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(orgAfterBlankClose.records.some((r) => r.kind === "transient" && r.token === blankTab.organizationTarget.token), false);
+
+  const undoBlank = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: blankTab.id } });
+  assert.equal(undoBlank.status, 201, JSON.stringify(undoBlank.json));
+  assert.equal(undoBlank.json.data.organizationRecord.kind, "transient");
+  assert.equal(undoBlank.json.data.organizationRecord.tabId, undoBlank.json.data.tab.id);
+  assert.notEqual(undoBlank.json.data.organizationRecord.token, blankTab.organizationTarget.token);
+  assert.ok(undoBlank.json.data.organizationRecord.pinOrder > 0);
+
+  // 7. Close settlement partial metadata failure (store lock held) -> safe metadata-only retry!
+  const reopenTab = undoBlank.json.data.tab;
+  const catalogId = computeCatalogId({ sessionRoot: srv.sessions, customDir: true, flat: true, agent: "pi", profileDir: srv.agent });
+  const storePath = sidebarStoreFile({ agentDir: srv.agent, catalogId });
+  let releaseCloseLock;
+  const closeLockReady = new Promise((resolve) => {
+    void withPrivateFileLock(storePath, async () => {
+      resolve();
+      await new Promise((done) => { releaseCloseLock = done; });
+    }, { timeoutMs: 10_000 });
+  });
+  await closeLockReady;
+
+  const partialCloseMeta = await srv.jsonFetch("/api/tabs/close", {
+    method: "POST",
+    body: { ids: [reopenTab.id], allowEmpty: true },
+  });
+  releaseCloseLock();
+  assert.equal(partialCloseMeta.status, 200, JSON.stringify(partialCloseMeta.json));
+  assert.deepEqual(partialCloseMeta.json.data.closedIds, [reopenTab.id]);
+  assert.equal(partialCloseMeta.json.data.organizationMetadataPartial, true);
+  assert.equal(partialCloseMeta.json.data.organizationMetadataError.code, "LOCK_TIMEOUT");
+  const closeRetryId = partialCloseMeta.json.data.organizationMetadataError.retryId;
+  assert.ok(closeRetryId);
+
+  const retriedClose = await srv.jsonFetch("/api/tabs/close", {
+    method: "POST",
+    body: { metadataRetryId: closeRetryId },
+  });
+  assert.equal(retriedClose.status, 200, JSON.stringify(retriedClose.json));
+  assert.equal(retriedClose.json.data.retried, true);
+  assert.deepEqual(retriedClose.json.data.closedIds, [], "metadata-only retry must never stop tabs");
+  const orgAfterCloseRetry = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(
+    orgAfterCloseRetry.records.some((r) => r.kind === "transient" && r.token === reopenTab.organizationTarget.token),
+    false,
+    "retried close settlement must remove closed transient record",
+  );
+  // Undo ticket was bound on retry and restores the pin!
+  const undoAfterCloseRetry = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: reopenTab.id } });
+  assert.equal(undoAfterCloseRetry.status, 201, JSON.stringify(undoAfterCloseRetry.json));
+  assert.ok(undoAfterCloseRetry.json.data.organizationRecord.pinOrder > 0);
+});
+
+test("process: delayed exit-flushed first save at close settles exact saved identity and Undo restores pin", { timeout: 60_000 }, async (t) => {
+  const root = await makeScratchDir("webui-lifecycle-close-flush-");
+  const piBin = await writeLifecycleFakePi(root);
+  const port = await freePort();
+  const srv = await spawnLoopbackWebui({
+    root,
+    port,
+    piBin,
+    supervised: false,
+    extraEnv: {
+      FAKE_LIFECYCLE_FLUSH_ON_EXIT: "1",
+      FAKE_LIFECYCLE_SESSION_PREFIX: "close-flush",
+    },
+  });
+  t.after(async () => {
+    await srv.stop("SIGINT");
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  });
+
+  const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+  assert.equal(created.status, 201);
+  const tab = created.json.data.tab;
+  assert.equal(tab.organizationTarget?.kind, "transient");
+  await assert.rejects(stat(tab.sessionFile), { code: "ENOENT" });
+
+  const org = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const tRec = org.records.find((r) => r.kind === "transient" && r.token === tab.organizationTarget.token);
+  const pinRes = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org.boot,
+      catalogId: org.catalogId,
+      workspaceId: org.workspaceId,
+      activationGeneration: org.activationGeneration,
+      actions: [{ action: "pin", target: tab.organizationTarget, expectedRevision: tRec.revision }],
+    },
+  });
+  assert.equal(pinRes.status, 200);
+
+  // Close with zero client polls: fake-Pi flushes .jsonl during stop; server awaits exact saved-at-close identity!
+  const closed = await srv.jsonFetch("/api/tabs/close", {
+    method: "POST",
+    body: { ids: [tab.id], allowEmpty: true },
+  });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+  assert.equal(closed.json.data.closedSessions[0].sessionPath, await realpath(tab.sessionFile));
+
+  const orgAfterClose = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(orgAfterClose.records.some((r) => r.kind === "transient"), false, "promoted & settled transient must not linger");
+  const savedRec = orgAfterClose.records.find((r) => r.kind === "saved" && r.sessionId === tab.sessionId);
+  assert.ok(savedRec);
+  assert.equal(savedRec.place, "settled");
+  assert.equal(savedRec.pinOrder, null);
+
+  // Undo restores the pre-close pin onto the verified saved identity!
+  const reopened = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: tab.id } });
+  assert.equal(reopened.status, 201, JSON.stringify(reopened.json));
+  assert.equal(reopened.json.data.organizationRecord.kind, "saved");
+  assert.equal(reopened.json.data.organizationRecord.sessionId, tab.sessionId);
+  assert.equal(reopened.json.data.organizationRecord.place, "top");
+  assert.ok(reopened.json.data.organizationRecord.pinOrder > 0);
+});
+
+test("process: both saved delete routes retire exact ID, fallback settles failed live delete, and retry works after replacement", { timeout: 60_000 }, async (t) => {
+  const root = await makeScratchDir("webui-lifecycle-delete-");
+  const piBin = await writeLifecycleFakePi(root);
+  const trashScript = path.join(root, "trash.mjs");
+  const trashDir = path.join(root, "trash");
+  const failFlag = path.join(root, "trash-fail.flag");
+  await mkdir(trashDir, { recursive: true });
+  await writeFile(trashScript, `import { existsSync } from "node:fs";
+import { rename } from "node:fs/promises";
+import path from "node:path";
+if (existsSync(${JSON.stringify(failFlag)})) {
+  process.stderr.write("trash refused\\n");
+  process.exit(4);
+}
+const target = process.argv.at(-1);
+await rename(target, path.join(${JSON.stringify(trashDir)}, path.basename(target)));
+`, "utf8");
+
+  const port = await freePort();
+  let fileD;
+  let fileE;
+  let fileF;
+  let fileG;
+  const srv = await spawnLoopbackWebui({
+    root,
+    port,
+    piBin,
+    supervised: false,
+    extraEnv: {
+      PI_WEBUI_TRASH_COMMAND: JSON.stringify([process.execPath, trashScript]),
+    },
+    setup: async ({ project, sessions }) => {
+      fileD = path.join(sessions, "d.jsonl");
+      fileE = path.join(sessions, "e.jsonl");
+      fileF = path.join(sessions, "f.jsonl");
+      fileG = path.join(sessions, "g.jsonl");
+      await writeFile(fileD, sessionLines({ id: "sess-d", cwd: project, name: "Delta" }), "utf8");
+      await writeFile(fileE, sessionLines({ id: "sess-e", cwd: project, name: "Echo" }), "utf8");
+      await writeFile(fileF, sessionLines({ id: "sess-f", cwd: project, name: "Foxtrot" }), "utf8");
+      await writeFile(fileG, sessionLines({ id: "sess-g", cwd: project, name: "Golf" }), "utf8");
+    },
+  });
+  t.after(async () => {
+    await srv.stop("SIGINT");
+    await rm(root, { recursive: true, force: true }).catch(() => {});
+  });
+
+  const [realD, realE, realF, realG] = await Promise.all([realpath(fileD), realpath(fileE), realpath(fileF), realpath(fileG)]);
+
+  const hist = (await srv.jsonFetch("/api/tabs/history")).json.data;
+  const org = (await srv.jsonFetch("/api/tabs")).json.data.organization;
+  const pinAll = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: org.boot,
+      catalogId: org.catalogId,
+      workspaceId: org.workspaceId,
+      activationGeneration: org.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: realD, sessionId: "sess-d" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: realE, sessionId: "sess-e" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: realF, sessionId: "sess-f" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: realG, sessionId: "sess-g" }, expectedRevision: 0 },
+      ],
+    },
+  });
+  assert.equal(pinAll.status, 200);
+
+  // 1. POST /api/tabs/history/delete retires exact verified identity D.
+  const entryD = hist.sessions.find((s) => s.id === "sess-d");
+  const delD = await srv.jsonFetch("/api/tabs/history/delete", {
+    method: "POST",
+    body: { confirmed: true, sessionPath: entryD.path, sessionId: "sess-d", revision: entryD.revision },
+  });
+  assert.equal(delD.status, 200, JSON.stringify(delD.json));
+  assert.ok(delD.json.data.organization.revision > pinAll.json.data.revision);
+  const snapAfterD = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(snapAfterD.records.some((r) => r.sessionId === "sess-d"), false);
+
+  // 2. Legacy POST /api/session-delete captures verified ID before unlink and retires E.
+  const openHelper = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+  const helperTabId = openHelper.json.data.tab.id;
+  const delE = await srv.jsonFetch("/api/session-delete", {
+    method: "POST",
+    body: { tabId: helperTabId, sessionPath: realE, confirmed: true },
+  });
+  assert.equal(delE.status, 200, JSON.stringify(delE.json));
+  assert.ok(delE.json.data.organization.revision > snapAfterD.revision);
+  const snapAfterE = (await srv.jsonFetch("/api/session-organization")).json.data;
+  assert.equal(snapAfterE.records.some((r) => r.sessionId === "sess-e"), false);
+
+  // 3. Live delete where terminal stops but trash fails -> delete_stop_fallback settles & unpins surviving F!
+  const openF = await srv.jsonFetch("/api/tabs/history", { method: "POST", body: { sessionPath: realF, sessionId: "sess-f" } });
+  const tabFId = openF.json.data.tab.id;
+  const liveTabF = (await srv.jsonFetch("/api/tabs")).json.data.tabs.find((item) => item.id === tabFId);
+  const entryF = (await srv.jsonFetch("/api/tabs/history")).json.data.sessions.find((s) => s.id === "sess-f");
+  await writeFile(failFlag, "1", "utf8");
+  const failedDelF = await srv.jsonFetch("/api/tabs/history/delete", {
+    method: "POST",
+    body: {
+      confirmed: true,
+      sessionPath: entryF.path,
+      sessionId: "sess-f",
+      revision: entryF.revision,
+      tabId: tabFId,
+      actionToken: liveTabF.actionToken,
+    },
+  });
+  assert.equal(failedDelF.status, 500, JSON.stringify(failedDelF.json));
+  assert.equal(failedDelF.json.code, "delete_failed_after_stop");
+  await rm(failFlag, { force: true });
+  const snapAfterF = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const recF = snapAfterF.records.find((r) => r.sessionId === "sess-f");
+  assert.equal(recF.place, "settled", "failed removal after stop must settle surviving F");
+  assert.equal(recF.pinOrder, null, "failed removal after stop must clear F's pin");
+
+  // 4. Delete G while store lock is held -> file deleted, metadata fails partially with retryId ->
+  //    write a REPLACEMENT file at the exact same path with a new sessionId and pin it ->
+  //    retry metadata-only retirement -> retires ONLY sess-g, preserves replacement file & pin!
+  const catalogId = computeCatalogId({ sessionRoot: srv.sessions, customDir: true, flat: true, agent: "pi", profileDir: srv.agent });
+  const storePath = sidebarStoreFile({ agentDir: srv.agent, catalogId });
+  const entryG = (await srv.jsonFetch("/api/tabs/history")).json.data.sessions.find((s) => s.id === "sess-g");
+
+  let releaseLock;
+  const lockReady = new Promise((resolve) => {
+    void withPrivateFileLock(storePath, async () => {
+      resolve();
+      await new Promise((done) => { releaseLock = done; });
+    }, { timeoutMs: 10_000 });
+  });
+  await lockReady;
+
+  const partialDelG = await srv.jsonFetch("/api/tabs/history/delete", {
+    method: "POST",
+    body: { confirmed: true, sessionPath: entryG.path, sessionId: "sess-g", revision: entryG.revision },
+  });
+  releaseLock();
+  assert.equal(partialDelG.status, 200, JSON.stringify(partialDelG.json));
+  assert.equal(partialDelG.json.data.organizationMetadataPartial, true);
+  assert.equal(partialDelG.json.data.organizationMetadataError.code, "LOCK_TIMEOUT");
+  const retryId = partialDelG.json.data.organizationMetadataError.retryId;
+  assert.ok(retryId);
+  await assert.rejects(stat(realG), { code: "ENOENT" });
+
+  // Create a replacement conversation at the EXACT same path with a new sessionId, and pin it!
+  await writeFile(realG, sessionLines({ id: "sess-g-new", cwd: srv.project, name: "Golf Replacement" }), "utf8");
+  const orgBeforePinNew = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const pinNewG = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: orgBeforePinNew.boot,
+      catalogId: orgBeforePinNew.catalogId,
+      workspaceId: orgBeforePinNew.workspaceId,
+      activationGeneration: orgBeforePinNew.activationGeneration,
+      actions: [{ action: "pin", target: { kind: "saved", path: realG, sessionId: "sess-g-new" }, expectedRevision: 0 }],
+    },
+  });
+  assert.equal(pinNewG.status, 200, JSON.stringify(pinNewG.json));
+
+  // Safe metadata-only retry must retire sess-g without deleting or unpinning sess-g-new!
+  const retried = await srv.jsonFetch("/api/tabs/history/delete", {
+    method: "POST",
+    body: { metadataRetryId: retryId },
+  });
+  assert.equal(retried.status, 200, JSON.stringify(retried.json));
+  assert.equal(retried.json.data.retried, true);
+  assert.ok((await stat(realG)).isFile(), "metadata-only retry must never delete replacement file");
+
+  // Confirm store file on disk no longer contains sess-g, while sess-g-new remains pinned.
+  const rawStore = JSON.parse(await readFile(storePath, "utf8"));
+  const storedIds = Object.values(rawStore.activeWorkingCopy.records).map((r) => r.sessionId);
+  assert.equal(storedIds.includes("sess-g"), false, "retired identity must be removed from store");
+  assert.equal(storedIds.includes("sess-g-new"), true, "replacement identity at same path must remain intact");
+});
+
+test("process: workspace_switch propagates close reason with NO settlement/Undo, and degraded/--no-session modes keep working", { timeout: 60_000 }, async (t) => {
+  // Part A: workspace_switch in existing workspace flow emits reason="workspace_switch" and skips settlement + Undo.
+  {
+    const root = await makeScratchDir("webui-lifecycle-ws-");
+    const piBin = await writeLifecycleFakePi(root);
+    const port = await freePort();
+    let fileW;
+    const srv = await spawnLoopbackWebui({
+      root,
+      port,
+      piBin,
+      supervised: false,
+      setup: async ({ project, sessions }) => {
+        fileW = path.join(sessions, "ws-one.jsonl");
+        await writeFile(fileW, sessionLines({ id: "sess-w", cwd: project, name: "Workspace Thread" }), "utf8");
+      },
+    });
+    t.after(async () => {
+      await srv.stop("SIGINT");
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    });
+
+    const realW = await realpath(fileW);
+    await srv.jsonFetch("/api/tabs/history");
+
+    const openW = await srv.jsonFetch("/api/tabs/history", { method: "POST", body: { sessionPath: realW, sessionId: "sess-w" } });
+    const tabW = openW.json.data.tab;
+    const org = (await srv.jsonFetch("/api/session-organization")).json.data;
+    const recW = org.records.find((r) => r.sessionId === "sess-w");
+    await srv.jsonFetch("/api/session-organization", {
+      method: "PUT",
+      body: {
+        boot: org.boot,
+        catalogId: org.catalogId,
+        workspaceId: org.workspaceId,
+        activationGeneration: org.activationGeneration,
+        actions: [{ action: "pin", target: { kind: "saved", path: realW, sessionId: "sess-w" }, expectedRevision: recW.revision }],
+      },
+    });
+
+    // Save a named workspace (v1) and connect SSE to observe webui_tab_closing reason.
+    const savedWs = await srv.jsonFetch("/api/workspaces", { method: "POST", body: { name: "Saved WS" } });
+    assert.equal(savedWs.status, 201, JSON.stringify(savedWs.json));
+    const wsId = savedWs.json.data.workspace.id;
+
+    const sseAbort = new AbortController();
+    const sseEvents = [];
+    const sseRes = await fetch(`${srv.baseURL}/api/events?tab=${encodeURIComponent(tabW.id)}`, { signal: sseAbort.signal });
+    const sseReader = (async () => {
+      const decoder = new TextDecoder();
+      let buf = "";
+      for await (const chunk of sseRes.body) {
+        buf += decoder.decode(chunk, { stream: true });
+        for (const part of buf.split("\n\n")) {
+          const dataLine = part.split("\n").find((l) => l.startsWith("data: "));
+          if (dataLine) {
+            try { sseEvents.push(JSON.parse(dataLine.slice(6))); } catch {}
+          }
+        }
+        buf = buf.slice(buf.lastIndexOf("\n\n") + 2);
+      }
+    })().catch(() => {});
+    await delay(120);
+
+    const loaded = await srv.jsonFetch(`/api/workspaces/${encodeURIComponent(wsId)}/load`, {
+      method: "POST",
+      body: { replaceOpenTabs: true, discardCurrent: true },
+    });
+    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+    await delay(120);
+    sseAbort.abort();
+    await sseReader;
+
+    const closingEv = sseEvents.find((ev) => ev?.type === "webui_tab_closing" && ev.tabId === tabW.id);
+    assert.equal(closingEv?.reason, "workspace_switch", `expected workspace_switch close reason, got ${JSON.stringify(sseEvents)}`);
+
+    // Outgoing thread must NOT be settled/unpinned and must NOT have Undo recorded.
+    const orgAfterLoad = (await srv.jsonFetch("/api/session-organization")).json.data;
+    assert.ok(orgAfterLoad.records.find((r) => r.sessionId === "sess-w")?.pinOrder > 0, "workspace_switch must NOT unpin or settle");
+    const reopenOutgoing = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: tabW.id } });
+    assert.equal(reopenOutgoing.status, 404, "workspace_switch must NOT record Undo");
+  }
+
+  // Part B: Degraded store allows ordinary close with partial metadata notice + legacy reopen.
+  {
+    const root = await makeScratchDir("webui-lifecycle-degraded-");
+    const piBin = await writeLifecycleFakePi(root);
+    const agent = path.join(root, "agent");
+    const sessions = path.join(root, "sessions");
+    await mkdir(agent, { recursive: true });
+    await mkdir(sessions, { recursive: true });
+    const catalogId = computeCatalogId({ sessionRoot: sessions, customDir: true, flat: true, agent: "pi", profileDir: agent });
+    const storePath = sidebarStoreFile({ agentDir: agent, catalogId });
+    await mkdir(path.dirname(storePath), { recursive: true });
+    await writeFile(storePath, "{corrupt json", "utf8");
+
+    const port = await freePort();
+    const srv = await spawnLoopbackWebui({ root, port, piBin, supervised: false });
+    t.after(async () => {
+      await srv.stop("SIGINT");
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    });
+
+    const init = (await srv.jsonFetch("/api/tabs")).json.data;
+    assert.equal(init.organization.status, "degraded");
+    assert.equal(init.organization.readOnly, true);
+
+    const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+    assert.equal(created.status, 201);
+    const closed = await srv.jsonFetch("/api/tabs/close", {
+      method: "POST",
+      body: { ids: [created.json.data.tab.id], allowEmpty: true },
+    });
+    assert.equal(closed.status, 200);
+    assert.equal(closed.json.data.organizationMetadataPartial, true);
+    assert.equal(closed.json.data.organizationMetadataError.code, "STORE_READ_ONLY");
+
+    const reopened = await srv.jsonFetch("/api/tabs/reopen", {
+      method: "POST",
+      body: { id: created.json.data.tab.id },
+    });
+    assert.equal(reopened.status, 201);
+    assert.equal(reopened.json.data.organizationRecord, null);
+  }
+
+  // Part C: --no-session keeps legacy close and reopen working without organization capability.
+  {
+    const root = await makeScratchDir("webui-lifecycle-nosession-");
+    const piBin = await writeLifecycleFakePi(root);
+    const port = await freePort();
+    const srv = await spawnLoopbackWebui({ root, port, piBin, supervised: false, noSession: true });
+    t.after(async () => {
+      await srv.stop("SIGINT");
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    });
+
+    const init = (await srv.jsonFetch("/api/tabs")).json.data;
+    assert.equal(init.organization, undefined);
+    const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv.project } });
+    assert.equal(created.status, 201);
+    const closed = await srv.jsonFetch("/api/tabs/close", {
+      method: "POST",
+      body: { ids: [created.json.data.tab.id], allowEmpty: true },
+    });
+    assert.equal(closed.status, 200);
+    assert.equal(closed.json.data.organization, undefined);
+    const reopened = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: created.json.data.tab.id } });
+    assert.equal(reopened.status, 201);
+  }
+});
+
+test("process: shutdown promotion on SIGINT with delayed exit-flushed save (no browsers) AND SIGTERM retained blank tab in supervisor", { timeout: 60_000 }, async (t) => {
+  // 1. Non-preserving SIGINT with delayed exit-flushed save and zero browsers / zero client polls:
+  {
+    const root = await makeScratchDir("webui-lifecycle-sigint-");
+    const piBin = await writeLifecycleFakePi(root);
+    const port1 = await freePort();
+    const srv1 = await spawnLoopbackWebui({
+      root,
+      port: port1,
+      piBin,
+      supervised: false,
+      extraEnv: {
+        FAKE_LIFECYCLE_FLUSH_ON_EXIT: "1",
+        FAKE_LIFECYCLE_SESSION_PREFIX: "sigint-flush",
+      },
+    });
+    let srv2 = null;
+    t.after(async () => {
+      await srv1.stop("SIGINT").catch(() => {});
+      if (srv2) await srv2.stop("SIGINT").catch(() => {});
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    });
+
+    // Create blank tab (file does NOT exist on disk yet!) and pin its transient identity.
+    const created = await srv1.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv1.project } });
+    assert.equal(created.status, 201);
+    const tab = created.json.data.tab;
+    assert.equal(tab.organizationTarget?.kind, "transient");
+    assert.ok(tab.sessionFile && tab.sessionId);
+    await assert.rejects(stat(tab.sessionFile), { code: "ENOENT" }, "file must not exist before exit flush");
+
+    const org = (await srv1.jsonFetch("/api/session-organization")).json.data;
+    const tRec = org.records.find((r) => r.kind === "transient" && r.token === tab.organizationTarget.token);
+    assert.ok(tRec);
+    const pinned = await srv1.jsonFetch("/api/session-organization", {
+      method: "PUT",
+      body: {
+        boot: org.boot,
+        catalogId: org.catalogId,
+        workspaceId: org.workspaceId,
+        activationGeneration: org.activationGeneration,
+        actions: [{ action: "pin", target: tab.organizationTarget, expectedRevision: tRec.revision }],
+      },
+    });
+    assert.equal(pinned.status, 200);
+
+    // Send real SIGINT with NO browser / SSE clients and NO polls!
+    const exitInfo = await srv1.stop("SIGINT");
+    assert.equal(exitInfo.code, 0, `expected clean exit 0 on SIGINT, got ${JSON.stringify(exitInfo)}\n${srv1.getLogs()}`);
+    assert.ok((await stat(tab.sessionFile)).isFile(), "fake-Pi flushed session file during stop");
+
+    // Restart fresh server on same profile/sessions and confirm promoted saved pin survived!
+    const port2 = await freePort();
+    srv2 = await spawnLoopbackWebui({ root, port: port2, piBin, supervised: false });
+    const orgAfterRestart = (await srv2.jsonFetch("/api/session-organization")).json.data;
+    const promoted = orgAfterRestart.records.find((r) => r.kind === "saved" && r.sessionId === tab.sessionId);
+    assert.ok(promoted, `expected exit-flushed session ${tab.sessionId} promoted to saved; got ${JSON.stringify(orgAfterRestart.records)}`);
+    assert.equal(promoted.place, "top", "SIGINT must NOT settle durable placement");
+    assert.ok(promoted.pinOrder > 0, "SIGINT must preserve pin across exit-flushed promotion");
+    assert.equal(orgAfterRestart.records.some((r) => r.kind === "transient"), false, "no orphaned transient records");
+  }
+
+  // 2. Preserving SIGTERM in supervised mode retains pinned blank tab and rebinds it on next boot!
+  if (!isWindows) {
+    const root = await makeScratchDir("webui-lifecycle-sigterm-sup-");
+    const piBin = await writeLifecycleFakePi(root);
+    const port = await freePort();
+    const srv1 = await spawnLoopbackWebui({ root, port, piBin, supervised: true });
+    let srv2 = null;
+    t.after(async () => {
+      if (srv2) {
+        try { await srv2.jsonFetch("/api/shutdown", { method: "POST", body: {}, timeoutMs: 3_000 }); } catch {}
+        await srv2.stop("SIGINT").catch(() => {});
+        await srv2.cleanupSupervisor();
+      } else {
+        await srv1.stop("SIGINT").catch(() => {});
+        await srv1.cleanupSupervisor();
+      }
+      await rm(root, { recursive: true, force: true }).catch(() => {});
+    });
+
+    const created = await srv1.jsonFetch("/api/tabs", { method: "POST", body: { cwd: srv1.project } });
+    assert.equal(created.status, 201);
+    const tab = created.json.data.tab;
+    const origToken = tab.organizationTarget?.token;
+    assert.equal(tab.organizationTarget?.kind, "transient");
+    assert.ok(origToken);
+
+    const org1 = (await srv1.jsonFetch("/api/session-organization")).json.data;
+    const tRec = org1.records.find((r) => r.kind === "transient" && r.token === origToken);
+    const pinned = await srv1.jsonFetch("/api/session-organization", {
+      method: "PUT",
+      body: {
+        boot: org1.boot,
+        catalogId: org1.catalogId,
+        workspaceId: org1.workspaceId,
+        activationGeneration: org1.activationGeneration,
+        actions: [{ action: "pin", target: tab.organizationTarget, expectedRevision: tRec.revision }],
+      },
+    });
+    assert.equal(pinned.status, 200);
+
+    // Send SIGTERM (preserveSessions: true) -> supervisor keeps the blank tab alive!
+    const exitInfo = await srv1.stop("SIGTERM");
+    assert.equal(exitInfo.code, 0, `expected clean exit 0 on SIGTERM, got ${JSON.stringify(exitInfo)}\n${srv1.getLogs()}`);
+
+    // Restart on the same port/profile -> reattaches and rebinds the blank tab to the new boot!
+    srv2 = await spawnLoopbackWebui({ root, port, piBin, supervised: true });
+    const tabs2 = (await srv2.jsonFetch("/api/tabs")).json.data;
+    const retainedTab = tabs2.tabs.find((item) => item.id === tab.id);
+    assert.ok(retainedTab, "retained blank tab must survive SIGTERM via supervisor");
+    assert.equal(retainedTab.organizationTarget?.kind, "transient");
+    assert.equal(retainedTab.organizationTarget?.token, origToken);
+    assert.equal(retainedTab.organizationTarget?.boot, tabs2.organization.boot, "retained tab must be rebound to new boot");
+
+    const org2 = (await srv2.jsonFetch("/api/session-organization")).json.data;
+    const reboundRec = org2.records.find((r) => r.kind === "transient" && r.token === origToken);
+    assert.ok(reboundRec, "rebound transient record must survive SIGTERM restart");
+    assert.equal(reboundRec.boot, tabs2.organization.boot);
+    assert.equal(reboundRec.place, "top");
+    assert.ok(reboundRec.pinOrder > 0);
+  }
+});

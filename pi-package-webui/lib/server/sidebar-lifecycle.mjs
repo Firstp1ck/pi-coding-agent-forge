@@ -1,0 +1,1125 @@
+import { randomUUID } from "node:crypto";
+import { lstat, realpath, stat } from "node:fs/promises";
+import { sessionPathKey } from "../session-actions.mjs";
+
+export const EXPLICIT_CLIENT_CLOSE_REASONS = new Set(["close", "classic_close", "group_close"]);
+export const NON_SETTLING_CLOSE_REASONS = new Set(["workspace_switch", "shutdown"]);
+export const DEFAULT_SHUTDOWN_HARD_DEADLINE_MS = 4_000;
+
+const MAX_PENDING_METADATA_RETRIES = 256;
+const SAFE_ERROR_CODE_RE = /^[A-Z0-9_]{1,64}$/;
+
+const SAFE_LIFECYCLE_MESSAGES = Object.freeze({
+  WORKSPACE_SWITCH_IN_PROGRESS: "A workspace switch is in progress. Retry shortly.",
+  STORE_READ_ONLY: "Sidebar organization storage is currently read-only.",
+  STORE_SHUTTING_DOWN: "Pi Web UI is shutting down.",
+  LOCK_TIMEOUT: "Sidebar organization storage is busy; retry metadata update shortly.",
+  STORAGE_LIMIT_EXCEEDED: "Sidebar organization storage limit reached.",
+  STALE_BOOT: "Server restarted; refresh sidebar state.",
+  STALE_CATALOG: "Session catalog changed; refresh sidebar state.",
+  STALE_WORKSPACE: "Active workspace changed; refresh sidebar state.",
+  STALE_ACTIVATION: "Workspace activation changed; refresh sidebar state.",
+  UNDO_UNAVAILABLE: "Undo is no longer available for this closed thread.",
+  UNDO_SUPERSEDED: "Conversation organization changed since close; Undo rejected.",
+  IDENTITY_MISMATCH: "Closed conversation identity no longer matches; Undo rejected.",
+  TARGET_UNAVAILABLE: "Closed conversation is no longer available.",
+  TARGET_BUSY: "This conversation is being changed or opened. Refresh and try again.",
+  ALREADY_OPEN: "This conversation is already open in a terminal.",
+  REOPEN_IN_PROGRESS: "This closed thread is already being reopened.",
+  METADATA_RETRY_NOT_FOUND: "Metadata retry handle was not found or already completed.",
+  METADATA_PERSIST_FAILED: "Sidebar organization metadata could not be saved; retry metadata update.",
+});
+
+function rememberBounded(map, key, value, limit) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > limit) {
+    map.delete(map.keys().next().value);
+  }
+}
+
+function lifecycleHttpError(statusCode, code, message, extraData = {}) {
+  const safeCode = typeof code === "string" && SAFE_ERROR_CODE_RE.test(code) ? code : "INTERNAL_ERROR";
+  const safeMessage = message || SAFE_LIFECYCLE_MESSAGES[safeCode] || "Lifecycle request failed.";
+  const error = new Error(safeMessage);
+  error.statusCode = statusCode;
+  error.code = safeCode;
+  error.sessionActionData = { code: safeCode, ...extraData };
+  return error;
+}
+
+function classifyMetadataFailure(error) {
+  const rawCode = typeof error?.code === "string" ? error.code : "";
+  if (rawCode === "PRIVATE_STORE_LOCK_TIMEOUT" || rawCode === "LOCK_TIMEOUT") {
+    return { statusCode: 503, code: "LOCK_TIMEOUT", message: SAFE_LIFECYCLE_MESSAGES.LOCK_TIMEOUT, retryable: true };
+  }
+  if (rawCode === "STORE_READ_ONLY") {
+    return { statusCode: 503, code: "STORE_READ_ONLY", message: SAFE_LIFECYCLE_MESSAGES.STORE_READ_ONLY, retryable: true };
+  }
+  if (rawCode === "STORE_SHUTTING_DOWN") {
+    return { statusCode: 503, code: "STORE_SHUTTING_DOWN", message: SAFE_LIFECYCLE_MESSAGES.STORE_SHUTTING_DOWN, retryable: false };
+  }
+  if (rawCode === "STORAGE_LIMIT_EXCEEDED") {
+    return { statusCode: 507, code: "STORAGE_LIMIT_EXCEEDED", message: SAFE_LIFECYCLE_MESSAGES.STORAGE_LIMIT_EXCEEDED, retryable: true };
+  }
+  if (
+    rawCode === "STALE_ACTIVATION"
+    || rawCode === "STALE_WORKSPACE"
+    || rawCode === "STALE_BOOT"
+    || rawCode === "STALE_CATALOG"
+  ) {
+    return { statusCode: 409, code: rawCode, message: SAFE_LIFECYCLE_MESSAGES[rawCode], retryable: false };
+  }
+  return {
+    statusCode: 503,
+    code: "METADATA_PERSIST_FAILED",
+    message: SAFE_LIFECYCLE_MESSAGES.METADATA_PERSIST_FAILED,
+    retryable: true,
+  };
+}
+
+function raceWithTimeout(promise, timeoutMs, fallbackValue = undefined) {
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    return Promise.resolve(fallbackValue);
+  }
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(fallbackValue), timeoutMs);
+      timer.unref?.();
+    }),
+  ]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
+}
+
+function normalizeOptionalClientContext(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const ctx = {};
+  if (body.boot !== undefined && body.boot !== null) ctx.boot = String(body.boot);
+  if (body.catalogId !== undefined && body.catalogId !== null) ctx.catalogId = String(body.catalogId);
+  if (body.workspaceId !== undefined && body.workspaceId !== null) ctx.workspaceId = String(body.workspaceId);
+  if (body.activationGeneration !== undefined && body.activationGeneration !== null) {
+    ctx.activationGeneration = Number(body.activationGeneration);
+  }
+  return Object.keys(ctx).length > 0 ? ctx : null;
+}
+
+/**
+ * Server-side lifecycle coordinator for §6 Close, Undo, confirmed deletion
+ * retirement, metadata-only retries, and §5/§6 bounded shutdown promotion.
+ */
+export function createSidebarLifecycleService({
+  sidebarOrganization = null,
+  sessionHistory = null,
+  bootIdentity,
+  sessionPathReservations = null,
+  isWorkspaceSwitchInProgress = () => false,
+  isShuttingDown = () => false,
+  getTabs = () => [],
+  liveSessionOwners = () => [],
+  tabRestorableSessionFile = () => undefined,
+  tabSessionId = () => null,
+  probeTabState = async () => ({ ok: false }),
+  openSessionOnce = async (_file, launch) => launch(),
+  createTab,
+  discardTab = async () => {},
+  now = Date.now,
+} = {}) {
+  if (typeof bootIdentity !== "string" || !bootIdentity) {
+    throw new TypeError("bootIdentity is required");
+  }
+  if (typeof createTab !== "function") {
+    throw new TypeError("createTab is required");
+  }
+
+  const descriptorState = new WeakMap();
+  const inFlightReopens = new WeakSet();
+  const pendingMetadataRetries = new Map();
+
+  function getStore() {
+    return sidebarOrganization ? sidebarOrganization.getStore() : null;
+  }
+
+  function currentOrganizationContext() {
+    return sidebarOrganization ? sidebarOrganization.publicContext() : null;
+  }
+
+  function normalizeClientCloseReason(rawReason, targetCount = 1) {
+    const candidate = typeof rawReason === "string" ? rawReason.trim() : "";
+    if (candidate && EXPLICIT_CLIENT_CLOSE_REASONS.has(candidate)) {
+      return candidate;
+    }
+    return targetCount > 1 ? "group_close" : "close";
+  }
+
+  function isNonSettlingCloseReason(reason) {
+    return NON_SETTLING_CLOSE_REASONS.has(reason);
+  }
+
+  async function capturePreStopTabContext(tab) {
+    if (!sidebarOrganization || !tab) {
+      return { identity: null };
+    }
+    await sidebarOrganization.awaitTabPendingWork(tab).catch(() => {});
+    const identity = sidebarOrganization.captureTabIdentitySnapshot(tab);
+    return { identity };
+  }
+
+  /**
+   * Awaits exact saved-at-close verification after a confirmed terminal stop,
+   * before publishing Undo or settling sidebar choices.
+   */
+  async function verifySavedAtClose({
+    sessionFile = null,
+    sessionId = null,
+    preStopIdentity = null,
+    verifiedSavedOverride = null,
+    skipDiskValidation = false,
+  } = {}) {
+    if (verifiedSavedOverride && verifiedSavedOverride.path && verifiedSavedOverride.sessionId) {
+      return {
+        savedAtClose: true,
+        verifiedSaved: {
+          kind: "saved",
+          path: verifiedSavedOverride.path,
+          sessionId: verifiedSavedOverride.sessionId,
+        },
+        closedSessionPath: verifiedSavedOverride.path,
+      };
+    }
+    if (skipDiskValidation) {
+      return { savedAtClose: false, verifiedSaved: null, closedSessionPath: null };
+    }
+    if (sessionHistory) {
+      const candidatePath = sessionFile || preStopIdentity?.saved?.path || null;
+      const candidateId = sessionId || preStopIdentity?.saved?.sessionId || null;
+      if (candidatePath && candidateId) {
+        const validation = await sessionHistory.validateTarget({
+          sessionPath: candidatePath,
+          sessionId: candidateId,
+        }).catch(() => null);
+        if (validation && (validation.ok === true || validation.status === "hidden")) {
+          return {
+            savedAtClose: true,
+            verifiedSaved: {
+              kind: "saved",
+              path: validation.path,
+              sessionId: validation.id,
+            },
+            closedSessionPath: validation.path,
+          };
+        }
+      }
+      return { savedAtClose: false, verifiedSaved: null, closedSessionPath: null };
+    }
+
+    if (sessionFile) {
+      const info = await stat(sessionFile).catch(() => null);
+      if (info?.isFile()) {
+        const resolved = await realpath(sessionFile).catch(() => sessionFile);
+        return { savedAtClose: true, verifiedSaved: null, closedSessionPath: resolved };
+      }
+    }
+    return { savedAtClose: false, verifiedSaved: null, closedSessionPath: null };
+  }
+
+  function registerClosedDescriptor(descriptor, {
+    savedAtClose = false,
+    verifiedSaved = null,
+    preStopIdentity = null,
+    reason = "close",
+  } = {}) {
+    if (!descriptor || isNonSettlingCloseReason(reason)) return null;
+    const entry = {
+      savedAtClose: Boolean(savedAtClose),
+      verifiedSaved: verifiedSaved ? { ...verifiedSaved } : null,
+      preStopIdentity: preStopIdentity || null,
+      reason,
+      undoTicket: null,
+      metadataFailed: false,
+      metadataRetryId: null,
+    };
+    descriptorState.set(descriptor, entry);
+    return entry;
+  }
+
+  function getClosedDescriptorState(descriptor) {
+    return descriptor ? descriptorState.get(descriptor) || null : null;
+  }
+
+  /**
+   * Single reason-aware close settlement transition executed ONLY after
+   * confirmed stops. Skips `workspace_switch` and `shutdown`, settles and
+   * unpins surviving history, drops unsaved transient records, binds Undo
+   * tickets, and exposes partial metadata failures with safe retry handles.
+   */
+  async function settleClosedTabs(closedTabs = [], { reason = "close" } = {}) {
+    const store = getStore();
+    if (!sidebarOrganization || !store) {
+      return {
+        ok: true,
+        supported: false,
+        skipped: false,
+        committed: false,
+        metadataFailed: false,
+        organization: null,
+        undoTicketsByTabId: {},
+      };
+    }
+
+    if (isNonSettlingCloseReason(reason)) {
+      return {
+        ok: true,
+        supported: true,
+        skipped: true,
+        committed: false,
+        metadataFailed: false,
+        organization: currentOrganizationContext(),
+        undoTicketsByTabId: {},
+      };
+    }
+
+    const grouped = new Map();
+    const fallbackActivation = sidebarOrganization.getCurrentActivation();
+    for (const tab of Array.isArray(closedTabs) ? closedTabs : []) {
+      const lifecycle = tab?.closedLifecycle;
+      if (!lifecycle) continue;
+      const preStop = lifecycle.preStopIdentity;
+      let target = null;
+      let promoteFromTransient = null;
+      if (lifecycle.verifiedSaved) {
+        target = {
+          kind: "saved",
+          path: lifecycle.verifiedSaved.path,
+          sessionId: lifecycle.verifiedSaved.sessionId,
+        };
+        if (!preStop?.saved && preStop?.transient) {
+          promoteFromTransient = preStop.transient;
+        }
+      } else if (preStop && !preStop.unresolved && preStop.transient) {
+        target = preStop.transient;
+      } else {
+        continue;
+      }
+
+      const activation = preStop?.activation || fallbackActivation;
+      const groupKey = `${activation.workspaceId}\0${activation.activationGeneration}`;
+      if (!grouped.has(groupKey)) {
+        grouped.set(groupKey, { activation, items: [] });
+      }
+      grouped.get(groupKey).items.push({
+        tabId: lifecycle.tabId || tab.id,
+        descriptor: lifecycle.descriptor || null,
+        target,
+        promoteFromTransient,
+        mark: lifecycle.mark || null,
+      });
+    }
+
+    const undoTicketsByTabId = {};
+    let committedAny = false;
+    let firstFailure = null;
+    const failedItems = [];
+
+    for (const { activation, items } of grouped.values()) {
+      const targets = items.map((item) => ({
+        target: item.target,
+        ...(item.promoteFromTransient ? { promoteFromTransient: item.promoteFromTransient } : {}),
+        ...(item.mark ? { mark: item.mark } : {}),
+      }));
+      try {
+        const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
+          targets,
+          reason,
+          workspaceId: activation.workspaceId,
+          activationGeneration: activation.activationGeneration,
+        }));
+        if (result?.committed) {
+          committedAny = true;
+          sidebarOrganization.broadcastRevision(result.revision);
+        }
+        const tickets = Array.isArray(result?.undoTickets) ? result.undoTickets : [];
+        for (let i = 0; i < items.length; i += 1) {
+          const item = items[i];
+          const ticket = tickets[i] || null;
+          if (ticket) {
+            undoTicketsByTabId[item.tabId] = ticket;
+            const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+            if (state) {
+              state.undoTicket = ticket;
+              state.metadataFailed = false;
+              state.metadataRetryId = null;
+            }
+          }
+        }
+      } catch (error) {
+        const classified = classifyMetadataFailure(error);
+        if (!firstFailure) firstFailure = classified;
+        failedItems.push({ activation, items, targets, classified });
+      }
+    }
+
+    if (failedItems.length > 0) {
+      let retryId = null;
+      const retryableGroups = failedItems.filter((group) => group.classified.retryable);
+      if (retryableGroups.length > 0) {
+        retryId = `meta_${randomUUID()}`;
+        rememberBounded(pendingMetadataRetries, retryId, {
+          retryId,
+          kind: "close_settlement",
+          reason,
+          groups: retryableGroups.map(({ activation, items, targets }) => ({
+            workspaceId: activation.workspaceId,
+            activationGeneration: activation.activationGeneration,
+            items,
+            targets,
+          })),
+        }, MAX_PENDING_METADATA_RETRIES);
+      }
+      for (const group of failedItems) {
+        for (const item of group.items) {
+          const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+          if (state) {
+            state.metadataFailed = true;
+            state.metadataRetryId = group.classified.retryable ? retryId : null;
+          }
+        }
+      }
+      return {
+        ok: false,
+        supported: true,
+        skipped: false,
+        committed: committedAny,
+        metadataFailed: true,
+        organization: currentOrganizationContext(),
+        undoTicketsByTabId,
+        error: {
+          code: firstFailure.code,
+          message: firstFailure.message,
+          retryable: retryableGroups.length > 0,
+          retryId,
+        },
+      };
+    }
+
+    return {
+      ok: true,
+      supported: true,
+      skipped: false,
+      committed: committedAny,
+      metadataFailed: false,
+      organization: currentOrganizationContext(),
+      undoTicketsByTabId,
+    };
+  }
+
+  /**
+   * Retires a confirmed-deleted saved conversation strictly by verified
+   * `(path, sessionId)`, recording a server-owned retry handle if metadata
+   * persistence fails.
+   */
+  async function retireDeletedIdentity({ path: sessionPath, sessionId } = {}) {
+    const store = getStore();
+    if (!sidebarOrganization || !store || !sessionPath || !sessionId) {
+      return {
+        ok: true,
+        supported: Boolean(sidebarOrganization),
+        retired: false,
+        metadataFailed: false,
+        organization: currentOrganizationContext(),
+      };
+    }
+
+    const outcome = await sidebarOrganization.withStoreWrite(() => store.retireDeletedConversation({
+      path: sessionPath,
+      sessionId,
+    }));
+
+    if (outcome?.ok) {
+      if (outcome.retired) {
+        sidebarOrganization.broadcastRevision(outcome.revision);
+      }
+      return {
+        ok: true,
+        supported: true,
+        retired: Boolean(outcome.retired),
+        removedCount: outcome.removedCount || 0,
+        metadataFailed: false,
+        organization: currentOrganizationContext(),
+      };
+    }
+
+    const classified = classifyMetadataFailure(outcome?.error || { code: outcome?.code });
+    const retryId = `retire_${randomUUID()}`;
+    rememberBounded(pendingMetadataRetries, retryId, {
+      retryId,
+      kind: "delete_retirement",
+      evidence: outcome?.evidence || { path: sessionPath, sessionId },
+    }, MAX_PENDING_METADATA_RETRIES);
+
+    return {
+      ok: false,
+      supported: true,
+      retired: false,
+      metadataFailed: true,
+      organization: currentOrganizationContext(),
+      error: {
+        code: classified.code,
+        message: classified.message,
+        retryable: true,
+        retryId,
+      },
+    };
+  }
+
+  /**
+   * Retries a failed metadata-only operation from server-owned evidence without
+   * stopping any tab, unlinking any file, or trusting client paths/identities.
+   */
+  async function retryMetadata(retryId, { allowedKinds = null } = {}) {
+    const store = getStore();
+    if (!sidebarOrganization || !store) {
+      throw lifecycleHttpError(400, "ORGANIZATION_UNSUPPORTED", "Shared sidebar organization is not enabled.");
+    }
+    if (isShuttingDown()) {
+      throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+    }
+    const id = typeof retryId === "string" ? retryId.trim() : "";
+    const entry = id ? pendingMetadataRetries.get(id) : null;
+    if (!entry) {
+      throw lifecycleHttpError(404, "METADATA_RETRY_NOT_FOUND");
+    }
+    if (Array.isArray(allowedKinds) && !allowedKinds.includes(entry.kind)) {
+      throw lifecycleHttpError(400, "INVALID_RETRY_KIND", "Metadata retry handle does not belong to this route.");
+    }
+
+    if (entry.kind === "delete_retirement") {
+      const outcome = await sidebarOrganization.withStoreWrite(() => store.retryPendingRetirements());
+      if (!outcome?.ok) {
+        const classified = classifyMetadataFailure(outcome?.error || { code: outcome?.code });
+        throw lifecycleHttpError(classified.statusCode, classified.code, classified.message, {
+          organization: currentOrganizationContext(),
+          organizationMetadataPartial: true,
+          organizationMetadataError: {
+            code: classified.code,
+            message: classified.message,
+            retryable: true,
+            retryId: id,
+          },
+        });
+      }
+      if (outcome.removedCount > 0) {
+        sidebarOrganization.broadcastRevision(outcome.revision);
+      }
+      pendingMetadataRetries.delete(id);
+      if (outcome.remainingCount === 0) {
+        for (const [key, item] of pendingMetadataRetries) {
+          if (item.kind === "delete_retirement") pendingMetadataRetries.delete(key);
+        }
+      }
+      return {
+        retried: true,
+        kind: "delete_retirement",
+        metadataRetryId: id,
+        retriedCount: outcome.retriedCount || 0,
+        removedCount: outcome.removedCount || 0,
+        remainingCount: outcome.remainingCount || 0,
+        organization: currentOrganizationContext(),
+      };
+    }
+
+    if (isWorkspaceSwitchInProgress()) {
+      throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+    }
+
+    let committedAny = false;
+    const remainingGroups = [];
+    let firstFailure = null;
+    for (const group of entry.groups) {
+      try {
+        const result = await sidebarOrganization.withStoreWrite(() => store.recordCloseSettlement({
+          targets: group.targets,
+          reason: entry.reason,
+          workspaceId: group.workspaceId,
+          activationGeneration: group.activationGeneration,
+        }));
+        if (result?.committed) {
+          committedAny = true;
+          sidebarOrganization.broadcastRevision(result.revision);
+        }
+        const tickets = Array.isArray(result?.undoTickets) ? result.undoTickets : [];
+        for (let i = 0; i < group.items.length; i += 1) {
+          const item = group.items[i];
+          const ticket = tickets[i] || null;
+          const state = item.descriptor ? descriptorState.get(item.descriptor) : null;
+          if (state) {
+            if (ticket) state.undoTicket = ticket;
+            state.metadataFailed = false;
+            state.metadataRetryId = null;
+          }
+        }
+      } catch (error) {
+        const classified = classifyMetadataFailure(error);
+        if (!firstFailure) firstFailure = classified;
+        if (classified.retryable) remainingGroups.push(group);
+      }
+    }
+
+    if (firstFailure) {
+      if (remainingGroups.length > 0) {
+        entry.groups = remainingGroups;
+      } else {
+        pendingMetadataRetries.delete(id);
+      }
+      throw lifecycleHttpError(firstFailure.statusCode, firstFailure.code, firstFailure.message, {
+        organization: currentOrganizationContext(),
+        organizationMetadataPartial: true,
+        organizationMetadataError: {
+          code: firstFailure.code,
+          message: firstFailure.message,
+          retryable: remainingGroups.length > 0,
+          retryId: remainingGroups.length > 0 ? id : null,
+        },
+      });
+    }
+
+    pendingMetadataRetries.delete(id);
+    return {
+      retried: true,
+      kind: "close_settlement",
+      metadataRetryId: id,
+      committed: committedAny,
+      organization: currentOrganizationContext(),
+    };
+  }
+
+  function makeSavedIdentityVerifier() {
+    return async (identity) => {
+      if (!identity || identity.kind !== "saved") return { ok: true };
+      if (!sessionHistory) return { ok: true };
+      const validation = await sessionHistory.validateTarget({
+        sessionPath: identity.path,
+        sessionId: identity.sessionId,
+      }).catch(() => null);
+      if (!validation) {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: "TARGET_UNAVAILABLE",
+          message: SAFE_LIFECYCLE_MESSAGES.TARGET_UNAVAILABLE,
+        };
+      }
+      if (validation.status === "busy") {
+        return {
+          ok: false,
+          statusCode: 409,
+          code: "TARGET_BUSY",
+          message: SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY,
+        };
+      }
+      if (validation.ok !== true || validation.id !== identity.sessionId || validation.key !== identity.pathKey) {
+        const mismatch = validation.reason === "id_mismatch" || validation.reason === "cwd_mismatch";
+        return {
+          ok: false,
+          statusCode: 409,
+          code: mismatch ? "IDENTITY_MISMATCH" : "TARGET_UNAVAILABLE",
+          message: mismatch ? SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH : SAFE_LIFECYCLE_MESSAGES.TARGET_UNAVAILABLE,
+        };
+      }
+      return { ok: true };
+    };
+  }
+
+  function assertOptionalClientContextMatches(clientCtx) {
+    if (!clientCtx || !sidebarOrganization) return;
+    const current = sidebarOrganization.getCurrentActivation();
+    const org = currentOrganizationContext();
+    if (clientCtx.boot !== undefined && clientCtx.boot !== current.boot) {
+      throw lifecycleHttpError(409, "STALE_BOOT", SAFE_LIFECYCLE_MESSAGES.STALE_BOOT, { organization: org });
+    }
+    if (clientCtx.catalogId !== undefined && clientCtx.catalogId !== current.catalogId) {
+      throw lifecycleHttpError(409, "STALE_CATALOG", SAFE_LIFECYCLE_MESSAGES.STALE_CATALOG, { organization: org });
+    }
+    if (clientCtx.workspaceId !== undefined && clientCtx.workspaceId !== current.workspaceId) {
+      throw lifecycleHttpError(409, "STALE_WORKSPACE", SAFE_LIFECYCLE_MESSAGES.STALE_WORKSPACE, { organization: org });
+    }
+    if (clientCtx.activationGeneration !== undefined && clientCtx.activationGeneration !== current.activationGeneration) {
+      throw lifecycleHttpError(409, "STALE_ACTIVATION", SAFE_LIFECYCLE_MESSAGES.STALE_ACTIVATION, { organization: org });
+    }
+  }
+
+  /**
+   * Reopens a closed tab with server-side Undo ticket validation, reservation
+   * revalidation without self-conflict, race protection, mark rebasing, and
+   * legacy/degraded/OMP compatibility.
+   */
+  async function reopenClosedTab({
+    descriptor,
+    body = {},
+    savedClosedFallback = false,
+    removeDescriptor = () => {},
+  } = {}) {
+    if (isShuttingDown()) {
+      throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+    }
+    if (isWorkspaceSwitchInProgress()) {
+      throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+    }
+    if (!descriptor) {
+      throw lifecycleHttpError(404, "UNDO_UNAVAILABLE", "That closed thread can no longer be reopened");
+    }
+    if (inFlightReopens.has(descriptor)) {
+      throw lifecycleHttpError(409, "REOPEN_IN_PROGRESS");
+    }
+
+    inFlightReopens.add(descriptor);
+    try {
+      const store = getStore();
+      const undoState = descriptorState.get(descriptor) || null;
+      const optionalClientCtx = normalizeOptionalClientContext(body);
+      assertOptionalClientContextMatches(optionalClientCtx);
+
+      // Organization-managed Undo with bound server ticket.
+      if (sidebarOrganization && store && undoState?.undoTicket) {
+        const undoTicket = undoState.undoTicket;
+        const verifyIdentity = makeSavedIdentityVerifier();
+        const hiddenPathKeys = sessionHistory ? sessionHistory.hiddenPathKeys() : new Set();
+
+        const preCheck = await store.validateUndoReopen({
+          undoTicket,
+          hiddenPathKeys,
+          verifyIdentity,
+        });
+        if (!preCheck.ok) {
+          throw lifecycleHttpError(
+            preCheck.statusCode || 409,
+            preCheck.code || "UNDO_UNAVAILABLE",
+            preCheck.message,
+            {
+              ...(preCheck.currentState !== undefined ? { currentState: preCheck.currentState } : {}),
+              organization: currentOrganizationContext(),
+            },
+          );
+        }
+
+        const isSaved = Boolean(undoState.savedAtClose && undoState.verifiedSaved);
+        const reservationPath = isSaved ? undoState.verifiedSaved.path : descriptor.sessionFile;
+        const reservationKey = reservationPath ? sessionPathKey(reservationPath) : "";
+
+        if (isSaved) {
+          if (sessionPathReservations?.isBusy(reservationKey)) {
+            throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+              organization: currentOrganizationContext(),
+            });
+          }
+          if (liveSessionOwners(reservationKey).length > 0) {
+            throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+              organization: currentOrganizationContext(),
+            });
+          }
+        } else if (descriptor.sessionFile) {
+          if ((await lstat(descriptor.sessionFile).catch(() => null)) !== null) {
+            throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+              organization: currentOrganizationContext(),
+            });
+          }
+          if (sessionPathReservations?.isBusy(reservationKey)) {
+            throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+              organization: currentOrganizationContext(),
+            });
+          }
+        }
+
+        let callbackRan = false;
+        let commitResult = null;
+        const reopenedTab = await openSessionOnce(reservationPath, async () => {
+          callbackRan = true;
+          if (isShuttingDown()) {
+            throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+          }
+          if (isWorkspaceSwitchInProgress()) {
+            throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+          }
+          if (isSaved) {
+            if (liveSessionOwners(reservationKey).length > 0) {
+              throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+                organization: currentOrganizationContext(),
+              });
+            }
+          } else if (descriptor.sessionFile) {
+            if ((await lstat(descriptor.sessionFile).catch(() => null)) !== null) {
+              throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+                organization: currentOrganizationContext(),
+              });
+            }
+          }
+
+          // Revalidate inside the opening reservation without self-conflict
+          // (openOnce registers `opening`, while validateTarget only rejects `mutating`).
+          const innerCheck = await store.validateUndoReopen({
+            undoTicket,
+            hiddenPathKeys: sessionHistory ? sessionHistory.hiddenPathKeys() : new Set(),
+            verifyIdentity,
+          });
+          if (!innerCheck.ok) {
+            throw lifecycleHttpError(
+              innerCheck.statusCode || 409,
+              innerCheck.code || "UNDO_UNAVAILABLE",
+              innerCheck.message,
+              {
+                ...(innerCheck.currentState !== undefined ? { currentState: innerCheck.currentState } : {}),
+                organization: currentOrganizationContext(),
+              },
+            );
+          }
+
+          const tab = await createTab({
+            title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
+            titleSource: descriptor.titleSource,
+            conversationStarted: descriptor.conversationStarted,
+            cwd: descriptor.cwd,
+            workspaceKind: descriptor.workspaceKind,
+            noProjectId: descriptor.noProjectId,
+            sessionFile: isSaved ? undoState.verifiedSaved.path : descriptor.sessionFile,
+            verifiedSaved: isSaved
+              ? { path: undoState.verifiedSaved.path, sessionId: undoState.verifiedSaved.sessionId }
+              : null,
+            organizationMode: "undo",
+          });
+
+          try {
+            await sidebarOrganization.awaitTabPendingWork(tab).catch(() => {});
+            const reopenedTarget = isSaved
+              ? {
+                  kind: "saved",
+                  path: undoState.verifiedSaved.path,
+                  sessionId: undoState.verifiedSaved.sessionId,
+                }
+              : sidebarOrganization.internalTargetForTab(tab);
+
+            const rebasedMark = {
+              boot: bootIdentity,
+              serial: Number.isSafeInteger(tab.activity?.completionSerial) && tab.activity.completionSerial >= 0
+                ? tab.activity.completionSerial
+                : 0,
+              at: null,
+            };
+
+            commitResult = await sidebarOrganization.withStoreWrite(() => store.commitUndoReopen({
+              undoTicket,
+              reopenedTarget,
+              rebasedMark,
+              hiddenPathKeys: sessionHistory ? sessionHistory.hiddenPathKeys() : new Set(),
+              verifyIdentity,
+            }));
+          } catch (error) {
+            await discardTab(tab).catch(() => {});
+            if (error?.sessionActionData) throw error;
+            const status = Number.isInteger(error?.statusCode) ? error.statusCode : 409;
+            const code = typeof error?.code === "string" ? error.code : "UNDO_UNAVAILABLE";
+            throw lifecycleHttpError(status, code, error?.message, {
+              ...(error?.currentState !== undefined ? { currentState: error.currentState } : {}),
+              organization: currentOrganizationContext(),
+            });
+          }
+
+          if (commitResult?.committed) {
+            sidebarOrganization.broadcastRevision(commitResult.revision);
+          }
+          return tab;
+        }, { requireFile: isSaved });
+
+        if (!callbackRan) {
+          throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+            organization: currentOrganizationContext(),
+          });
+        }
+
+        removeDescriptor();
+        return {
+          tab: reopenedTab,
+          organization: currentOrganizationContext(),
+          organizationRecord: commitResult?.record ?? null,
+        };
+      }
+
+      // Legacy / OMP / --no-session / degraded-at-close reopen path.
+      const isVerifiedSaved = Boolean(undoState?.savedAtClose && undoState?.verifiedSaved);
+      const savedAtRequest = isVerifiedSaved
+        || Boolean(undoState?.savedAtClose)
+        || Boolean(savedClosedFallback)
+        || Boolean(descriptor.sessionFile && (await stat(descriptor.sessionFile).catch(() => null))?.isFile());
+
+      if (sessionHistory && isVerifiedSaved) {
+        const check = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
+        if (!check.ok) {
+          throw lifecycleHttpError(check.statusCode || 409, check.code, check.message, {
+            ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+          });
+        }
+      } else if (sessionHistory && undoState && !undoState.savedAtClose && descriptor.sessionFile) {
+        if ((await lstat(descriptor.sessionFile).catch(() => null)) !== null) {
+          throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+            ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+          });
+        }
+      }
+
+      const orgReadOnly = Boolean(store?.getStatus().readOnly);
+      const tab = await openSessionOnce(
+        isVerifiedSaved ? undoState.verifiedSaved.path : descriptor.sessionFile,
+        async () => {
+          if (isWorkspaceSwitchInProgress()) {
+            throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+          }
+          if (sessionHistory && isVerifiedSaved) {
+            const inner = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
+            if (!inner.ok) {
+              throw lifecycleHttpError(inner.statusCode || 409, inner.code, inner.message);
+            }
+          }
+          return createTab({
+            title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
+            titleSource: descriptor.titleSource,
+            conversationStarted: descriptor.conversationStarted,
+            cwd: descriptor.cwd,
+            workspaceKind: descriptor.workspaceKind,
+            noProjectId: descriptor.noProjectId,
+            sessionFile: isVerifiedSaved ? undoState.verifiedSaved.path : descriptor.sessionFile,
+            ...(isVerifiedSaved
+              ? { verifiedSaved: { path: undoState.verifiedSaved.path, sessionId: undoState.verifiedSaved.sessionId } }
+              : {}),
+            ...(sidebarOrganization
+              ? { organizationMode: orgReadOnly ? "undo" : (isVerifiedSaved ? "resume" : "new") }
+              : {}),
+          });
+        },
+        { requireFile: savedAtRequest },
+      );
+
+      removeDescriptor();
+      return {
+        tab,
+        ...(sidebarOrganization
+          ? {
+              organization: currentOrganizationContext(),
+              organizationRecord: null,
+              ...(orgReadOnly || undoState?.metadataFailed ? { organizationMetadataPartial: true } : {}),
+            }
+          : {}),
+      };
+    } finally {
+      inFlightReopens.delete(descriptor);
+    }
+  }
+
+  /**
+   * Coordinates bounded shutdown across both non-preserving (`SIGINT`) and
+   * preserving (`SIGTERM`/`/api/restart`) modes without running close settlement:
+   * 1. Synchronously refuses new store writes and starts draining accepted writes.
+   * 2. Captures live RPC identity while RPC is still reachable.
+   * 3. After children stop (or supervisor detaches), validates any newly/exit-flushed
+   *    files against captured identity, runs `store.beginShutdown` with verified
+   *    final promotions, and flushes the history cache within the remaining deadline.
+   */
+  function beginShutdownSequence({
+    hardDeadlineMs = DEFAULT_SHUTDOWN_HARD_DEADLINE_MS,
+    rpcProbeTimeoutMs = 800,
+    drainCapMs = 1_200,
+  } = {}) {
+    const startMs = now();
+    const hardDeadline = startMs + Math.max(100, hardDeadlineMs);
+    const remainingMs = () => Math.max(0, hardDeadline - now());
+    const store = getStore();
+
+    // Synchronously close write admission immediately so concurrent writes fail
+    // with STORE_SHUTTING_DOWN while already-accepted writes drain.
+    const drainPromise = store
+      ? store.beginShutdown({ deadlineMs: Math.max(1, remainingMs()) }).catch((error) => ({
+          ok: false,
+          drained: false,
+          promotedCount: 0,
+          timedOut: false,
+          errors: [error],
+        }))
+      : Promise.resolve({ ok: true, drained: true, promotedCount: 0, timedOut: false, errors: [] });
+
+    let capturedCandidates = [];
+
+    async function beforeChildStop() {
+      const phaseBudget = Math.min(drainCapMs, remainingMs());
+      const captureTask = (async () => {
+        if (!sidebarOrganization || !sessionHistory || !store) return [];
+
+        const storedTransientTokens = new Set();
+        try {
+          const snap = store.getSnapshot({ hiddenPathKeys: new Set() });
+          for (const rec of snap?.records || []) {
+            if (rec?.kind === "transient" && rec.token) storedTransientTokens.add(rec.token);
+          }
+        } catch {
+          // Best-effort lookup; proceed with live tab inspection.
+        }
+
+        const openTabs = [...getTabs()].filter((tab) => tab && !tab.closing);
+        const candidates = [];
+        await Promise.all(openTabs.map(async (tab) => {
+          try {
+            const waitBudget = Math.min(300, remainingMs());
+            if (waitBudget > 0) {
+              await raceWithTimeout(sidebarOrganization.awaitTabPendingWork(tab).catch(() => {}), waitBudget);
+            }
+            const snapshot = sidebarOrganization.captureTabIdentitySnapshot(tab);
+            if (!snapshot || snapshot.unresolved || !snapshot.transient) return;
+
+            const transientStillInStore = storedTransientTokens.has(snapshot.transient.token);
+            if (snapshot.saved && !transientStillInStore) return;
+
+            let stateData = null;
+            if (!snapshot.saved) {
+              const probeBudget = Math.min(rpcProbeTimeoutMs, remainingMs());
+              if (probeBudget > 0 && tab.rpc?.isRunning?.()) {
+                const stateResult = await raceWithTimeout(
+                  probeTabState(tab, probeBudget).catch(() => ({ ok: false })),
+                  probeBudget,
+                );
+                if (stateResult?.ok && stateResult.data) {
+                  stateData = stateResult.data;
+                }
+              }
+            }
+
+            const sessionFile = snapshot.saved?.path
+              || (typeof stateData?.sessionFile === "string" && stateData.sessionFile.trim())
+              || tabRestorableSessionFile(tab)
+              || null;
+            const sessionId = snapshot.saved?.sessionId
+              || (typeof stateData?.sessionId === "string" && stateData.sessionId.trim())
+              || tabSessionId(tab)
+              || null;
+
+            candidates.push({
+              tabId: tab.id,
+              transient: snapshot.transient,
+              activation: snapshot.activation,
+              sessionFile,
+              sessionId,
+            });
+          } catch {
+            // Isolate per-tab capture failures so remaining tabs still flush.
+          }
+        }));
+        return candidates;
+      })();
+
+      const [candidates] = await Promise.all([
+        captureTask,
+        phaseBudget > 0 ? raceWithTimeout(drainPromise, phaseBudget) : Promise.resolve(),
+      ]);
+      capturedCandidates = candidates;
+      return { candidates: capturedCandidates };
+    }
+
+    async function afterChildStop() {
+      const finalPromotions = [];
+      const verifiedPaths = [];
+
+      if (sidebarOrganization && sessionHistory && capturedCandidates.length > 0 && remainingMs() > 0) {
+        await Promise.all(capturedCandidates.map(async (candidate) => {
+          if (!candidate.sessionFile || !candidate.sessionId) return;
+          const verifyBudget = remainingMs();
+          if (verifyBudget <= 0) return;
+          const validation = await raceWithTimeout(
+            sessionHistory.validateTarget({
+              sessionPath: candidate.sessionFile,
+              sessionId: candidate.sessionId,
+            }).catch(() => null),
+            verifyBudget,
+          );
+          if (validation && (validation.ok === true || validation.status === "hidden")) {
+            finalPromotions.push({
+              transient: candidate.transient,
+              saved: {
+                kind: "saved",
+                path: validation.path,
+                sessionId: validation.id,
+              },
+              workspaceId: candidate.activation.workspaceId,
+              activationGeneration: candidate.activation.activationGeneration,
+            });
+            verifiedPaths.push(validation.path);
+          }
+        }));
+      }
+
+      let storeResult = { ok: true, drained: true, promotedCount: 0, timedOut: false, errors: [] };
+      if (store) {
+        const storeBudget = remainingMs();
+        if (storeBudget > 0) {
+          storeResult = await raceWithTimeout(
+            store.beginShutdown({ deadlineMs: storeBudget, finalPromotions }).catch((error) => ({
+              ok: false,
+              drained: false,
+              promotedCount: 0,
+              timedOut: false,
+              errors: [error],
+            })),
+            storeBudget,
+            { ok: false, drained: false, promotedCount: 0, timedOut: true, errors: [] },
+          );
+        } else {
+          storeResult = { ok: false, drained: false, promotedCount: 0, timedOut: true, errors: [] };
+        }
+      }
+
+      let cacheFlushed = true;
+      if (sessionHistory) {
+        if (verifiedPaths.length > 0) {
+          sessionHistory.invalidate(verifiedPaths);
+        }
+        const cacheBudget = remainingMs();
+        if (cacheBudget > 0) {
+          cacheFlushed = await raceWithTimeout(
+            sessionHistory.flushCache().then(() => true, () => false),
+            cacheBudget,
+            false,
+          );
+        } else {
+          cacheFlushed = false;
+        }
+      }
+
+      return {
+        storeResult,
+        promotedCount: storeResult?.promotedCount || 0,
+        verifiedPaths,
+        cacheFlushed,
+        remainingMs: remainingMs(),
+      };
+    }
+
+    return {
+      hardDeadline,
+      remainingMs,
+      beforeChildStop,
+      afterChildStop,
+    };
+  }
+
+  return {
+    normalizeClientCloseReason,
+    isNonSettlingCloseReason,
+    capturePreStopTabContext,
+    verifySavedAtClose,
+    registerClosedDescriptor,
+    getClosedDescriptorState,
+    settleClosedTabs,
+    retireDeletedIdentity,
+    retryMetadata,
+    reopenClosedTab,
+    beginShutdownSequence,
+    pendingMetadataRetryCount: () => pendingMetadataRetries.size,
+  };
+}

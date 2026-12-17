@@ -108,6 +108,10 @@ import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/se
 import { createSidebarOrganizationStore, MAX_BATCH_BYTES as ORGANIZATION_MAX_BATCH_BYTES } from "../lib/server/sidebar-organization-store.mjs";
 import { createSidebarLiveIdentityService } from "../lib/server/sidebar-live-identity.mjs";
 import { createSidebarOrganizationHttpService, ORGANIZATION_RESPONSE_HEADERS } from "../lib/server/sidebar-organization-http.mjs";
+import {
+  createSidebarLifecycleService,
+  DEFAULT_SHUTDOWN_HARD_DEADLINE_MS,
+} from "../lib/server/sidebar-lifecycle.mjs";
 import { resolveOptionalPackageNodeModulesRoots } from "../lib/server/optional-package-roots.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
@@ -4995,6 +4999,23 @@ const sidebarOrganizationHttp = sidebarOrganizationStore && sidebarOrganization 
     })
   : null;
 
+const sidebarLifecycle = createSidebarLifecycleService({
+  sidebarOrganization,
+  sessionHistory,
+  bootIdentity,
+  sessionPathReservations,
+  isWorkspaceSwitchInProgress: () => workspaceLoadInProgress,
+  isShuttingDown: () => shutdownInProgress,
+  getTabs: () => tabs.values(),
+  liveSessionOwners: (key) => liveSessionOwners(key),
+  tabRestorableSessionFile: (tab) => tabRestorableSessionFile(tab),
+  tabSessionId: (tab) => tabSessionId(tab),
+  probeTabState: (tab, timeoutMs) => safeRpcData(tab, { type: "get_state" }, timeoutMs),
+  openSessionOnce: (sessionFile, launch, opts) => openSessionOnce(sessionFile, launch, opts),
+  createTab: (opts) => createTab(opts),
+  discardTab: (tab) => discardTab(tab),
+});
+
 const { PiRpcProcess, SupervisorPiRpcProcess } = createRpcTransportTypes({
   assertNativeRpcAdmission, sanitizeError, requestTimeoutMs: REQUEST_TIMEOUT_MS,
   supervisorCommandTimeoutMaxMs: RPC_SUPERVISOR_COMMAND_TIMEOUT_MAX_MS,
@@ -8287,7 +8308,7 @@ async function loadWebuiWorkspace(id, body = {}) {
         const savedNote = savedCurrent ? "The current workspace was saved, but " : "";
         throw makeHttpError(409, `${savedNote}open threads changed before the workspace could be replaced`);
       }
-      closedIds = (await closeTabs(openTabIds, { allowEmpty: true })).map((tab) => tab.id);
+      closedIds = (await closeTabs(openTabIds, { allowEmpty: true, reason: "workspace_switch" })).map((tab) => tab.id);
     }
 
     const warnings = [];
@@ -8864,19 +8885,18 @@ function exactUpdatePathInside(root, candidate) {
 // these must find the file again; a never-saved conversation needs none.
 const savedClosedRestorableTabs = new WeakSet();
 
-function rememberClosedRestorableTab(tab, state = null) {
+function rememberClosedRestorableTab(tab, state = null, { savedAtClose = false } = {}) {
   const descriptor = restorableTabDescriptor(tab, state);
-  if (!descriptor) return;
-  if (descriptor.sessionFile) {
-    void stat(descriptor.sessionFile).then((info) => {
-      if (info.isFile()) savedClosedRestorableTabs.add(descriptor);
-    }, () => {});
+  if (!descriptor) return null;
+  if (savedAtClose) {
+    savedClosedRestorableTabs.add(descriptor);
   }
   const key = restorableTabKey(descriptor);
   const existingIndex = closedRestorableTabs.findIndex((item) => restorableTabKey(item) === key);
   if (existingIndex !== -1) closedRestorableTabs.splice(existingIndex, 1);
   closedRestorableTabs.push(descriptor);
   while (closedRestorableTabs.length > RESTORE_TAB_LIMIT) closedRestorableTabs.shift();
+  return descriptor;
 }
 
 function broadcastTabEvent(tab, event) {
@@ -10876,6 +10896,19 @@ async function renameSessionData(tab, body) {
 async function deleteSessionData(tab, body) {
   requirePersistentSessions();
   requireStartupRestoreFinished();
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    if (body.sessionPath !== undefined || body.path !== undefined) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with sessionPath");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["delete_retirement"],
+    });
+    return {
+      message: "Retired deleted session organization metadata.",
+      ...retried,
+    };
+  }
   const loading = () => makeHttpError(409, "A workspace is loading. Try again when it has finished.");
   if (workspaceLoadInProgress) throw loading();
   const state = await currentSessionState(tab).catch(() => tab.lastState || {});
@@ -10897,6 +10930,7 @@ async function deleteSessionData(tab, body) {
   // Synchronous, so callers can run it with no await before the step it guards.
   const confirmStillAllowed = () => {
     requireStartupRestoreFinished();
+    if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
     if (workspaceLoadInProgress) throw loading();
     if (tabs.get(tab.id) !== tab || tab.closing) throw makeHttpError(409, "The tab that asked for this deletion closed. Refresh and try again.");
     ensureNaturalConversationRouteAllowed(tab, "session deletion is blocked");
@@ -10908,27 +10942,63 @@ async function deleteSessionData(tab, body) {
   confirmStillAllowed();
   const release = sessionPathReservations.reserveMutation([key]);
   let deleted;
+  let deletedConfirmed = false;
+  let verifiedDeletedIdentity = null;
   try {
     await refreshUnknownSessionOwners();
     confirmStillAllowed();
+    let inspectedRevision = null;
+    try {
+      const inspected = await inspectSessionFile(validation.sessionPath, { roots: allowedSessionDirs() });
+      verifiedDeletedIdentity = {
+        path: inspected.canonicalPath || validation.sessionPath,
+        sessionId: inspected.header.id,
+      };
+      inspectedRevision = inspected.revision;
+    } catch (inspectError) {
+      // Allow legacy deletion of a non-session/malformed .jsonl file without retiring an identity,
+      // while still refusing missing, symlink, out-of-root, or mid-read changed files before unlink.
+      if (inspectError?.code !== "changed" || !/header/i.test(inspectError?.message || "")) {
+        throw inspectError;
+      }
+    }
+    const confirmBeforeRemove = () => {
+      confirmStillAllowed();
+      if (inspectedRevision && !sessionFileMatchesRevisionSync(validation.sessionPath, inspectedRevision)) {
+        throw makeHttpError(409, "Session file changed before it could be removed.");
+      }
+    };
     deleted = await deleteSessionFile(validation.sessionPath, {
       allowedDirs: allowedSessionDirs(),
       trash: sessionTrashCommand(),
-      confirm: confirmStillAllowed,
+      confirm: confirmBeforeRemove,
     }).catch((error) => {
       if (error?.code === "symlink") throw makeHttpError(403, error.message);
       throw error;
     });
+    deletedConfirmed = true;
     sessionPathReservations.markDeleted(key);
     forgetClosedRestorableSession(key);
   } finally {
-    sessionHistory?.invalidate([validation.sessionPath]);
+    if (deletedConfirmed) {
+      sessionHistory?.invalidate([verifiedDeletedIdentity?.path, validation.sessionPath], { deleted: true });
+    } else {
+      sessionHistory?.invalidate([validation.sessionPath]);
+    }
     release();
   }
+  const retirement = sidebarOrganization && verifiedDeletedIdentity
+    ? await sidebarLifecycle.retireDeletedIdentity(verifiedDeletedIdentity)
+    : null;
   if (sessionHistory) bumpHistoryVersion("deleted");
   return {
     message: deleted.method === "trash" ? "Session moved to trash." : "Session deleted.",
     ...deleted,
+    ...(sidebarOrganization ? { organization: retirement?.organization || sidebarOrganization.publicContext() } : {}),
+    ...(retirement?.metadataFailed ? {
+      organizationMetadataPartial: true,
+      organizationMetadataError: retirement.error,
+    } : {}),
   };
 }
 
@@ -11235,7 +11305,13 @@ async function handleNativeSlashCommand(tab, body, req) {
  * every await, so a caller can recheck ownership and activity with no gap.
  * Throwing from either keeps the tab.
  */
-async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop = null } = {}) {
+async function closeTab(id, {
+  allowLast = false,
+  prepareStop = null,
+  beforeStop = null,
+  reason = "close",
+  verifiedSavedOverride = null,
+} = {}) {
   const tab = tabs.get(id);
   if (!tab) throw makeHttpError(404, `Unknown Pi tab: ${id}`);
   if (tab.closing) throw makeHttpError(409, `${tab.title} is already closing`);
@@ -11251,11 +11327,15 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
   const closeToken = invalidateTabTransitionsForClose(tab);
 
   let restorableState = null;
+  let preStopIdentity = null;
+  let preStopSessionFile;
+  let preStopSessionId = null;
   try {
     if (!options.noSession) {
       const stateResult = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
       if (stateResult.ok) restorableState = stateResult.data;
     }
+    const preStopContext = await sidebarLifecycle.capturePreStopTabContext(tab);
     // A delete or rename may have reserved this conversation while get_state ran.
     if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
     if (prepareStop) {
@@ -11263,6 +11343,17 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
       if (tabSessionBeingMutated(tab)) throw makeHttpError(409, `${tab.title} is being changed. Refresh and try again.`);
     }
     beforeStop?.(restorableState);
+    // Capture live identity snapshot synchronously right before stopping RPC
+    // and before clearTab(tab) removes it.
+    preStopIdentity = sidebarOrganization
+      ? sidebarOrganization.captureTabIdentitySnapshot(tab)
+      : preStopContext.identity;
+    preStopSessionFile = (!options.noSession && (sessionFileFromState(restorableState) || tabRestorableSessionFile(tab))) || undefined;
+    preStopSessionId = (!options.noSession && (
+      (typeof restorableState?.sessionId === "string" && restorableState.sessionId.trim())
+      || tabSessionId(tab)
+      || preStopIdentity?.saved?.sessionId
+    )) || null;
     tab.rpcUnsubscribe?.();
     tab.rpcUnsubscribe = undefined;
     // The direct transport reports an unconfirmed stop without throwing.
@@ -11284,11 +11375,54 @@ async function closeTab(id, { allowLast = false, prepareStop = null, beforeStop 
 
   // Undo, watchers, clients, queued commands and runners are retired only
   // after the stop is confirmed, so a failed stop leaves the tab intact.
-  tab.closedSessionFile = (!options.noSession && (restorableState?.sessionFile || tabRestorableSessionFile(tab))) || undefined;
-  rememberClosedRestorableTab(tab, restorableState);
+  tab.closedSessionFile = preStopSessionFile;
+  const nonSettling = sidebarLifecycle.isNonSettlingCloseReason(reason);
+  // Await exact saved-at-close identity verification BEFORE issuing Undo.
+  const savedCheck = nonSettling
+    ? { savedAtClose: false, verifiedSaved: null, closedSessionPath: null }
+    : await sidebarLifecycle.verifySavedAtClose({
+        sessionFile: preStopSessionFile,
+        sessionId: preStopSessionId,
+        preStopIdentity,
+        verifiedSavedOverride,
+      });
+
+  let descriptor = null;
+  if (!nonSettling) {
+    descriptor = rememberClosedRestorableTab(tab, restorableState, { savedAtClose: savedCheck.savedAtClose });
+    if (descriptor) {
+      sidebarLifecycle.registerClosedDescriptor(descriptor, {
+        savedAtClose: savedCheck.savedAtClose,
+        verifiedSaved: savedCheck.verifiedSaved,
+        preStopIdentity,
+        reason,
+      });
+    }
+  }
+  const activity = preStopIdentity?.activity || currentTabOrganizationActivity(tab);
+  tab.closedLifecycle = {
+    tabId: tab.id,
+    reason,
+    descriptor,
+    savedAtClose: savedCheck.savedAtClose,
+    verifiedSaved: savedCheck.verifiedSaved,
+    closedSessionPath: savedCheck.closedSessionPath,
+    preStopIdentity,
+    mark: {
+      boot: bootIdentity,
+      serial: Number.isSafeInteger(activity?.completionSerial) && activity.completionSerial >= 0 ? activity.completionSerial : 0,
+      at: Number.isSafeInteger(activity?.activityAt) && activity.activityAt > 0 ? activity.activityAt : null,
+    },
+  };
+
   gitLiveWatcher.unsubscribe(tab.id);
   workspaceFilesLiveWatcher.unsubscribe(tab.id);
-  const closingEvent = { type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title };
+  const closingEvent = {
+    type: "webui_tab_closing",
+    tabId: tab.id,
+    tabTitle: tab.title,
+    ...(reason ? { reason } : {}),
+  };
   recordEvent(closingEvent);
   for (const client of [...tab.sseClients]) {
     sendSseToClient(client, closingEvent);
@@ -11378,7 +11512,7 @@ async function openPlanRecovery(body = {}) {
   }
 }
 
-async function closeTabs(ids, { allowEmpty = false } = {}) {
+async function closeTabs(ids, { allowEmpty = false, reason = "close" } = {}) {
   const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
   const targetTabs = uniqueIds.map((id) => tabs.get(id)).filter(Boolean);
   if (!targetTabs.length) return [];
@@ -11390,7 +11524,7 @@ async function closeTabs(ids, { allowEmpty = false } = {}) {
   const closed = [];
   for (const tab of targetTabs) {
     if (!tabs.has(tab.id)) continue;
-    closed.push(await closeTab(tab.id, { allowLast: allowEmpty }));
+    closed.push(await closeTab(tab.id, { allowLast: allowEmpty, reason }));
   }
   return closed;
 }
@@ -11537,7 +11671,7 @@ async function verifiedClosedSessionPath(tab) {
  * stale or failed tab is kept and listed in `failed`. Tabs without a token
  * close as before.
  */
-async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } = {}) {
+async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null, reason = "close" } = {}) {
   const uniqueIds = [...new Set((Array.isArray(ids) ? ids : []).map((id) => String(id || "").trim()).filter(Boolean))];
   const failed = [];
   const eligible = [];
@@ -11566,30 +11700,64 @@ async function closeTabsReport(ids, { allowEmpty = false, actionTokens = null } 
         }
       };
       try {
-        closed.push(await closeTab(tab.id, { allowLast: allowEmpty, beforeStop }));
+        closed.push(await closeTab(tab.id, { allowLast: allowEmpty, beforeStop, reason }));
       } catch (error) {
         failed.push({ id: tab.id, message: error?.statusCode && error.statusCode < 500 ? formatCliError(error) : sanitizeError(error) });
       }
     }
   }
-  const closedSessions = await Promise.all(closed.map(async (tab) => ({ id: tab.id, sessionPath: await verifiedClosedSessionPath(tab) })));
+  const closedSessions = await Promise.all(closed.map(async (tab) => ({
+    id: tab.id,
+    sessionPath: tab.closedLifecycle?.closedSessionPath !== undefined
+      ? tab.closedLifecycle.closedSessionPath
+      : await verifiedClosedSessionPath(tab),
+  })));
   return { closed, closedSessions, failed };
 }
 
 async function closeTabsRequestData(body = {}) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    const requestedIds = body.ids || body.tabIds || [];
+    if (Array.isArray(requestedIds) && requestedIds.length > 0) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with tab ids");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["close_settlement"],
+    });
+    return {
+      ...retried,
+      closedIds: [],
+      closedSessions: [],
+      failed: [],
+      tabs: listTabs(),
+      activeTabId: firstTab()?.id || null,
+      historyVersion,
+    };
+  }
   const rawTokens = body.actionTokens;
   if (rawTokens !== undefined && (!rawTokens || typeof rawTokens !== "object" || Array.isArray(rawTokens))) {
     throw makeHttpError(400, "actionTokens must be an object keyed by tab id");
   }
-  const report = await closeTabsReport(body.ids || body.tabIds || [], { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null });
-  if (report.closed.length && sessionHistory) {
-    // Pi may write while it shuts down. Invalidate before announcing the close,
-    // so a scan that overlapped the stop repeats instead of reporting the old file.
-    sessionHistory.invalidate([
-      ...report.closedSessions.map((item) => item.sessionPath),
-      ...report.closed.map((tab) => tab.closedSessionFile),
-    ]);
-    bumpHistoryVersion("closed");
+  const rawIds = body.ids || body.tabIds || [];
+  const uniqueCount = new Set((Array.isArray(rawIds) ? rawIds : []).map((id) => String(id || "").trim()).filter(Boolean)).size;
+  const reason = sidebarLifecycle.normalizeClientCloseReason(body.reason, uniqueCount);
+  const report = await closeTabsReport(rawIds, { allowEmpty: body.allowEmpty === true, actionTokens: rawTokens || null, reason });
+  let settlement = null;
+  if (report.closed.length) {
+    if (sessionHistory) {
+      // Pi may write while it shuts down. Invalidate before announcing the close,
+      // so a scan that overlapped the stop repeats instead of reporting the old file.
+      sessionHistory.invalidate([
+        ...report.closedSessions.map((item) => item.sessionPath),
+        ...report.closed.map((tab) => tab.closedSessionFile),
+      ]);
+    }
+    settlement = await sidebarLifecycle.settleClosedTabs(report.closed, { reason });
+    if (sessionHistory) {
+      bumpHistoryVersion("closed");
+    }
   }
   const data = {
     closedIds: report.closed.map((tab) => tab.id),
@@ -11598,6 +11766,11 @@ async function closeTabsRequestData(body = {}) {
     tabs: listTabs(),
     activeTabId: firstTab()?.id || null,
     historyVersion,
+    ...(sidebarOrganization ? { organization: settlement?.organization || sidebarOrganization.publicContext() } : {}),
+    ...(settlement?.metadataFailed ? {
+      organizationMetadataPartial: true,
+      organizationMetadataError: settlement.error,
+    } : {}),
   };
   if (!report.closed.length && report.failed.length) {
     const first = report.failed[0];
@@ -11617,6 +11790,21 @@ async function closeTabsRequestData(body = {}) {
  * open; failures after it keep the file and report the closed tab.
  */
 async function deleteSavedSessionRequestData(body) {
+  if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+  if (body.metadataRetryId !== undefined && body.metadataRetryId !== null) {
+    if (hasSessionTargetFields(body)) {
+      throw makeHttpError(400, "metadataRetryId cannot be combined with session target fields.");
+    }
+    const retried = await sidebarLifecycle.retryMetadata(String(body.metadataRetryId), {
+      allowedKinds: ["delete_retirement", "close_settlement"],
+    });
+    return {
+      ...retried,
+      tabs: listTabs(),
+      activeTabId: firstTab()?.id || null,
+      historyVersion,
+    };
+  }
   if (body.confirmed !== true) throw makeHttpError(409, "Session delete requires explicit confirmation (confirmed: true).");
   const sessionPath = sessionActionText(body.sessionPath, "sessionPath");
   const sessionId = sessionActionText(body.sessionId, "sessionId", 512);
@@ -11680,21 +11868,29 @@ async function deleteSavedSessionRequestData(body) {
       }
     }
   };
-  const failureData = (code, version = historyVersion) => ({
+  const failureData = (code, version = historyVersion, extra = {}) => ({
     code,
     closedIds: [...closedIds],
     closedSessions: [...closedSessions],
     tabs: listTabs(),
     activeTabId: firstTab()?.id || null,
     historyVersion: version,
+    ...(sidebarOrganization ? { organization: sidebarOrganization.publicContext() } : {}),
+    ...extra,
   });
+  let stoppedLiveTab = null;
+  let verifiedDeletedIdentity = null;
   try {
     if (live) liveTab = tabs.get(tabId) || null;
     // Reserved and checked in one tick, so a workspace load cannot start between them.
     if (live) confirmLiveOwner(null); else confirmNoOwner();
     await refreshUnknownSessionOwners();
     if (live) confirmLiveOwner(null); else confirmNoOwner();
-    await inspectSavedSessionEntry(entry, revision);
+    const inspected = await inspectSavedSessionEntry(entry, revision);
+    verifiedDeletedIdentity = {
+      path: inspected.canonicalPath || entry.path,
+      sessionId: inspected.header.id,
+    };
 
     if (liveTab) {
       liveTab.sessionMutationOwner = true;
@@ -11718,7 +11914,13 @@ async function deleteSavedSessionRequestData(body) {
         if (!sessionFileMatchesRevisionSync(entry.path, revision)) throw revisionChanged({ statusCode: 409 });
       };
       try {
-        await closeTab(liveTab.id, { allowLast: true, prepareStop, beforeStop });
+        stoppedLiveTab = await closeTab(liveTab.id, {
+          allowLast: true,
+          prepareStop,
+          beforeStop,
+          reason: "delete_stop_fallback",
+          verifiedSavedOverride: verifiedDeletedIdentity,
+        });
       } catch (error) {
         liveTab.sessionMutationOwner = false;
         if (error?.deleteConflict) {
@@ -11746,10 +11948,21 @@ async function deleteSavedSessionRequestData(body) {
       });
     } catch (error) {
       sessionHistory.invalidate([entry.path]);
+      let fallbackExtra = {};
+      if (stoppedLiveTab) {
+        const settlement = await sidebarLifecycle.settleClosedTabs([stoppedLiveTab], { reason: "delete_stop_fallback" });
+        fallbackExtra = {
+          ...(sidebarOrganization ? { organization: settlement.organization } : {}),
+          ...(settlement.metadataFailed ? {
+            organizationMetadataPartial: true,
+            organizationMetadataError: settlement.error,
+          } : {}),
+        };
+      }
       const reason = sessionRemovalReason(error);
       const version = bumpHistoryVersion(liveTab ? "closed" : "delete_failed");
       if (liveTab) {
-        throw sessionActionFailure(sessionRemovalStatus(error), `The terminal was closed, but the conversation was not deleted: ${reason}. It is still in saved history.`, failureData("delete_failed_after_stop", version));
+        throw sessionActionFailure(sessionRemovalStatus(error), `The terminal was closed, but the conversation was not deleted: ${reason}. It is still in saved history.`, failureData("delete_failed_after_stop", version, fallbackExtra));
       }
       if (error?.deleteConflict) throw sessionActionFailure(409, `The conversation was not deleted: ${error.message}`, failureData("changed", version));
       throw sessionActionFailure(sessionRemovalStatus(error), `The conversation was not deleted: ${reason}.`, failureData("delete_failed", version));
@@ -11757,7 +11970,8 @@ async function deleteSavedSessionRequestData(body) {
 
     sessionPathReservations.markDeleted(key);
     forgetClosedRestorableSession(key);
-    sessionHistory.invalidate([entry.path]);
+    sessionHistory.invalidate([verifiedDeletedIdentity.path, entry.path], { deleted: true });
+    const retirement = await sidebarLifecycle.retireDeletedIdentity(verifiedDeletedIdentity);
     const version = bumpHistoryVersion("deleted");
     return {
       message: removed.method === "trash" ? "Session moved to trash." : "Session deleted.",
@@ -11769,6 +11983,11 @@ async function deleteSavedSessionRequestData(body) {
       tabs: listTabs(),
       activeTabId: firstTab()?.id || null,
       historyVersion: version,
+      ...(sidebarOrganization ? { organization: retirement.organization } : {}),
+      ...(retirement.metadataFailed ? {
+        organizationMetadataPartial: true,
+        organizationMetadataError: retirement.error,
+      } : {}),
     };
   } finally {
     if (liveTab) liveTab.sessionMutationOwner = false;
@@ -13143,6 +13362,8 @@ const server = createServer(async (req, res) => {
           canDelete: isLocalRequest(req),
         } }, { "cache-control": "private, no-store" });
       } else {
+        if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+        if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
         const body = await readJsonBody(req);
         let messages;
         const tab = await sessionHistory.open(body, body?.includeSnapshot === true ? async (file, entry) => {
@@ -13326,6 +13547,8 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname === "/api/tabs" && req.method === "POST") {
       if (!optionalFeatureStartupReady) throw makeHttpError(503, "Optional feature startup audit is still checking; retry after /api/health is ready");
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
       const body = await readJsonBody(req);
       const freshNoProject = validateNoProjectCreateIntent(body);
       if (!freshNoProject && body.cwd) {
@@ -13374,23 +13597,27 @@ const server = createServer(async (req, res) => {
       const index = closedRestorableTabs.findIndex((item) => item.id === wanted);
       if (!wanted || index === -1) throw makeHttpError(404, "That closed thread can no longer be reopened");
       const descriptor = closedRestorableTabs[index];
-      // An Undo of a never-saved conversation legitimately has no file yet; a
-      // file that existed at close or when Undo was requested must still
-      // exist inside the reservation, or Pi would recreate it empty.
-      const savedAtRequest = savedClosedRestorableTabs.has(descriptor) ||
-        Boolean(descriptor.sessionFile && (await stat(descriptor.sessionFile).catch(() => null))?.isFile());
-      const tab = await openSessionOnce(descriptor.sessionFile, () => createTab({
-        title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
-        titleSource: descriptor.titleSource,
-        conversationStarted: descriptor.conversationStarted,
-        cwd: descriptor.cwd,
-        workspaceKind: descriptor.workspaceKind,
-        noProjectId: descriptor.noProjectId,
-        sessionFile: descriptor.sessionFile,
-      }), { requireFile: savedAtRequest });
-      const position = closedRestorableTabs.indexOf(descriptor);
-      if (position !== -1) closedRestorableTabs.splice(position, 1);
-      sendJson(res, 201, { ok: true, data: { tab: tabMeta(tab), tabs: listTabs() } });
+      const reopened = await sidebarLifecycle.reopenClosedTab({
+        descriptor,
+        body,
+        savedClosedFallback: savedClosedRestorableTabs.has(descriptor),
+        removeDescriptor: () => {
+          const position = closedRestorableTabs.indexOf(descriptor);
+          if (position !== -1) closedRestorableTabs.splice(position, 1);
+        },
+      });
+      sendJson(res, 201, {
+        ok: true,
+        data: {
+          tab: tabMeta(reopened.tab),
+          tabs: listTabs(),
+          ...(reopened.organization ? {
+            organization: reopened.organization,
+            organizationRecord: reopened.organizationRecord,
+          } : {}),
+          ...(reopened.organizationMetadataPartial ? { organizationMetadataPartial: true } : {}),
+        },
+      });
       return;
     }
 
@@ -13403,14 +13630,32 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "DELETE") {
+      if (shutdownInProgress) throw makeHttpError(503, "Pi Web UI is shutting down");
+      if (workspaceLoadInProgress) throw makeHttpError(409, "A workspace switch is in progress. Retry shortly.");
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
-      const closedTab = await closeTab(id);
+      const closedTab = await closeTab(id, { reason: "direct_delete" });
       if (sessionHistory) {
-        const closedPath = await verifiedClosedSessionPath(closedTab);
+        const closedPath = closedTab.closedLifecycle?.closedSessionPath !== undefined
+          ? closedTab.closedLifecycle.closedSessionPath
+          : await verifiedClosedSessionPath(closedTab);
         sessionHistory.invalidate([closedPath, closedTab.closedSessionFile]);
+      }
+      const settlement = await sidebarLifecycle.settleClosedTabs([closedTab], { reason: "direct_delete" });
+      if (sessionHistory) {
         bumpHistoryVersion("closed");
       }
-      sendJson(res, 200, { ok: true, data: { tabs: listTabs(), activeTabId: firstTab()?.id || null } });
+      sendJson(res, 200, {
+        ok: true,
+        data: {
+          tabs: listTabs(),
+          activeTabId: firstTab()?.id || null,
+          ...(sidebarOrganization ? { organization: settlement.organization } : {}),
+          ...(settlement.metadataFailed ? {
+            organizationMetadataPartial: true,
+            organizationMetadataError: settlement.error,
+          } : {}),
+        },
+      });
       return;
     }
 
@@ -15023,6 +15268,18 @@ async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {})
   if (shutdownInProgress) return;
   shutdownInProgress = true;
   sseAdmissionGeneration += 1;
+  const rawDeadline = Number.parseInt(process.env.PI_WEBUI_SHUTDOWN_DEADLINE_MS || "", 10);
+  const shutdownHardDeadlineMs = Number.isFinite(rawDeadline) && rawDeadline >= 500 && rawDeadline <= 15_000
+    ? rawDeadline
+    : DEFAULT_SHUTDOWN_HARD_DEADLINE_MS;
+  // Synchronously refuse new organization writes and begin draining accepted
+  // writes before any await, while keeping an explicit hard exit budget.
+  const lifecycleShutdown = sidebarLifecycle.beginShutdownSequence({
+    hardDeadlineMs: Math.max(400, shutdownHardDeadlineMs - 300),
+  });
+  const forceExit = setTimeout(() => process.exit(exitCode), shutdownHardDeadlineMs);
+  forceExit.unref?.();
+
   clearInterval(tempArtifactSweepTimer);
   nativeAdmissionPollStop?.();
   nativeAdmissionPollStop = null;
@@ -15036,8 +15293,10 @@ async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {})
     stopAppRunnerForTab(tab, "server shutdown", { force: true });
   }
 
-  const forceExit = setTimeout(() => process.exit(exitCode), 4000);
-  forceExit.unref?.();
+  // Capture live RPC identities while RPC is still reachable and drain
+  // accepted organization writes before stopping children or detaching.
+  await lifecycleShutdown.beforeChildStop().catch(() => {});
+
   try {
     if (rpcSupervisor) {
       if (preserveSessions) await detachRpcSupervisor();
@@ -15057,9 +15316,14 @@ async function shutdown(signal, { preserveSessions = false, exitCode = 0 } = {})
     else console.error("Web UI RPC shutdown failed:", sanitizeError(error));
   }
 
+  // Verify exit-flushed files against captured identity, flush final promotions
+  // via store.beginShutdown, and flush history cache within remaining deadline.
+  await lifecycleShutdown.afterChildStop().catch(() => {});
+
+  const serverCloseTimeoutMs = Math.min(NETWORK_REBIND_FORCE_CLOSE_MS, Math.max(200, lifecycleShutdown.remainingMs()));
   const forceCloseTimer = setTimeout(() => {
     server.closeAllConnections?.();
-  }, NETWORK_REBIND_FORCE_CLOSE_MS);
+  }, serverCloseTimeoutMs);
   forceCloseTimer.unref?.();
   await new Promise((resolve) => {
     if (!server.listening) {

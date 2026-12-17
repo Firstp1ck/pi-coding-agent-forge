@@ -2233,7 +2233,18 @@ export function createSidebarOrganizationStore({
     const normalizedTargets = targets.map((item) => {
       const target = normalizeOrganizationTarget(item?.target || item);
       if (!target) throw storeError(400, "INVALID_TARGET", "Close settlement target is invalid");
-      return { target, mark: item?.mark ? normalizeCompletionMark(item.mark) : null };
+      let promoteFromTransient = null;
+      if (item?.promoteFromTransient !== undefined && item?.promoteFromTransient !== null) {
+        promoteFromTransient = normalizeTransientIdentity(item.promoteFromTransient);
+        if (!promoteFromTransient || target.kind !== "saved") {
+          throw storeError(400, "INVALID_TARGET", "Close settlement promotion requires valid transient and saved targets");
+        }
+      }
+      return {
+        target,
+        mark: item?.mark ? normalizeCompletionMark(item.mark) : null,
+        promoteFromTransient,
+      };
     });
 
     return runSerializedWrite(async (workingState) => {
@@ -2245,27 +2256,53 @@ export function createSidebarOrganizationStore({
       const timestamp = nowIso(now);
       const ticketsToStore = [];
       const createdTickets = [];
+      const promotedAliasesToRecord = [];
       let changed = false;
 
-      for (const { target, mark } of normalizedTargets) {
+      for (const { target, mark, promoteFromTransient } of normalizedTargets) {
         const existing = wc.records[target.key] || null;
-        const preCloseSnapshot = existing ? publicRecordView(existing) : null;
+        let preCloseSnapshot = existing ? publicRecordView(existing) : null;
         let postCloseRevision = 0;
 
         if (target.kind === "saved") {
-          if (!existing && !Object.hasOwn(wc.explicitClears || {}, target.key) && countDistinctRecords(workingState) >= maxStoreRecords) {
+          const existingTransient = promoteFromTransient ? wc.records[promoteFromTransient.key] || null : null;
+          const matchingTransient = Boolean(existingTransient && transientIdentitiesMatch(existingTransient, promoteFromTransient));
+          if (matchingTransient) {
+            const mergedPre = existing ? structuredClone(existing) : createRecordFromTarget(target, timestamp);
+            if (mergedPre.place === undefined && existingTransient.place !== undefined) {
+              mergedPre.place = existingTransient.place;
+              mergedPre.mark = existingTransient.mark ? { ...existingTransient.mark } : null;
+            }
+            if (mergedPre.pinOrder === undefined && existingTransient.pinOrder !== undefined) {
+              mergedPre.pinOrder = existingTransient.pinOrder;
+            }
+            mergedPre.revision = Math.max(existing?.revision ?? 0, existingTransient.revision);
+            preCloseSnapshot = (existing || mergedPre.place !== undefined || mergedPre.pinOrder !== undefined)
+              ? publicRecordView(mergedPre)
+              : null;
+            delete wc.records[promoteFromTransient.key];
+            promotedAliasesToRecord.push([promoteFromTransient.token, {
+              savedKey: target.key,
+              sessionId: target.sessionId,
+              path: target.path,
+              pathKey: target.pathKey,
+              workspaceId: workingState.activeWorkspaceId,
+              activationGeneration: workingState.activationGeneration,
+            }]);
+          }
+          if (!existing && !matchingTransient && !Object.hasOwn(wc.explicitClears || {}, target.key) && countDistinctRecords(workingState) >= maxStoreRecords) {
             throw storeError(507, "STORAGE_LIMIT_EXCEEDED", `Sidebar store record limit (${maxStoreRecords}) reached`);
           }
           const next = existing ? structuredClone(existing) : createRecordFromTarget(target, timestamp);
           next.place = "settled";
           next.pinOrder = null;
           next.mark = mark || null;
-          next.revision = (existing?.revision ?? 0) + 1;
+          next.revision = Math.max(existing?.revision ?? 0, matchingTransient ? existingTransient.revision : 0) + 1;
           next.updatedAt = timestamp;
           wc.records[target.key] = next;
           postCloseRevision = next.revision;
           changed = true;
-        } else if (existing) {
+        } else if (existing && transientIdentitiesMatch(existing, target)) {
           delete wc.records[target.key];
           postCloseRevision = existing.revision;
           changed = true;
@@ -2297,6 +2334,9 @@ export function createSidebarOrganizationStore({
         commit: changed,
         nextState: workingState,
         onCommitted: () => {
+          for (const [token, alias] of promotedAliasesToRecord) {
+            rememberBounded(promotedTransients, token, alias, MAX_PROMOTION_ALIASES);
+          }
           for (const ticket of ticketsToStore) {
             rememberBounded(undoTickets, ticket.undoId, ticket, MAX_UNDO_TICKETS);
           }
@@ -2318,6 +2358,9 @@ export function createSidebarOrganizationStore({
     const stored = undoId ? undoTickets.get(undoId) : null;
     if (!stored || stored.consumed || stored.retired) {
       return { ok: false, statusCode: 409, code: "UNDO_UNAVAILABLE", message: "Undo is no longer available for this close" };
+    }
+    if (stored.closedIdentity.kind === "saved" && pendingRetirements.has(stored.closedIdentity.key)) {
+      return { ok: false, statusCode: 409, code: "UNDO_UNAVAILABLE", message: "Undo is no longer available for this deleted conversation" };
     }
     if (stored.boot !== bootIdentity) {
       return { ok: false, statusCode: 409, code: "STALE_BOOT", message: "Undo expired across server restart" };
@@ -2526,6 +2569,13 @@ export function createSidebarOrganizationStore({
       recordedAt: nowIso(now),
     };
     pendingRetirements.set(saved.key, evidence);
+    // Deletion on disk is already confirmed; invalidate matching Undo tickets
+    // immediately even if metadata persistence fails and awaits retry.
+    for (const ticket of undoTickets.values()) {
+      if (ticket.closedIdentity?.kind === "saved" && ticket.closedIdentity.key === saved.key) {
+        ticket.retired = true;
+      }
+    }
 
     try {
       const outcome = await runSerializedWrite(async (workingState) => {
