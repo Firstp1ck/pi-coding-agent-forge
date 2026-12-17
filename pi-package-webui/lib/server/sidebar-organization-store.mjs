@@ -1234,6 +1234,7 @@ export function createSidebarOrganizationStore({
       actions,
       payloadBytes,
       verifyTarget,
+      verifyLiveTarget,
       hiddenPathKeys,
     } = input;
     if (!Array.isArray(actions) || actions.length === 0) {
@@ -1303,6 +1304,9 @@ export function createSidebarOrganizationStore({
       let succeededCount = 0;
       let conflictCount = 0;
 
+      // Phase 1: Complete all async under-lock verification for the entire batch
+      // before running final synchronous live guards or mutating workingState.
+      const verificationFailures = new Array(prepared.length).fill(null);
       for (const item of prepared) {
         if (item.target.kind === "transient") {
           const stale = await resolveStaleTransientConflictForAction(item.target, workingState, {
@@ -1311,43 +1315,58 @@ export function createSidebarOrganizationStore({
             action: item.action,
           });
           if (stale) {
-            if (stale.statusCode === 409) conflictCount += 1;
-            results.push({ ok: false, index: item.index, action: item.action, target: item.target, ...stale });
+            verificationFailures[item.index] = stale;
             continue;
           }
           if (item.target.boot !== bootIdentity) {
-            conflictCount += 1;
-            results.push({
-              ok: false,
-              index: item.index,
-              action: item.action,
-              target: item.target,
+            verificationFailures[item.index] = {
               statusCode: 409,
               code: "STALE_IDENTITY",
               message: "Transient target belongs to another boot",
               currentState: null,
-            });
+            };
             continue;
           }
         } else if (hidden.has(item.target.pathKey)) {
-          conflictCount += 1;
-          results.push({
-            ok: false,
-            index: item.index,
-            action: item.action,
-            target: item.target,
+          verificationFailures[item.index] = {
             statusCode: 409,
             code: "TARGET_UNAVAILABLE",
             message: "Target is unavailable",
             currentState: null,
-          });
+          };
           continue;
         }
 
         if (verifyTarget) {
           const verified = await verifyTarget(item.target, item.action);
           if (!verified || verified.ok !== true) {
-            const statusCode = verified?.statusCode || 409;
+            verificationFailures[item.index] = {
+              statusCode: verified?.statusCode || 409,
+              code: verified?.code || "TARGET_UNAVAILABLE",
+              message: verified?.message || "Target is unavailable",
+              currentState: null,
+            };
+            continue;
+          }
+        }
+      }
+
+      // Phase 2: Strictly synchronous final live guards and application so work,
+      // input, completions, or identity changes during earlier awaits are observed
+      // consistently before committing any target in the batch.
+      for (const item of prepared) {
+        const verificationFailure = verificationFailures[item.index];
+        if (verificationFailure) {
+          if (verificationFailure.statusCode === 409) conflictCount += 1;
+          results.push({ ok: false, index: item.index, action: item.action, target: item.target, ...verificationFailure });
+          continue;
+        }
+
+        let effectiveActivity = item.activity;
+        if (verifyLiveTarget) {
+          const liveCheck = verifyLiveTarget(item.target, item.action);
+          if (!liveCheck || liveCheck.ok !== true) {
+            const statusCode = liveCheck?.statusCode || 409;
             if (statusCode === 409) conflictCount += 1;
             results.push({
               ok: false,
@@ -1355,11 +1374,14 @@ export function createSidebarOrganizationStore({
               action: item.action,
               target: item.target,
               statusCode,
-              code: verified?.code || "TARGET_UNAVAILABLE",
-              message: verified?.message || "Target is unavailable",
+              code: liveCheck?.code || "TARGET_UNAVAILABLE",
+              message: liveCheck?.message || "Target is unavailable",
               currentState: null,
             });
             continue;
+          }
+          if (liveCheck.activity !== undefined) {
+            effectiveActivity = liveCheck.activity;
           }
         }
 
@@ -1397,7 +1419,7 @@ export function createSidebarOrganizationStore({
           continue;
         }
 
-        if (item.action === "settle" && (item.activity?.working === true || item.activity?.pendingInput === true)) {
+        if (item.action === "settle" && (effectiveActivity?.working === true || effectiveActivity?.pendingInput === true)) {
           conflictCount += 1;
           results.push({
             ok: false,
@@ -1441,14 +1463,14 @@ export function createSidebarOrganizationStore({
           record.pinOrder = null;
           if (item.mark) {
             record.mark = item.mark;
-          } else if (item.activity && (Number.isSafeInteger(item.activity.completionSerial) || Number.isSafeInteger(item.activity.activityAt))) {
+          } else if (effectiveActivity && (Number.isSafeInteger(effectiveActivity.completionSerial) || Number.isSafeInteger(effectiveActivity.activityAt))) {
             record.mark = {
               boot: bootIdentity,
-              serial: Number.isSafeInteger(item.activity.completionSerial) && item.activity.completionSerial >= 0
-                ? item.activity.completionSerial
+              serial: Number.isSafeInteger(effectiveActivity.completionSerial) && effectiveActivity.completionSerial >= 0
+                ? effectiveActivity.completionSerial
                 : 0,
-              at: Number.isSafeInteger(item.activity.activityAt) && item.activity.activityAt > 0
-                ? item.activity.activityAt
+              at: Number.isSafeInteger(effectiveActivity.activityAt) && effectiveActivity.activityAt > 0
+                ? effectiveActivity.activityAt
                 : null,
             };
           } else {
@@ -1536,6 +1558,7 @@ export function createSidebarOrganizationStore({
       items,
       requireInitialWorkspace = false,
       verifyTarget,
+      verifyLiveTarget,
       hiddenPathKeys,
     } = input;
     if (!Array.isArray(items) || items.length === 0) {
@@ -1615,32 +1638,59 @@ export function createSidebarOrganizationStore({
       const results = [];
       let changedAny = false;
 
+      const verificationFailures = new Array(prepared.length).fill(null);
       for (const item of prepared) {
         if (item.target.kind === "saved" && hidden.has(item.target.pathKey)) {
+          verificationFailures[item.index] = {
+            code: "TARGET_UNAVAILABLE",
+            message: "Target is not currently verifiable",
+          };
+          continue;
+        }
+        if (verifyTarget) {
+          const verified = await verifyTarget(item.target, "migrate");
+          if (!verified || verified.ok !== true) {
+            verificationFailures[item.index] = {
+              code: verified?.code || "TARGET_UNAVAILABLE",
+              message: verified?.message || "Target is not currently verifiable",
+            };
+            continue;
+          }
+        }
+      }
+
+      for (const item of prepared) {
+        const verificationFailure = verificationFailures[item.index];
+        if (verificationFailure) {
           results.push({
             ok: false,
             acknowledged: false,
             status: "deferred",
             index: item.index,
             target: item.target,
-            code: "TARGET_UNAVAILABLE",
-            message: "Target is not currently verifiable",
+            code: verificationFailure.code,
+            message: verificationFailure.message,
           });
           continue;
         }
-        if (verifyTarget) {
-          const verified = await verifyTarget(item.target, "migrate");
-          if (!verified || verified.ok !== true) {
+
+        let effectiveActivity = item.activity;
+        if (verifyLiveTarget) {
+          const liveCheck = verifyLiveTarget(item.target, "migrate");
+          if (!liveCheck || liveCheck.ok !== true) {
             results.push({
               ok: false,
               acknowledged: false,
               status: "deferred",
               index: item.index,
               target: item.target,
-              code: verified?.code || "TARGET_UNAVAILABLE",
-              message: verified?.message || "Target is not currently verifiable",
+              code: liveCheck?.code || "TARGET_UNAVAILABLE",
+              message: liveCheck?.message || "Target is not currently verifiable",
             });
             continue;
+          }
+          if (liveCheck.activity !== undefined) {
+            effectiveActivity = liveCheck.activity;
           }
         }
 
@@ -1688,7 +1738,7 @@ export function createSidebarOrganizationStore({
 
         if (item.place !== undefined) {
           if (!placeAlreadyDecided) {
-            if (item.place === "settled" && item.activity && isActivityNewerThanMark(item.activity, item.mark, bootIdentity)) {
+            if (item.place === "settled" && effectiveActivity && isActivityNewerThanMark(effectiveActivity, item.mark, bootIdentity)) {
               // Old active settlement mark is superseded by newer work/input/completion.
               record.place = "top";
               record.mark = null;
@@ -1876,11 +1926,29 @@ export function createSidebarOrganizationStore({
    * boot, promotes any that saved during restart, and drops unmatched transient
    * records once restoration is authoritative (§5).
    */
-  async function rebindRetainedTabs({ bindings = [], dropUnmatchedTransients = false } = {}) {
+  async function rebindRetainedTabs({
+    bindings = [],
+    dropUnmatchedTransients = false,
+    workspaceId,
+    activationGeneration,
+  } = {}) {
     if (!Array.isArray(bindings)) {
       throw storeError(400, "INVALID_BINDINGS", "bindings must be an array");
     }
     return runSerializedWrite(async (workingState) => {
+      if (workspaceId !== undefined || activationGeneration !== undefined) {
+        assertEnvelopeContext({
+          boot: bootIdentity,
+          catalogId,
+          workspaceId: workspaceId ?? workingState.activeWorkspaceId,
+          activationGeneration: activationGeneration ?? workingState.activationGeneration,
+        }, workingState, {
+          requireBoot: false,
+          requireCatalog: false,
+          requireWorkspace: workspaceId !== undefined,
+          requireActivation: activationGeneration !== undefined,
+        });
+      }
       const wc = workingState.activeWorkingCopy;
       const timestamp = nowIso(now);
       const matchedTokens = new Set();
@@ -1896,6 +1964,9 @@ export function createSidebarOrganizationStore({
         const key = transientIdentityKey(token);
         const existing = wc.records[key];
         if (!existing || existing.kind !== "transient") continue;
+        if (Number.isSafeInteger(binding.expectedGeneration) && existing.generation !== binding.expectedGeneration) {
+          continue;
+        }
         matchedTokens.add(token);
 
         if (binding.saved) {
@@ -1937,6 +2008,14 @@ export function createSidebarOrganizationStore({
           generation: binding.generation ?? existing.generation,
         });
         if (!nextTransient) continue;
+        if (
+          existing.boot === nextTransient.boot
+          && existing.tabId === nextTransient.tabId
+          && existing.createdAt === nextTransient.createdAt
+          && existing.generation === nextTransient.generation
+        ) {
+          continue;
+        }
         existing.boot = nextTransient.boot;
         existing.tabId = nextTransient.tabId;
         existing.createdAt = nextTransient.createdAt;

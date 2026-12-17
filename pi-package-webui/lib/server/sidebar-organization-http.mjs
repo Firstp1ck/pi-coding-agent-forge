@@ -852,7 +852,55 @@ export function createSidebarOrganizationHttpService({
     return { ok: true };
   }
 
+  /**
+   * Synchronous final live guard invoked inside the store lock after all async
+   * target verifications for a batch complete. Rechecks live identity guards
+   * and samples authoritative server activity without performing disk I/O.
+   */
+  function recheckLiveTargetForMutation(target) {
+    if (isWorkspaceSwitchInProgress()) {
+      throw makeOrgHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+    }
+    if (target.kind === "transient") {
+      const check = identityService.verifyLiveTransientTarget(target);
+      if (!check.ok) {
+        const code = sanitizeSafeCode(check.code, "STALE_IDENTITY");
+        return {
+          ok: false,
+          statusCode: check.statusCode || 409,
+          code,
+          message: SAFE_ERROR_MESSAGES[code],
+        };
+      }
+      return { ok: true, activity: identityService.currentActivityForTarget(target) };
+    }
+
+    if (identityService.hasPendingPromotionForTarget?.(target)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "TARGET_BUSY",
+        message: SAFE_ERROR_MESSAGES.TARGET_BUSY,
+      };
+    }
+
+    if (sessionHistory.hiddenPathKeys().has(target.pathKey)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "TARGET_UNAVAILABLE",
+        message: SAFE_ERROR_MESSAGES.TARGET_UNAVAILABLE,
+      };
+    }
+
+    return { ok: true, activity: identityService.currentActivityForTarget(target) };
+  }
+
   async function reconcilePendingPromotionsForTargets(targets) {
+    if (typeof identityService.reconcilePendingForTargets === "function") {
+      await identityService.reconcilePendingForTargets(targets).catch(() => {});
+      return;
+    }
     const seenTabs = new Set();
     for (const target of targets) {
       if (!target) continue;
@@ -918,19 +966,11 @@ export function createSidebarOrganizationHttpService({
       if (validated.mode === "actions") {
         await reconcilePendingPromotionsForTargets(validated.actions.map((item) => item.target));
 
-        const activityByKey = new Map();
-        const actionsForStore = validated.actions.map((item) => {
-          // Mutated inside verifyTarget under the store lock so Settle checks
-          // and completion marks reflect live server activity at commit time.
-          const activityRef = { working: false, pendingInput: false, completionSerial: 0, activityAt: null };
-          activityByKey.set(item.target.key, activityRef);
-          return {
-            action: item.action,
-            target: sanitizeOrganizationTarget(item.target),
-            expectedRevision: item.expectedRevision,
-            activity: activityRef,
-          };
-        });
+        const actionsForStore = validated.actions.map((item) => ({
+          action: item.action,
+          target: sanitizeOrganizationTarget(item.target),
+          expectedRevision: item.expectedRevision,
+        }));
 
         const result = await identityService.withStoreWrite(() => store.applyActions({
           boot: validated.envelope.boot,
@@ -940,7 +980,8 @@ export function createSidebarOrganizationHttpService({
           actions: actionsForStore,
           payloadBytes: measuredBytes,
           hiddenPathKeys: sessionHistory.hiddenPathKeys(),
-          verifyTarget: (target) => verifyTargetForMutation(target, activityByKey),
+          verifyTarget: (target) => verifyTargetForMutation(target),
+          verifyLiveTarget: (target) => recheckLiveTargetForMutation(target),
         }));
 
         if (result.committed === true) {
@@ -988,26 +1029,12 @@ export function createSidebarOrganizationHttpService({
 
       // Legacy v1 fill-only migration import (`requireInitialWorkspace: true`).
       await reconcilePendingPromotionsForTargets(validated.items.map((item) => item.target));
-      const activityByKey = new Map();
-      const itemsForStore = validated.items.map((item) => {
-        if (item.place !== "settled") {
-          return {
-            target: sanitizeOrganizationTarget(item.target),
-            ...(item.place !== undefined ? { place: item.place } : {}),
-            ...(item.pinned === true ? { pinned: true } : {}),
-            ...(item.mark ? { mark: item.mark } : {}),
-          };
-        }
-        const activityRef = {};
-        activityByKey.set(item.target.key, activityRef);
-        return {
-          target: sanitizeOrganizationTarget(item.target),
-          place: item.place,
-          ...(item.pinned === true ? { pinned: true } : {}),
-          ...(item.mark ? { mark: item.mark } : {}),
-          activity: activityRef,
-        };
-      });
+      const itemsForStore = validated.items.map((item) => ({
+        target: sanitizeOrganizationTarget(item.target),
+        ...(item.place !== undefined ? { place: item.place } : {}),
+        ...(item.pinned === true ? { pinned: true } : {}),
+        ...(item.mark ? { mark: item.mark } : {}),
+      }));
 
       const result = await identityService.withStoreWrite(() => store.applyMigrationBatch({
         boot: validated.envelope.boot,
@@ -1017,7 +1044,8 @@ export function createSidebarOrganizationHttpService({
         items: itemsForStore,
         requireInitialWorkspace: true,
         hiddenPathKeys: sessionHistory.hiddenPathKeys(),
-        verifyTarget: (target) => verifyTargetForMutation(target, activityByKey),
+        verifyTarget: (target) => verifyTargetForMutation(target),
+        verifyLiveTarget: (target) => recheckLiveTargetForMutation(target),
       }));
 
       if (result.committed === true) {
