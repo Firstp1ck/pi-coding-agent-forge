@@ -45,15 +45,17 @@ async function waitForFile(filePath, timeoutMs = 10_000) {
   return false;
 }
 
-test("boot warms history after rollout, GET /api/tabs/history exposes complete without hiddenPaths, and no org endpoint is added", { timeout: 120_000 }, async (t) => {
+test("boot warms history after rollout, GET /api/tabs/history exposes complete without hiddenPaths, and /api/session-organization is supported with hidden exclusion", { timeout: 120_000 }, async (t) => {
   let missingFolder;
   let hiddenFilePath;
+  let visibleFilePath;
   const srv = await startSessionServer({
     piBin: fakePiCli,
     setup: async ({ project, sessions }) => {
       missingFolder = path.join(path.dirname(project), "gone-project");
+      visibleFilePath = path.join(sessions, "visible.jsonl");
       hiddenFilePath = path.join(sessions, "hidden.jsonl");
-      await writeFile(path.join(sessions, "visible.jsonl"), sessionLines({ id: "vis-1", cwd: project, name: "Visible Thread" }));
+      await writeFile(visibleFilePath, sessionLines({ id: "vis-1", cwd: project, name: "Visible Thread" }));
       await writeFile(hiddenFilePath, sessionLines({ id: "hid-1", cwd: missingFolder, name: "Hidden Thread" }));
       // Leave the 25 ms racy-stat window so boot warmup persists the disk cache.
       await delay(40);
@@ -67,9 +69,22 @@ test("boot warms history after rollout, GET /api/tabs/history exposes complete w
   assert.equal(health.json.ok, true);
   assert.equal(health.json.startupPhase, "ready");
 
-  // No new organization endpoint is exposed in this task.
-  const orgGet = await srv.jsonFetch("/api/session-organization");
-  assert.equal(orgGet.status, 404);
+  // GET /api/tabs advertises shared sidebar organization capability and live tab targets.
+  const tabsRes = await srv.jsonFetch("/api/tabs");
+  assert.equal(tabsRes.status, 200, JSON.stringify(tabsRes.json));
+  const orgCtx = tabsRes.json.data.organization;
+  assert.ok(orgCtx && typeof orgCtx === "object", "GET /api/tabs must include data.organization");
+  assert.equal(orgCtx.boot, tabsRes.json.data.historyBoot);
+  assert.equal(typeof orgCtx.catalogId, "string");
+  assert.equal(typeof orgCtx.workspaceId, "string");
+  assert.equal(orgCtx.initialWorkspaceId, orgCtx.workspaceId);
+  assert.equal(orgCtx.activationGeneration, 1);
+  assert.equal(orgCtx.status, "ready");
+  assert.equal(orgCtx.readOnly, false);
+  assert.equal(orgCtx.errorCode, null);
+  assert.equal(Object.hasOwn(orgCtx, "storageFile"), false);
+  assert.ok(tabsRes.json.data.tabs.length >= 1);
+  assert.equal(tabsRes.json.data.tabs[0].organizationTarget?.kind, "transient");
 
   // Boot warmup runs automatically in parallel after rollout and writes the cache before any history GET.
   const cacheFile = path.join(srv.agent, "webui", "session-history-cache.v1.json");
@@ -77,6 +92,40 @@ test("boot warms history after rollout, GET /api/tabs/history exposes complete w
   const diskCache = JSON.parse(await readFile(cacheFile, "utf8"));
   assert.equal(diskCache.version, 1);
   assert.equal(diskCache.entries.length, 2);
+
+  // GET /api/session-organization is supported, sets private no-store, and excludes hidden targets.
+  const orgGetRaw = await fetch(`${srv.baseURL}/api/session-organization`);
+  assert.equal(orgGetRaw.status, 200);
+  assert.equal(orgGetRaw.headers.get("cache-control"), "private, no-store");
+  const orgGet = await orgGetRaw.json();
+  assert.equal(orgGet.ok, true);
+  assert.equal(orgGet.data.boot, orgCtx.boot);
+  assert.equal(orgGet.data.catalogId, orgCtx.catalogId);
+  assert.equal(orgGet.data.workspaceId, orgCtx.workspaceId);
+  assert.equal(orgGet.data.initialWorkspaceId, orgCtx.initialWorkspaceId);
+  assert.equal(orgGet.data.activationGeneration, orgCtx.activationGeneration);
+  assert.equal(Object.hasOwn(orgGet.data, "hiddenPaths"), false);
+  assert.equal(Object.hasOwn(orgGet.data, "hiddenPathKeys"), false);
+  const orgRawText = JSON.stringify(orgGet);
+  assert.equal(orgRawText.includes("hidden.jsonl"), false);
+  assert.equal(orgRawText.includes("gone-project"), false);
+
+  // Attempting to pin a hidden session fails uniformly without revealing hidden metadata.
+  const pinHidden = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: orgCtx.boot,
+      catalogId: orgCtx.catalogId,
+      workspaceId: orgCtx.workspaceId,
+      activationGeneration: orgCtx.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: hiddenFilePath, sessionId: "hid-1" }, expectedRevision: 0 },
+      ],
+    },
+  });
+  assert.equal(pinHidden.status, 409, JSON.stringify(pinHidden.json));
+  assert.equal(pinHidden.json.data.results[0].code, "TARGET_UNAVAILABLE");
+  assert.equal(pinHidden.json.data.results[0].currentState, null);
 
   // GET /api/tabs/history uses listCatalog, returns complete: true, and never exposes hiddenPaths.
   const historyRes = await srv.jsonFetch("/api/tabs/history");
@@ -89,12 +138,37 @@ test("boot warms history after rollout, GET /api/tabs/history exposes complete w
   assert.equal(rawPayload.includes("hidden.jsonl"), false, "hidden session path must never leak to HTTP responses");
   assert.equal(rawPayload.includes("gone-project"), false, "hidden working folder must never leak to HTTP responses");
 
-  // Restoring the missing folder makes the hidden session visible again on the next catalog read.
+  // Restoring the missing folder makes the hidden session visible again and allows pinning;
+  // removing the folder again excludes its saved record from GET /api/session-organization.
   await mkdir(missingFolder, { recursive: true });
   const afterRestore = await srv.jsonFetch("/api/tabs/history");
   assert.equal(afterRestore.status, 200);
   assert.equal(afterRestore.json.data.complete, true);
   assert.deepEqual(afterRestore.json.data.sessions.map((s) => s.id).sort(), ["hid-1", "vis-1"]);
+
+  const restoredHiddenEntry = afterRestore.json.data.sessions.find((s) => s.id === "hid-1");
+  const pinRestored = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: orgCtx.boot,
+      catalogId: orgCtx.catalogId,
+      workspaceId: orgCtx.workspaceId,
+      activationGeneration: orgCtx.activationGeneration,
+      actions: [
+        { action: "pin", target: { kind: "saved", path: restoredHiddenEntry.path, sessionId: "hid-1" }, expectedRevision: 0 },
+        { action: "pin", target: { kind: "saved", path: visibleFilePath, sessionId: "vis-1" }, expectedRevision: 0 },
+      ],
+    },
+  });
+  assert.equal(pinRestored.status, 200, JSON.stringify(pinRestored.json));
+  assert.equal(pinRestored.json.data.committed, true);
+
+  await rm(missingFolder, { recursive: true });
+  await srv.jsonFetch("/api/tabs/history");
+  const orgAfterHide = await srv.jsonFetch("/api/session-organization");
+  assert.equal(orgAfterHide.status, 200);
+  assert.deepEqual(orgAfterHide.json.data.records.map((r) => r.sessionId), ["vis-1"]);
+  assert.equal(JSON.stringify(orgAfterHide.json).includes("hid-1"), false);
 });
 
 test("GET /api/tabs/history reports complete: false on unavailable root without blocking startup readiness and recovers cleanly", { timeout: 120_000 }, async (t) => {
@@ -296,6 +370,18 @@ await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
   const pendingHistory = await fetch(`${baseURL}/api/tabs/history`);
   assert.equal(pendingHistory.status, 503, "GET /api/tabs/history must stay gated by startupProbeReady");
 
+  const pendingOrgGet = await fetch(`${baseURL}/api/session-organization`);
+  assert.equal(pendingOrgGet.status, 503, "GET /api/session-organization must stay gated by startupProbeReady");
+  assert.equal(pendingOrgGet.headers.get("cache-control"), "private, no-store");
+
+  const pendingOrgPut = await fetch(`${baseURL}/api/session-organization`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  assert.equal(pendingOrgPut.status, 503, "PUT /api/session-organization must stay gated by startupProbeReady");
+  assert.equal(pendingOrgPut.headers.get("cache-control"), "private, no-store");
+
   // Meanwhile boot warm() already ran in parallel after listenWithRetry and persisted the scan cache.
   const cacheFile = path.join(agent, "webui", "session-history-cache.v1.json");
   assert.equal(await waitForFile(cacheFile, 10_000), true, "boot warm() must run in parallel before startup readiness");
@@ -320,4 +406,11 @@ await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
   assert.equal(readyHistoryJson.data.complete, true);
   assert.deepEqual(readyHistoryJson.data.sessions.map((s) => s.id), ["boot-warm-1"]);
   assert.equal(Object.hasOwn(readyHistoryJson.data, "hiddenPaths"), false);
+
+  const readyOrg = await fetch(`${baseURL}/api/session-organization`);
+  assert.equal(readyOrg.status, 200);
+  assert.equal(readyOrg.headers.get("cache-control"), "private, no-store");
+  const readyOrgJson = await readyOrg.json();
+  assert.equal(readyOrgJson.ok, true);
+  assert.equal(readyOrgJson.data.status, "ready");
 });

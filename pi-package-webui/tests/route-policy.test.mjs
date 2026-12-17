@@ -333,7 +333,7 @@ try {
     }
 
     // Remote non-localhost-only routes must remain accessible while remote auth is off.
-    for (const pathname of ["/api/health", "/api/tabs", "/api/files", "/api/network", "/api/webui-output-mode", "/api/interface-preferences"]) {
+    for (const pathname of ["/api/health", "/api/tabs", "/api/session-organization", "/api/files", "/api/network", "/api/webui-output-mode", "/api/interface-preferences"]) {
       const res = await httpJson(lan, piPort, pathname);
       assert.equal(res.status, 200, `remote GET ${pathname} must remain accessible (got ${res.status})`);
     }

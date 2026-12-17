@@ -681,12 +681,15 @@ export function createSessionHistory({
     },
     /**
      * Server-only catalog visibility state for filtering organization reads
-     * without running an extra scan.
+     * without running an extra scan. Marks the catalog stale after any
+     * invalidation until a scan completes at the current generation.
      */
     catalogVisibility() {
+      const stale = catalogGeneration >= 0 && catalogGeneration !== mutationGeneration;
       return {
-        ready: catalogGeneration >= 0,
-        complete: catalogComplete,
+        ready: catalogGeneration >= 0 && !stale,
+        complete: catalogGeneration >= 0 && !stale && catalogComplete,
+        stale,
         hiddenPathKeys: new Set(hiddenPathKeys),
         visiblePathKeys: new Set(catalogByKey.keys()),
       };
@@ -698,13 +701,19 @@ export function createSessionHistory({
      * Forget mutated files. Overlapping scans repeat, any warmed handoff is
      * cleared, the catalog and scan cache drop the files, and the corrected
      * disk cache is written after any write that an older scan scheduled.
+     *
+     * Known hidden path keys stay preserved across invalidation and subsequent
+     * failed/incomplete refreshes so targeted invalidation never exposes a
+     * hidden session. Pass `{ deleted: true }` only after verified deletion.
      */
-    invalidate(sessionPaths = []) {
+    invalidate(sessionPaths = [], { deleted = false } = {}) {
       mutationGeneration += 1;
       warmResult = null;
       const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
       if (!keys.size) return;
-      for (const key of keys) hiddenPathKeys.delete(key);
+      if (deleted === true) {
+        for (const key of keys) hiddenPathKeys.delete(key);
+      }
       if (!diskCacheLoaded) {
         for (const key of keys) preLoadInvalidatedKeys.add(key);
       }

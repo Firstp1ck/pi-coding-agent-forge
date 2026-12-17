@@ -1321,11 +1321,20 @@ test("createSessionHistory tracks server-only hiddenPathKeys and catalogVisibili
   assert.deepEqual([...vis1.visiblePathKeys], [visibleKey]);
   assert.deepEqual([...vis1.hiddenPathKeys], [hiddenKey]);
 
-  // Empty invalidate([]) and targeted invalidate([fileVisible]) keep unrelated hidden keys intact.
+  // Empty invalidate([]) and targeted invalidate([fileVisible]) mark catalog stale
+  // and keep known hidden keys intact until a fresh scan completes.
   history.invalidate([]);
   assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey]);
+  const visAfterEmptyInvalidation = history.catalogVisibility();
+  assert.equal(visAfterEmptyInvalidation.stale, true);
+  assert.equal(visAfterEmptyInvalidation.ready, false);
+  assert.equal(visAfterEmptyInvalidation.complete, false);
+
   history.invalidate([fileVisible]);
   assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey]);
+  assert.equal(history.catalogVisibility().stale, true);
+  assert.equal(history.catalogVisibility().ready, false);
+  assert.equal(history.catalogVisibility().complete, false);
 
   // Partial / incomplete scan (root temporarily unmounted) preserves known hidden keys.
   await rename(sessDir, movedAway);
@@ -1333,6 +1342,7 @@ test("createSessionHistory tracks server-only hiddenPathKeys and catalogVisibili
   assert.equal(partial.complete, false);
   assert.deepEqual([...history.hiddenPathKeys()], [hiddenKey], "incomplete scan must not drop known hidden keys");
   assert.equal(history.catalogVisibility().complete, false);
+  assert.equal(history.catalogVisibility().stale, false);
 
   // Restore root and hidden folder -> recovery removes hiddenKey and promotes it to visiblePathKeys.
   await rename(movedAway, sessDir);
@@ -1340,6 +1350,9 @@ test("createSessionHistory tracks server-only hiddenPathKeys and catalogVisibili
   const recovered = await history.listCatalog();
   assert.equal(recovered.complete, true);
   assert.equal(history.hiddenPathKeys().size, 0);
+  assert.equal(history.catalogVisibility().ready, true);
+  assert.equal(history.catalogVisibility().complete, true);
+  assert.equal(history.catalogVisibility().stale, false);
   assert.deepEqual([...history.catalogVisibility().visiblePathKeys].sort(), [hiddenKey, visibleKey].sort());
 
   // Removing folderHidden + bounded validateTarget records hiddenKey; restoring + validateTarget clears it.
@@ -1353,12 +1366,65 @@ test("createSessionHistory tracks server-only hiddenPathKeys and catalogVisibili
   assert.equal(valOk.ok, true);
   assert.equal(history.hiddenPathKeys().has(hiddenKey), false);
 
-  // Explicit path invalidation removes that specific hidden key (e.g. after deletion).
+  // Targeted invalidation on a hidden path MUST preserve hiddenKey and mark
+  // catalog stale (not ready/complete), even through a failed refresh, until
+  // verified visibility or explicit verified deletion clears it.
   await rm(folderHidden, { recursive: true });
-  await history.listCatalog();
+  const hiddenScan = await history.listCatalog();
+  assert.equal(hiddenScan.complete, true);
   assert.equal(history.hiddenPathKeys().has(hiddenKey), true);
+  assert.equal(history.catalogVisibility().ready, true);
+  assert.equal(history.catalogVisibility().complete, true);
+
   history.invalidate([fileHidden]);
-  assert.equal(history.hiddenPathKeys().has(hiddenKey), false);
+  assert.equal(
+    history.hiddenPathKeys().has(hiddenKey),
+    true,
+    "targeted invalidation must preserve known hidden keys",
+  );
+  const visStale = history.catalogVisibility();
+  assert.equal(visStale.stale, true, "targeted invalidation must mark catalog stale");
+  assert.equal(visStale.ready, false, "stale catalog must not report ready");
+  assert.equal(visStale.complete, false, "stale catalog must not report complete");
+  assert.equal(visStale.hiddenPathKeys.has(hiddenKey), true);
+
+  // Failed/incomplete refresh while root is unavailable still preserves hiddenKey.
+  await rename(sessDir, movedAway);
+  const failedRefresh = await history.listCatalog();
+  assert.equal(failedRefresh.complete, false);
+  assert.equal(
+    history.hiddenPathKeys().has(hiddenKey),
+    true,
+    "failed refresh after targeted invalidation must preserve known hidden keys",
+  );
+  assert.equal(history.catalogVisibility().complete, false);
+
+  // Recovery while folder is still missing confirms hiddenKey and restores ready/complete.
+  await rename(movedAway, sessDir);
+  const stillHiddenRefresh = await history.listCatalog();
+  assert.equal(stillHiddenRefresh.complete, true);
+  assert.equal(history.hiddenPathKeys().has(hiddenKey), true);
+  assert.equal(history.catalogVisibility().ready, true);
+  assert.equal(history.catalogVisibility().complete, true);
+  assert.equal(history.catalogVisibility().stale, false);
+
+  // Only verified visibility or explicit verified deletion clears hiddenKey.
+  await rm(fileHidden);
+  history.invalidate([fileHidden], { deleted: true });
+  assert.equal(
+    history.hiddenPathKeys().has(hiddenKey),
+    false,
+    "explicit verified deletion clears the deleted hidden key",
+  );
+  assert.equal(history.catalogVisibility().stale, true);
+  assert.equal(history.catalogVisibility().ready, false);
+  assert.equal(history.catalogVisibility().complete, false);
+
+  // Subsequent clean scan recovers ready/complete with only visible file.
+  const afterDeletion = await history.listCatalog();
+  assert.equal(afterDeletion.complete, true);
+  assert.equal(history.hiddenPathKeys().size, 0);
+  assert.deepEqual([...history.catalogVisibility().visiblePathKeys], [visibleKey]);
 });
 
 test("warm scan checks many unique cwds in bounded parallel without deduplication loss or bypassing validation", async (t) => {
