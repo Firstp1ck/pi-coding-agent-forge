@@ -343,6 +343,8 @@ export function createSessionHistory({
   const flat = Boolean(customDir);
   let catalog = new Map();
   let catalogByKey = catalog;
+  let hiddenPathKeys = new Set();
+  let catalogComplete = false;
   let catalogGeneration = -1;
   let diskCacheLoaded = false;
   let diskCacheLoadPromise = null;
@@ -471,6 +473,21 @@ export function createSessionHistory({
         }
         catalog = nextCatalog;
         catalogByKey = nextCatalogByKey;
+        catalogComplete = Boolean(result.complete);
+        if (result.complete) {
+          const nextHidden = new Set();
+          for (const hiddenPath of result.hiddenPaths) {
+            nextHidden.add(scannedPathKey(hiddenPath));
+          }
+          hiddenPathKeys = nextHidden;
+        } else {
+          // Preserve previously known hidden keys across partial scans unless a
+          // file is confirmed visible, and merge newly observed hidden keys.
+          for (const key of nextCatalogByKey.keys()) hiddenPathKeys.delete(key);
+          for (const hiddenPath of result.hiddenPaths) {
+            hiddenPathKeys.add(scannedPathKey(hiddenPath));
+          }
+        }
       }
       const shouldSave = Boolean(cacheFile) && (mutated || (diskCacheDirty && result.complete));
       if (diskCacheDirty && result.complete) diskCacheDirty = false;
@@ -630,7 +647,7 @@ export function createSessionHistory({
    * entries alone.
    */
   async function validateTarget({ sessionPath, sessionId, cwd, hooks } = {}) {
-    return validateSavedSessionTarget({
+    const result = await validateSavedSessionTarget({
       root,
       customDir,
       sessionPath,
@@ -639,6 +656,12 @@ export function createSessionHistory({
       reservations,
       hooks,
     });
+    if (result.status === "hidden" && result.key) {
+      hiddenPathKeys.add(result.key);
+    } else if (result.ok && result.key) {
+      hiddenPathKeys.delete(result.key);
+    }
+    return result;
   }
 
   return {
@@ -647,6 +670,26 @@ export function createSessionHistory({
     findEntry,
     peek(sessionPath) {
       return catalog.get(sessionPath) || null;
+    },
+    /**
+     * Server-only snapshot of canonical hidden path keys (sessions whose
+     * working folder was absent on the latest scan or validation). Never
+     * expose these keys to browser clients.
+     */
+    hiddenPathKeys() {
+      return new Set(hiddenPathKeys);
+    },
+    /**
+     * Server-only catalog visibility state for filtering organization reads
+     * without running an extra scan.
+     */
+    catalogVisibility() {
+      return {
+        ready: catalogGeneration >= 0,
+        complete: catalogComplete,
+        hiddenPathKeys: new Set(hiddenPathKeys),
+        visiblePathKeys: new Set(catalogByKey.keys()),
+      };
     },
     flushCache() {
       return diskSaveChain;
@@ -661,6 +704,7 @@ export function createSessionHistory({
       warmResult = null;
       const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
       if (!keys.size) return;
+      for (const key of keys) hiddenPathKeys.delete(key);
       if (!diskCacheLoaded) {
         for (const key of keys) preLoadInvalidatedKeys.add(key);
       }

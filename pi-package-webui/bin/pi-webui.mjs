@@ -104,6 +104,7 @@ import { OPTIONAL_FEATURE_BY_ID, OPTIONAL_FEATURE_CATALOG } from "../lib/optiona
 import { workspaceEditors, openWorkspaceEditor } from "../lib/server/workspace-editors.mjs";
 import { createWorkspaceFilesService, FILE_VIEWER_BODY_LIMIT_BYTES } from "../lib/server/workspace-files.mjs";
 import { createSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
+import { resolveOptionalPackageNodeModulesRoots } from "../lib/server/optional-package-roots.mjs";
 import { createExtensionUiRequestService } from "../lib/server/extension-ui-requests.mjs";
 import { createRpcTransportTypes } from "../lib/server/rpc-transports.mjs";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
@@ -1640,47 +1641,33 @@ function formatCommandForDisplay(command, args) {
   return [command, ...args].map((part) => (/\s/.test(part) ? JSON.stringify(part) : part)).join(" ");
 }
 
-async function npmGlobalNodeModulesRoot() {
-  const invocation = resolveNpmCommandInvocation(["root", "-g"]);
-  const result = await runCommand(invocation.command, invocation.args, { timeoutMs: 10_000, maxOutputLength: 8_000 });
-  if (result.exitCode !== 0 || result.timedOut || result.error) return null;
-  return result.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1) || null;
-}
-
-async function bunGlobalNodeModulesRoots() {
-  const available = await runCommand("bun", ["--version"], { timeoutMs: 10_000, maxOutputLength: 2_000 });
-  if (available.exitCode !== 0 || available.timedOut || available.error) return [];
-  const roots = new Set([path.join(homedir(), ".bun", "install", "global", "node_modules")]);
-  const binResult = await runCommand("bun", ["pm", "bin", "-g"], { timeoutMs: 10_000, maxOutputLength: 8_000 });
-  if (binResult.exitCode === 0 && !binResult.timedOut && !binResult.error) {
-    const binDir = binResult.stdout.trim().split(/\r?\n/).filter(Boolean).at(-1);
-    if (binDir) roots.add(path.join(path.dirname(binDir), "install", "global", "node_modules"));
-  }
-  return [...roots];
-}
-
 let optionalPackageNodeModulesRootsCache = null;
+let optionalPackageNodeModulesRootsPromise = null;
 async function optionalPackageNodeModulesRoots() {
   if (optionalPackageNodeModulesRootsCache) return optionalPackageNodeModulesRootsCache;
-  const roots = [];
-  const seen = new Set();
-  const add = (root) => {
-    if (!root) return;
-    const normalized = path.resolve(root);
-    if (seen.has(normalized)) return;
-    seen.add(normalized);
-    roots.push(normalized);
-  };
-  const configuredRoot = process.env[OPTIONAL_FEATURE_INSTALL_ROOT_ENV];
-  if (configuredRoot) add(path.join(path.resolve(expandUserPath(configuredRoot)), "node_modules"));
-  add(path.join(packageRoot, "node_modules"));
-  add(path.join(nodeModulesParentForPackageRoot(packageRoot), "node_modules"));
-  add(path.join(configuredAgentNpmRoot(), "node_modules"));
-  const npmGlobalRoot = await npmGlobalNodeModulesRoot();
-  if (npmGlobalRoot) add(npmGlobalRoot);
-  for (const bunRoot of await bunGlobalNodeModulesRoots()) add(bunRoot);
-  optionalPackageNodeModulesRootsCache = roots;
-  return roots;
+  if (!optionalPackageNodeModulesRootsPromise) {
+    const staticRoots = [];
+    const configuredRoot = process.env[OPTIONAL_FEATURE_INSTALL_ROOT_ENV];
+    if (configuredRoot) staticRoots.push(path.join(path.resolve(expandUserPath(configuredRoot)), "node_modules"));
+    staticRoots.push(
+      path.join(packageRoot, "node_modules"),
+      path.join(nodeModulesParentForPackageRoot(packageRoot), "node_modules"),
+      path.join(configuredAgentNpmRoot(), "node_modules"),
+    );
+    optionalPackageNodeModulesRootsPromise = resolveOptionalPackageNodeModulesRoots({
+      staticRoots,
+      runCommand,
+      resolveNpmInvocation: resolveNpmCommandInvocation,
+      homeDir: homedir(),
+    }).then((roots) => {
+      optionalPackageNodeModulesRootsCache = roots;
+      return roots;
+    }, (error) => {
+      optionalPackageNodeModulesRootsPromise = null;
+      throw error;
+    });
+  }
+  return optionalPackageNodeModulesRootsPromise;
 }
 
 async function optionalPackageCandidateRoots(packageName) {
@@ -7504,6 +7491,11 @@ function bumpHistoryVersion(reason) {
   return historyVersion;
 }
 
+/** Server-internal hidden path keys for filtering future organization reads. */
+function currentHistoryHiddenPathKeys() {
+  return sessionHistory ? sessionHistory.hiddenPathKeys() : new Set();
+}
+
 /** Error whose `data` fields are reported at the top level of the JSON error body. */
 function sessionActionFailure(statusCode, message, data = {}) {
   return Object.assign(makeHttpError(statusCode, message), { sessionActionData: data });
@@ -10535,6 +10527,10 @@ async function requireIdleForSessionAction(tab, actionLabel) {
 
 async function runForkCommand(tab, target) {
   const fork = await createForkedSessionFile(tab, target);
+  if (sessionHistory) {
+    sessionHistory.invalidate(fork.sessionFile ? [fork.sessionFile] : []);
+    bumpHistoryVersion("saved");
+  }
   const title = uniqueTabTitle(generatedTabTitleFromPrompt(fork.text) || `${tab.title || "Session"} fork`, null);
   const forkTab = await createTab({
     title,
@@ -10563,10 +10559,15 @@ async function runCloneCommand(tab) {
   if (options.agent === "omp") throw makeHttpError(501, "OMP session cloning is unavailable in this Web UI version. Use OMP native branching instead.");
   await requireIdleForSessionAction(tab, "cloning the session");
   invalidateTabMessagesCache(tab);
+  const previousFile = tabRestorableSessionFile(tab);
   const response = await tab.rpc.send({ type: "clone" });
   if (response.success === false) return response;
   const state = await safeRpcData(tab, { type: "get_state" }, STATUS_RPC_TIMEOUT_MS);
   if (state.ok) rememberTabState(tab, state.data);
+  if (!response.data?.cancelled && sessionHistory) {
+    sessionHistory.invalidate([previousFile, tabRestorableSessionFile(tab)]);
+    bumpHistoryVersion("saved");
+  }
   return rpcSuccess("clone", {
     message: response.data?.cancelled ? "Clone cancelled." : "Cloned the current session.",
     result: response.data,
@@ -10677,7 +10678,7 @@ async function renameSessionData(tab, body) {
   let result;
   try {
     result = await renameSessionMetadata(sessionPath, body.name, configuredSessionDir(), { allowedDirs: allowedSessionDirs() });
-    sessionHistory?.invalidate([sessionPath]);
+    sessionHistory?.invalidate([sessionPath, result?.sessionPath]);
   } finally {
     release();
   }
@@ -10991,6 +10992,11 @@ async function handleNativeSlashCommand(tab, body, req) {
       const response = await tab.rpc.send({ type: "set_session_name", name: parsed.args });
       if (response.success === false) return response;
       renameTab(tab, parsed.args, { source: "explicit" });
+      if (sessionHistory) {
+        const file = tabRestorableSessionFile(tab);
+        sessionHistory.invalidate(file ? [file] : []);
+        bumpHistoryVersion("renamed");
+      }
       return respondNative("name", {
         status: "succeeded",
         message: `Session and thread name set to: ${tab.title}`,
@@ -11621,7 +11627,7 @@ async function renameSessionTargetData(body) {
       if (!tabs.has(tab.id)) throw makeHttpError(409, "This thread closed while it was renamed. Refresh and try again.");
       renameTab(tab, name, { source: "explicit" });
       const file = tabRestorableSessionFile(tab);
-      if (file) sessionHistory.invalidate([file]);
+      sessionHistory.invalidate(file ? [file] : []);
     } finally {
       release();
     }
@@ -12899,9 +12905,10 @@ const server = createServer(async (req, res) => {
       if (!sessionHistory) throw makeHttpError(400, "Saved thread history requires persistent Pi sessions.");
       if (req.method === "GET") {
         const version = historyVersion;
-        const sessions = await sessionHistory.list();
+        const catalog = await sessionHistory.listCatalog();
         sendJson(res, 200, { ok: true, data: {
-          sessions,
+          sessions: catalog.sessions,
+          complete: catalog.complete,
           historyBoot: bootIdentity,
           historyVersion: version,
           canDelete: isLocalRequest(req),
@@ -13162,7 +13169,12 @@ const server = createServer(async (req, res) => {
 
     if (url.pathname.startsWith("/api/tabs/") && req.method === "DELETE") {
       const id = decodeURIComponent(url.pathname.slice("/api/tabs/".length));
-      await closeTab(id);
+      const closedTab = await closeTab(id);
+      if (sessionHistory) {
+        const closedPath = await verifiedClosedSessionPath(closedTab);
+        sessionHistory.invalidate([closedPath, closedTab.closedSessionFile]);
+        bumpHistoryVersion("closed");
+      }
       sendJson(res, 200, { ok: true, data: { tabs: listTabs(), activeTabId: firstTab()?.id || null } });
       return;
     }
@@ -14621,6 +14633,10 @@ tempArtifactSweepTimer.unref?.();
 
 await listenWithRetry(server, { port: options.port, host: currentHost, attempts: 40, initialDelayMs: 250 });
 prewarmCriticalStaticAssets();
+if (sessionHistory) {
+  // Best-effort background warmup after rollout; never delays startup readiness.
+  void sessionHistory.warm().catch(() => {});
+}
 
 const urlHost = formatUrlHost(currentHost);
 console.log(`Pi Web UI: http://${urlHost}:${options.port}/`);

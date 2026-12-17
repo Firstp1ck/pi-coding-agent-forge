@@ -6,6 +6,7 @@ import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs
 
 const SCAN_CONCURRENCY = 16;
 const DISCOVER_CONCURRENCY = 64;
+export const FOLDER_CHECK_CONCURRENCY = 64;
 const IO_BUFFER_SIZE = 512 * 1024;
 const HEADER_READ_BYTES = 64 * 1024;
 const MAX_CACHE_ENTRIES = 16_384;
@@ -37,13 +38,13 @@ export function isCanonicalPathAtDepth(rootPrefix, candidatePath, expectedDepth)
   if (expectedDepth === 1) {
     if (normalized.indexOf(PATH_SEP, start) !== -1) return false;
     const seg = normalized.slice(start);
-    return seg !== "." && seg !== "..";
+    return seg !== "." && !seg.startsWith("..");
   }
   const sepIdx = normalized.indexOf(PATH_SEP, start);
   if (sepIdx <= start || sepIdx + 1 >= normalized.length) return false;
   if (normalized.indexOf(PATH_SEP, sepIdx + 1) !== -1) return false;
   const seg0 = normalized.slice(start, sepIdx);
-  if (seg0 === "." || seg0 === "..") return false;
+  if (seg0 === "." || seg0.startsWith("..")) return false;
   const seg1 = normalized.slice(sepIdx + 1);
   return seg1 !== "." && seg1 !== "..";
 }
@@ -646,6 +647,7 @@ export async function scanSessionHistoryCatalog({
   withRevision = false,
   isStale,
   hooks,
+  checkFolder = sessionFolderMissing,
 }) {
   let directory;
   try {
@@ -662,100 +664,150 @@ export async function scanSessionHistoryCatalog({
   let scanComplete = discovery.complete;
   const hiddenPaths = new Set();
   const folderMissingPromises = new Map();
+  const folderMissingResults = new Map();
   const isFolderMissing = (cwd) => {
+    if (folderMissingResults.has(cwd)) return Promise.resolve(folderMissingResults.get(cwd));
     let pending = folderMissingPromises.get(cwd);
     if (!pending) {
-      pending = sessionFolderMissing(cwd);
+      pending = Promise.resolve(checkFolder(cwd)).then((isMissing) => {
+        const missing = Boolean(isMissing);
+        folderMissingResults.set(cwd, missing);
+        return missing;
+      });
       folderMissingPromises.set(cwd, pending);
     }
     return pending;
   };
   let cacheMutated = false;
-  const buffers = [];
-  const entries = await mapConcurrent(files, SCAN_CONCURRENCY, async candidate => {
-    if (isStale?.()) return null;
-    const { file, stats } = candidate;
-    const cached = cache?.get(file);
-    if (cached && matches(cached.stats, stats)) {
-      if (cached.meta === null) return null;
-      if (cached.meta.missingFolderCwd) {
-        if (await isFolderMissing(cached.meta.missingFolderCwd)) {
-          hiddenPaths.add(file);
-          return null;
-        }
-        // Folder returned; fall through and read the full file now.
+
+  // Partition cached entries synchronously so warm scans avoid per-file async
+  // worker overhead and verify all unique cwds in one bounded parallel pass.
+  const entries = new Array(files.length);
+  const cachedHidden = [];
+  const toScan = [];
+  const cachedCwds = new Set();
+  for (let i = 0; i < files.length; i += 1) {
+    const candidate = files[i];
+    const cached = cache?.get(candidate.file);
+    if (cached && matches(cached.stats, candidate.stats)) {
+      if (cached.meta === null) {
+        entries[i] = null;
+      } else if (cached.meta.missingFolderCwd) {
+        cachedHidden.push({ index: i, candidate, missingFolderCwd: cached.meta.missingFolderCwd });
+        cachedCwds.add(cached.meta.missingFolderCwd);
       } else {
-        return { meta: cached.meta, stats, cached };
+        entries[i] = { meta: cached.meta, stats: candidate.stats, cached };
+        cachedCwds.add(cached.meta.cwd);
       }
+    } else {
+      toScan.push({ index: i, candidate, cached });
     }
-    const scanCallbackResult = onFileScan?.(file);
-    if (scanCallbackResult && typeof scanCallbackResult.then === "function") {
-      await scanCallbackResult;
+  }
+
+  if (cachedCwds.size > 0) {
+    await mapConcurrent([...cachedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
+    if (isStale?.()) {
+      return { sessions: [], complete: false, hiddenPaths: [] };
     }
-    if (isStale?.()) return null;
-    const buffer = buffers.pop() || Buffer.allocUnsafe(IO_BUFFER_SIZE);
-    let handle;
-    try {
-      handle = await open(file, READ_NOFOLLOW_FLAGS);
-      const current = await handle.stat({ bigint: true });
-      if (!current.isFile() || !matches(stats, current)) {
-        scanComplete = false;
-        return null;
+  }
+
+  for (const item of cachedHidden) {
+    if (folderMissingResults.get(item.missingFolderCwd)) {
+      hiddenPaths.add(item.candidate.file);
+      entries[item.index] = null;
+    } else {
+      // Folder returned; fall through and read the full file now.
+      toScan.push({ index: item.index, candidate: item.candidate, cached: cache?.get(item.candidate.file) });
+    }
+  }
+
+  if (toScan.length > 0) {
+    const buffers = [];
+    await mapConcurrent(toScan, SCAN_CONCURRENCY, async ({ index, candidate, cached }) => {
+      if (isStale?.()) {
+        entries[index] = null;
+        return;
       }
-      if (hooks?.onBeforeRead) {
-        await hooks.onBeforeRead(file, { handle, stats: current });
+      const { file, stats } = candidate;
+      const scanCallbackResult = onFileScan?.(file);
+      if (scanCallbackResult && typeof scanCallbackResult.then === "function") {
+        await scanCallbackResult;
       }
-      const readResult = await readMetadata(handle, { file, stats: current }, buffer, isFolderMissing);
-      if (readResult.kind === "short_read") {
-        scanComplete = false;
-        return null;
+      if (isStale?.()) {
+        entries[index] = null;
+        return;
       }
-      if (hooks?.onAfterRead) {
-        await hooks.onAfterRead(file, { handle, stats: current, readResult });
-      }
-      const afterHandle = await handle.stat({ bigint: true });
-      const afterPath = await lstat(file, { bigint: true });
-      if (
-        !afterHandle.isFile() ||
-        afterPath.isSymbolicLink() ||
-        !afterPath.isFile() ||
-        !matches(current, afterHandle) ||
-        !matches(afterHandle, afterPath)
-      ) {
-        scanComplete = false;
-        return null;
-      }
-      const metaToCache = readResult.kind === "invalid"
-        ? null
-        : readResult.kind === "hidden"
-          ? { missingFolderCwd: readResult.missingFolderCwd }
-          : readResult.meta;
-      let cacheRecord = null;
-      // A same-size rewrite can share the original timestamp on a coarse clock.
-      if (cache) {
-        if (stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
-          cacheRecord = { stats, meta: metaToCache };
-          cache.set(file, cacheRecord);
-          cacheMutated = true;
-        } else if (cached) {
-          cache.delete(file);
-          cacheMutated = true;
+      const buffer = buffers.pop() || Buffer.allocUnsafe(IO_BUFFER_SIZE);
+      let handle;
+      try {
+        handle = await open(file, READ_NOFOLLOW_FLAGS);
+        const current = await handle.stat({ bigint: true });
+        if (!current.isFile() || !matches(stats, current)) {
+          scanComplete = false;
+          entries[index] = null;
+          return;
         }
+        if (hooks?.onBeforeRead) {
+          await hooks.onBeforeRead(file, { handle, stats: current });
+        }
+        const readResult = await readMetadata(handle, { file, stats: current }, buffer, isFolderMissing);
+        if (readResult.kind === "short_read") {
+          scanComplete = false;
+          entries[index] = null;
+          return;
+        }
+        if (hooks?.onAfterRead) {
+          await hooks.onAfterRead(file, { handle, stats: current, readResult });
+        }
+        const afterHandle = await handle.stat({ bigint: true });
+        const afterPath = await lstat(file, { bigint: true });
+        if (
+          !afterHandle.isFile() ||
+          afterPath.isSymbolicLink() ||
+          !afterPath.isFile() ||
+          !matches(current, afterHandle) ||
+          !matches(afterHandle, afterPath)
+        ) {
+          scanComplete = false;
+          entries[index] = null;
+          return;
+        }
+        const metaToCache = readResult.kind === "invalid"
+          ? null
+          : readResult.kind === "hidden"
+            ? { missingFolderCwd: readResult.missingFolderCwd }
+            : readResult.meta;
+        let cacheRecord = null;
+        // A same-size rewrite can share the original timestamp on a coarse clock.
+        if (cache) {
+          if (stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
+            cacheRecord = { stats, meta: metaToCache };
+            cache.set(file, cacheRecord);
+            cacheMutated = true;
+          } else if (cached) {
+            cache.delete(file);
+            cacheMutated = true;
+          }
+        }
+        if (readResult.kind === "invalid") {
+          entries[index] = null;
+          return;
+        }
+        if (readResult.kind === "hidden") {
+          hiddenPaths.add(file);
+          entries[index] = null;
+          return;
+        }
+        entries[index] = { meta: readResult.meta, stats: afterHandle, cached: cacheRecord };
+      } catch {
+        scanComplete = false;
+        entries[index] = null;
+      } finally {
+        await handle?.close().catch(() => {});
+        buffers.push(buffer);
       }
-      if (readResult.kind === "invalid") return null;
-      if (readResult.kind === "hidden") {
-        hiddenPaths.add(file);
-        return null;
-      }
-      return { meta: readResult.meta, stats: afterHandle, cached: cacheRecord };
-    } catch {
-      scanComplete = false;
-      return null;
-    } finally {
-      await handle?.close().catch(() => {});
-      buffers.push(buffer);
-    }
-  });
+    });
+  }
 
   if (isStale?.()) {
     return { sessions: [], complete: false, hiddenPaths: [] };
@@ -780,21 +832,23 @@ export async function scanSessionHistoryCatalog({
   if (cacheMutated) onCacheMutation?.();
   // Scratch folders can disappear or return independently of cached JSONL files.
   const sessions = [];
-  const folderSet = new Set();
+  const uncheckedCwds = new Set();
   for (const entry of entries) {
     if (!entry) continue;
     sessions.push(entry);
-    folderSet.add(entry.meta.cwd);
+    if (!folderMissingResults.has(entry.meta.cwd)) {
+      uncheckedCwds.add(entry.meta.cwd);
+    }
   }
-  const missing = new Set();
-  if (folderSet.size > 0) {
-    await mapConcurrent([...folderSet], SCAN_CONCURRENCY, async cwd => {
-      if (await isFolderMissing(cwd)) missing.add(cwd);
-    });
+  if (uncheckedCwds.size > 0) {
+    await mapConcurrent([...uncheckedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
+    if (isStale?.()) {
+      return { sessions: [], complete: false, hiddenPaths: [] };
+    }
   }
   const visible = [];
   for (const entry of sessions) {
-    if (missing.has(entry.meta.cwd)) {
+    if (folderMissingResults.get(entry.meta.cwd)) {
       hiddenPaths.add(entry.meta.path);
     } else {
       visible.push(entry);
