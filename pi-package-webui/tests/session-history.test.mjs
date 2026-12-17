@@ -838,3 +838,74 @@ test("disk cache validates rows individually, preserves adjacent good entries, a
     assert.equal(scans.length, 7, "incompatible top-level cache rescans all files once");
   }
 });
+
+test("warm() handoff detects externally added and removed sessions in flat and per-project layouts without rescanning unchanged files", async t => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-history-warm-fresh-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const ts = "2026-03-01T10:00:00.000Z";
+  const makeSession = (id, prompt) =>
+    [
+      { type: "session", version: 3, id, timestamp: ts, cwd: base },
+      { type: "message", id: "u1", parentId: null, timestamp: ts, message: { role: "user", content: prompt } },
+    ].map(JSON.stringify).join("\n") + "\n";
+
+  // Flat layout: 1 session before warm, add 2nd before first list() -> immediately sees both, zero rescan of 1st.
+  const flatRoot = path.join(base, "flat");
+  await mkdir(flatRoot);
+  const flatA = path.join(flatRoot, "a.jsonl");
+  const flatB = path.join(flatRoot, "b.jsonl");
+  await writeFile(flatA, makeSession("flat-a", "Flat A"));
+  await delay(40);
+
+  const flatScans = [];
+  const flatHistory = createSessionHistory({
+    root: flatRoot,
+    customDir: flatRoot,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => flatScans.push(path.basename(file)),
+  });
+  await flatHistory.warm();
+  assert.deepEqual(flatScans, ["a.jsonl"]);
+  flatScans.length = 0;
+
+  await writeFile(flatB, makeSession("flat-b", "Flat B"));
+  const flatFirst = await flatHistory.list();
+  assert.deepEqual(flatFirst.map((entry) => entry.id).sort(), ["flat-a", "flat-b"]);
+  assert.deepEqual(flatScans, ["b.jsonl"], "flat refresh scans only new file and keeps unchanged file warm-cached");
+
+  // Per-project layout: 1 session before warm, add 2nd in same project before first list() -> immediately sees both.
+  const projRoot = path.join(base, "projects");
+  const projA = path.join(projRoot, "--proj-a--");
+  await mkdir(projA, { recursive: true });
+  const projFile1 = path.join(projA, "one.jsonl");
+  const projFile2 = path.join(projA, "two.jsonl");
+  await writeFile(projFile1, makeSession("proj-1", "Project 1"));
+  await delay(40);
+
+  const projScans = [];
+  const projHistory = createSessionHistory({
+    root: projRoot,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => projScans.push(path.basename(file)),
+  });
+  await projHistory.warm();
+  assert.deepEqual(projScans, ["one.jsonl"]);
+  projScans.length = 0;
+
+  await writeFile(projFile2, makeSession("proj-2", "Project 2"));
+  const projFirst = await projHistory.list();
+  assert.deepEqual(projFirst.map((entry) => entry.id).sort(), ["proj-1", "proj-2"]);
+  assert.deepEqual(projScans, ["two.jsonl"], "per-project refresh scans only new file and keeps unchanged file warm-cached");
+
+  // External removal after warm() is also immediately reflected on first list().
+  await delay(40);
+  await projHistory.warm();
+  projScans.length = 0;
+  await rm(projFile2);
+  const projAfterRm = await projHistory.list();
+  assert.deepEqual(projAfterRm.map((entry) => entry.id), ["proj-1"]);
+  assert.deepEqual(projScans, [], "removing a file does not rescan remaining unchanged file");
+});
