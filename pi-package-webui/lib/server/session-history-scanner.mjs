@@ -6,6 +6,7 @@ import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs
 
 const SCAN_CONCURRENCY = 16;
 const DISCOVER_CONCURRENCY = 64;
+const DISCOVER_DIR_CONCURRENCY = 32;
 export const FOLDER_CHECK_CONCURRENCY = 64;
 const IO_BUFFER_SIZE = 512 * 1024;
 const HEADER_READ_BYTES = 64 * 1024;
@@ -90,13 +91,120 @@ async function resolveInsideAtDepth(rootPrefix, file, expectedDepth, { allowDang
   return { status: "ok", path: resolved };
 }
 
-async function discover(root, flat) {
+function pickDirStampStats(stats) {
+  return {
+    dev: stats.dev,
+    ino: stats.ino,
+    mode: stats.mode,
+    nlink: stats.nlink,
+    size: stats.size,
+    mtimeNs: stats.mtimeNs,
+    ctimeNs: stats.ctimeNs,
+  };
+}
+
+function matchesDirStampStats(a, b) {
+  return (
+    a.dev === b.dev &&
+    a.ino === b.ino &&
+    a.mode === b.mode &&
+    a.nlink === b.nlink &&
+    a.size === b.size &&
+    a.mtimeNs === b.mtimeNs &&
+    a.ctimeNs === b.ctimeNs
+  );
+}
+
+function isDirStatStable(stats, stableBefore) {
+  return stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore;
+}
+
+function isMatchingDirectory(expectedStats, currentStats) {
+  return (
+    !currentStats.isSymbolicLink() &&
+    currentStats.isDirectory() &&
+    matchesDirStampStats(expectedStats, currentStats)
+  );
+}
+
+/**
+ * Re-verify directory identity and version stamps captured before discovery
+ * so a warmed catalog handoff is rejected when the root, any scanned project
+ * directory (including empty ones), or their entries changed or checks fail.
+ */
+export async function verifySessionHistoryDiscoveryStamp(stamp, hooks) {
+  if (
+    !stamp ||
+    typeof stamp.configuredRoot !== "string" ||
+    !stamp.configuredRoot ||
+    typeof stamp.canonicalRoot !== "string" ||
+    !stamp.canonicalRoot ||
+    !stamp.rootStats ||
+    !Array.isArray(stamp.projectDirs)
+  ) {
+    return false;
+  }
+  try {
+    if (hooks?.onBeforeWarmCheck) {
+      await hooks.onBeforeWarmCheck(stamp);
+    }
+    const currentCanonicalRoot = await realpath(stamp.configuredRoot);
+    if (currentCanonicalRoot !== stamp.canonicalRoot) {
+      return false;
+    }
+    const currentRootStats = await lstat(currentCanonicalRoot, { bigint: true });
+    if (!isMatchingDirectory(stamp.rootStats, currentRootStats)) {
+      return false;
+    }
+    if (stamp.projectDirs.length > 0) {
+      let fresh = true;
+      await mapConcurrent(stamp.projectDirs, DISCOVER_DIR_CONCURRENCY, async ({ path: dirPath, stats }) => {
+        if (!fresh) return;
+        try {
+          const current = await lstat(dirPath, { bigint: true });
+          if (!isMatchingDirectory(stats, current)) {
+            fresh = false;
+          }
+        } catch {
+          fresh = false;
+        }
+      });
+      if (!fresh) return false;
+    }
+    if (hooks?.onAfterWarmCheck) {
+      await hooks.onAfterWarmCheck(stamp);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, captureStamp = false } = {}) {
   let complete = true;
+  let rootStats = null;
+  let stampReusable = captureStamp;
+  const projectDirStamps = captureStamp ? [] : null;
+  if (captureStamp) {
+    // Capture root identity/version before enumerating so changes during or
+    // after readdir invalidate any cached warm handoff.
+    try {
+      rootStats = await lstat(root, { bigint: true });
+    } catch {
+      return { candidates: [], complete: false, discoveryStamp: null };
+    }
+    if (rootStats.isSymbolicLink() || !rootStats.isDirectory()) {
+      return { candidates: [], complete: false, discoveryStamp: null };
+    }
+    if (!isDirStatStable(rootStats, stableBefore)) {
+      stampReusable = false;
+    }
+  }
   let rootEntries;
   try {
     rootEntries = await readdir(root, { withFileTypes: true });
   } catch {
-    return { candidates: [], complete: false };
+    return { candidates: [], complete: false, discoveryStamp: null };
   }
 
   const rootPrefix = canonicalRootPrefix(root);
@@ -116,7 +224,7 @@ async function discover(root, flat) {
     for (const entry of rootEntries) {
       if (entry.isDirectory() || entry.isSymbolicLink()) projects.push(entry);
     }
-    const resolvedDirs = await mapConcurrent(projects, 32, async entry => {
+    const resolvedDirs = await mapConcurrent(projects, DISCOVER_DIR_CONCURRENCY, async entry => {
       const isLink = entry.isSymbolicLink();
       const res = await resolveInsideAtDepth(rootPrefix, `${rootJoinPrefix}${entry.name}`, 1, { allowDanglingSymlink: isLink });
       if (res.status === "error") {
@@ -134,7 +242,31 @@ async function discover(root, flat) {
         dedupedDirs.set(item.dir, item);
       }
     }
-    const dirFileLists = await mapConcurrent([...dedupedDirs.values()], 32, async ({ dir, fromSymlink }) => {
+    const dirFileLists = await mapConcurrent([...dedupedDirs.values()], DISCOVER_DIR_CONCURRENCY, async ({ dir, fromSymlink }) => {
+      if (captureStamp) {
+        let dirStats;
+        try {
+          dirStats = await lstat(dir, { bigint: true });
+        } catch {
+          complete = false;
+          return null;
+        }
+        if (dirStats.isSymbolicLink()) {
+          complete = false;
+          return null;
+        }
+        if (!dirStats.isDirectory()) {
+          // A symlink at depth 1 targeting a regular file inside root is
+          // skipped without marking the scan incomplete, matching ENOTDIR below.
+          if (fromSymlink) return null;
+          complete = false;
+          return null;
+        }
+        if (!isDirStatStable(dirStats, stableBefore)) {
+          stampReusable = false;
+        }
+        projectDirStamps.push({ path: dir, stats: pickDirStampStats(dirStats) });
+      }
       let entries;
       try {
         entries = await readdir(dir, { withFileTypes: true });
@@ -201,7 +333,16 @@ async function discover(root, flat) {
     seen.add(item.file);
     deduped.push(item);
   }
-  return { candidates: deduped, complete };
+  const discoveryStamp = captureStamp && complete && stampReusable
+    ? {
+        configuredRoot,
+        canonicalRoot: root,
+        flat,
+        rootStats: pickDirStampStats(rootStats),
+        projectDirs: projectDirStamps,
+      }
+    : null;
+  return { candidates: deduped, complete, discoveryStamp };
 }
 
 function applyLine(state, bytes) {
@@ -648,16 +789,26 @@ export async function scanSessionHistoryCatalog({
   isStale,
   hooks,
   checkFolder = sessionFolderMissing,
+  onDiscoveryStamp,
 }) {
+  if (hooks?.onScanStart) {
+    await hooks.onScanStart();
+  }
   let directory;
   try {
     directory = await realpath(root);
   } catch {
+    onDiscoveryStamp?.(null);
     return { sessions: [], complete: false, hiddenPaths: [] };
   }
   const stableBefore = BigInt(Date.now()) * 1_000_000n - RACY_STAT_WINDOW_NS;
-  const discovery = await discover(directory, Boolean(customDir));
+  const discovery = await discover(directory, Boolean(customDir), {
+    configuredRoot: root,
+    stableBefore,
+    captureStamp: Boolean(onDiscoveryStamp),
+  });
   if (isStale?.()) {
+    onDiscoveryStamp?.(null);
     return { sessions: [], complete: false, hiddenPaths: [] };
   }
   const files = discovery.candidates;
@@ -707,6 +858,7 @@ export async function scanSessionHistoryCatalog({
   if (cachedCwds.size > 0) {
     await mapConcurrent([...cachedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
     if (isStale?.()) {
+      onDiscoveryStamp?.(null);
       return { sessions: [], complete: false, hiddenPaths: [] };
     }
   }
@@ -810,6 +962,7 @@ export async function scanSessionHistoryCatalog({
   }
 
   if (isStale?.()) {
+    onDiscoveryStamp?.(null);
     return { sessions: [], complete: false, hiddenPaths: [] };
   }
 
@@ -843,6 +996,7 @@ export async function scanSessionHistoryCatalog({
   if (uncheckedCwds.size > 0) {
     await mapConcurrent([...uncheckedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
     if (isStale?.()) {
+      onDiscoveryStamp?.(null);
       return { sessions: [], complete: false, hiddenPaths: [] };
     }
   }
@@ -888,6 +1042,7 @@ export async function scanSessionHistoryCatalog({
       };
     }
   }
+  onDiscoveryStamp?.(scanComplete ? discovery.discoveryStamp : null);
   return {
     sessions: projected,
     complete: scanComplete,

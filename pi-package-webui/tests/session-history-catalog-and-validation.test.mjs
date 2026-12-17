@@ -523,6 +523,7 @@ test("warm() provides one-shot 5s handoff, shares in-flight scans, expires on sl
 
   let fakeNow = 10_000;
   let scans = 0;
+  let catalogScans = 0;
   const history = createSessionHistory({
     root: sessDir,
     customDir: sessDir,
@@ -530,28 +531,52 @@ test("warm() provides one-shot 5s handoff, shares in-flight scans, expires on sl
     resume: () => null,
     now: () => fakeNow,
     onFileScan: () => { scans += 1; },
+    scanHooks: { onScanStart: () => { catalogScans += 1; } },
   });
 
-  // 1. Warm completes -> consumed once within 5s without another scan.
+  // 1. Warm completes -> consumed once within 5s (at exact boundary) when disk is unchanged,
+  //    without running another catalog scan; a second listCatalog() runs a fresh scan (one-shot).
   const warmed = await history.warm();
   assert.equal(warmed?.complete, true);
+  assert.equal(catalogScans, 1);
   assert.equal(scans, 1);
 
-  // Add a second file on disk without calling invalidate: because warmResult is consumed
-  // directly within 5s at the same generation, the first listCatalog() consumes the warmed
-  // snapshot without scanning disk again; the second listCatalog() runs a fresh scan and sees it!
+  fakeNow += WARM_RESULT_TTL_MS; // Exactly at 5s boundary -> still valid while unchanged
+  const consumed = await history.listCatalog();
+  assert.deepEqual(consumed.sessions.map((s) => s.id), ["a"], "first listCatalog consumes one-shot warm result");
+  assert.equal(catalogScans, 1, "unchanged warm handoff avoids an additional catalog scan");
+  assert.equal(scans, 1);
+
+  // Add a second file between first and second consumption: second listCatalog() runs a fresh scan
+  // because warm handoff is strictly one-shot, and unchanged a.jsonl warm-hits scanCache.
   const fileB = path.join(sessDir, "b.jsonl");
   await writeFile(fileB, makeSessionContent({ id: "b", cwd: base, prompt: "Added later" }));
   await delay(40);
 
-  fakeNow += WARM_RESULT_TTL_MS; // Exactly at 5s boundary -> still valid
-  const consumed = await history.listCatalog();
-  assert.deepEqual(consumed.sessions.map((s) => s.id), ["a"], "first listCatalog consumes one-shot warm result");
-  assert.equal(scans, 1);
-
   const secondList = await history.listCatalog();
   assert.deepEqual(secondList.sessions.map((s) => s.id).sort(), ["a", "b"], "warm handoff is strictly one-shot");
+  assert.equal(catalogScans, 2, "second listCatalog runs a fresh scan after one-shot consumption");
   assert.equal(scans, 2, "only new file b.jsonl scanned; unchanged a.jsonl warm-hit scanCache");
+
+  // 1b. Adding a new file AFTER warm() and BEFORE first listCatalog() must be immediately visible.
+  await history.warm();
+  assert.equal(catalogScans, 3);
+  assert.equal(scans, 2);
+  const fileBeforeFirst = path.join(sessDir, "b-before-first.jsonl");
+  await writeFile(fileBeforeFirst, makeSessionContent({ id: "b-before-first", cwd: base, prompt: "Added before first read" }));
+  await delay(40);
+
+  const immediateFirst = await history.listCatalog();
+  assert.equal(immediateFirst.complete, true);
+  assert.deepEqual(
+    immediateFirst.sessions.map((s) => s.id).sort(),
+    ["a", "b", "b-before-first"],
+    "new file created after warm() and before first listCatalog() must be immediately visible",
+  );
+  assert.equal(catalogScans, 4);
+  assert.equal(scans, 3, "only the newly added file is read; prior unchanged files warm-hit scanCache");
+  await rm(fileBeforeFirst);
+  await delay(40);
 
   // 2. Slow boot exceeding 5s expires warmResult and reuses validated scanCache (0 unchanged-file reads).
   const slowScans = [];
@@ -1582,4 +1607,503 @@ test("complete scan preserves hiddenPathKeys across malformed-header omissions u
   const afterDeletion = await history.listCatalog();
   assert.equal(afterDeletion.complete, true);
   assert.equal(history.hiddenPathKeys().size, 0);
+});
+
+test("warm() discovery freshness detects external additions, replacements, removals, root swaps, and empty-dir transitions in flat and per-project layouts", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-warm-freshness-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const workCwd = path.join(base, "work");
+  await mkdir(workCwd);
+
+  // --- A. Flat layout (including empty root, replacements, removals, and root swap/symlink repoint) ---
+  const emptyFlat = path.join(base, "empty-flat");
+  await mkdir(emptyFlat);
+  await delay(40);
+
+  let emptyFlatCatalogScans = 0;
+  const emptyFlatHistory = createSessionHistory({
+    root: emptyFlat,
+    customDir: emptyFlat,
+    findOpen: () => null,
+    resume: () => null,
+    scanHooks: { onScanStart: () => { emptyFlatCatalogScans += 1; } },
+  });
+  const emptyWarmed = await emptyFlatHistory.warm();
+  assert.equal(emptyWarmed?.complete, true);
+  assert.deepEqual(emptyWarmed?.sessions, []);
+  assert.equal(emptyFlatCatalogScans, 1);
+
+  // Unchanged empty root uses warm handoff (0 extra catalog scans), then expires one-shot.
+  const emptyFirst = await emptyFlatHistory.listCatalog();
+  assert.equal(emptyFirst.complete, true);
+  assert.deepEqual(emptyFirst.sessions, []);
+  assert.equal(emptyFlatCatalogScans, 1, "unchanged empty root reuses warm handoff");
+  const emptySecond = await emptyFlatHistory.listCatalog();
+  assert.equal(emptySecond.complete, true);
+  assert.equal(emptyFlatCatalogScans, 2, "empty root warm handoff is one-shot");
+
+  // Warm empty root, then add first session immediately (without delay) -> visible on first read.
+  await emptyFlatHistory.warm();
+  assert.equal(emptyFlatCatalogScans, 3);
+  const firstFlatFile = path.join(emptyFlat, "first.jsonl");
+  await writeFile(firstFlatFile, makeSessionContent({ id: "first", cwd: workCwd, prompt: "First in empty root" }));
+  const afterFirstAdd = await emptyFlatHistory.listCatalog();
+  assert.equal(afterFirstAdd.complete, true);
+  assert.deepEqual(afterFirstAdd.sessions.map((s) => s.id), ["first"]);
+  assert.equal(emptyFlatCatalogScans, 4);
+
+  // Warm with 1 session, then atomically replace it and remove another -> detected immediately.
+  await delay(40);
+  const flatScans = [];
+  let flatCatalogScans = 0;
+  const flatHistory = createSessionHistory({
+    root: emptyFlat,
+    customDir: emptyFlat,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => flatScans.push(path.basename(file)),
+    scanHooks: { onScanStart: () => { flatCatalogScans += 1; } },
+  });
+  await flatHistory.warm();
+  assert.equal(flatCatalogScans, 1);
+  assert.deepEqual(flatScans, ["first.jsonl"]);
+  flatScans.length = 0;
+
+  const replacementTmp = path.join(base, "replacement.tmp");
+  await writeFile(replacementTmp, makeSessionContent({ id: "first-replaced", cwd: workCwd, prompt: "Atomically replaced" }));
+  await rename(replacementTmp, firstFlatFile);
+  const afterAtomicReplace = await flatHistory.listCatalog();
+  assert.equal(afterAtomicReplace.complete, true);
+  assert.deepEqual(afterAtomicReplace.sessions.map((s) => s.id), ["first-replaced"]);
+  assert.equal(flatCatalogScans, 2);
+
+  // Root deleted/unmounted after warm() -> never returns stale complete: true; recovers with 0 rescans.
+  await delay(40);
+  await flatHistory.warm();
+  flatScans.length = 0;
+  const movedRoot = path.join(base, "empty-flat-moved");
+  await rename(emptyFlat, movedRoot);
+  const missingRoot = await flatHistory.listCatalog();
+  assert.equal(missingRoot.complete, false);
+  assert.deepEqual(missingRoot.sessions, []);
+  await rename(movedRoot, emptyFlat);
+  const recoveredRoot = await flatHistory.listCatalog();
+  assert.equal(recoveredRoot.complete, true);
+  assert.deepEqual(recoveredRoot.sessions.map((s) => s.id), ["first-replaced"]);
+  assert.deepEqual(flatScans, [], "unchanged file warm-hits scanCache on recovery");
+
+  // Root replaced with a brand-new directory at the same path after warm() -> detected via inode change.
+  await delay(40);
+  await flatHistory.warm();
+  const oldRootBackup = path.join(base, "empty-flat-old");
+  await rename(emptyFlat, oldRootBackup);
+  await mkdir(emptyFlat);
+  await writeFile(path.join(emptyFlat, "swapped.jsonl"), makeSessionContent({ id: "swapped", cwd: workCwd, prompt: "New root" }));
+  const afterRootReplace = await flatHistory.listCatalog();
+  assert.equal(afterRootReplace.complete, true);
+  assert.deepEqual(afterRootReplace.sessions.map((s) => s.id), ["swapped"]);
+
+  // Symlinked configured root repointed to another directory after warm() -> detected via canonicalRoot check.
+  const targetA = path.join(base, "link-target-a");
+  const targetB = path.join(base, "link-target-b");
+  const rootLink = path.join(base, "root-link");
+  await mkdir(targetA);
+  await mkdir(targetB);
+  await writeFile(path.join(targetA, "ta.jsonl"), makeSessionContent({ id: "ta", cwd: workCwd, prompt: "Target A" }));
+  await writeFile(path.join(targetB, "tb.jsonl"), makeSessionContent({ id: "tb", cwd: workCwd, prompt: "Target B" }));
+  await symlink(targetA, rootLink, process.platform === "win32" ? "junction" : "dir");
+  await delay(40);
+
+  const linkedHistory = createSessionHistory({
+    root: rootLink,
+    customDir: rootLink,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  assert.deepEqual((await linkedHistory.warm())?.sessions.map((s) => s.id), ["ta"]);
+  await rm(rootLink);
+  await symlink(targetB, rootLink, process.platform === "win32" ? "junction" : "dir");
+  const afterRepoint = await linkedHistory.listCatalog();
+  assert.equal(afterRepoint.complete, true);
+  assert.deepEqual(afterRepoint.sessions.map((s) => s.id), ["tb"]);
+
+  // --- B. Per-project layout (empty root, existing project, empty project, new project, removals, dir replacement) ---
+  const emptyProjRoot = path.join(base, "empty-proj-root");
+  await mkdir(emptyProjRoot);
+  await delay(40);
+
+  const emptyProjHistory = createSessionHistory({
+    root: emptyProjRoot,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  assert.deepEqual((await emptyProjHistory.warm())?.sessions, []);
+  const firstProjDir = path.join(emptyProjRoot, "--proj-first--");
+  await mkdir(firstProjDir);
+  await writeFile(path.join(firstProjDir, "p0.jsonl"), makeSessionContent({ id: "p0", cwd: workCwd, prompt: "First proj" }));
+  const fromEmptyProj = await emptyProjHistory.listCatalog();
+  assert.equal(fromEmptyProj.complete, true);
+  assert.deepEqual(fromEmptyProj.sessions.map((s) => s.id), ["p0"]);
+
+  const projRoot = path.join(base, "proj-root");
+  const projA = path.join(projRoot, "--proj-a--");
+  const projEmpty = path.join(projRoot, "--proj-empty--");
+  await mkdir(projA, { recursive: true });
+  await mkdir(projEmpty, { recursive: true });
+  await symlink(projA, path.join(projRoot, "--proj-a-link--"), process.platform === "win32" ? "junction" : "dir");
+  const projAFile1 = path.join(projA, "a1.jsonl");
+  await writeFile(projAFile1, makeSessionContent({ id: "a1", cwd: workCwd, prompt: "Proj A 1" }));
+  await delay(40);
+
+  const projScans = [];
+  let projCatalogScans = 0;
+  const projHistory = createSessionHistory({
+    root: projRoot,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => projScans.push(path.basename(file)),
+    scanHooks: { onScanStart: () => { projCatalogScans += 1; } },
+  });
+
+  // Unchanged per-project tree (including empty project dir + symlink alias) uses warm handoff with 0 extra scans.
+  await projHistory.warm();
+  assert.equal(projCatalogScans, 1);
+  assert.deepEqual(projScans, ["a1.jsonl"]);
+  projScans.length = 0;
+
+  const unchangedProj = await projHistory.listCatalog();
+  assert.equal(unchangedProj.complete, true);
+  assert.deepEqual(unchangedProj.sessions.map((s) => s.id), ["a1"]);
+  assert.equal(projCatalogScans, 1, "unchanged per-project tree reuses warm handoff without extra scan");
+  assert.deepEqual(projScans, []);
+
+  // Second listCatalog runs fresh scan (one-shot) with 0 file rescans.
+  const oneShotSecond = await projHistory.listCatalog();
+  assert.equal(oneShotSecond.complete, true);
+  assert.equal(projCatalogScans, 2);
+  assert.deepEqual(projScans, []);
+
+  // 1) New file added inside existing project dir after warm().
+  await projHistory.warm();
+  assert.equal(projCatalogScans, 3);
+  projScans.length = 0;
+  const projAFile2 = path.join(projA, "a2.jsonl");
+  await writeFile(projAFile2, makeSessionContent({ id: "a2", cwd: workCwd, prompt: "Proj A 2" }));
+  const afterExistingProjAdd = await projHistory.listCatalog();
+  assert.equal(afterExistingProjAdd.complete, true);
+  assert.deepEqual(afterExistingProjAdd.sessions.map((s) => s.id).sort(), ["a1", "a2"]);
+  assert.equal(projCatalogScans, 4);
+  assert.deepEqual(projScans, ["a2.jsonl"], "only new file in existing project dir is scanned");
+
+  // 2) New file added inside previously EMPTY project dir after warm().
+  await delay(40);
+  await projHistory.warm();
+  assert.equal(projCatalogScans, 5);
+  projScans.length = 0;
+  const projEmptyFile = path.join(projEmpty, "e1.jsonl");
+  await writeFile(projEmptyFile, makeSessionContent({ id: "e1", cwd: workCwd, prompt: "In empty project" }));
+  const afterEmptyProjAdd = await projHistory.listCatalog();
+  assert.equal(afterEmptyProjAdd.complete, true);
+  assert.deepEqual(afterEmptyProjAdd.sessions.map((s) => s.id).sort(), ["a1", "a2", "e1"]);
+  assert.equal(projCatalogScans, 6);
+  assert.deepEqual(projScans, ["e1.jsonl"], "empty project dir stamp catches first session added there");
+
+  // 3) Brand-new project directory created after warm().
+  await delay(40);
+  await projHistory.warm();
+  assert.equal(projCatalogScans, 7);
+  projScans.length = 0;
+  const projNew = path.join(projRoot, "--proj-new--");
+  await mkdir(projNew);
+  const projNewFile = path.join(projNew, "n1.jsonl");
+  await writeFile(projNewFile, makeSessionContent({ id: "n1", cwd: workCwd, prompt: "New project dir" }));
+  const afterNewProjDir = await projHistory.listCatalog();
+  assert.equal(afterNewProjDir.complete, true);
+  assert.deepEqual(afterNewProjDir.sessions.map((s) => s.id).sort(), ["a1", "a2", "e1", "n1"]);
+  assert.equal(projCatalogScans, 8);
+  assert.deepEqual(projScans, ["n1.jsonl"]);
+
+  // 4) File removed inside existing project dir after warm().
+  await delay(40);
+  await projHistory.warm();
+  projScans.length = 0;
+  await rm(projAFile2);
+  const afterFileRemove = await projHistory.listCatalog();
+  assert.equal(afterFileRemove.complete, true);
+  assert.deepEqual(afterFileRemove.sessions.map((s) => s.id).sort(), ["a1", "e1", "n1"]);
+  assert.deepEqual(projScans, [], "file removal does not rescan remaining cached files");
+
+  // 5) Entire project dir removed after warm().
+  await delay(40);
+  await projHistory.warm();
+  projScans.length = 0;
+  await rm(projNew, { recursive: true });
+  const afterDirRemove = await projHistory.listCatalog();
+  assert.equal(afterDirRemove.complete, true);
+  assert.deepEqual(afterDirRemove.sessions.map((s) => s.id).sort(), ["a1", "e1"]);
+  assert.deepEqual(projScans, []);
+
+  // 6) Existing project dir replaced at same path after warm().
+  await delay(40);
+  await projHistory.warm();
+  projScans.length = 0;
+  const projEmptyBackup = path.join(base, "proj-empty-backup");
+  await rename(projEmpty, projEmptyBackup);
+  await mkdir(projEmpty);
+  await writeFile(path.join(projEmpty, "e2.jsonl"), makeSessionContent({ id: "e2", cwd: workCwd, prompt: "Replaced dir" }));
+  const afterDirReplace = await projHistory.listCatalog();
+  assert.equal(afterDirReplace.complete, true);
+  assert.deepEqual(afterDirReplace.sessions.map((s) => s.id).sort(), ["a1", "e2"]);
+  assert.deepEqual(projScans, ["e2.jsonl"]);
+});
+
+test("warm() handoff rejects failed freshness checks, including unreadable directories, without returning stale complete results", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-warm-fail-"));
+  const projRoot = path.join(base, "sessions");
+  const projA = path.join(projRoot, "--proj-a--");
+  const projB = path.join(projRoot, "--proj-b--");
+  await mkdir(projA, { recursive: true });
+  await mkdir(projB, { recursive: true });
+  t.after(async () => {
+    await chmod(projRoot, 0o755).catch(() => {});
+    await chmod(projB, 0o755).catch(() => {});
+    await rm(base, { recursive: true, force: true });
+  });
+
+  await writeFile(path.join(projA, "a.jsonl"), makeSessionContent({ id: "a", cwd: base, prompt: "Alpha" }));
+  await writeFile(path.join(projB, "b.jsonl"), makeSessionContent({ id: "b", cwd: base, prompt: "Beta" }));
+  await delay(40);
+
+  // 1. Platform-independent freshness check failure falls back cleanly to a fresh scan with 0 rescans.
+  let catalogScans = 0;
+  let shouldFailCheck = true;
+  const scanned = [];
+  const history = createSessionHistory({
+    root: projRoot,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scanned.push(path.basename(file)),
+    scanHooks: {
+      onScanStart: () => { catalogScans += 1; },
+      onBeforeWarmCheck: () => {
+        if (shouldFailCheck) {
+          shouldFailCheck = false;
+          throw new Error("simulated stat failure");
+        }
+      },
+    },
+  });
+  const warmed = await history.warm();
+  assert.equal(warmed?.complete, true);
+  assert.equal(catalogScans, 1);
+  scanned.length = 0;
+
+  const afterInjectedFail = await history.listCatalog();
+  assert.equal(afterInjectedFail.complete, true);
+  assert.deepEqual(afterInjectedFail.sessions.map((s) => s.id).sort(), ["a", "b"]);
+  assert.equal(catalogScans, 2, "failed freshness check must fall back to a fresh scan");
+  assert.deepEqual(scanned, [], "fallback scan warm-hits unchanged files");
+
+  // 2. Real unreadable project directory or root after warm() returns complete: false and recovers cleanly.
+  if (canEnforceChmod) {
+    await history.warm();
+    await chmod(projB, 0o000);
+    const partialSubdir = await history.listCatalog();
+    assert.equal(partialSubdir.complete, false, "unreadable project dir after warm() must not serve stale complete result");
+    assert.deepEqual(partialSubdir.sessions.map((s) => s.id), ["a"]);
+    await chmod(projB, 0o755);
+    scanned.length = 0;
+    const recoveredSubdir = await history.listCatalog();
+    assert.equal(recoveredSubdir.complete, true);
+    assert.deepEqual(recoveredSubdir.sessions.map((s) => s.id).sort(), ["a", "b"]);
+    assert.deepEqual(scanned, [], "recovery after unreadable project dir warm-hits unchanged files");
+
+    await delay(40);
+    await history.warm();
+    await chmod(projRoot, 0o000);
+    const unreadableRoot = await history.listCatalog();
+    assert.equal(unreadableRoot.complete, false, "unreadable root after warm() must not serve stale complete result");
+    assert.deepEqual(unreadableRoot.sessions, []);
+    await chmod(projRoot, 0o755);
+    scanned.length = 0;
+    const recoveredRoot = await history.listCatalog();
+    assert.equal(recoveredRoot.complete, true);
+    assert.deepEqual(recoveredRoot.sessions.map((s) => s.id).sort(), ["a", "b"]);
+    assert.deepEqual(scanned, [], "recovery after unreadable root warm-hits unchanged files");
+  }
+});
+
+test("warm() handoff coalesces simultaneous consumers and guards against invalidation, expiry, or drift during awaited validation", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-warm-race-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  await mkdir(sessDir);
+  const fileA = path.join(sessDir, "a.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Initial A" }));
+  await delay(40);
+
+  // 1. Many simultaneous consumers coalesce onto one healthy warm check with 0 extra catalog scans.
+  const gate1 = createGate();
+  let checkCount1 = 0;
+  let scanCount1 = 0;
+  const h1 = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+    scanHooks: {
+      onScanStart: () => { scanCount1 += 1; },
+      onBeforeWarmCheck: async () => {
+        checkCount1 += 1;
+        await gate1.wait();
+      },
+    },
+  });
+  await h1.warm();
+  assert.equal(scanCount1, 1);
+
+  const consumers1 = [
+    h1.listCatalog(),
+    h1.listCatalog(),
+    h1.listCatalog(),
+    h1.listCatalog(),
+    h1.list(),
+  ];
+  await gate1.reached;
+  gate1.release();
+  const [c1, c2, c3, c4, c5] = await Promise.all(consumers1);
+  assert.equal(checkCount1, 1, "simultaneous consumers share one warm freshness check");
+  assert.equal(scanCount1, 1, "healthy coalesced warm handoff performs zero extra catalog scans");
+  assert.deepEqual(c1.sessions.map((s) => s.id), ["a"]);
+  assert.deepEqual(c2, c1);
+  assert.deepEqual(c3, c1);
+  assert.deepEqual(c4, c1);
+  assert.deepEqual(c5, c1.sessions);
+  c1.sessions[0].title = "MUTATED";
+  assert.equal(c2.sessions[0].title, "Initial A", "each coalesced consumer receives an independent clone");
+
+  // One-shot guarantee: next listCatalog after the coalesced wave runs a fresh scan.
+  await h1.listCatalog();
+  assert.equal(scanCount1, 2);
+
+  // 2. Many simultaneous consumers when disk drifted share one check and one single fresh scan.
+  const gate2 = createGate();
+  let checkCount2 = 0;
+  let scanCount2 = 0;
+  const fileScans2 = [];
+  const h2 = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => fileScans2.push(path.basename(file)),
+    scanHooks: {
+      onScanStart: () => { scanCount2 += 1; },
+      onBeforeWarmCheck: async () => {
+        checkCount2 += 1;
+        await gate2.wait();
+      },
+    },
+  });
+  await h2.warm();
+  assert.equal(scanCount2, 1);
+  fileScans2.length = 0;
+
+  const p2a = h2.listCatalog();
+  const p2b = h2.listCatalog();
+  const p2c = h2.listCatalog();
+  const p2d = h2.listCatalog();
+  await gate2.reached;
+  const fileB = path.join(sessDir, "b.jsonl");
+  await writeFile(fileB, makeSessionContent({ id: "b", cwd: base, prompt: "Added during check" }));
+  gate2.release();
+  const driftedResults = await Promise.all([p2a, p2b, p2c, p2d]);
+  assert.equal(checkCount2, 1, "simultaneous consumers share one check before fallback");
+  assert.equal(scanCount2, 2, "failed warm check falls back to exactly one shared fresh scan");
+  assert.deepEqual(fileScans2, ["b.jsonl"], "shared fallback scan reads only the new file");
+  for (const res of driftedResults) {
+    assert.equal(res.complete, true);
+    assert.deepEqual(res.sessions.map((s) => s.id).sort(), ["a", "b"]);
+  }
+  await rm(fileB);
+  await delay(40);
+
+  // 3. Invalidation during awaited validation (both before and after stat match) rejects warm handoff,
+  //    never lets pre-invalidation results leak, and coalesces with new-generation callers.
+  const gate3 = createGate();
+  let scanCount3 = 0;
+  const h3 = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+    scanHooks: {
+      onScanStart: () => { scanCount3 += 1; },
+      onAfterWarmCheck: async () => {
+        // Stamps already matched on disk, then invalidate() fires before handoff completes.
+        await gate3.wait();
+      },
+    },
+  });
+  await h3.warm();
+  assert.equal(scanCount3, 1);
+
+  const oldGenA = h3.listCatalog();
+  const oldGenB = h3.listCatalog();
+  await gate3.reached;
+  await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Initial A", name: "Post-Invalidation Title" }));
+  h3.invalidate([fileA]);
+  const newGenC = h3.listCatalog();
+  gate3.release();
+  const [r3a, r3b, r3c] = await Promise.all([oldGenA, oldGenB, newGenC]);
+  assert.equal(r3a.sessions[0].title, "Post-Invalidation Title");
+  assert.equal(r3b.sessions[0].title, "Post-Invalidation Title");
+  assert.equal(r3c.sessions[0].title, "Post-Invalidation Title");
+  assert.equal(h3.findEntry(fileA)?.title, "Post-Invalidation Title");
+  assert.ok(scanCount3 >= 2 && scanCount3 <= 3, `expected bounded post-invalidation scan count, got ${scanCount3}`);
+
+  // 4. TTL expiry occurring during awaited validation also rejects the warm result.
+  await delay(40);
+  let clock4 = 50_000;
+  let scanCount4 = 0;
+  const gate4 = createGate();
+  const h4 = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+    now: () => clock4,
+    scanHooks: {
+      onScanStart: () => { scanCount4 += 1; },
+      onBeforeWarmCheck: async () => {
+        await gate4.wait();
+      },
+    },
+  });
+  await h4.warm();
+  assert.equal(scanCount4, 1);
+  const expiringRead = h4.listCatalog();
+  await gate4.reached;
+  clock4 += WARM_RESULT_TTL_MS + 1;
+  gate4.release();
+  const expiringRes = await expiringRead;
+  assert.equal(expiringRes.complete, true);
+  assert.equal(scanCount4, 2, "warm result expiring during validation must trigger a fresh scan");
+
+  // 5. Repeated warm() call after external creation detects drift and refreshes instead of peeking stale result.
+  const h5 = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  assert.deepEqual((await h5.warm())?.sessions.map((s) => s.id), ["a"]);
+  const fileC = path.join(sessDir, "c.jsonl");
+  await writeFile(fileC, makeSessionContent({ id: "c", cwd: base, prompt: "Before second warm" }));
+  const secondWarm = await h5.warm();
+  assert.equal(secondWarm?.complete, true);
+  assert.deepEqual(secondWarm?.sessions.map((s) => s.id).sort(), ["a", "c"]);
 });

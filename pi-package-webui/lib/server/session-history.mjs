@@ -9,6 +9,7 @@ import {
   scanSessionHistoryCatalog,
   sessionFolderMissing,
   validateSavedSessionTarget,
+  verifySessionHistoryDiscoveryStamp,
 } from "./session-history-scanner.mjs";
 
 export const HISTORY_CACHE_VERSION = 1;
@@ -354,6 +355,7 @@ export function createSessionHistory({
   const preLoadInvalidatedKeys = new Set();
   let activeScan = null;
   let warmResult = null;
+  let activeWarmCheck = null;
 
   function scheduleDiskCacheSave() {
     if (!cacheFile) return;
@@ -386,35 +388,92 @@ export function createSessionHistory({
     await diskCacheLoadPromise;
   }
 
-  function consumeWarmResult() {
+  function isWarmCandidateEligible(candidate) {
+    if (!candidate) return false;
+    const age = now() - candidate.completedAt;
+    return (
+      candidate.generation === mutationGeneration &&
+      Boolean(candidate.result?.complete) &&
+      Boolean(candidate.discoveryStamp) &&
+      age >= 0 &&
+      age <= warmTtlMs
+    );
+  }
+
+  function takeEligibleWarmResult() {
     if (!warmResult) return null;
     const candidate = warmResult;
     warmResult = null;
-    const age = now() - candidate.completedAt;
-    if (
-      candidate.generation !== mutationGeneration ||
-      !candidate.result?.complete ||
-      age < 0 ||
-      age > warmTtlMs
-    ) {
-      return null;
-    }
-    return cloneCatalogResult(candidate.result);
+    return isWarmCandidateEligible(candidate) ? candidate : null;
   }
 
-  function peekFreshWarmResult() {
+  async function verifyWarmCandidate(candidate) {
+    const fresh = await verifySessionHistoryDiscoveryStamp(candidate.discoveryStamp, scanHooks);
+    if (!fresh || candidate.generation !== mutationGeneration) {
+      return false;
+    }
+    const age = now() - candidate.completedAt;
+    return age >= 0 && age <= warmTtlMs;
+  }
+
+  /**
+   * Validate and consume the one-shot `warm()` handoff. Simultaneous callers at
+   * the same `mutationGeneration` coalesce onto one in-flight freshness check;
+   * any disk change, check error, TTL expiry, or invalidation during the check
+   * discards the handoff so callers fall back to a shared fresh scan.
+   */
+  async function consumeWarmResult() {
+    if (activeWarmCheck && activeWarmCheck.generation === mutationGeneration) {
+      const outcome = await activeWarmCheck.promise;
+      if (outcome.ok && outcome.generation === mutationGeneration) {
+        return cloneCatalogResult(outcome.result);
+      }
+      return null;
+    }
+    const candidate = takeEligibleWarmResult();
+    if (!candidate) return null;
+    const record = {
+      generation: candidate.generation,
+      promise: null,
+    };
+    const promise = (async () => {
+      const fresh = await verifyWarmCandidate(candidate);
+      if (!fresh || candidate.generation !== mutationGeneration) {
+        return { ok: false, generation: candidate.generation, result: null };
+      }
+      return { ok: true, generation: candidate.generation, result: candidate.result };
+    })().finally(() => {
+      if (activeWarmCheck === record) activeWarmCheck = null;
+    });
+    record.promise = promise;
+    activeWarmCheck = record;
+    const outcome = await promise;
+    if (outcome.ok && outcome.generation === mutationGeneration) {
+      return cloneCatalogResult(outcome.result);
+    }
+    return null;
+  }
+
+  async function peekFreshWarmResult() {
+    if (activeWarmCheck && activeWarmCheck.generation === mutationGeneration) {
+      const outcome = await activeWarmCheck.promise;
+      if (outcome.ok && outcome.generation === mutationGeneration) {
+        return cloneCatalogResult(outcome.result);
+      }
+      return null;
+    }
     if (!warmResult) return null;
-    const age = now() - warmResult.completedAt;
-    if (
-      warmResult.generation !== mutationGeneration ||
-      !warmResult.result?.complete ||
-      age < 0 ||
-      age > warmTtlMs
-    ) {
+    const candidate = warmResult;
+    if (!isWarmCandidateEligible(candidate)) {
       warmResult = null;
       return null;
     }
-    return cloneCatalogResult(warmResult.result);
+    const fresh = await verifyWarmCandidate(candidate);
+    if (!fresh || candidate.generation !== mutationGeneration) {
+      if (warmResult === candidate) warmResult = null;
+      return null;
+    }
+    return cloneCatalogResult(candidate.result);
   }
 
   function startScan({ initiatedByWarm }) {
@@ -447,6 +506,7 @@ export function createSessionHistory({
         get size() { return workingCache.size; },
       };
       let mutated = false;
+      let discoveryStamp = null;
       const result = await scanSessionHistoryCatalog({
         root,
         customDir,
@@ -456,6 +516,7 @@ export function createSessionHistory({
         onCacheMutation: () => { mutated = true; },
         isStale: () => scanGeneration !== mutationGeneration,
         hooks: scanHooks,
+        onDiscoveryStamp: initiatedByWarm ? (stamp) => { discoveryStamp = stamp; } : undefined,
       });
       if (scanGeneration !== mutationGeneration) {
         return { stale: true, generation: scanGeneration, result: null };
@@ -486,8 +547,8 @@ export function createSessionHistory({
       if (diskCacheDirty && result.complete) diskCacheDirty = false;
       if (shouldSave) scheduleDiskCacheSave();
       if (record.initiatedByWarm && !record.consumedByList) {
-        warmResult = result.complete
-          ? { generation: scanGeneration, completedAt: now(), result }
+        warmResult = result.complete && discoveryStamp
+          ? { generation: scanGeneration, completedAt: now(), result, discoveryStamp }
           : null;
       }
       return { stale: false, generation: scanGeneration, result };
@@ -567,20 +628,23 @@ export function createSessionHistory({
    * `hiddenPaths` server-only.
    */
   async function listCatalog() {
-    const warmed = consumeWarmResult();
-    if (warmed) return warmed;
-
     let staleWaits = 0;
     for (let attempt = 1; ; attempt += 1) {
+      if (warmResult || activeWarmCheck) {
+        const warmed = await consumeWarmResult();
+        if (warmed) return warmed;
+      }
       while (activeScan && activeScan.generation !== mutationGeneration) {
         if (staleWaits >= MAX_SCAN_ATTEMPTS) {
           throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
         }
         staleWaits += 1;
         await activeScan.promise.catch(() => {});
+        if (warmResult || activeWarmCheck) {
+          const warmedAfterWait = await consumeWarmResult();
+          if (warmedAfterWait) return warmedAfterWait;
+        }
       }
-      const warmedAfterWait = consumeWarmResult();
-      if (warmedAfterWait) return warmedAfterWait;
 
       let scan;
       if (activeScan && activeScan.generation === mutationGeneration) {
@@ -602,34 +666,39 @@ export function createSessionHistory({
   /**
    * Best-effort startup warmup. Shares an in-flight scan at the current
    * generation or caches its complete result for one `list()`/`listCatalog()`
-   * handoff within `warmTtlMs` (5 s). Never rejects unhandled and never lets a
-   * superseded result replace a newer catalog.
+   * handoff within `warmTtlMs` (5 s) when discovery stamps remain unchanged.
+   * Never rejects unhandled and never lets a superseded result replace a newer
+   * catalog.
    */
   async function warm() {
-    const existing = peekFreshWarmResult();
-    if (existing) return existing;
-
     try {
+      if (warmResult || activeWarmCheck) {
+        const existing = await peekFreshWarmResult();
+        if (existing) return existing;
+      }
+
       let waits = 0;
       while (activeScan && activeScan.generation !== mutationGeneration) {
         if (waits >= MAX_SCAN_ATTEMPTS) return null;
         waits += 1;
         await activeScan.promise.catch(() => {});
+        if (warmResult || activeWarmCheck) {
+          const afterWait = await peekFreshWarmResult();
+          if (afterWait) return afterWait;
+        }
       }
-      const afterWait = peekFreshWarmResult();
-      if (afterWait) return afterWait;
 
       const scan = activeScan && activeScan.generation === mutationGeneration
         ? activeScan
         : startScan({ initiatedByWarm: true });
       const outcome = await scan.promise;
       if (outcome.stale || outcome.generation !== mutationGeneration) {
-        warmResult = null;
+        if (warmResult?.generation === scan.generation) warmResult = null;
         return null;
       }
       return cloneCatalogResult(outcome.result);
     } catch {
-      warmResult = null;
+      if (warmResult?.generation === mutationGeneration) warmResult = null;
       return null;
     }
   }
@@ -702,6 +771,7 @@ export function createSessionHistory({
     invalidate(sessionPaths = [], { deleted = false } = {}) {
       mutationGeneration += 1;
       warmResult = null;
+      activeWarmCheck = null;
       const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
       if (!keys.size) return;
       if (deleted === true) {
