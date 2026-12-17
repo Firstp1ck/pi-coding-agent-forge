@@ -51,12 +51,86 @@ export function normalizeScopedOpenMember(value, seenIds = new Set()) {
   };
 }
 
+function normalizeClearEntry(key, entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return null;
+  const saved = normalizeSavedIdentity(entry);
+  if (!saved || saved.key !== key) return null;
+  const placeCleared = entry.placeCleared === true;
+  const pinCleared = entry.pinCleared === true;
+  if (!placeCleared && !pinCleared) return null;
+  return {
+    kind: "saved",
+    sessionId: saved.sessionId,
+    path: saved.path,
+    pathKey: saved.pathKey,
+    placeCleared,
+    pinCleared,
+  };
+}
+
+/**
+ * Captures explicit negative decisions (`place: "settled"` / `pinOrder: null`)
+ * separately from workspace membership so they survive named/automatic snapshots,
+ * workspace switches, and restarts without copying Settled rows into membership.
+ */
+function captureExplicitClears(workingCopy, capturedRecords) {
+  const clears = new Map();
+  const inherited = workingCopy?.explicitClears || {};
+  for (const [key, entry] of Object.entries(inherited)) {
+    const normalized = normalizeClearEntry(key, entry);
+    if (normalized) clears.set(key, normalized);
+  }
+
+  const workingRecords = workingCopy?.records || {};
+  for (const [key, record] of Object.entries(workingRecords)) {
+    if (!record || record.kind !== "saved") continue;
+    const saved = normalizeSavedIdentity(record);
+    if (!saved || saved.key !== key) continue;
+    const prev = clears.get(key) || null;
+    const placeCleared = record.place === "settled"
+      ? true
+      : record.place === "top"
+        ? false
+        : prev?.placeCleared === true;
+    const pinCleared = record.pinOrder === null
+      ? true
+      : (Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0)
+        ? false
+        : prev?.pinCleared === true;
+
+    const inCaptured = Object.hasOwn(capturedRecords, key);
+    const needPlaceClear = placeCleared && (!inCaptured || capturedRecords[key]?.place !== "settled");
+    const needPinClear = pinCleared && (!inCaptured || capturedRecords[key]?.pinOrder !== null);
+
+    if (needPlaceClear || needPinClear) {
+      clears.set(key, {
+        kind: "saved",
+        sessionId: saved.sessionId,
+        path: saved.path,
+        pathKey: saved.pathKey,
+        placeCleared: needPlaceClear,
+        pinCleared: needPinClear,
+      });
+    } else {
+      clears.delete(key);
+    }
+  }
+
+  const result = {};
+  for (const key of [...clears.keys()].sort()) {
+    result[key] = clears.get(key);
+  }
+  return result;
+}
+
 /**
  * Captures the outgoing workspace snapshot from the active working copy and
  * server-confirmed open members:
  * - Includes all Unsettled rows (both open and saved-only) and all pins in order.
  * - Includes Working and pending-input terminals in the active set.
  * - Excludes unpinned Settled terminals and never copies unpinned Settled history.
+ * - Preserves explicit clears (`pinOrder: null`, `place: "settled"`) separately
+ *   from membership so legacy migration never resurrects cleared choices.
  * - Accepts only a boolean `hasLocalDraftsHint` (never stores draft text or refs).
  * - Preserves all open members without 30-tab truncation.
  */
@@ -110,15 +184,105 @@ export function captureWorkspaceSnapshot({
     capturedRecords[key] = structuredClone(record);
   }
 
+  const explicitClears = captureExplicitClears(workingCopy, capturedRecords);
+
   return {
     originWorkspaceId: workingCopy?.workspaceId || null,
     hasLocalDraftsHint: Boolean(hasLocalDraftsHint),
     records: capturedRecords,
+    explicitClears,
     openMembers: capturedOpenMembers,
     openMemberKeys: [...capturedOpenKeys],
     groups: capturedGroups,
     activeTabId: normalizedActiveTabId,
   };
+}
+
+function canonicalMemberProjection(member) {
+  return {
+    id: member.id,
+    title: member.title ?? null,
+    titleSource: member.titleSource ?? null,
+    cwd: member.cwd,
+    workspaceKind: member.workspaceKind ?? null,
+    noProjectId: member.noProjectId ?? null,
+    conversationStarted: member.conversationStarted === true,
+    sessionFile: member.sessionFile ?? null,
+    sessionId: member.sessionId ?? null,
+    index: member.index ?? null,
+    liveToken: member.liveToken ?? null,
+  };
+}
+
+function canonicalRecordProjection(record) {
+  const identity = record.kind === "saved"
+    ? { kind: "saved", sessionId: record.sessionId, pathKey: record.pathKey }
+    : {
+        kind: "transient",
+        token: record.token,
+        boot: record.boot,
+        tabId: record.tabId,
+        createdAt: record.createdAt,
+        generation: record.generation,
+      };
+  return {
+    ...identity,
+    place: record.place ?? null,
+    pinOrder: record.pinOrder === undefined ? null : record.pinOrder,
+    mark: record.mark
+      ? { boot: record.mark.boot, serial: record.mark.serial, at: record.mark.at ?? null }
+      : null,
+  };
+}
+
+function canonicalSnapshotForComparison(snapshot) {
+  const seenTabIds = new Set();
+  const normalizedMembers = (Array.isArray(snapshot?.openMembers) ? snapshot.openMembers : [])
+    .map((member) => normalizeScopedOpenMember(member, seenTabIds))
+    .filter(Boolean);
+  const retainedIds = new Set(normalizedMembers.map((member) => member.id));
+  const normalizedGroups = normalizeWorkspaceGroups(snapshot?.groups, retainedIds, { maxGroups: null, maxTabIds: null });
+  const normalizedActiveTabId = typeof snapshot?.activeTabId === "string" && retainedIds.has(snapshot.activeTabId)
+    ? snapshot.activeTabId
+    : null;
+
+  const records = {};
+  for (const key of Object.keys(snapshot?.records || {}).sort()) {
+    const rec = snapshot.records[key];
+    if (!rec) continue;
+    records[key] = canonicalRecordProjection(rec);
+  }
+
+  const explicitClears = {};
+  for (const key of Object.keys(snapshot?.explicitClears || {}).sort()) {
+    const entry = snapshot.explicitClears[key];
+    if (!entry) continue;
+    explicitClears[key] = {
+      placeCleared: entry.placeCleared === true,
+      pinCleared: entry.pinCleared === true,
+    };
+  }
+
+  return {
+    hasLocalDraftsHint: snapshot?.hasLocalDraftsHint === true,
+    activeTabId: normalizedActiveTabId,
+    openMembers: normalizedMembers.map(canonicalMemberProjection),
+    groups: normalizedGroups.map((group) => ({ title: group.title, tabIds: [...group.tabIds] })),
+    records,
+    explicitClears,
+  };
+}
+
+/**
+ * Compares two workspace snapshots semantically (normalized open members,
+ * groups, active tab, draft presence hint, membership records, and explicit
+ * clears) to determine whether an outgoing working copy still matches its
+ * saved named workspace baseline.
+ */
+export function snapshotsEqualForNamedBaseline(left, right) {
+  if (!left || !right) return false;
+  return JSON.stringify(canonicalSnapshotForComparison(left))
+    === JSON.stringify(canonicalSnapshotForComparison(right));
 }
 
 /**
@@ -190,16 +354,20 @@ export function buildLegacyV1Destination(v1Workspace) {
     legacyV1Only: true,
     hasLocalDraftsHint: false,
     records: {},
+    explicitClears: {},
     openMembers,
     groups: Array.isArray(v1Workspace.groups) ? structuredClone(v1Workspace.groups) : [],
     activeTabId: v1Workspace.activeTabId ?? null,
   };
 }
 
-function hasExplicitActiveChoice(record) {
-  if (!record) return false;
-  if (record.place === "top" || record.place === "settled") return true;
-  return Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0;
+function hasExplicitActiveChoice(activeWorkingCopy, key) {
+  const record = activeWorkingCopy?.records?.[key];
+  if (record) {
+    if (record.place === "top" || record.place === "settled") return true;
+    if (Number.isSafeInteger(record.pinOrder) && record.pinOrder > 0) return true;
+  }
+  return activeWorkingCopy?.explicitClears?.[key]?.placeCleared === true;
 }
 
 function normalizeHiddenPathKeys(hiddenPathKeys) {
@@ -230,7 +398,6 @@ export function computeInactiveOnlyTopIdentities({
   hiddenPathKeys = null,
 } = {}) {
   const hidden = normalizeHiddenPathKeys(hiddenPathKeys);
-  const activeRecords = activeWorkingCopy?.records || {};
   const excludedByKey = new Map();
 
   const collectFromRecords = (records) => {
@@ -239,7 +406,7 @@ export function computeInactiveOnlyTopIdentities({
       if (!record || record.kind !== "saved") continue;
       if (record.place !== "top") continue;
       if (hidden.has(record.pathKey)) continue;
-      if (hasExplicitActiveChoice(activeRecords[key])) continue;
+      if (hasExplicitActiveChoice(activeWorkingCopy, key)) continue;
       if (!excludedByKey.has(key)) {
         excludedByKey.set(key, {
           key,
@@ -284,8 +451,8 @@ export function evaluateSavedSidebarEligibility({
     return { eligible: false, reason: "hidden", activeRecord: null };
   }
   const activeRecord = activeWorkingCopy?.records?.[saved.key] || null;
-  if (hasExplicitActiveChoice(activeRecord)) {
-    return { eligible: true, reason: "active_choice", activeRecord: structuredClone(activeRecord) };
+  if (hasExplicitActiveChoice(activeWorkingCopy, saved.key)) {
+    return { eligible: true, reason: "active_choice", activeRecord: activeRecord ? structuredClone(activeRecord) : null };
   }
   const { keySet } = computeInactiveOnlyTopIdentities({
     activeWorkingCopy,
@@ -299,13 +466,21 @@ export function evaluateSavedSidebarEligibility({
   return { eligible: true, reason: "unassigned", activeRecord: null };
 }
 
-export function countDistinctRecords(state) {
-  let total = Object.keys(state?.activeWorkingCopy?.records || {}).length;
-  for (const named of Object.values(state?.namedWorkspaces || {})) {
-    total += Object.keys(named?.snapshot?.records || {}).length;
+function countScopeRecords(scope) {
+  const keys = new Set(Object.keys(scope?.records || {}));
+  for (const key of Object.keys(scope?.explicitClears || {})) {
+    keys.add(key);
   }
-  if (state?.automaticDraft?.snapshot?.records) {
-    total += Object.keys(state.automaticDraft.snapshot.records).length;
+  return keys.size;
+}
+
+export function countDistinctRecords(state) {
+  let total = countScopeRecords(state?.activeWorkingCopy);
+  for (const named of Object.values(state?.namedWorkspaces || {})) {
+    total += countScopeRecords(named?.snapshot);
+  }
+  if (state?.automaticDraft?.snapshot) {
+    total += countScopeRecords(state.automaticDraft.snapshot);
   }
   return total;
 }
