@@ -16,11 +16,22 @@ import {
 
 function recordKeyForOpenMember(member) {
   if (!member || typeof member !== "object") return null;
-  if (member.sessionFile && member.sessionId) {
+  const sessionFile = typeof member.sessionFile === "string" && member.sessionFile.trim()
+    ? member.sessionFile.trim()
+    : typeof member.state?.sessionFile === "string" && member.state.sessionFile.trim()
+      ? member.state.sessionFile.trim()
+      : "";
+  const sessionId = typeof member.sessionId === "string" && member.sessionId.trim()
+    ? member.sessionId.trim()
+    : typeof member.state?.sessionId === "string" && member.state.sessionId.trim()
+      ? member.state.sessionId.trim()
+      : "";
+  if (sessionFile && !sessionId) return null;
+  if (sessionFile && sessionId) {
     const saved = normalizeSavedIdentity({
       kind: "saved",
-      path: member.sessionFile,
-      sessionId: member.sessionId,
+      path: sessionFile,
+      sessionId,
     });
     if (saved) return saved.key;
   }
@@ -42,12 +53,15 @@ export function normalizeScopedOpenMember(value, seenIds = new Set()) {
   assertNoDraftData(value, "workspace open member");
   const base = normalizeWorkspaceTabDescriptor(value, seenIds);
   if (!base) return null;
-  const liveToken = typeof value.liveToken === "string" && value.liveToken.trim()
+  const pathOnly = isLegacyPathOnlyDescriptor(base);
+  // Path-only legacy entries cannot prove continuity, so never attach a transient liveToken.
+  const liveToken = !pathOnly && typeof value.liveToken === "string" && value.liveToken.trim()
     ? value.liveToken.trim().slice(0, 512)
     : undefined;
   return {
     ...base,
     ...(liveToken !== undefined ? { liveToken } : {}),
+    ...(pathOnly ? { legacyPathOnly: true } : {}),
   };
 }
 
@@ -312,7 +326,7 @@ export function buildV1Projection({ id, name, savedAt, snapshot }) {
       v1Digest: null,
     };
   }
-  const v1Tabs = openMembers.map(({ liveToken: _liveToken, ...rest }) => rest);
+  const v1Tabs = openMembers.map(({ liveToken: _liveToken, legacyPathOnly: _legacyPathOnly, ...rest }) => rest);
   const v1Workspace = {
     id,
     name,

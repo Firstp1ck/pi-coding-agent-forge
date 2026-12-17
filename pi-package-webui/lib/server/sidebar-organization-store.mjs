@@ -4,6 +4,7 @@ import {
   computeWorkspaceV1Digest,
   deleteWebuiWorkspace,
   inspectWebuiWorkspaces,
+  isLegacyPathOnlyDescriptor,
   saveWebuiWorkspace,
   verifyWebuiWorkspaceSnapshot,
 } from "../webui-workspaces.mjs";
@@ -174,14 +175,24 @@ function validateOpenMembersAndLayout(openMembers, groups, activeTabId, { allowL
     if (member.workspaceKind !== undefined && !isNonEmptyBoundedString(member.workspaceKind, 128)) return false;
     if (member.noProjectId !== undefined && !isNonEmptyBoundedString(member.noProjectId, 128)) return false;
     if (typeof member.conversationStarted !== "boolean") return false;
-    if (member.sessionFile !== undefined && !isNonEmptyBoundedString(member.sessionFile, 4096)) return false;
-    if (member.sessionId !== undefined && !isNonEmptyBoundedString(member.sessionId, 512)) return false;
+    if (member.sessionFile !== undefined && (!isNonEmptyBoundedString(member.sessionFile, 4096) || !member.sessionFile.trim())) return false;
+    if (member.sessionId !== undefined && (!isNonEmptyBoundedString(member.sessionId, 512) || !member.sessionId.trim())) return false;
     if (member.index !== undefined && (!Number.isSafeInteger(member.index) || member.index <= 0)) return false;
-    if (member.liveToken !== undefined && !isNonEmptyBoundedString(member.liveToken, 512)) return false;
-    if (member.legacyPathOnly !== undefined && (!allowLegacyPathOnlyFlag || typeof member.legacyPathOnly !== "boolean")) {
-      return false;
+    if (member.liveToken !== undefined && (!isNonEmptyBoundedString(member.liveToken, 512) || !member.liveToken.trim())) return false;
+    const normalized = normalizeScopedOpenMember(member, new Set());
+    if (!normalized) return false;
+    const pathOnly = isLegacyPathOnlyDescriptor(normalized);
+    if (pathOnly && member.liveToken !== undefined) return false;
+    if (member.legacyPathOnly !== undefined) {
+      if (!allowLegacyPathOnlyFlag || typeof member.legacyPathOnly !== "boolean") {
+        return false;
+      }
+      // Require persisted legacy markers to match actual path-only identity and
+      // never coexist with a scoped liveToken that could rebind private metadata.
+      if (member.legacyPathOnly !== pathOnly || member.liveToken !== undefined) {
+        return false;
+      }
     }
-    if (!normalizeScopedOpenMember(member, new Set())) return false;
     seenTabIds.add(member.id);
   }
 
@@ -228,7 +239,9 @@ function validateSnapshotShape(snapshot) {
   }
   if (!validateRecordsMap(snapshot.records)) return false;
   if (snapshot.explicitClears !== undefined && !validateExplicitClearsMap(snapshot.explicitClears)) return false;
-  if (!validateOpenMembersAndLayout(snapshot.openMembers, snapshot.groups, snapshot.activeTabId)) return false;
+  if (!validateOpenMembersAndLayout(snapshot.openMembers, snapshot.groups, snapshot.activeTabId, {
+    allowLegacyPathOnlyFlag: true,
+  })) return false;
   if (snapshot.openMemberKeys !== undefined) {
     if (!Array.isArray(snapshot.openMemberKeys)) return false;
     for (const key of snapshot.openMemberKeys) {
@@ -282,9 +295,19 @@ function validateStagedDestination(dest) {
   }
   if (dest.sourceNamedRevisionId !== null && !isNonEmptyBoundedString(dest.sourceNamedRevisionId, 128)) return false;
   if (typeof dest.legacyV1Only !== "boolean") return false;
+  if ((dest.targetKind === "legacy_v1") !== dest.legacyV1Only) return false;
   if (typeof dest.hasLocalDraftsHint !== "boolean") return false;
   if (!validateRecordsMap(dest.records)) return false;
   if (dest.explicitClears !== undefined && !validateExplicitClearsMap(dest.explicitClears)) return false;
+  if (dest.legacyV1Only) {
+    if (dest.revisionId !== null || dest.sourceNamedWorkspaceId !== null || dest.sourceNamedRevisionId !== null) {
+      return false;
+    }
+    if (dest.hasLocalDraftsHint !== false) return false;
+    if (Object.keys(dest.records).length > 0 || Object.keys(dest.explicitClears || {}).length > 0) {
+      return false;
+    }
+  }
   return validateOpenMembersAndLayout(dest.openMembers, dest.groups, dest.activeTabId, {
     allowLegacyPathOnlyFlag: true,
   });
@@ -401,7 +424,9 @@ function validatePersistedState(raw, expectedCatalogId) {
     if (wc.explicitClears !== undefined && !validateExplicitClearsMap(wc.explicitClears)) {
       return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy explicitClears" };
     }
-    if (!validateOpenMembersAndLayout(wc.openMembers, wc.groups, wc.activeTabId)) {
+    if (!validateOpenMembersAndLayout(wc.openMembers, wc.groups, wc.activeTabId, {
+      allowLegacyPathOnlyFlag: true,
+    })) {
       return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy layout" };
     }
     if (!isPlainObject(raw.namedWorkspaces)) {
@@ -3018,40 +3043,53 @@ export function createSidebarOrganizationStore({
     const targetId = normalizeWorkspaceId(id);
     if (!targetId) return null;
 
-    return runAdmittedOperation(async () => {
+    // Acquire storageFile lock before any v1 lock so pendingNamedSave is checked
+    // against current disk state and staging writes from concurrent stores cannot race.
+    return runSerializedWrite(async (workingState) => {
+      if (workingState.pendingNamedSave?.workspaceId === targetId) {
+        throw storeError(
+          409,
+          "NAMED_SAVE_IN_PROGRESS",
+          "Cannot delete named workspace while a save for it is pending recovery",
+          {
+            workspaceId: targetId,
+            revisionId: workingState.pendingNamedSave.revisionId,
+            operation: workingState.pendingNamedSave.operation,
+          },
+        );
+      }
+
       let deletedFromV1 = false;
-      const scopedExisting = state.namedWorkspaces[targetId] || null;
+      const scopedExisting = workingState.namedWorkspaces[targetId] || null;
       if (workspacesFile && (!scopedExisting || scopedExisting.v1Compatible === true)) {
         const removed = await deleteWebuiWorkspace(targetId, workspacesFile, { lockOptions: lockOptions() });
         deletedFromV1 = Boolean(removed);
       }
 
-      return runSerializedWrite(async (workingState) => {
-        const existedInScoped = Object.hasOwn(workingState.namedWorkspaces, targetId);
-        if (!existedInScoped && !deletedFromV1) {
-          return { commit: false, result: null };
-        }
-        if (existedInScoped) {
-          delete workingState.namedWorkspaces[targetId];
-        }
-        if (workingState.activeWorkingCopy.sourceNamedWorkspaceId === targetId) {
-          // Working copy stays completely intact, but is no longer backed by the deleted save.
-          workingState.activeWorkingCopy.sourceNamedRevisionId = null;
-          workingState.activeWorkingCopy.dirty = true;
-        }
-        workingState.revision += 1;
-        return {
-          commit: true,
-          nextState: workingState,
-          result: {
-            ok: true,
-            deletedId: targetId,
-            revision: workingState.revision,
-            activeWorkspaceId: workingState.activeWorkspaceId,
-            activationGeneration: workingState.activationGeneration,
-          },
-        };
-      }, { admitted: true });
+      const existedInScoped = Object.hasOwn(workingState.namedWorkspaces, targetId);
+      if (!existedInScoped && !deletedFromV1) {
+        return { commit: false, result: null };
+      }
+      if (existedInScoped) {
+        delete workingState.namedWorkspaces[targetId];
+      }
+      if (workingState.activeWorkingCopy.sourceNamedWorkspaceId === targetId) {
+        // Working copy stays completely intact, but is no longer backed by the deleted save.
+        workingState.activeWorkingCopy.sourceNamedRevisionId = null;
+        workingState.activeWorkingCopy.dirty = true;
+      }
+      workingState.revision += 1;
+      return {
+        commit: true,
+        nextState: workingState,
+        result: {
+          ok: true,
+          deletedId: targetId,
+          revision: workingState.revision,
+          activeWorkspaceId: workingState.activeWorkspaceId,
+          activationGeneration: workingState.activationGeneration,
+        },
+      };
     });
   }
 
