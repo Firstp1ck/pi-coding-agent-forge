@@ -1912,6 +1912,12 @@ let lastSidebarCatalogContextKey = "";
 let lastSidebarCatalogComplete = null;
 let lastLegacyImportAttemptKey = "";
 let lastSidebarOrgDriftRefreshAt = 0;
+const sidebarOrgDriftState = {
+  inFlight: false,
+  pending: null,
+  noProgressKey: "",
+  noProgressCount: 0,
+};
 let activeSidebarRenderCatalogIndex = null;
 let lastReportedSidebarOrgErrorKey = "";
 
@@ -20406,9 +20412,18 @@ function handleWorkspaceOrganizationChanged({ previous, current, tabs: tabsSnaps
       lastSidebarCatalogComplete = null;
       lastLegacyImportAttemptKey = "";
       lastReportedSidebarOrgErrorKey = "";
+      const [nextBoot, nextCatalogId] = nextContextKey.split("\u0000");
       for (const [retryId, entry] of [...pendingSidebarMetadataRetries.entries()]) {
-        if (entry.kind === "close_settlement" && entry.contextKey && entry.contextKey !== nextContextKey) {
+        if (!entry.contextKey) continue;
+        if (entry.kind === "close_settlement" && entry.contextKey !== nextContextKey) {
           pendingSidebarMetadataRetries.delete(retryId);
+          continue;
+        }
+        if (entry.kind === "delete_retirement") {
+          const [entryBoot, entryCatalogId] = entry.contextKey.split("\u0000");
+          if (entryBoot !== nextBoot || entryCatalogId !== nextCatalogId) {
+            pendingSidebarMetadataRetries.delete(retryId);
+          }
         }
       }
     }
@@ -20471,8 +20486,32 @@ function titleForOrganizationTarget(target) {
 
 function formatSidebarOrganizationConflictMessage(conflict) {
   const actionLabel = describeOrganizationActionLabel(conflict?.action);
-  const title = titleForOrganizationTarget(conflict?.promotedTo || conflict?.target);
-  const stateLabel = describeOrganizationRecordState(conflict?.currentState, conflict?.code);
+  const target = conflict?.promotedTo || conflict?.target || null;
+  const title = titleForOrganizationTarget(target);
+  const isDeletedSaved = Boolean(
+    target?.kind === "saved"
+    && typeof savedSessionDeleted === "function"
+    && savedSessionDeleted({ path: target.path })
+  );
+  const hasAuthoritativeStore = Boolean(
+    target
+    && isSidebarOrganizationShared()
+    && sessionOrganizationSync.supported
+    && typeof sessionOrganizationSync.recordFor === "function"
+  );
+  // Always resolve against the authoritative server record (never optimistic state)
+  // so later edits, deletions, or absences replace the snapshot captured at conflict time.
+  const latestRecord = isDeletedSaved
+    ? null
+    : (hasAuthoritativeStore ? sessionOrganizationSync.recordFor(target) : (conflict?.currentState ?? null));
+  const recordChangedSinceConflict = hasAuthoritativeStore && (
+    (latestRecord?.revision ?? null) !== (conflict?.currentState?.revision ?? null)
+    || (latestRecord?.place ?? null) !== (conflict?.currentState?.place ?? null)
+    || (latestRecord?.pinOrder ?? null) !== (conflict?.currentState?.pinOrder ?? null)
+  );
+  const stateLabel = isDeletedSaved
+    ? "Deleted"
+    : describeOrganizationRecordState(latestRecord, recordChangedSinceConflict ? "" : conflict?.code);
   const reason = conflict?.message || "Sidebar organization changed.";
   return `${actionLabel} for “${title}” did not apply: ${reason} Latest state: ${stateLabel}.`;
 }
@@ -20484,16 +20523,120 @@ function handleSessionOrganizationConflict(conflict) {
 }
 
 function handleSessionOrganizationContextDrift(info) {
-  const nowMs = Date.now();
+  const reason = info?.reason || "";
+  const isRecognized = reason === "workspace_activation_mismatch"
+    || reason === "activation_ahead"
+    || reason === "read_context_conflict"
+    || reason === "mutation_context_conflict"
+    || reason === "snapshot_context_mismatch"
+    || reason === "mutation_response_context_mismatch"
+    || reason === "migration_context_conflict"
+    || reason === "migration_response_context_mismatch"
+    || reason === "record_activation_ahead"
+    || reason === "stream_greeting_ahead"
+    || reason === "lifecycle_context_ahead";
+  if (!isRecognized) return;
   if (activeWorkspaceSwitchState) return;
-  if (nowMs - lastSidebarOrgDriftRefreshAt < 250) return;
-  lastSidebarOrgDriftRefreshAt = nowMs;
-  if (info?.reason === "workspace_activation_mismatch" || info?.reason === "activation_ahead"
-    || info?.reason === "read_context_conflict" || info?.reason === "mutation_context_conflict"
-    || info?.reason === "snapshot_context_mismatch" || info?.reason === "mutation_response_context_mismatch"
-    || info?.reason === "record_activation_ahead" || info?.reason === "stream_greeting_ahead") {
-    void refreshTabs().catch(() => {});
+
+  const extractHintedScope = (entry) => {
+    const candidate = entry?.actual || entry?.serverContext || entry?.event || null;
+    if (
+      candidate
+      && typeof candidate.boot === "string" && candidate.boot
+      && typeof candidate.catalogId === "string" && candidate.catalogId
+      && typeof candidate.workspaceId === "string" && candidate.workspaceId
+      && Number.isSafeInteger(candidate.activationGeneration)
+    ) {
+      return candidate;
+    }
+    return null;
+  };
+
+  const isSatisfiedByCurrent = (entry) => {
+    const hinted = extractHintedScope(entry);
+    if (!hinted) return false;
+    const current = typeof getWorkspaceOrganizationContext === "function"
+      ? getWorkspaceOrganizationContext()
+      : null;
+    return Boolean(current && sameOrganizationContextScope(current, hinted));
+  };
+
+  if (isSatisfiedByCurrent(info)) return;
+
+  const currentKey = typeof workspaceContextOwnershipKey === "function"
+    ? workspaceContextOwnershipKey()
+    : "";
+  if (sidebarOrgDriftState.noProgressKey && sidebarOrgDriftState.noProgressKey !== currentKey) {
+    sidebarOrgDriftState.noProgressKey = "";
+    sidebarOrgDriftState.noProgressCount = 0;
+    lastSidebarOrgDriftRefreshAt = 0;
   }
+
+  if (sidebarOrgDriftState.inFlight) {
+    // Coalesce concurrent drifts so a newer activation or context conflict is never dropped.
+    const prevHinted = extractHintedScope(sidebarOrgDriftState.pending);
+    const nextHinted = extractHintedScope(info);
+    if (
+      !sidebarOrgDriftState.pending
+      || !prevHinted
+      || !nextHinted
+      || nextHinted.boot !== prevHinted.boot
+      || nextHinted.catalogId !== prevHinted.catalogId
+      || nextHinted.activationGeneration >= prevHinted.activationGeneration
+    ) {
+      sidebarOrgDriftState.pending = info;
+    }
+    return;
+  }
+
+  const nowMs = Date.now();
+  if (sidebarOrgDriftState.noProgressCount >= 2) {
+    const cooldownMs = Math.min(15_000, 250 * (2 ** Math.min(sidebarOrgDriftState.noProgressCount - 2, 6)));
+    if (nowMs - lastSidebarOrgDriftRefreshAt < cooldownMs) return;
+  }
+
+  const runDriftRefresh = () => {
+    if (activeWorkspaceSwitchState) return;
+    const beforeKey = typeof workspaceContextOwnershipKey === "function"
+      ? workspaceContextOwnershipKey()
+      : "";
+    sidebarOrgDriftState.inFlight = true;
+    let refreshPromise;
+    try {
+      refreshPromise = Promise.resolve(refreshTabs());
+    } catch (error) {
+      refreshPromise = Promise.reject(error);
+    }
+    void refreshPromise.catch(() => {}).finally(() => {
+      sidebarOrgDriftState.inFlight = false;
+      const afterKey = typeof workspaceContextOwnershipKey === "function"
+        ? workspaceContextOwnershipKey()
+        : "";
+      const madeProgress = afterKey !== beforeKey;
+      if (madeProgress) {
+        sidebarOrgDriftState.noProgressKey = "";
+        sidebarOrgDriftState.noProgressCount = 0;
+        lastSidebarOrgDriftRefreshAt = 0;
+      } else {
+        if (sidebarOrgDriftState.noProgressKey === afterKey) {
+          sidebarOrgDriftState.noProgressCount += 1;
+        } else {
+          sidebarOrgDriftState.noProgressKey = afterKey;
+          sidebarOrgDriftState.noProgressCount = 1;
+        }
+        lastSidebarOrgDriftRefreshAt = Date.now();
+      }
+      const pending = sidebarOrgDriftState.pending;
+      sidebarOrgDriftState.pending = null;
+      if (!pending || activeWorkspaceSwitchState) return;
+      if (isSatisfiedByCurrent(pending)) return;
+      // Stop immediate auto-chaining after repeated no-progress refreshes to prevent loops.
+      if (!madeProgress && sidebarOrgDriftState.noProgressCount >= 2) return;
+      runDriftRefresh();
+    });
+  };
+
+  runDriftRefresh();
 }
 
 function handleSessionOrganizationSyncError(error) {
@@ -20682,6 +20825,31 @@ function dismissSidebarMetadataRetry(retryId) {
 async function retrySidebarMetadata(retryId) {
   const entry = pendingSidebarMetadataRetries.get(retryId);
   if (!entry || entry.retrying) return { ok: false, code: "NOT_FOUND" };
+
+  const isEntryContextValid = (candidate) => {
+    if (!isSidebarOrganizationShared()) return false;
+    if (!candidate?.contextKey) return true;
+    const currentKey = typeof workspaceContextOwnershipKey === "function"
+      ? workspaceContextOwnershipKey()
+      : "";
+    if (!currentKey) return false;
+    if (candidate.kind === "close_settlement") {
+      return candidate.contextKey === currentKey;
+    }
+    if (candidate.kind === "delete_retirement") {
+      const [entryBoot, entryCatalogId] = candidate.contextKey.split("\u0000");
+      const [currentBoot, currentCatalogId] = currentKey.split("\u0000");
+      return entryBoot === currentBoot && entryCatalogId === currentCatalogId;
+    }
+    return candidate.contextKey === currentKey;
+  };
+
+  if (!isEntryContextValid(entry)) {
+    pendingSidebarMetadataRetries.delete(retryId);
+    scheduleTabsRender();
+    return { ok: false, code: "STALE_CONTEXT" };
+  }
+
   entry.retrying = true;
   scheduleTabsRender();
   try {
@@ -20692,10 +20860,12 @@ async function retrySidebarMetadata(retryId) {
       ...(isScoped && entry.tabId ? { tabId: entry.tabId } : {}),
       body: { metadataRetryId: retryId },
     });
-    pendingSidebarMetadataRetries.delete(retryId);
+    if (pendingSidebarMetadataRetries.get(retryId) === entry) {
+      pendingSidebarMetadataRetries.delete(retryId);
+    }
     if (response?.data?.organization) {
       adoptOrganizationContextUpdate(response.data.organization, { source: "metadata_retry" });
-    } else if (isSidebarOrganizationShared()) {
+    } else if (isSidebarOrganizationShared() && isEntryContextValid(entry)) {
       void sessionOrganizationSync.refresh({ full: false, reason: "metadata_retry" });
     }
     addEvent("Sidebar organization metadata updated.", "success");
@@ -20703,21 +20873,68 @@ async function retrySidebarMetadata(retryId) {
     return { ok: true, data: response?.data || {} };
   } catch (error) {
     const errPayload = error?.data?.data || error?.data || {};
-    if (errPayload.organization) {
-      adoptOrganizationContextUpdate(errPayload.organization, { source: "metadata_retry_error" });
+    const errOrg = errPayload.organization || error?.data?.organization || null;
+    if (errOrg) {
+      adoptOrganizationContextUpdate(errOrg, { source: "metadata_retry_error" });
     }
-    const nextErr = errPayload.organizationMetadataError || null;
-    if (nextErr?.retryable && nextErr.retryId) {
-      pendingSidebarMetadataRetries.delete(retryId);
-      pendingSidebarMetadataRetries.set(nextErr.retryId, {
+    const nextErr = (errPayload.organizationMetadataError && typeof errPayload.organizationMetadataError === "object")
+      ? errPayload.organizationMetadataError
+      : (error?.data?.organizationMetadataError && typeof error.data.organizationMetadataError === "object"
+        ? error.data.organizationMetadataError
+        : null);
+    const errCode = (typeof nextErr?.code === "string" && nextErr.code)
+      || (typeof errPayload.code === "string" && errPayload.code)
+      || (typeof error?.data?.code === "string" && error.data.code)
+      || (typeof error?.code === "string" && error.code)
+      || "";
+    const TERMINAL_RETRY_CODES = new Set([
+      "METADATA_RETRY_NOT_FOUND",
+      "INVALID_RETRY_KIND",
+      "ORGANIZATION_UNSUPPORTED",
+      "REVISION_CONFLICT",
+      "STALE_ACTIVATION",
+      "STALE_WORKSPACE",
+      "STALE_BOOT",
+      "STALE_CATALOG",
+      "STALE_IDENTITY",
+      "UNDO_SUPERSEDED",
+      "IDENTITY_MISMATCH",
+      "STORE_SHUTTING_DOWN",
+    ]);
+
+    const stillOwned = pendingSidebarMetadataRetries.get(retryId) === entry;
+    const stillValid = stillOwned && isEntryContextValid(entry);
+    if (!stillValid) {
+      if (stillOwned) pendingSidebarMetadataRetries.delete(retryId);
+    } else if (nextErr?.retryable === true) {
+      const nextRetryId = typeof nextErr.retryId === "string" && nextErr.retryId.trim()
+        ? nextErr.retryId.trim()
+        : retryId;
+      const updated = {
         ...entry,
-        retryId: nextErr.retryId,
+        retryId: nextRetryId,
         code: nextErr.code || entry.code,
-        message: nextErr.message || error.message || entry.message,
+        message: nextErr.message || error?.message || entry.message,
         retrying: false,
-      });
-    } else {
+      };
+      if (nextRetryId !== retryId) pendingSidebarMetadataRetries.delete(retryId);
+      pendingSidebarMetadataRetries.set(nextRetryId, updated);
+    } else if (nextErr?.retryable === false || TERMINAL_RETRY_CODES.has(errCode)) {
       pendingSidebarMetadataRetries.delete(retryId);
+    } else {
+      // Transient, network, timeout, or unstructured failure: retain handle for retry.
+      const replacementId = typeof nextErr?.retryId === "string" && nextErr.retryId.trim()
+        ? nextErr.retryId.trim()
+        : retryId;
+      const retained = {
+        ...entry,
+        retryId: replacementId,
+        code: nextErr?.code || entry.code,
+        message: nextErr?.message || error?.message || entry.message,
+        retrying: false,
+      };
+      if (replacementId !== retryId) pendingSidebarMetadataRetries.delete(retryId);
+      pendingSidebarMetadataRetries.set(replacementId, retained);
     }
     addEvent(error?.message || nextErr?.message || "Could not retry sidebar metadata update.", "error");
     scheduleTabsRender();

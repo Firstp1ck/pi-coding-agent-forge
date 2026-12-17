@@ -488,3 +488,86 @@ test('shared Close partial metadata failure records retry handle and retries met
     assert.equal(getPendingMetadataRetries().length, 0);
   `);
 });
+
+test('shared Close metadata retry retains handle on transient failures, clears on explicit terminal rejection, and rejects stale context without repeating close', async () => {
+  await sharedFixture()(`
+    const savedTarget = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    server.tabs = [{ id: 't1', createdAt: 'c1', title: 'Alpha', sessionId: 'sa', sessionFile: '/s/a.jsonl', organizationTarget: savedTarget, activity: { completionSerial: 0 } }];
+    sessionOrganizationSync.applyOrganizationContext(workspaceOrg, { fetch: false });
+    await sessionOrganizationSync.refresh({ full: true });
+    await refreshTabs();
+
+    server.closeResponse = () => {
+      server.tabs = [];
+      return {
+        ok: true,
+        data: {
+          closedIds: ['t1'],
+          closedSessions: [{ id: 't1', sessionId: 'sa', sessionPath: '/s/a.jsonl' }],
+          tabs: [],
+          organization: { ...workspaceOrg },
+          organizationMetadataPartial: true,
+          organizationMetadataError: {
+            code: 'LOCK_TIMEOUT',
+            message: 'Sidebar organization storage is busy.',
+            retryable: true,
+            retryId: 'meta_close_net',
+          },
+        },
+      };
+    };
+
+    await closeTerminalTabs(['t1'], { label: 'Alpha', allowEmpty: true, allowQuickClose: true, fromSidebar: true });
+    assert.equal(getPendingMetadataRetries().length, 1);
+
+    // Transient 409 WORKSPACE_SWITCH_IN_PROGRESS without structured organizationMetadataError retains handle and resets retrying.
+    server.retryResponse = () => {
+      throw Object.assign(new Error('A workspace switch is in progress. Retry shortly.'), {
+        statusCode: 409,
+        data: { ok: false, code: 'WORKSPACE_SWITCH_IN_PROGRESS', error: 'A workspace switch is in progress. Retry shortly.' },
+      });
+    };
+    const rTransient = await retrySidebarMetadata('meta_close_net');
+    assert.equal(rTransient.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
+
+    // Structured non-retryable terminal rejection clears handle.
+    server.retryResponse = () => {
+      const err = new Error('Conversation organization changed since close; metadata retry rejected.');
+      err.statusCode = 409;
+      err.data = {
+        ok: false,
+        code: 'REVISION_CONFLICT',
+        error: err.message,
+        organizationMetadataPartial: true,
+        organizationMetadataError: {
+          code: 'REVISION_CONFLICT',
+          message: err.message,
+          retryable: false,
+          retryId: null,
+        },
+      };
+      throw err;
+    };
+    const rTerminal = await retrySidebarMetadata('meta_close_net');
+    assert.equal(rTerminal.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 0, 'explicit non-retryable rejection clears handle');
+
+    // Context change before retry rejects locally without calling POST /api/tabs/close.
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/close',
+      kind: 'close_settlement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'meta_close_stale' },
+      label: 'Closed Alpha',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    workspaceOrg = { ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 };
+    const closeCallsBefore = apiCalls.filter(call => call.path === '/api/tabs/close').length;
+    const rStale = await retrySidebarMetadata('meta_close_stale');
+    assert.equal(rStale.ok, false);
+    assert.equal(rStale.code, 'STALE_CONTEXT');
+    assert.equal(apiCalls.filter(call => call.path === '/api/tabs/close').length, closeCallsBefore, 'stale close metadata retry never sends POST');
+    assert.equal(getPendingMetadataRetries().length, 0);
+  `);
+});
