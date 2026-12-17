@@ -780,3 +780,182 @@ test("concurrent two-browser migration race converges cleanly under lock and adv
   assert.equal(repeatA.batches, 0);
   assert.equal(repeatB.batches, 0);
 });
+
+test("Sol R1 #1: late migration ack (global/record 1) arriving after SSE 2 + GET 2 Unpin preserves newer record while advancing progress", async (t) => {
+  const tmpDir = await makeTempDir("org-mig-late-ack-");
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+  const store = await openTestStore(tmpDir);
+  const p1 = path.join(tmpDir, "sessions", "m1.jsonl");
+  const saved = [{ id: "m1", path: p1 }];
+  const storage = memoryStorage({
+    [SESSION_ORGANIZATION_STORAGE_KEY]: JSON.stringify({
+      v: 1,
+      pinSerial: 2,
+      entries: [{ sessionId: "m1", path: p1, place: "top", pin: 2 }],
+    }),
+  });
+
+  let migrationCommitted;
+  const committedGate = new Promise(resolve => { migrationCommitted = resolve; });
+  let releaseMigrationAck;
+  const ackHold = new Promise(resolve => { releaseMigrationAck = resolve; });
+
+  const { api } = createStoreBackedApi(store, {
+    onPut: async (body) => {
+      if (Array.isArray(body.items)) {
+        const res = await store.applyMigrationBatch({
+          boot: body.boot,
+          catalogId: body.catalogId,
+          workspaceId: body.workspaceId,
+          activationGeneration: body.activationGeneration,
+          items: body.items,
+          requireInitialWorkspace: true,
+        });
+        migrationCommitted();
+        await ackHold;
+        return { ok: true, data: res };
+      }
+      return undefined;
+    },
+  });
+
+  const sync = createSessionOrganizationSync({ api, storage });
+  const ctx0 = contextFromStore(store);
+  sync.applyOrganizationContext(ctx0, { fetch: false });
+  await sync.refresh();
+
+  // Start migration; server commits at global 1 / record 1 (pinOrder: 1), but HTTP ack is delayed!
+  const importPromise = sync.maybeRunLegacyImport({ savedSessions: saved, tabs: [] });
+  await committedGate;
+
+  // Meanwhile, another device Unpins m1 -> global 2 / record 2 (pinOrder: null).
+  await store.applyActions({
+    boot: ctx0.boot,
+    catalogId: ctx0.catalogId,
+    workspaceId: ctx0.workspaceId,
+    activationGeneration: ctx0.activationGeneration,
+    actions: [{ action: "unpin", target: { kind: "saved", sessionId: "m1", path: p1 }, expectedRevision: 1 }],
+  });
+
+  // Client receives SSE 2 + GET 2 -> loadedRevision = 2, m1 is unpinned (rev 2).
+  sync.handleServerEvent({
+    boot: ctx0.boot,
+    catalogId: ctx0.catalogId,
+    workspaceId: ctx0.workspaceId,
+    activationGeneration: ctx0.activationGeneration,
+    revision: 2,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sync.loadedRevision, 2);
+  assert.equal(sync.recordFor({ kind: "saved", sessionId: "m1", path: p1 }).pinOrder, null);
+  assert.equal(sync.recordFor({ kind: "saved", sessionId: "m1", path: p1 }).revision, 2);
+
+  // Release delayed migration ack (global 1 / record 1, pinOrder: 1).
+  releaseMigrationAck();
+  const migRes = await importPromise;
+  assert.equal(migRes.imported, 1);
+
+  // Monotonic ingestion preserves newer rev 2 Unpin while progress is persisted!
+  const rec = sync.recordFor({ kind: "saved", sessionId: "m1", path: p1 });
+  assert.equal(rec.pinOrder, null, "late migration ack must not resurrect pinOrder 1 over newer rev 2 Unpin");
+  assert.equal(rec.revision, 2);
+  const progress = JSON.parse(storage.raw(SESSION_ORGANIZATION_IMPORT_PROGRESS_KEY));
+  assert.equal(Object.keys(progress.catalogs[ctx0.catalogId].completed).length, 1);
+});
+
+test("Sol R1 #3: degraded transition during migration aborts remaining batches, settles concurrent queued actions, and recovers cleanly", async (t) => {
+  const tmpDir = await makeTempDir("org-mig-degraded-");
+  t.after(() => fs.rm(tmpDir, { recursive: true, force: true }));
+
+  const store = await openTestStore(tmpDir);
+  const count = 110;
+  const saved = Array.from({ length: count }, (_, i) => ({
+    id: `d-${i + 1}`,
+    path: path.join(tmpDir, "sessions", `d-${i + 1}.jsonl`),
+  }));
+  const storage = memoryStorage({
+    [SESSION_ORGANIZATION_STORAGE_KEY]: JSON.stringify({
+      v: 1,
+      pinSerial: count,
+      entries: saved.map((s, i) => ({ sessionId: s.id, path: s.path, pin: i + 1 })),
+    }),
+  });
+
+  let batch1Started;
+  const batch1Gate = new Promise(resolve => { batch1Started = resolve; });
+  let releaseBatch1;
+  const batch1Hold = new Promise(resolve => { releaseBatch1 = resolve; });
+  let releaseActionPut;
+  const actionHold = new Promise(resolve => { releaseActionPut = resolve; });
+  let actionPutSettled;
+  const actionDone = new Promise(resolve => { actionPutSettled = resolve; });
+  let migPuts = 0;
+
+  const { api } = createStoreBackedApi(store, {
+    onPut: async (body) => {
+      if (Array.isArray(body.items)) {
+        migPuts += 1;
+        if (migPuts === 1) {
+          batch1Started();
+          await batch1Hold;
+        }
+        return undefined;
+      }
+      if (releaseActionPut) {
+        await actionHold;
+        const res = await store.applyActions({
+          boot: body.boot,
+          catalogId: body.catalogId,
+          workspaceId: body.workspaceId,
+          activationGeneration: body.activationGeneration,
+          actions: body.actions,
+        });
+        actionPutSettled();
+        return { ok: true, data: res };
+      }
+      return undefined;
+    },
+  });
+
+  const sync = createSessionOrganizationSync({ api, storage });
+  const initCtx = contextFromStore(store);
+  sync.applyOrganizationContext(initCtx, { fetch: false });
+  await sync.refresh();
+
+  // Start migration batch 1 AND concurrent action + queued follow-up on an unrelated target.
+  const otherTarget = { kind: "saved", sessionId: "other", path: path.join(tmpDir, "sessions", "other.jsonl") };
+  const importPromise = sync.maybeRunLegacyImport({ savedSessions: saved, tabs: [] });
+  await batch1Gate;
+  const p1 = sync.pin(otherTarget);
+  const p2 = sync.unpin(otherTarget);
+
+  // Advertise same-context degraded while migration batch 1 and Pin/Unpin are active.
+  sync.applyOrganizationContext({ ...initCtx, status: "degraded", readOnly: true, errorCode: "IO_ERR" });
+  const [r1, r2] = await Promise.all([p1, p2]);
+  assert.equal(r1.ok, false);
+  assert.equal(r1.code, "STORE_READ_ONLY");
+  assert.equal(r2.ok, false);
+  assert.equal(r2.code, "STORE_READ_ONLY");
+  assert.equal(sync.getStatus().pendingCount, 0);
+
+  // Release held promises after degradation -> batch 2 never sent, aborted batch 1 NOT marked complete.
+  releaseBatch1();
+  releaseActionPut();
+  releaseActionPut = null;
+  const [migRes] = await Promise.all([importPromise, actionDone]);
+  assert.equal(migPuts, 1, "batch 2 must never be sent after degradation");
+  assert.equal(migRes.reason, "STORE_READ_ONLY");
+  assert.equal(storage.raw(SESSION_ORGANIZATION_IMPORT_PROGRESS_KEY), null, "aborted batch must not mark progress complete");
+
+  // Recover to ready -> full refresh reconciles server state and new action + resumed migration succeed!
+  sync.applyOrganizationContext({ ...contextFromStore(store), status: "ready", readOnly: false, errorCode: null });
+  await sync.refresh();
+  const afterRecover = await sync.settle(otherTarget);
+  assert.equal(afterRecover.ok, true);
+  assert.equal(sync.recordFor(otherTarget).place, "settled");
+  const resumedMig = await sync.maybeRunLegacyImport({ savedSessions: saved, tabs: [] });
+  assert.equal(resumedMig.ran, true);
+  assert.equal(resumedMig.imported + resumedMig.alreadyDecided, count);
+});
