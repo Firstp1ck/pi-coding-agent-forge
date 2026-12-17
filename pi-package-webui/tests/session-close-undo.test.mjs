@@ -239,7 +239,7 @@ test('Undo after a first save between polls remembers the reopened saved path', 
 // ----- Shared sidebar organization Close / Undo / Metadata Retry paths -----
 
 const sharedFunctions = [
-  'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly', 'sameOrganizationContextScope',
+  'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly', 'currentSidebarOrganizationScopeKey', 'sameOrganizationContextScope',
   'organizationTargetForTab', 'organizationTargetForSaved', 'liveOrganizationTargetsFromTabs', 'reconcileSidebarLiveTargets',
   'adoptOrganizationContextUpdate', 'recordSidebarMetadataRetry', 'retrySidebarMetadata', 'dismissSidebarMetadataRetry',
   'getPendingMetadataRetries', 'tabSessionPath', 'tabSessionIdForCatalog', 'getSessionCatalogIndex',

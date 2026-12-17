@@ -1384,6 +1384,7 @@ let promptInputOwner = null;
 const legacyHydratedComposerDrafts = new Map();
 const handledWorkspaceLoadActivations = new Set();
 const handledWorkspaceGroupActivations = new Set();
+let lastInstalledWorkspaceLayoutGroupKey = "";
 let terminalTabDragId = null;
 let splitTabId = null;
 let nativeCommandMenuOpen = false;
@@ -7122,11 +7123,25 @@ function persistTerminalCustomGroups() {
       title: normalizeTerminalCustomGroupTitle(group.title),
       tabIds: normalizeTerminalCustomGroupTabIds(group.tabIds),
     })).filter((group) => group.tabIds.length >= 2);
-    localStorage.setItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify({ version: 1, groups }));
+    const activationKey = typeof workspaceActivationKey === "function" ? workspaceActivationKey() : "";
+    localStorage.setItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY, JSON.stringify({
+      version: 1,
+      groups,
+      ...(activationKey ? { activationKey } : {}),
+    }));
   } catch {
     // Ignore storage failures; custom tab groups still work for this page load.
   }
   markDurableUiLayoutDirty("terminalTabs", "customGroups");
+}
+
+function storedTerminalCustomGroupActivationKey() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(TERMINAL_CUSTOM_GROUPS_STORAGE_KEY) || "null");
+    return typeof parsed?.activationKey === "string" ? parsed.activationKey : "";
+  } catch {
+    return "";
+  }
 }
 
 function workspaceGroupsForSave() {
@@ -7189,7 +7204,7 @@ function workspaceContextOwnershipKey(org = workspaceOrganizationContext) {
 
 function workspaceActivationKey(org = workspaceOrganizationContext) {
   if (!org) return "";
-  return `${org.boot}\u0000${org.catalogId}\u0000${org.activationGeneration}`;
+  return `${org.boot}\u0000${org.catalogId}\u0000${org.workspaceId || ""}\u0000${org.activationGeneration}`;
 }
 
 function currentPromptInputOwner() {
@@ -7232,6 +7247,91 @@ function markWorkspaceLoadActivationHandled(org) {
 function hasHandledWorkspaceLoadActivation(org) {
   const key = workspaceActivationKey(org);
   return Boolean(key && handledWorkspaceLoadActivations.has(key));
+}
+
+function markWorkspaceGroupActivationHandled(org = workspaceOrganizationContext) {
+  const key = workspaceActivationKey(org);
+  if (!key) return;
+  handledWorkspaceGroupActivations.add(key);
+  if (handledWorkspaceGroupActivations.size > 32) {
+    const oldest = handledWorkspaceGroupActivations.values().next().value;
+    if (oldest) handledWorkspaceGroupActivations.delete(oldest);
+  }
+}
+
+function hasHandledWorkspaceGroupActivation(org = workspaceOrganizationContext) {
+  const key = workspaceActivationKey(org);
+  return Boolean(key && handledWorkspaceGroupActivations.has(key));
+}
+
+function resolveApplicableWorkspaceLayout(layout, org = workspaceOrganizationContext) {
+  if (!layout || typeof layout !== "object" || Array.isArray(layout)) return null;
+  const currentOrg = normalizeWorkspaceOrganizationContext(org);
+  if (!currentOrg) return null;
+  const layoutWorkspaceId = typeof layout.workspaceId === "string" ? layout.workspaceId.trim() : "";
+  const layoutGeneration = Number(layout.activationGeneration);
+  if (!layoutWorkspaceId || layoutWorkspaceId !== currentOrg.workspaceId) return null;
+  if (!Number.isSafeInteger(layoutGeneration) || layoutGeneration < 1 || layoutGeneration !== currentOrg.activationGeneration) return null;
+  if (typeof layout.boot === "string" && layout.boot.trim() && layout.boot.trim() !== currentOrg.boot) return null;
+  if (typeof layout.catalogId === "string" && layout.catalogId.trim() && layout.catalogId.trim() !== currentOrg.catalogId) return null;
+  return {
+    workspaceId: layoutWorkspaceId,
+    activationGeneration: layoutGeneration,
+    groups: Array.isArray(layout.groups) ? layout.groups : null,
+    idMap: layout.idMap && typeof layout.idMap === "object" && !Array.isArray(layout.idMap) ? layout.idMap : {},
+    activeTabId: typeof layout.activeTabId === "string" && layout.activeTabId.trim() ? layout.activeTabId.trim() : null,
+  };
+}
+
+function resolveWorkspaceLayoutActiveTabId(layout, liveTabs = tabs) {
+  if (!layout || !layout.activeTabId) return null;
+  const liveIds = new Set((Array.isArray(liveTabs) ? liveTabs : []).map((tab) => tab?.id).filter(Boolean));
+  if (!liveIds.size) return null;
+  const rawId = layout.activeTabId;
+  const mappedId = layout.idMap && typeof layout.idMap[rawId] === "string" && layout.idMap[rawId].trim()
+    ? layout.idMap[rawId].trim()
+    : rawId;
+  if (liveIds.has(mappedId)) return mappedId;
+  if (mappedId !== rawId && liveIds.has(rawId)) return rawId;
+  return null;
+}
+
+function applyWorkspaceLayoutFromTabsSnapshot(rawLayout, { orgAdoption = null, workspaceSwitchedViaSnapshot = false } = {}) {
+  const result = {
+    groupsInstalled: false,
+    activeTabId: null,
+    shouldApplyInitialActive: false,
+    preferLayoutActiveOverStored: false,
+  };
+  if (!workspaceOrganizationContext) return result;
+  const applicableLayout = resolveApplicableWorkspaceLayout(rawLayout, workspaceOrganizationContext);
+  if (!applicableLayout) return result;
+  result.activeTabId = resolveWorkspaceLayoutActiveTabId(applicableLayout, tabs);
+  const actKey = workspaceActivationKey(workspaceOrganizationContext);
+  const storedGroupActKey = typeof storedTerminalCustomGroupActivationKey === "function"
+    ? storedTerminalCustomGroupActivationKey()
+    : "";
+  const isInitialAdoption = orgAdoption?.transition === "initial";
+  const preserveStoredInitial = isInitialAdoption && Boolean(actKey) && storedGroupActKey === actKey;
+  if (Array.isArray(applicableLayout.groups)
+    && (workspaceSwitchedViaSnapshot || isInitialAdoption)
+    && !hasHandledWorkspaceGroupActivation(workspaceOrganizationContext)) {
+    markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
+    if (!preserveStoredInitial) {
+      installLoadedWorkspaceGroups(applicableLayout.groups, applicableLayout.idMap);
+      if (typeof lastInstalledWorkspaceLayoutGroupKey !== "undefined") {
+        lastInstalledWorkspaceLayoutGroupKey = actKey;
+      }
+      result.groupsInstalled = true;
+    }
+  }
+  result.shouldApplyInitialActive = Boolean(
+    isInitialAdoption
+    && result.activeTabId
+    && !hasHandledWorkspaceLoadActivation(workspaceOrganizationContext),
+  );
+  result.preferLayoutActiveOverStored = result.shouldApplyInitialActive && !preserveStoredInitial;
+  return result;
 }
 
 function rememberLegacyHydratedComposerDraft(tabId, text) {
@@ -7567,8 +7667,8 @@ function adoptWorkspaceOrganizationContext(nextOrg, {
       const validPreferred = preferredActiveTabId && nextTabIds.has(preferredActiveTabId) && !closedSet.has(preferredActiveTabId)
         ? preferredActiveTabId
         : null;
-      const nextActiveTabId = validPreferred
-        || (keepSameBootTab ? activeTabId : null)
+      const nextActiveTabId = (keepSameBootTab ? activeTabId : null)
+        || validPreferred
         || nextTabsList.find((tab) => tab?.id && !closedSet.has(tab.id))?.id
         || null;
       if (nextActiveTabId !== activeTabId) {
@@ -7773,6 +7873,116 @@ function isWorkspaceContextConflictCode(code) {
   ].includes(code);
 }
 
+function captureWorkspaceScopeGuard(org = getWorkspaceOrganizationContext()) {
+  const normalized = normalizeWorkspaceOrganizationContext(org);
+  return Object.freeze({
+    supported: Boolean(normalized),
+    degraded: Boolean(normalized && (normalized.readOnly || normalized.status === "degraded")),
+    scopeKey: normalized ? workspaceContextOwnershipKey(normalized) : "legacy",
+    organization: normalized ? Object.freeze({ ...normalized }) : null,
+  });
+}
+
+function workspaceScopeGuardConflict(captured, currentOrg = getWorkspaceOrganizationContext()) {
+  if (!captured) return "scope";
+  const current = captureWorkspaceScopeGuard(currentOrg);
+  if (current.supported !== captured.supported) return "scope";
+  if (current.degraded) return "degraded";
+  if (!captured.supported) return "";
+  if (current.scopeKey !== captured.scopeKey) return "scope";
+  if (current.organization?.boot && (
+    retiredWorkspaceOrganizationBoots.has(current.organization.boot)
+    || (typeof retiredServerBootIdentities !== "undefined" && retiredServerBootIdentities.has(current.organization.boot))
+  )) {
+    return "scope";
+  }
+  return "";
+}
+
+function workspaceTabIdentitySignature(tab) {
+  if (!tab || typeof tab !== "object") return "";
+  const target = tab.organizationTarget && typeof tab.organizationTarget === "object"
+    ? (tab.organizationTarget.kind === "saved"
+      ? `saved:${tab.organizationTarget.path || ""}:${tab.organizationTarget.sessionId || ""}`
+      : tab.organizationTarget.kind === "transient"
+        ? `transient:${tab.organizationTarget.boot || ""}:${tab.organizationTarget.token || ""}:${tab.organizationTarget.tabId || ""}:${tab.organizationTarget.createdAt ?? ""}:${tab.organizationTarget.generation ?? ""}`
+        : "")
+    : "";
+  return JSON.stringify([
+    tab.id || "",
+    tab.createdAt ?? null,
+    tab.sessionId || "",
+    tab.sessionFile || "",
+    Boolean(tab.hasSavedSession),
+    target,
+  ]);
+}
+
+function captureWorkspaceLoadConfirmation(org = getWorkspaceOrganizationContext(), currentTabs = tabs) {
+  const scope = captureWorkspaceScopeGuard(org);
+  const tabList = Array.isArray(currentTabs) ? currentTabs.filter((tab) => tab?.id) : [];
+  const entries = tabList.map((tab) => {
+    const warnings = closeWarningLines([closeTargetForTab(tab)]);
+    const snapshot = closeConfirmationSnapshot(tab, warnings);
+    const actionToken = snapshot?.actionToken || tab.actionToken || "";
+    return Object.freeze({
+      id: tab.id,
+      snapshot,
+      identitySignature: workspaceTabIdentitySignature(tab),
+      actionToken,
+    });
+  });
+  return Object.freeze({
+    scope,
+    entries: Object.freeze(entries),
+    tabIds: Object.freeze(entries.map((entry) => entry.id)),
+    confirmedTabs: Object.freeze(entries.map((entry) => Object.freeze({
+      id: entry.id,
+      ...(entry.actionToken ? { actionToken: entry.actionToken } : {}),
+    }))),
+  });
+}
+
+function workspaceLoadConfirmationConflict(captured, currentOrg = getWorkspaceOrganizationContext(), currentTabs = tabs) {
+  if (!captured) return "scope";
+  const scopeConflict = workspaceScopeGuardConflict(captured.scope, currentOrg);
+  if (scopeConflict) return scopeConflict;
+  if (!captured.scope.supported) return "";
+  const liveTabs = Array.isArray(currentTabs) ? currentTabs.filter((tab) => tab?.id) : [];
+  const liveById = new Map();
+  for (const tab of liveTabs) {
+    if (liveById.has(tab.id)) return "membership";
+    liveById.set(tab.id, tab);
+  }
+  if (liveById.size !== captured.entries.length) {
+    return liveById.size > captured.entries.length ? "added" : "removed";
+  }
+  for (const entry of captured.entries) {
+    const current = liveById.get(entry.id);
+    if (!current) return "removed";
+    if (workspaceTabIdentitySignature(current) !== entry.identitySignature) return "identity";
+    const conflict = closeSnapshotConflict(entry.snapshot, current, closeWarningLines([closeTargetForTab(current)]));
+    if (conflict) return conflict;
+  }
+  return "";
+}
+
+function workspaceLoadConflictMessage(reason) {
+  if (reason === "degraded") {
+    return "Workspace storage became read-only while you were confirming. Nothing was switched.";
+  }
+  if (reason === "scope") {
+    return "The active workspace changed while you were confirming. Nothing was switched. Review the current workspace and try again.";
+  }
+  if (reason === "added") {
+    return "A new thread opened while you were confirming. Nothing was switched. Review the current threads and try again.";
+  }
+  if (reason === "removed") {
+    return "A thread closed while you were confirming. Nothing was switched. Review the current threads and try again.";
+  }
+  return "A thread changed while you were confirming. Nothing was switched. Review it and try again.";
+}
+
 async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton } = {}) {
   if (!canSaveCurrentWorkspace()) {
     if (isWorkspaceOrganizationDegraded()) {
@@ -7782,20 +7992,32 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     }
     return;
   }
-  const supported = isWorkspaceOrganizationSupported();
+  const capturedScope = captureWorkspaceScopeGuard();
+  const supported = capturedScope.supported;
+  const defaultName = workspaceDefaultName();
   const promptedName = await appPromptText({
     title: "Save workspace",
     summary: supported
       ? "Captures open threads, saved Unsettled threads, pins, groups, and this browser's local drafts."
       : "Captures all open threads, sessions, groups, and the active thread.",
-    defaultValue: workspaceDefaultName(),
+    defaultValue: defaultName,
     confirmLabel: "Save workspace",
   });
   if (promptedName === null) return;
-  const chosenName = promptedName.trim() || workspaceDefaultName();
+  const namePromptConflict = workspaceScopeGuardConflict(capturedScope)
+    || (activeWorkspaceSwitchState ? "scope" : "");
+  if (namePromptConflict) {
+    const msg = namePromptConflict === "degraded"
+      ? "Workspace storage became read-only while you were naming the workspace. Nothing was saved."
+      : "The active workspace changed while you were naming the workspace. Nothing was saved. Review the current workspace and save again.";
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return;
+  }
+  const chosenName = promptedName.trim() || defaultName;
   if (supported) captureOutgoingWorkspaceDrafts("explicit-save");
   const signals = getWorkspaceDraftSignals();
-  const orgBefore = getWorkspaceOrganizationContext();
+  const orgBefore = capturedScope.organization;
   const saveSerial = ++workspaceSaveRequestSerial;
   const body = buildWorkspaceSaveBody({
     name: chosenName,
@@ -7817,21 +8039,33 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
       if (!duplicateName) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
-        summary: `A workspace named “${body.name || workspaceDefaultName()}” already exists.`,
+        summary: `A workspace named “${body.name || defaultName}” already exists.`,
         affected: supported
           ? "The existing saved workspace will be replaced with a new revision of the current workspace."
           : "The existing saved workspace will be replaced with the current threads and groups.",
         confirmLabel: "Overwrite",
       });
       if (!overwrite) return;
+      const overwriteConflict = workspaceScopeGuardConflict(capturedScope)
+        || (activeWorkspaceSwitchState ? "scope" : "");
+      if (overwriteConflict) {
+        const msg = overwriteConflict === "degraded"
+          ? "Workspace storage became read-only while you were confirming overwrite. Nothing was overwritten."
+          : "The active workspace changed while you were confirming overwrite. Nothing was overwritten. Review the current workspace and save again.";
+        settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+        addEvent(msg, "error");
+        return;
+      }
+      if (supported) captureOutgoingWorkspaceDrafts("explicit-save");
+      const overwriteSignals = getWorkspaceDraftSignals();
       const overwriteBody = buildWorkspaceSaveBody({
         name: chosenName,
         overwrite: true,
         groups: workspaceGroupsForSave(),
         activeTabId,
-        organization: getWorkspaceOrganizationContext(),
-        hasLocalDraftsHint: getWorkspaceDraftSignals().hasLocalDraftsHint,
-        localDraftsDirty: getWorkspaceDraftSignals().localDraftsDirty,
+        organization: orgBefore,
+        hasLocalDraftsHint: overwriteSignals.hasLocalDraftsHint,
+        localDraftsDirty: overwriteSignals.localDraftsDirty,
       });
       response = await api("/api/workspaces", { method: "POST", body: overwriteBody, scoped: false });
     }
@@ -7842,11 +8076,7 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     }
     const saved = data.workspace;
     const isStaleSaveResponse = saveSerial !== workspaceSaveRequestSerial
-      || (orgBefore && workspaceOrganizationContext && (
-        workspaceOrganizationContext.boot !== orgBefore.boot
-        || workspaceOrganizationContext.catalogId !== orgBefore.catalogId
-        || workspaceOrganizationContext.activationGeneration > orgBefore.activationGeneration
-      ));
+      || (orgBefore && workspaceOrganizationContext && workspaceContextOwnershipKey(workspaceOrganizationContext) !== capturedScope.scopeKey);
     if (!isStaleSaveResponse) {
       if (data.organization) {
         adoptWorkspaceOrganizationContext(data.organization, {
@@ -8255,6 +8485,7 @@ async function handleWorkspaceLoadedEvent(event) {
       || (workspaceOrganizationContext
         && incomingOrg.boot === workspaceOrganizationContext.boot
         && incomingOrg.catalogId === workspaceOrganizationContext.catalogId
+        && incomingOrg.workspaceId === workspaceOrganizationContext.workspaceId
         && incomingOrg.activationGeneration === workspaceOrganizationContext.activationGeneration)
     ),
   );
@@ -8263,8 +8494,8 @@ async function handleWorkspaceLoadedEvent(event) {
     if (Array.isArray(event?.workspaces) || hasAutoField) {
       setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
     }
-    if (incomingActKey && Array.isArray(event?.groups) && !handledWorkspaceGroupActivations.has(incomingActKey)) {
-      handledWorkspaceGroupActivations.add(incomingActKey);
+    if (incomingOrg && Array.isArray(event?.groups) && !hasHandledWorkspaceGroupActivation(incomingOrg)) {
+      markWorkspaceGroupActivationHandled(incomingOrg);
       installLoadedWorkspaceGroups(event.groups, event.idMap);
     }
     return;
@@ -8314,8 +8545,11 @@ async function handleWorkspaceLoadedEvent(event) {
 
   retireClosedWorkspaceTabContexts(closedIds);
   await refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
-  if (Array.isArray(event?.groups)) {
-    if (incomingActKey) handledWorkspaceGroupActivations.add(incomingActKey);
+  if (incomingOrg && workspaceOrganizationContext && workspaceActivationKey(workspaceOrganizationContext) !== workspaceActivationKey(incomingOrg)) {
+    return;
+  }
+  if (Array.isArray(event?.groups) && (!incomingOrg || !hasHandledWorkspaceGroupActivation(incomingOrg))) {
+    if (incomingOrg) markWorkspaceGroupActivationHandled(incomingOrg);
     installLoadedWorkspaceGroups(event.groups, event.idMap);
   }
   await hydrateLoadedWorkspaceActiveTab(event?.activeTabId || null);
@@ -8369,41 +8603,39 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
     ? (automaticWorkspaceDraft || { id: AUTOMATIC_WORKSPACE_SLOT_ID, name: targetName || "Automatic draft", revisionId: targetRevisionId })
     : (savedWorkspaces.find((workspace) => workspace.id === workspaceId) || { id: workspaceId, name: targetName || "this workspace", revisionId: targetRevisionId });
 
-  let preConfirmSnapshots = [];
-  let chosenTabIdentities = [];
-  if (supported && tabs.length) {
+  if (supported) {
     await refreshTabsForClose();
-    chosenTabIdentities = tabs.map((tab) => ({ id: tab.id, sessionId: tab.sessionId || "", createdAt: tab.createdAt ?? null }));
-    preConfirmSnapshots = tabs.map((tab) => closeConfirmationSnapshot(tab, closeWarningLines([closeTargetForTab(tab)])));
+    if (isWorkspaceOrganizationDegraded()) {
+      const msg = "Workspace storage is read-only right now; switching workspaces is disabled until storage recovers.";
+      settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+      addEvent(msg, "warn");
+      return "error";
+    }
   }
 
+  const capturedConfirmation = captureWorkspaceLoadConfirmation();
+  const confirmedSupported = capturedConfirmation.scope.supported;
   const decision = await chooseWorkspaceReplacement(targetWorkspace, { isAutomaticDraft });
   if (decision === null) return "cancelled";
 
-  if (supported && chosenTabIdentities.length) {
-    const replaced = (identity, tab) => !tab
-      || (tab.createdAt ?? null) !== identity.createdAt
-      || (identity.sessionId !== "" && (tab.sessionId || "") !== identity.sessionId);
-    const currentTabs = chosenTabIdentities.map((identity) => tabs.find((item) => item.id === identity.id) || null);
-    const activityChanged = preConfirmSnapshots.some((snapshot, index) => currentTabs[index]
-      && closeSnapshotConflict(snapshot, currentTabs[index], closeWarningLines([closeTargetForTab(currentTabs[index])])));
-    if (chosenTabIdentities.some((identity, index) => replaced(identity, currentTabs[index])) || activityChanged) {
-      const msg = "A thread changed while you were confirming. Nothing was switched. Review it and try again.";
-      settleUndoToast(msg, { error: true, timeoutMs: 7000 });
-      addEvent(msg, "error");
-      return "error";
-    }
+  const confirmationConflict = workspaceLoadConfirmationConflict(capturedConfirmation)
+    || (activeWorkspaceSwitchState ? "scope" : "");
+  if (confirmationConflict) {
+    const msg = workspaceLoadConflictMessage(confirmationConflict);
+    settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+    addEvent(msg, "error");
+    return "error";
   }
 
   const controls = new Set([triggerButton].filter(Boolean));
   for (const control of controls) control.disabled = true;
   const loadSerial = ++workspaceLoadRequestSerial;
   const previousTabsSnapshot = [...tabs];
-  const outgoingOrg = getWorkspaceOrganizationContext();
-  if (supported) captureOutgoingWorkspaceDrafts("workspace-load-start");
+  const outgoingOrg = confirmedSupported ? capturedConfirmation.scope.organization : null;
+  if (confirmedSupported) captureOutgoingWorkspaceDrafts("workspace-load-start");
   const signals = getWorkspaceDraftSignals();
-  const confirmedTabs = supported
-    ? tabs.map((tab) => ({ id: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) }))
+  const confirmedTabs = confirmedSupported
+    ? capturedConfirmation.confirmedTabs.map((item) => ({ ...item }))
     : [];
   activeWorkspaceSwitchState = { serial: loadSerial, outgoingContext: outgoingOrg, targetId: workspaceId, handledActivationGeneration: null };
   try {
@@ -8425,7 +8657,7 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
         scoped: false,
       });
     } catch (error) {
-      const saveCurrent = !supported ? decision.saveCurrent : null;
+      const saveCurrent = !confirmedSupported ? decision.saveCurrent : null;
       if (!saveCurrent || error.statusCode !== 409 || !/workspace with that name already exists/i.test(error.message || "")) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
@@ -8434,6 +8666,12 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
         confirmLabel: "Overwrite & load",
       });
       if (!overwrite) return "cancelled";
+      if (workspaceScopeGuardConflict(capturedConfirmation.scope)) {
+        const msg = "The active workspace changed while you were confirming overwrite. Nothing was switched. Review the current workspace and try again.";
+        settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+        addEvent(msg, "error");
+        return "error";
+      }
       response = await api(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, {
         method: "POST",
         body: { ...decision, saveCurrent: { ...saveCurrent, overwrite: true } },
@@ -8488,11 +8726,17 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRev
       const evicted = Array.isArray(data.savedCurrent?.evicted) ? data.savedCurrent.evicted : [];
       if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
       await refreshTabs();
-      if (loadActKey) handledWorkspaceGroupActivations.add(loadActKey);
-      installLoadedWorkspaceGroups(data.groups, data.idMap);
-      await hydrateLoadedWorkspaceActiveTab(data.activeTabId);
-    } else if (loadActKey && Array.isArray(data.groups) && !handledWorkspaceGroupActivations.has(loadActKey)) {
-      handledWorkspaceGroupActivations.add(loadActKey);
+      const loadStillCurrent = !normalizedLoadOrg || !workspaceOrganizationContext
+        || workspaceActivationKey(workspaceOrganizationContext) === workspaceActivationKey(normalizedLoadOrg);
+      if (loadStillCurrent) {
+        if (!normalizedLoadOrg || !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
+          if (normalizedLoadOrg) markWorkspaceGroupActivationHandled(normalizedLoadOrg);
+          installLoadedWorkspaceGroups(data.groups, data.idMap);
+        }
+        await hydrateLoadedWorkspaceActiveTab(data.activeTabId);
+      }
+    } else if (normalizedLoadOrg && Array.isArray(data.groups) && !hasHandledWorkspaceGroupActivation(normalizedLoadOrg)) {
+      markWorkspaceGroupActivationHandled(normalizedLoadOrg);
       installLoadedWorkspaceGroups(data.groups, data.idMap);
     }
     const warnings = Array.isArray(data.warnings) ? data.warnings : [];
@@ -8666,6 +8910,7 @@ function createTerminalCustomGroup(tabIds) {
   const group = { id, title, tabIds: unique };
   terminalCustomGroups.set(id, group);
   syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+  if (typeof markWorkspaceGroupActivationHandled === "function") markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
   persistTerminalCustomGroups();
   return terminalCustomGroups.get(id) || group;
 }
@@ -8679,6 +8924,7 @@ function addTabsToTerminalCustomGroup(groupId, tabIds) {
   removeTabsFromOtherTerminalCustomGroups(unique, groupId);
   group.tabIds = normalizeTerminalCustomGroupTabIds([...group.tabIds, ...unique]);
   syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
+  if (typeof markWorkspaceGroupActivationHandled === "function") markWorkspaceGroupActivationHandled(workspaceOrganizationContext);
   persistTerminalCustomGroups();
   return terminalCustomGroups.get(groupId) || null;
 }
@@ -23154,11 +23400,20 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   let orgAdoption = null;
   const hasOrgResponse = Boolean(response.data?.organization);
   const hasAutoDraftField = Object.prototype.hasOwnProperty.call(response.data || {}, "automaticDraft");
+  const preAdoptLayoutActiveTabId = hasOrgResponse
+    && typeof resolveApplicableWorkspaceLayout === "function"
+    && typeof resolveWorkspaceLayoutActiveTabId === "function"
+    ? resolveWorkspaceLayoutActiveTabId(
+      resolveApplicableWorkspaceLayout(response.data?.workspaceLayout, response.data.organization),
+      nextTabs,
+    )
+    : null;
   if (hasOrgResponse || workspaceOrganizationContext) {
     orgAdoption = adoptWorkspaceOrganizationContext(hasOrgResponse ? response.data.organization : null, {
       source: "tabs",
       tabsSnapshot: nextTabs,
       previousTabs,
+      preferredActiveTabId: preAdoptLayoutActiveTabId,
       automaticDraft: hasAutoDraftField ? response.data.automaticDraft : null,
     });
     if (hasOrgResponse && orgAdoption && !orgAdoption.accepted) {
@@ -23223,6 +23478,12 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     reconcileLiveTabIdentityPromotions(previousTabs, nextTabs);
     if (typeof reconcileSidebarLiveTargets === "function") reconcileSidebarLiveTargets(nextTabs, { complete: true });
   }
+  const workspaceLayoutApplied = typeof applyWorkspaceLayoutFromTabsSnapshot === "function"
+    ? applyWorkspaceLayoutFromTabsSnapshot(response.data?.workspaceLayout, {
+      orgAdoption,
+      workspaceSwitchedViaSnapshot,
+    })
+    : { groupsInstalled: false, activeTabId: null, shouldApplyInitialActive: false, preferLayoutActiveOverStored: false };
   const historyChanged = historyBoot !== (response.data?.historyBoot || null);
   const nextHistoryVersion = response.data?.historyVersion ?? null;
   // A new boot restarts the count. Otherwise a poll answered before a history
@@ -23247,8 +23508,20 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   }
   const requested = selectStored ? initialTabId() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
+  const validRequested = requested && tabs.some((tab) => tab.id === requested) ? requested : null;
+  const validStored = stored && tabs.some((tab) => tab.id === stored) ? stored : null;
+  const layoutActiveTabId = workspaceLayoutApplied.activeTabId;
   if (workspaceSwitchedViaSnapshot) {
-    const nextActive = (activeTabId && tabs.some((tab) => tab.id === activeTabId)) ? activeTabId : (tabs[0]?.id || null);
+    const keepSameBootSelection = Boolean(
+      orgAdoption?.transition === "boot"
+      && orgAdoption.previousContext?.workspaceId === workspaceOrganizationContext?.workspaceId
+      && previousActiveTabId
+      && tabs.some((tab) => tab.id === previousActiveTabId),
+    );
+    const nextActive = (selectStored && validRequested)
+      || (keepSameBootSelection ? previousActiveTabId : null)
+      || layoutActiveTabId
+      || ((activeTabId && tabs.some((tab) => tab.id === activeTabId)) ? activeTabId : (tabs[0]?.id || null));
     setActiveTabId(nextActive, { remember: true });
     if (!nextActive && !draftConversations.activeId) draftConversations.ensureBlank();
     if (startupViewReady) {
@@ -23263,9 +23536,18 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
         refreshDraftContext().catch(() => {});
       }
     }
-  } else if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
-    setActiveTabId((requested && tabs.some((tab) => tab.id === requested) ? requested : stored && tabs.some((tab) => tab.id === stored) ? stored : tabs[0]?.id) || null, { remember: true });
+  } else if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && validRequested)) {
+    const nextActive = validRequested
+      || (workspaceLayoutApplied.preferLayoutActiveOverStored
+        ? (layoutActiveTabId || validStored)
+        : (validStored || (workspaceLayoutApplied.shouldApplyInitialActive ? layoutActiveTabId : null)))
+      || tabs[0]?.id
+      || null;
+    setActiveTabId(nextActive, { remember: true });
     if (!activeTabId && !draftConversations.activeId && startupViewReady) draftConversations.ensureBlank();
+  }
+  if (orgAdoption?.transition === "initial" && workspaceOrganizationContext && typeof markWorkspaceLoadActivationHandled === "function") {
+    markWorkspaceLoadActivationHandled(workspaceOrganizationContext);
   }
   rememberServerStartCwd(tabs.find((tab) => tab.id === activeTabId)?.cwd || tabs[0]?.cwd);
   if ((!tabs.length && previousTabs.length) || (workspaceSwitchedViaSnapshot && !tabs.length)) {
@@ -23275,7 +23557,7 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     if (workspaceSwitchedViaSnapshot) refreshSavedWorkspaces({ force: true }).catch(() => {});
   }
   renderSessionSkillTags(activeTabId);
-  if (workspaceSwitchedViaSnapshot || historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
+  if (workspaceSwitchedViaSnapshot || workspaceLayoutApplied.groupsInstalled || historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   // Another browser or the server changed saved history; reload only what is already shown.
   if (!historyChanged && historyVersionChanged && historyBoot && historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
@@ -24421,8 +24703,18 @@ async function initializeTabs() {
     const loadedTabs = await loadTabsForInitialize();
     startupSucceeded = true;
     // Durable groups can arrive before the initial tab catalog. Rehydrate them
-    // after tabs load so valid memberships are not filtered against an empty set.
-    restoreTerminalCustomGroups();
+    // after tabs load so valid memberships are not filtered against an empty set,
+    // unless workspaceLayout already installed authoritative groups for this activation.
+    const installedForCurrentActivation = Boolean(
+      workspaceOrganizationContext
+      && typeof workspaceActivationKey === "function"
+      && typeof lastInstalledWorkspaceLayoutGroupKey === "string"
+      && lastInstalledWorkspaceLayoutGroupKey
+      && lastInstalledWorkspaceLayoutGroupKey === workspaceActivationKey(workspaceOrganizationContext),
+    );
+    if (!installedForCurrentActivation) {
+      restoreTerminalCustomGroups();
+    }
     syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
     restoreMobileContinuityState();
     restoreDesktopDrafts();
