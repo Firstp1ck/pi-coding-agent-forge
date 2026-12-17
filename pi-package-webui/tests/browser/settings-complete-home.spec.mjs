@@ -409,12 +409,11 @@ test('a replacement session cannot reuse a held sampling load from the same tab'
   await page.locator('#reloadSamplingParametersButton').click();
   await expect.poll(() => Boolean(held)).toBe(true);
   await page.getByRole('navigation', { name: 'Workspace destinations' }).getByRole('button', { name: 'Conversation', exact: true }).click();
-  if (!await page.locator('#newSessionButton').isVisible()) await page.locator('#composerActionsButton').click();
-  await page.locator('#newSessionButton').click();
-  await expect(page.locator('#confirmationDialog')).toBeVisible();
-  await page.locator('#confirmationConfirmButton').click();
+  const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(ownership.tabs[0].id)}`, {
+    data: { parentSession: 'explicit-parent-session' },
+  });
+  expect(replaced.ok()).toBe(true);
   await expect.poll(async () => (await ownership.api(`/api/state?tab=${ownership.tabs[0].id}`)).sessionId).not.toBe(original);
-  await expect(page.locator('#confirmationDialog')).toBeHidden();
   await navigateFocused(page, 'Settings');
   await category(page, 'Models and resources').click();
   const temperature = page.locator('[data-sampling-parameter="temperature"] input[type=number]');

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect } from "@playwright/test";
+import { newReturningContext } from "./returning-browser-fixture.mjs";
 import { test } from "./session-fixture.mjs";
 const defaultModel = "fake-model";
 const alternateModel = "fake-model-alt";
@@ -163,16 +164,120 @@ test("Controls WebUI defaults configure new threads and thinking output without 
   expect(createdState.thinkingLevel).toBe("medium");
 });
 
-test("new_session replaces the current session and keeps SSE usable in the same tab", async ({ page, ownership }, testInfo) => {
+test("new_session and /new open separate threads, keep source intact, keep SSE usable, and do not steal remote or switched focus", async ({ browser, page, ownership }, testInfo) => {
   const [source, peer] = ownership.tabs;
   const initialSource = await state(ownership, source.id);
   const initialPeer = await state(ownership, peer.id);
-  if (!await page.locator("#newSessionButton").isVisible()) await page.locator("#composerActionsButton").click();
-  await page.locator("#newSessionButton").click();
-  await expect(page.locator("#confirmationDialog")).toBeVisible();
-  const replacement = waitForPost(page, "/api/new-session");
-  await page.locator("#confirmationConfirmButton").click();
-  await expectPost(replacement, source.id, {});
+
+  // Open a second isolated browser context on the same server to verify remote focus stays untouched.
+  const remoteContext = await newReturningContext(browser, {
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  try {
+    const remotePage = await remoteContext.newPage();
+    await remotePage.goto(ownership.baseURL);
+    await expect(remotePage.locator("#promptInput")).toBeVisible();
+    await selectTab(remotePage, peer.id);
+    const remoteDraft = "Remote peer draft stays untouched.";
+    await remotePage.locator("#promptInput").fill(remoteDraft);
+
+    const sourceDraft = "Source draft survives New session.";
+    await page.locator("#promptInput").fill(sourceDraft);
+    if (!await page.locator("#newSessionButton").isVisible()) await page.locator("#composerActionsButton").click();
+    await page.locator("#newSessionButton").click();
+    await expect(page.locator("#confirmationDialog")).toBeVisible();
+    await expect(page.locator("#confirmationDialog")).toContainText(/new thread/i);
+    await expect(page.locator("#confirmationDialog")).toContainText(/stays open and unchanged/i);
+
+    const createdPost = waitForPost(page, "/api/new-session");
+    await page.locator("#confirmationConfirmButton").click();
+    const createdPayload = await expectPost(createdPost, source.id, {});
+    const newTabId = createdPayload.data?.nextTabId;
+    expect(newTabId).toBeTruthy();
+    expect(newTabId).not.toBe(source.id);
+    expect(createdPayload.data?.sourceTab?.id).toBe(source.id);
+    expect(createdPayload.data?.tab?.cwd).toBe(source.cwd);
+
+    await expect(tabButton(page, newTabId)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(3);
+    await expect(page.locator("#promptInput")).toHaveValue("");
+    expect((await state(ownership, source.id)).sessionId).toBe(initialSource.sessionId);
+
+    // SSE streaming works in the newly created thread.
+    await page.locator("#promptInput").fill(streamPrompt);
+    const sent = waitForPost(page, "/api/prompt");
+    await page.locator("#sendButton").click();
+    await expectPost(sent, newTabId, { message: streamPrompt });
+    await expect(page.locator("#chat .message.assistant.streaming")).toContainText("continuity", { timeout: 8_000 });
+    await expect(page.locator("#chat .message.assistant:not(.streaming)").last()).toContainText(streamText);
+    await expect(page.locator("#abortButton")).toBeHidden();
+
+    // Remote browser kept its own selection and unsent draft.
+    await expect(tabButton(remotePage, peer.id)).toHaveAttribute("aria-selected", "true");
+    await expect(remotePage.locator("#promptInput")).toHaveValue(remoteDraft);
+
+    // Switching back to source preserves source draft, sessionId, and SSE usability.
+    await selectTab(page, source.id);
+    await expect(page.locator("#promptInput")).toHaveValue(sourceDraft);
+    expect((await state(ownership, source.id)).sessionId).toBe(initialSource.sessionId);
+
+    // Native /new via composer also opens a separate thread and leaves source intact.
+    await page.locator("#promptInput").fill("/new");
+    const slashPost = waitForPost(page, "/api/prompt");
+    await page.locator("#sendButton").click();
+    const slashPayload = await expectPost(slashPost, source.id, { message: "/new" });
+    const slashTabId = slashPayload.data?.nextTabId;
+    expect(slashTabId).toBeTruthy();
+    expect(slashTabId).not.toBe(source.id);
+    expect(slashTabId).not.toBe(newTabId);
+    await expect(tabButton(page, slashTabId)).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(4);
+    expect((await state(ownership, source.id)).sessionId).toBe(initialSource.sessionId);
+
+    // Source selection change before a delayed /api/new-session ack must not steal focus.
+    let releaseDelayed;
+    const delayedSeen = new Promise((resolve) => {
+      page.route("**/api/new-session*", async (route) => {
+        const response = await route.fetch();
+        resolve();
+        await new Promise((done) => { releaseDelayed = done; });
+        await route.fulfill({ response });
+      });
+    });
+    await selectTab(page, source.id);
+    if (!await page.locator("#newSessionButton").isVisible()) await page.locator("#composerActionsButton").click();
+    await page.locator("#newSessionButton").click();
+    await expect(page.locator("#confirmationDialog")).toBeVisible();
+    await page.locator("#confirmationConfirmButton").click();
+    await delayedSeen;
+    await selectTab(page, peer.id);
+    releaseDelayed();
+    await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(5);
+    await expect(tabButton(page, peer.id)).toHaveAttribute("aria-selected", "true");
+    await page.unroute("**/api/new-session*");
+
+    const screenshot = testInfo.outputPath("separate-new-session-sse.png");
+    await page.screenshot({ path: screenshot, animations: "disabled" });
+    await testInfo.attach("separate new session and SSE isolation", { path: screenshot, contentType: "image/png" });
+    expect((await state(ownership, peer.id)).sessionId).toBe(initialPeer.sessionId);
+    await expect(page.locator("#chat")).not.toContainText(streamText);
+  } finally {
+    await remoteContext.close();
+  }
+});
+
+test("new_session with explicit parentSession replaces the current session and keeps SSE usable in the same tab", async ({ page, ownership }, testInfo) => {
+  const [source, peer] = ownership.tabs;
+  const initialSource = await state(ownership, source.id);
+  const initialPeer = await state(ownership, peer.id);
+  const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(source.id)}`, {
+    data: { parentSession: initialSource.sessionFile || "explicit-parent-session" },
+  });
+  expect(replaced.ok()).toBe(true);
+  const replacedPayload = await replaced.json();
+  expect(replacedPayload.data?.nextTabId).toBeUndefined();
   await expect.poll(async () => (await state(ownership, source.id)).sessionId).not.toBe(initialSource.sessionId);
   await expect(tabButton(page, source.id)).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('#tabBar [role="tab"]')).toHaveCount(2);
@@ -187,7 +292,7 @@ test("new_session replaces the current session and keeps SSE usable in the same 
   await expect(page.locator("#abortButton")).toBeHidden();
   const screenshot = testInfo.outputPath("same-tab-sse.png");
   await page.screenshot({ path: screenshot, animations: "disabled" });
-  await testInfo.attach("settled SSE after session replacement", { path: screenshot, contentType: "image/png" });
+  await testInfo.attach("settled SSE after explicit-parent session replacement", { path: screenshot, contentType: "image/png" });
   expect((await state(ownership, peer.id)).sessionId).toBe(initialPeer.sessionId);
   await selectTab(page, peer.id);
   await expect(page.locator("#chat")).not.toContainText(streamText);

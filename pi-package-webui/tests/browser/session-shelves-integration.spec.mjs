@@ -162,16 +162,32 @@ test('long sidebar lists scroll in their own list with thin tracks and keep both
 });
 
 
-test('replacing the conversation in a settled tab restores its current sidebar identity', async ({ page, ownership }) => {
+test('New session keeps a settled source in Settled and opens unpinned Top, while replacing the conversation restores Top', async ({ page, ownership }) => {
   await ready(page, ownership);
   const first = ownership.tabs[0];
   await settle(page, first.id);
   await page.locator('#composerActionsButton').click();
   await page.locator('#newSessionButton').click();
   await expect(page.locator('#confirmationDialog')).toBeVisible();
+  const created = page.waitForResponse(response => new URL(response.url()).pathname === '/api/new-session' && response.request().method() === 'POST');
   await page.locator('#confirmationConfirmButton').click();
+  const createdPayload = await (await created).json();
+  const nextTabId = createdPayload.data?.nextTabId;
+  expect(nextTabId).toBeTruthy();
+  expect(nextTabId).not.toBe(first.id);
+  await expect(body(page, 'top').locator(`[data-tab-id="${nextTabId}"]`)).toHaveCount(1);
+  await expect(body(page, 'pinned').locator(`[data-tab-id="${nextTabId}"]`)).toHaveCount(0);
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
+
+  // Genuine in-place replacement via explicit parentSession restores the settled tab to Top.
+  await header(page, 'settled').click();
+  await row(page, first.id).locator('.terminal-tab-button').click();
+  const replaced = await page.request.post(`${ownership.baseURL}/api/new-session?tab=${encodeURIComponent(first.id)}`, {
+    data: { parentSession: 'explicit-parent-session' },
+  });
+  expect(replaced.ok()).toBe(true);
   await expect(body(page, 'top').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(1);
-  await expect(body(page, 'settled').locator('[data-tab-id]')).toHaveCount(0);
+  await expect(body(page, 'settled').locator(`[data-tab-id="${first.id}"]`)).toHaveCount(0);
 });
 
 test('closing a group fragment closes only its visible members and preserves the other shelf draft', async ({ page, ownership }) => {

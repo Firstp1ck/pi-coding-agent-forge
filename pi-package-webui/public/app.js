@@ -18992,12 +18992,76 @@ function syncResponseTabs(response, { expectedScopeKey = null, expectedBoot = nu
   return tab;
 }
 
-async function followFreshConversationResponse(response, sourceContext) {
+async function followFreshConversationResponse(
+  response,
+  sourceContext,
+  { expectedScopeKey = null, expectedBoot = null, expectedHistoryBoot = null, expectedDraftRevision = null } = {},
+) {
   const nextTabId = response?.nextTabId || response?.data?.nextTabId;
   if (!nextTabId) return false;
-  syncResponseTabs(response);
+  const payload = response?.data || {};
+  const reqBoot = expectedBoot || sourceContext?.requestBoot || null;
+  const reqScopeKey = expectedScopeKey || sourceContext?.organizationScopeKey || null;
+  const reqHistoryBoot = expectedHistoryBoot || sourceContext?.historyBoot || null;
+  const reqDraftRevision = expectedDraftRevision ?? (Number.isInteger(sourceContext?.draftNavigationRevision) ? sourceContext.draftNavigationRevision : null);
+
+  const isCapturedContextStillCurrent = () => {
+    if (reqBoot && typeof serverBootIdentity === "string" && serverBootIdentity && serverBootIdentity !== reqBoot) {
+      return false;
+    }
+    if (reqHistoryBoot && typeof historyBoot === "string" && historyBoot && historyBoot !== reqHistoryBoot) {
+      return false;
+    }
+    if (reqScopeKey && typeof isWorkspaceOrganizationSupported === "function" && isWorkspaceOrganizationSupported()
+      && typeof workspaceContextOwnershipKey === "function" && workspaceContextOwnershipKey() !== reqScopeKey) {
+      return false;
+    }
+    return true;
+  };
+
+  if (!isCapturedContextStillCurrent()) return true;
+  if (payload.historyBoot && typeof isBrowserBootRetired === "function" && isBrowserBootRetired(payload.historyBoot)) {
+    return true;
+  }
+
+  let staleSameActivationRevision = false;
+  if (payload.organization && typeof evaluateIncomingBrowserOrganizationContext === "function") {
+    const verdict = evaluateIncomingBrowserOrganizationContext(payload.organization, {
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
+    });
+    if (!verdict.accept) {
+      if (verdict.drift && typeof handleSessionOrganizationContextDrift === "function") {
+        handleSessionOrganizationContextDrift({
+          reason: "new_session_ahead",
+          expected: typeof getWorkspaceOrganizationContext === "function" ? getWorkspaceOrganizationContext() : null,
+          actual: typeof normalizeWorkspaceOrganizationContext === "function"
+            ? normalizeWorkspaceOrganizationContext(payload.organization)
+            : payload.organization,
+        });
+      }
+      if (verdict.reason !== "stale_revision") return true;
+      staleSameActivationRevision = true;
+    }
+  }
+
+  if (!staleSameActivationRevision) {
+    syncResponseTabs(response, {
+      expectedScopeKey: reqScopeKey,
+      expectedBoot: reqBoot,
+    });
+  }
   if (!tabs.some(tab => tab.id === nextTabId)) await refreshTabs();
-  if (isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
+  if (!isCapturedContextStillCurrent()) return true;
+  if (typeof isSidebarOrganizationShared === "function" && isSidebarOrganizationShared()
+    && typeof sessionOrganizationSync?.refresh === "function") {
+    void sessionOrganizationSync.refresh({ full: false, reason: "new_session" });
+  }
+  const draftStillCurrent = reqDraftRevision === null
+    || typeof draftNavigationRevision !== "number"
+    || draftNavigationRevision === reqDraftRevision;
+  if (draftStillCurrent && isCurrentTabContext(sourceContext) && tabs.some(tab => tab.id === nextTabId)) {
     await switchTab(nextTabId);
     if (activeTabId === nextTabId) {
       navigateFocusedShell("conversation", null);
@@ -52636,7 +52700,7 @@ function commandPaletteCoreItems() {
     { id: "session:new-tab", scope: "server", destination: "conversation", kind: "Action", label: "New thread", description: "Choose a folder, No project, or a branch worktree; nothing starts until the first message", keywords: "workspace session folder project draft compose", run: () => openNewThreadPalette({ returnFocus: elements.newTabButton }) },
     { id: "session:new-tab-directory", scope: "server", destination: "conversation", kind: "Action", label: "Choose directory for new thread", description: "Pick a cwd for a new thread draft", keywords: "cwd folder workspace browse", run: ({ triggerButton = elements.commandPaletteButton } = {}) => browseNewThreadFolder({ returnFocus: triggerButton }) },
     { id: "project:branch-worktree", scope: "project", destination: "project", kind: "Git", label: "Branch worktree", description: "Create or open a Git worktree thread for parallel branch work", keywords: "git branch worktree parallel checkout", run: () => openBranchWorktreePicker() },
-    { id: "session:new", scope: "session", destination: "conversation", kind: "Action", label: "New session", description: "Start a fresh session in the active thread", keywords: "/new clear", run: () => elements.newSessionButton.click() },
+    { id: "session:new", scope: "session", destination: "conversation", kind: "Action", label: "New session", description: agentBackend === "omp" ? "Start a fresh session in the active thread" : "Start a fresh session in a new thread", keywords: "/new clear", run: () => elements.newSessionButton.click() },
     { id: "session:compact", scope: "session", destination: "conversation", available: !currentState?.isCompacting && !composerStore.isCompactionPending(activeTabId), unavailableReason: "Context compaction is already running. Wait for it to finish.", kind: "Action", label: "Compact context", description: contextUsageDetail(), keywords: "/compact context window tokens", run: () => requestManualCompaction() },
     { id: "session:auto-compaction", scope: "session", destination: "conversation", kind: "Action", label: footerAutoCompactionEnabled() ? "Disable auto-compaction" : "Enable auto-compaction", description: footerAutoCompactionToggleAction(), keywords: "context automatic", run: () => toggleFooterAutoCompaction() },
     { id: "home:toggle", scope: "browser", destination: "home", kind: "Action", label: (focusedShell?.active ? focusedShellState.destination !== "home" : workspaceDashboardCollapsed) ? "Show workspace dashboard" : "Hide workspace dashboard", description: "Toggle the launch/workspace overview", keywords: "home overview", run: () => focusedShell?.active ? navigateFocusedShell(focusedShellState.destination === "home" ? "conversation" : "home") : setWorkspaceDashboardCollapsed(!workspaceDashboardCollapsed) },
@@ -53936,6 +54000,10 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
   if (voiceConversationActiveFor(targetTabId)) voiceConversation.handleUserActivity();
   const tabContext = activeTabContext(targetTabId);
   const lifetime = sessionContext.captureLifetime(targetTabId);
+  const promptContextToken = captureBrowserContextRequestToken();
+  const promptStartScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const promptStartHistoryBoot = historyBoot;
+  const promptStartDraftRevision = draftNavigationRevision;
   const attachments = usesPromptInput ? [...attachmentsForTab(targetTabId)] : [];
   const unavailableAttachments = attachments.filter((attachment) => attachment.requiresReselect);
   if (unavailableAttachments.length) {
@@ -54025,8 +54093,29 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       promptRoutingTabs.delete(targetTabId);
       discardOptimisticUserPrompt(optimisticPromptId);
       markTabIdleLocally(targetTabId);
-      if (isCurrentTabContext(tabContext)) clearRunIndicatorActivity();
-      await followFreshConversationResponse(response, tabContext);
+      const contextMatchesStart = (!promptContextToken.boot || !serverBootIdentity || serverBootIdentity === promptContextToken.boot)
+        && (!promptStartHistoryBoot || !historyBoot || historyBoot === promptStartHistoryBoot)
+        && (!promptStartScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === promptStartScopeKey);
+      if (contextMatchesStart) {
+        if (isCurrentTabContext(tabContext)) {
+          clearRunIndicatorActivity();
+          hideCommandSuggestions();
+        }
+        if (usesPromptInput) {
+          markConversationComposerSent(targetTabId, { reason: "sent" });
+          for (const attachment of attachments) {
+            if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
+          }
+        }
+        persistMobileContinuityState();
+        persistDesktopDrafts();
+      }
+      await followFreshConversationResponse(response, tabContext, {
+        expectedScopeKey: promptStartScopeKey,
+        expectedBoot: promptContextToken.boot || null,
+        expectedHistoryBoot: promptStartHistoryBoot || null,
+        expectedDraftRevision: promptStartDraftRevision,
+      });
       return;
     }
     applyResponseTab(response);
@@ -56272,20 +56361,49 @@ elements.abortButton.addEventListener("click", (event) => {
   }
   showAbortTapHint();
 });
+const newSessionRequestsInFlight = new Set();
 elements.newSessionButton.addEventListener("click", async () => {
   setComposerActionsOpen(false);
   const tabContext = activeTabContext();
+  if (!tabContext?.tabId || newSessionRequestsInFlight.has(tabContext.tabId)) return;
+  const reqToken = captureBrowserContextRequestToken();
+  const startScopeKey = isWorkspaceOrganizationSupported() ? workspaceContextOwnershipKey() : null;
+  const startHistoryBoot = historyBoot;
+  const startDraftRevision = draftNavigationRevision;
   const noProject = activeTab()?.workspaceKind === "no-project";
-  if (!(await appConfirm({
-    title: "Start a new Pi session?",
-    summary: noProject ? "Open a fresh No Project conversation in a new thread and folder." : "The active thread switches to a fresh conversation.",
-    affected: noProject ? "The current conversation and its files stay in the existing thread." : "The active thread; the previous session remains resumable.",
-    undoable: false,
-    confirmLabel: "Start new session",
-  }))) return;
+  const ompInPlace = !noProject && agentBackend === "omp";
+  newSessionRequestsInFlight.add(tabContext.tabId);
   try {
+    if (!(await appConfirm({
+      title: "Start a new Pi session?",
+      summary: noProject
+        ? "Open a fresh No Project conversation in a new thread and folder."
+        : ompInPlace
+          ? "The active thread switches to a fresh conversation."
+          : "Open a fresh Pi conversation in a new thread.",
+      affected: noProject
+        ? "The current conversation and its files stay in the existing thread."
+        : ompInPlace
+          ? "The active thread; the previous session remains resumable."
+          : "The current thread stays open and unchanged; the new thread uses the same project folder.",
+      undoable: false,
+      confirmLabel: "Start new session",
+    }))) return;
+    const contextStillCurrent = isCurrentTabContext(tabContext)
+      && draftNavigationRevision === startDraftRevision
+      && (!reqToken.boot || !serverBootIdentity || serverBootIdentity === reqToken.boot)
+      && (!startHistoryBoot || !historyBoot || historyBoot === startHistoryBoot)
+      && (!startScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === startScopeKey);
+    if (!contextStillCurrent) return;
     const response = await api("/api/new-session", { method: "POST", body: {}, tabId: tabContext.tabId });
-    if (await followFreshConversationResponse(response, tabContext)) return;
+    if (await followFreshConversationResponse(response, tabContext, {
+      expectedScopeKey: startScopeKey,
+      expectedBoot: reqToken.boot || null,
+      expectedHistoryBoot: startHistoryBoot || null,
+      expectedDraftRevision: startDraftRevision,
+    })) return;
+    if (startScopeKey && isWorkspaceOrganizationSupported() && workspaceContextOwnershipKey() !== startScopeKey) return;
+    if (reqToken.boot && serverBootIdentity && serverBootIdentity !== reqToken.boot) return;
     invalidateShellSessionActions(tabContext.tabId);
     applyReplacedConversationTab(tabContext.tabId, response?.tab || response?.data?.tab);
     forgetLastUserPrompt(tabContext.tabId);
@@ -56293,7 +56411,12 @@ elements.newSessionButton.addEventListener("click", async () => {
     const replacement = invalidateActiveSession(tabContext);
     if (replacement) focusPromptInput({ defer: true });
   } catch (error) {
-    if (isCurrentTabContext(tabContext)) addEvent(error.message, "error");
+    const contextMatches = isCurrentTabContext(tabContext)
+      && (!reqToken.boot || !serverBootIdentity || serverBootIdentity === reqToken.boot)
+      && (!startScopeKey || !isWorkspaceOrganizationSupported() || workspaceContextOwnershipKey() === startScopeKey);
+    if (contextMatches) addEvent(error.message, "error");
+  } finally {
+    newSessionRequestsInFlight.delete(tabContext.tabId);
   }
 });
 elements.compactButton.addEventListener("click", async () => {
