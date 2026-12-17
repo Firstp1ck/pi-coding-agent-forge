@@ -195,6 +195,7 @@ let lastSidebarCatalogContextKey = '';
 let lastSidebarCatalogComplete = null;
 let lastLegacyImportAttemptKey = '';
 let lastSidebarOrgDriftRefreshAt = 0;
+const sidebarOrgDriftState = { inFlight: false, pending: null, noProgressKey: '', noProgressCount: 0 };
 let lastReportedSidebarOrgErrorKey = '';
 
 let workspaceOrg = ${legacyMode ? 'null' : `{
@@ -249,6 +250,7 @@ const server = {
   historyPostHandler: null,
   deleteHandler: null,
   switchTabHandler: null,
+  refreshTabsHandler: null,
 };
 
 async function api(path, options = {}) {
@@ -400,6 +402,7 @@ async function switchTab(tabId) {
 }
 async function refreshTabs() {
   refreshedTabsCalls.push(Date.now());
+  if (server.refreshTabsHandler) return server.refreshTabsHandler();
   return tabs;
 }
 function refreshSavedSessions() {
@@ -889,5 +892,502 @@ test('delete partial metadata failure and stop-then-delete-failure retry metadat
     const retryCall = apiCalls.filter(c => c.path === '/api/tabs/history/delete').at(-1);
     assert.deepEqual(retryCall.body, { metadataRetryId: 'retire_1' }, 'metadata retry sends ONLY metadataRetryId and never resends delete fields');
     assert.equal(getPendingMetadataRetries().length, 0);
+  `);
+});
+
+test('conflict notice resolves latest authoritative state (including promotedTo, optimistic isolation, and deletion/absence) without blind replay', async () => {
+  await createFixture()(`
+    const targetB = { kind: 'saved', path: '/s/2.jsonl', sessionId: 's2' };
+    tabs = [
+      { id: 't2', createdAt: 'c2', title: 'Beta', sessionId: 's2', sessionFile: '/s/2.jsonl', organizationTarget: targetB },
+    ];
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+    await flushMicrotasks();
+    renderTabs();
+
+    let putCount = 0;
+    server.putHandler = () => {
+      putCount += 1;
+      workspaceOrg.revision = 2;
+      const settledRev2 = { ...targetB, revision: 2, place: 'settled', pinOrder: null };
+      server.records = [settledRev2];
+      return {
+        ok: true,
+        data: {
+          ...workspaceOrg,
+          committed: false,
+          partial: true,
+          results: [
+            {
+              index: 0,
+              ok: false,
+              action: 'pin',
+              target: targetB,
+              code: 'REVISION_CONFLICT',
+              message: 'Conversation organization changed; refresh before retrying.',
+              currentState: settledRev2,
+              currentRevision: 2,
+            },
+          ],
+        },
+      };
+    };
+
+    await runSidebarAction('pin', 'tab:t2');
+    await flushMicrotasks();
+    assert.equal(putCount, 1, 'conflict never blindly replays');
+    const conflicts = getSidebarOrganizationConflicts();
+    assert.equal(conflicts.length, 1);
+    assert.match(formatSidebarOrganizationConflictMessage(conflicts[0]), /Unpinned · Settled · rev 2/);
+
+    // Later authoritative edit arrives: rev 3, top, pinned (pinOrder 7).
+    workspaceOrg.revision = 3;
+    server.records = [{ ...targetB, revision: 3, place: 'top', pinOrder: 7 }];
+    handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3 });
+    await flushMicrotasks();
+    assert.equal(putCount, 1, 'authoritative update never triggers blind replay');
+    assert.equal(sessionOrganizationSync.recordFor(targetB)?.pinOrder, 7);
+
+    const updatedNotices = renderSidebarOrganizationNotices();
+    const updatedCard = updatedNotices.children.find(c => c.dataset.conflictId === conflicts[0].id);
+    assert.ok(updatedCard, 'conflict notice remains visible until explicitly retried or dismissed');
+    assert.match(updatedCard.children[0].textContent, /Pinned · Top · rev 3/, 'notice reflects later authoritative edit instead of stale detection snapshot');
+    assert.doesNotMatch(updatedCard.children[0].textContent, /Unpinned · Settled · rev 2/);
+
+    // Optimistic queued action on the same target must never leak into the authoritative conflict label.
+    let holdPut;
+    server.putHandler = () => new Promise(resolve => { holdPut = resolve; });
+    const optimisticUnpin = sessionOrganizationSync.unpin(targetB);
+    assert.equal(sessionOrganizationSync.effectiveRecordFor(targetB)?.pinOrder, null, 'optimistic projection reflects pending unpin');
+    assert.match(formatSidebarOrganizationConflictMessage(conflicts[0]), /Pinned · Top · rev 3/, 'conflict message uses authoritative record, never optimistic');
+    holdPut({
+      ok: true,
+      data: {
+        ...workspaceOrg,
+        revision: 4,
+        committed: true,
+        partial: false,
+        results: [{ index: 0, ok: true, action: 'unpin', target: targetB, record: { ...targetB, revision: 4, place: 'top', pinOrder: null } }],
+      },
+    });
+    await optimisticUnpin;
+
+    // Authoritative absence (record removed in newer full snapshot) must not fall back to stale rev 2 currentState.
+    workspaceOrg.revision = 5;
+    server.records = [];
+    await sessionOrganizationSync.refresh({ full: true });
+    assert.equal(sessionOrganizationSync.recordFor(targetB), null);
+    const absentMessage = formatSidebarOrganizationConflictMessage(conflicts[0]);
+    assert.match(absentMessage, /Default \\(no shared override\\)/, 'absence reflects default state rather than stale conflict snapshot');
+    assert.doesNotMatch(absentMessage, /rev 2/);
+  `);
+
+  // Also verify promotedTo resolution + deletion/absence for IDENTITY_PROMOTED conflicts.
+  await createFixture()(`
+    const transientTarget = { kind: 'transient', token: 'tok-1', boot: 'b1', tabId: 't1', createdAt: 'c1', generation: 1 };
+    const promotedTarget = { kind: 'saved', path: '/s/promoted.jsonl', sessionId: 's-prom' };
+    tabs = [
+      { id: 't1', createdAt: 'c1', title: 'Promoted', organizationTarget: transientTarget },
+    ];
+    savedSessions = [{ id: 's-prom', path: '/s/promoted.jsonl', cwd: '/w', title: 'Promoted', revision: 'r1' }];
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+    await flushMicrotasks();
+    renderTabs();
+
+    server.putHandler = () => {
+      workspaceOrg.revision = 2;
+      const promotedRev2 = { ...promotedTarget, revision: 2, place: 'settled', pinOrder: null };
+      server.records = [promotedRev2];
+      return {
+        ok: true,
+        data: {
+          ...workspaceOrg,
+          committed: false,
+          partial: true,
+          results: [
+            {
+              index: 0,
+              ok: false,
+              action: 'pin',
+              target: transientTarget,
+              code: 'IDENTITY_PROMOTED',
+              message: 'Conversation was saved; review latest state before retrying.',
+              promotedTo: promotedTarget,
+              currentState: promotedRev2,
+              currentRevision: 2,
+            },
+          ],
+        },
+      };
+    };
+
+    await runSidebarAction('pin', 'tab:t1');
+    await flushMicrotasks();
+    const conflict = getSidebarOrganizationConflicts()[0];
+    assert.ok(conflict);
+    assert.match(formatSidebarOrganizationConflictMessage(conflict), /Unpinned · Settled · rev 2/);
+
+    // Later authoritative edit on promotedTo updates the displayed latest state.
+    workspaceOrg.revision = 3;
+    server.records = [{ ...promotedTarget, revision: 3, place: 'top', pinOrder: 7 }];
+    handleSessionOrganizationChangedEvent({ boot: 'b1', catalogId: 'cat-1', workspaceId: 'ws-1', activationGeneration: 1, revision: 3 });
+    await flushMicrotasks();
+    assert.match(formatSidebarOrganizationConflictMessage(conflict), /Pinned · Top · rev 3/);
+
+    // Deleting promotedTo clears its authoritative record; notice must not fall back to stale rev 2.
+    sessionOrganizationSync.noteDeletedTarget(promotedTarget);
+    const retiredMsg = formatSidebarOrganizationConflictMessage(conflict);
+    assert.match(retiredMsg, /Default \\(no shared override\\)/);
+    assert.doesNotMatch(retiredMsg, /rev 2/);
+    assert.doesNotMatch(retiredMsg, /rev 3/);
+
+    deletedSessionPaths.add('/s/promoted.jsonl');
+    const deletedMsg = formatSidebarOrganizationConflictMessage(conflict);
+    assert.match(deletedMsg, /Deleted/);
+    assert.doesNotMatch(deletedMsg, /rev 2/);
+    assert.doesNotMatch(deletedMsg, /rev 3/);
+  `);
+});
+
+test('context drift reconciles migration 409 STALE_ACTIVATION, migration response mismatch, lifecycle ahead, and coalesces without dropping or looping', async () => {
+  // 1. Real controller migration 409 STALE_ACTIVATION triggers authoritative refreshTabs.
+  const legacyOrg = JSON.stringify({
+    v: 1,
+    pinSerial: 2,
+    entries: [{ sessionId: 'sa', path: '/s/a.jsonl', place: 'top', pin: 2 }],
+  });
+  await createFixture({ initialStorage: { [SESSION_ORGANIZATION_STORAGE_KEY]: legacyOrg } })(`
+    server.saved = [{ id: 'sa', path: '/s/a.jsonl', cwd: '/w', title: 'Alpha', revision: 'r1' }];
+    server.putHandler = () => {
+      const err = new Error('Workspace activation changed; refresh sidebar state.');
+      err.statusCode = 409;
+      err.data = { ok: false, code: 'STALE_ACTIVATION', error: err.message };
+      throw err;
+    };
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs: [] });
+    await flushMicrotasks();
+    const beforeMigration409 = refreshedTabsCalls.length;
+    await refreshSavedSessions();
+    await flushMicrotasks();
+    assert.equal(refreshedTabsCalls.length, beforeMigration409 + 1, 'migration 409 STALE_ACTIVATION triggers authoritative refreshTabs');
+  `);
+
+  // 2. Real controller migration_response_context_mismatch triggers authoritative refreshTabs.
+  await createFixture({ initialStorage: { [SESSION_ORGANIZATION_STORAGE_KEY]: legacyOrg } })(`
+    server.saved = [{ id: 'sa', path: '/s/a.jsonl', cwd: '/w', title: 'Alpha', revision: 'r1' }];
+    server.putHandler = () => ({
+      ok: true,
+      data: {
+        ...workspaceOrg,
+        workspaceId: 'ws-2',
+        activationGeneration: 2,
+        committed: true,
+        partial: false,
+        results: [],
+      },
+    });
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs: [] });
+    await flushMicrotasks();
+    const beforeMismatch = refreshedTabsCalls.length;
+    await refreshSavedSessions();
+    await flushMicrotasks();
+    assert.equal(refreshedTabsCalls.length, beforeMismatch + 1, 'migration response context mismatch triggers authoritative refreshTabs');
+  `);
+
+  // 3. Lifecycle response context ahead (adoptOrganizationContextUpdate) + coalescing without dropping or looping.
+  await createFixture()(`
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs: [] });
+    await flushMicrotasks();
+
+    // Unrecognized drift reason never triggers refreshTabs or blocks a real drift right after.
+    const before = refreshedTabsCalls.length;
+    handleSessionOrganizationContextDrift({ reason: 'unknown_noise' });
+    assert.equal(refreshedTabsCalls.length, before);
+
+    // Lifecycle response with newer activation triggers authoritative refreshTabs; stale activation is ignored.
+    let resolveFirstRefresh;
+    let refreshAttempt = 0;
+    server.refreshTabsHandler = () => {
+      refreshAttempt += 1;
+      if (refreshAttempt === 1) {
+        return new Promise(resolve => {
+          resolveFirstRefresh = () => {
+            adoptWorkspaceOrganizationContext({ ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 });
+            resolve(tabs);
+          };
+        });
+      }
+      if (refreshAttempt === 2) {
+        adoptWorkspaceOrganizationContext({ ...workspaceOrg, workspaceId: 'ws-3', activationGeneration: 3, revision: 1 });
+        return Promise.resolve(tabs);
+      }
+      return Promise.resolve(tabs);
+    };
+
+    adoptOrganizationContextUpdate({ ...workspaceOrg, activationGeneration: 0 }, { source: 'close' });
+    assert.equal(refreshedTabsCalls.length, before, 'stale lifecycle context ignored');
+
+    adoptOrganizationContextUpdate({ ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2 }, { source: 'close' });
+    assert.equal(refreshedTabsCalls.length, before + 1, 'lifecycle_context_ahead triggers authoritative refreshTabs');
+
+    // While refresh #1 is in flight, another drift for activationGeneration 3 arrives -> coalesced, not dropped!
+    handleSessionOrganizationContextDrift({
+      reason: 'migration_context_conflict',
+      code: 'STALE_ACTIVATION',
+      serverContext: { ...workspaceOrg, workspaceId: 'ws-3', activationGeneration: 3 },
+    });
+    assert.equal(refreshedTabsCalls.length, before + 1, 'in-flight drift refresh coalesces concurrent drift');
+
+    resolveFirstRefresh();
+    await flushMicrotasks();
+    assert.equal(refreshedTabsCalls.length, before + 2, 'coalesced drift for newer activation runs follow-up refreshTabs');
+    assert.equal(workspaceOrg.activationGeneration, 3);
+
+    // Immediate sequential drift right after progress (within <250ms) is not dropped by a stale throttle.
+    server.refreshTabsHandler = () => {
+      adoptWorkspaceOrganizationContext({ ...workspaceOrg, workspaceId: 'ws-4', activationGeneration: 4, revision: 1 });
+      return Promise.resolve(tabs);
+    };
+    adoptOrganizationContextUpdate({ ...workspaceOrg, workspaceId: 'ws-4', activationGeneration: 4 }, { source: 'delete' });
+    await flushMicrotasks();
+    assert.equal(refreshedTabsCalls.length, before + 3, 'subsequent drift after context progress is not dropped');
+    assert.equal(workspaceOrg.activationGeneration, 4);
+
+    // Bounded loop protection: repeated re-entrant/no-progress drifts on the same unchanged context do not loop indefinitely.
+    const beforeLoop = refreshedTabsCalls.length;
+    server.refreshTabsHandler = () => {
+      // Simulate a broken server whose refresh never advances context and keeps reporting drift.
+      handleSessionOrganizationContextDrift({
+        reason: 'read_context_conflict',
+        code: 'STALE_ACTIVATION',
+        serverContext: null,
+      });
+      return Promise.resolve(tabs);
+    };
+    handleSessionOrganizationContextDrift({
+      reason: 'read_context_conflict',
+      code: 'STALE_ACTIVATION',
+      serverContext: null,
+    });
+    await flushMicrotasks();
+    await flushMicrotasks();
+    const loopCalls = refreshedTabsCalls.length - beforeLoop;
+    assert.ok(loopCalls >= 1 && loopCalls <= 2, 'no-progress drift refresh stops cleanly without infinite loop (got ' + loopCalls + ')');
+  `);
+});
+
+test('retrySidebarMetadata retains handle on transient/network/timeout errors, honors replacement retryId, clears only on success or explicit terminal rejection, and guards context changes', async () => {
+  await createFixture()(`
+    const targetA = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    server.saved = [{ id: 'sa', path: '/s/a.jsonl', cwd: '/w', title: 'Alpha', revision: 'r1' }];
+    server.records = [{ ...targetA, revision: 1, place: 'top', pinOrder: 2 }];
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs: [] });
+    await flushMicrotasks();
+    await refreshSavedSessions();
+    renderTabs();
+
+    let attempt = 0;
+    server.deleteHandler = body => {
+      if (!body.metadataRetryId) {
+        server.saved = [];
+        return {
+          ok: true,
+          data: {
+            method: 'trash',
+            sessionPath: '/s/a.jsonl',
+            closedIds: [],
+            tabs: [],
+            organization: { ...workspaceOrg },
+            organizationMetadataPartial: true,
+            organizationMetadataError: {
+              code: 'LOCK_TIMEOUT',
+              message: 'Storage busy.',
+              retryable: true,
+              retryId: 'retire_1',
+            },
+          },
+        };
+      }
+      attempt += 1;
+      if (attempt === 1) {
+        // Network error without statusCode or organizationMetadataError.
+        throw Object.assign(new TypeError('Failed to fetch'), { backendOffline: true });
+      }
+      if (attempt === 2) {
+        // Timeout error without organizationMetadataError.
+        throw Object.assign(new Error('Request timed out'), { name: 'AbortError', apiTimeout: true });
+      }
+      if (attempt === 3) {
+        // Transient 503 without organizationMetadataError.
+        throw Object.assign(new Error('Service temporarily unavailable'), { statusCode: 503, data: { ok: false, error: 'Service temporarily unavailable' } });
+      }
+      if (attempt === 4) {
+        // Structured retryable error with replacement retryId.
+        const err = new Error('Still busy; use replacement retry handle.');
+        err.statusCode = 503;
+        err.data = {
+          ok: false,
+          error: err.message,
+          organizationMetadataError: {
+            code: 'LOCK_TIMEOUT',
+            message: 'Still busy; use replacement retry handle.',
+            retryable: true,
+            retryId: 'retire_2',
+          },
+        };
+        throw err;
+      }
+      workspaceOrg.revision += 1;
+      return { ok: true, data: { retried: true, kind: 'delete_retirement', metadataRetryId: body.metadataRetryId, organization: { ...workspaceOrg } } };
+    };
+
+    await deleteSidebarSession('saved:/s/a.jsonl');
+    assert.equal(getPendingMetadataRetries().length, 1);
+
+    // 1. Network error retains handle and resets retrying=false.
+    const r1 = await retrySidebarMetadata('retire_1');
+    assert.equal(r1.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retryId, 'retire_1');
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
+
+    // 2. Timeout retains handle and resets retrying=false.
+    const r2 = await retrySidebarMetadata('retire_1');
+    assert.equal(r2.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
+
+    // 3. Transient 503 without structured metadata error retains handle.
+    const r3 = await retrySidebarMetadata('retire_1');
+    assert.equal(r3.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
+
+    // 4. Replacement retryId replaces old handle with retrying=false.
+    const r4 = await retrySidebarMetadata('retire_1');
+    assert.equal(r4.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retryId, 'retire_2');
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
+
+    // 5. Final retry uses replacement retryId, succeeds, never repeats delete payload, and clears handle.
+    const r5 = await retrySidebarMetadata('retire_2');
+    assert.equal(r5.ok, true);
+    assert.equal(getPendingMetadataRetries().length, 0);
+    const deleteCalls = apiCalls.filter(c => c.path === '/api/tabs/history/delete');
+    assert.equal(deleteCalls.length, 6, '1 original delete + 5 metadata-only retries');
+    for (const retryCall of deleteCalls.slice(1)) {
+      assert.deepEqual(Object.keys(retryCall.body), ['metadataRetryId'], 'retries never repeat destructive delete fields');
+    }
+    assert.equal(deleteCalls.at(-1).body.metadataRetryId, 'retire_2');
+
+    // 6. Explicit terminal rejection (404 METADATA_RETRY_NOT_FOUND without organizationMetadataError) clears handle.
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/history/delete',
+      kind: 'delete_retirement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'retire_gone' },
+      label: 'Deleted Alpha',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    server.deleteHandler = () => {
+      throw Object.assign(new Error('Metadata retry handle was not found.'), {
+        statusCode: 404,
+        data: { ok: false, code: 'METADATA_RETRY_NOT_FOUND', error: 'Metadata retry handle was not found.' },
+      });
+    };
+    const rGone = await retrySidebarMetadata('retire_gone');
+    assert.equal(rGone.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 0, 'explicit terminal rejection clears handle');
+
+    // 7. Context change while retry is in flight must not resurrect pruned handle (even on transient or replacement error).
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/history/delete',
+      kind: 'close_settlement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'close_ctx_1' },
+      label: 'Stopped Alpha',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    let failInFlight;
+    server.deleteHandler = () => new Promise((_resolve, reject) => { failInFlight = reject; });
+    const inFlightRetry = retrySidebarMetadata('close_ctx_1');
+    // Switch workspace while retry is in flight.
+    adoptWorkspaceOrganizationContext({ ...workspaceOrg, workspaceId: 'ws-2', activationGeneration: 2, revision: 1 });
+    assert.equal(getPendingMetadataRetries().length, 0, 'workspace change prunes close_settlement retry handle');
+    const replacementErr = new Error('Busy');
+    replacementErr.statusCode = 503;
+    replacementErr.data = {
+      ok: false,
+      error: 'Busy',
+      organizationMetadataError: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'close_ctx_2' },
+    };
+    failInFlight(replacementErr);
+    await inFlightRetry;
+    assert.equal(getPendingMetadataRetries().length, 0, 'in-flight error after context change must never resurrect retry handle');
+
+    // 8. delete_retirement survives workspace switch in same boot/catalog, but is pruned and not resurrected on boot change.
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/history/delete',
+      kind: 'delete_retirement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'retire_boot_1' },
+      label: 'Deleted Beta',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    adoptWorkspaceOrganizationContext({ ...workspaceOrg, workspaceId: 'ws-3', activationGeneration: 3, revision: 1 });
+    assert.equal(getPendingMetadataRetries().length, 1, 'delete_retirement survives same-boot workspace switch');
+    let failBootInFlight;
+    server.deleteHandler = () => new Promise((_resolve, reject) => { failBootInFlight = reject; });
+    const bootInFlight = retrySidebarMetadata('retire_boot_1');
+    adoptWorkspaceOrganizationContext({ ...workspaceOrg, boot: 'b2', workspaceId: 'ws-3', activationGeneration: 1, revision: 1 });
+    assert.equal(getPendingMetadataRetries().length, 0, 'boot change prunes delete_retirement retry handle');
+    failBootInFlight(new TypeError('Failed to fetch'));
+    await bootInFlight;
+    assert.equal(getPendingMetadataRetries().length, 0, 'network error after boot change must never resurrect delete_retirement handle');
+
+    // 9. Dismissing a retry handle while in flight must never resurrect it on rejection.
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/history/delete',
+      kind: 'delete_retirement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'retire_dismiss_1' },
+      label: 'Deleted Gamma',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    let failDismissedInFlight;
+    server.deleteHandler = () => new Promise((_resolve, reject) => { failDismissedInFlight = reject; });
+    const dismissedInFlight = retrySidebarMetadata('retire_dismiss_1');
+    assert.equal(dismissSidebarMetadataRetry('retire_dismiss_1'), true);
+    failDismissedInFlight(new TypeError('Failed to fetch'));
+    await dismissedInFlight;
+    assert.equal(getPendingMetadataRetries().length, 0, 'dismissed retry handle is never resurrected when in-flight request fails');
+
+    // 10. Multi-tab partial retry with REVISION_CONFLICT + explicit retryable:true retains the handle.
+    recordSidebarMetadataRetry({
+      endpoint: '/api/tabs/history/delete',
+      kind: 'close_settlement',
+      error: { code: 'LOCK_TIMEOUT', message: 'Busy', retryable: true, retryId: 'close_multi_1' },
+      label: 'Closed 2 threads',
+      contextKey: workspaceContextOwnershipKey(),
+    });
+    server.deleteHandler = () => {
+      throw Object.assign(new Error('One thread conflicted; another still needs retry.'), {
+        statusCode: 409,
+        data: {
+          ok: false,
+          code: 'REVISION_CONFLICT',
+          error: 'One thread conflicted; another still needs retry.',
+          organizationMetadataPartial: true,
+          organizationMetadataError: {
+            code: 'REVISION_CONFLICT',
+            message: 'One thread conflicted; another still needs retry.',
+            retryable: true,
+            retryId: 'close_multi_1',
+          },
+        },
+      });
+    };
+    const rPartialRetryable = await retrySidebarMetadata('close_multi_1');
+    assert.equal(rPartialRetryable.ok, false);
+    assert.equal(getPendingMetadataRetries().length, 1);
+    assert.equal(getPendingMetadataRetries()[0].retryId, 'close_multi_1');
+    assert.equal(getPendingMetadataRetries()[0].retrying, false);
   `);
 });
