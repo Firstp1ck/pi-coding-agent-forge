@@ -1569,17 +1569,19 @@
 
     <dialog id="workspaceReplaceDialog" class="extension-dialog workspace-replace-dialog" aria-labelledby="workspaceReplaceDialogTitle" aria-describedby="workspaceReplaceDialogDescription">
       <form method="dialog">
-        <span class="workspace-replace-dialog-kicker">Replace open threads</span>
+        <span id="workspaceReplaceDialogKicker" class="workspace-replace-dialog-kicker">Replace open threads</span>
         <h2 id="workspaceReplaceDialogTitle">Load saved workspace</h2>
         <p id="workspaceReplaceDialogDescription">Loading <strong id="workspaceReplaceTargetName"></strong> will terminate the current Pi processes. Choose whether to save the open threads first.</p>
-        <section class="workspace-replace-current-tabs" aria-labelledby="workspaceReplaceCurrentTabsTitle">
+        <p id="workspaceReplaceAutoSaveNotice" class="workspace-replace-autosave-notice" hidden></p>
+        <section id="workspaceReplaceWarnings" class="workspace-replace-warnings" aria-label="Workspace switch warnings" hidden></section>
+        <section id="workspaceReplaceCurrentTabsSection" class="workspace-replace-current-tabs" aria-labelledby="workspaceReplaceCurrentTabsTitle">
           <div class="workspace-replace-current-tabs-heading">
             <strong id="workspaceReplaceCurrentTabsTitle">Current threads</strong>
             <span id="workspaceReplaceCurrentTabsCount" class="muted"></span>
           </div>
           <ul id="workspaceReplaceCurrentTabsList" class="workspace-replace-current-tabs-list"></ul>
         </section>
-        <label class="workspace-replace-save-name" for="workspaceReplaceSaveName">
+        <label id="workspaceReplaceSaveNameLabel" class="workspace-replace-save-name" for="workspaceReplaceSaveName">
           <span>Save current workspace as</span>
           <input id="workspaceReplaceSaveName" class="dialog-input" type="text" maxlength="160" autocomplete="off" />
         </label>
@@ -1588,6 +1590,7 @@
           <button id="workspaceReplaceCancelButton" type="button">Cancel</button>
           <button id="workspaceReplaceDiscardButton" class="danger" type="button">Load without saving</button>
           <button id="workspaceReplaceSaveButton" class="primary" type="button">Save &amp; load</button>
+          <button id="workspaceReplaceSwitchButton" class="primary" type="button" hidden>Switch workspace</button>
         </menu>
       </form>
     </dialog>

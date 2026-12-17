@@ -27,6 +27,16 @@ import { createSessionContextMenu, sessionMenuIcon } from "./session-context-men
 import { createSessionRenameDialog, SESSION_TITLE_MAX_LENGTH } from "./session-rename-dialog.mjs";
 import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, deleteConfirmationCopy, deleteConfirmationIdentity, deleteIdentityConflict, deleteRequestBody, draftSuggestionExcerpt, isBusyTarget, savedEntryDeletable, sessionGroupMenuEntries, sessionMenuEntries, titleSuggestionAvailability } from "./session-sidebar-actions.mjs";
 import { createDraftConversations } from "./draft-conversations.mjs";
+import {
+  AUTOMATIC_WORKSPACE_SLOT_ID,
+  WORKSPACE_DRAFT_STORAGE_KEY,
+  buildWorkspaceLoadBody,
+  buildWorkspaceSaveBody,
+  createWorkspaceDraftStore,
+  normalizeWorkspaceOrganizationContext,
+  readLegacyBrowserDraftSources,
+  resolveTabConversationIdentity,
+} from "./workspace-draft-store.mjs";
 import { buildWorkspaceChoices, filterWorkspaceChoices } from "./workspace-choices.mjs";
 import { createFocusedComposerDisclosure } from "./focused-composer-disclosure.mjs";
 import { composerSubmissionPresentation } from "./focused-composer-controls.mjs";
@@ -565,14 +575,22 @@ const elements = {
   workspaceLoadDialogStatus: $("#workspaceLoadDialogStatus"),
   workspaceLoadDialogList: $("#workspaceLoadDialogList"),
   workspaceReplaceDialog: $("#workspaceReplaceDialog"),
+  workspaceReplaceDialogKicker: $("#workspaceReplaceDialogKicker"),
+  workspaceReplaceDialogTitle: $("#workspaceReplaceDialogTitle"),
+  workspaceReplaceDialogDescription: $("#workspaceReplaceDialogDescription"),
   workspaceReplaceTargetName: $("#workspaceReplaceTargetName"),
+  workspaceReplaceAutoSaveNotice: $("#workspaceReplaceAutoSaveNotice"),
+  workspaceReplaceWarnings: $("#workspaceReplaceWarnings"),
+  workspaceReplaceCurrentTabsSection: $("#workspaceReplaceCurrentTabsSection"),
   workspaceReplaceCurrentTabsCount: $("#workspaceReplaceCurrentTabsCount"),
   workspaceReplaceCurrentTabsList: $("#workspaceReplaceCurrentTabsList"),
+  workspaceReplaceSaveNameLabel: $("#workspaceReplaceSaveNameLabel"),
   workspaceReplaceSaveName: $("#workspaceReplaceSaveName"),
   workspaceReplaceDialogStatus: $("#workspaceReplaceDialogStatus"),
   workspaceReplaceCancelButton: $("#workspaceReplaceCancelButton"),
   workspaceReplaceDiscardButton: $("#workspaceReplaceDiscardButton"),
   workspaceReplaceSaveButton: $("#workspaceReplaceSaveButton"),
+  workspaceReplaceSwitchButton: $("#workspaceReplaceSwitchButton"),
   gitWorktreeBaseDialog: $("#gitWorktreeBaseDialog"),
   gitWorktreeBaseBranch: $("#gitWorktreeBaseBranch"),
   gitWorktreeBaseOriginMain: $("#gitWorktreeBaseOriginMain"),
@@ -1328,10 +1346,22 @@ let terminalCustomGroups = new Map();
 let terminalCustomGroupSerial = 1;
 let terminalTabGroupMenuSerial = 0;
 let savedWorkspaces = [];
+let automaticWorkspaceDraft = null;
 let savedWorkspacesLoaded = false;
 let savedWorkspacesLoading = false;
 let savedWorkspacesError = "";
 let savedWorkspacesRefreshPromise = null;
+let workspaceOrganizationContext = null;
+const retiredWorkspaceOrganizationBoots = new Set();
+const workspaceOrganizationListeners = new Set();
+let sharedWorkspacePresenceProvider = null;
+let onDraftPromotedToTabHook = null;
+let reportedDegradedWorkspaceKey = "";
+let workspaceSaveRequestSerial = 0;
+let workspaceLoadRequestSerial = 0;
+let activeWorkspaceSwitchState = null;
+let workspaceSwitchRecoveryTimer = null;
+const lastObservedTabById = new Map();
 let terminalTabDragId = null;
 let splitTabId = null;
 let nativeCommandMenuOpen = false;
@@ -1868,6 +1898,7 @@ let openingSession = null;
 let renderedSessionShelves = false;
 let settledSessionIds = new Set();
 const sessionOrganization = createSessionOrganization({ storage: browserStorage });
+const workspaceDraftStore = createWorkspaceDraftStore({ storage: () => browserStorage });
 // Server catalog generation from GET /api/tabs; a newer value invalidates loaded history.
 let historyVersion = null;
 let savedHistoryVersion = null;
@@ -2034,13 +2065,22 @@ function persistMobileContinuityState() {
   mobileContinuityPersistTimer = null;
   if (!isMobileShellV2Active()) return;
   if (activeTabId) composerStore.setDraft(activeTabId, elements.promptInput?.value || "");
+  if (isWorkspaceOrganizationSupported()) {
+    flushScopedComposerDrafts();
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   const orderedIds = [activeTabId, ...tabs.map((tab) => tab.id)].filter((id, index, values) => id && liveIds.has(id) && values.indexOf(id) === index).slice(0, MOBILE_CONTINUITY_MAX_SESSIONS);
-  const drafts = {};
+  const supported = isWorkspaceOrganizationSupported();
+  const previousStored = supported ? readMobileContinuityState() : null;
+  // When workspace organization sync is supported, keep global legacy drafts
+  // untouched for rollback and persist scoped composer drafts in workspaceDraftStore.
+  const drafts = supported ? (previousStored?.drafts && typeof previousStored.drafts === "object" ? previousStored.drafts : {}) : {};
   const attachments = {};
   for (const tabId of orderedIds) {
-    const draft = String(composerStore.getDraft(tabId) || "");
-    if (draft) drafts[tabId] = draft.slice(0, 200_000);
+    if (!supported) {
+      const draft = String(composerStore.getDraft(tabId) || "");
+      if (draft) drafts[tabId] = draft.slice(0, 200_000);
+    }
     const metadata = attachmentsForTab(tabId).map(mobileAttachmentMetadata).slice(0, ATTACHMENT_MAX_FILES);
     if (metadata.length) attachments[tabId] = metadata;
   }
@@ -2088,6 +2128,11 @@ function persistDesktopDrafts() {
   desktopDraftPersistTimer = null;
   if (isMobileShellV2Active()) return;
   if (activeTabId && elements.promptInput) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
+  if (isWorkspaceOrganizationSupported()) {
+    flushScopedComposerDrafts();
+    lastDesktopDrafts = new Map(composerStore.draftEntries());
+    return;
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   // Split panes share storage. Merge only edits from this document so its
   // unload handler cannot overwrite text just saved by the other pane.
@@ -2115,6 +2160,11 @@ function scheduleDesktopDraftPersist() {
 
 function restoreDesktopDrafts() {
   if (isMobileShellV2Active()) return;
+  if (isWorkspaceOrganizationSupported()) {
+    restoreScopedComposerDraftsForTabs(tabs);
+    lastDesktopDrafts = new Map(composerStore.draftEntries());
+    return;
+  }
   const liveIds = new Set(tabs.map((tab) => tab.id));
   for (const [tabId, draft] of readDesktopDrafts()) {
     if (liveIds.has(tabId) && !composerStore.getDraft(tabId)) composerStore.setDraft(tabId, draft);
@@ -2124,10 +2174,16 @@ function restoreDesktopDrafts() {
 
 function restoreMobileContinuityState() {
   const stored = readMobileContinuityState();
+  const supported = isWorkspaceOrganizationSupported();
+  if (supported) {
+    restoreScopedComposerDraftsForTabs(tabs);
+  }
   if (!stored) return;
   const liveIds = new Set(tabs.map((tab) => tab.id));
-  for (const [tabId, draft] of Object.entries(stored.drafts || {})) {
-    if (liveIds.has(tabId) && !composerStore.hasDraft(tabId) && typeof draft === "string") composerStore.setDraft(tabId, draft);
+  if (!supported) {
+    for (const [tabId, draft] of Object.entries(stored.drafts || {})) {
+      if (liveIds.has(tabId) && !composerStore.hasDraft(tabId) && typeof draft === "string") composerStore.setDraft(tabId, draft);
+    }
   }
   for (const [tabId, metadata] of Object.entries(stored.attachments || {})) {
     if (!liveIds.has(tabId) || composerStore.hasAttachments(tabId) || !Array.isArray(metadata)) continue;
@@ -7007,14 +7063,385 @@ function workspaceGroupsForSave() {
   })).filter((group) => group.tabIds.length >= 2);
 }
 
+// ----- Workspace organization & scoped private draft hooks -----------------
+
+function getWorkspaceOrganizationContext() {
+  return workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
+}
+
+function isWorkspaceOrganizationSupported() {
+  return Boolean(workspaceOrganizationContext);
+}
+
+function isWorkspaceOrganizationDegraded() {
+  return Boolean(workspaceOrganizationContext && (workspaceOrganizationContext.readOnly || workspaceOrganizationContext.status === "degraded"));
+}
+
+function registerWorkspaceOrganizationListener(listener) {
+  if (typeof listener !== "function") return () => {};
+  workspaceOrganizationListeners.add(listener);
+  return () => workspaceOrganizationListeners.delete(listener);
+}
+
+function setSharedWorkspacePresenceProvider(provider) {
+  sharedWorkspacePresenceProvider = typeof provider === "function" ? provider : null;
+}
+
+function setDraftPromotedToTabHook(hook) {
+  onDraftPromotedToTabHook = typeof hook === "function" ? hook : null;
+}
+
+function currentExcludedSettledTabIds() {
+  const excluded = new Set();
+  for (const tabId of settledSessionIds) {
+    const item = sidebarItem(`tab:${tabId}`);
+    if (!item?.pin) excluded.add(tabId);
+  }
+  return excluded;
+}
+
+function currentPinnedTabIds() {
+  const pinned = new Set();
+  for (const item of sidebarProjection?.pinned || []) {
+    if (item?.row?.kind === "live" && item.row.tab?.id) pinned.add(item.row.tab.id);
+  }
+  return pinned;
+}
+
+function flushActiveInputIntoLocalStores() {
+  if (activeTabId) {
+    if (elements.promptInput) composerStore.setDraft(activeTabId, elements.promptInput.value || "");
+  } else {
+    const id = draftConversations.activeId;
+    if (id && elements.promptInput && (!draftSubmissions.has(id) || elements.promptInput.value.trim())) {
+      draftConversations.edit(id, elements.promptInput.value || "");
+      if (elements.promptInput.value.trim()) draftConversations.save(id);
+    }
+  }
+}
+
+function flushScopedComposerDrafts({ tabList = tabs, markDirty = true } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  if (activeTabId && elements.promptInput) {
+    composerStore.setDraft(activeTabId, elements.promptInput.value || "");
+  }
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const tabById = new Map((tabList || []).filter((tab) => tab?.id).map((tab) => [tab.id, tab]));
+  let anyChanged = false;
+  for (const [tabId, text] of composerStore.draftEntries()) {
+    const tab = tabById.get(tabId);
+    if (!tab) continue;
+    const isExcludedSettled = excludedSettled.has(tabId) && !pinned.has(tabId);
+    if (workspaceDraftStore.setComposerTextForTab(tab, text, { isExcludedSettled, markDirty, flush: false })) {
+      anyChanged = true;
+    }
+  }
+  const ok = anyChanged ? workspaceDraftStore.persist() : true;
+  reportDraftStorageError();
+  return ok;
+}
+
+function restoreScopedComposerDraftsForTabs(tabList = tabs, { overwriteEmptyOnly = true } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return;
+  for (const tab of Array.isArray(tabList) ? tabList : []) {
+    if (!tab?.id) continue;
+    const restored = workspaceDraftStore.getComposerTextForTab(tab);
+    if (!restored) continue;
+    if (!overwriteEmptyOnly || !composerStore.getDraft(tab.id)) {
+      composerStore.setDraft(tab.id, restored);
+    }
+  }
+}
+
+function reconcileLiveTabIdentityPromotions(previousTabs = [], nextTabs = []) {
+  if (!isWorkspaceOrganizationSupported()) return;
+  const prevById = new Map(lastObservedTabById);
+  for (const tab of Array.isArray(previousTabs) ? previousTabs : []) {
+    if (tab?.id && tab.organizationTarget) prevById.set(tab.id, tab);
+  }
+  const nextIds = new Set();
+  for (const tab of Array.isArray(nextTabs) ? nextTabs : []) {
+    if (!tab?.id) continue;
+    nextIds.add(tab.id);
+    const prev = prevById.get(tab.id);
+    if (prev && prev.organizationTarget && tab.organizationTarget) {
+      workspaceDraftStore.promoteTabIdentity(prev, tab);
+    }
+    if (tab.organizationTarget) lastObservedTabById.set(tab.id, tab);
+  }
+  for (const id of [...lastObservedTabById.keys()]) {
+    if (!nextIds.has(id)) lastObservedTabById.delete(id);
+  }
+}
+
+function bindDraftConversationsToWorkspaceStore(initialSnapshot = null, { preserveBlankSelection = false } = {}) {
+  draftConversations.bindScopeAdapter({
+    writeSnapshot(snapshot, { markDirty = true } = {}) {
+      const result = workspaceDraftStore.saveStandaloneDrafts(snapshot, { markDirty });
+      reportDraftStorageError();
+      return result;
+    },
+    onDispose(draftId, { reason = "discarded", revision = 0 } = {}) {
+      workspaceDraftStore.markDraftDisposed(draftId, { reason, revision });
+    },
+  }, initialSnapshot, { preserveBlankSelection });
+}
+
+function getLocalDraftTitle(draftId) {
+  if (!draftId) return "";
+  if (isWorkspaceOrganizationSupported()) {
+    return draftConversations.get(draftId)?.title || "";
+  }
+  return sessionOrganization.entry({ draftId })?.title || "";
+}
+
+function setLocalDraftTitle(draftId, title) {
+  if (!draftId) return { ok: false, reason: "invalid-ref" };
+  if (isWorkspaceOrganizationSupported()) {
+    const ok = draftConversations.setTitle(draftId, String(title || "").slice(0, SESSION_TITLE_MAX_LENGTH));
+    reportDraftStorageError();
+    return { ok, reason: ok ? null : "missing" };
+  }
+  const result = sessionOrganization.setTitle({ draftId }, String(title || "").slice(0, SESSION_TITLE_MAX_LENGTH));
+  reportSessionShelfResult(result);
+  return result;
+}
+
+function getLocalDraftPinOrder(draftId) {
+  if (!draftId) return null;
+  if (isWorkspaceOrganizationSupported()) {
+    return draftConversations.get(draftId)?.pinOrder ?? null;
+  }
+  return sessionOrganization.entry({ draftId })?.pin ?? null;
+}
+
+function isLocalDraftPinned(draftId) {
+  return Number.isSafeInteger(getLocalDraftPinOrder(draftId)) && getLocalDraftPinOrder(draftId) > 0;
+}
+
+function nextLocalDraftPinOrder() {
+  let maxPin = 0;
+  for (const draft of draftConversations.list()) {
+    if (Number.isSafeInteger(draft.pinOrder) && draft.pinOrder > maxPin) maxPin = draft.pinOrder;
+  }
+  for (const item of sidebarProjection?.pinned || []) {
+    if (Number.isSafeInteger(item?.pin) && item.pin > maxPin) maxPin = item.pin;
+  }
+  return maxPin + 1;
+}
+
+function setLocalDraftPinOrder(draftId, pinOrder) {
+  if (!draftId) return false;
+  if (isWorkspaceOrganizationSupported()) {
+    const ok = draftConversations.setPinOrder(draftId, pinOrder === true ? nextLocalDraftPinOrder() : (pinOrder || null));
+    reportDraftStorageError();
+    return ok;
+  }
+  const result = pinOrder ? sessionOrganization.pin({ draftId }) : sessionOrganization.unpin({ draftId });
+  reportSessionShelfResult(result);
+  return result.ok !== false;
+}
+
+function markConversationComposerSent(tabOrId, { reason = "sent" } = {}) {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  const tab = typeof tabOrId === "string" ? tabs.find((item) => item.id === tabOrId) : tabOrId;
+  if (!tab) return false;
+  const ok = workspaceDraftStore.markComposerSent(tab, { reason });
+  reportDraftStorageError();
+  return ok;
+}
+
+function markClientDraftDisposed(draftId, { reason = "discarded" } = {}) {
+  if (!isWorkspaceOrganizationSupported() || !draftId) return false;
+  const existing = draftConversations.get(draftId);
+  const ok = workspaceDraftStore.markDraftDisposed(draftId, { reason, revision: existing?.revision || 0 });
+  reportDraftStorageError();
+  return ok;
+}
+
+function getWorkspaceDraftSignals() {
+  if (!isWorkspaceOrganizationSupported()) {
+    return { hasLocalDraftsHint: false, localDraftsDirty: false };
+  }
+  const activeDraftText = !activeTabId && elements.promptInput ? elements.promptInput.value || "" : "";
+  const activeComposerText = activeTabId && elements.promptInput ? elements.promptInput.value || "" : "";
+  const excludedSettled = currentExcludedSettledTabIds();
+  const pinned = currentPinnedTabIds();
+  const activeTabExcludedSettled = Boolean(activeTabId && excludedSettled.has(activeTabId) && !pinned.has(activeTabId));
+  return workspaceDraftStore.getWorkspaceDraftSignals({
+    activeDraftText,
+    hasActiveTabComposerText: Boolean(activeComposerText.trim()),
+    activeTabExcludedSettled,
+  });
+}
+
+function captureOutgoingWorkspaceDrafts(reason = "capture") {
+  if (!isWorkspaceOrganizationSupported()) return false;
+  flushActiveInputIntoLocalStores();
+  const ok = workspaceDraftStore.captureWorkingCopy({
+    tabs,
+    composerEntries: [...composerStore.draftEntries()],
+    draftSnapshot: draftConversations.exportSnapshot(),
+    excludedSettledTabIds: currentExcludedSettledTabIds(),
+    pinnedTabIds: currentPinnedTabIds(),
+    markDirty: false,
+  });
+  reportDraftStorageError();
+  return ok;
+}
+
+function reportWorkspaceOrganizationDegradedNotice(context) {
+  if (!context || (!context.readOnly && context.status !== "degraded")) {
+    reportedDegradedWorkspaceKey = "";
+    return;
+  }
+  const key = `${context.boot}:${context.catalogId}:${context.errorCode || "degraded"}`;
+  if (key === reportedDegradedWorkspaceKey) return;
+  reportedDegradedWorkspaceKey = key;
+  const codeNote = context.errorCode ? ` (${context.errorCode})` : "";
+  addEvent(`Workspace sidebar storage is read-only${codeNote}. Ordinary thread operations still work, but workspace save, switch, and sidebar edits are disabled until storage recovers.`, "warn");
+}
+
+/**
+ * Authoritative single gate for adopting `data.organization` from current
+ * `/api/tabs` or guarded workspace mutation responses. Captures outgoing
+ * private drafts BEFORE any catalog, workspace, or activation switch and
+ * rejects obsolete boots, activations, or revisions.
+ */
+function adoptWorkspaceOrganizationContext(nextOrg, {
+  source = "tabs",
+  tabsSnapshot = tabs,
+  previousTabs = tabs,
+  idMap = null,
+  closedIds = null,
+  savedAutomaticDraft = false,
+  automaticDraft = null,
+  savedRevisionId = null,
+  allowBootChange = true,
+} = {}) {
+  const previousContext = workspaceOrganizationContext ? { ...workspaceOrganizationContext } : null;
+  const normalizedNext = normalizeWorkspaceOrganizationContext(nextOrg);
+
+  if (previousContext && normalizedNext && normalizedNext.boot !== previousContext.boot && allowBootChange) {
+    if (!retiredWorkspaceOrganizationBoots.has(normalizedNext.boot)) {
+      retiredWorkspaceOrganizationBoots.add(previousContext.boot);
+    }
+  }
+
+  flushActiveInputIntoLocalStores();
+  const excludedSettledTabIds = currentExcludedSettledTabIds();
+  const pinnedTabIds = currentPinnedTabIds();
+  const legacySources = normalizedNext && !previousContext
+    ? readLegacyBrowserDraftSources({ storage: () => browserStorage })
+    : null;
+
+  const outcome = workspaceDraftStore.adoptContext(normalizedNext, {
+    tabs: tabsSnapshot,
+    previousTabs,
+    previousComposerEntries: [...composerStore.draftEntries()],
+    previousDraftSnapshot: draftConversations.exportSnapshot(),
+    excludedSettledTabIds,
+    pinnedTabIds,
+    savedAutomaticDraft: savedAutomaticDraft === true,
+    automaticDraft,
+    savedRevisionId,
+    legacySources,
+    retiredBoots: retiredWorkspaceOrganizationBoots,
+    allowBootChange,
+  });
+
+  if (!outcome.accepted) return outcome;
+
+  workspaceOrganizationContext = outcome.currentContext;
+  if (workspaceOrganizationContext) {
+    reportWorkspaceOrganizationDegradedNotice(workspaceOrganizationContext);
+    if (!draftConversations.scoped) {
+      bindDraftConversationsToWorkspaceStore(outcome.restoredDrafts, {
+        preserveBlankSelection: outcome.transition === "initial",
+      });
+    } else if (outcome.restoredDrafts) {
+      draftConversations.replaceScopedSnapshot(outcome.restoredDrafts, {
+        preserveBlankSelection: !tabsSnapshot?.length && outcome.transition === "initial",
+      });
+    }
+    reconcileLiveTabIdentityPromotions(previousTabs, tabsSnapshot);
+    if (["initial", "catalog", "boot", "workspace", "activation"].includes(outcome.transition)) {
+      for (const [tabId, text] of outcome.composerByTabId) {
+        composerStore.setDraft(tabId, text);
+      }
+    }
+    reportDraftStorageError();
+  } else if (draftConversations.scoped) {
+    draftConversations.unbindScopeAdapter();
+    reportDraftStorageError();
+  }
+
+  for (const listener of [...workspaceOrganizationListeners]) {
+    try {
+      listener({
+        previous: previousContext,
+        current: getWorkspaceOrganizationContext(),
+        transition: outcome.transition,
+        source,
+        tabs: tabsSnapshot,
+        idMap,
+        closedIds,
+        legacyImported: outcome.legacyImported,
+      });
+    } catch (error) {
+      console.warn("workspace organization listener failed", error);
+    }
+  }
+
+  return outcome;
+}
+
+function hasLocalWorkspaceDrafts() {
+  if (draftConversations.list().length > 0) return true;
+  if (!activeTabId && elements.promptInput?.value?.trim()) return true;
+  if (isWorkspaceOrganizationSupported()) {
+    return getWorkspaceDraftSignals().hasLocalDraftsHint;
+  }
+  return false;
+}
+
+function hasSharedWorkspaceChoices() {
+  if (sharedWorkspacePresenceProvider) {
+    try {
+      const provided = sharedWorkspacePresenceProvider();
+      if (provided?.hasSharedChoices || (provided?.savedUnsettledCount || 0) > 0 || (provided?.pinCount || 0) > 0) {
+        return true;
+      }
+    } catch {
+      // Ignore provider errors; fall back to local projection checks.
+    }
+  }
+  if (sidebarProjection?.pinned?.length > 0) return true;
+  if ((sidebarProjection?.top || []).some((item) => item?.row?.kind === "saved")) return true;
+  return false;
+}
+
+function canSaveCurrentWorkspace() {
+  if (!isWorkspaceOrganizationSupported()) return tabs.length > 0;
+  if (isWorkspaceOrganizationDegraded()) return false;
+  return tabs.length > 0 || hasLocalWorkspaceDrafts() || hasSharedWorkspaceChoices();
+}
+
 function workspaceDefaultName() {
-  const cwd = String(activeTab()?.cwd || tabs[0]?.cwd || "workspace").replace(/[\\/]+$/, "");
+  const draftCwd = !activeTabId ? activeDraftCwd() : (draftConversations.list()[0]?.cwd || "");
+  const cwd = String(activeTab()?.cwd || tabs[0]?.cwd || draftCwd || "workspace").replace(/[\\/]+$/, "");
   const base = cwd.split(/[\\/]/).pop() || "workspace";
   return `${base} ${new Date().toISOString().slice(0, 10)}`;
 }
 
-function setSavedWorkspaces(workspaces) {
+function setSavedWorkspaces(workspaces, { automaticDraft } = {}) {
   savedWorkspaces = Array.isArray(workspaces) ? workspaces.filter((workspace) => workspace?.id && workspace?.name) : [];
+  if (automaticDraft !== undefined) {
+    automaticWorkspaceDraft = automaticDraft && typeof automaticDraft === "object" && automaticDraft.revisionId
+      ? { ...automaticDraft, slotId: AUTOMATIC_WORKSPACE_SLOT_ID }
+      : null;
+  }
   savedWorkspacesLoaded = true;
   savedWorkspacesError = "";
 }
@@ -7027,7 +7454,12 @@ async function refreshSavedWorkspaces({ force = false } = {}) {
   renderWorkspaceDashboard();
   savedWorkspacesRefreshPromise = api("/api/workspaces", { scoped: false })
     .then((response) => {
-      setSavedWorkspaces(response.data?.workspaces);
+      const data = response.data || {};
+      const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+      setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+      if (data.organization) {
+        adoptWorkspaceOrganizationContext(data.organization, { source: "workspaces_list", tabsSnapshot: tabs, previousTabs: tabs });
+      }
       return savedWorkspaces;
     })
     .catch((error) => {
@@ -7072,7 +7504,17 @@ function workspaceRestoreSummary(restoredCount, warnings) {
 
 async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
   const targetTabId = requestedTabId && tabs.some((tab) => tab.id === requestedTabId) ? requestedTabId : tabs[0]?.id || null;
-  if (!targetTabId) return;
+  if (!targetTabId) {
+    setActiveTabId(null, { remember: true });
+    if (!draftConversations.activeId) draftConversations.ensureBlank();
+    resetActiveTabUi({ deferTranscriptRestore: true });
+    renderTabs();
+    restoreActiveDraft();
+    restoreActiveTabTranscript();
+    refreshDraftContext().catch(() => {});
+    focusPromptInput({ defer: true });
+    return;
+  }
   if (targetTabId !== activeTabId) {
     await switchTab(targetTabId);
     return;
@@ -7088,15 +7530,54 @@ async function hydrateLoadedWorkspaceActiveTab(requestedTabId) {
   if (isCurrentTabContext(tabContext)) markTabOutputSeen();
 }
 
+function extractApiErrorCode(error) {
+  return String(error?.data?.code || error?.data?.data?.code || error?.code || "").trim();
+}
+
+function isWorkspaceContextConflictCode(code) {
+  return [
+    "STALE_BOOT",
+    "STALE_CATALOG",
+    "STALE_WORKSPACE",
+    "STALE_ACTIVATION",
+    "WORKSPACE_SWITCH_IN_PROGRESS",
+    "TAB_CONFIRMATION_MISMATCH",
+    "ACTIVITY_CHANGED",
+  ].includes(code);
+}
+
 async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton } = {}) {
-  if (!tabs.length) return;
-  const promptedName = await appPromptText({ title: "Save workspace", summary: "Captures all open threads, sessions, groups, and the active thread.", defaultValue: workspaceDefaultName(), confirmLabel: "Save workspace" });
+  if (!canSaveCurrentWorkspace()) {
+    if (isWorkspaceOrganizationDegraded()) {
+      const msg = "Workspace storage is read-only right now; saving is disabled until storage recovers.";
+      settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+      addEvent(msg, "warn");
+    }
+    return;
+  }
+  const supported = isWorkspaceOrganizationSupported();
+  const promptedName = await appPromptText({
+    title: "Save workspace",
+    summary: supported
+      ? "Captures open threads, saved Unsettled threads, pins, groups, and this browser's local drafts."
+      : "Captures all open threads, sessions, groups, and the active thread.",
+    defaultValue: workspaceDefaultName(),
+    confirmLabel: "Save workspace",
+  });
   if (promptedName === null) return;
-  const body = {
-    name: promptedName.trim() || workspaceDefaultName(),
+  const chosenName = promptedName.trim() || workspaceDefaultName();
+  if (supported) captureOutgoingWorkspaceDrafts("explicit-save");
+  const signals = getWorkspaceDraftSignals();
+  const orgBefore = getWorkspaceOrganizationContext();
+  const saveSerial = ++workspaceSaveRequestSerial;
+  const body = buildWorkspaceSaveBody({
+    name: chosenName,
     groups: workspaceGroupsForSave(),
     activeTabId,
-  };
+    organization: orgBefore,
+    hasLocalDraftsHint: signals.hasLocalDraftsHint,
+    localDraftsDirty: signals.localDraftsDirty,
+  });
   const controls = new Set([elements.workspaceSaveButton, triggerButton].filter(Boolean));
   for (const control of controls) control.disabled = true;
   try {
@@ -7104,31 +7585,125 @@ async function saveWebuiWorkspace({ triggerButton = elements.workspaceSaveButton
     try {
       response = await api("/api/workspaces", { method: "POST", body, scoped: false });
     } catch (error) {
-      if (error.statusCode !== 409) throw error;
+      const code = extractApiErrorCode(error);
+      const duplicateName = error.statusCode === 409 && (code === "WORKSPACE_NAME_EXISTS" || /already exists/i.test(error.message || ""));
+      if (!duplicateName) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
         summary: `A workspace named “${body.name || workspaceDefaultName()}” already exists.`,
-        affected: "The existing saved workspace will be replaced with the current threads and groups.",
+        affected: supported
+          ? "The existing saved workspace will be replaced with a new revision of the current workspace."
+          : "The existing saved workspace will be replaced with the current threads and groups.",
         confirmLabel: "Overwrite",
       });
       if (!overwrite) return;
-      response = await api("/api/workspaces", { method: "POST", body: { ...body, overwrite: true }, scoped: false });
+      const overwriteBody = buildWorkspaceSaveBody({
+        name: chosenName,
+        overwrite: true,
+        groups: workspaceGroupsForSave(),
+        activeTabId,
+        organization: getWorkspaceOrganizationContext(),
+        hasLocalDraftsHint: getWorkspaceDraftSignals().hasLocalDraftsHint,
+        localDraftsDirty: getWorkspaceDraftSignals().localDraftsDirty,
+      });
+      response = await api("/api/workspaces", { method: "POST", body: overwriteBody, scoped: false });
     }
     const data = response.data || {};
-    setSavedWorkspaces(data.workspaces);
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+    if (Array.isArray(data.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+    }
     const saved = data.workspace;
+    const isStaleSaveResponse = saveSerial !== workspaceSaveRequestSerial
+      || (orgBefore && workspaceOrganizationContext && (
+        workspaceOrganizationContext.boot !== orgBefore.boot
+        || workspaceOrganizationContext.catalogId !== orgBefore.catalogId
+        || workspaceOrganizationContext.activationGeneration > orgBefore.activationGeneration
+      ));
+    if (!isStaleSaveResponse) {
+      if (data.organization) {
+        adoptWorkspaceOrganizationContext(data.organization, {
+          source: "workspace_save",
+          tabsSnapshot: tabs,
+          previousTabs: tabs,
+          savedRevisionId: saved?.revisionId || data.organization.sourceNamedRevisionId || null,
+        });
+      } else if (supported && saved?.revisionId) {
+        workspaceDraftStore.snapshotNamedRevision(saved.revisionId, {
+          tabs,
+          composerEntries: [...composerStore.draftEntries()],
+          draftSnapshot: draftConversations.exportSnapshot(),
+          excludedSettledTabIds: currentExcludedSettledTabIds(),
+          pinnedTabIds: currentPinnedTabIds(),
+          sourceNamedWorkspaceId: saved.id || null,
+          markClean: true,
+        });
+      }
+    }
     const evicted = Array.isArray(data.evicted) ? data.evicted : [];
-    const message = `Saved workspace ${saved?.name || "workspace"} (${saved?.tabCount || tabs.length} threads).`;
+    const countLabel = `${saved?.tabCount ?? tabs.length} thread${(saved?.tabCount ?? tabs.length) === 1 ? "" : "s"}`;
+    const olderNote = saved && (saved.olderClientsCanSee === false || saved.v1Compatible === false)
+      ? " Visible in this client version only."
+      : "";
+    const message = `Saved workspace ${saved?.name || "workspace"} (${countLabel}).${olderNote}`;
     settleUndoToast(evicted.length ? `${message} Oldest saved workspace removed.` : message);
     addEvent(message, "success");
     if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
+    renderWorkspaceDashboard();
   } catch (error) {
+    const code = extractApiErrorCode(error);
+    if (isWorkspaceContextConflictCode(code)) {
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
     const message = `Could not save workspace: ${error.message || String(error)}`;
     settleUndoToast(message, { error: true, timeoutMs: 7000 });
     addEvent(message, "error");
   } finally {
-    for (const control of controls) control.disabled = control === elements.workspaceSaveButton ? tabs.length === 0 : false;
+    for (const control of controls) control.disabled = control === elements.workspaceSaveButton ? !canSaveCurrentWorkspace() : false;
   }
+}
+
+function workspaceSummaryDetailText(workspace) {
+  const tabCount = workspace?.tabCount || 0;
+  const savedUnsettledCount = workspace?.savedUnsettledCount || 0;
+  const pinCount = workspace?.pinCount || 0;
+  return [
+    formatDate(workspace?.savedAt),
+    `${tabCount} thread${tabCount === 1 ? "" : "s"}`,
+    savedUnsettledCount ? `${savedUnsettledCount} saved unsettled` : "",
+    pinCount ? `${pinCount} pin${pinCount === 1 ? "" : "s"}` : "",
+    workspace?.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
+    Array.isArray(workspace?.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
+    workspace && (workspace.olderClientsCanSee === false || workspace.v1Compatible === false) ? "Current client only" : "",
+  ].filter(Boolean).join(" · ");
+}
+
+function renderAutomaticDraftBlock(draft, { variant = "dialog", onLoad } = {}) {
+  if (!draft) return null;
+  const section = make("section", "workspace-automatic-draft-section");
+  section.setAttribute("aria-label", "Automatic workspace draft");
+  const header = make("div", "workspace-automatic-draft-header");
+  header.append(
+    make("span", "workspace-automatic-draft-kicker", "Automatic draft"),
+    make("span", "workspace-automatic-draft-note", "Saved automatically on switch · outside named workspaces"),
+  );
+  const row = make("article", variant === "dialog" ? "workspace-load-dialog-item workspace-automatic-draft-item" : "workspace-saved-workspace workspace-automatic-draft-item");
+  const copy = make("div", variant === "dialog" ? "workspace-load-dialog-item-copy" : "workspace-saved-workspace-copy");
+  const titleText = draft.name || "Automatic draft";
+  const title = make("strong", variant === "dialog" ? "workspace-load-dialog-item-name" : "workspace-saved-workspace-name", titleText);
+  title.title = titleText;
+  copy.append(title, make("span", variant === "dialog" ? "workspace-load-dialog-item-detail" : "workspace-saved-workspace-detail", workspaceSummaryDetailText(draft)));
+  const actions = make("div", variant === "dialog" ? "workspace-load-dialog-item-actions" : "workspace-saved-workspace-actions");
+  const load = make("button", variant === "dialog" ? "workspace-load-dialog-item-load primary" : "workspace-saved-workspace-load primary", "Load draft");
+  load.type = "button";
+  load.disabled = isWorkspaceOrganizationDegraded();
+  load.setAttribute("aria-label", `Load automatic draft ${titleText}`);
+  load.addEventListener("click", () => onLoad?.(draft, load));
+  actions.append(load);
+  row.append(copy, actions);
+  section.append(header, row);
+  return section;
 }
 
 function renderWorkspaceLoadDialog() {
@@ -7148,38 +7723,62 @@ function renderWorkspaceLoadDialog() {
     list.append(retry);
     return;
   }
-  if (!savedWorkspaces.length) {
-    status.textContent = tabs.length
-      ? "No saved workspaces yet. Use Save workspace to capture the current threads."
+  const hasAutoDraft = Boolean(automaticWorkspaceDraft);
+  if (!savedWorkspaces.length && !hasAutoDraft) {
+    status.textContent = canSaveCurrentWorkspace()
+      ? "No saved workspaces yet. Use Save workspace to capture the current workspace."
       : "No saved workspaces yet. Open threads, then use Save workspace.";
     return;
   }
-  status.textContent = `${savedWorkspaces.length} saved workspace${savedWorkspaces.length === 1 ? "" : "s"} available.`;
+  const namedSummary = `${savedWorkspaces.length} saved workspace${savedWorkspaces.length === 1 ? "" : "s"} available.`;
+  const autoSummary = hasAutoDraft ? " 1 automatic draft available separately." : "";
+  const degradedNote = isWorkspaceOrganizationDegraded() ? " Switching is disabled while storage is read-only." : "";
+  status.textContent = `${namedSummary}${autoSummary}${degradedNote}`;
+
+  if (hasAutoDraft) {
+    const autoSection = renderAutomaticDraftBlock(automaticWorkspaceDraft, {
+      variant: "dialog",
+      onLoad: async (draft, button) => {
+        const focusReturn = workspaceLoadPickerFocusReturn;
+        closeWorkspaceLoadDialog({ restoreFocus: false });
+        const result = await loadWebuiWorkspace(AUTOMATIC_WORKSPACE_SLOT_ID, {
+          triggerButton: button,
+          targetRevisionId: draft.revisionId,
+          targetName: draft.name || "Automatic draft",
+        });
+        if (result === "cancelled") await openWorkspaceLoadPicker({ triggerButton: focusReturn });
+        else if (result === "error" && focusReturn instanceof HTMLElement && focusReturn.isConnected) focusReturn.focus({ preventScroll: true });
+      },
+    });
+    if (autoSection) list.append(autoSection);
+    if (savedWorkspaces.length) list.append(make("span", "workspace-named-section-heading", "Named workspaces"));
+  }
+
   for (const workspace of savedWorkspaces) {
     const row = make("article", "workspace-load-dialog-item");
     const copy = make("div", "workspace-load-dialog-item-copy");
     const title = make("strong", "workspace-load-dialog-item-name", workspace.name);
     title.title = workspace.name;
-    const detail = [
-      formatDate(workspace.savedAt),
-      `${workspace.tabCount || 0} thread${workspace.tabCount === 1 ? "" : "s"}`,
-      workspace.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
-      Array.isArray(workspace.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
-    ].filter(Boolean).join(" · ");
-    copy.append(title, make("span", "workspace-load-dialog-item-detail", detail));
+    copy.append(title, make("span", "workspace-load-dialog-item-detail", workspaceSummaryDetailText(workspace)));
     const actions = make("div", "workspace-load-dialog-item-actions");
     const load = make("button", "workspace-load-dialog-item-load primary", "Load");
     load.type = "button";
+    load.disabled = isWorkspaceOrganizationDegraded();
     load.setAttribute("aria-label", `Load workspace ${workspace.name}`);
     load.addEventListener("click", async () => {
       const focusReturn = workspaceLoadPickerFocusReturn;
       closeWorkspaceLoadDialog({ restoreFocus: false });
-      const result = await loadWebuiWorkspace(workspace.id, { triggerButton: load });
+      const result = await loadWebuiWorkspace(workspace.id, {
+        triggerButton: load,
+        targetRevisionId: workspace.revisionId || null,
+        targetName: workspace.name,
+      });
       if (result === "cancelled") await openWorkspaceLoadPicker({ triggerButton: focusReturn });
       else if (result === "error" && focusReturn instanceof HTMLElement && focusReturn.isConnected) focusReturn.focus({ preventScroll: true });
     });
     const remove = make("button", "workspace-load-dialog-item-delete danger", "Delete");
     remove.type = "button";
+    remove.disabled = isWorkspaceOrganizationDegraded();
     remove.setAttribute("aria-label", `Delete workspace ${workspace.name}`);
     remove.addEventListener("click", async () => {
       if (!(await deleteWebuiWorkspace(workspace))) return;
@@ -7237,13 +7836,24 @@ function workspaceReplacementTabRow(tab) {
   const indicator = tabIndicator(tab);
   const item = make("li", `workspace-replace-current-tab activity-${indicator.state}`);
   const title = make("strong", "workspace-replace-current-tab-title", threadDisplayTitle(tab.title) || "Untitled thread");
+  const unsaved = !tab.hasSavedSession && !tab.sessionFile && !tab.sessionId ? "Unsaved terminal" : "";
   const detail = [
     tab.id === activeTabId ? "Active" : "",
     indicator.label,
+    unsaved,
     normalizeDisplayPath(tab.cwd || ""),
   ].filter(Boolean).join(" · ");
   item.append(title, make("span", "workspace-replace-current-tab-detail", detail));
   return item;
+}
+
+function workspaceSwitchWarningLines(tabList = tabs) {
+  const warnings = [...closeWarningLines((tabList || []).map(closeTargetForTab))];
+  const unsavedTabs = (tabList || []).filter((tab) => !tab?.hasSavedSession && !tab?.sessionFile && !tab?.sessionId);
+  if (unsavedTabs.length) {
+    warnings.push(`${unsavedTabs.length} unsaved terminal${unsavedTabs.length === 1 ? "" : "s"} will stop (${unsavedTabs.map((tab) => threadDisplayTitle(tab.title) || "Untitled thread").slice(0, 3).join(", ")}${unsavedTabs.length > 3 ? "…" : ""}). Unsent composer text stays in this browser.`);
+  }
+  return warnings;
 }
 
 function workspaceSaveCurrentDecision(name = elements.workspaceReplaceSaveName?.value) {
@@ -7257,22 +7867,82 @@ function workspaceSaveCurrentDecision(name = elements.workspaceReplaceSaveName?.
   };
 }
 
-function chooseWorkspaceReplacement(workspace) {
-  if (!tabs.length) return Promise.resolve({});
+function chooseWorkspaceReplacement(workspace, { isAutomaticDraft = false } = {}) {
+  const supported = isWorkspaceOrganizationSupported();
+  const targetLabel = workspace?.name || (isAutomaticDraft ? "Automatic draft" : "this workspace");
+  if (!supported && !tabs.length) return Promise.resolve({});
+  const signals = getWorkspaceDraftSignals();
+  const hasOutgoingContent = tabs.length > 0 || signals.hasLocalDraftsHint || hasSharedWorkspaceChoices();
+  if (supported && !hasOutgoingContent) {
+    return Promise.resolve({ replaceOpenTabs: true, autoSaveCurrent: true });
+  }
+  const warnings = supported ? workspaceSwitchWarningLines(tabs) : [];
+  const org = getWorkspaceOrganizationContext();
+  const autoSaveNoticeText = org?.sourceNamedWorkspaceId && !signals.localDraftsDirty
+    ? "Your current workspace is automatically preserved: if anything changed since its named save, it will be stored under Automatic draft in Load workspace before switching."
+    : "Your current workspace (open and saved Unsettled threads, pins, and this browser's drafts) will be automatically saved to Automatic draft in Load workspace before switching.";
+
   const dialog = elements.workspaceReplaceDialog;
   if (!dialog?.showModal) {
-    const discard = window.confirm(`Loading ${workspace?.name || "this workspace"} will terminate ${tabs.length} current Pi process${tabs.length === 1 ? "" : "es"}. Choose OK to load without saving, or Cancel to save first.`);
+    if (supported) {
+      const warningText = warnings.length ? `\n\nWarnings:\n- ${warnings.join("\n- ")}` : "";
+      const confirmed = window.confirm(`Switch to ${targetLabel}?\n\n${autoSaveNoticeText}${warningText}`);
+      return Promise.resolve(confirmed ? { replaceOpenTabs: true, autoSaveCurrent: true } : null);
+    }
+    const discard = window.confirm(`Loading ${targetLabel} will terminate ${tabs.length} current Pi process${tabs.length === 1 ? "" : "es"}. Choose OK to load without saving, or Cancel to save first.`);
     if (discard) return Promise.resolve({ replaceOpenTabs: true, discardCurrent: true });
     const name = window.prompt("Save current workspace as:", workspaceDefaultName());
     if (name === null) return Promise.resolve(null);
     return Promise.resolve(workspaceSaveCurrentDecision(name));
   }
   if (activeWorkspaceReplacementResolve) finishWorkspaceReplacement(null);
-  if (elements.workspaceReplaceTargetName) elements.workspaceReplaceTargetName.textContent = workspace?.name || "this workspace";
+  dialog.dataset.mode = supported ? "auto-save" : "legacy";
+  if (elements.workspaceReplaceDialogKicker) {
+    elements.workspaceReplaceDialogKicker.textContent = supported ? "Switch workspace" : "Replace open threads";
+  }
+  if (elements.workspaceReplaceDialogTitle) {
+    elements.workspaceReplaceDialogTitle.textContent = supported
+      ? (isAutomaticDraft ? "Load automatic draft" : "Switch workspace")
+      : "Load saved workspace";
+  }
+  if (elements.workspaceReplaceDialogDescription) {
+    elements.workspaceReplaceDialogDescription.textContent = supported
+      ? (tabs.length
+        ? `Switching to ${targetLabel} will close ${tabs.length} open Pi process${tabs.length === 1 ? "" : "es"} and load the chosen workspace.`
+        : `Switch to ${targetLabel}?`)
+      : `Loading ${targetLabel} will terminate the current Pi processes. Choose whether to save the open threads first.`;
+  }
+  if (elements.workspaceReplaceTargetName) elements.workspaceReplaceTargetName.textContent = targetLabel;
+  if (elements.workspaceReplaceAutoSaveNotice) {
+    elements.workspaceReplaceAutoSaveNotice.hidden = !supported;
+    elements.workspaceReplaceAutoSaveNotice.textContent = supported ? autoSaveNoticeText : "";
+  }
+  if (elements.workspaceReplaceWarnings) {
+    elements.workspaceReplaceWarnings.replaceChildren();
+    elements.workspaceReplaceWarnings.hidden = !supported || !warnings.length;
+    if (supported && warnings.length) {
+      const heading = make("strong", "", "Warnings before switching");
+      const list = make("ul");
+      for (const line of warnings) list.append(make("li", "", line));
+      elements.workspaceReplaceWarnings.append(heading, list);
+    }
+  }
+  if (elements.workspaceReplaceCurrentTabsSection) {
+    elements.workspaceReplaceCurrentTabsSection.hidden = tabs.length === 0;
+  }
   if (elements.workspaceReplaceCurrentTabsCount) elements.workspaceReplaceCurrentTabsCount.textContent = `${tabs.length} thread${tabs.length === 1 ? "" : "s"}`;
   elements.workspaceReplaceCurrentTabsList?.replaceChildren(...tabs.map(workspaceReplacementTabRow));
+  if (elements.workspaceReplaceSaveNameLabel) elements.workspaceReplaceSaveNameLabel.hidden = supported;
   if (elements.workspaceReplaceSaveName) elements.workspaceReplaceSaveName.value = workspaceDefaultName();
-  if (elements.workspaceReplaceDialogStatus) elements.workspaceReplaceDialogStatus.textContent = "Cancel leaves every current thread unchanged.";
+  if (elements.workspaceReplaceDiscardButton) elements.workspaceReplaceDiscardButton.hidden = supported;
+  if (elements.workspaceReplaceSaveButton) elements.workspaceReplaceSaveButton.hidden = supported;
+  if (elements.workspaceReplaceSwitchButton) {
+    elements.workspaceReplaceSwitchButton.hidden = !supported;
+    elements.workspaceReplaceSwitchButton.textContent = warnings.length ? "Stop work & switch" : "Switch workspace";
+  }
+  if (elements.workspaceReplaceDialogStatus) {
+    elements.workspaceReplaceDialogStatus.textContent = "Cancel leaves every current thread unchanged.";
+  }
   return new Promise((resolve) => {
     activeWorkspaceReplacementResolve = resolve;
     dialog.showModal();
@@ -7280,9 +7950,12 @@ function chooseWorkspaceReplacement(workspace) {
   });
 }
 
-function retireClosedWorkspaceTabContexts(closedIds) {
+function retireClosedWorkspaceTabContexts(closedIds, { captureBeforeRetire = false } = {}) {
   const closed = new Set(Array.isArray(closedIds) ? closedIds.filter((id) => typeof id === "string" && id) : []);
   if (!closed.size) return;
+  if (captureBeforeRetire && isWorkspaceOrganizationSupported()) {
+    captureOutgoingWorkspaceDrafts("retire-closed-tabs");
+  }
   applyAuthoritativeTabSnapshot(tabs.filter((tab) => !closed.has(tab.id)));
   syncTabMetadata(tabs);
   for (const id of closed) {
@@ -7292,27 +7965,202 @@ function retireClosedWorkspaceTabContexts(closedIds) {
     projectFiles.forgetTab(id);
     btwWidgetDismissedIdsByTab.delete(id);
     removeSubagentTerminalViewsForParent(id);
+    lastObservedTabById.delete(id);
   }
   syncTerminalCustomGroupsWithTabs(tabs);
   clearOpenTerminalTabGroup(null, { force: true });
   if (closed.has(activeTabId)) setActiveTabId(null, { remember: true });
 }
 
-async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
-  const decision = await chooseWorkspaceReplacement(savedWorkspaces.find((workspace) => workspace.id === workspaceId));
+function invalidatePendingCloseUndo() {
+  if (closeUndo) closeUndo = null;
+  if (typeof dismissUndoToast === "function") dismissUndoToast();
+}
+
+function scheduleWorkspaceSwitchSnapshotRecovery(delayMs = 800) {
+  clearTimeout(workspaceSwitchRecoveryTimer);
+  workspaceSwitchRecoveryTimer = setTimeout(() => {
+    workspaceSwitchRecoveryTimer = null;
+    if (activeWorkspaceSwitchState) return;
+    refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+  }, delayMs);
+}
+
+async function handleWorkspaceSwitchTabClosingEvent(event) {
+  const closingTabId = event?.tabId || activeTabId;
+  captureOutgoingWorkspaceDrafts("workspace_switch_closing");
+  if (!event?.tabId || event.tabId === activeTabId) {
+    sessionEvents.close();
+    streamOutputController.cancel();
+    clearRunIndicatorActivity();
+  }
+  invalidatePendingCloseUndo();
+  if (!activeWorkspaceSwitchState) {
+    scheduleWorkspaceSwitchSnapshotRecovery(600);
+  }
+  if (closingTabId) lastObservedTabById.delete(closingTabId);
+}
+
+async function handleWorkspaceLoadedEvent(event) {
+  clearTimeout(workspaceSwitchRecoveryTimer);
+  workspaceSwitchRecoveryTimer = null;
+  const incomingOrg = normalizeWorkspaceOrganizationContext(event?.organization);
+  if (incomingOrg && workspaceOrganizationContext
+    && incomingOrg.boot === workspaceOrganizationContext.boot
+    && incomingOrg.catalogId === workspaceOrganizationContext.catalogId
+    && incomingOrg.activationGeneration < workspaceOrganizationContext.activationGeneration) {
+    return;
+  }
+  if (activeWorkspaceSwitchState
+    && incomingOrg
+    && activeWorkspaceSwitchState.handledActivationGeneration === incomingOrg.activationGeneration) {
+    return;
+  }
+  const previousTabsSnapshot = [...tabs];
+  captureOutgoingWorkspaceDrafts("workspace_loaded_event");
+  invalidatePendingCloseUndo();
+
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else {
+    savedWorkspacesLoaded = false;
+  }
+
+  const closedIds = Array.isArray(event?.closedIds) ? event.closedIds : [];
+  const outgoingOrg = getWorkspaceOrganizationContext();
+  if (incomingOrg) {
+    adoptWorkspaceOrganizationContext(incomingOrg, {
+      source: "workspace_loaded_event",
+      tabsSnapshot: Array.isArray(event?.tabs) ? event.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
+      previousTabs: previousTabsSnapshot,
+      idMap: event?.idMap || null,
+      closedIds,
+      savedAutomaticDraft: event?.savedAutomaticDraft === true,
+      automaticDraft: event?.automaticDraft || null,
+    });
+  } else if (event?.savedAutomaticDraft && event?.automaticDraft?.revisionId && outgoingOrg) {
+    workspaceDraftStore.snapshotAutomaticDraft(event.automaticDraft.revisionId, {
+      originWorkspaceId: event.automaticDraft.originWorkspaceId || outgoingOrg.workspaceId,
+      tabs: previousTabsSnapshot,
+      composerEntries: [...composerStore.draftEntries()],
+      draftSnapshot: draftConversations.exportSnapshot(),
+      excludedSettledTabIds: currentExcludedSettledTabIds(),
+      pinnedTabIds: currentPinnedTabIds(),
+    });
+  }
+
+  retireClosedWorkspaceTabContexts(closedIds);
+  await refreshTabs().catch((error) => addEvent(error.message || String(error), "error"));
+  if (Array.isArray(event?.groups)) {
+    installLoadedWorkspaceGroups(event.groups, event.idMap);
+  }
+  await hydrateLoadedWorkspaceActiveTab(event?.activeTabId || null);
+  const autoMsg = event?.savedAutomaticDraft ? " Previous workspace saved to Automatic draft in Load workspace." : "";
+  addEvent(`Workspace switched.${autoMsg}`, "info");
+  if (!tabs.length) refreshSavedWorkspaces({ force: true }).catch(() => {});
+}
+
+function handleWorkspaceSavedEvent(event) {
+  const hasAutoField = Object.prototype.hasOwnProperty.call(event || {}, "automaticDraft");
+  if (Array.isArray(event?.workspaces) || hasAutoField) {
+    setSavedWorkspaces(Array.isArray(event?.workspaces) ? event.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: event.automaticDraft } : {});
+  } else {
+    savedWorkspacesLoaded = false;
+  }
+  if (event?.organization) {
+    adoptWorkspaceOrganizationContext(event.organization, {
+      source: "workspace_saved_event",
+      tabsSnapshot: tabs,
+      previousTabs: tabs,
+      savedRevisionId: event.revisionId || event.organization.sourceNamedRevisionId || null,
+    });
+  } else if (isWorkspaceOrganizationSupported() && event?.revisionId && event?.workspaceId
+    && workspaceOrganizationContext?.workspaceId === event.workspaceId) {
+    workspaceDraftStore.snapshotNamedRevision(event.revisionId, {
+      tabs,
+      composerEntries: [...composerStore.draftEntries()],
+      draftSnapshot: draftConversations.exportSnapshot(),
+      excludedSettledTabIds: currentExcludedSettledTabIds(),
+      pinnedTabIds: currentPinnedTabIds(),
+      sourceNamedWorkspaceId: event.workspaceId,
+      markClean: false,
+    });
+  }
+  renderWorkspaceDashboard();
+  if (elements.workspaceLoadDialog?.open) renderWorkspaceLoadDialog();
+}
+
+async function loadWebuiWorkspace(workspaceId, { triggerButton = null, targetRevisionId = null, targetName = null } = {}) {
+  if (isWorkspaceOrganizationDegraded()) {
+    const msg = "Workspace storage is read-only right now; switching workspaces is disabled until storage recovers.";
+    settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+    addEvent(msg, "warn");
+    return "error";
+  }
+  const supported = isWorkspaceOrganizationSupported();
+  const isAutomaticDraft = workspaceId === AUTOMATIC_WORKSPACE_SLOT_ID;
+  const targetWorkspace = isAutomaticDraft
+    ? (automaticWorkspaceDraft || { id: AUTOMATIC_WORKSPACE_SLOT_ID, name: targetName || "Automatic draft", revisionId: targetRevisionId })
+    : (savedWorkspaces.find((workspace) => workspace.id === workspaceId) || { id: workspaceId, name: targetName || "this workspace", revisionId: targetRevisionId });
+
+  let preConfirmSnapshots = [];
+  let chosenTabIdentities = [];
+  if (supported && tabs.length) {
+    await refreshTabsForClose();
+    chosenTabIdentities = tabs.map((tab) => ({ id: tab.id, sessionId: tab.sessionId || "", createdAt: tab.createdAt ?? null }));
+    preConfirmSnapshots = tabs.map((tab) => closeConfirmationSnapshot(tab, closeWarningLines([closeTargetForTab(tab)])));
+  }
+
+  const decision = await chooseWorkspaceReplacement(targetWorkspace, { isAutomaticDraft });
   if (decision === null) return "cancelled";
+
+  if (supported && chosenTabIdentities.length) {
+    const replaced = (identity, tab) => !tab
+      || (tab.createdAt ?? null) !== identity.createdAt
+      || (identity.sessionId !== "" && (tab.sessionId || "") !== identity.sessionId);
+    const currentTabs = chosenTabIdentities.map((identity) => tabs.find((item) => item.id === identity.id) || null);
+    const activityChanged = preConfirmSnapshots.some((snapshot, index) => currentTabs[index]
+      && closeSnapshotConflict(snapshot, currentTabs[index], closeWarningLines([closeTargetForTab(currentTabs[index])])));
+    if (chosenTabIdentities.some((identity, index) => replaced(identity, currentTabs[index])) || activityChanged) {
+      const msg = "A thread changed while you were confirming. Nothing was switched. Review it and try again.";
+      settleUndoToast(msg, { error: true, timeoutMs: 7000 });
+      addEvent(msg, "error");
+      return "error";
+    }
+  }
+
   const controls = new Set([triggerButton].filter(Boolean));
   for (const control of controls) control.disabled = true;
+  const loadSerial = ++workspaceLoadRequestSerial;
+  const previousTabsSnapshot = [...tabs];
+  const outgoingOrg = getWorkspaceOrganizationContext();
+  if (supported) captureOutgoingWorkspaceDrafts("workspace-load-start");
+  const signals = getWorkspaceDraftSignals();
+  const confirmedTabs = supported
+    ? tabs.map((tab) => ({ id: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) }))
+    : [];
+  activeWorkspaceSwitchState = { serial: loadSerial, outgoingContext: outgoingOrg, targetId: workspaceId, handledActivationGeneration: null };
   try {
     let response;
+    const requestBody = buildWorkspaceLoadBody({
+      organization: outgoingOrg,
+      groups: workspaceGroupsForSave(),
+      activeTabId,
+      hasLocalDraftsHint: signals.hasLocalDraftsHint,
+      localDraftsDirty: signals.localDraftsDirty,
+      confirmedTabs,
+      targetRevisionId: targetRevisionId || targetWorkspace?.revisionId || null,
+      legacyDecision: decision,
+    });
     try {
       response = await api(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, {
         method: "POST",
-        ...(Object.keys(decision).length ? { body: decision } : {}),
+        ...(Object.keys(requestBody).length ? { body: requestBody } : {}),
         scoped: false,
       });
     } catch (error) {
-      const saveCurrent = decision.saveCurrent;
+      const saveCurrent = !supported ? decision.saveCurrent : null;
       if (!saveCurrent || error.statusCode !== 409 || !/workspace with that name already exists/i.test(error.message || "")) throw error;
       const overwrite = await appConfirm({
         title: "Overwrite saved workspace?",
@@ -7328,9 +8176,41 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
       });
     }
     const data = response.data || {};
+    const staleLoad = loadSerial !== workspaceLoadRequestSerial
+      || (outgoingOrg && workspaceOrganizationContext && data.organization
+        && workspaceOrganizationContext.boot === data.organization.boot
+        && workspaceOrganizationContext.catalogId === data.organization.catalogId
+        && workspaceOrganizationContext.activationGeneration > data.organization.activationGeneration);
+    if (staleLoad) {
+      await refreshTabs().catch(() => {});
+      return "loaded";
+    }
+    if (data.organization?.activationGeneration && activeWorkspaceSwitchState?.serial === loadSerial) {
+      activeWorkspaceSwitchState.handledActivationGeneration = data.organization.activationGeneration;
+    }
+
+    invalidatePendingCloseUndo();
     const closedIds = Array.isArray(data.closedIds) ? data.closedIds : [];
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+    if (Array.isArray(data.workspaces) || hasAutoField) {
+      setSavedWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : savedWorkspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+    } else if (Array.isArray(data.savedCurrent?.workspaces)) {
+      setSavedWorkspaces(data.savedCurrent.workspaces);
+    }
+
+    if (data.organization) {
+      adoptWorkspaceOrganizationContext(data.organization, {
+        source: "workspace_load",
+        tabsSnapshot: Array.isArray(data.tabs) ? data.tabs : tabs.filter((tab) => !closedIds.includes(tab.id)),
+        previousTabs: previousTabsSnapshot,
+        idMap: data.idMap || null,
+        closedIds,
+        savedAutomaticDraft: data.savedAutomaticDraft === true,
+        automaticDraft: data.automaticDraft || null,
+      });
+    }
+
     retireClosedWorkspaceTabContexts(closedIds);
-    if (Array.isArray(data.savedCurrent?.workspaces)) setSavedWorkspaces(data.savedCurrent.workspaces);
     const evicted = Array.isArray(data.savedCurrent?.evicted) ? data.savedCurrent.evicted : [];
     if (evicted.length) addEvent(`Removed ${evicted.length} oldest saved workspace${evicted.length === 1 ? "" : "s"} to keep the saved-workspace limit.`, "warn");
     await refreshTabs();
@@ -7339,33 +8219,87 @@ async function loadWebuiWorkspace(workspaceId, { triggerButton = null } = {}) {
     const warnings = Array.isArray(data.warnings) ? data.warnings : [];
     const restoredCount = Array.isArray(data.tabs) ? data.tabs.length : tabs.length;
     const replacement = closedIds.length ? `Replaced ${closedIds.length} current thread${closedIds.length === 1 ? "" : "s"}; ` : "";
-    const message = `${replacement}${workspaceRestoreSummary(restoredCount, warnings)}`;
-    settleUndoToast(message, { error: warnings.length > 0, timeoutMs: warnings.length ? 7000 : 3500 });
-    addEvent(message, warnings.length ? "warn" : "success");
+    const autoNotice = data.savedAutomaticDraft ? " Previous workspace saved to Automatic draft in Load workspace." : "";
+    const partialNote = data.partial ? " Partial restore;" : "";
+    const message = `${replacement}${partialNote} ${workspaceRestoreSummary(restoredCount, warnings)}.${autoNotice}`.replace(/\s+/g, " ").trim();
+    settleUndoToast(message, { error: warnings.length > 0 || data.partial === true, timeoutMs: warnings.length || data.partial ? 7000 : 4500 });
+    addEvent(message, warnings.length || data.partial ? "warn" : "success");
     for (const warning of warnings) addEvent(`Workspace restore: ${warning.message || "A saved thread could not be fully restored."}`, "warn");
     return "loaded";
   } catch (error) {
-    const message = `Could not load workspace: ${error.message || String(error)}`;
-    settleUndoToast(message, { error: true, timeoutMs: 7000 });
+    const code = extractApiErrorCode(error);
+    const errPayload = error?.data?.data || error?.data || {};
+    const partialClosedIds = Array.isArray(errPayload.closedIds) ? errPayload.closedIds : [];
+    const savedAuto = errPayload.savedAutomaticDraft === true;
+    const errAutoDraft = errPayload.automaticDraft || null;
+    if (savedAuto && errAutoDraft?.revisionId && outgoingOrg) {
+      workspaceDraftStore.snapshotAutomaticDraft(errAutoDraft.revisionId, {
+        originWorkspaceId: errAutoDraft.originWorkspaceId || outgoingOrg.workspaceId,
+        tabs: previousTabsSnapshot,
+        composerEntries: [...composerStore.draftEntries()],
+        draftSnapshot: draftConversations.exportSnapshot(),
+        excludedSettledTabIds: currentExcludedSettledTabIds(),
+        pinnedTabIds: currentPinnedTabIds(),
+      });
+      setSavedWorkspaces(Array.isArray(errPayload.workspaces) ? errPayload.workspaces : savedWorkspaces, { automaticDraft: errAutoDraft });
+    }
+    if (partialClosedIds.length) {
+      invalidatePendingCloseUndo();
+      if (errPayload.organization) {
+        adoptWorkspaceOrganizationContext(errPayload.organization, {
+          source: "workspace_load_partial_error",
+          tabsSnapshot: Array.isArray(errPayload.tabs) ? errPayload.tabs : tabs.filter((tab) => !partialClosedIds.includes(tab.id)),
+          previousTabs: previousTabsSnapshot,
+          closedIds: partialClosedIds,
+          savedAutomaticDraft: savedAuto,
+          automaticDraft: errAutoDraft,
+        });
+      }
+      retireClosedWorkspaceTabContexts(partialClosedIds);
+      await refreshTabs().catch(() => {});
+      await hydrateLoadedWorkspaceActiveTab(errPayload.activeTabId || null).catch(() => {});
+    } else if (isWorkspaceContextConflictCode(code) || error?.statusCode === 409 || error?.statusCode === 503) {
+      await refreshTabs().catch(() => {});
+      await refreshSavedWorkspaces({ force: true }).catch(() => {});
+    }
+    const draftHint = savedAuto && errAutoDraft?.name
+      ? ` Your previous workspace was preserved in Automatic draft (“${errAutoDraft.name}”).`
+      : savedAuto
+        ? " Your previous workspace was preserved in Automatic draft."
+        : "";
+    const message = `Could not load workspace: ${error.message || String(error)}${draftHint}`;
+    settleUndoToast(message, { error: true, timeoutMs: 8000 });
     addEvent(message, "error");
     return "error";
   } finally {
+    if (activeWorkspaceSwitchState?.serial === loadSerial) activeWorkspaceSwitchState = null;
     for (const control of controls) control.disabled = false;
   }
 }
 
 async function deleteWebuiWorkspace(workspace) {
   if (!workspace?.id) return false;
+  if (isWorkspaceOrganizationDegraded()) {
+    const msg = "Workspace storage is read-only right now; deleting workspaces is disabled until storage recovers.";
+    settleUndoToast(msg, { error: true, timeoutMs: 6000 });
+    addEvent(msg, "warn");
+    return false;
+  }
   const confirmed = await appConfirm({
     title: "Delete saved workspace?",
     summary: `Delete “${workspace.name}” from the saved workspace list?`,
-    affected: "The saved thread constellation will be permanently removed; open threads are unchanged.",
+    affected: "The saved workspace reference will be permanently removed; open threads and conversation files are unchanged.",
     confirmLabel: "Delete",
   });
   if (!confirmed) return false;
   try {
     const response = await api(`/api/workspaces/${encodeURIComponent(workspace.id)}`, { method: "DELETE", scoped: false });
-    setSavedWorkspaces(response.data?.workspaces);
+    const data = response.data || {};
+    const hasAutoField = Object.prototype.hasOwnProperty.call(data, "automaticDraft");
+    setSavedWorkspaces(data.workspaces, hasAutoField ? { automaticDraft: data.automaticDraft } : {});
+    if (data.organization) {
+      adoptWorkspaceOrganizationContext(data.organization, { source: "workspace_delete", tabsSnapshot: tabs, previousTabs: tabs });
+    }
     const message = `Deleted saved workspace ${workspace.name}.`;
     settleUndoToast(message);
     addEvent(message, "success");
@@ -16940,8 +17874,12 @@ function applyTabMetadata(tab, { render = true } = {}) {
   if (!tab?.id) return false;
   tabsRefreshSerial += 1;
   const index = tabs.findIndex((item) => item.id === tab.id);
+  const previousTab = index === -1 ? null : tabs[index];
   if (index === -1) tabs.push(tab);
   else tabs[index] = { ...tabs[index], ...tab };
+  if (isWorkspaceOrganizationSupported()) {
+    reconcileLiveTabIdentityPromotions(previousTab ? [previousTab] : [], [tabs[index === -1 ? tabs.length - 1 : index]]);
+  }
   if (tab.activity) setTabActivity(tab.id, tab.activity);
   if (Object.prototype.hasOwnProperty.call(tab, "conversationMode")) updateConversationModeForTab(tab.id, tab.conversationMode, { render: false });
   if (tab.sessionSummary) updateSessionSummaryForTab(tab.id, tab.sessionSummary);
@@ -17467,20 +18405,64 @@ async function refreshDraftContext({ force = false } = {}) {
   await Promise.allSettled(tasks);
 }
 
+function formatRecoverableDraftTextForUser() {
+  const entries = [];
+  const seen = new Set();
+  const add = (label, text) => {
+    const body = String(text || "");
+    if (!body.trim()) return;
+    const sig = `${label}\u0000${body}`;
+    if (seen.has(sig)) return;
+    seen.add(sig);
+    entries.push(`[${label}]\n${body}`);
+  };
+  if (elements.promptInput?.value?.trim()) {
+    const activeLabel = activeTabId
+      ? `Active thread: ${threadDisplayTitle(activeTab()?.title) || activeTabId}`
+      : `Active draft`;
+    add(activeLabel, elements.promptInput.value);
+  }
+  for (const draft of draftConversations.list()) {
+    add(`Draft: ${draft.title || draft.cwd || draft.id}`, draft.text);
+  }
+  for (const [tabId, text] of composerStore.draftEntries()) {
+    const tab = tabs.find((item) => item.id === tabId);
+    add(`Composer: ${threadDisplayTitle(tab?.title) || tabId}`, text);
+  }
+  for (const item of workspaceDraftStore.getRecoverableTextSnapshot()) {
+    add(`${item.kind}: ${item.label}`, item.text);
+  }
+  return entries.join("\n\n---\n\n");
+}
+
 function reportDraftStorageError() {
-  const message = draftConversations.error;
+  const message = workspaceDraftStore.error || draftConversations.error || "";
   if (message && message !== reportedDraftStorageError) {
     addEvent(message, "error");
   }
   let status = document.getElementById("draftStorageStatus");
   if (!status && message) {
-    status = make("p", "draft-storage-status");
+    status = make("div", "draft-storage-status");
     status.id = "draftStorageStatus";
     status.setAttribute("role", "status");
     elements.composer.append(status);
   }
   if (status) {
-    status.textContent = message;
+    status.replaceChildren();
+    if (message) {
+      status.append(make("p", "draft-storage-status-message", message));
+      const recoverable = formatRecoverableDraftTextForUser();
+      if (recoverable) {
+        const details = make("details", "draft-storage-recovery");
+        details.append(make("summary", "", "Recover unsent draft text"));
+        const textarea = make("textarea", "draft-storage-recovery-text");
+        textarea.readOnly = true;
+        textarea.setAttribute("aria-label", "Recoverable unsent draft text");
+        textarea.value = recoverable;
+        details.append(textarea);
+        status.append(details);
+      }
+    }
     status.hidden = !message;
   }
   reportedDraftStorageError = message;
@@ -17493,7 +18475,10 @@ function saveClientDraft({ leaving = false } = {}) {
   // The first send clears the composer at once. Until the thread exists, the
   // stored draft keeps the submitted text so a failed start can restore it.
   if (!draftSubmissions.has(id) || text.trim()) draftConversations.edit(id, text);
-  if (leaving && !elements.promptInput.value.trim() && !draftSubmissions.has(id) && !sessionOrganization.entry({ draftId: id })) draftConversations.remove(id);
+  const hasDraftMeta = isWorkspaceOrganizationSupported()
+    ? Boolean(getLocalDraftTitle(id) || isLocalDraftPinned(id))
+    : Boolean(sessionOrganization.entry({ draftId: id }));
+  if (leaving && !elements.promptInput.value.trim() && !draftSubmissions.has(id) && !hasDraftMeta) draftConversations.remove(id);
   else draftConversations.save(id);
   reportDraftStorageError();
 }
@@ -19097,19 +20082,40 @@ function applyReplacedConversationTab(tabId, returned = null) {
 
 /** Projects drafts, live tabs and saved history into pinned, top, Working and Settled lists. */
 function projectSessionSidebar() {
-  // A replaced conversation starts unsettled; the old one keeps its own choice.
-  for (const tab of tabs) {
-    if (settledSessionIds.has(tab.id) && sidebarConversationReplaced(tab)) reportSessionShelfResult(sessionShelfState.restore(tab.id));
+  const supported = isWorkspaceOrganizationSupported();
+  if (!supported) {
+    // A replaced conversation starts unsettled; the old one keeps its own choice.
+    for (const tab of tabs) {
+      if (settledSessionIds.has(tab.id) && sidebarConversationReplaced(tab)) reportSessionShelfResult(sessionShelfState.restore(tab.id));
+    }
+    reconcileSessionShelves();
   }
-  reconcileSessionShelves();
-  const projection = sessionOrganization.reconcile(sidebarRows(), { boot: sidebarBoot() });
+  const rows = sidebarRows();
+  const nonDraftRows = supported ? rows.filter(row => row.kind !== "draft") : rows;
+  const projection = sessionOrganization.reconcile(nonDraftRows, { boot: sidebarBoot() });
+  if (supported) {
+    const draftRows = rows.filter(row => row.kind === "draft");
+    const pinnedDrafts = [];
+    const unpinnedDrafts = [];
+    for (const row of draftRows) {
+      const title = row.draft?.title || "";
+      const pin = Number.isSafeInteger(row.draft?.pinOrder) && row.draft.pinOrder > 0 ? row.draft.pinOrder : null;
+      const item = { row, section: "top", ...(pin ? { pin } : {}), ...(title ? { title } : {}) };
+      if (pin) pinnedDrafts.push(item);
+      else unpinnedDrafts.push(item);
+    }
+    projection.pinned = [...projection.pinned, ...pinnedDrafts].sort((left, right) => (right.pin || 0) - (left.pin || 0));
+    projection.top = [...unpinnedDrafts, ...projection.top];
+  }
   const byKey = new Map();
   for (const item of [...projection.pinned, ...projection.top, ...projection.working, ...projection.settled]) byKey.set(item.row.key, item);
-  // Mirror stable choices into the v1 record so an older client shows the same settlement.
-  for (const { row, section } of byKey.values()) {
-    if (row.kind !== "live" || !["idle", "done"].includes(row.state)) continue;
-    if (section === "settled" && !row.legacySettled) sessionShelfState.settle(row.record);
-    else if (section === "top" && row.legacySettled) sessionShelfState.restore(row.tab.id);
+  // Mirror stable choices into the v1 record only on legacy servers without shared sync.
+  if (!supported) {
+    for (const { row, section } of byKey.values()) {
+      if (row.kind !== "live" || !["idle", "done"].includes(row.state)) continue;
+      if (section === "settled" && !row.legacySettled) sessionShelfState.settle(row.record);
+      else if (section === "top" && row.legacySettled) sessionShelfState.restore(row.tab.id);
+    }
   }
   settledSessionIds = new Set([...byKey.values()].filter(item => item.row.kind === "live" && item.section === "settled").map(item => item.row.tab.id));
   sidebarProjection = { ...projection, byKey };
@@ -19326,7 +20332,7 @@ function createTerminalTabSettlementButton(tab) {
 }
 
 function draftDisplayTitle(draft, item = sidebarItem(`draft:${draft.id}`)) {
-  return item?.title || draft.text.trim().split(/\r?\n/)[0].slice(0, 60) || "Untitled draft";
+  return item?.title || draft.title || draft.text.trim().split(/\r?\n/)[0].slice(0, 60) || "Untitled draft";
 }
 
 function renderClientDraft(draft, item = null) {
@@ -19358,8 +20364,11 @@ function renderClientDraft(draft, item = null) {
 
 function discardClientDraft(draftId) {
   const isSelected = !activeTabId && draftConversations.activeId === draftId;
-  draftConversations.remove(draftId);
-  reportSessionShelfResult(sessionOrganization.remove({ draftId }));
+  markClientDraftDisposed(draftId, { reason: "discarded" });
+  draftConversations.remove(draftId, { reason: "discarded" });
+  if (!isWorkspaceOrganizationSupported()) {
+    reportSessionShelfResult(sessionOrganization.remove({ draftId }));
+  }
   if (isSelected) {
     elements.promptInput.value = "";
     void openClientDraft();
@@ -19849,7 +20858,11 @@ async function runSidebarAction(action, key) {
         return;
       case "pin":
       case "unpin": {
-        reportSessionShelfResult(action === "pin" ? sessionOrganization.pin(ref) : sessionOrganization.unpin(ref));
+        if (row.kind === "draft" && isWorkspaceOrganizationSupported()) {
+          setLocalDraftPinOrder(row.draft.id, action === "pin" ? true : null);
+        } else {
+          reportSessionShelfResult(action === "pin" ? sessionOrganization.pin(ref) : sessionOrganization.unpin(ref));
+        }
         let destination = item.section;
         if (action === "unpin" && (destination === "working" || destination === "settled")) {
           reportSessionShelfResult(sessionShelfState.setExpanded(destination, true));
@@ -19861,7 +20874,13 @@ async function runSidebarAction(action, key) {
       }
       case "unpin-all":
         sessionOrganization.batch(() => {
-          for (const pinned of sidebarProjection?.pinned || []) reportSessionShelfResult(sessionOrganization.unpin(pinned.row.ref));
+          for (const pinned of sidebarProjection?.pinned || []) {
+            if (pinned.row.kind === "draft" && isWorkspaceOrganizationSupported()) {
+              setLocalDraftPinOrder(pinned.row.draft.id, null);
+            } else {
+              reportSessionShelfResult(sessionOrganization.unpin(pinned.row.ref));
+            }
+          }
         });
         renderTabs();
         focusSidebarDestination(sidebarItem(key)?.section || "top", key);
@@ -19982,9 +21001,8 @@ async function openSidebarRename(key) {
       suggestUnavailable,
       async save(name) {
         if (!draftConversations.get(draftId)) throw new Error("This draft no longer exists.");
-        const result = sessionOrganization.setTitle({ draftId }, name.slice(0, SESSION_TITLE_MAX_LENGTH));
+        const result = setLocalDraftTitle(draftId, name.slice(0, SESSION_TITLE_MAX_LENGTH));
         if (!result.ok && result.reason !== "unavailable") throw new Error("The draft title could not be stored.");
-        reportSessionShelfResult(result);
       },
     });
     if (saved !== null) renderTabs();
@@ -20022,8 +21040,14 @@ async function openSidebarRename(key) {
 /** Moves a draft's local title and pin to the thread it just started. */
 function promoteDraftOrganization(draftId, tab) {
   const draftItem = sidebarItem(`draft:${draftId}`);
-  const title = draftItem?.title || sessionOrganization.entry({ draftId })?.title || "";
-  reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
+  const title = draftItem?.title || getLocalDraftTitle(draftId) || "";
+  const pinned = Boolean(draftItem?.pin) || isLocalDraftPinned(draftId);
+  if (isWorkspaceOrganizationSupported()) {
+    markClientDraftDisposed(draftId, { reason: "sent" });
+    onDraftPromotedToTabHook?.({ draftId, tab, title, pinned });
+  } else {
+    reportSessionShelfResult(sessionOrganization.transfer({ draftId }, sessionRefForTab(tab)));
+  }
   if (!title || !historyBoot || agentBackend === "omp" || remoteTitleSupport.rename === false) return;
   void api("/api/tabs/history/rename", {
     method: "POST", scoped: false, body: { name: title, tabId: tab.id, ...(tab.actionToken ? { actionToken: tab.actionToken } : {}) },
@@ -20334,11 +21358,16 @@ function renderTabs() {
   restoreTooltipContinuity(elements.tabBar, tooltipSnapshot);
   elements.closeAllTabsButton.disabled = tabs.length === 0;
   if (elements.workspaceSaveButton) {
-    const canSave = tabs.length > 0;
+    const canSave = canSaveCurrentWorkspace();
+    const degraded = isWorkspaceOrganizationDegraded();
     elements.workspaceSaveButton.disabled = !canSave;
-    applyStyledTooltip(elements.workspaceSaveButton, canSave
-      ? "Save workspace:\n• Captures all open threads, sessions, order, custom groups, and the active thread."
-      : "Save workspace is available after you open a thread.", { ariaLabel: canSave ? "Save workspace" : "Save workspace (no open threads)" });
+    applyStyledTooltip(elements.workspaceSaveButton, degraded
+      ? "Workspace storage is read-only right now; saving is unavailable until storage recovers."
+      : canSave
+        ? (isWorkspaceOrganizationSupported()
+          ? "Save workspace:\n• Captures open threads, saved Unsettled threads, pins, groups, and this browser's local drafts."
+          : "Save workspace:\n• Captures all open threads, sessions, order, custom groups, and the active thread.")
+        : "Save workspace is available after you open a thread, pin/unsettle a session, or write a draft.", { ariaLabel: canSave ? "Save workspace" : "Save workspace (unavailable)" });
   }
   updateTerminalTabGroupOpenState();
   reconcileTerminalSplitState();
@@ -20433,11 +21462,51 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   const nextTabs = response.data?.tabs || [];
   const snapshotComplete = response.data?.startupReady !== false && response.data?.complete !== false;
   if (!snapshotComplete) return tabs;
+
+  let orgAdoption = null;
+  const hasOrgResponse = Boolean(response.data?.organization);
+  if (hasOrgResponse || workspaceOrganizationContext) {
+    orgAdoption = adoptWorkspaceOrganizationContext(hasOrgResponse ? response.data.organization : null, {
+      source: "tabs",
+      tabsSnapshot: nextTabs,
+      previousTabs,
+    });
+  }
+  const workspaceSwitchedViaSnapshot = Boolean(
+    orgAdoption?.accepted
+    && ["workspace", "activation", "catalog", "boot"].includes(orgAdoption.transition)
+    && orgAdoption.previousContext,
+  );
+  if (workspaceSwitchedViaSnapshot) {
+    invalidatePendingCloseUndo();
+    const nextIdSet = new Set(nextTabs.map((tab) => tab.id));
+    const removedIds = previousTabs.map((tab) => tab.id).filter((id) => id && !nextIdSet.has(id));
+    if (removedIds.length) {
+      for (const id of removedIds) {
+        clearAttachments(id);
+        composerStore.clearTab(id);
+        sessionContext.invalidate(id);
+        projectFiles.forgetTab(id);
+        btwWidgetDismissedIdsByTab.delete(id);
+        removeSubagentTerminalViewsForParent(id);
+        lastObservedTabById.delete(id);
+      }
+      syncTerminalCustomGroupsWithTabs(nextTabs);
+      clearOpenTerminalTabGroup(null, { force: true });
+    }
+    savedWorkspacesLoaded = false;
+    savedWorkspacesError = "";
+  }
+
   const tabsChanged = previousTabsSignature !== tabsSnapshotSignature(nextTabs);
   const tabsRenderChanged = previousTabsRenderSignature !== tabsRenderSnapshotSignature(nextTabs);
   if (tabsChanged) {
     tabs = nextTabs;
     syncTabMetadata(tabs);
+    if (isWorkspaceOrganizationSupported()) {
+      reconcileLiveTabIdentityPromotions(previousTabs, tabs);
+      restoreScopedComposerDraftsForTabs(tabs, { overwriteEmptyOnly: !workspaceSwitchedViaSnapshot });
+    }
     const liveParentTabIds = new Set(tabs.map((tab) => tab.id));
     activityIntercom.prune(liveParentTabIds);
     for (const view of [...subagentTerminalViews.values()]) {
@@ -20445,6 +21514,8 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
     }
     syncBlockedTabNotificationsFromTabs(tabs, previousTabs);
     syncAgentDoneNotificationsFromTabs(tabs, previousTabs);
+  } else if (isWorkspaceOrganizationSupported()) {
+    reconcileLiveTabIdentityPromotions(previousTabs, nextTabs);
   }
   const historyChanged = historyBoot !== (response.data?.historyBoot || null);
   const nextHistoryVersion = response.data?.historyVersion ?? null;
@@ -20470,17 +21541,35 @@ async function refreshTabs({ selectStored = false, signal } = {}) {
   }
   const requested = selectStored ? initialTabId() : null;
   const stored = selectStored ? restoreStoredTabId() : null;
-  if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
+  if (workspaceSwitchedViaSnapshot) {
+    const nextActive = (activeTabId && tabs.some((tab) => tab.id === activeTabId)) ? activeTabId : (tabs[0]?.id || null);
+    setActiveTabId(nextActive, { remember: true });
+    if (!nextActive && !draftConversations.activeId) draftConversations.ensureBlank();
+    if (startupViewReady) {
+      resetActiveTabUi({ deferTranscriptRestore: true });
+      restoreActiveDraft();
+      restoreActiveTabTranscript();
+      if (activeTabId) {
+        const ctx = activeTabContext();
+        connectEvents(ctx);
+        void refreshAll(ctx).catch(() => {});
+      } else {
+        refreshDraftContext().catch(() => {});
+      }
+    }
+  } else if ((!activeTabId && !draftConversations.activeId) || (activeTabId && !tabs.some((tab) => tab.id === activeTabId)) || (selectStored && requested && tabs.some(tab => tab.id === requested))) {
     setActiveTabId((requested && tabs.some((tab) => tab.id === requested) ? requested : stored && tabs.some((tab) => tab.id === stored) ? stored : tabs[0]?.id) || null, { remember: true });
+    if (!activeTabId && !draftConversations.activeId && startupViewReady) draftConversations.ensureBlank();
   }
   rememberServerStartCwd(tabs.find((tab) => tab.id === activeTabId)?.cwd || tabs[0]?.cwd);
-  if (!tabs.length && previousTabs.length) {
+  if ((!tabs.length && previousTabs.length) || (workspaceSwitchedViaSnapshot && !tabs.length)) {
     savedWorkspacesLoaded = false;
     savedWorkspacesError = "";
     setWorkspaceDashboardCollapsed(false, { persist: false });
+    if (workspaceSwitchedViaSnapshot) refreshSavedWorkspaces({ force: true }).catch(() => {});
   }
   renderSessionSkillTags(activeTabId);
-  if (historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
+  if (workspaceSwitchedViaSnapshot || historyChanged || tabsRenderChanged || activeTabId !== previousActiveTabId || selectStored) renderTabs();
   else syncTabPolling();
   // Another browser or the server changed saved history; reload only what is already shown.
   if (!historyChanged && historyVersionChanged && historyBoot && historyStatus === "ready" && newerHistoryVersion(historyVersion, savedHistoryVersion)) {
@@ -20672,7 +21761,7 @@ async function openClientDraft(id = null) {
   closeTerminalSplitView();
   if (voiceConversation) stopVoiceConversationLoop();
   draftNavigationRevision += 1;
-  draftConversations.select(id || draftConversations.create());
+  draftConversations.select(id || draftConversations.ensureBlank());
   setActiveTabId(null);
   resetActiveTabUi({ deferTranscriptRestore: true });
   renderTabs();
@@ -21231,7 +22320,7 @@ async function activateFallbackAfterClose(closedIds, closedActiveCwd, { preferre
     ? tabs.find((item) => !closedIds.includes(item.id) && item.cwd === closedActiveCwd)?.id || null
     : null;
   const tabContext = setActiveTabId(live(sameCwd) || live(preferredId) || tabs[0]?.id || null, { remember: true });
-  if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
+  if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
   resetActiveTabUi();
   renderTabs();
   restoreActiveDraft();
@@ -21449,7 +22538,7 @@ async function initializeTabs() {
   syncTerminalCustomGroupsWithTabs(tabs, { persist: false });
   restoreMobileContinuityState();
   restoreDesktopDrafts();
-  if (!activeTabId && !draftConversations.activeId) draftConversations.select(draftConversations.create());
+  if (!activeTabId && !draftConversations.activeId) draftConversations.ensureBlank();
   resetActiveTabUi({ preserveFileTree: isCurrentProjectTarget(previousProject) });
   startupViewReady = true;
   renderTabs();
@@ -25099,30 +26188,44 @@ function renderSavedWorkspacePicker() {
     panel.append(status, retry);
     return panel;
   }
-  if (!savedWorkspaces.length) {
+  const hasAutoDraft = Boolean(automaticWorkspaceDraft);
+  if (!savedWorkspaces.length && !hasAutoDraft) {
     panel.append(make("p", "workspace-saved-workspaces-empty muted", "No saved workspaces yet. Open threads, then use Save workspace."));
     return panel;
   }
+  if (hasAutoDraft) {
+    const autoSection = renderAutomaticDraftBlock(automaticWorkspaceDraft, {
+      variant: "dashboard",
+      onLoad: (draft, button) => loadWebuiWorkspace(AUTOMATIC_WORKSPACE_SLOT_ID, {
+        triggerButton: button,
+        targetRevisionId: draft.revisionId,
+        targetName: draft.name || "Automatic draft",
+      }),
+    });
+    if (autoSection) panel.append(autoSection);
+    if (savedWorkspaces.length) panel.append(make("span", "workspace-named-section-heading", "Named workspaces"));
+  }
+  if (!savedWorkspaces.length) return panel;
   const list = make("div", "workspace-saved-workspaces-list");
   for (const workspace of savedWorkspaces) {
     const row = make("article", "workspace-saved-workspace");
     const copy = make("div", "workspace-saved-workspace-copy");
     const title = make("strong", "workspace-saved-workspace-name", workspace.name);
     title.title = workspace.name;
-    const detail = [
-      formatDate(workspace.savedAt),
-      `${workspace.tabCount || 0} thread${workspace.tabCount === 1 ? "" : "s"}`,
-      workspace.groupCount ? `${workspace.groupCount} group${workspace.groupCount === 1 ? "" : "s"}` : "",
-      Array.isArray(workspace.cwds) && workspace.cwds.length ? normalizeDisplayPath(workspace.cwds[0]) : "",
-    ].filter(Boolean).join(" · ");
-    copy.append(title, make("span", "workspace-saved-workspace-detail", detail));
+    copy.append(title, make("span", "workspace-saved-workspace-detail", workspaceSummaryDetailText(workspace)));
     const actions = make("div", "workspace-saved-workspace-actions");
     const load = make("button", "workspace-saved-workspace-load primary", "Load");
     load.type = "button";
+    load.disabled = isWorkspaceOrganizationDegraded();
     load.setAttribute("aria-label", `Load workspace ${workspace.name}`);
-    load.addEventListener("click", () => loadWebuiWorkspace(workspace.id, { triggerButton: load }));
+    load.addEventListener("click", () => loadWebuiWorkspace(workspace.id, {
+      triggerButton: load,
+      targetRevisionId: workspace.revisionId || null,
+      targetName: workspace.name,
+    }));
     const remove = make("button", "workspace-saved-workspace-delete", "Delete");
     remove.type = "button";
+    remove.disabled = isWorkspaceOrganizationDegraded();
     remove.setAttribute("aria-label", `Delete workspace ${workspace.name}`);
     remove.addEventListener("click", () => deleteWebuiWorkspace(workspace));
     actions.append(load, remove);
@@ -48680,10 +49783,10 @@ function commandPaletteCoreItems() {
     { id: "settings:show-controls", scope: "server", destination: "settings", kind: "Action", label: "Show all controls", description: "Restore every hidden button and input tag", keywords: "visibility hidden restore controls buttons", run: () => showAllControls() },
     { id: "settings:reset-controls", scope: "server", destination: "settings", kind: "Action", label: "Reset control visibility", description: "Return hidden/visible controls to the defaults", keywords: "visibility defaults controls buttons", run: () => resetControlVisibilityDefaults() },
   ];
-  if (tabs.length) {
-    items.push({ id: "workspace:save", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Save", description: "Capture all open threads, sessions, groups, and the active thread", keywords: "workspace snapshot save sessions groups", run: () => saveWebuiWorkspace({ triggerButton: elements.commandPaletteButton }) });
+  if (canSaveCurrentWorkspace()) {
+    items.push({ id: "workspace:save", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Save", description: isWorkspaceOrganizationSupported() ? "Capture open threads, saved Unsettled threads, pins, groups, and local drafts" : "Capture all open threads, sessions, groups, and the active thread", keywords: "workspace snapshot save sessions groups drafts pins", run: () => saveWebuiWorkspace({ triggerButton: elements.commandPaletteButton }) });
   }
-  items.push({ id: "workspace:load", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Load…", description: tabs.length ? "Choose a saved workspace and decide whether to save current threads" : "Show saved workspaces to restore", keywords: "workspace restore saved sessions groups", run: () => openWorkspaceLoadPicker({ triggerButton: elements.commandPaletteButton }) });
+  items.push({ id: "workspace:load", scope: "server", destination: "home", kind: "Workspace", label: "Workspace: Load…", description: tabs.length ? "Choose a saved workspace or automatic draft to load" : "Show saved workspaces and automatic draft to restore", keywords: "workspace restore saved automatic draft sessions groups", run: () => openWorkspaceLoadPicker({ triggerButton: elements.commandPaletteButton }) });
   if (isOptionalFeatureEnabled("statsCommand")) items.push({ id: "native:stats", scope: "session", destination: "activity", kind: "Pi", label: "/stats-webui", description: "Open usage dashboard", keywords: "tokens cost budget", run: () => openStatsOverlay({ refresh: true }) });
   return items;
 }
@@ -49355,6 +50458,7 @@ function clearComposerAfterUserBash({ usesPromptInput, targetTabId, tabContext }
   } else {
     composerStore.setDraft(targetTabId, "");
   }
+  markConversationComposerSent(targetTabId, { reason: "sent" });
 }
 
 function enqueueUserBashCommand(parsed, { usesPromptInput = false, targetTabId = activeTabId } = {}) {
@@ -49519,6 +50623,7 @@ async function retryMobileFailedSend() {
       composerStore.setDraft(pending.tabId, "");
       resizePromptInput();
     }
+    markConversationComposerSent(pending.tabId, { reason: "sent" });
     clearAttachments(pending.tabId);
     mobileFailedSend = null;
     renderMobileFailedSendRecovery();
@@ -49593,7 +50698,7 @@ async function startActiveDraftThread() {
     if (selected) draftConversations.edit(draftId, elements.promptInput.value || "");
     composerStore.setDraft(tab.id, draftConversations.get(draftId)?.text || "");
     promoteDraftOrganization(draftId, tab);
-    draftConversations.remove(draftId);
+    draftConversations.remove(draftId, { reason: "sent" });
     draftSelectionsById.delete(draftId);
     if (selection?.model?.provider && selection?.model?.id) {
       await api("/api/model", { method: "POST", body: { provider: selection.model.provider, modelId: selection.model.id }, tabId: tab.id }).catch(() => {});
@@ -49675,7 +50780,7 @@ async function sendEmptyStartPrompt(inputMessage) {
     // Retire only the submitted client identity. Other blank conversations and
     // edits remain independent even when two creation responses cross.
     promoteDraftOrganization(sourceDraftId, tab);
-    draftConversations.remove(sourceDraftId);
+    draftConversations.remove(sourceDraftId, { reason: "sent" });
     draftSelectionsById.delete(sourceDraftId);
     if (selected) {
       elements.promptInput.value = "";
@@ -49918,11 +51023,13 @@ async function sendPrompt(kind = "prompt", explicitMessage, { targetTabId = acti
       applyNativeSlashCommandEffects(response, message, tabContext);
     }
     if (usesPromptInput) {
+      markConversationComposerSent(targetTabId, { reason: "sent" });
       for (const attachment of attachments) {
         if (attachmentsForTab(targetTabId).includes(attachment)) removeAttachment(attachment.id, targetTabId);
       }
     }
     persistMobileContinuityState();
+    persistDesktopDrafts();
     if (targetStillActive) {
       hideCommandSuggestions();
       if (response?.command !== "native_slash_command") scheduleRefreshState(120, tabContext);
@@ -50644,6 +51751,18 @@ function handleEvent(event) {
     handleSessionHistoryChanged(event);
     return;
   }
+  if (event?.type === "webui_workspace_loaded") {
+    void handleWorkspaceLoadedEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
+    return;
+  }
+  if (event?.type === "webui_workspace_saved") {
+    handleWorkspaceSavedEvent(event);
+    return;
+  }
+  if (event?.type === "webui_tab_closing" && event?.reason === "workspace_switch") {
+    void handleWorkspaceSwitchTabClosingEvent(event).catch((error) => addEvent(error.message || String(error), "error"));
+    return;
+  }
   if (event?.type === "scoped_models_changed") {
     scopedModelsRequestRevision += 1;
     refreshScopedModelsAfterChange();
@@ -50773,7 +51892,7 @@ function handleEvent(event) {
         if (activeTabId && sessionEvents.source) return;
         if (!activeTabId && draftNavigationRevision !== initialDraftRevision) return;
         if (!activeTabId && !draftConversations.activeId) {
-          draftConversations.select(draftConversations.create());
+          draftConversations.ensureBlank();
         }
         const nextContext = activeTabContext();
         resetActiveTabUi();
@@ -51797,8 +52916,13 @@ elements.workspaceLoadDialog?.addEventListener("close", () => {
 elements.workspaceReplaceCancelButton?.addEventListener("click", () => finishWorkspaceReplacement(null));
 elements.workspaceReplaceDiscardButton?.addEventListener("click", () => finishWorkspaceReplacement({ replaceOpenTabs: true, discardCurrent: true }));
 elements.workspaceReplaceSaveButton?.addEventListener("click", () => finishWorkspaceReplacement(workspaceSaveCurrentDecision()));
+elements.workspaceReplaceSwitchButton?.addEventListener("click", () => finishWorkspaceReplacement({ replaceOpenTabs: true, autoSaveCurrent: true }));
 elements.workspaceReplaceDialog?.querySelector("form")?.addEventListener("submit", (event) => {
   event.preventDefault();
+  if (elements.workspaceReplaceDialog?.dataset?.mode === "auto-save") {
+    finishWorkspaceReplacement({ replaceOpenTabs: true, autoSaveCurrent: true });
+    return;
+  }
   finishWorkspaceReplacement(workspaceSaveCurrentDecision());
 });
 elements.workspaceReplaceDialog?.addEventListener("cancel", (event) => {
@@ -52799,6 +53923,20 @@ window.addEventListener("storage", (event) => {
     try { return localStorage.getItem(CONTROL_DECK_LAYOUT_STORAGE_KEY) !== null; } catch { return false; }
   })();
   const ignoreLegacySidePanelEvent = (subfield, active = false) => hasControlDeckV2Cache || sidePanelDirty.has(subfield) || active;
+  if (event.key === WORKSPACE_DRAFT_STORAGE_KEY && isWorkspaceOrganizationSupported()) {
+    const merged = workspaceDraftStore.mergeExternalStorageChange();
+    if (merged) {
+      if (activeTabId) {
+        draftConversations.replaceScopedSnapshot(merged.drafts, { preserveBlankSelection: false });
+      }
+      for (const tab of tabs) {
+        if (!tab?.id || tab.id === activeTabId) continue;
+        const nextText = workspaceDraftStore.getComposerTextForTab(tab);
+        if (nextText) composerStore.setDraft(tab.id, nextText);
+      }
+      renderTabs();
+    }
+  }
   if (event.key === OPTIONAL_FEATURES_STORAGE_KEY) reconcileDisabledOptionalFeaturesFromStorage();
   if (event.key === OPTIONAL_FEATURE_MIGRATION_DISMISS_STORAGE_KEY && optionalFeatureMigrationCompletionIsDismissed()) {
     optionalFeatureRestartNotice = null;
@@ -53238,6 +54376,10 @@ elements.fileViewerCloseButton?.addEventListener("click", async () => {
 // A second refresh during startup must not replace saved text with an empty composer.
 function flushDraftsBeforeUnload() {
   if (!startupViewReady) return;
+  if (isWorkspaceOrganizationSupported()) {
+    captureOutgoingWorkspaceDrafts("unload");
+    return;
+  }
   saveClientDraft();
   persistDesktopDrafts();
 }
@@ -53461,6 +54603,9 @@ elements.promptInput.addEventListener("input", () => {
   if (!activeTabId && draftConversations.activeId) {
     draftConversations.edit(draftConversations.activeId, elements.promptInput.value);
     reportDraftStorageError();
+    if (elements.workspaceSaveButton && isWorkspaceOrganizationSupported()) {
+      elements.workspaceSaveButton.disabled = !canSaveCurrentWorkspace();
+    }
   }
   resetPromptHistoryNavigation();
   // Typed text always stays editable in the composer; only large pastes become attachments
