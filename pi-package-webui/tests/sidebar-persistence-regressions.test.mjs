@@ -5,8 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { issueTransientIdentity } from "../lib/server/sidebar-identity.mjs";
-import { createSidebarOrganizationStore } from "../lib/server/sidebar-organization-store.mjs";
-import { WEBUI_WORKSPACE_TAB_LIMIT } from "../lib/webui-workspaces.mjs";
+import {
+  captureWorkspaceSnapshot,
+  createSidebarOrganizationStore,
+  normalizeScopedOpenMember,
+} from "../lib/server/sidebar-organization-store.mjs";
+import { WEBUI_WORKSPACE_TAB_LIMIT, readWebuiWorkspaces, saveWebuiWorkspace } from "../lib/webui-workspaces.mjs";
 
 async function makeFixture(prefix = "pi-sidebar-reg-") {
   const root = await mkdtemp(path.join(tmpdir(), prefix));
@@ -1106,6 +1110,711 @@ test("Finding 7: commitUndoReopen keeps ticket valid after atomic rename failure
     const afterConsume = await store.validateUndoReopen({ undoTicket: ticket });
     assert.equal(afterConsume.ok, false);
     assert.equal(afterConsume.code, "UNDO_UNAVAILABLE");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Sol R2-1: real legacy v1 stage -> commit -> restart works for path-only and blank tabs while preserving safeguards and corruption checks", async () => {
+  const { root, agentDir, sessionRoot, projectDir, workspacesFile } = await makeFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await store.open();
+
+    // Seed a real legacy v1 path-only workspace (sessionFile without sessionId)
+    // and a real legacy v1 blank workspace (no sessionFile, no sessionId).
+    const legacyPathOnlyWs = await saveWebuiWorkspace({
+      name: "Legacy Path Only",
+      tabs: [
+        {
+          id: "leg-path-1",
+          title: "Legacy Tab",
+          titleSource: "explicit",
+          cwd: projectDir,
+          conversationStarted: true,
+          sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+        },
+      ],
+      groups: [{ title: "Legacy Group", tabIds: ["leg-path-1"] }],
+      activeTabId: "leg-path-1",
+    }, workspacesFile);
+
+    const legacyBlankWs = await saveWebuiWorkspace({
+      name: "Legacy Blank",
+      tabs: [
+        {
+          id: "leg-blank-1",
+          title: "Blank Tab",
+          titleSource: "default",
+          cwd: projectDir,
+          conversationStarted: false,
+        },
+      ],
+      activeTabId: "leg-blank-1",
+    }, workspacesFile);
+
+    const legacyMixedWs = await saveWebuiWorkspace({
+      name: "Legacy Mixed",
+      tabs: [
+        {
+          id: "mix-path",
+          title: "Mixed Path",
+          titleSource: "explicit",
+          cwd: projectDir,
+          conversationStarted: true,
+          sessionFile: path.join(sessionRoot, "mixed-path.jsonl"),
+        },
+        {
+          id: "mix-blank",
+          title: "Mixed Blank",
+          titleSource: "default",
+          cwd: projectDir,
+          conversationStarted: false,
+        },
+      ],
+      groups: [{ title: "Both", tabIds: ["mix-path", "mix-blank"] }],
+      activeTabId: "mix-path",
+    }, workspacesFile);
+
+    // 1. Path-only legacy v1: stage -> commit -> restart.
+    const stagePath = await store.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: legacyPathOnlyWs.workspace.id,
+    });
+    assert.equal(stagePath.destination.legacyV1Only, true);
+    assert.equal(stagePath.destination.openMembers[0].legacyPathOnly, true);
+    assert.deepEqual(stagePath.destination.records, {});
+
+    const commitPath = await store.commitWorkspaceSwitch(stagePath.switchId);
+    assert.equal(commitPath.ok, true);
+    assert.equal(commitPath.workspaceId, legacyPathOnlyWs.workspace.id);
+    assert.equal(commitPath.destination.openMembers[0].legacyPathOnly, true);
+    assert.deepEqual(store.getSnapshot().records, [], "legacy path-only commit must not rebind private records");
+
+    const diskAfterPath = JSON.parse(await readFile(store.storageFile, "utf8"));
+    assert.equal(diskAfterPath.activeWorkingCopy.openMembers[0].legacyPathOnly, true);
+    assert.equal(diskAfterPath.activeWorkingCopy.sourceNamedWorkspaceId, null);
+    assert.equal(diskAfterPath.activeWorkingCopy.sourceNamedRevisionId, null);
+
+    const restartPath = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-2" });
+    const statusPath = await restartPath.open();
+    assert.equal(statusPath.status, "ready", "restart after legacy path-only commit must not degrade");
+    assert.equal(statusPath.readOnly, false);
+    assert.equal(statusPath.workspaceId, legacyPathOnlyWs.workspace.id);
+    assert.deepEqual(restartPath.getSnapshot().records, []);
+
+    // Path-only open member must NEVER rebind to private saved or transient metadata.
+    const verifiedAtSamePath = saved(sessionRoot, "legacy-path.jsonl", "sid-real");
+    await restartPath.applyActions({
+      boot: "boot-2",
+      catalogId: restartPath.catalogId,
+      workspaceId: statusPath.workspaceId,
+      activationGeneration: statusPath.activationGeneration,
+      actions: [{ action: "settle", target: verifiedAtSamePath, expectedRevision: 0 }],
+    });
+    const forgedSnapshot = captureWorkspaceSnapshot({
+      workingCopy: {
+        workspaceId: statusPath.workspaceId,
+        records: {
+          "transient:tok-stolen": {
+            kind: "transient",
+            token: "tok-stolen",
+            boot: "boot-2",
+            tabId: "leg-path-1",
+            createdAt: "c1",
+            generation: 1,
+            place: "settled",
+            pinOrder: null,
+            revision: 1,
+          },
+        },
+      },
+      openMembers: [
+        {
+          id: "leg-path-1",
+          cwd: projectDir,
+          conversationStarted: true,
+          sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+          liveToken: "tok-stolen",
+          legacyPathOnly: true,
+        },
+      ],
+    });
+    assert.equal(forgedSnapshot.openMembers.length, 1, "path-only member must not match settled transient record via liveToken");
+    assert.equal(forgedSnapshot.openMembers[0].liveToken, undefined, "normalizeScopedOpenMember must strip liveToken from path-only member");
+    assert.equal(forgedSnapshot.openMembers[0].legacyPathOnly, true);
+    assert.equal(forgedSnapshot.openMemberKeys.length, 0, "path-only member must never produce a private metadata record key");
+
+    const normalizedPathOnly = normalizeScopedOpenMember({
+      id: "leg-norm",
+      cwd: projectDir,
+      conversationStarted: true,
+      sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+      liveToken: "tok-forged",
+    });
+    assert.equal(normalizedPathOnly.liveToken, undefined);
+    assert.equal(normalizedPathOnly.legacyPathOnly, true);
+
+    // 2. Blank legacy v1: stage -> commit -> restart.
+    const stageBlank = await restartPath.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: legacyBlankWs.workspace.id,
+    });
+    assert.equal(stageBlank.destination.legacyV1Only, true);
+    assert.equal(stageBlank.destination.openMembers[0].legacyPathOnly, false);
+
+    const commitBlank = await restartPath.commitWorkspaceSwitch(stageBlank.switchId);
+    assert.equal(commitBlank.ok, true);
+    assert.equal(commitBlank.workspaceId, legacyBlankWs.workspace.id);
+    assert.equal(commitBlank.destination.openMembers[0].legacyPathOnly, false);
+
+    const diskAfterBlank = JSON.parse(await readFile(store.storageFile, "utf8"));
+    assert.equal(diskAfterBlank.activeWorkingCopy.openMembers[0].legacyPathOnly, false);
+
+    const restartBlank = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-3" });
+    const statusBlank = await restartBlank.open();
+    assert.equal(statusBlank.status, "ready", "restart after legacy blank commit must not degrade");
+    assert.equal(statusBlank.readOnly, false);
+    assert.equal(statusBlank.workspaceId, legacyBlankWs.workspace.id);
+
+    // 3. Mixed (path-only + blank) legacy v1: stage -> commit -> switch away to automaticDraft -> switch back -> restart.
+    const stageMixed = await restartBlank.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: legacyMixedWs.workspace.id,
+    });
+    const commitMixed = await restartBlank.commitWorkspaceSwitch(stageMixed.switchId);
+    assert.equal(commitMixed.ok, true);
+    assert.equal(commitMixed.destination.openMembers[0].legacyPathOnly, true);
+    assert.equal(commitMixed.destination.openMembers[1].legacyPathOnly, false);
+
+    const stageAway = await restartBlank.stageWorkspaceSwitch({ targetKind: "new_workspace" });
+    assert.equal(stageAway.willSaveAutomaticDraft, true);
+    await restartBlank.commitWorkspaceSwitch(stageAway.switchId);
+
+    const stageBackToDraft = await restartBlank.stageWorkspaceSwitch({ targetKind: "automatic_draft" });
+    const commitBackToDraft = await restartBlank.commitWorkspaceSwitch(stageBackToDraft.switchId);
+    assert.equal(commitBackToDraft.destination.openMembers[0].legacyPathOnly, true);
+    assert.equal(commitBackToDraft.destination.openMembers[0].sessionId, undefined);
+
+    const restartMixed = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-4" });
+    const statusMixed = await restartMixed.open();
+    assert.equal(statusMixed.status, "ready");
+    assert.equal(statusMixed.workspaceId, legacyMixedWs.workspace.id);
+
+    // 4. Corruption checks for legacyPathOnly markers and path-only safeguards must remain strict.
+    const validDisk = JSON.parse(await readFile(store.storageFile, "utf8"));
+    const corruptLegacyCases = [
+      {
+        label: "non-boolean legacyPathOnly string",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-1",
+              cwd: projectDir,
+              conversationStarted: true,
+              sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+              legacyPathOnly: "true",
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-1";
+        },
+      },
+      {
+        label: "contradictory legacyPathOnly: false on path-only member",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-2",
+              cwd: projectDir,
+              conversationStarted: true,
+              sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+              legacyPathOnly: false,
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-2";
+        },
+      },
+      {
+        label: "contradictory legacyPathOnly: true on verified member with sessionId",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-3",
+              cwd: projectDir,
+              conversationStarted: true,
+              sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+              sessionId: "sid-verified",
+              legacyPathOnly: true,
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-3";
+        },
+      },
+      {
+        label: "contradictory legacyPathOnly: true on blank member",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-4",
+              cwd: projectDir,
+              conversationStarted: false,
+              legacyPathOnly: true,
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-4";
+        },
+      },
+      {
+        label: "path-only member with forged liveToken and legacyPathOnly: true",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-5",
+              cwd: projectDir,
+              conversationStarted: true,
+              sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+              liveToken: "tok-forged",
+              legacyPathOnly: true,
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-5";
+        },
+      },
+      {
+        label: "legacy blank member with forged liveToken and legacyPathOnly: false",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-6",
+              cwd: projectDir,
+              conversationStarted: false,
+              liveToken: "tok-forged",
+              legacyPathOnly: false,
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-6";
+        },
+      },
+      {
+        label: "path-only member without legacyPathOnly flag but with forged liveToken",
+        mutate(doc) {
+          doc.activeWorkingCopy.openMembers = [
+            {
+              id: "bad-7",
+              cwd: projectDir,
+              conversationStarted: true,
+              sessionFile: path.join(sessionRoot, "legacy-path.jsonl"),
+              liveToken: "tok-forged",
+            },
+          ];
+          doc.activeWorkingCopy.groups = [];
+          doc.activeWorkingCopy.activeTabId = "bad-7";
+        },
+      },
+      {
+        label: "legacy_v1 stagedDestination carrying private records",
+        mutate(doc) {
+          const recKey = `saved:sid-priv\u0000${path.join(sessionRoot, "priv.jsonl")}`;
+          doc.pendingSwitch = {
+            switchId: "sw-forged-legacy",
+            startedAt: doc.activeWorkingCopy.updatedAt,
+            fromWorkspaceId: doc.activeWorkspaceId,
+            fromActivationGeneration: doc.activationGeneration,
+            toTargetKind: "named",
+            toTargetId: "ws-forged",
+            toRevisionId: null,
+            phase: "staged",
+            stagedDestination: {
+              targetKind: "legacy_v1",
+              workspaceId: "ws-forged",
+              name: "Forged",
+              savedAt: doc.activeWorkingCopy.updatedAt,
+              revisionId: null,
+              sourceNamedWorkspaceId: null,
+              sourceNamedRevisionId: null,
+              legacyV1Only: true,
+              hasLocalDraftsHint: false,
+              records: {
+                [recKey]: {
+                  kind: "saved",
+                  sessionId: "sid-priv",
+                  path: path.join(sessionRoot, "priv.jsonl"),
+                  pathKey: path.join(sessionRoot, "priv.jsonl"),
+                  place: "top",
+                  revision: 1,
+                },
+              },
+              explicitClears: {},
+              openMembers: [
+                {
+                  id: "leg-x",
+                  cwd: projectDir,
+                  conversationStarted: true,
+                  sessionFile: path.join(sessionRoot, "priv.jsonl"),
+                  legacyPathOnly: true,
+                },
+              ],
+              groups: [],
+              activeTabId: "leg-x",
+            },
+            stagedAutomaticDraft: null,
+            previousAutomaticDraft: null,
+          };
+        },
+      },
+    ];
+
+    for (const testCase of corruptLegacyCases) {
+      const mutated = structuredClone(validDisk);
+      testCase.mutate(mutated);
+      const rawBytes = `${JSON.stringify(mutated, null, 2)}\n`;
+      await writeFile(store.storageFile, rawBytes, "utf8");
+
+      const checker = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-check" });
+      const status = await checker.open();
+      assert.equal(status.status, "degraded", `case "${testCase.label}" must degrade`);
+      assert.equal(status.readOnly, true, `case "${testCase.label}" must be read-only`);
+      assert.equal(status.errorCode, "CORRUPT_STORE", `case "${testCase.label}" must report CORRUPT_STORE`);
+      assert.equal(await readFile(store.storageFile, "utf8"), rawBytes, `case "${testCase.label}" must preserve disk file untouched`);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Sol R2-2A: deleteNamedWorkspace refuses same target while remove_v1 or upsert_v1 save is pending before touching either file, preserves unrelated workspaces, and supports retry after recovery", async () => {
+  const { root, agentDir, sessionRoot, projectDir, workspacesFile } = await makeFixture();
+  try {
+    const clean = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await clean.open();
+    const savedA = await clean.saveNamedWorkspace({
+      name: "Named A",
+      openMembers: [openMember("tab-a1", projectDir, sessionRoot, "a1.jsonl", "sid-a1")],
+    });
+    const savedB = await clean.saveNamedWorkspace({
+      name: "Named B",
+      openMembers: [openMember("tab-b1", projectDir, sessionRoot, "b1.jsonl", "sid-b1")],
+    });
+    assert.equal(savedA.ok, true);
+    assert.equal(savedB.ok, true);
+
+    // --- Part 1: Pending remove_v1 (overwrite Named A with draft-only revision, fail both removal-verification reads) ---
+    let remainingReadFailures = 0;
+    const flakyFs = {
+      ...fsPromises,
+      async readFile(filePath, encoding) {
+        if (path.resolve(filePath) === path.resolve(workspacesFile) && remainingReadFailures > 0) {
+          remainingReadFailures -= 1;
+          throw Object.assign(new Error("EIO removal verify fail"), { code: "EIO" });
+        }
+        return fsPromises.readFile(filePath, encoding);
+      },
+    };
+    const flakyRemoveStore = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-1",
+      fsOps: flakyFs,
+      testHooks: {
+        afterV1WriteBeforeVerify() {
+          remainingReadFailures = 2;
+        },
+      },
+    });
+    await flakyRemoveStore.open();
+
+    await assert.rejects(
+      flakyRemoveStore.saveNamedWorkspace({
+        name: "Named A",
+        overwrite: true,
+        openMembers: [],
+        hasLocalDraftsHint: true,
+      }),
+      (error) => error?.code === "WORKSPACE_V1_VERIFY_FAILED",
+    );
+    assert.equal(remainingReadFailures, 0);
+
+    const storeBytesBeforeRemoveDelete = await readFile(clean.storageFile, "utf8");
+    const v1BytesBeforeRemoveDelete = await readFile(workspacesFile, "utf8");
+    assert.equal(JSON.parse(storeBytesBeforeRemoveDelete).pendingNamedSave?.operation, "remove_v1");
+
+    // Attempting deleteNamedWorkspace(A) MUST refuse with 409 NAMED_SAVE_IN_PROGRESS before modifying either file!
+    await assert.rejects(
+      flakyRemoveStore.deleteNamedWorkspace(savedA.workspace.id),
+      (error) => error?.statusCode === 409 && error?.code === "NAMED_SAVE_IN_PROGRESS",
+    );
+    assert.equal(await readFile(clean.storageFile, "utf8"), storeBytesBeforeRemoveDelete, "storageFile must be untouched on refused delete");
+    assert.equal(await readFile(workspacesFile, "utf8"), v1BytesBeforeRemoveDelete, "workspacesFile must be untouched on refused delete");
+
+    // Restart recovers pending remove_v1 (finalizing draft-only A) and preserves unrelated B.
+    const recoveredRemove = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-2" });
+    const statusRemove = await recoveredRemove.open();
+    assert.equal(statusRemove.status, "ready");
+    assert.equal(statusRemove.recoveryReport.recoveredNamedSave.resolution, "finalized");
+    const listAfterRemoveRecovery = await recoveredRemove.listAllWorkspaces();
+    assert.ok(listAfterRemoveRecovery.workspaces.some((w) => w.id === savedA.workspace.id && w.v1Compatible === false && w.hasLocalDraftsHint === true));
+    assert.ok(listAfterRemoveRecovery.workspaces.some((w) => w.id === savedB.workspace.id));
+
+    // Retry deleteNamedWorkspace(A) AFTER recovery succeeds cleanly and restart does NOT restore A!
+    const deletedAAfterRemove = await recoveredRemove.deleteNamedWorkspace(savedA.workspace.id);
+    assert.equal(deletedAAfterRemove?.ok, true);
+    assert.equal(deletedAAfterRemove?.deletedId, savedA.workspace.id);
+
+    const afterRetryRestart1 = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-3" });
+    await afterRetryRestart1.open();
+    const listAfterRetry1 = await afterRetryRestart1.listAllWorkspaces();
+    assert.equal(listAfterRetry1.workspaces.some((w) => w.id === savedA.workspace.id), false, "deleted A must stay gone after restart");
+    assert.equal(listAfterRetry1.workspaces.some((w) => w.id === savedB.workspace.id), true, "unrelated B must remain preserved");
+
+    // --- Part 2: Pending upsert_v1 (re-save Named A, overwrite with 2 tabs, fail both verification reads) ---
+    const resavedA = await afterRetryRestart1.saveNamedWorkspace({
+      name: "Named A",
+      openMembers: [openMember("tab-a1", projectDir, sessionRoot, "a1.jsonl", "sid-a1")],
+    });
+    assert.equal(resavedA.ok, true);
+
+    let remainingUpsertReadFailures = 0;
+    const flakyUpsertFs = {
+      ...fsPromises,
+      async readFile(filePath, encoding) {
+        if (path.resolve(filePath) === path.resolve(workspacesFile) && remainingUpsertReadFailures > 0) {
+          remainingUpsertReadFailures -= 1;
+          throw Object.assign(new Error("EIO upsert verify fail"), { code: "EIO" });
+        }
+        return fsPromises.readFile(filePath, encoding);
+      },
+    };
+    const flakyUpsertStore = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-3",
+      fsOps: flakyUpsertFs,
+      testHooks: {
+        afterV1WriteBeforeVerify() {
+          remainingUpsertReadFailures = 2;
+        },
+      },
+    });
+    await flakyUpsertStore.open();
+
+    await assert.rejects(
+      flakyUpsertStore.saveNamedWorkspace({
+        name: "Named A",
+        overwrite: true,
+        openMembers: [
+          openMember("tab-a1", projectDir, sessionRoot, "a1.jsonl", "sid-a1"),
+          openMember("tab-a2", projectDir, sessionRoot, "a2.jsonl", "sid-a2"),
+        ],
+      }),
+      (error) => error?.code === "WORKSPACE_V1_VERIFY_FAILED",
+    );
+    assert.equal(remainingUpsertReadFailures, 0);
+
+    const storeBytesBeforeUpsertDelete = await readFile(clean.storageFile, "utf8");
+    const v1BytesBeforeUpsertDelete = await readFile(workspacesFile, "utf8");
+    assert.equal(JSON.parse(storeBytesBeforeUpsertDelete).pendingNamedSave?.operation, "upsert_v1");
+
+    // Refused delete MUST NOT delete A from v1 workspaces.json before checking pendingNamedSave!
+    await assert.rejects(
+      flakyUpsertStore.deleteNamedWorkspace(resavedA.workspace.id),
+      (error) => error?.statusCode === 409 && error?.code === "NAMED_SAVE_IN_PROGRESS",
+    );
+    assert.equal(await readFile(clean.storageFile, "utf8"), storeBytesBeforeUpsertDelete, "storageFile must be untouched on refused delete");
+    assert.equal(await readFile(workspacesFile, "utf8"), v1BytesBeforeUpsertDelete, "workspacesFile must be untouched on refused delete");
+
+    // Restart recovers pending upsert_v1 cleanly to the 2-tab revision (because v1 was NOT deleted!).
+    const recoveredUpsert = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-4" });
+    const statusUpsert = await recoveredUpsert.open();
+    assert.equal(statusUpsert.status, "ready");
+    assert.equal(statusUpsert.recoveryReport.recoveredNamedSave.resolution, "finalized");
+    const listAfterUpsertRecovery = await recoveredUpsert.listAllWorkspaces();
+    const wsARecovered = listAfterUpsertRecovery.workspaces.find((w) => w.id === resavedA.workspace.id);
+    assert.ok(wsARecovered);
+    assert.equal(wsARecovered.tabCount, 2, "untouched v1 entry must allow recovery to finalize 2-tab revision");
+    assert.ok(listAfterUpsertRecovery.workspaces.some((w) => w.id === savedB.workspace.id));
+
+    // Retry deleteNamedWorkspace(A) after recovery removes A from both files while preserving B.
+    const deletedAAfterUpsert = await recoveredUpsert.deleteNamedWorkspace(resavedA.workspace.id);
+    assert.equal(deletedAAfterUpsert?.ok, true);
+    const v1AfterFinalDelete = await readWebuiWorkspaces(workspacesFile);
+    assert.equal(v1AfterFinalDelete.workspaces.some((w) => w.id === resavedA.workspace.id), false);
+    assert.equal(v1AfterFinalDelete.workspaces.some((w) => w.id === savedB.workspace.id), true);
+
+    const afterRetryRestart2 = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-5" });
+    await afterRetryRestart2.open();
+    const listAfterRetry2 = await afterRetryRestart2.listAllWorkspaces();
+    assert.equal(listAfterRetry2.workspaces.some((w) => w.id === resavedA.workspace.id), false);
+    assert.equal(listAfterRetry2.workspaces.some((w) => w.id === savedB.workspace.id), true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Sol R2-2B: concurrent stores check current locked pendingNamedSave, serialize v1 deletion against staging writes without deadlock, and allow deleting unrelated workspaces", async () => {
+  const { root, agentDir, sessionRoot, projectDir, workspacesFile } = await makeFixture();
+  try {
+    const seed = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await seed.open();
+    const savedA = await seed.saveNamedWorkspace({
+      name: "Named A",
+      openMembers: [openMember("tab-a1", projectDir, sessionRoot, "a1.jsonl", "sid-a1")],
+    });
+    const savedB = await seed.saveNamedWorkspace({
+      name: "Named B",
+      openMembers: [openMember("tab-b1", projectDir, sessionRoot, "b1.jsonl", "sid-b1")],
+    });
+    const savedC = await seed.saveNamedWorkspace({
+      name: "Named C",
+      openMembers: [openMember("tab-c1", projectDir, sessionRoot, "c1.jsonl", "sid-c1")],
+    });
+
+    // 1. Concurrent store2 with STALE in-memory state (pendingNamedSave === null) vs store1 paused at beforeV1Write.
+    let enteredBeforeV1;
+    const enteredBeforeV1Promise = new Promise((resolve) => { enteredBeforeV1 = resolve; });
+    let releaseBeforeV1;
+    const releaseBeforeV1Promise = new Promise((resolve) => { releaseBeforeV1 = resolve; });
+
+    const store1 = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-1",
+      testHooks: {
+        async beforeV1Write() {
+          enteredBeforeV1();
+          await releaseBeforeV1Promise;
+        },
+      },
+    });
+    const store2 = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-1",
+    });
+    await store1.open();
+    await store2.open(); // store2 has stale in-memory pendingNamedSave: null!
+
+    const pSaveA = store1.saveNamedWorkspace({
+      name: "Named A",
+      overwrite: true,
+      openMembers: [
+        openMember("tab-a1", projectDir, sessionRoot, "a1.jsonl", "sid-a1"),
+        openMember("tab-a2", projectDir, sessionRoot, "a2.jsonl", "sid-a2"),
+      ],
+    });
+    await enteredBeforeV1Promise;
+
+    const storeBytesDuringStage = await readFile(seed.storageFile, "utf8");
+    const v1BytesDuringStage = await readFile(workspacesFile, "utf8");
+
+    // store2 MUST see current locked pendingNamedSave on disk and refuse deleting A without touching either file!
+    await assert.rejects(
+      store2.deleteNamedWorkspace(savedA.workspace.id),
+      (error) => error?.statusCode === 409 && error?.code === "NAMED_SAVE_IN_PROGRESS",
+    );
+    assert.equal(await readFile(seed.storageFile, "utf8"), storeBytesDuringStage);
+    assert.equal(await readFile(workspacesFile, "utf8"), v1BytesDuringStage);
+
+    // Deleting UNRELATED workspace C from store2 while A is pending MUST succeed and preserve A's pendingNamedSave + B!
+    const deletedC = await store2.deleteNamedWorkspace(savedC.workspace.id);
+    assert.equal(deletedC?.ok, true);
+    assert.equal(deletedC?.deletedId, savedC.workspace.id);
+    assert.equal(JSON.parse(await readFile(seed.storageFile, "utf8")).pendingNamedSave?.workspaceId, savedA.workspace.id);
+
+    releaseBeforeV1();
+    const saveAResult = await pSaveA;
+    assert.equal(saveAResult.ok, true);
+    assert.equal(saveAResult.workspace.tabCount, 2);
+
+    // Verify A finalized with 2 tabs, B preserved, C deleted from both files.
+    const checkAfterPart1 = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-2" });
+    await checkAfterPart1.open();
+    const list1 = await checkAfterPart1.listAllWorkspaces();
+    assert.equal(list1.workspaces.find((w) => w.id === savedA.workspace.id)?.tabCount, 2);
+    assert.ok(list1.workspaces.some((w) => w.id === savedB.workspace.id));
+    assert.equal(list1.workspaces.some((w) => w.id === savedC.workspace.id), false);
+
+    // 2. Concurrent deleteNamedWorkspace(A) paused inside v1 rename vs store4.saveNamedWorkspace("Named A"):
+    //    Consistent lock ordering (storageFile -> workspacesFile) must prevent any staging race or deadlock!
+    let enteredV1DeleteRename;
+    const enteredV1DeleteRenamePromise = new Promise((resolve) => { enteredV1DeleteRename = resolve; });
+    let releaseV1DeleteRename;
+    const releaseV1DeleteRenamePromise = new Promise((resolve) => { releaseV1DeleteRename = resolve; });
+    let pauseNextV1Rename = true;
+
+    const barrierFs = {
+      ...fsPromises,
+      async rename(src, dst) {
+        if (pauseNextV1Rename && path.resolve(dst) === path.resolve(workspacesFile)) {
+          pauseNextV1Rename = false;
+          enteredV1DeleteRename();
+          await releaseV1DeleteRenamePromise;
+        }
+        return fsPromises.rename(src, dst);
+      },
+    };
+
+    const deleterStore = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-2",
+      fsOps: barrierFs,
+    });
+    let saverEnteredBeforeV1 = false;
+    const saverStore = createSidebarOrganizationStore({
+      agentDir,
+      sessionRoot,
+      workspacesFile,
+      bootIdentity: "boot-2",
+      testHooks: {
+        beforeV1Write() {
+          saverEnteredBeforeV1 = true;
+        },
+      },
+    });
+    await deleterStore.open();
+    await saverStore.open();
+
+    const pDeleteA = deleterStore.deleteNamedWorkspace(savedA.workspace.id);
+    await enteredV1DeleteRenamePromise;
+
+    // While deleterStore holds storageFile -> workspacesFile locks mid-delete, start saverStore.saveNamedWorkspace!
+    const pConcurrentSave = saverStore.saveNamedWorkspace({
+      name: "Named A",
+      overwrite: true,
+      openMembers: [openMember("tab-a3", projectDir, sessionRoot, "a3.jsonl", "sid-a3")],
+    });
+    // Give event loop a turn to confirm saverStore cannot stage pendingNamedSave while deleteNamedWorkspace is mid-v1-delete.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(saverEnteredBeforeV1, false, "concurrent saveNamedWorkspace must wait for locked deleteNamedWorkspace instead of racing staging");
+
+    releaseV1DeleteRename();
+    const [deleteRes, concurrentSaveRes] = await Promise.all([pDeleteA, pConcurrentSave]);
+    assert.equal(deleteRes?.ok, true);
+    assert.equal(concurrentSaveRes?.ok, true);
+    assert.equal(concurrentSaveRes.workspace.tabCount, 1);
+
+    // Final restart check: Named A has the cleanly sequenced 1-tab save, B is preserved, no pendingNamedSave left.
+    const finalCheck = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-3" });
+    const finalStatus = await finalCheck.open();
+    assert.equal(finalStatus.status, "ready");
+    assert.equal(finalStatus.recoveryReport, null);
+    const finalList = await finalCheck.listAllWorkspaces();
+    const finalA = finalList.workspaces.find((w) => w.name === "Named A");
+    assert.ok(finalA);
+    assert.equal(finalA.tabCount, 1);
+    assert.equal(finalA.hasScopedSidebar, true);
+    assert.ok(finalList.workspaces.some((w) => w.id === savedB.workspace.id));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
