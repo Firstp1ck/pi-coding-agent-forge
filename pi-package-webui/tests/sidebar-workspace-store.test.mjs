@@ -601,3 +601,202 @@ test("explicit overwrite advances revision, transitions v1-compatible save clean
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("named A -> dirty A -> B -> named A (changed tab IDs/indices & rebound blank tab) -> automatic draft across restart preserves originActivationGeneration and loadedRevisionId without overwriting unrelated draft", async () => {
+  const { root, agentDir, sessionRoot, projectDir, workspacesFile } = await makeWorkspaceFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await store.open();
+    const initial = store.getStatus();
+    assert.equal(initial.loadedRevisionId, null);
+    assert.equal(initial.loadedOriginActivationGeneration, null);
+    assert.equal(store.getAutomaticDraftSummary(), null);
+
+    const sA1 = saved(sessionRoot, "a1.jsonl", "sid-a1");
+    const sAExtra = saved(sessionRoot, "a-extra.jsonl", "sid-a-extra");
+    const blankTarget = {
+      kind: "transient",
+      token: "tok-blank-a",
+      boot: "boot-1",
+      tabId: "orig-blank",
+      createdAt: "2026-07-01T10:00:00.000Z",
+      generation: 1,
+    };
+
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: initial.workspaceId,
+      activationGeneration: initial.activationGeneration,
+      actions: [
+        { action: "unsettle", target: sA1, expectedRevision: 0 },
+        { action: "pin", target: blankTarget, expectedRevision: 0 },
+      ],
+    });
+
+    const origSavedMember = openMember("orig-saved", projectDir, sessionRoot, "a1.jsonl", "sid-a1", { index: 1 });
+    const origBlankMember = openMember("orig-blank", projectDir, sessionRoot, null, null, {
+      index: 2,
+      conversationStarted: false,
+      liveToken: "tok-blank-a",
+    });
+
+    const savedA = await store.saveNamedWorkspace({
+      name: "Named A",
+      openMembers: [origSavedMember, origBlankMember],
+      groups: [{ title: "Alpha Group", tabIds: ["orig-saved", "orig-blank"] }],
+      activeTabId: "orig-saved",
+    });
+    assert.equal(savedA.ok, true);
+    const snapAfterSaveA = store.getSnapshot();
+    assert.equal(snapAfterSaveA.sourceNamedWorkspaceId, savedA.workspace.id);
+    assert.equal(snapAfterSaveA.sourceNamedRevisionId, savedA.workspace.revisionId);
+    assert.equal(snapAfterSaveA.loadedRevisionId, savedA.workspace.revisionId);
+    assert.equal(snapAfterSaveA.loadedOriginActivationGeneration, null);
+
+    // Dirty A after saving Named A.
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: initial.workspaceId,
+      activationGeneration: initial.activationGeneration,
+      actions: [{ action: "unsettle", target: sAExtra, expectedRevision: 0 }],
+    });
+
+    // Switch dirty A -> new workspace B; dirty A becomes automaticDraft with originActivationGeneration === 1.
+    const toB = await store.stageWorkspaceSwitch({
+      targetKind: "new_workspace",
+      outgoingContext: {
+        name: "Dirty A Draft",
+        openMembers: [origSavedMember, origBlankMember],
+        groups: [{ title: "Alpha Group", tabIds: ["orig-saved", "orig-blank"] }],
+        activeTabId: "orig-saved",
+      },
+    });
+    assert.equal(toB.willSaveAutomaticDraft, true);
+    assert.equal(toB.stagedAutomaticDraft.originActivationGeneration, initial.activationGeneration);
+    const commitB = await store.commitWorkspaceSwitch(toB.switchId);
+    assert.equal(commitB.loadedRevisionId, null);
+    assert.equal(commitB.loadedOriginActivationGeneration, null);
+    assert.equal(commitB.automaticDraft.originActivationGeneration, initial.activationGeneration);
+    const dirtyAutoRevisionId = commitB.automaticDraft.revisionId;
+
+    // Restart server into boot-2.
+    const restarted = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-2" });
+    await restarted.open();
+    assert.equal(restarted.getAutomaticDraftSummary()?.revisionId, dirtyAutoRevisionId);
+    assert.equal(restarted.getAutomaticDraftSummary()?.originActivationGeneration, initial.activationGeneration);
+
+    // Load Named A in boot-2: tabs get newly assigned live IDs and shifted indices!
+    const toNamedA = await restarted.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: savedA.workspace.id,
+      targetRevisionId: savedA.workspace.revisionId,
+      outgoingContext: { openMembers: [], groups: [], activeTabId: null },
+    });
+    const commitNamedA = await restarted.commitWorkspaceSwitch(toNamedA.switchId);
+    assert.equal(commitNamedA.loadedRevisionId, savedA.workspace.revisionId);
+    assert.equal(commitNamedA.loadedOriginActivationGeneration, null);
+
+    // Rebind restored blank transient tab and persist live->baseline map without marking dirty.
+    await restarted.reconcileRestoredWorkspaceMembers({
+      workspaceId: commitNamedA.workspaceId,
+      activationGeneration: commitNamedA.activationGeneration,
+      transientBindings: [{
+        token: "tok-blank-a",
+        tabId: "reborn-blank-42",
+        createdAt: "2026-07-02T12:00:00.000Z",
+        generation: 1,
+      }],
+      liveToBaselineIdMap: {
+        "reborn-saved-41": "orig-saved",
+        "reborn-blank-42": "orig-blank",
+      },
+    });
+    assert.equal(restarted.getSnapshot().dirty, false, "reconciling restored members must not mark Named A dirty");
+
+    const rebornSaved = openMember("reborn-saved-41", projectDir, sessionRoot, "a1.jsonl", "sid-a1", {
+      title: origSavedMember.title,
+      index: 41,
+    });
+    const rebornBlank = openMember("reborn-blank-42", projectDir, sessionRoot, null, null, {
+      title: origBlankMember.title,
+      index: 42,
+      conversationStarted: false,
+      liveToken: "tok-blank-a",
+    });
+
+    // Wrong targetRevisionId must fail with 409 WORKSPACE_REVISION_CONFLICT without altering state.
+    await assert.rejects(
+      restarted.stageWorkspaceSwitch({
+        targetKind: "automatic_draft",
+        targetRevisionId: "wrong-rev",
+      }),
+      (error) => error?.code === "WORKSPACE_REVISION_CONFLICT" && error?.statusCode === 409,
+    );
+
+    // Leave UNCHANGED Named A (with reborn tab IDs/indices & rebound transient record) to load automatic_draft:
+    // MUST NOT overwrite the unrelated dirty automatic draft!
+    const toAuto = await restarted.stageWorkspaceSwitch({
+      targetKind: "automatic_draft",
+      targetRevisionId: dirtyAutoRevisionId,
+      outgoingContext: {
+        openMembers: [rebornSaved, rebornBlank],
+        groups: [{ title: "Alpha Group", tabIds: ["reborn-saved-41", "reborn-blank-42"] }],
+        activeTabId: "reborn-saved-41",
+        hasLocalDraftsHint: false,
+        localDraftsDirty: false,
+      },
+    });
+    assert.equal(toAuto.willSaveAutomaticDraft, false, "leaving unchanged Named A with changed tab IDs/indices must NOT overwrite automaticDraft");
+    assert.equal(toAuto.preservedInNamedWorkspaceId, savedA.workspace.id);
+
+    const commitAuto = await restarted.commitWorkspaceSwitch(toAuto.switchId);
+    assert.equal(commitAuto.loadedRevisionId, dirtyAutoRevisionId);
+    assert.equal(commitAuto.loadedOriginActivationGeneration, initial.activationGeneration);
+    assert.ok(restarted.getSnapshot().records.some((r) => r.sessionId === "sid-a-extra"), "dirty A edits restored from automaticDraft");
+
+    // Verify loadedRevisionId & loadedOriginActivationGeneration survive another restart!
+    const restarted2 = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-3" });
+    await restarted2.open();
+    const snapRestart2 = restarted2.getSnapshot();
+    assert.equal(snapRestart2.loadedRevisionId, dirtyAutoRevisionId);
+    assert.equal(snapRestart2.loadedOriginActivationGeneration, initial.activationGeneration);
+
+    // Partial failure abort behavior:
+    // 1. Non-draft target with preserveStagedAutomaticDraft: true preserves outgoing draft.
+    const dirtyNewTarget = await restarted2.stageWorkspaceSwitch({
+      targetKind: "named",
+      targetId: savedA.workspace.id,
+      outgoingContext: {
+        name: "Partial Fail Outgoing",
+        openMembers: [rebornSaved],
+        groups: [],
+        activeTabId: "reborn-saved-41",
+      },
+    });
+    assert.equal(dirtyNewTarget.willSaveAutomaticDraft, true);
+    const abortedPartial = await restarted2.abortWorkspaceSwitch(dirtyNewTarget.switchId, { preserveStagedAutomaticDraft: true });
+    assert.equal(abortedPartial.aborted, true);
+    assert.equal(abortedPartial.savedAutomaticDraft, true);
+    assert.equal(restarted2.getAutomaticDraftSummary()?.name, "Partial Fail Outgoing");
+
+    // 2. Automatic draft target with preserveStagedAutomaticDraft: true MUST NOT overwrite the selected automatic draft!
+    const prevAutoRev = restarted2.getAutomaticDraftSummary().revisionId;
+    const failedAutoLoad = await restarted2.stageWorkspaceSwitch({
+      targetKind: "automatic_draft",
+      outgoingContext: {
+        name: "Must Not Clobber Selected Auto Draft",
+        openMembers: [rebornSaved, rebornBlank],
+        groups: [],
+        activeTabId: "reborn-saved-41",
+      },
+    });
+    const abortedAuto = await restarted2.abortWorkspaceSwitch(failedAutoLoad.switchId, { preserveStagedAutomaticDraft: true });
+    assert.equal(abortedAuto.aborted, true);
+    assert.equal(abortedAuto.savedAutomaticDraft, false);
+    assert.equal(restarted2.getAutomaticDraftSummary()?.revisionId, prevAutoRev, "selected automatic draft must remain intact on failed stop");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

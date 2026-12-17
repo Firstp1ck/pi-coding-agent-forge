@@ -199,6 +199,12 @@ export function sanitizeOrganizationContext(ctx) {
     sourceNamedRevisionId: typeof ctx.sourceNamedRevisionId === "string" && ctx.sourceNamedRevisionId
       ? ctx.sourceNamedRevisionId
       : null,
+    loadedRevisionId: typeof ctx.loadedRevisionId === "string" && ctx.loadedRevisionId
+      ? ctx.loadedRevisionId
+      : null,
+    loadedOriginActivationGeneration: Number.isSafeInteger(ctx.loadedOriginActivationGeneration) && ctx.loadedOriginActivationGeneration >= 1
+      ? ctx.loadedOriginActivationGeneration
+      : null,
   };
 }
 

@@ -99,7 +99,12 @@ export function createSidebarLiveIdentityService({
   let inFlightStoreWrites = 0;
   let cachedSettledRevision = -1;
   let cachedSettledKeys = new Set();
-  let lastSourceNamed = { workspaceId: null, revisionId: null };
+  let lastSourceNamed = {
+    workspaceId: null,
+    revisionId: null,
+    loadedRevisionId: null,
+    loadedOriginActivationGeneration: null,
+  };
 
   function getCurrentActivation() {
     const status = store.getStatus();
@@ -121,6 +126,10 @@ export function createSidebarLiveIdentityService({
       lastSourceNamed = {
         workspaceId: light.sourceNamedWorkspaceId ?? null,
         revisionId: light.sourceNamedRevisionId ?? null,
+        loadedRevisionId: light.loadedRevisionId ?? null,
+        loadedOriginActivationGeneration: Number.isSafeInteger(light.loadedOriginActivationGeneration) && light.loadedOriginActivationGeneration >= 1
+          ? light.loadedOriginActivationGeneration
+          : null,
       };
     }
     return {
@@ -135,7 +144,15 @@ export function createSidebarLiveIdentityService({
       errorCode: status.readOnly ? sanitizeErrorCode(status.errorCode) : null,
       sourceNamedWorkspaceId: lastSourceNamed.workspaceId,
       sourceNamedRevisionId: lastSourceNamed.revisionId,
+      loadedRevisionId: lastSourceNamed.loadedRevisionId,
+      loadedOriginActivationGeneration: lastSourceNamed.loadedOriginActivationGeneration,
     };
+  }
+
+  function automaticDraftSummary() {
+    return typeof store.getAutomaticDraftSummary === "function"
+      ? store.getAutomaticDraftSummary()
+      : null;
   }
 
   function refreshSettledCacheIfNeeded() {
@@ -1827,6 +1844,7 @@ export function createSidebarLiveIdentityService({
     getStore: () => store,
     getCurrentActivation,
     publicContext,
+    automaticDraftSummary,
     broadcastRevision,
     withStoreWrite,
     initTabIdentity,

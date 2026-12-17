@@ -78,6 +78,8 @@ function makeEmptyWorkingCopy(workspaceId, timestampIso) {
     updatedAt: timestampIso,
     sourceNamedWorkspaceId: null,
     sourceNamedRevisionId: null,
+    loadedRevisionId: null,
+    loadedOriginActivationGeneration: null,
     dirty: false,
     hasLocalDraftsHint: false,
     records: {},
@@ -85,6 +87,7 @@ function makeEmptyWorkingCopy(workspaceId, timestampIso) {
     openMembers: [],
     groups: [],
     activeTabId: null,
+    baselineMemberIdMap: {},
   };
 }
 
@@ -274,6 +277,11 @@ function validateAutomaticDraftShape(draft) {
   if (!isValidIsoTimestamp(draft.savedAt)) return false;
   if (!isNonEmptyBoundedString(draft.name, MAX_WORKSPACE_NAME_LENGTH)) return false;
   if (normalizeWorkspaceId(draft.originWorkspaceId) !== draft.originWorkspaceId) return false;
+  if (draft.originActivationGeneration !== undefined && draft.originActivationGeneration !== null) {
+    if (!Number.isSafeInteger(draft.originActivationGeneration) || draft.originActivationGeneration < 1) {
+      return false;
+    }
+  }
   if (draft.sourceNamedWorkspaceId !== null && draft.sourceNamedWorkspaceId !== undefined) {
     if (normalizeWorkspaceId(draft.sourceNamedWorkspaceId) !== draft.sourceNamedWorkspaceId) return false;
   }
@@ -294,13 +302,19 @@ function validateStagedDestination(dest) {
     return false;
   }
   if (dest.sourceNamedRevisionId !== null && !isNonEmptyBoundedString(dest.sourceNamedRevisionId, 128)) return false;
+  if (dest.loadedOriginActivationGeneration !== undefined && dest.loadedOriginActivationGeneration !== null) {
+    if (!Number.isSafeInteger(dest.loadedOriginActivationGeneration) || dest.loadedOriginActivationGeneration < 1) {
+      return false;
+    }
+  }
   if (typeof dest.legacyV1Only !== "boolean") return false;
   if ((dest.targetKind === "legacy_v1") !== dest.legacyV1Only) return false;
   if (typeof dest.hasLocalDraftsHint !== "boolean") return false;
   if (!validateRecordsMap(dest.records)) return false;
   if (dest.explicitClears !== undefined && !validateExplicitClearsMap(dest.explicitClears)) return false;
   if (dest.legacyV1Only) {
-    if (dest.revisionId !== null || dest.sourceNamedWorkspaceId !== null || dest.sourceNamedRevisionId !== null) {
+    if (dest.revisionId !== null || dest.sourceNamedWorkspaceId !== null || dest.sourceNamedRevisionId !== null
+      || (dest.loadedOriginActivationGeneration !== undefined && dest.loadedOriginActivationGeneration !== null)) {
       return false;
     }
     if (dest.hasLocalDraftsHint !== false) return false;
@@ -417,6 +431,25 @@ function validatePersistedState(raw, expectedCatalogId) {
     if (wc.sourceNamedRevisionId !== undefined && wc.sourceNamedRevisionId !== null
       && !isNonEmptyBoundedString(wc.sourceNamedRevisionId, 128)) {
       return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy sourceNamedRevisionId" };
+    }
+    if (wc.loadedRevisionId !== undefined && wc.loadedRevisionId !== null
+      && !isNonEmptyBoundedString(wc.loadedRevisionId, 128)) {
+      return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy loadedRevisionId" };
+    }
+    if (wc.loadedOriginActivationGeneration !== undefined && wc.loadedOriginActivationGeneration !== null
+      && (!Number.isSafeInteger(wc.loadedOriginActivationGeneration) || wc.loadedOriginActivationGeneration < 1)) {
+      return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy loadedOriginActivationGeneration" };
+    }
+    if (wc.baselineMemberIdMap !== undefined) {
+      if (!isPlainObject(wc.baselineMemberIdMap)) {
+        return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy baselineMemberIdMap" };
+      }
+      for (const [liveId, baseId] of Object.entries(wc.baselineMemberIdMap)) {
+        if (!isNonEmptyBoundedString(liveId, 128) || !/^[A-Za-z0-9._:-]+$/.test(liveId)
+          || !isNonEmptyBoundedString(baseId, 128) || !/^[A-Za-z0-9._:-]+$/.test(baseId)) {
+          return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy baselineMemberIdMap entry" };
+        }
+      }
     }
     if (!validateRecordsMap(wc.records)) {
       return { ok: false, code: "CORRUPT_STORE", message: "Invalid activeWorkingCopy records" };
@@ -553,6 +586,9 @@ function automaticDraftSummary(draft) {
     name: draft.name,
     savedAt: draft.savedAt,
     originWorkspaceId: draft.originWorkspaceId,
+    originActivationGeneration: Number.isSafeInteger(draft.originActivationGeneration) && draft.originActivationGeneration >= 1
+      ? draft.originActivationGeneration
+      : null,
     sourceNamedWorkspaceId: draft.sourceNamedWorkspaceId ?? null,
     sourceNamedRevisionId: draft.sourceNamedRevisionId ?? null,
     tabCount: openMembers.length,
@@ -750,6 +786,9 @@ export function createSidebarOrganizationStore({
         || !snapshotsEqualForNamedBaseline(capturedSnapshot, stagedRecord.snapshot);
       wc.sourceNamedWorkspaceId = workspaceId;
       wc.sourceNamedRevisionId = revisionId;
+      wc.loadedRevisionId = revisionId;
+      wc.loadedOriginActivationGeneration = null;
+      wc.baselineMemberIdMap = {};
       if (hasNewerEdits) {
         wc.dirty = true;
       } else {
@@ -1084,11 +1123,17 @@ export function createSidebarOrganizationStore({
       workspaceId: state.activeWorkspaceId,
       initialWorkspaceId: state.initialWorkspaceId,
       activationGeneration: state.activationGeneration,
+      loadedRevisionId: state.activeWorkingCopy.loadedRevisionId ?? null,
+      loadedOriginActivationGeneration: state.activeWorkingCopy.loadedOriginActivationGeneration ?? null,
       loaded,
       hasAutomaticDraft: Boolean(state.automaticDraft),
       pendingRetirementCount: pendingRetirements.size,
       recoveryReport: lastRecoveryReport ? structuredClone(lastRecoveryReport) : null,
     };
+  }
+
+  function getAutomaticDraftSummary() {
+    return automaticDraftSummary(state.automaticDraft);
   }
 
   function getSnapshot({ sinceRevision, workspaceId, activationGeneration, hiddenPathKeys } = {}) {
@@ -1110,6 +1155,8 @@ export function createSidebarOrganizationStore({
       activationGeneration: state.activationGeneration,
       sourceNamedWorkspaceId: state.activeWorkingCopy.sourceNamedWorkspaceId,
       sourceNamedRevisionId: state.activeWorkingCopy.sourceNamedRevisionId,
+      loadedRevisionId: state.activeWorkingCopy.loadedRevisionId ?? null,
+      loadedOriginActivationGeneration: state.activeWorkingCopy.loadedOriginActivationGeneration ?? null,
       dirty: state.activeWorkingCopy.dirty,
     };
 
@@ -3102,6 +3149,9 @@ export function createSidebarOrganizationStore({
           workingState.namedWorkspaces[targetWorkspaceId] = stagedRecord;
           workingState.activeWorkingCopy.sourceNamedWorkspaceId = targetWorkspaceId;
           workingState.activeWorkingCopy.sourceNamedRevisionId = revisionId;
+          workingState.activeWorkingCopy.loadedRevisionId = revisionId;
+          workingState.activeWorkingCopy.loadedOriginActivationGeneration = null;
+          workingState.activeWorkingCopy.baselineMemberIdMap = {};
           workingState.activeWorkingCopy.dirty = false;
           workingState.activeWorkingCopy.hasLocalDraftsHint = Boolean(hasLocalDraftsHint);
           workingState.activeWorkingCopy.openMembers = structuredClone(snapshot.openMembers);
@@ -3346,6 +3396,9 @@ export function createSidebarOrganizationStore({
       }
       if (workingState.activeWorkingCopy.sourceNamedWorkspaceId === targetId) {
         // Working copy stays completely intact, but is no longer backed by the deleted save.
+        if (scopedExisting?.revisionId && workingState.activeWorkingCopy.loadedRevisionId === scopedExisting.revisionId) {
+          workingState.activeWorkingCopy.loadedRevisionId = null;
+        }
         workingState.activeWorkingCopy.sourceNamedRevisionId = null;
         workingState.activeWorkingCopy.dirty = true;
       }
@@ -3382,12 +3435,16 @@ export function createSidebarOrganizationStore({
     const {
       targetKind = "named",
       targetId = null,
+      targetRevisionId = null,
       outgoingContext = {},
       forceDiscardOutgoing = false,
       workspaceId = state.activeWorkspaceId,
       activationGeneration = state.activationGeneration,
     } = input;
 
+    if (targetRevisionId !== null && targetRevisionId !== undefined && !isNonEmptyBoundedString(targetRevisionId, 128)) {
+      throw storeError(400, "INVALID_REVISION_ID", "targetRevisionId must be a non-empty string");
+    }
     if (outgoingContext !== undefined && (!outgoingContext || typeof outgoingContext !== "object" || Array.isArray(outgoingContext))) {
       throw storeError(400, "INVALID_OUTGOING_CONTEXT", "outgoingContext must be an object");
     }
@@ -3428,6 +3485,9 @@ export function createSidebarOrganizationStore({
           revisionId: draft.revisionId,
           sourceNamedWorkspaceId: draft.sourceNamedWorkspaceId ?? null,
           sourceNamedRevisionId: draft.sourceNamedRevisionId ?? null,
+          loadedOriginActivationGeneration: Number.isSafeInteger(draft.originActivationGeneration) && draft.originActivationGeneration >= 1
+            ? draft.originActivationGeneration
+            : null,
           legacyV1Only: false,
           hasLocalDraftsHint: draft.snapshot?.hasLocalDraftsHint === true,
           records: structuredClone(draft.snapshot?.records || {}),
@@ -3458,6 +3518,7 @@ export function createSidebarOrganizationStore({
             revisionId: scopedNamed.revisionId,
             sourceNamedWorkspaceId: scopedNamed.id,
             sourceNamedRevisionId: scopedNamed.revisionId,
+            loadedOriginActivationGeneration: null,
             legacyV1Only: false,
             hasLocalDraftsHint: scopedNamed.snapshot?.hasLocalDraftsHint === true,
             records: structuredClone(scopedNamed.snapshot?.records || {}),
@@ -3480,6 +3541,7 @@ export function createSidebarOrganizationStore({
               revisionId: scopedNamed.revisionId,
               sourceNamedWorkspaceId: scopedNamed.id,
               sourceNamedRevisionId: scopedNamed.revisionId,
+              loadedOriginActivationGeneration: null,
               legacyV1Only: false,
               hasLocalDraftsHint: scopedNamed.snapshot?.hasLocalDraftsHint === true,
               records: structuredClone(scopedNamed.snapshot?.records || {}),
@@ -3512,6 +3574,7 @@ export function createSidebarOrganizationStore({
           revisionId: null,
           sourceNamedWorkspaceId: null,
           sourceNamedRevisionId: null,
+          loadedOriginActivationGeneration: null,
           legacyV1Only: false,
           hasLocalDraftsHint: false,
           records: {},
@@ -3522,6 +3585,18 @@ export function createSidebarOrganizationStore({
         };
       } else {
         throw storeError(400, "INVALID_SWITCH_TARGET", `Unsupported switch targetKind ${JSON.stringify(targetKind)}`);
+      }
+
+      if (targetRevisionId && destination.revisionId !== targetRevisionId) {
+        throw storeError(
+          409,
+          "WORKSPACE_REVISION_CONFLICT",
+          "The selected workspace changed before it could be loaded; refresh and try again.",
+          {
+            expectedRevisionId: targetRevisionId,
+            currentRevisionId: destination.revisionId ?? null,
+          },
+        );
       }
 
       // 2. Capture outgoing recovery data unless outgoing truly matches its saved named baseline.
@@ -3548,7 +3623,9 @@ export function createSidebarOrganizationStore({
       const backedByUnchangedNamed = Boolean(namedBaseline)
         && !wc.dirty
         && outgoingContext.localDraftsDirty !== true
-        && snapshotsEqualForNamedBaseline(outgoingSnapshot, namedBaseline.snapshot);
+        && snapshotsEqualForNamedBaseline(outgoingSnapshot, namedBaseline.snapshot, {
+          liveToBaselineIdMap: wc.baselineMemberIdMap || null,
+        });
 
       let stagedAutomaticDraft = null;
       if (!forceDiscardOutgoing && !backedByUnchangedNamed) {
@@ -3562,6 +3639,7 @@ export function createSidebarOrganizationStore({
             savedAt: timestamp,
             name: fallbackLabel,
             originWorkspaceId: wc.workspaceId,
+            originActivationGeneration: workingState.activationGeneration,
             sourceNamedWorkspaceId: wc.sourceNamedWorkspaceId ?? null,
             sourceNamedRevisionId: wc.sourceNamedRevisionId ?? null,
             snapshot: outgoingSnapshot,
@@ -3637,6 +3715,13 @@ export function createSidebarOrganizationStore({
         const nextWorkspaceId = dest.workspaceId;
         const nextGeneration = workingState.activationGeneration + 1;
 
+        const loadedRevisionId = dest.revisionId ?? null;
+        const loadedOriginActivationGeneration = dest.targetKind === "automatic_draft"
+          && Number.isSafeInteger(dest.loadedOriginActivationGeneration)
+          && dest.loadedOriginActivationGeneration >= 1
+          ? dest.loadedOriginActivationGeneration
+          : null;
+
         workingState.activeWorkspaceId = nextWorkspaceId;
         workingState.activationGeneration = nextGeneration;
         workingState.activeWorkingCopy = {
@@ -3645,6 +3730,8 @@ export function createSidebarOrganizationStore({
           updatedAt: timestamp,
           sourceNamedWorkspaceId: dest.sourceNamedWorkspaceId ?? null,
           sourceNamedRevisionId: dest.sourceNamedRevisionId ?? null,
+          loadedRevisionId,
+          loadedOriginActivationGeneration,
           dirty: false,
           hasLocalDraftsHint: dest.hasLocalDraftsHint === true,
           records: structuredClone(dest.records || {}),
@@ -3652,6 +3739,7 @@ export function createSidebarOrganizationStore({
           openMembers: structuredClone(dest.openMembers || []),
           groups: structuredClone(dest.groups || []),
           activeTabId: dest.activeTabId ?? null,
+          baselineMemberIdMap: {},
         };
         if (pending.stagedAutomaticDraft) {
           workingState.automaticDraft = pending.stagedAutomaticDraft;
@@ -3674,6 +3762,8 @@ export function createSidebarOrganizationStore({
             switchId,
             workspaceId: nextWorkspaceId,
             activationGeneration: nextGeneration,
+            loadedRevisionId,
+            loadedOriginActivationGeneration,
             revision: workingState.revision,
             destination: structuredClone(dest),
             automaticDraft: automaticDraftSummary(workingState.automaticDraft),
@@ -3684,26 +3774,130 @@ export function createSidebarOrganizationStore({
   }
 
   /**
-   * Aborts a staged workspace switch without changing active workspace,
-   * activation generation, or the previous automatic draft (§7a).
+   * Rebinds restored unsaved transient tabs and persists the verified
+   * `liveTabId -> baselineMemberId` mapping for an active workspace activation
+   * without marking the restored workspace dirty.
    */
-  async function abortWorkspaceSwitch(switchId) {
+  async function reconcileRestoredWorkspaceMembers({
+    workspaceId,
+    activationGeneration,
+    transientBindings = [],
+    liveToBaselineIdMap = {},
+  } = {}) {
+    assertWritable();
+    return runSerializedWrite(async (workingState) => {
+      assertEnvelopeContext({
+        boot: bootIdentity,
+        catalogId,
+        workspaceId: workspaceId ?? workingState.activeWorkspaceId,
+        activationGeneration: activationGeneration ?? workingState.activationGeneration,
+      }, workingState, {
+        requireBoot: false,
+        requireCatalog: false,
+      });
+
+      const wc = workingState.activeWorkingCopy;
+      const timestamp = nowIso(now);
+      let recordsChanged = false;
+      const rebound = [];
+
+      for (const binding of Array.isArray(transientBindings) ? transientBindings : []) {
+        const token = typeof binding?.token === "string" ? binding.token.trim() : "";
+        if (!token) continue;
+        const key = transientIdentityKey(token);
+        const existing = wc.records[key];
+        if (!existing || existing.kind !== "transient") continue;
+        const nextTransient = normalizeTransientIdentity({
+          kind: "transient",
+          token,
+          boot: bootIdentity,
+          tabId: binding.tabId,
+          createdAt: binding.createdAt,
+          generation: binding.generation ?? existing.generation,
+        });
+        if (!nextTransient) continue;
+        if (
+          existing.boot === nextTransient.boot
+          && existing.tabId === nextTransient.tabId
+          && existing.createdAt === nextTransient.createdAt
+          && existing.generation === nextTransient.generation
+        ) {
+          continue;
+        }
+        existing.boot = nextTransient.boot;
+        existing.tabId = nextTransient.tabId;
+        existing.createdAt = nextTransient.createdAt;
+        existing.generation = nextTransient.generation;
+        existing.updatedAt = timestamp;
+        rebound.push(token);
+        recordsChanged = true;
+      }
+
+      const sanitizedMap = {};
+      if (isPlainObject(liveToBaselineIdMap)) {
+        for (const [liveId, baseId] of Object.entries(liveToBaselineIdMap)) {
+          if (isNonEmptyBoundedString(liveId, 128) && /^[A-Za-z0-9._:-]+$/.test(liveId)
+            && isNonEmptyBoundedString(baseId, 128) && /^[A-Za-z0-9._:-]+$/.test(baseId)) {
+            sanitizedMap[liveId] = baseId;
+          }
+        }
+      }
+      const prevMapJson = JSON.stringify(wc.baselineMemberIdMap || {});
+      const nextMapJson = JSON.stringify(sanitizedMap);
+      const mapChanged = prevMapJson !== nextMapJson;
+      if (mapChanged) {
+        wc.baselineMemberIdMap = sanitizedMap;
+      }
+
+      if (!recordsChanged && !mapChanged) {
+        return {
+          commit: false,
+          result: { ok: true, revision: workingState.revision, rebound },
+        };
+      }
+      if (recordsChanged) {
+        workingState.revision += 1;
+        wc.updatedAt = timestamp;
+      }
+      return {
+        commit: true,
+        nextState: workingState,
+        result: { ok: true, revision: workingState.revision, rebound },
+      };
+    });
+  }
+
+  /**
+   * Aborts a staged workspace switch without changing active workspace or
+   * activation generation (§7a). When `preserveStagedAutomaticDraft` is true
+   * (partial stop failure on a non-draft target), preserves the staged outgoing
+   * draft without ever overwriting a selected automatic draft that failed to load.
+   */
+  async function abortWorkspaceSwitch(switchId, { preserveStagedAutomaticDraft = false } = {}) {
     assertWritable();
     if (!isNonEmptyBoundedString(switchId, 128)) {
       throw storeError(400, "INVALID_SWITCH_ID", "switchId is required");
     }
     return runSerializedWrite(async (workingState) => {
-      if (!workingState.pendingSwitch || workingState.pendingSwitch.switchId !== switchId) {
+      const pending = workingState.pendingSwitch;
+      if (!pending || pending.switchId !== switchId) {
         return {
           commit: false,
           result: {
             ok: true,
             aborted: false,
+            savedAutomaticDraft: false,
             workspaceId: workingState.activeWorkspaceId,
             activationGeneration: workingState.activationGeneration,
             automaticDraft: automaticDraftSummary(workingState.automaticDraft),
           },
         };
+      }
+      let savedAutomaticDraft = false;
+      if (preserveStagedAutomaticDraft === true && pending.stagedAutomaticDraft && pending.toTargetKind !== "automatic_draft") {
+        workingState.automaticDraft = pending.stagedAutomaticDraft;
+        workingState.revision += 1;
+        savedAutomaticDraft = true;
       }
       workingState.pendingSwitch = null;
       return {
@@ -3712,6 +3906,7 @@ export function createSidebarOrganizationStore({
         result: {
           ok: true,
           aborted: true,
+          savedAutomaticDraft,
           workspaceId: workingState.activeWorkspaceId,
           activationGeneration: workingState.activationGeneration,
           automaticDraft: automaticDraftSummary(workingState.automaticDraft),
@@ -3833,6 +4028,7 @@ export function createSidebarOrganizationStore({
     open,
     ensurePersisted,
     getStatus,
+    getAutomaticDraftSummary,
     getSnapshot,
     isSavedConversationEligibleForSidebar,
     applyActions,
@@ -3854,6 +4050,7 @@ export function createSidebarOrganizationStore({
     deleteNamedWorkspace,
     stageWorkspaceSwitch,
     commitWorkspaceSwitch,
+    reconcileRestoredWorkspaceMembers,
     abortWorkspaceSwitch,
     beginShutdown,
   };
