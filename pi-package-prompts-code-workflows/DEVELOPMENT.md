@@ -20,7 +20,7 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `fix` — fix a reported issue end-to-end with verification.
 - `test-audit` — audit test quality and runtime; `--fix` permits confirmed test and test-setup corrections only.
 - `edge-case-review` — request a read-only Neon edge-case search and independently verify candidates.
-- `project` — start, update, or resume work from an outcome.
+- `work-on` — start or update work from an outcome; assess existing work with DROP or CONTINUE before proceeding.
 - `implement` — implement a complete plan document through delegated waves, review, edge-case search, and VM or GUI verification, ending in an unmerged pull request.
 - `incident` — triage incidents with impact, severity, mitigation, and investigation plan.
 - `issue-fix` — turn an issue into root-cause analysis and implementation plan.
@@ -28,7 +28,23 @@ Skills do not substitute placeholders. Each `SKILL.md` that takes input tells th
 - `land-page` — build five distinct landing-page concepts at `/1` through `/5`.
 - `recomended` — implement the latest agent recommendations, excluding any points supplied in the invocation input.
 - `review`, plus the generated, deprecated alias `code-review-prompt` — review code for correctness, security, performance, and maintainability.
-- `sum-issue` — summarize current feature/fix state and next step.
+- `sum-issue` — give a read-only DROP or CONTINUE recommendation, verified status, and one next action.
+
+## Work relevance and resumption
+
+`skills/work-on/` replaces `skills/project/` without an alias. Keep its new-work path and the shared explicit-invocation policy. Existing work must pass a relevance assessment before implementation resumes. `skills/sum-issue/` owns the read-only briefing; it does not invoke an execution workflow. Both resolve available code, plan, conversation, issue, and PR evidence instead of trusting an old summary.
+
+DROP requires clear evidence that the goal is complete, superseded, removed, or no longer useful under current requirements. CONTINUE is the default when dropping is uncertain. A useful goal with an obsolete implementation is CONTINUE with rework identified. Neither decision expands authorization. Preserve `modernize` as the owner of PR modernization and keep cleanup and thread settlement in their existing workflows.
+
+When changing these instructions, review these cases:
+
+- An active unfinished task gets CONTINUE and a concrete next step; `work-on` resumes within scope while `sum-issue` only reports.
+- A verified merged fix that resolves the goal gets DROP with evidence; neither workflow automatically closes or deletes resources.
+- A useful goal with an obsolete implementation gets CONTINUE with the smallest credible rework identified before execution. A material scope change needs a decision first.
+- Another open PR, missing remote access, or an old thread alone does not justify DROP. State evidence gaps and distinguish an open replacement from a merged solution.
+- A new outcome still follows the normal implementation or planning path. A DROP record does not mark unfinished plan milestones complete.
+
+The rename must ship `skills/work-on/SKILL.md` and its Codex policy while removing `skills/project/`. Check package contents and host discovery after refreshing links. Structural validation does not prove that a model follows the decision rules.
 
 ## `land-page` contract
 

@@ -28,14 +28,14 @@ The skill reads its input from the text after the command, or from the request i
 | `fix [issue/context]` | Optional | Diagnose and repair an issue, verify it, and review compliance with its requirements. |
 | `test-audit [scope] [--fix]` | Optional | Review test quality and runtime; optionally correct confirmed test defects. |
 | `edge-case-review [scope]` | Optional | Discover edge cases with Gemini Neon and verify each candidate. |
-| `project <outcome>` | Required | Start, update, or resume work. |
+| `work-on <outcome>` | Required | Start or update work; assess existing work with DROP or CONTINUE before proceeding. |
 | `implement <plan-doc>` | Required | Implement a complete plan and open a pull request ready to merge. |
 | `incident [issue/context]` | Optional | Triage impact, mitigation, and investigation. |
 | `issue-fix <issue>` | Required | Analyze an issue and save an implementation plan. |
 | `issue-new <request>` | Required | Draft an issue title and body. |
 | `land-page [context]` | Optional | Build five landing-page concepts. |
 | `recomended [exclusions]` | Optional | Implement the latest recommendations except supplied exclusions. |
-| `sum-issue` | None | Summarize the current feature or fix and its next step. Context you add after the command still reaches the agent. |
+| `sum-issue [context]` | Optional | Get a read-only DROP or CONTINUE recommendation, verified status, and next action. Defaults to the active task. |
 
 `recomended` uses the agent's latest relevant response as its source. Every argument is an exclusion and may be a recommendation number, label, or short description:
 
@@ -48,6 +48,23 @@ Run it without input to implement all actionable recommendations. If the source 
 ## Focused bug fixes
 
 `/skill:fix [issue or context]` first establishes the reported failure and checks the affected behavior after the smallest coherent repair. Difficult failures get a minimized reproduction and distinguishing hypotheses. If the failing environment is unavailable, the result labels inference and unverified behavior. A simple fix stays lightweight, preserves unrelated work, and does not automatically start agents or install dependencies.
+
+## Resuming and assessing work
+
+Use `/skill:sum-issue [context]` for a briefing, or `/skill:work-on <outcome>` to carry out work. When assessing an existing task, both check the current code, relevant plan and conversation, and live issue and PR state where available. They check whether the problem still exists and whether newer work or architecture has superseded it.
+
+The assessment leads with one decision:
+
+- **DROP** requires clear evidence that the goal is completed, superseded, removed, or no longer useful under current requirements. The result explains why and links a replacement when applicable.
+- **CONTINUE** means the goal remains useful or there is insufficient evidence to drop it. If the implementation is outdated, the result identifies the needed rework. Another open PR or the age of the task alone is insufficient evidence to drop it.
+
+`sum-issue` reports the problem, verified status, remaining work, one next action, and confidence or uncertainty. It may fetch relevant refs but does not edit files or carry out its recommendation. When evidence is unavailable, the report names the gap.
+
+For existing work, `work-on` stops pursuing a DROP decision and records the evidence in an existing active plan when present. On CONTINUE, it verifies the last milestone and proceeds from the first unfinished step within the authorized scope. A materially different goal or scope needs a decision before that dependent work proceeds. New work follows the normal outcome and verification workflow.
+
+These decisions grant no additional permission to delete resources, stop processes, close issues or PRs, post comments, rebase, push, or settle threads. Those actions follow your existing authorization and host workflow rules.
+
+The former `project` skill is now `work-on`, with the same request format. Replace `/skill:project`, `/project`, or `$project` in your own shortcuts with the corresponding `work-on` command. The old name is not retained as an alias. If you copied skills manually, replace the old skill folder and reload or start a fresh session.
 
 ## Test audits and edge cases
 
