@@ -1629,3 +1629,624 @@ test("Finding 7: legacy composer text requires continuity evidence, protects leg
     "legacy text remains accessible for manual recovery",
   );
 });
+
+// ---- Sol R2 Regressions (Findings 1-3) ------------------------------------
+
+test("Sol R2 Finding 1: stale pane merging newer activation must not overwrite automatic-A recovery or named revisions while preserving late edits separately", () => {
+  let clock = 90_000;
+  const mem = memoryStorage();
+  const tab1 = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+  const tab2 = savedTab("t2", "/proj/s2.jsonl", "sess-2");
+
+  const orgA1 = makeOrg({ boot: "boot-1", workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgA1Named = makeOrg({
+    boot: "boot-1",
+    workspaceId: "ws-a",
+    activationGeneration: 1,
+    revision: 2,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-A1",
+    loadedRevisionId: "rev-A1",
+  });
+  const orgB2 = makeOrg({ boot: "boot-1", workspaceId: "ws-b", activationGeneration: 2, revision: 3 });
+  const orgA3 = makeOrg({
+    boot: "boot-1",
+    workspaceId: "ws-a",
+    activationGeneration: 3,
+    revision: 4,
+    sourceNamedWorkspaceId: "ws-a",
+    sourceNamedRevisionId: "rev-A1",
+    loadedRevisionId: "rev-A1",
+  });
+  const autoHintA1 = {
+    slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+    revisionId: "rev-auto-1",
+    originWorkspaceId: "ws-a",
+    originActivationGeneration: 1,
+  };
+
+  // (1a) Exact Sol R2 Finding 1 reproduction:
+  // Pane B stays on A1; Pane A saves dirty A1 automatically, loads Named A3 and edits;
+  // Pane B merges storage then adopts A3 with automaticDraft hint.
+  const paneA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-a" });
+  const paneB = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-b" });
+
+  paneA.adoptContext(orgA1, { tabs: [tab1, tab2] });
+  paneB.adoptContext(orgA1, { tabs: [tab1, tab2] });
+
+  paneA.setComposerTextForTab(tab1, "Named A base");
+  paneA.saveStandaloneDrafts({
+    activeId: "draft:a1",
+    records: [{ id: "draft:a1", text: "Named A draft base", revision: 1, updatedAt: clock }],
+  });
+  paneA.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Named A base"]],
+    draftSnapshot: { activeId: "draft:a1", records: [{ id: "draft:a1", text: "Named A draft base", revision: 1, updatedAt: clock }] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  paneA.adoptContext(orgA1Named, { tabs: [tab1, tab2] });
+
+  // Dirty A1 edits saved automatically on A1 -> B2.
+  paneA.setComposerTextForTab(tab1, "Original dirty A1");
+  const dirtyA1DraftUpdatedAt = clock;
+  paneA.saveStandaloneDrafts({
+    activeId: "draft:a1",
+    records: [{ id: "draft:a1", text: "Original dirty A1 draft", revision: 2, updatedAt: dirtyA1DraftUpdatedAt }],
+  });
+  paneA.adoptContext(orgB2, {
+    tabs: [],
+    previousTabs: [tab1, tab2],
+    previousComposerEntries: [["t1", "Original dirty A1"]],
+    previousDraftSnapshot: {
+      activeId: "draft:a1",
+      records: [{ id: "draft:a1", text: "Original dirty A1 draft", revision: 2, updatedAt: dirtyA1DraftUpdatedAt }],
+    },
+    savedAutomaticDraft: true,
+    automaticDraft: autoHintA1,
+  });
+
+  // Pane A loads Named A3 and edits it.
+  const loadedA3 = paneA.adoptContext(orgA3, { tabs: [tab1, tab2] });
+  assert.equal(loadedA3.composerByTabId.get("t1"), "Named A base");
+  paneA.setComposerTextForTab(tab1, "Later A3 edit");
+  const a3DraftUpdatedAt = clock;
+  paneA.saveStandaloneDrafts({
+    activeId: "draft:a1",
+    records: [{ id: "draft:a1", text: "Later A3 draft", revision: 3, updatedAt: a3DraftUpdatedAt }],
+  });
+
+  // Stale Pane B (still on A1) merges external storage then adopts A3 with hints.
+  paneB.mergeExternalStorageChange();
+  const paneBAdoptedA3 = paneB.adoptContext(orgA3, {
+    tabs: [tab1, tab2],
+    previousTabs: [tab1, tab2],
+    previousComposerEntries: [],
+    previousDraftSnapshot: { activeId: null, records: [] },
+    automaticDraft: autoHintA1,
+  });
+  assert.equal(paneBAdoptedA3.composerByTabId.get("t1"), "Later A3 edit");
+  assert.equal(paneBAdoptedA3.restoredDrafts.records.find(r => r.id === "draft:a1")?.text, "Later A3 draft");
+
+  // True persisted reload loading automatic A1 MUST restore Original dirty A1, NEVER Later A3 edit!
+  const reloadedAuto = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const loadedOrigAuto = reloadedAuto.adoptContext(
+    makeOrg({
+      boot: "boot-1",
+      workspaceId: "ws-a",
+      activationGeneration: 4,
+      revision: 5,
+      loadedRevisionId: "rev-auto-1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs: [tab1, tab2] },
+  );
+  assert.equal(loadedOrigAuto.composerByTabId.get("t1"), "Original dirty A1", "automatic A1 must keep original dirty A1 composer text");
+  assert.equal(loadedOrigAuto.restoredDrafts.records.find(r => r.id === "draft:a1")?.text, "Original dirty A1 draft", "automatic A1 must keep original dirty A1 standalone draft");
+  assert.ok(
+    reloadedAuto.getRecoverableTextSnapshot().some(item => item.text === "Later A3 edit"),
+    "A3 edit must remain independently recoverable",
+  );
+
+  // (1b) Stale Pane B on A1 with a REAL late edit (composer + standalone draft) after merging A3:
+  // late edits stay attached to A1 recovery/automatic draft and NEVER leak into A3!
+  const memLate = memoryStorage();
+  const pA = createWorkspaceDraftStore({ storage: () => memLate.storage, now: () => (clock += 10), instanceId: "late-a" });
+  const pB = createWorkspaceDraftStore({ storage: () => memLate.storage, now: () => (clock += 10), instanceId: "late-b" });
+  pA.adoptContext(orgA1, { tabs: [tab1, tab2] });
+  pB.adoptContext(orgA1, { tabs: [tab1, tab2] });
+  pA.setComposerTextForTab(tab1, "Named A base");
+  pA.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Named A base"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  pA.adoptContext(orgA1Named, { tabs: [tab1, tab2] });
+  pA.setComposerTextForTab(tab1, "Original dirty A1");
+  pA.adoptContext(orgB2, {
+    tabs: [],
+    previousTabs: [tab1, tab2],
+    previousComposerEntries: [["t1", "Original dirty A1"]],
+    savedAutomaticDraft: true,
+    automaticDraft: autoHintA1,
+  });
+  pA.adoptContext(orgA3, { tabs: [tab1, tab2] });
+  pA.setComposerTextForTab(tab1, "Later A3 edit");
+
+  pB.mergeExternalStorageChange();
+  const lateDraftTs = (clock += 10);
+  const pBToA3 = pB.adoptContext(orgA3, {
+    tabs: [tab1, tab2],
+    previousTabs: [tab1, tab2],
+    previousComposerEntries: [["t2", "Pane B real late edit on A1"]],
+    previousDraftSnapshot: {
+      activeId: "draft:blate",
+      records: [{ id: "draft:blate", text: "Pane B late draft on A1", revision: 1, updatedAt: lateDraftTs }],
+    },
+    automaticDraft: autoHintA1,
+  });
+  assert.equal(pBToA3.composerByTabId.get("t1"), "Later A3 edit");
+  assert.equal(pBToA3.composerByTabId.has("t2"), false, "late A1 composer edit must not leak into A3");
+  assert.equal(pBToA3.restoredDrafts.records.some(r => r.id === "draft:blate"), false, "late A1 standalone draft must not leak into A3");
+
+  // Persisted reload at A3 keeps A3 clean.
+  const reloadLateA3 = createWorkspaceDraftStore({ storage: () => memLate.storage, now: () => (clock += 10) });
+  const checkA3 = reloadLateA3.adoptContext(orgA3, { tabs: [tab1, tab2] });
+  assert.equal(checkA3.composerByTabId.get("t1"), "Later A3 edit");
+  assert.equal(checkA3.composerByTabId.has("t2"), false);
+  assert.equal(checkA3.restoredDrafts.records.some(r => r.id === "draft:blate"), false);
+
+  // Persisted reload loading automatic A1 gets original A1 + Pane B's real late A1 edits, ZERO A3 edits!
+  const reloadLateAuto = createWorkspaceDraftStore({ storage: () => memLate.storage, now: () => (clock += 10) });
+  const checkAuto = reloadLateAuto.adoptContext(
+    makeOrg({
+      boot: "boot-1",
+      workspaceId: "ws-a",
+      activationGeneration: 4,
+      revision: 5,
+      loadedRevisionId: "rev-auto-1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs: [tab1, tab2] },
+  );
+  assert.equal(checkAuto.composerByTabId.get("t1"), "Original dirty A1");
+  assert.equal(checkAuto.composerByTabId.get("t2"), "Pane B real late edit on A1");
+  assert.equal(checkAuto.restoredDrafts.records.find(r => r.id === "draft:blate")?.text, "Pane B late draft on A1");
+
+  // (1c) Equivalent stale paths: snapshotNamedRevision, transition="revision", snapshotAutomaticDraft,
+  // adoptContext(null), and different boot must never copy mismatched working copy into A1 recovery or Named A1!
+  const memEq = memoryStorage();
+  const eqA = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10), instanceId: "eq-a" });
+  const eqStaleNamed = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10), instanceId: "eq-stale-named" });
+  const eqStaleRev = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10), instanceId: "eq-stale-rev" });
+  const eqStaleAuto = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10), instanceId: "eq-stale-auto" });
+  const eqStaleDrop = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10), instanceId: "eq-stale-drop" });
+
+  eqA.adoptContext(orgA1, { tabs: [tab1] });
+  eqStaleNamed.adoptContext(orgA1, { tabs: [tab1] });
+  eqStaleRev.adoptContext(orgA1, { tabs: [tab1] });
+  eqStaleAuto.adoptContext(orgA1, { tabs: [tab1] });
+  eqStaleDrop.adoptContext(orgA1, { tabs: [tab1] });
+
+  eqA.setComposerTextForTab(tab1, "Named A base");
+  eqA.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1],
+    composerEntries: [["t1", "Named A base"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  eqA.adoptContext(orgA1Named, { tabs: [tab1] });
+  eqA.setComposerTextForTab(tab1, "Original dirty A1");
+  eqA.adoptContext(orgB2, {
+    tabs: [],
+    previousTabs: [tab1],
+    previousComposerEntries: [["t1", "Original dirty A1"]],
+    savedAutomaticDraft: true,
+    automaticDraft: autoHintA1,
+  });
+  eqA.adoptContext(orgA3, { tabs: [tab1] });
+  eqA.setComposerTextForTab(tab1, "Later A3 edit");
+
+  // Exercise all four equivalent stale paths from A1 after disk moved to A3:
+  eqStaleNamed.mergeExternalStorageChange();
+  eqStaleNamed.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1],
+    composerEntries: [],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+
+  eqStaleRev.mergeExternalStorageChange();
+  eqStaleRev.adoptContext(orgA1Named, {
+    tabs: [tab1],
+    previousTabs: [tab1],
+    previousComposerEntries: [],
+    savedRevisionId: "rev-A1",
+  });
+
+  eqStaleAuto.mergeExternalStorageChange();
+  eqStaleAuto.snapshotAutomaticDraft("rev-auto-1", {
+    originWorkspaceId: "ws-a",
+    originActivationGeneration: 1,
+    tabs: [tab1],
+    composerEntries: [],
+    draftSnapshot: { activeId: null, records: [] },
+  });
+
+  eqStaleDrop.mergeExternalStorageChange();
+  eqStaleDrop.adoptContext(null, {
+    previousTabs: [tab1],
+    previousComposerEntries: [],
+    previousDraftSnapshot: { activeId: null, records: [] },
+  });
+
+  // Fresh persisted reload verifies BOTH Named A1 ("Named A base") and Automatic A1 ("Original dirty A1") survived intact!
+  const verifyEq = createWorkspaceDraftStore({ storage: () => memEq.storage, now: () => (clock += 10) });
+  const checkEqA3 = verifyEq.adoptContext(orgA3, { tabs: [tab1] });
+  assert.equal(checkEqA3.composerByTabId.get("t1"), "Later A3 edit");
+  assert.equal(verifyEq.getWorkspaceDraftSignals().localDraftsDirty, true, "stale named snapshot must not clear A3 dirty flag");
+
+  const checkEqNamed = verifyEq.adoptContext(
+    makeOrg({ boot: "boot-1", workspaceId: "ws-a", activationGeneration: 4, revision: 5, loadedRevisionId: "rev-A1" }),
+    { tabs: [tab1] },
+  );
+  assert.equal(checkEqNamed.composerByTabId.get("t1"), "Named A base", "stale pane must not overwrite rev-A1 with Later A3 edit");
+
+  const checkEqAuto = verifyEq.adoptContext(
+    makeOrg({
+      boot: "boot-1",
+      workspaceId: "ws-a",
+      activationGeneration: 5,
+      revision: 6,
+      loadedRevisionId: "rev-auto-1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs: [tab1] },
+  );
+  assert.equal(checkEqAuto.composerByTabId.get("t1"), "Original dirty A1", "stale equivalent paths must not overwrite automatic A1 recovery");
+
+  // (1d) Boot mismatch at identical activationGeneration (boot-1 act 1 vs boot-2 act 1):
+  const memBoot = memoryStorage();
+  const bootA = createWorkspaceDraftStore({ storage: () => memBoot.storage, now: () => (clock += 10), instanceId: "boot-a" });
+  const bootB = createWorkspaceDraftStore({ storage: () => memBoot.storage, now: () => (clock += 10), instanceId: "boot-b" });
+  const orgBoot1A1 = makeOrg({ boot: "boot-1", workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgBoot2A1 = makeOrg({ boot: "boot-2", workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  bootA.adoptContext(orgBoot1A1, { tabs: [tab1] });
+  bootB.adoptContext(orgBoot1A1, { tabs: [tab1] });
+  bootA.setComposerTextForTab(tab1, "Boot 1 dirty A1");
+  bootA.snapshotAutomaticDraft("rev-auto-boot1", {
+    originWorkspaceId: "ws-a",
+    originActivationGeneration: 1,
+    tabs: [tab1],
+    composerEntries: [["t1", "Boot 1 dirty A1"]],
+    draftSnapshot: { activeId: null, records: [] },
+  });
+  // Server restarts to boot-2 (still activationGeneration 1) and bootA edits.
+  bootA.adoptContext(orgBoot2A1, { tabs: [tab1] });
+  bootA.setComposerTextForTab(tab1, "Boot 2 fresh edit");
+
+  // Stale bootB (still on boot-1 act 1!) merges storage and adopts boot-2 act 1.
+  bootB.mergeExternalStorageChange();
+  bootB.adoptContext(orgBoot2A1, {
+    tabs: [tab1],
+    previousTabs: [tab1],
+    previousComposerEntries: [],
+    automaticDraft: {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      revisionId: "rev-auto-boot1",
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: 1,
+    },
+  });
+
+  const verifyBoot = createWorkspaceDraftStore({ storage: () => memBoot.storage, now: () => (clock += 10) });
+  const checkBoot2 = verifyBoot.adoptContext(orgBoot2A1, { tabs: [tab1] });
+  assert.equal(checkBoot2.composerByTabId.get("t1"), "Boot 2 fresh edit");
+  const checkBoot1Auto = verifyBoot.adoptContext(
+    makeOrg({
+      boot: "boot-2",
+      workspaceId: "ws-a",
+      activationGeneration: 2,
+      revision: 2,
+      loadedRevisionId: "rev-auto-boot1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs: [tab1] },
+  );
+  assert.equal(checkBoot1Auto.composerByTabId.get("t1"), "Boot 1 dirty A1", "boot mismatch must not copy boot-2 working copy into boot-1 recovery");
+});
+
+test("Sol R2 Finding 2: markComposerSent deletes only matching lineage/version, guards stale merge deletion deltas, and never attaches unrelated settled text", () => {
+  let clock = 100_000;
+  const mem = memoryStorage();
+  const sharedTabA = savedTab("t-a", "/proj/shared.jsonl", "sess-shared");
+  const sharedTabB = savedTab("t-b", "/proj/shared.jsonl", "sess-shared");
+  const orgB1 = makeOrg({ workspaceId: "ws-b", activationGeneration: 1, revision: 1 });
+  const orgA2 = makeOrg({ workspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+
+  // (2a) Exact Sol R2 Finding 2 reproduction:
+  // B saves independent text with isExcludedSettled:true; A writes then sends different text on same conversation.
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "s2a" });
+  store.adoptContext(orgB1, { tabs: [sharedTabB] });
+  store.setComposerTextForTab(sharedTabB, "B settled independent text", { isExcludedSettled: true });
+
+  store.adoptContext(orgA2, {
+    tabs: [sharedTabA],
+    previousTabs: [sharedTabB],
+    previousComposerEntries: [["t-b", "B settled independent text"]],
+    excludedSettledTabIds: new Set(["t-b"]),
+  });
+  store.setComposerTextForTab(sharedTabA, "A independent prompt", { isExcludedSettled: false });
+  store.snapshotNamedRevision("rev-A1", {
+    tabs: [sharedTabA],
+    composerEntries: [["t-a", "A independent prompt"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+
+  // A sends its prompt!
+  assert.equal(store.markComposerSent(sharedTabA, { reason: "sent" }), true);
+
+  // Immediately in A: must NOT attach B's unrelated settled text!
+  assert.equal(store.getComposerTextForTab(sharedTabA), "", "A must not attach B's unrelated settled text right after sending A");
+
+  // Fresh persisted reload of B: B's independent settled text MUST survive!
+  const reloadB = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const restoredB = reloadB.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 3, revision: 3 }), { tabs: [sharedTabB] });
+  assert.equal(restoredB.composerByTabId.get("t-b"), "B settled independent text", "fresh B must still recover its independent excluded settled text");
+  assert.equal(reloadB.getComposerTextForTab(sharedTabB), "B settled independent text");
+
+  // Fresh persisted reload of A (same activation & Named A rev-A1): must NOT resurrect A's sent copy OR attach B's settled text!
+  const reloadA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const restoredASame = reloadA.adoptContext(orgA2, { tabs: [sharedTabA] });
+  assert.equal(restoredASame.composerByTabId.has("t-a"), false, "fresh A must not attach B's unrelated settled text");
+  assert.equal(reloadA.getComposerTextForTab(sharedTabA), "");
+
+  const restoredNamedA = reloadA.adoptContext(
+    makeOrg({ workspaceId: "ws-a", activationGeneration: 4, revision: 4, loadedRevisionId: "rev-A1" }),
+    { tabs: [sharedTabA] },
+  );
+  assert.equal(restoredNamedA.composerByTabId.has("t-a"), false, "reloading Named A must neither resurrect sent A text nor attach B's settled text");
+  assert.equal(reloadA.getComposerTextForTab(sharedTabA), "");
+
+  // (2b) Clearing A's wcEntry before markComposerSent still tombstones A's lineage without touching B's settled text!
+  const memClear = memoryStorage();
+  const clearStore = createWorkspaceDraftStore({ storage: () => memClear.storage, now: () => (clock += 10), instanceId: "s2b" });
+  clearStore.adoptContext(orgB1, { tabs: [sharedTabB] });
+  clearStore.setComposerTextForTab(sharedTabB, "B settled survives clear-then-send", { isExcludedSettled: true });
+  clearStore.adoptContext(orgA2, { tabs: [sharedTabA] });
+  clearStore.setComposerTextForTab(sharedTabA, "A prompt cleared before send", { isExcludedSettled: false });
+  clearStore.snapshotNamedRevision("rev-A2", {
+    tabs: [sharedTabA],
+    composerEntries: [["t-a", "A prompt cleared before send"]],
+    draftSnapshot: { activeId: null, records: [] },
+  });
+  clearStore.setComposerTextForTab(sharedTabA, "", { isExcludedSettled: false });
+  clearStore.markComposerSent(sharedTabA, { reason: "sent" });
+
+  const reloadClear = createWorkspaceDraftStore({ storage: () => memClear.storage, now: () => (clock += 10) });
+  const clearCheckB = reloadClear.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 3 }), { tabs: [sharedTabB] });
+  assert.equal(clearCheckB.composerByTabId.get("t-b"), "B settled survives clear-then-send");
+  const clearCheckA = reloadClear.adoptContext(
+    makeOrg({ workspaceId: "ws-a", activationGeneration: 4, loadedRevisionId: "rev-A2" }),
+    { tabs: [sharedTabA] },
+  );
+  assert.equal(clearCheckA.composerByTabId.has("t-a"), false, "clear-then-send in A must tombstone A's lineage and not attach B's settled text");
+
+  // (2c) Sending B's settled entry itself deletes B's settled entry while preserving A's independent text!
+  const memSendB = memoryStorage();
+  const sendBStore = createWorkspaceDraftStore({ storage: () => memSendB.storage, now: () => (clock += 10), instanceId: "s2c" });
+  sendBStore.adoptContext(orgA2, { tabs: [sharedTabA] });
+  sendBStore.setComposerTextForTab(sharedTabA, "A stays intact when B sends", { isExcludedSettled: false });
+  sendBStore.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 3 }), { tabs: [sharedTabB] });
+  sendBStore.setComposerTextForTab(sharedTabB, "B settled to be sent", { isExcludedSettled: true });
+  sendBStore.markComposerSent(sharedTabB, { reason: "sent" });
+
+  const reloadSendB = createWorkspaceDraftStore({ storage: () => memSendB.storage, now: () => (clock += 10) });
+  const bAfterSend = reloadSendB.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 3 }), { tabs: [sharedTabB] });
+  assert.equal(bAfterSend.composerByTabId.has("t-b"), false, "sent settled entry must be deleted");
+  const aAfterSendB = reloadSendB.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 4 }), { tabs: [sharedTabA] });
+  assert.equal(aAfterSendB.composerByTabId.get("t-a"), "A stays intact when B sends");
+
+  // (2d) Stale disk merge deletion deltas must not delete a newer version or independent lineage!
+  // Settled composer newer version on disk:
+  const memDelta = memoryStorage();
+  const dPane1 = createWorkspaceDraftStore({ storage: () => memDelta.storage, now: () => (clock += 10), instanceId: "dp-1" });
+  const dPane2 = createWorkspaceDraftStore({ storage: () => memDelta.storage, now: () => (clock += 10), instanceId: "dp-2" });
+  dPane1.adoptContext(orgB1, { tabs: [sharedTabB] });
+  dPane2.adoptContext(orgB1, { tabs: [sharedTabB] });
+  dPane1.setComposerTextForTab(sharedTabB, "Settled v1", { isExcludedSettled: true });
+  dPane2.mergeExternalStorageChange();
+  dPane2.setComposerTextForTab(sharedTabB, "Settled v2", { isExcludedSettled: true });
+  // Stale dPane1 (still holds v1 in memory, now with a later clock!) sends its stale v1.
+  dPane1.markComposerSent(sharedTabB, { reason: "sent" });
+  const checkSettledV2 = createWorkspaceDraftStore({ storage: () => memDelta.storage, now: () => (clock += 10) });
+  checkSettledV2.adoptContext(orgB1, { tabs: [sharedTabB] });
+  assert.equal(checkSettledV2.getComposerTextForTab(sharedTabB), "Settled v2", "stale v1 send deletion delta must not delete newer settled v2 on disk");
+
+  // Working copy independent lineage on disk:
+  const memWcDelta = memoryStorage();
+  const wPane1 = createWorkspaceDraftStore({ storage: () => memWcDelta.storage, now: () => (clock += 10), instanceId: "wp-1" });
+  const wPane2 = createWorkspaceDraftStore({ storage: () => memWcDelta.storage, now: () => (clock += 10), instanceId: "wp-2" });
+  wPane1.adoptContext(orgA2, { tabs: [sharedTabA] });
+  wPane2.adoptContext(orgA2, { tabs: [sharedTabA] });
+  wPane1.setComposerTextForTab(sharedTabA, "Lineage 1 text", { isExcludedSettled: false });
+  wPane2.mergeExternalStorageChange();
+  wPane2.markComposerSent(sharedTabA, { reason: "sent" });
+  wPane2.setComposerTextForTab(sharedTabA, "Independent Lineage 2 text", { isExcludedSettled: false });
+  // Stale wPane1 (still holding Lineage 1 in memory, later clock!) clears/sends Lineage 1.
+  wPane1.markComposerSent(sharedTabA, { reason: "sent" });
+  const checkWcL2 = createWorkspaceDraftStore({ storage: () => memWcDelta.storage, now: () => (clock += 10) });
+  const resWcL2 = checkWcL2.adoptContext(orgA2, { tabs: [sharedTabA] });
+  assert.equal(resWcL2.composerByTabId.get("t-a"), "Independent Lineage 2 text", "stale Lineage 1 deletion delta must not delete independent Lineage 2 on disk");
+});
+
+test("Sol R2 Finding 3: mergeExternalStorageChange keeps displayed pane knowledge distinct until a real edit and blocks sent-text resurrection", () => {
+  let clock = 110_000;
+  const mem = memoryStorage();
+  const tab1 = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+  const tab2 = savedTab("t2", "/proj/s2.jsonl", "sess-2");
+  const orgA = makeOrg({ workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  // (3a) Exact Sol R2 Finding 3 reproduction:
+  // Pane A writes & both panes display "Prompt to send"; Pane A sends;
+  // Pane B runs mergeExternalStorageChange while its UI leaves active composer unchanged;
+  // Pane B runs unchanged capture (and duplicate stale captures) -> must NOT generate new lineage or resurrect!
+  const paneA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "f3-a" });
+  paneA.adoptContext(orgA, { tabs: [tab1, tab2] });
+  paneA.setComposerTextForTab(tab1, "Prompt to send");
+
+  const paneB = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "f3-b" });
+  const initB = paneB.adoptContext(orgA, { tabs: [tab1, tab2] });
+  assert.equal(initB.composerByTabId.get("t1"), "Prompt to send");
+
+  // Pane A sends tab1.
+  assert.equal(paneA.markComposerSent(tab1, { reason: "sent" }), true);
+
+  // Real storage merge in Pane B (UI leaves active tab1 composer unchanged at "Prompt to send").
+  const mergedB = paneB.mergeExternalStorageChange();
+  assert.ok(mergedB);
+  assert.equal(mergedB.composers[resolveTabConversationIdentity(tab1).key], undefined);
+
+  // Unchanged composer capture + stale duplicate capture:
+  paneB.captureWorkingCopy({
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Prompt to send"]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: false,
+  });
+  paneB.captureWorkingCopy({
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Prompt to send"]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: false,
+  });
+
+  // True persisted reload MUST be empty (sent text did NOT resurrect under a new lineage!).
+  const reloadAfterSend = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const restoredAfterSend = reloadAfterSend.adoptContext(orgA, { tabs: [tab1, tab2] });
+  assert.equal(restoredAfterSend.composerByTabId.has("t1"), false, "persisted reload must not restore sent text after storage merge + unchanged capture");
+  assert.equal(reloadAfterSend.getComposerTextForTab(tab1), "");
+
+  // Stale flushScopedComposerDrafts-style call with unchanged active composer must also be a no-op:
+  assert.equal(paneB.setComposerTextForTab(tab1, "Prompt to send"), false, "unchanged active composer flush after external send must be a no-op");
+  const reloadAfterFlush = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  assert.equal(reloadAfterFlush.adoptContext(orgA, { tabs: [tab1, tab2] }).composerByTabId.has("t1"), false);
+
+  // Real subsequent edit in Pane B MUST persist under a fresh lineage and survive reload!
+  paneB.captureWorkingCopy({
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Real follow-up edit in Pane B"]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: true,
+  });
+  // Stale duplicate capture of the same new edit is harmless.
+  paneB.captureWorkingCopy({
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Real follow-up edit in Pane B"]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: false,
+  });
+  const reloadAfterEdit = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const restoredAfterEdit = reloadAfterEdit.adoptContext(orgA, { tabs: [tab1, tab2] });
+  assert.equal(restoredAfterEdit.composerByTabId.get("t1"), "Real follow-up edit in Pane B");
+
+  // (3b) Real storage listener contract (app.js:54165-54175):
+  // Active tab1 stays "" while Pane A writes tab1; inactive tab2 is copied via getComposerTextForTab then sent by Pane A!
+  const memUiFlow = memoryStorage();
+  const uiA = createWorkspaceDraftStore({ storage: () => memUiFlow.storage, now: () => (clock += 10), instanceId: "f3-ui-a" });
+  const uiB = createWorkspaceDraftStore({ storage: () => memUiFlow.storage, now: () => (clock += 10), instanceId: "f3-ui-b" });
+  uiA.adoptContext(orgA, { tabs: [tab1, tab2] });
+  uiB.adoptContext(orgA, { tabs: [tab1, tab2] });
+
+  // Pane A writes both tabs.
+  uiA.setComposerTextForTab(tab1, "Pane A active tab text");
+  uiA.setComposerTextForTab(tab2, "Pane A inactive tab text");
+
+  // Storage event #1 in Pane B: active tab1 stays "" in UI; inactive tab2 reads getComposerTextForTab into composerStore.
+  assert.ok(uiB.mergeExternalStorageChange());
+  const inactiveCopiedText = uiB.getComposerTextForTab(tab2);
+  assert.equal(inactiveCopiedText, "Pane A inactive tab text");
+
+  // Pane A sends tab2.
+  uiA.markComposerSent(tab2, { reason: "sent" });
+
+  // Storage event #2 in Pane B: app.js skips clearing inactive tab2 because getComposerTextForTab(tab2) is "".
+  assert.ok(uiB.mergeExternalStorageChange());
+  assert.equal(uiB.getComposerTextForTab(tab2), "");
+
+  // Pane B captures its unchanged UI state (active tab1: "", inactive tab2: stale "Pane A inactive tab text").
+  uiB.captureWorkingCopy({
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", ""], ["t2", inactiveCopiedText]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: false,
+  });
+  assert.equal(uiB.setComposerTextForTab(tab1, ""), false, "unchanged empty active tab flush after merge must not delete Pane A's edit");
+  assert.equal(uiB.setComposerTextForTab(tab2, inactiveCopiedText), false, "unchanged stale inactive tab flush must not resurrect Pane A's sent text");
+
+  const reloadUiFlow = createWorkspaceDraftStore({ storage: () => memUiFlow.storage, now: () => (clock += 10) });
+  const resUiFlow = reloadUiFlow.adoptContext(orgA, { tabs: [tab1, tab2] });
+  assert.equal(resUiFlow.composerByTabId.get("t1"), "Pane A active tab text", "unchanged empty active tab must not delete Pane A's edit");
+  assert.equal(resUiFlow.composerByTabId.has("t2"), false, "unchanged stale inactive tab must not resurrect Pane A's sent text");
+
+  // Real subsequent edit on tab2 persists cleanly.
+  assert.equal(uiB.setComposerTextForTab(tab2, "Real new edit on tab 2"), true);
+  const reloadUiFlow2 = createWorkspaceDraftStore({ storage: () => memUiFlow.storage, now: () => (clock += 10) });
+  assert.equal(reloadUiFlow2.adoptContext(orgA, { tabs: [tab1, tab2] }).composerByTabId.get("t2"), "Real new edit on tab 2");
+
+  // (3c) Standalone draft with real storage merge when Pane B leaves draftConversations unchanged (!activeTabId):
+  const memDraft = memoryStorage();
+  const dA = createWorkspaceDraftStore({ storage: () => memDraft.storage, now: () => (clock += 10), instanceId: "f3-da" });
+  const dB = createWorkspaceDraftStore({ storage: () => memDraft.storage, now: () => (clock += 10), instanceId: "f3-db" });
+  dA.adoptContext(orgA, { tabs: [] });
+  const d1Ts = clock;
+  dA.saveStandaloneDrafts({
+    activeId: "draft:d1",
+    records: [{ id: "draft:d1", text: "Draft 1 initial", revision: 1, updatedAt: d1Ts }],
+  });
+  const initDb = dB.adoptContext(orgA, { tabs: [] });
+  assert.equal(initDb.restoredDrafts.records.find(r => r.id === "draft:d1")?.text, "Draft 1 initial");
+
+  // Pane A deletes draft:d1 (via explicit remove without tombstone) and creates draft:d2.
+  const d2Ts = (clock += 10);
+  dA.saveStandaloneDrafts({
+    activeId: "draft:d2",
+    records: [{ id: "draft:d2", text: "Draft 2 from A", revision: 1, updatedAt: d2Ts }],
+  }, { deletedIds: ["draft:d1"] });
+
+  // Pane B merges external storage while its UI (!activeTabId) leaves draftConversations unchanged at [draft:d1 rev 1].
+  assert.ok(dB.mergeExternalStorageChange());
+  dB.captureWorkingCopy({
+    tabs: [],
+    composerEntries: [],
+    draftSnapshot: {
+      activeId: "draft:d1",
+      records: [{ id: "draft:d1", text: "Draft 1 initial", revision: 1, updatedAt: d1Ts }],
+    },
+    markDirty: false,
+  });
+
+  const reloadDraft = createWorkspaceDraftStore({ storage: () => memDraft.storage, now: () => (clock += 10) });
+  const resDraft = reloadDraft.adoptContext(orgA, { tabs: [] });
+  assert.equal(resDraft.restoredDrafts.records.some(r => r.id === "draft:d1"), false, "unchanged draft capture after merge must not resurrect removed draft");
+  assert.equal(resDraft.restoredDrafts.records.find(r => r.id === "draft:d2")?.text, "Draft 2 from A");
+
+  // Real subsequent edit to draft:d1 in Pane B persists!
+  const d1EditTs = (clock += 10);
+  dB.captureWorkingCopy({
+    tabs: [],
+    composerEntries: [],
+    draftSnapshot: {
+      activeId: "draft:d1",
+      records: [{ id: "draft:d1", text: "Draft 1 real subsequent edit", revision: 2, updatedAt: d1EditTs }],
+    },
+    markDirty: true,
+  });
+  const reloadDraft2 = createWorkspaceDraftStore({ storage: () => memDraft.storage, now: () => (clock += 10) });
+  const resDraft2 = reloadDraft2.adoptContext(orgA, { tabs: [] });
+  assert.equal(resDraft2.restoredDrafts.records.find(r => r.id === "draft:d1")?.text, "Draft 1 real subsequent edit");
+  assert.equal(resDraft2.restoredDrafts.records.find(r => r.id === "draft:d2")?.text, "Draft 2 from A");
+});
