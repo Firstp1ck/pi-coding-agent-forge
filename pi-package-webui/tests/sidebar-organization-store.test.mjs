@@ -802,3 +802,189 @@ test("mid-flight corruption retains last good view, batch byte limit and store b
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("R2-1: applyActions separates async batch verification from synchronous final live guard and preserves order, revisions, and partial success", async () => {
+  const { root, agentDir, sessionRoot } = await makeFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-r2-1" });
+    await store.open();
+    const st = store.getStatus();
+    const sA = saved(sessionRoot, "a.jsonl", "sid-a");
+    const sB = saved(sessionRoot, "b.jsonl", "sid-b");
+    const sC = saved(sessionRoot, "c.jsonl", "sid-c");
+
+    // Seed A (pinned + top), B (top), C (pinned + top).
+    const seeded = await store.applyActions({
+      boot: "boot-r2-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [
+        { action: "unsettle", target: sA, expectedRevision: 0 },
+        { action: "unsettle", target: sB, expectedRevision: 0 },
+        { action: "unsettle", target: sC, expectedRevision: 0 },
+      ],
+    });
+    assert.equal(seeded.statusCode, 200);
+    const pinnedAC = await store.applyActions({
+      boot: "boot-r2-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [
+        { action: "pin", target: sA, expectedRevision: 1 },
+        { action: "pin", target: sC, expectedRevision: 1 },
+      ],
+    });
+    assert.equal(pinnedAC.statusCode, 200);
+    const revA = pinnedAC.results[0].record.revision;
+    const revB = seeded.results[1].record.revision;
+    const revC = pinnedAC.results[1].record.revision;
+
+    // 1. Work starts on A while B's async verifyTarget is delayed -> A must fail CONVERSATION_ACTIVE
+    //    keeping pinOrder 1 and revA, while B settles with partial success. Client activity is ignored.
+    const liveBySession = new Map([
+      ["sid-a", { working: false, pendingInput: false, completionSerial: 1, activityAt: 1000 }],
+      ["sid-b", { working: false, pendingInput: false, completionSerial: 0, activityAt: 1000 }],
+      ["sid-c", { working: false, pendingInput: false, completionSerial: 3, activityAt: 3000 }],
+    ]);
+    let resolveBGate;
+    let bGateReached;
+    const bReachedPromise = new Promise((r) => { bGateReached = r; });
+    const bGatePromise = new Promise((r) => { resolveBGate = r; });
+
+    const batchPromise = store.applyActions({
+      boot: "boot-r2-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [
+        // Supplying stale/untrusted activity: { working: false } must be overridden by verifyLiveTarget.
+        { action: "settle", target: sA, expectedRevision: revA, activity: { working: false, pendingInput: false, completionSerial: 0 } },
+        { action: "settle", target: sB, expectedRevision: revB, activity: { working: false, pendingInput: false, completionSerial: 0 } },
+        { action: "settle", target: sC, expectedRevision: revC, activity: { working: false, pendingInput: false, completionSerial: 0 } },
+      ],
+      verifyTarget: async (target) => {
+        if (target.sessionId === "sid-b") {
+          bGateReached();
+          await bGatePromise;
+        }
+        return { ok: true };
+      },
+      verifyLiveTarget: (target) => ({
+        ok: true,
+        activity: { ...liveBySession.get(target.sessionId) },
+      }),
+    });
+
+    await bReachedPromise;
+    // After A already passed verifyTarget, A starts working and C advances completionSerial while idle.
+    liveBySession.get("sid-a").working = true;
+    liveBySession.get("sid-c").completionSerial = 7;
+    liveBySession.get("sid-c").activityAt = 7000;
+    resolveBGate();
+
+    const batchRes = await batchPromise;
+    assert.equal(batchRes.statusCode, 200);
+    assert.equal(batchRes.committed, true);
+    assert.equal(batchRes.partial, true);
+    assert.deepEqual(batchRes.results.map((r) => r.index), [0, 1, 2]);
+
+    assert.equal(batchRes.results[0].ok, false);
+    assert.equal(batchRes.results[0].code, "CONVERSATION_ACTIVE");
+    assert.equal(batchRes.results[0].currentRevision, revA);
+    assert.equal(batchRes.results[0].currentState.pinOrder, 1);
+
+    assert.equal(batchRes.results[1].ok, true);
+    assert.equal(batchRes.results[1].record.place, "settled");
+    assert.equal(batchRes.results[1].record.revision, revB + 1);
+
+    assert.equal(batchRes.results[2].ok, true);
+    assert.equal(batchRes.results[2].record.place, "settled");
+    assert.equal(batchRes.results[2].record.mark.serial, 7, "post-await completionSerial must be recorded");
+    assert.equal(batchRes.results[2].record.mark.at, 7000);
+
+    const snap = store.getSnapshot();
+    const recA = snap.records.find((r) => r.sessionId === "sid-a");
+    assert.equal(recA.place, "top");
+    assert.equal(recA.pinOrder, 1);
+    assert.equal(recA.revision, revA);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("R2-3: rebindRetainedTabs guards workspace/activation and preserves unrelated records on retry", async () => {
+  const { root, agentDir, sessionRoot } = await makeFixture();
+  try {
+    const store1 = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-1" });
+    await store1.open();
+    const st1 = store1.getStatus();
+    const retainedSavedT = issueTransientIdentity({ boot: "boot-1", tabId: "t-1", createdAt: "c1", generation: 1 });
+    const retainedBlankT = issueTransientIdentity({ boot: "boot-1", tabId: "t-2", createdAt: "c2", generation: 1 });
+    const orphanT = issueTransientIdentity({ boot: "boot-1", tabId: "t-orphan", createdAt: "c3", generation: 1 });
+    const unrelatedSaved = saved(sessionRoot, "unrelated.jsonl", "sid-unrelated");
+
+    await store1.applyActions({
+      boot: "boot-1",
+      catalogId: store1.catalogId,
+      workspaceId: st1.workspaceId,
+      activationGeneration: st1.activationGeneration,
+      actions: [
+        { action: "pin", target: retainedSavedT, expectedRevision: 0 },
+        { action: "pin", target: retainedBlankT, expectedRevision: 0 },
+        { action: "pin", target: orphanT, expectedRevision: 0 },
+        { action: "pin", target: unrelatedSaved, expectedRevision: 0 },
+      ],
+    });
+
+    const store2 = createSidebarOrganizationStore({ agentDir, sessionRoot, bootIdentity: "boot-2" });
+    await store2.open();
+    const st2 = store2.getStatus();
+
+    // Stale activationGeneration must be rejected without mutating or dropping anything.
+    await assert.rejects(
+      store2.rebindRetainedTabs({
+        bindings: [{ token: retainedBlankT.token, tabId: "t-2", createdAt: "c2", generation: 1 }],
+        dropUnmatchedTransients: true,
+        workspaceId: st2.workspaceId,
+        activationGeneration: st2.activationGeneration + 1,
+      }),
+      (err) => err?.code === "STALE_ACTIVATION",
+    );
+    assert.equal(store2.getSnapshot().records.length, 4, "rejected stale rebind must not drop any record");
+
+    // Current-boot new blank tab created before retry must survive dropUnmatchedTransients.
+    const newBoot2T = issueTransientIdentity({ boot: "boot-2", tabId: "t-new", createdAt: "c4", generation: 1 });
+    await store2.applyActions({
+      boot: "boot-2",
+      catalogId: store2.catalogId,
+      workspaceId: st2.workspaceId,
+      activationGeneration: st2.activationGeneration,
+      actions: [{ action: "pin", target: newBoot2T, expectedRevision: 0 }],
+    });
+
+    const promotedSaved = saved(sessionRoot, "retained-1.jsonl", "sid-ret-1");
+    const res = await store2.rebindRetainedTabs({
+      bindings: [
+        { token: retainedSavedT.token, saved: promotedSaved },
+        { token: retainedBlankT.token, tabId: "t-2", createdAt: "c2", generation: 1 },
+      ],
+      dropUnmatchedTransients: true,
+      workspaceId: st2.workspaceId,
+      activationGeneration: st2.activationGeneration,
+    });
+    assert.deepEqual(res.promoted, [retainedSavedT.token]);
+    assert.deepEqual(res.rebound, [retainedBlankT.token]);
+    assert.deepEqual(res.dropped, [orphanT.token]);
+
+    const snap = store2.getSnapshot();
+    assert.equal(snap.records.find((r) => r.sessionId === "sid-ret-1")?.pinOrder, 1);
+    assert.equal(snap.records.find((r) => r.kind === "transient" && r.token === retainedBlankT.token)?.boot, "boot-2");
+    assert.equal(snap.records.find((r) => r.kind === "transient" && r.token === newBoot2T.token)?.boot, "boot-2");
+    assert.equal(snap.records.find((r) => r.sessionId === "sid-unrelated")?.pinOrder, 4);
+    assert.equal(snap.records.some((r) => r.token === orphanT.token), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

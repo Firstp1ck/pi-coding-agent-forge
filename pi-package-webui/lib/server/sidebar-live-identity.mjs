@@ -9,6 +9,7 @@ const SAFE_ERROR_CODE_RE = /^[A-Z0-9_]{1,64}$/;
 const MAX_CONVERSATION_KEY_LENGTH = 512;
 const DEFAULT_MAX_PROMOTION_ATTEMPTS = 5;
 const DEFAULT_PROMOTION_RETRY_COOLDOWN_MS = 5_000;
+const MAX_DETACHED_PENDING_PROMOTIONS = 256;
 
 function sanitizeErrorCode(code) {
   if (typeof code === "string" && SAFE_ERROR_CODE_RE.test(code)) return code;
@@ -92,6 +93,9 @@ export function createSidebarLiveIdentityService({
     : DEFAULT_PROMOTION_RETRY_COOLDOWN_MS;
 
   const identities = new WeakMap();
+  const detachedPendingPromotions = new Map();
+  let pendingStartupRebind = null;
+  let activeStartupRebindRetry = null;
   let inFlightStoreWrites = 0;
   let cachedSettledRevision = -1;
   let cachedSettledKeys = new Set();
@@ -327,6 +331,100 @@ export function createSidebarLiveIdentityService({
       && snap.records.some((record) => record?.kind === "transient" && record.token === token);
   }
 
+  function hasOldBootTransientsInStore() {
+    const snap = store.getSnapshot({ hiddenPathKeys: new Set() });
+    return Array.isArray(snap.records)
+      && snap.records.some((record) => record?.kind === "transient" && record.boot !== bootIdentity);
+  }
+
+  function isRetryDeferredByCooldown(pending, force = false) {
+    if (!pending || force || pending.attempts < promotionAttemptLimit) return false;
+    const elapsed = now() - pending.lastAttemptAt;
+    return elapsed >= 0 && elapsed < retryCooldownMs;
+  }
+
+  async function validateSavedFile(file, sessionId) {
+    if (!file || !sessionId) return null;
+    const validation = await sessionHistory.validateTarget({ sessionPath: file, sessionId }).catch(() => null);
+    if (!validation || (validation.ok !== true && validation.status !== "hidden")) return null;
+    return normalizeSavedIdentity({
+      kind: "saved",
+      path: validation.path,
+      sessionId: validation.id,
+    });
+  }
+
+  function rememberDetachedPendingPromotion(entry) {
+    const token = entry?.transient?.token;
+    if (!token) return;
+    if (detachedPendingPromotions.has(token)) detachedPendingPromotions.delete(token);
+    detachedPendingPromotions.set(token, entry);
+    while (detachedPendingPromotions.size > MAX_DETACHED_PENDING_PROMOTIONS) {
+      detachedPendingPromotions.delete(detachedPendingPromotions.keys().next().value);
+    }
+  }
+
+  function pruneStaleDetachedPromotions(currentActivation = getCurrentActivation()) {
+    for (const [token, entry] of detachedPendingPromotions) {
+      if (
+        !entry
+        || !activationsMatch(entry.activation, currentActivation)
+        || entry.transient?.generation !== entry.generation
+      ) {
+        detachedPendingPromotions.delete(token);
+      }
+    }
+  }
+
+  function pruneStaleStartupRebind(currentActivation = getCurrentActivation()) {
+    if (!pendingStartupRebind) return false;
+    if (!activationsMatch(pendingStartupRebind.activation, currentActivation)) {
+      pendingStartupRebind = null;
+      return false;
+    }
+    return true;
+  }
+
+  function findPendingStartupRebindEntryForTab(tab, currentActivation = getCurrentActivation()) {
+    if (!tab || !pruneStaleStartupRebind(currentActivation)) return null;
+    const state = identities.get(tab);
+    if (!state) return null;
+    const entry = pendingStartupRebind.entries.get(state.transient.token);
+    if (!entry || entry.discarded || entry.detachedFromTab) return null;
+    if (entry.tab !== tab || entry.generation !== state.generation) return null;
+    if (!activationsMatch(state.activation, pendingStartupRebind.activation)) return null;
+    return entry;
+  }
+
+  function hasPendingStartupRebindForTarget(target, currentActivation = getCurrentActivation()) {
+    if (!target || !pruneStaleStartupRebind(currentActivation)) return false;
+    if (target.kind === "transient") {
+      const entry = pendingStartupRebind.entries.get(target.token);
+      if (!entry || entry.discarded || entry.detachedFromTab) return false;
+      return entry.generation === target.generation;
+    }
+    if (target.kind === "saved") {
+      for (const entry of pendingStartupRebind.entries.values()) {
+        if (entry.discarded) continue;
+        if (
+          entry.saved
+          && entry.saved.pathKey === target.pathKey
+          && entry.saved.sessionId === target.sessionId
+        ) {
+          return true;
+        }
+        if (!entry.detachedFromTab && entry.tab && !tabIsClosing(entry.tab) && getTabById(entry.tab.id) === entry.tab) {
+          const file = tabSessionFile(entry.tab);
+          const sid = tabSessionId(entry.tab);
+          if (file && sid === target.sessionId && sessionPathKey(file) === target.pathKey) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   function notifyFirstSaveOnce(tab, state, savedTarget) {
     if (state.firstSaveNotified) return;
     state.firstSaveNotified = true;
@@ -375,6 +473,17 @@ export function createSidebarLiveIdentityService({
   function hasPendingPromotionForTarget(target) {
     if (!target) return false;
     const currentActivation = getCurrentActivation();
+    pruneStaleDetachedPromotions(currentActivation);
+    if (target.kind === "saved") {
+      for (const entry of detachedPendingPromotions.values()) {
+        if (entry.saved.pathKey === target.pathKey && entry.saved.sessionId === target.sessionId) {
+          return true;
+        }
+      }
+    }
+    if (hasPendingStartupRebindForTarget(target, currentActivation)) {
+      return true;
+    }
     for (const tab of getTabs()) {
       if (!tab || tabIsClosing(tab)) continue;
       const state = identities.get(tab);
@@ -419,18 +528,323 @@ export function createSidebarLiveIdentityService({
     if (!tab) {
       return { ok: false, statusCode: 409, code: "STALE_IDENTITY", message: "Conversation identity is no longer active; refresh sidebar state." };
     }
+    const currentActivation = getCurrentActivation();
     const state = identities.get(tab);
-    if (state && !activationsMatch(state.activation, getCurrentActivation())) {
+    if (state && !activationsMatch(state.activation, currentActivation)) {
       state.pendingPromotion = null;
       return { ok: false, statusCode: 409, code: "STALE_IDENTITY", message: "Conversation identity is no longer active; refresh sidebar state." };
     }
+    if (state?.replacementInFlight) {
+      return { ok: false, statusCode: 409, code: "TARGET_BUSY", message: "This conversation is being changed. Refresh and try again." };
+    }
+    if (findPendingStartupRebindEntryForTab(tab, currentActivation)) {
+      return { ok: false, statusCode: 409, code: "TARGET_BUSY", message: "This conversation is being changed. Refresh and try again." };
+    }
     if (state?.pendingPromotion) {
-      if (isPendingPromotionCurrent(tab, state)) {
+      if (isPendingPromotionCurrent(tab, state, currentActivation)) {
         return { ok: false, statusCode: 409, code: "TARGET_BUSY", message: "This conversation is being changed. Refresh and try again." };
       }
       state.pendingPromotion = null;
     }
     return { ok: true, tab };
+  }
+
+  async function retryDetachedPendingPromotion(token, { force = false } = {}) {
+    const currentActivation = getCurrentActivation();
+    pruneStaleDetachedPromotions(currentActivation);
+    const entry = detachedPendingPromotions.get(token);
+    if (!entry) return { ok: true, promoted: false, pending: false };
+    if (store.getStatus().readOnly) {
+      if (!hasTransientRecordInStore(entry.transient.token)) {
+        detachedPendingPromotions.delete(token);
+        return { ok: true, promoted: false, pending: false };
+      }
+      entry.lastErrorCode = "STORE_READ_ONLY";
+      return { ok: false, promoted: false, pending: true, retryDeferred: true, code: "STORE_READ_ONLY" };
+    }
+    if (isRetryDeferredByCooldown(entry, force)) {
+      return { ok: false, promoted: false, pending: true, retryDeferred: true, code: entry.lastErrorCode };
+    }
+    try {
+      const res = await withStoreWrite(() => store.promoteTransientToSaved({
+        transient: entry.transient,
+        saved: entry.saved,
+        workspaceId: entry.activation.workspaceId,
+        activationGeneration: entry.activation.activationGeneration,
+      }));
+      detachedPendingPromotions.delete(token);
+      if (res?.promoted) {
+        broadcastRevision(res.revision);
+      }
+      return { ok: true, promoted: Boolean(res?.promoted), pending: false };
+    } catch (error) {
+      if (
+        error?.code === "STALE_WORKSPACE"
+        || error?.code === "STALE_ACTIVATION"
+        || error?.code === "STALE_IDENTITY"
+      ) {
+        detachedPendingPromotions.delete(token);
+        return { ok: false, promoted: false, pending: false, code: error.code };
+      }
+      if (error?.code === "STORE_READ_ONLY") {
+        if (!hasTransientRecordInStore(entry.transient.token)) {
+          detachedPendingPromotions.delete(token);
+          return { ok: true, promoted: false, pending: false };
+        }
+        entry.attempts += 1;
+        entry.lastAttemptAt = now();
+        entry.lastErrorCode = "STORE_READ_ONLY";
+        return { ok: false, promoted: false, pending: true, code: "STORE_READ_ONLY" };
+      }
+      if (isIgnorableLifecycleStoreError(error)) {
+        entry.attempts += 1;
+        entry.lastAttemptAt = now();
+        entry.lastErrorCode = error.code;
+        return { ok: false, promoted: false, pending: true, code: error.code };
+      }
+      throw error;
+    }
+  }
+
+  async function flushDetachedPendingPromotions({ force = false, targets = null } = {}) {
+    pruneStaleDetachedPromotions();
+    if (detachedPendingPromotions.size === 0) return;
+    const tokens = [];
+    if (Array.isArray(targets)) {
+      for (const target of targets) {
+        if (!target) continue;
+        if (target.kind === "transient" && detachedPendingPromotions.has(target.token)) {
+          tokens.push(target.token);
+        } else if (target.kind === "saved") {
+          for (const [token, entry] of detachedPendingPromotions) {
+            if (entry.saved.pathKey === target.pathKey && entry.saved.sessionId === target.sessionId) {
+              tokens.push(token);
+            }
+          }
+        }
+      }
+    } else {
+      tokens.push(...detachedPendingPromotions.keys());
+    }
+    const seen = new Set();
+    for (const token of tokens) {
+      if (seen.has(token)) continue;
+      seen.add(token);
+      await retryDetachedPendingPromotion(token, { force }).catch(() => {});
+    }
+  }
+
+  async function runRetryPendingStartupRebind({ force = false } = {}) {
+    if (!pendingStartupRebind) return { ok: true, pending: false };
+    const pending = pendingStartupRebind;
+    const currentActivation = getCurrentActivation();
+    if (!activationsMatch(pending.activation, currentActivation)) {
+      pendingStartupRebind = null;
+      return { ok: false, pending: false, reason: "stale_activation" };
+    }
+
+    const applySavedStatesToLiveTabs = () => {
+      const activationNow = getCurrentActivation();
+      for (const entry of pending.entries.values()) {
+        if (entry.discarded || entry.detachedFromTab || !entry.tab) continue;
+        const st = identities.get(entry.tab);
+        if (
+          !st
+          || tabIsClosing(entry.tab)
+          || getTabById(entry.tab.id) !== entry.tab
+          || st.generation !== entry.generation
+          || st.transient.token !== entry.token
+          || st.replacementInFlight
+          || st.unresolved
+          || !activationsMatch(st.activation, pending.activation)
+          || !activationsMatch(activationNow, pending.activation)
+        ) {
+          continue;
+        }
+        if (entry.saved) {
+          st.saved = entry.saved;
+          st.pendingPromotion = null;
+          st.unresolved = false;
+          if (entry.savedAtStartup) {
+            st.firstSaveNotified = true;
+          } else {
+            notifyFirstSaveOnce(entry.tab, st, entry.saved);
+          }
+        }
+        onScheduleSupervisorMetadata(entry.tab);
+      }
+    };
+
+    if (store.getStatus().readOnly) {
+      const hasRelevantTransient = hasOldBootTransientsInStore()
+        || [...pending.entries.values()].some((entry) => !entry.discarded && hasTransientRecordInStore(entry.token));
+      if (!hasRelevantTransient) {
+        applySavedStatesToLiveTabs();
+        if (pendingStartupRebind === pending) pendingStartupRebind = null;
+        return { ok: true, pending: false };
+      }
+      pending.lastErrorCode = "STORE_READ_ONLY";
+      return { ok: false, pending: true, retryDeferred: true, code: "STORE_READ_ONLY" };
+    }
+
+    if (isRetryDeferredByCooldown(pending, force)) {
+      return { ok: false, pending: true, retryDeferred: true, code: pending.lastErrorCode };
+    }
+
+    const bindings = [];
+    let anyReplacementInFlight = false;
+    for (const entry of pending.entries.values()) {
+      if (entry.discarded) continue;
+      const st = entry.tab ? identities.get(entry.tab) : null;
+      const liveSameGen = Boolean(
+        entry.tab
+        && st
+        && !tabIsClosing(entry.tab)
+        && getTabById(entry.tab.id) === entry.tab
+        && st.generation === entry.generation
+        && st.transient.token === entry.token
+        && !st.unresolved
+        && activationsMatch(st.activation, pending.activation),
+      );
+      if (liveSameGen && st.replacementInFlight) {
+        anyReplacementInFlight = true;
+      }
+      if (!entry.detachedFromTab && !entry.saved && liveSameGen && !st.replacementInFlight) {
+        const file = tabSessionFile(entry.tab);
+        const sid = tabSessionId(entry.tab);
+        const verified = await validateSavedFile(file, sid);
+        if (pendingStartupRebind !== pending || !activationsMatch(getCurrentActivation(), pending.activation)) {
+          if (pendingStartupRebind === pending) pendingStartupRebind = null;
+          return { ok: false, pending: false, reason: "stale_activation" };
+        }
+        if (
+          verified
+          && !tabIsClosing(entry.tab)
+          && getTabById(entry.tab.id) === entry.tab
+          && st.generation === entry.generation
+          && !st.replacementInFlight
+          && !st.unresolved
+          && tabSessionFile(entry.tab) === file
+          && tabSessionId(entry.tab) === sid
+        ) {
+          entry.saved = verified;
+        }
+      }
+
+      if (entry.saved) {
+        bindings.push({
+          token: entry.token,
+          expectedGeneration: entry.generation,
+          saved: {
+            kind: "saved",
+            path: entry.saved.path,
+            sessionId: entry.saved.sessionId,
+          },
+        });
+      } else if (liveSameGen) {
+        bindings.push({
+          token: entry.token,
+          tabId: entry.tab.id,
+          createdAt: st.transient.createdAt,
+          generation: entry.generation,
+          expectedGeneration: entry.generation,
+        });
+      } else {
+        entry.discarded = true;
+      }
+    }
+
+    if (pendingStartupRebind !== pending || !activationsMatch(getCurrentActivation(), pending.activation)) {
+      if (pendingStartupRebind === pending) pendingStartupRebind = null;
+      return { ok: false, pending: false, reason: "stale_activation" };
+    }
+
+    let result;
+    try {
+      result = await withStoreWrite(() => store.rebindRetainedTabs({
+        bindings,
+        dropUnmatchedTransients: pending.dropUnmatchedTransients && !anyReplacementInFlight,
+        workspaceId: pending.activation.workspaceId,
+        activationGeneration: pending.activation.activationGeneration,
+      }));
+    } catch (error) {
+      if (error?.code === "STALE_WORKSPACE" || error?.code === "STALE_ACTIVATION") {
+        if (pendingStartupRebind === pending) pendingStartupRebind = null;
+        return { ok: false, pending: false, reason: "stale_activation", code: error.code };
+      }
+      if (error?.code === "STORE_READ_ONLY") {
+        pending.attempts += 1;
+        pending.lastAttemptAt = now();
+        pending.lastErrorCode = "STORE_READ_ONLY";
+        const hasRelevantTransient = hasOldBootTransientsInStore()
+          || [...pending.entries.values()].some((entry) => !entry.discarded && hasTransientRecordInStore(entry.token));
+        if (!hasRelevantTransient) {
+          applySavedStatesToLiveTabs();
+          if (pendingStartupRebind === pending) pendingStartupRebind = null;
+          return { ok: true, pending: false };
+        }
+        return { ok: false, pending: true, code: "STORE_READ_ONLY" };
+      }
+      if (isIgnorableLifecycleStoreError(error)) {
+        pending.attempts += 1;
+        pending.lastAttemptAt = now();
+        pending.lastErrorCode = error.code;
+        return { ok: false, pending: true, code: error.code };
+      }
+      throw error;
+    }
+
+    if (pendingStartupRebind === pending && !anyReplacementInFlight) {
+      pendingStartupRebind = null;
+    }
+    applySavedStatesToLiveTabs();
+    if (result && (result.rebound.length > 0 || result.promoted.length > 0 || result.dropped.length > 0)) {
+      broadcastRevision(result.revision);
+    }
+    return { ok: true, pending: Boolean(pendingStartupRebind), result };
+  }
+
+  async function retryPendingStartupRebind({ force = false } = {}) {
+    if (activeStartupRebindRetry) {
+      const prev = await activeStartupRebindRetry;
+      if (!force || !pendingStartupRebind) return prev;
+    }
+    const run = runRetryPendingStartupRebind({ force }).finally(() => {
+      if (activeStartupRebindRetry === run) activeStartupRebindRetry = null;
+    });
+    activeStartupRebindRetry = run;
+    return run;
+  }
+
+  async function reconcilePendingForTargets(targets = []) {
+    if (!Array.isArray(targets) || targets.length === 0) return;
+    const currentActivation = getCurrentActivation();
+    let startupRetryAttempted = false;
+    if (pruneStaleStartupRebind(currentActivation)) {
+      const matchesStartup = targets.some((target) => hasPendingStartupRebindForTarget(target, currentActivation));
+      if (matchesStartup) {
+        startupRetryAttempted = true;
+        await retryPendingStartupRebind().catch(() => {});
+      }
+    }
+    await flushDetachedPendingPromotions({ targets });
+    const seenTabs = new Set();
+    for (const target of targets) {
+      if (!target) continue;
+      let liveTab = null;
+      if (target.kind === "transient") {
+        liveTab = findLiveTabByTransientToken(target.token);
+      } else if (target.kind === "saved") {
+        liveTab = findLiveTabPendingPromotionForSaved(target);
+      }
+      if (!liveTab || seenTabs.has(liveTab)) continue;
+      // Avoid burning a second startup-rebind retry attempt in the same request.
+      if (startupRetryAttempted && findPendingStartupRebindEntryForTab(liveTab, getCurrentActivation())) {
+        continue;
+      }
+      seenTabs.add(liveTab);
+      await reconcileTabIdentity(liveTab).catch(() => {});
+    }
   }
 
   function enqueueTabWork(tab, task) {
@@ -469,10 +883,58 @@ export function createSidebarLiveIdentityService({
     const currentActivation = getCurrentActivation();
     if (!activationsMatch(state.activation, currentActivation)) {
       state.pendingPromotion = null;
+      pruneStaleStartupRebind(currentActivation);
+      pruneStaleDetachedPromotions(currentActivation);
       return { ok: false, promoted: false, reason: "stale_activation" };
     }
     if (state.pendingPromotion && !isPendingPromotionCurrent(tab, state, currentActivation)) {
       state.pendingPromotion = null;
+    }
+
+    if (detachedPendingPromotions.size > 0) {
+      await flushDetachedPendingPromotions({ force: forceValidate });
+    }
+
+    const startupEntry = findPendingStartupRebindEntryForTab(tab, currentActivation);
+    if (startupEntry) {
+      const retryRes = await retryPendingStartupRebind({ force: forceValidate });
+      if (retryRes.pending) {
+        if (store.getStatus().readOnly && !startupEntry.saved) {
+          const verified = await validateSavedFile(tabSessionFile(tab), tabSessionId(tab));
+          if (verified) {
+            startupEntry.saved = verified;
+            notifyFirstSaveOnce(tab, state, verified);
+          }
+        }
+        return {
+          ok: false,
+          promoted: false,
+          pending: true,
+          ...(retryRes.retryDeferred ? { retryDeferred: true } : {}),
+          code: retryRes.code,
+          target: targetForTab(tab),
+        };
+      }
+      if (!retryRes.ok) {
+        return {
+          ok: false,
+          promoted: false,
+          reason: retryRes.reason || "rebind_failed",
+          ...(retryRes.code ? { code: retryRes.code } : {}),
+        };
+      }
+      if (state.saved) {
+        return {
+          ok: true,
+          promoted: Boolean(retryRes.result?.promoted?.includes(startupEntry.token)),
+          target: stripWireTarget(state.saved),
+        };
+      }
+    } else if (
+      pruneStaleStartupRebind(currentActivation)
+      && [...pendingStartupRebind.entries.values()].some((entry) => !entry.discarded && entry.detachedFromTab)
+    ) {
+      await retryPendingStartupRebind({ force: forceValidate }).catch(() => {});
     }
 
     const file = tabSessionFile(tab);
@@ -501,18 +963,15 @@ export function createSidebarLiveIdentityService({
           target: targetForTab(tab),
         };
       }
-      if (sameCandidate && pending.attempts >= promotionAttemptLimit) {
-        const elapsed = now() - pending.lastAttemptAt;
-        if (elapsed >= 0 && elapsed < retryCooldownMs) {
-          return {
-            ok: false,
-            promoted: false,
-            pending: true,
-            retryDeferred: true,
-            code: pending.lastErrorCode,
-            target: targetForTab(tab),
-          };
-        }
+      if (sameCandidate && isRetryDeferredByCooldown(pending, false)) {
+        return {
+          ok: false,
+          promoted: false,
+          pending: true,
+          retryDeferred: true,
+          code: pending.lastErrorCode,
+          target: targetForTab(tab),
+        };
       }
     }
 
@@ -715,8 +1174,9 @@ export function createSidebarLiveIdentityService({
     restoredFromSupervisor = false,
     probeTabState = null,
   } = {}) {
+    const startupActivation = getCurrentActivation();
     const bindings = [];
-    const deferredRetainedPromotions = [];
+    const startupEntries = new Map();
     for (const tab of initialTabs) {
       if (!tab || tabIsClosing(tab)) continue;
       const state = ensureTabIdentity(tab);
@@ -727,32 +1187,48 @@ export function createSidebarLiveIdentityService({
       const sessionId = tabSessionId(tab);
       let verifiedSavedTarget = state.saved;
       if (file && sessionId && !verifiedSavedTarget) {
-        const validation = await sessionHistory.validateTarget({ sessionPath: file, sessionId }).catch(() => null);
-        if (validation && (validation.ok === true || validation.status === "hidden")) {
-          verifiedSavedTarget = normalizeSavedIdentity({
-            kind: "saved",
-            path: validation.path,
-            sessionId: validation.id,
-          });
-        }
+        verifiedSavedTarget = await validateSavedFile(file, sessionId);
       }
       if (restoredFromSupervisor && state.hadConversationKey) {
         if (verifiedSavedTarget) {
           bindings.push({
             token: state.transient.token,
+            expectedGeneration: state.generation,
             saved: {
               kind: "saved",
               path: verifiedSavedTarget.path,
               sessionId: verifiedSavedTarget.sessionId,
             },
           });
-          deferredRetainedPromotions.push({ state, savedTarget: verifiedSavedTarget });
+          startupEntries.set(state.transient.token, {
+            tab,
+            token: state.transient.token,
+            tabId: tab.id,
+            createdAt: state.transient.createdAt,
+            generation: state.generation,
+            saved: verifiedSavedTarget,
+            savedAtStartup: true,
+            detachedFromTab: false,
+            discarded: false,
+          });
         } else {
           bindings.push({
             token: state.transient.token,
             tabId: tab.id,
             createdAt: state.transient.createdAt,
             generation: state.generation,
+            expectedGeneration: state.generation,
+          });
+          startupEntries.set(state.transient.token, {
+            tab,
+            token: state.transient.token,
+            tabId: tab.id,
+            createdAt: state.transient.createdAt,
+            generation: state.generation,
+            saved: null,
+            savedAtStartup: false,
+            detachedFromTab: false,
+            discarded: false,
           });
         }
       } else if (verifiedSavedTarget) {
@@ -761,29 +1237,67 @@ export function createSidebarLiveIdentityService({
       }
     }
 
+    const retainDegradedStartupEntries = (attempts) => {
+      const retained = new Map();
+      for (const [token, entry] of startupEntries) {
+        const st = entry.tab ? identities.get(entry.tab) : null;
+        if (!hasTransientRecordInStore(token)) {
+          if (entry.saved && st) {
+            st.saved = entry.saved;
+            st.pendingPromotion = null;
+            st.firstSaveNotified = true;
+          }
+        } else {
+          retained.set(token, entry);
+        }
+      }
+      if (retained.size > 0 || hasOldBootTransientsInStore()) {
+        pendingStartupRebind = {
+          activation: startupActivation,
+          dropUnmatchedTransients: true,
+          entries: retained,
+          attempts,
+          lastAttemptAt: now(),
+          lastErrorCode: "STORE_READ_ONLY",
+        };
+      } else {
+        pendingStartupRebind = null;
+      }
+    };
+
     let result = { ok: true, rebound: [], promoted: [], dropped: [], revision: store.getStatus().revision };
     if (!store.getStatus().readOnly) {
       try {
         result = await withStoreWrite(() => store.rebindRetainedTabs({
           bindings,
           dropUnmatchedTransients: true,
+          workspaceId: startupActivation.workspaceId,
+          activationGeneration: startupActivation.activationGeneration,
         }));
-        for (const { state, savedTarget } of deferredRetainedPromotions) {
-          state.saved = savedTarget;
-          state.pendingPromotion = null;
-          state.firstSaveNotified = true;
+        pendingStartupRebind = null;
+        for (const entry of startupEntries.values()) {
+          if (!entry.saved) continue;
+          const st = identities.get(entry.tab);
+          if (st && st.generation === entry.generation && !tabIsClosing(entry.tab)) {
+            st.saved = entry.saved;
+            st.pendingPromotion = null;
+            st.firstSaveNotified = true;
+          }
         }
         if (result && (result.rebound.length > 0 || result.promoted.length > 0 || result.dropped.length > 0)) {
           broadcastRevision(result.revision);
         }
       } catch (error) {
         if (!isIgnorableLifecycleStoreError(error)) throw error;
-        for (const { state, savedTarget } of deferredRetainedPromotions) {
-          state.pendingPromotion = {
-            saved: savedTarget,
-            transient: state.transient,
-            generation: state.generation,
-            activation: state.activation,
+        if (error?.code === "STALE_WORKSPACE" || error?.code === "STALE_ACTIVATION") {
+          pendingStartupRebind = null;
+        } else if (error?.code === "STORE_READ_ONLY") {
+          retainDegradedStartupEntries(1);
+        } else if (startupEntries.size > 0 || hasOldBootTransientsInStore()) {
+          pendingStartupRebind = {
+            activation: startupActivation,
+            dropUnmatchedTransients: true,
+            entries: startupEntries,
             attempts: 1,
             lastAttemptAt: now(),
             lastErrorCode: error.code,
@@ -791,23 +1305,7 @@ export function createSidebarLiveIdentityService({
         }
       }
     } else {
-      for (const { state, savedTarget } of deferredRetainedPromotions) {
-        if (!hasTransientRecordInStore(state.transient.token)) {
-          state.saved = savedTarget;
-          state.pendingPromotion = null;
-          state.firstSaveNotified = true;
-        } else {
-          state.pendingPromotion = {
-            saved: savedTarget,
-            transient: state.transient,
-            generation: state.generation,
-            activation: state.activation,
-            attempts: 0,
-            lastAttemptAt: now(),
-            lastErrorCode: "STORE_READ_ONLY",
-          };
-        }
-      }
+      retainDegradedStartupEntries(0);
     }
 
     for (const tab of initialTabs) {
@@ -896,13 +1394,32 @@ export function createSidebarLiveIdentityService({
   function beginInPlaceReplacement(tab) {
     const state = ensureTabIdentity(tab);
     if (!state) return null;
+    const currentActivation = getCurrentActivation();
+    const currentPending = isPendingPromotionCurrent(tab, state, currentActivation)
+      ? state.pendingPromotion
+      : null;
+    const currentStartupRebind = findPendingStartupRebindEntryForTab(tab, currentActivation);
+    const verifiedSaved = currentPending?.saved || currentStartupRebind?.saved || null;
     state.replacementInFlight = true;
     return {
       previousTarget: internalTargetForTab(tab),
+      previousTransient: state.transient,
+      previousSaved: state.saved,
       previousFile: tabSessionFile(tab),
-      previousSavedKey: state.saved?.key || state.pendingPromotion?.saved?.key || null,
+      previousSessionId: tabSessionId(tab),
+      previousPendingPromotion: currentPending
+        ? {
+            saved: currentPending.saved,
+            transient: currentPending.transient,
+            generation: currentPending.generation,
+            activation: currentPending.activation,
+          }
+        : null,
+      previousStartupRebindToken: currentStartupRebind ? currentStartupRebind.token : null,
+      previousSavedKey: state.saved?.key || verifiedSaved?.key || null,
       generation: state.generation,
-      activation: getCurrentActivation(),
+      activation: currentActivation,
+      tabActivation: state.activation,
     };
   }
 
@@ -929,6 +1446,7 @@ export function createSidebarLiveIdentityService({
         // Immediately advance generation and detach obsolete state even if
         // follow-up get_state fails, so delayed writes can never retarget the
         // successor and ambiguous edits are rejected until state resolves.
+        const genBefore = state.generation;
         state.generation += 1;
         state.transient = issueTransientIdentity({
           boot: bootIdentity,
@@ -948,18 +1466,183 @@ export function createSidebarLiveIdentityService({
         state.replacedSavedKey = captured?.previousSavedKey || null;
 
         let detachResult = null;
-        if (captured?.previousTarget && !store.getStatus().readOnly) {
-          try {
-            detachResult = await withStoreWrite(() => store.detachReplacedConversation({
-              previousTarget: captured.previousTarget,
-              workspaceId: captured.activation.workspaceId,
-              activationGeneration: captured.activation.activationGeneration,
-            }));
-            if (detachResult?.detachedTransient) {
-              broadcastRevision(detachResult.revision);
+        let preservedPredecessor = false;
+        let detachedTransient = false;
+        let pendingPredecessorPromotion = false;
+        const activationNow = getCurrentActivation();
+        const captureValid = Boolean(
+          captured
+          && captured.generation === genBefore
+          && captured.activation
+          && activationsMatch(captured.activation, activationNow)
+          && (!captured.tabActivation || activationsMatch(captured.tabActivation, captured.activation)),
+        );
+
+        const startupRebindEntry = captured?.previousStartupRebindToken
+          && pruneStaleStartupRebind(activationNow)
+          ? pendingStartupRebind.entries.get(captured.previousStartupRebindToken)
+          : null;
+
+        if (
+          startupRebindEntry
+          && !startupRebindEntry.discarded
+          && startupRebindEntry.generation === captured.generation
+          && captureValid
+          && activationsMatch(pendingStartupRebind.activation, captured.activation)
+        ) {
+          if (!startupRebindEntry.saved && captured.previousFile && captured.previousSessionId) {
+            const verified = await validateSavedFile(captured.previousFile, captured.previousSessionId);
+            if (verified) {
+              startupRebindEntry.saved = verified;
+              state.replacedSavedKey = verified.key;
             }
-          } catch (error) {
-            if (!isIgnorableLifecycleStoreError(error)) throw error;
+          }
+          if (startupRebindEntry.saved) {
+            startupRebindEntry.detachedFromTab = true;
+            const retryRes = await retryPendingStartupRebind({ force: true });
+            if (retryRes.ok) {
+              preservedPredecessor = true;
+              detachedTransient = Boolean(retryRes.result?.promoted?.includes(startupRebindEntry.token));
+            } else if (retryRes.pending) {
+              pendingPredecessorPromotion = true;
+            }
+          } else {
+            startupRebindEntry.discarded = true;
+            if (!store.getStatus().readOnly && captured.previousTarget) {
+              try {
+                detachResult = await withStoreWrite(() => store.detachReplacedConversation({
+                  previousTarget: captured.previousTarget,
+                  workspaceId: captured.activation.workspaceId,
+                  activationGeneration: captured.activation.activationGeneration,
+                }));
+                detachedTransient = Boolean(detachResult?.detachedTransient);
+                if (detachedTransient) broadcastRevision(detachResult.revision);
+              } catch (error) {
+                if (!isIgnorableLifecycleStoreError(error)) throw error;
+              }
+            }
+          }
+        } else {
+          let verifiedPredecessorSaved = null;
+          if (
+            captureValid
+            && captured.previousTarget?.kind === "transient"
+            && captured.previousPendingPromotion
+            && captured.previousPendingPromotion.generation === captured.generation
+            && transientIdentitiesMatch(captured.previousPendingPromotion.transient, captured.previousTransient)
+            && activationsMatch(captured.previousPendingPromotion.activation, captured.activation)
+            && (
+              !captured.previousFile
+              || !captured.previousSessionId
+              || (
+                sessionPathKey(captured.previousFile) === captured.previousPendingPromotion.saved.pathKey
+                && captured.previousSessionId === captured.previousPendingPromotion.saved.sessionId
+              )
+            )
+          ) {
+            verifiedPredecessorSaved = captured.previousPendingPromotion.saved;
+          } else if (
+            captureValid
+            && captured.previousTarget?.kind === "transient"
+            && captured.previousFile
+            && captured.previousSessionId
+          ) {
+            verifiedPredecessorSaved = await validateSavedFile(captured.previousFile, captured.previousSessionId);
+            if (verifiedPredecessorSaved) {
+              state.replacedSavedKey = verifiedPredecessorSaved.key;
+            }
+          }
+
+          if (verifiedPredecessorSaved && captured?.previousTransient) {
+            if (store.getStatus().readOnly) {
+              if (hasTransientRecordInStore(captured.previousTransient.token)) {
+                rememberDetachedPendingPromotion({
+                  transient: captured.previousTransient,
+                  saved: verifiedPredecessorSaved,
+                  generation: captured.generation,
+                  activation: captured.activation,
+                  attempts: 0,
+                  lastAttemptAt: now(),
+                  lastErrorCode: "STORE_READ_ONLY",
+                });
+                pendingPredecessorPromotion = true;
+              } else {
+                preservedPredecessor = true;
+              }
+            } else {
+              try {
+                const promoRes = await withStoreWrite(() => store.promoteTransientToSaved({
+                  transient: captured.previousTransient,
+                  saved: verifiedPredecessorSaved,
+                  workspaceId: captured.activation.workspaceId,
+                  activationGeneration: captured.activation.activationGeneration,
+                }));
+                if (promoRes?.promoted) {
+                  detachedTransient = true;
+                  broadcastRevision(promoRes.revision);
+                }
+                preservedPredecessor = true;
+                try {
+                  detachResult = await withStoreWrite(() => store.detachReplacedConversation({
+                    previousTarget: verifiedPredecessorSaved,
+                    workspaceId: captured.activation.workspaceId,
+                    activationGeneration: captured.activation.activationGeneration,
+                  }));
+                } catch (detachError) {
+                  if (!isIgnorableLifecycleStoreError(detachError)) throw detachError;
+                }
+              } catch (error) {
+                if (
+                  error?.code === "STALE_WORKSPACE"
+                  || error?.code === "STALE_ACTIVATION"
+                  || error?.code === "STALE_IDENTITY"
+                ) {
+                  // Predecessor identity or activation is already superseded; do not delete unrelated state.
+                } else if (error?.code === "STORE_READ_ONLY") {
+                  if (hasTransientRecordInStore(captured.previousTransient.token)) {
+                    rememberDetachedPendingPromotion({
+                      transient: captured.previousTransient,
+                      saved: verifiedPredecessorSaved,
+                      generation: captured.generation,
+                      activation: captured.activation,
+                      attempts: 1,
+                      lastAttemptAt: now(),
+                      lastErrorCode: "STORE_READ_ONLY",
+                    });
+                    pendingPredecessorPromotion = true;
+                  }
+                } else if (isIgnorableLifecycleStoreError(error)) {
+                  // Retain recoverable evidence instead of detaching/deleting the unpromoted predecessor pin.
+                  rememberDetachedPendingPromotion({
+                    transient: captured.previousTransient,
+                    saved: verifiedPredecessorSaved,
+                    generation: captured.generation,
+                    activation: captured.activation,
+                    attempts: 1,
+                    lastAttemptAt: now(),
+                    lastErrorCode: error.code,
+                  });
+                  pendingPredecessorPromotion = true;
+                } else {
+                  throw error;
+                }
+              }
+            }
+          } else if (captureValid && captured.previousTarget && !store.getStatus().readOnly) {
+            try {
+              detachResult = await withStoreWrite(() => store.detachReplacedConversation({
+                previousTarget: captured.previousTarget,
+                workspaceId: captured.activation.workspaceId,
+                activationGeneration: captured.activation.activationGeneration,
+              }));
+              detachedTransient = Boolean(detachResult?.detachedTransient);
+              preservedPredecessor = Boolean(detachResult?.preservedPredecessor);
+              if (detachedTransient) {
+                broadcastRevision(detachResult.revision);
+              }
+            } catch (error) {
+              if (!isIgnorableLifecycleStoreError(error)) throw error;
+            }
           }
         }
 
@@ -974,7 +1657,7 @@ export function createSidebarLiveIdentityService({
               path: nextFile,
               sessionId: nextSessionId,
             });
-            if (candidateSaved && captured?.previousSavedKey && candidateSaved.key === captured.previousSavedKey) {
+            if (candidateSaved && state.replacedSavedKey && candidateSaved.key === state.replacedSavedKey) {
               // Follow-up state still reported the predecessor's exact identity;
               // hold unresolved rather than letting edits target the predecessor.
               state.unresolved = true;
@@ -1015,8 +1698,9 @@ export function createSidebarLiveIdentityService({
           ok: true,
           cancelled: false,
           detached: true,
-          detachedTransient: Boolean(detachResult?.detachedTransient),
-          preservedPredecessor: Boolean(detachResult?.preservedPredecessor),
+          detachedTransient,
+          preservedPredecessor,
+          ...(pendingPredecessorPromotion ? { pendingPredecessorPromotion: true } : {}),
           unresolved: state.unresolved,
           target: targetForTab(tab),
         };
@@ -1158,6 +1842,7 @@ export function createSidebarLiveIdentityService({
     hasPendingPromotionForTarget,
     verifyLiveTransientTarget,
     reconcileTabIdentity,
+    reconcilePendingForTargets,
     awaitTabPendingWork,
     reconcileStartupTabs,
     recordNewLiveTab,

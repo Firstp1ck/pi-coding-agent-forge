@@ -940,3 +940,674 @@ test("§5 failed promotion (LOCK_TIMEOUT) stays pending without split identities
   assert.equal(degIdentity.targetForTab(degTab).kind, "saved");
   assert.equal(degFirstSaves.length, 1);
 });
+
+test("R2-1: batch Settle [A, B] rejects A without losing pin when work, input, serial, or identity changes on A while B validation is delayed", async (t) => {
+  const scans = [];
+  const h = await createTestHarness(t, {
+    onFileScan: (file) => scans.push(path.basename(file)),
+  });
+  const fileA = path.join(h.sessionsDir, "batch-a.jsonl");
+  const fileB = path.join(h.sessionsDir, "batch-b.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "sess-batch-a", cwd: h.projectDir }));
+  await writeFile(fileB, makeSessionContent({ id: "sess-batch-b", cwd: h.projectDir }));
+
+  const tabA = h.addTab({
+    id: "tab-batch-a",
+    sessionFile: fileA,
+    sessionId: "sess-batch-a",
+    identityOptions: { verifiedSaved: { path: fileA, sessionId: "sess-batch-a" } },
+  });
+  const tabB = h.addTab({
+    id: "tab-batch-b",
+    sessionFile: fileB,
+    sessionId: "sess-batch-b",
+    identityOptions: { verifiedSaved: { path: fileB, sessionId: "sess-batch-b" } },
+  });
+  await h.identity.recordNewLiveTab(tabA);
+  await h.identity.recordNewLiveTab(tabB);
+
+  const targetA = h.identity.targetForTab(tabA);
+  const targetB = h.identity.targetForTab(tabB);
+  const ctx = h.identity.publicContext();
+
+  // Pin A while both A and B are top.
+  const revABeforePin = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-a").revision;
+  const pinA = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: targetA, expectedRevision: revABeforePin }],
+  });
+  assert.equal(pinA.statusCode, 200);
+  const revAPinned = pinA.payload.data.results[0].record.revision;
+  assert.equal(pinA.payload.data.results[0].record.pinOrder, 1);
+
+  const origValidate = h.sessionHistory.validateTarget;
+  let gateForB = null;
+  h.sessionHistory.validateTarget = async (arg) => {
+    if (gateForB && arg?.sessionId === "sess-batch-b") {
+      const gate = gateForB;
+      gateForB = null;
+      await gate.wait();
+    }
+    return origValidate(arg);
+  };
+
+  // 1. Sol reproduction: PUT Settle [A, B]; work starts on A while B validation is delayed.
+  //    A must conflict with CONVERSATION_ACTIVE keeping pinOrder 1; B settles (partial 200);
+  //    queued wake on A must leave A at top WITH pin intact.
+  const revB1 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-b").revision;
+  gateForB = createTestGate();
+  const workGateB = gateForB;
+  const putWorkPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "settle", target: targetA, expectedRevision: revAPinned },
+      { action: "settle", target: targetB, expectedRevision: revB1 },
+    ],
+  });
+  await workGateB.reached;
+  tabA.working = true;
+  const queuedWakeA = h.identity.noteTabActivityEvent(tabA, { reason: "work_start" });
+  workGateB.release();
+
+  const putWorkRes = await putWorkPromise;
+  await queuedWakeA;
+  assert.equal(putWorkRes.statusCode, 200);
+  assert.equal(putWorkRes.payload.data.committed, true);
+  assert.equal(putWorkRes.payload.data.partial, true);
+  assert.deepEqual(putWorkRes.payload.data.results.map((r) => r.index), [0, 1]);
+  assert.equal(putWorkRes.payload.data.results[0].ok, false);
+  assert.equal(putWorkRes.payload.data.results[0].code, "CONVERSATION_ACTIVE");
+  assert.equal(putWorkRes.payload.data.results[0].currentState.pinOrder, 1);
+  assert.equal(putWorkRes.payload.data.results[1].ok, true);
+  assert.equal(putWorkRes.payload.data.results[1].record.place, "settled");
+
+  let recA = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-a");
+  assert.equal(recA.place, "top");
+  assert.equal(recA.pinOrder, 1, "queued wake must not leave pinned A without its pin");
+  assert.equal(recA.revision, revAPinned);
+  assert.equal(scans.length, 0, "batch settle must not trigger full catalog scans");
+
+  // 2. Pending input arrives on A while B validation is delayed -> partial success for B only, pin preserved on A.
+  tabA.working = false;
+  tabA.pendingInput = false;
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unsettle", target: targetB, expectedRevision: putWorkRes.payload.data.results[1].record.revision }],
+  });
+  const revB2 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-b").revision;
+  gateForB = createTestGate();
+  const inputGateB = gateForB;
+  const putInputPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "settle", target: targetA, expectedRevision: revAPinned },
+      { action: "settle", target: targetB, expectedRevision: revB2 },
+    ],
+  });
+  await inputGateB.reached;
+  tabA.pendingInput = true;
+  const queuedInputWake = h.identity.noteTabActivityEvent(tabA, { reason: "pending_input" });
+  inputGateB.release();
+
+  const putInputRes = await putInputPromise;
+  await queuedInputWake;
+  assert.equal(putInputRes.statusCode, 200);
+  assert.equal(putInputRes.payload.data.partial, true);
+  assert.equal(putInputRes.payload.data.results[0].ok, false);
+  assert.equal(putInputRes.payload.data.results[0].code, "CONVERSATION_ACTIVE");
+  assert.equal(putInputRes.payload.data.results[1].ok, true);
+  recA = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-a");
+  assert.equal(recA.place, "top");
+  assert.equal(recA.pinOrder, 1);
+
+  // 3. Transient target closes while B validation is delayed -> final live identity guard rejects transient with STALE_IDENTITY.
+  const tabTransient = h.addTab({ id: "tab-batch-transient" });
+  const transientTarget = h.identity.targetForTab(tabTransient);
+  await h.identity.recordNewLiveTab(tabTransient);
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unsettle", target: targetB, expectedRevision: putInputRes.payload.data.results[1].record.revision }],
+  });
+  const revB3 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-b").revision;
+  const revT = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === transientTarget.token).revision;
+  gateForB = createTestGate();
+  const transientGateB = gateForB;
+  const putTransientPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "pin", target: transientTarget, expectedRevision: revT },
+      { action: "settle", target: targetB, expectedRevision: revB3 },
+    ],
+  });
+  await transientGateB.reached;
+  tabTransient.closing = true;
+  transientGateB.release();
+
+  const putTransientRes = await putTransientPromise;
+  assert.equal(putTransientRes.statusCode, 200);
+  assert.equal(putTransientRes.payload.data.partial, true);
+  assert.equal(putTransientRes.payload.data.results[0].ok, false);
+  assert.equal(putTransientRes.payload.data.results[0].code, "STALE_IDENTITY");
+  assert.equal(putTransientRes.payload.data.results[1].ok, true);
+
+  // 4. Completion serial advances on idle A while B validation is delayed -> A records post-await mark.
+  tabA.working = false;
+  tabA.pendingInput = false;
+  tabA.completionSerial = 1;
+  tabA.activityAt = 1_700_000_001_000;
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unsettle", target: targetB, expectedRevision: putTransientRes.payload.data.results[1].record.revision }],
+  });
+  const revB4 = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-batch-b").revision;
+  gateForB = createTestGate();
+  const serialGateB = gateForB;
+  const putSerialPromise = h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [
+      { action: "settle", target: targetA, expectedRevision: revAPinned },
+      { action: "settle", target: targetB, expectedRevision: revB4 },
+    ],
+  });
+  await serialGateB.reached;
+  tabA.completionSerial = 4;
+  tabA.activityAt = 1_700_000_009_000;
+  serialGateB.release();
+
+  const putSerialRes = await putSerialPromise;
+  assert.equal(putSerialRes.statusCode, 200);
+  assert.equal(putSerialRes.payload.data.partial, false);
+  assert.equal(putSerialRes.payload.data.results[0].record.mark.serial, 4);
+  assert.equal(putSerialRes.payload.data.results[0].record.mark.at, 1_700_000_009_000);
+  const staleWake = await h.identity.noteTabActivityEvent(tabA, { reason: "delayed_turn_done", touchActivityAt: false });
+  assert.equal(staleWake.woken, false);
+  assert.equal(scans.length, 0);
+});
+
+test("R2-2: in-place replacement after failed first-save promotion (LOCK_TIMEOUT) preserves predecessor pin, never gives to successor, and recovers if storage still fails", async (t) => {
+  const h = await createTestHarness(t, { bootIdentity: "boot-r2-2" });
+  const ctx = h.identity.publicContext();
+
+  const origPromote = h.store.promoteTransientToSaved;
+  let failRemaining = 0;
+  h.store.promoteTransientToSaved = async (...args) => {
+    if (failRemaining > 0) {
+      failRemaining -= 1;
+      throw Object.assign(new Error("Simulated lock timeout"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+    }
+    return origPromote(...args);
+  };
+
+  // Case A: Pin blank -> save -> promotion LOCK_TIMEOUT -> cancelled replacement preserves pending ->
+  //         successful replacement with failed follow-up atomically promotes predecessor pin before detaching.
+  const file1 = path.join(h.sessionsDir, "r2-replace-1.jsonl");
+  const tab1 = h.addTab({ id: "tab-r2-1", sessionFile: file1, sessionId: "sess-r2-1" });
+  const transient1 = h.identity.targetForTab(tab1);
+  const pin1 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: transient1, expectedRevision: 0 }],
+  });
+  assert.equal(pin1.statusCode, 200);
+  assert.equal(pin1.payload.data.results[0].record.pinOrder, 1);
+
+  await writeFile(file1, makeSessionContent({ id: "sess-r2-1", cwd: h.projectDir }));
+  failRemaining = 1;
+  const failed1 = await h.identity.reconcileTabIdentity(tab1);
+  assert.equal(failed1.ok, false);
+  assert.equal(failed1.pending, true);
+  assert.equal(h.identity.targetForTab(tab1).kind, "transient");
+
+  // Cancellation leaves transient identity and pending promotion intact.
+  const cancelCap = h.identity.beginInPlaceReplacement(tab1);
+  await h.identity.completeInPlaceReplacement(tab1, cancelCap, { cancelled: true });
+  assert.equal(h.identity.targetForTab(tab1).token, transient1.token);
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file1, pathKey: file1, sessionId: "sess-r2-1" }), true);
+
+  // Successful replacement with failed follow-up get_state (lock now available):
+  const cap1 = h.identity.beginInPlaceReplacement(tab1);
+  const rep1 = await h.identity.completeInPlaceReplacement(tab1, cap1, { cancelled: false, followUpStateOk: false });
+  assert.equal(rep1.ok, true);
+  assert.equal(rep1.unresolved, true);
+  assert.equal(rep1.preservedPredecessor, true);
+  assert.equal(h.identity.targetForTab(tab1), null, "unresolved successor must return null target");
+
+  // Predecessor saved record MUST retain pinOrder: 1; no orphan transient record remains.
+  const snap1 = await h.httpGet();
+  assert.equal(snap1.statusCode, 200);
+  const savedRec1 = snap1.payload.data.records.find((r) => r.kind === "saved" && r.sessionId === "sess-r2-1");
+  assert.ok(savedRec1, "predecessor saved record must be promoted and preserved on replacement");
+  assert.equal(savedRec1.pinOrder, 1, "predecessor pin must survive replacement after promotion LOCK_TIMEOUT");
+  assert.equal(snap1.payload.data.records.some((r) => r.kind === "transient" && r.token === transient1.token), false);
+
+  // Stale edit to gen-1 transient is rejected (409) and never mutates predecessor or successor.
+  const staleEdit1 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unpin", target: transient1, expectedRevision: 1 }],
+  });
+  assert.equal(staleEdit1.statusCode, 409);
+  assert.equal(staleEdit1.payload.data.results[0].code, "IDENTITY_PROMOTED");
+
+  // Resolve successor to gen-2: must NOT inherit predecessor's pin!
+  tab1.sessionFile = undefined;
+  tab1.sessionId = null;
+  h.identity.noteTabStateUpdated(tab1, { sessionId: null });
+  await h.identity.awaitTabPendingWork(tab1);
+  const succ1 = h.identity.targetForTab(tab1);
+  assert.equal(succ1.kind, "transient");
+  assert.equal(succ1.generation, 2);
+  assert.equal(h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === succ1.token)?.pinOrder, undefined);
+
+  // Case B: Storage STILL transiently fails with LOCK_TIMEOUT during completeInPlaceReplacement!
+  //         Must hold recoverable evidence, never delete transient pin, never give to successor,
+  //         block premature saved edits with TARGET_BUSY, reject stale gen-1 edits, and converge once lock clears.
+  const file2 = path.join(h.sessionsDir, "r2-replace-2.jsonl");
+  const file2Succ = path.join(h.sessionsDir, "r2-replace-2-succ.jsonl");
+  const tab2 = h.addTab({ id: "tab-r2-2", sessionFile: file2, sessionId: "sess-r2-2" });
+  const transient2 = h.identity.targetForTab(tab2);
+  const pin2 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: transient2, expectedRevision: 0 }],
+  });
+  assert.equal(pin2.statusCode, 200);
+  const pinOrder2 = pin2.payload.data.results[0].record.pinOrder;
+
+  await writeFile(file2, makeSessionContent({ id: "sess-r2-2", cwd: h.projectDir }));
+  await writeFile(file2Succ, makeSessionContent({ id: "sess-r2-2-succ", cwd: h.projectDir }));
+  failRemaining = 4; // Fails reconcile (1), fails replacement promote (2), fails blocked saved PUT retry (3), fails blocked transient PUT retry (4)
+  assert.equal((await h.identity.reconcileTabIdentity(tab2)).pending, true);
+
+  const cap2 = h.identity.beginInPlaceReplacement(tab2);
+  tab2.sessionFile = file2Succ;
+  tab2.sessionId = "sess-r2-2-succ";
+  const rep2 = await h.identity.completeInPlaceReplacement(tab2, cap2, { cancelled: false, followUpStateOk: true });
+  assert.equal(rep2.ok, true);
+  assert.equal(rep2.unresolved, false);
+  assert.equal(h.identity.targetForTab(tab2).kind, "saved");
+  assert.equal(h.identity.targetForTab(tab2).sessionId, "sess-r2-2-succ");
+
+  // Successor MUST NOT inherit predecessor pin.
+  const succ2Rec = h.store.getSnapshot().records.find((r) => r.sessionId === "sess-r2-2-succ");
+  assert.equal(succ2Rec?.pinOrder, undefined, "successor must never inherit predecessor pin");
+  assert.equal(succ2Rec?.place, "top");
+
+  // Predecessor transient record MUST NOT have been deleted while promotion is transiently failing!
+  const heldTransient2 = h.store.getSnapshot().records.find((r) => r.kind === "transient" && r.token === transient2.token);
+  assert.ok(heldTransient2, "predecessor transient pin must not be deleted when promotion transiently fails");
+  assert.equal(heldTransient2.pinOrder, pinOrder2);
+
+  // Premature edit on predecessor saved target while still blocked -> 409 TARGET_BUSY, no split saved record.
+  const busySavedPut = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "settle", target: { kind: "saved", path: file2, sessionId: "sess-r2-2" }, expectedRevision: 0 }],
+  });
+  assert.equal(busySavedPut.statusCode, 409);
+  assert.equal(busySavedPut.payload.data.results[0].code, "TARGET_BUSY");
+
+  // Stale edit on old gen-1 transient while still blocked -> 409 rejection, pin intact.
+  const stalePut2 = await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "unpin", target: transient2, expectedRevision: 1 }],
+  });
+  assert.equal(stalePut2.statusCode, 409);
+  assert.equal(stalePut2.payload.data.results[0].code, "STALE_IDENTITY");
+  assert.equal(h.store.getSnapshot().records.find((r) => r.token === transient2.token)?.pinOrder, pinOrder2);
+
+  // Lock clears (failRemaining is now 0): subsequent reconcile or HTTP PUT converges atomically!
+  h.advanceClock(10_000);
+  await h.identity.reconcileTabIdentity(tab2);
+  const convergedSnap = await h.httpGet();
+  const pred2Rec = convergedSnap.payload.data.records.find((r) => r.kind === "saved" && r.sessionId === "sess-r2-2");
+  assert.ok(pred2Rec, "recoverable predecessor evidence must converge to saved record once storage recovers");
+  assert.equal(pred2Rec.pinOrder, pinOrder2, "recovered predecessor must keep exact pinOrder");
+  assert.equal(convergedSnap.payload.data.records.some((r) => r.kind === "transient" && r.token === transient2.token), false);
+  assert.equal(h.store.getSnapshot().records.find((r) => r.sessionId === "sess-r2-2-succ")?.pinOrder, undefined);
+
+  // Case C: Activation change while detached predecessor evidence is pending prunes evidence without promoting into new activation.
+  const file3 = path.join(h.sessionsDir, "r2-replace-3.jsonl");
+  const tab3 = h.addTab({ id: "tab-r2-3", sessionFile: file3, sessionId: "sess-r2-3" });
+  const transient3 = h.identity.targetForTab(tab3);
+  await h.httpPut({
+    boot: ctx.boot,
+    catalogId: ctx.catalogId,
+    workspaceId: ctx.workspaceId,
+    activationGeneration: ctx.activationGeneration,
+    actions: [{ action: "pin", target: transient3, expectedRevision: 0 }],
+  });
+  await writeFile(file3, makeSessionContent({ id: "sess-r2-3", cwd: h.projectDir }));
+  failRemaining = 2;
+  assert.equal((await h.identity.reconcileTabIdentity(tab3)).pending, true);
+  const cap3 = h.identity.beginInPlaceReplacement(tab3);
+  await h.identity.completeInPlaceReplacement(tab3, cap3, { cancelled: false, followUpStateOk: false });
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file3, pathKey: file3, sessionId: "sess-r2-3" }), true);
+
+  const origGetStatus = h.store.getStatus;
+  h.store.getStatus = () => ({ ...origGetStatus(), activationGeneration: ctx.activationGeneration + 1 });
+  assert.equal(h.identity.hasPendingPromotionForTarget({ kind: "saved", path: file3, pathKey: file3, sessionId: "sess-r2-3" }), false);
+  h.store.getStatus = origGetStatus;
+});
+
+test("R2-3: failed startup rebind retains and retries verified rebind across saved, blank, and blank-to-saved retained tabs without STALE_IDENTITY, record loss, or busy loops", async (t) => {
+  const h = await createTestHarness(t, { bootIdentity: "boot-r2-3-a" });
+  const ctx1 = h.identity.publicContext();
+
+  const fileSaved = path.join(h.sessionsDir, "ret-saved.jsonl");
+  const fileLaterSaved = path.join(h.sessionsDir, "ret-later.jsonl");
+  const fileUnrelated = path.join(h.sessionsDir, "ret-unrelated.jsonl");
+  await writeFile(fileUnrelated, makeSessionContent({ id: "sess-ret-unrelated", cwd: h.projectDir }));
+
+  // Boot 1: pin 3 tabs that will be retained across supervised restart, 1 orphan blank tab, and 1 unrelated saved row.
+  const tabSaved1 = h.addTab({ id: "tab-ret-saved", sessionFile: fileSaved, sessionId: "sess-ret-saved" });
+  const tabBlank1 = h.addTab({ id: "tab-ret-blank" });
+  const tabLater1 = h.addTab({ id: "tab-ret-later", sessionFile: fileLaterSaved, sessionId: "sess-ret-later" });
+  const tabOrphan1 = h.addTab({ id: "tab-ret-orphan" });
+
+  const keySaved = h.identity.supervisorMetadataFields(tabSaved1).conversationKey;
+  const keyBlank = h.identity.supervisorMetadataFields(tabBlank1).conversationKey;
+  const keyLater = h.identity.supervisorMetadataFields(tabLater1).conversationKey;
+  const keyOrphan = h.identity.supervisorMetadataFields(tabOrphan1).conversationKey;
+
+  const pinBoot1 = await h.httpPut({
+    boot: ctx1.boot,
+    catalogId: ctx1.catalogId,
+    workspaceId: ctx1.workspaceId,
+    activationGeneration: ctx1.activationGeneration,
+    actions: [
+      { action: "pin", target: h.identity.targetForTab(tabSaved1), expectedRevision: 0 },
+      { action: "pin", target: h.identity.targetForTab(tabBlank1), expectedRevision: 0 },
+      { action: "pin", target: h.identity.targetForTab(tabLater1), expectedRevision: 0 },
+      { action: "pin", target: h.identity.targetForTab(tabOrphan1), expectedRevision: 0 },
+      { action: "pin", target: { kind: "saved", path: fileUnrelated, sessionId: "sess-ret-unrelated" }, expectedRevision: 0 },
+    ],
+  });
+  assert.equal(pinBoot1.statusCode, 200);
+
+  // During restart, tabSaved1 has already persisted its file on disk; tabBlank1 and tabLater1 are still blank.
+  await writeFile(fileSaved, makeSessionContent({ id: "sess-ret-saved", cwd: h.projectDir }));
+
+  // Boot 2 opens the same persisted store on disk.
+  let clock2 = 1_700_000_100_000;
+  const store2 = createSidebarOrganizationStore({
+    agentDir: h.agentDir,
+    profileDir: h.agentDir,
+    sessionRoot: h.sessionsDir,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-r2-3-b",
+    now: () => clock2,
+  });
+  await store2.open();
+
+  const origRebind = store2.rebindRetainedTabs;
+  let rebindCalls = 0;
+  let failRebindRemaining = 10;
+  store2.rebindRetainedTabs = async (...args) => {
+    rebindCalls += 1;
+    if (failRebindRemaining > 0) {
+      failRebindRemaining -= 1;
+      throw Object.assign(new Error("Simulated startup rebind LOCK_TIMEOUT"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+    }
+    return origRebind(...args);
+  };
+
+  const tabs2 = new Map();
+  const firstSaves2 = [];
+  const id2 = createSidebarLiveIdentityService({
+    store: store2,
+    sessionHistory: h.sessionHistory,
+    bootIdentity: "boot-r2-3-b",
+    getTabs: () => tabs2.values(),
+    getTabById: (id) => tabs2.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId || null,
+    onFirstSave: (tab, saved) => firstSaves2.push({ tabId: tab.id, saved }),
+    now: () => clock2,
+  });
+  const http2 = createSidebarOrganizationHttpService({
+    store: store2,
+    sessionHistory: h.sessionHistory,
+    identityService: id2,
+  });
+  const http2Put = (body) => {
+    const raw = JSON.stringify(body);
+    return http2.handlePut({ headers: { "content-type": "application/json" } }, raw, Buffer.byteLength(raw, "utf8"));
+  };
+  const http2Get = () => http2.handleGet(new URL("http://127.0.0.1/api/session-organization"));
+
+  const tabSaved2 = { id: "tab-ret-saved", createdAt: tabSaved1.createdAt, sessionFile: fileSaved, sessionId: "sess-ret-saved" };
+  const tabBlank2 = { id: "tab-ret-blank", createdAt: tabBlank1.createdAt };
+  const tabLater2 = { id: "tab-ret-later", createdAt: tabLater1.createdAt, sessionFile: fileLaterSaved, sessionId: "sess-ret-later" };
+  for (const tab of [tabSaved2, tabBlank2, tabLater2]) tabs2.set(tab.id, tab);
+  id2.initTabIdentity(tabSaved2, { restoredConversationKey: keySaved, restoredGeneration: 1, preserveUndecided: true });
+  id2.initTabIdentity(tabBlank2, { restoredConversationKey: keyBlank, restoredGeneration: 1, preserveUndecided: true });
+  id2.initTabIdentity(tabLater2, { restoredConversationKey: keyLater, restoredGeneration: 1, preserveUndecided: true });
+
+  // Startup rebind fails with LOCK_TIMEOUT (attempt 1).
+  await id2.reconcileStartupTabs([tabSaved2, tabBlank2, tabLater2], { restoredFromSupervisor: true });
+  assert.equal(rebindCalls, 1);
+  assert.equal(id2.targetForTab(tabSaved2).kind, "transient", "failed startup rebind must not split saved identity");
+
+  // Create a new unrelated boot-2 blank tab and pin it; it must survive the later rebind retry!
+  const tabNew2 = { id: "tab-new-boot2", createdAt: new Date(clock2).toISOString() };
+  tabs2.set(tabNew2.id, tabNew2);
+  id2.initTabIdentity(tabNew2);
+  const ctx2 = id2.publicContext();
+  const pinNew2 = await http2Put({
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    actions: [{ action: "pin", target: id2.targetForTab(tabNew2), expectedRevision: 0 }],
+  });
+  assert.equal(pinNew2.statusCode, 200);
+
+  // While rebind is still blocked:
+  // 1. Premature PUT on tabSaved2's saved identity returns 409 TARGET_BUSY (no split record).
+  const busySaved = await http2Put({
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    actions: [{ action: "settle", target: { kind: "saved", path: fileSaved, sessionId: "sess-ret-saved" }, expectedRevision: 0 }],
+  });
+  assert.equal(busySaved.statusCode, 409);
+  assert.equal(busySaved.payload.data.results[0].code, "TARGET_BUSY");
+
+  // 2. PUT on tabBlank2's boot-2 transient returns 409 TARGET_BUSY (not permanent STALE_IDENTITY).
+  const busyBlank = await http2Put({
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    actions: [{ action: "unpin", target: id2.targetForTab(tabBlank2), expectedRevision: 1 }],
+  });
+  assert.equal(busyBlank.statusCode, 409);
+  assert.equal(busyBlank.payload.data.results[0].code, "TARGET_BUSY");
+
+  // 3. Repeated reconciliations are bounded (no busy loop).
+  for (let i = 0; i < 10; i += 1) {
+    const r = await id2.reconcileTabIdentity(tabSaved2);
+    assert.notEqual(r.code, "STALE_IDENTITY", "must never fail with STALE_IDENTITY against old-boot stored transient");
+    assert.equal(r.pending, true);
+  }
+  assert.equal(rebindCalls, 5, "startup rebind retries must be bounded by attempt cap within cooldown");
+
+  // Before lock clears, tabLater2 saves its first file on disk (blank -> saved transition while rebind pending!).
+  await writeFile(fileLaterSaved, makeSessionContent({ id: "sess-ret-later", cwd: h.projectDir }));
+
+  // Lock clears and cooldown elapses -> ordinary reconcileTabIdentity converges ALL retained tabs cleanly!
+  failRebindRemaining = 0;
+  clock2 += 10_000;
+  const converged = await id2.reconcileTabIdentity(tabSaved2);
+  assert.equal(converged.ok, true);
+  assert.equal(converged.promoted, true);
+  assert.equal(id2.targetForTab(tabSaved2).kind, "saved");
+  assert.equal(id2.targetForTab(tabSaved2).sessionId, "sess-ret-saved");
+  assert.equal(id2.targetForTab(tabLater2).kind, "saved");
+  assert.equal(id2.targetForTab(tabLater2).sessionId, "sess-ret-later");
+  assert.ok(firstSaves2.some((ev) => ev.tabId === "tab-ret-later" && ev.saved.sessionId === "sess-ret-later"));
+
+  const snap2 = await http2Get();
+  assert.equal(snap2.statusCode, 200);
+  const recs2 = snap2.payload.data.records;
+  assert.equal(recs2.find((r) => r.kind === "saved" && r.sessionId === "sess-ret-saved")?.pinOrder, 1);
+  assert.equal(recs2.find((r) => r.kind === "transient" && r.token === keyBlank)?.boot, "boot-r2-3-b");
+  assert.equal(recs2.find((r) => r.kind === "transient" && r.token === keyBlank)?.pinOrder, 2);
+  assert.equal(recs2.find((r) => r.kind === "saved" && r.sessionId === "sess-ret-later")?.pinOrder, 3);
+  assert.equal(recs2.some((r) => r.token === keyOrphan), false, "unmatched old-boot orphan must be dropped on convergence");
+  assert.equal(recs2.find((r) => r.kind === "saved" && r.sessionId === "sess-ret-unrelated")?.pinOrder, 5, "unrelated saved record preserved");
+  assert.ok(recs2.some((r) => r.kind === "transient" && r.token === id2.targetForTab(tabNew2).token && r.boot === "boot-r2-3-b"), "new boot-2 tab preserved");
+
+  // Subsequent HTTP PUT on rebound blank tab2 and promoted saved tab1 both succeed cleanly!
+  const unpinBlank2 = await http2Put({
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    actions: [{ action: "unpin", target: id2.targetForTab(tabBlank2), expectedRevision: 1 }],
+  });
+  assert.equal(unpinBlank2.statusCode, 200);
+  assert.equal(unpinBlank2.payload.data.results[0].record.pinOrder, null);
+
+  const savedRecRev = recs2.find((r) => r.kind === "saved" && r.sessionId === "sess-ret-saved").revision;
+  const unpinSaved2 = await http2Put({
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    actions: [{ action: "unpin", target: id2.targetForTab(tabSaved2), expectedRevision: savedRecRev }],
+  });
+  assert.equal(unpinSaved2.statusCode, 200);
+  assert.equal(unpinSaved2.payload.data.results[0].record.pinOrder, null);
+
+  // Activation change while startup rebind is pending must abort and clear pending rebind without touching store.
+  const store3 = createSidebarOrganizationStore({
+    agentDir: h.agentDir,
+    profileDir: h.agentDir,
+    sessionRoot: h.sessionsDir,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-r2-3-c",
+    now: () => clock2,
+  });
+  await store3.open();
+  let store3RebindCalls = 0;
+  store3.rebindRetainedTabs = async () => {
+    store3RebindCalls += 1;
+    throw Object.assign(new Error("Simulated LOCK_TIMEOUT"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+  };
+  const tabs3 = new Map();
+  const id3 = createSidebarLiveIdentityService({
+    store: store3,
+    sessionHistory: h.sessionHistory,
+    bootIdentity: "boot-r2-3-c",
+    getTabs: () => tabs3.values(),
+    getTabById: (id) => tabs3.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId || null,
+    now: () => clock2,
+  });
+  const tabBlank3 = { id: "tab-ret-blank", createdAt: tabBlank1.createdAt };
+  tabs3.set(tabBlank3.id, tabBlank3);
+  id3.initTabIdentity(tabBlank3, { restoredConversationKey: keyBlank, restoredGeneration: 1, preserveUndecided: true });
+  await id3.reconcileStartupTabs([tabBlank3], { restoredFromSupervisor: true });
+  assert.equal(store3RebindCalls, 1);
+
+  const origStatus3 = store3.getStatus;
+  store3.getStatus = () => ({ ...origStatus3(), activationGeneration: origStatus3().activationGeneration + 1 });
+  const staleAct3 = await id3.reconcileTabIdentity(tabBlank3);
+  store3.getStatus = origStatus3;
+  assert.equal(staleAct3.ok, false);
+  assert.equal(staleAct3.reason, "stale_activation");
+  assert.equal(store3RebindCalls, 1, "stale activation must not call rebindRetainedTabs again");
+
+  // Degraded read-only store at startup still permits retained saved and blank tabs without crashing or busy-looping.
+  const degDir = await makeTempDir("webui-sidebar-rebind-deg-");
+  t.after(() => rm(degDir, { recursive: true, force: true }));
+  const degAgent = path.join(degDir, "agent");
+  const degSessions = path.join(degDir, "sessions");
+  const degProject = path.join(degDir, "project");
+  await mkdir(degAgent, { recursive: true });
+  await mkdir(degSessions, { recursive: true });
+  await mkdir(degProject, { recursive: true });
+  const degStore = createSidebarOrganizationStore({
+    agentDir: degAgent,
+    profileDir: degAgent,
+    sessionRoot: degSessions,
+    customDir: true,
+    agent: "pi",
+    bootIdentity: "boot-deg-rebind",
+  });
+  await mkdir(path.dirname(degStore.getStatus().storageFile), { recursive: true });
+  await writeFile(degStore.getStatus().storageFile, "{corrupt json\n", "utf8");
+  await degStore.open();
+  assert.equal(degStore.getStatus().readOnly, true);
+  const degHistory = createSessionHistory({ root: degSessions, customDir: degSessions, findOpen: () => null, resume: () => null });
+  const degTabs = new Map();
+  const degFirstSaves = [];
+  const degId = createSidebarLiveIdentityService({
+    store: degStore,
+    sessionHistory: degHistory,
+    bootIdentity: "boot-deg-rebind",
+    getTabs: () => degTabs.values(),
+    getTabById: (id) => degTabs.get(id) || null,
+    tabSessionFile: (tab) => tab.sessionFile,
+    tabSessionId: (tab) => tab.sessionId || null,
+    onFirstSave: (tab, saved) => degFirstSaves.push({ tabId: tab.id, saved }),
+  });
+  const degFileSaved = path.join(degSessions, "deg-ret-saved.jsonl");
+  const degFileBlank = path.join(degSessions, "deg-ret-blank.jsonl");
+  await writeFile(degFileSaved, makeSessionContent({ id: "sess-deg-ret-saved", cwd: degProject }));
+  const degTabSaved = { id: "tab-deg-saved", createdAt: new Date().toISOString(), sessionFile: degFileSaved, sessionId: "sess-deg-ret-saved" };
+  const degTabBlank = { id: "tab-deg-blank", createdAt: new Date().toISOString(), sessionFile: degFileBlank, sessionId: "sess-deg-ret-blank" };
+  degTabs.set(degTabSaved.id, degTabSaved);
+  degTabs.set(degTabBlank.id, degTabBlank);
+  degId.initTabIdentity(degTabSaved, { restoredConversationKey: "deg-tok-1", restoredGeneration: 1 });
+  degId.initTabIdentity(degTabBlank, { restoredConversationKey: "deg-tok-2", restoredGeneration: 1 });
+  await degId.reconcileStartupTabs([degTabSaved, degTabBlank], { restoredFromSupervisor: true });
+  assert.equal(degId.targetForTab(degTabSaved).kind, "saved");
+  assert.equal(degId.targetForTab(degTabBlank).kind, "transient");
+  await writeFile(degFileBlank, makeSessionContent({ id: "sess-deg-ret-blank", cwd: degProject }));
+  const degBlankRes = await degId.reconcileTabIdentity(degTabBlank);
+  assert.equal(degBlankRes.ok, true);
+  assert.equal(degId.targetForTab(degTabBlank).kind, "saved");
+  assert.equal(degFirstSaves.length, 1);
+});
