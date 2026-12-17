@@ -239,6 +239,7 @@ export function createSidebarLiveIdentityService({
       generation,
       transient,
       saved,
+      promotedFromToken: saved && cleanedKey ? cleanedKey : null,
       pendingPromotion: null,
       firstSaveNotified: Boolean(saved),
       unresolved: false,
@@ -271,6 +272,12 @@ export function createSidebarLiveIdentityService({
 
   function targetForTab(tab) {
     return stripWireTarget(internalTargetForTab(tab));
+  }
+
+  function promotedFromTokenForTab(tab) {
+    const state = identities.get(tab);
+    if (!state || state.unresolved || !state.saved || !state.promotedFromToken) return null;
+    return state.promotedFromToken;
   }
 
   /**
@@ -1068,6 +1075,7 @@ export function createSidebarLiveIdentityService({
         return { ok: false, promoted: false, pending: true, code: "STORE_READ_ONLY", target: targetForTab(tab) };
       }
       state.saved = savedTarget;
+      state.promotedFromToken = transientBefore.token;
       state.pendingPromotion = null;
       state.unresolved = false;
       onScheduleSupervisorMetadata(tab);
@@ -1139,6 +1147,7 @@ export function createSidebarLiveIdentityService({
       }
 
       state.saved = savedTarget;
+      state.promotedFromToken = transientBefore.token;
       state.unresolved = false;
       notifyFirstSaveOnce(tab, state, savedTarget);
       onScheduleSupervisorMetadata(tab);
@@ -1474,6 +1483,7 @@ export function createSidebarLiveIdentityService({
           generation: state.generation,
         });
         state.saved = null;
+        state.promotedFromToken = null;
         state.pendingPromotion = null;
         state.firstSaveNotified = false;
         state.hadConversationKey = false;
@@ -1830,6 +1840,9 @@ export function createSidebarLiveIdentityService({
       internalTarget,
       transient: stripWireTarget(state.transient),
       saved: stripWireTarget(state.saved),
+      promotedFromToken: state.saved && !state.unresolved ? state.promotedFromToken : null,
+      replacedSavedKey: state.replacedSavedKey || null,
+      tabActivation: state.activation ? { ...state.activation } : null,
       activation: getCurrentActivation(),
       activity: currentActivityForTab(tab),
     };
@@ -1852,6 +1865,7 @@ export function createSidebarLiveIdentityService({
     supervisorMetadataFields,
     internalTargetForTab,
     targetForTab,
+    promotedFromTokenForTab,
     currentActivityForTab,
     currentActivityForTarget,
     findLiveTabForTarget,

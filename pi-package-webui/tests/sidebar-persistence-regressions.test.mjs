@@ -1819,3 +1819,73 @@ test("Sol R2-2B: concurrent stores check current locked pendingNamedSave, serial
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("Undo post-await recheck: visibility, retirement, activation, and sync pre-launch revision guards", async () => {
+  const { root, agentDir, sessionRoot, workspacesFile } = await makeFixture();
+  try {
+    const store = createSidebarOrganizationStore({ agentDir, sessionRoot, workspacesFile, bootIdentity: "boot-1" });
+    await store.open();
+    const st = store.getStatus();
+    const sTarget = saved(sessionRoot, "undo-race.jsonl", "sid-undo-race");
+
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: sTarget, expectedRevision: 0 }],
+    });
+    const closed = await store.recordCloseSettlement({ targets: [sTarget], reason: "close" });
+    const ticket = closed.undoTickets[0];
+
+    // Supersede revision after close so UNDO_SUPERSEDED would trigger if visibility/retirement didn't gate it.
+    await store.applyActions({
+      boot: "boot-1",
+      catalogId: store.catalogId,
+      workspaceId: st.workspaceId,
+      activationGeneration: st.activationGeneration,
+      actions: [{ action: "pin", target: sTarget, expectedRevision: ticket.postCloseRevision }],
+    });
+
+    // 1. Visibility flips to hidden DURING await verifyIdentity -> post-await recheck must return TARGET_UNAVAILABLE without currentState.
+    let hiddenKeys = [];
+    const becameHidden = await store.validateUndoReopen({
+      undoTicket: ticket,
+      getHiddenPathKeys: () => hiddenKeys,
+      verifyIdentity: async () => {
+        hiddenKeys = [sTarget.path];
+        return { ok: true };
+      },
+    });
+    assert.equal(becameHidden.ok, false);
+    assert.equal(becameHidden.code, "TARGET_UNAVAILABLE");
+    assert.equal(becameHidden.currentState, undefined, "hidden post-await recheck must never expose currentState");
+
+    // 2. Sync beforeLaunch guard enforces hidden-before-superseded AND revision guard synchronously.
+    const syncHidden = store.validateUndoReopenSync({ undoTicket: ticket, hiddenPathKeys: [sTarget.path] });
+    assert.equal(syncHidden.ok, false);
+    assert.equal(syncHidden.code, "TARGET_UNAVAILABLE");
+    assert.equal(syncHidden.currentState, undefined);
+
+    const syncSuperseded = store.validateUndoReopenSync({ undoTicket: ticket, hiddenPathKeys: [] });
+    assert.equal(syncSuperseded.ok, false);
+    assert.equal(syncSuperseded.code, "UNDO_SUPERSEDED");
+    assert.ok(syncSuperseded.currentState?.pinOrder > 0);
+
+    // 3. Activation switch DURING await verifyIdentity -> post-await recheck returns STALE_ACTIVATION/UNDO_UNAVAILABLE without currentState.
+    const actChanged = await store.validateUndoReopen({
+      undoTicket: ticket,
+      getHiddenPathKeys: () => [],
+      verifyIdentity: async () => {
+        const sw = await store.stageWorkspaceSwitch({ targetKind: "new_workspace" });
+        await store.commitWorkspaceSwitch(sw.switchId);
+        return { ok: true };
+      },
+    });
+    assert.equal(actChanged.ok, false);
+    assert.ok(actChanged.code === "UNDO_UNAVAILABLE" || actChanged.code === "STALE_ACTIVATION");
+    assert.equal(actChanged.currentState, undefined);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

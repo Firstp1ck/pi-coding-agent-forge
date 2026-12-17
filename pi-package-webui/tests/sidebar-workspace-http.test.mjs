@@ -186,10 +186,14 @@ async function createCoordinatorHarness(t, {
   customDir = true,
   failStopTabIds = new Set(),
   renameTabIdOnRestore = false,
+  existingDir = null,
+  onStopTab = null,
   testHooks = {},
 } = {}) {
-  const dir = await makeScratchDir("pi-ws-coord-");
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const dir = existingDir || await makeScratchDir("pi-ws-coord-");
+  if (!existingDir) {
+    t.after(() => rm(dir, { recursive: true, force: true }));
+  }
   const agentDir = path.join(dir, "agent");
   const sessionsDir = path.join(dir, "sessions");
   const projectDir = path.join(dir, "project");
@@ -297,7 +301,9 @@ async function createCoordinatorHarness(t, {
     tabs.set(tab.id, tab);
     identity.initTabIdentity(tab, {
       restoredConversationKey: props.restoredConversationKey || null,
-      verifiedSaved: props.verifiedSaved || (tab.sessionFile && tab.sessionId ? { path: tab.sessionFile, sessionId: tab.sessionId } : null),
+      verifiedSaved: Object.hasOwn(props, "verifiedSaved")
+        ? props.verifiedSaved
+        : (tab.sessionFile && tab.sessionId ? { path: tab.sessionFile, sessionId: tab.sessionId } : null),
     });
     return tab;
   }
@@ -312,16 +318,20 @@ async function createCoordinatorHarness(t, {
     agentDir,
     getTabs: () => [...tabs.values()],
     getTabById: (id) => tabs.get(id) || null,
-    listTabs: () => [...tabs.values()].map((tab) => ({
-      id: tab.id,
-      index: tab.index,
-      title: tab.title,
-      cwd: tab.cwd,
-      sessionFile: tab.sessionFile,
-      sessionId: tab.sessionId,
-      organizationTarget: identity.targetForTab(tab),
-      actionToken: issueToken(tab),
-    })),
+    listTabs: () => [...tabs.values()].map((tab) => {
+      const promotedFromToken = identity.promotedFromTokenForTab(tab);
+      return {
+        id: tab.id,
+        index: tab.index,
+        title: tab.title,
+        cwd: tab.cwd,
+        sessionFile: tab.sessionFile,
+        sessionId: tab.sessionId,
+        organizationTarget: identity.targetForTab(tab),
+        ...(promotedFromToken ? { organizationPromotedFromToken: promotedFromToken } : {}),
+        actionToken: issueToken(tab),
+      };
+    }),
     firstTabId: () => tabs.values().next().value?.id || null,
     currentSessionState: async (tab) => ({ sessionFile: tab.sessionFile, sessionId: tab.sessionId }),
     tabSessionPathKey: (tab) => (tab.sessionFile ? sessionPathKey(tab.sessionFile) : ""),
@@ -341,10 +351,24 @@ async function createCoordinatorHarness(t, {
           failed.push({ id, message: `Simulated stop failure for ${tab.title}` });
           continue;
         }
+        const preStopIdentity = identity.captureTabIdentitySnapshot(tab);
+        const preStopSessionFile = tab.sessionFile || null;
+        const preStopSessionId = tab.sessionId || null;
+        await onStopTab?.(tab, { reason, preStopIdentity });
         events.push({ type: "webui_tab_closing", tabId: tab.id, tabTitle: tab.title, reason });
         identity.clearTab(tab);
         tabs.delete(id);
-        closed.push({ id: tab.id, closedSessionFile: tab.sessionFile });
+        closed.push({
+          id: tab.id,
+          closedSessionFile: tab.sessionFile,
+          closedLifecycle: {
+            tabId: tab.id,
+            reason,
+            preStopIdentity,
+            preStopSessionFile,
+            preStopSessionId,
+          },
+        });
         if (tab.sessionFile) closedSessions.push({ id: tab.id, sessionPath: tab.sessionFile });
       }
       return { closed, closedSessions, failed };
@@ -1429,6 +1453,7 @@ child.on("exit", (code) => process.exit(code ?? 0));
     assert.equal(res.status, 503, `${label} must return 503 during switch, got ${res.status}`);
     assert.equal(res.json?.code, "WORKSPACE_SWITCH_IN_PROGRESS", `${label} must report WORKSPACE_SWITCH_IN_PROGRESS`);
   }
+  assert.equal(tabsDuring.json?.data?.retryable, true, "GET /api/tabs 503 during switch must be marked retryable");
 
   // All competing mutations return 409 WORKSPACE_SWITCH_IN_PROGRESS!
   for (const [label, res] of [
@@ -1453,4 +1478,887 @@ child.on("exit", (code) => process.exit(code ?? 0));
   const afterReconnect = await slowSrv.jsonFetch("/api/tabs");
   assert.equal(afterReconnect.status, 200);
   assert.equal(afterReconnect.json.data.organization.activationGeneration, org0.activationGeneration + 1);
+});
+
+test("coordinator: exit-flushed saved conversation promotes staged outgoing member + pin/placement/composer continuity before commit, rejects path-only and replacement, and handles partial stop + promotion failures", async (t) => {
+  let preCommitDiskDoc = null;
+  const failStopTabIds = new Set();
+  const flushActions = new Map();
+
+  const h = await createCoordinatorHarness(t, {
+    renameTabIdOnRestore: true,
+    failStopTabIds,
+    onStopTab: async (tab) => {
+      const fn = flushActions.get(tab.id);
+      if (fn) await fn(tab);
+    },
+    testHooks: {
+      beforeCommitSwitch: async () => {
+        preCommitDiskDoc = JSON.parse(await readFile(h.store.storageFile, "utf8"));
+      },
+    },
+  });
+
+  // Save an empty target workspace to switch to.
+  const targetWs = await h.workspaceSvc.saveWorkspace({
+    name: "Empty Target",
+    hasLocalDraftsHint: true,
+  });
+
+  // 1. Exit-flushed unsaved tab (pre-stop file + sessionId known, file does NOT exist yet on disk!).
+  const flushFile = path.join(h.sessionsDir, "exit-flush.jsonl");
+  const tFlush = h.addLiveTab({
+    id: "t-flush",
+    title: "Exit Flushed",
+    sessionFile: flushFile,
+    sessionId: "sid-flush-1",
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  await h.identity.recordNewLiveTab(tFlush);
+  const flushTarget = h.identity.targetForTab(tFlush);
+  assert.equal(flushTarget.kind, "transient");
+  const flushToken = flushTarget.token;
+
+  // Pin tFlush while it is still transient.
+  const ctx0 = h.identity.publicContext();
+  const pinRes = await h.store.applyActions({
+    boot: ctx0.boot,
+    catalogId: ctx0.catalogId,
+    workspaceId: ctx0.workspaceId,
+    activationGeneration: ctx0.activationGeneration,
+    actions: [{ action: "pin", target: flushTarget, expectedRevision: 1 }],
+  });
+  assert.equal(pinRes.ok, true);
+  assert.equal(pinRes.results[0].record.pinOrder, 1);
+
+  // 2. Path-only unsaved tab (has sessionFile, NO sessionId) -> MUST NEVER bind by path alone!
+  const pathOnlyFile = path.join(h.sessionsDir, "path-only.jsonl");
+  const tPathOnly = h.addLiveTab({
+    id: "t-path-only",
+    title: "Path Only",
+    sessionFile: pathOnlyFile,
+    sessionId: null,
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  await h.identity.recordNewLiveTab(tPathOnly);
+  const pathOnlyToken = h.identity.targetForTab(tPathOnly).token;
+
+  // 3. Replacement-at-path unsaved tab (pre-stop sessionId "sid-orig", replacement file has "sid-evil") -> MUST NEVER bind!
+  const replacedFile = path.join(h.sessionsDir, "replaced-on-exit.jsonl");
+  const tReplaced = h.addLiveTab({
+    id: "t-replaced",
+    title: "Replaced On Exit",
+    sessionFile: replacedFile,
+    sessionId: "sid-orig",
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  await h.identity.recordNewLiveTab(tReplaced);
+  const replacedToken = h.identity.targetForTab(tReplaced).token;
+
+  flushActions.set("t-flush", async () => {
+    await writeFile(flushFile, sessionLines({ id: "sid-flush-1", cwd: h.projectDir, name: "Exit Flushed" }));
+  });
+  flushActions.set("t-path-only", async () => {
+    await writeFile(pathOnlyFile, sessionLines({ id: "sid-path-only", cwd: h.projectDir, name: "Path Only" }));
+  });
+  flushActions.set("t-replaced", async () => {
+    await writeFile(replacedFile, sessionLines({ id: "sid-evil", cwd: h.projectDir, name: "Evil Replacement" }));
+  });
+
+  const ctx1 = h.identity.publicContext();
+  const switchRes = await h.workspaceSvc.loadWorkspace(targetWs.workspace.id, {
+    boot: ctx1.boot,
+    catalogId: ctx1.catalogId,
+    workspaceId: ctx1.workspaceId,
+    activationGeneration: ctx1.activationGeneration,
+    groups: [{ title: "Exit Group", tabIds: ["t-flush", "t-path-only", "t-replaced"] }],
+    activeTabId: "t-flush",
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [
+      { id: "t-flush", actionToken: h.issueToken(tFlush) },
+      { id: "t-path-only", actionToken: h.issueToken(tPathOnly) },
+      { id: "t-replaced", actionToken: h.issueToken(tReplaced) },
+    ],
+  });
+
+  // Persisted BEFORE commitWorkspaceSwitch!
+  assert.ok(preCommitDiskDoc?.pendingSwitch?.stagedAutomaticDraft, "pendingSwitch must persist promoted stagedAutomaticDraft before commit");
+  const preCommitFlushMember = preCommitDiskDoc.pendingSwitch.stagedAutomaticDraft.snapshot.openMembers.find((m) => m.id === "t-flush");
+  assert.equal(preCommitFlushMember.sessionId, "sid-flush-1", "t-flush must be promoted on disk before commit");
+  assert.equal(preCommitFlushMember.liveToken, flushToken, "promoted member retains liveToken for private composer continuity");
+  const preCommitPathOnly = preCommitDiskDoc.pendingSwitch.stagedAutomaticDraft.snapshot.openMembers.find((m) => m.id === "t-path-only");
+  assert.equal(preCommitPathOnly.sessionId, undefined, "path-only tab must never bind by path alone");
+  const preCommitReplaced = preCommitDiskDoc.pendingSwitch.stagedAutomaticDraft.snapshot.openMembers.find((m) => m.id === "t-replaced");
+  assert.equal(preCommitReplaced.sessionId, undefined, "replacement file with different sessionId must never bind");
+
+  assert.equal(switchRes.savedAutomaticDraft, true);
+  assert.equal(switchRes.outgoingPromotions?.length, 1);
+  assert.equal(switchRes.outgoingPromotions[0].tabId, "t-flush");
+  assert.equal(switchRes.outgoingPromotions[0].previousToken, flushToken);
+  assert.equal(switchRes.outgoingPromotions[0].target.sessionId, "sid-flush-1");
+
+  // Load Automatic draft and verify:
+  // - t-flush restores as the VERIFIED SAVED session (NOT a fresh blank session!)
+  // - retains pin + top placement on the saved record (no dead transient record!)
+  // - preserves restoredConversationKey + organizationPromotedFromToken for private composer continuity!
+  // - t-path-only and t-replaced stay unsaved (transient tokens preserved, no false binding!)
+  const ctx2 = h.identity.publicContext();
+  const restoredAuto = await h.workspaceSvc.loadWorkspace("automatic_draft", {
+    boot: ctx2.boot,
+    catalogId: ctx2.catalogId,
+    workspaceId: ctx2.workspaceId,
+    activationGeneration: ctx2.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+  });
+  const restoredFlushTab = restoredAuto.tabs.find((tab) => tab.organizationTarget?.kind === "saved" && tab.organizationTarget.sessionId === "sid-flush-1");
+  assert.ok(restoredFlushTab, "exit-flushed conversation must restore as verified saved session, not fresh blank");
+  assert.equal(restoredFlushTab.organizationPromotedFromToken, flushToken, "restored exit-flushed tab must preserve prior transient token for private composer continuity");
+  const flushLaunch = h.launchedHistory.find((entry) => entry.assignedId === restoredFlushTab.id);
+  assert.equal(flushLaunch?.sessionId, "sid-flush-1");
+  assert.equal(flushLaunch?.restoredConversationKey, flushToken);
+
+  const orgSnapAfterRestore = h.store.getSnapshot({ hiddenPathKeys: new Set() });
+  const savedFlushRec = orgSnapAfterRestore.records.find((r) => r.kind === "saved" && r.sessionId === "sid-flush-1");
+  assert.ok(savedFlushRec && savedFlushRec.place === "top" && savedFlushRec.pinOrder === 1, "pin and top placement must survive exit-flush promotion");
+  assert.equal(orgSnapAfterRestore.records.some((r) => r.kind === "transient" && r.token === flushToken), false, "promoted transient record must not linger");
+
+  const restoredPathOnlyTab = restoredAuto.tabs.find((tab) => tab.organizationTarget?.kind === "transient" && tab.organizationTarget.token === pathOnlyToken);
+  const restoredReplacedTab = restoredAuto.tabs.find((tab) => tab.organizationTarget?.kind === "transient" && tab.organizationTarget.token === replacedToken);
+  assert.ok(restoredPathOnlyTab, "path-only tab must stay unsaved");
+  assert.ok(restoredReplacedTab, "replacement-at-path tab must stay unsaved");
+
+  // 4. Partial stop failure: one tab stops and flushes on exit, second tab fails to stop.
+  //    Must promote stopped tab into BOTH activeWorkingCopy AND preserved automaticDraft!
+  h.tabs.clear();
+  flushActions.clear();
+  const partialFlushFile = path.join(h.sessionsDir, "partial-flush.jsonl");
+  const tPartialFlush = h.addLiveTab({
+    id: "t-partial-flush",
+    title: "Partial Flush",
+    sessionFile: partialFlushFile,
+    sessionId: "sid-partial-flush",
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  await h.identity.recordNewLiveTab(tPartialFlush);
+  const partialFlushTarget = h.identity.targetForTab(tPartialFlush);
+  const ctxP0 = h.identity.publicContext();
+  await h.store.applyActions({
+    boot: ctxP0.boot,
+    catalogId: ctxP0.catalogId,
+    workspaceId: ctxP0.workspaceId,
+    activationGeneration: ctxP0.activationGeneration,
+    actions: [{ action: "pin", target: partialFlushTarget, expectedRevision: 1 }],
+  });
+  const tStuck = h.addLiveTab({
+    id: "t-stuck",
+    title: "Stuck Tab",
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  failStopTabIds.add("t-stuck");
+  flushActions.set("t-partial-flush", async () => {
+    await writeFile(partialFlushFile, sessionLines({ id: "sid-partial-flush", cwd: h.projectDir, name: "Partial Flush" }));
+  });
+
+  const ctxP1 = h.identity.publicContext();
+  let partialErr = null;
+  try {
+    await h.workspaceSvc.loadWorkspace(targetWs.workspace.id, {
+      boot: ctxP1.boot,
+      catalogId: ctxP1.catalogId,
+      workspaceId: ctxP1.workspaceId,
+      activationGeneration: ctxP1.activationGeneration,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [
+        { id: "t-partial-flush", actionToken: h.issueToken(tPartialFlush) },
+        { id: "t-stuck", actionToken: h.issueToken(tStuck) },
+      ],
+    });
+  } catch (error) {
+    partialErr = error;
+  }
+  assert.ok(partialErr);
+  assert.equal(partialErr.statusCode, 500);
+  assert.equal(partialErr.code, "WORKSPACE_STOP_FAILED");
+  assert.deepEqual(partialErr.data.closedIds, ["t-partial-flush"]);
+  assert.equal(partialErr.data.savedAutomaticDraft, true);
+  assert.equal(partialErr.data.outgoingPromotions?.[0]?.target?.sessionId, "sid-partial-flush");
+  assert.ok(
+    h.store.getSnapshot({ hiddenPathKeys: new Set() }).records.some((r) => r.kind === "saved" && r.sessionId === "sid-partial-flush" && r.pinOrder > 0),
+    "activeWorkingCopy must retain promoted saved pin after partial stop failure",
+  );
+  failStopTabIds.clear();
+
+  // 5. Promotion persistence failure after all tabs stop must abort pendingSwitch cleanly instead of committing unpromoted draft or wedging!
+  h.tabs.clear();
+  flushActions.clear();
+  const promoFailFile = path.join(h.sessionsDir, "promo-fail.jsonl");
+  const tPromoFail = h.addLiveTab({
+    id: "t-promo-fail",
+    title: "Promo Fail",
+    sessionFile: promoFailFile,
+    sessionId: "sid-promo-fail",
+    conversationStarted: false,
+    verifiedSaved: null,
+  });
+  await h.identity.recordNewLiveTab(tPromoFail);
+  flushActions.set("t-promo-fail", async () => {
+    await writeFile(promoFailFile, sessionLines({ id: "sid-promo-fail", cwd: h.projectDir, name: "Promo Fail" }));
+  });
+  const origPromote = h.store.promotePendingSwitchOutgoingMembers;
+  h.store.promotePendingSwitchOutgoingMembers = async () => {
+    throw Object.assign(new Error("Simulated lock timeout during promotion"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+  };
+  const ctxPF = h.identity.publicContext();
+  let promoFailErr = null;
+  try {
+    await h.workspaceSvc.loadWorkspace(targetWs.workspace.id, {
+      boot: ctxPF.boot,
+      catalogId: ctxPF.catalogId,
+      workspaceId: ctxPF.workspaceId,
+      activationGeneration: ctxPF.activationGeneration,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [{ id: "t-promo-fail", actionToken: h.issueToken(tPromoFail) }],
+    });
+  } catch (error) {
+    promoFailErr = error;
+  } finally {
+    h.store.promotePendingSwitchOutgoingMembers = origPromote;
+  }
+  assert.ok(promoFailErr);
+  assert.equal(promoFailErr.statusCode, 503);
+  assert.equal(promoFailErr.code, "LOCK_TIMEOUT");
+  assert.deepEqual(promoFailErr.data.closedIds, ["t-promo-fail"]);
+  assert.equal(h.identity.publicContext().activationGeneration, ctxPF.activationGeneration, "failed promotion must not commit unpromoted switch");
+  // Verify pendingSwitch was aborted cleanly (subsequent save/switch is not wedged by SWITCH_IN_PROGRESS).
+  const notWedged = await h.workspaceSvc.loadWorkspace(targetWs.workspace.id, {
+    boot: ctxPF.boot,
+    catalogId: ctxPF.catalogId,
+    workspaceId: ctxPF.workspaceId,
+    activationGeneration: ctxPF.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+  });
+  assert.equal(notWedged.organization.activationGeneration, ctxPF.activationGeneration + 1);
+});
+
+test("coordinator: GET /api/tabs readConsistentTabsSnapshot rejects in-flight, completed A->B, and completed A->B->A switches with retryable 503, and builds authoritative workspaceLayout", async (t) => {
+  const h = await createCoordinatorHarness(t, { renameTabIdOnRestore: true });
+
+  const s1 = path.join(h.sessionsDir, "layout-1.jsonl");
+  const s2 = path.join(h.sessionsDir, "layout-2.jsonl");
+  const sHidden = path.join(h.sessionsDir, "layout-hidden.jsonl");
+  const missingCwd = path.join(h.dir, "vanished-folder");
+  await mkdir(missingCwd, { recursive: true });
+  await writeFile(s1, sessionLines({ id: "sid-layout-1", cwd: h.projectDir, name: "Layout 1" }));
+  await writeFile(s2, sessionLines({ id: "sid-layout-2", cwd: h.projectDir, name: "Layout 2" }));
+  await writeFile(sHidden, sessionLines({ id: "sid-layout-hidden", cwd: missingCwd, name: "Hidden Layout" }));
+  await delay(30);
+
+  const tab1 = h.addLiveTab({ id: "orig-1", sessionFile: s1, sessionId: "sid-layout-1", title: "L1" });
+  const tab2 = h.addLiveTab({ id: "orig-2", sessionFile: s2, sessionId: "sid-layout-2", title: "L2" });
+  const tabHidden = h.addLiveTab({ id: "orig-hidden", sessionFile: sHidden, sessionId: "sid-layout-hidden", title: "Hidden" });
+
+  const org0 = h.identity.publicContext();
+  const savedA = await h.workspaceSvc.saveWorkspace({
+    boot: org0.boot,
+    catalogId: org0.catalogId,
+    workspaceId: org0.workspaceId,
+    activationGeneration: org0.activationGeneration,
+    name: "WS-A",
+    groups: [{ title: "Alpha", tabIds: ["orig-1", "orig-2", "orig-hidden"] }],
+    activeTabId: "orig-2",
+  });
+  const savedB = await h.workspaceSvc.saveWorkspace({
+    boot: org0.boot,
+    catalogId: org0.catalogId,
+    workspaceId: org0.workspaceId,
+    activationGeneration: org0.activationGeneration,
+    name: "WS-B",
+    groups: [{ title: "Beta", tabIds: ["orig-1"] }],
+    activeTabId: "orig-1",
+  });
+
+  // Delete missingCwd so sHidden becomes hidden on restore!
+  await rm(missingCwd, { recursive: true, force: true });
+
+  // 0. Race: switch STARTS and is STILL in progress when readConsistentTabsSnapshot finishes awaiting!
+  const inFlightSwitchGate = createDeferred();
+  const inFlightSwitchEntered = createDeferred();
+  const hInFlight = await createCoordinatorHarness(t, {
+    testHooks: {
+      beforeStopTabs: async () => {
+        inFlightSwitchEntered.resolve();
+        await inFlightSwitchGate.promise;
+      },
+    },
+  });
+  const tIf = hInFlight.addLiveTab({ id: "t-if", sessionFile: s1, sessionId: "sid-layout-1", title: "IF" });
+  const wsIf = await hInFlight.workspaceSvc.saveWorkspace({ name: "IF Target", hasLocalDraftsHint: true });
+  const pauseIf = createDeferred();
+  const enteredIf = createDeferred();
+  const readWhileSwitchInFlight = hInFlight.workspaceSvc.readConsistentTabsSnapshot(async () => {
+    enteredIf.resolve();
+    await pauseIf.promise;
+    return [{ id: tIf.id }];
+  });
+  await enteredIf.promise;
+  const ctxIf = hInFlight.identity.publicContext();
+  const swIfPromise = hInFlight.workspaceSvc.loadWorkspace(wsIf.workspace.id, {
+    boot: ctxIf.boot,
+    catalogId: ctxIf.catalogId,
+    workspaceId: ctxIf.workspaceId,
+    activationGeneration: ctxIf.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [{ id: tIf.id, actionToken: hInFlight.issueToken(tIf) }],
+  });
+  await inFlightSwitchEntered.promise;
+  pauseIf.resolve();
+  await assert.rejects(
+    readWhileSwitchInFlight,
+    (err) => err?.statusCode === 503 && err?.code === "WORKSPACE_SWITCH_IN_PROGRESS" && err?.data?.retryable === true,
+    "in-flight switch started during reconciliation await must reject with retryable 503",
+  );
+  inFlightSwitchGate.resolve();
+  await swIfPromise;
+
+  // 1. Race: switch A -> B finishes COMPLETELY while readConsistentTabsSnapshot awaits reconciliation!
+  const pauseAB = createDeferred();
+  const enteredAB = createDeferred();
+  const readDuringAB = h.workspaceSvc.readConsistentTabsSnapshot(async () => {
+    enteredAB.resolve();
+    await pauseAB.promise;
+    return [...h.tabs.values()].map((tab) => ({ id: tab.id }));
+  });
+  await enteredAB.promise;
+  const ctxBeforeB = h.identity.publicContext();
+  const loadB = await h.workspaceSvc.loadWorkspace(savedB.workspace.id, {
+    boot: ctxBeforeB.boot,
+    catalogId: ctxBeforeB.catalogId,
+    workspaceId: ctxBeforeB.workspaceId,
+    activationGeneration: ctxBeforeB.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: [
+      { id: tab1.id, actionToken: h.issueToken(tab1) },
+      { id: tab2.id, actionToken: h.issueToken(tab2) },
+      { id: tabHidden.id, actionToken: h.issueToken(tabHidden) },
+    ],
+  });
+  pauseAB.resolve();
+  await assert.rejects(
+    readDuringAB,
+    (err) => err?.statusCode === 503 && err?.code === "WORKSPACE_SWITCH_IN_PROGRESS" && err?.data?.retryable === true,
+    "completed A->B switch during reconciliation await must reject with retryable 503",
+  );
+
+  // 2. Race: A -> B -> A (same workspaceId!) finishes while readConsistentTabsSnapshot awaits reconciliation!
+  //    First load WS-A, then run B -> A cycle during reconciliation.
+  const ctxInB = h.identity.publicContext();
+  const loadA1 = await h.workspaceSvc.loadWorkspace(savedA.workspace.id, {
+    boot: ctxInB.boot,
+    catalogId: ctxInB.catalogId,
+    workspaceId: ctxInB.workspaceId,
+    activationGeneration: ctxInB.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: loadB.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+  });
+  const wsAId = loadA1.organization.workspaceId;
+
+  // Verify authoritative workspaceLayout on WS-A matches webui_workspace_loaded EXACTLY
+  // and excludes hidden/skipped orig-hidden without leaking paths or private data!
+  const snapA1 = await h.workspaceSvc.readConsistentTabsSnapshot(async () => loadA1.tabs);
+  assert.deepEqual(Object.keys(snapA1.workspaceLayout).sort(), [
+    "activationGeneration",
+    "activeTabId",
+    "groups",
+    "idMap",
+    "workspaceId",
+  ]);
+  assert.equal(snapA1.workspaceLayout.workspaceId, wsAId);
+  assert.equal(snapA1.workspaceLayout.activationGeneration, loadA1.organization.activationGeneration);
+  assert.deepEqual(snapA1.workspaceLayout.idMap, loadA1.idMap);
+  assert.deepEqual(snapA1.workspaceLayout.groups, loadA1.groups);
+  assert.equal(snapA1.workspaceLayout.activeTabId, loadA1.activeTabId);
+  assert.equal(Object.hasOwn(snapA1.workspaceLayout.idMap, "orig-hidden"), false, "hidden/skipped member must not appear in idMap");
+  assert.equal(JSON.stringify(snapA1.workspaceLayout).includes("layout-hidden"), false, "no hidden path may appear in workspaceLayout");
+  assert.equal(JSON.stringify(snapA1.workspaceLayout).includes(h.sessionsDir), false, "no session path may appear in workspaceLayout");
+
+  // Now run A -> B -> A while readConsistentTabsSnapshot is paused!
+  const pauseABA = createDeferred();
+  const enteredABA = createDeferred();
+  const readDuringABA = h.workspaceSvc.readConsistentTabsSnapshot(async () => {
+    enteredABA.resolve();
+    await pauseABA.promise;
+    return [...h.tabs.values()].map((tab) => ({ id: tab.id }));
+  });
+  await enteredABA.promise;
+  const ctxA1 = h.identity.publicContext();
+  const loadB2 = await h.workspaceSvc.loadWorkspace(savedB.workspace.id, {
+    boot: ctxA1.boot,
+    catalogId: ctxA1.catalogId,
+    workspaceId: ctxA1.workspaceId,
+    activationGeneration: ctxA1.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: loadA1.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+  });
+  const ctxB2 = h.identity.publicContext();
+  const loadA2 = await h.workspaceSvc.loadWorkspace(savedA.workspace.id, {
+    boot: ctxB2.boot,
+    catalogId: ctxB2.catalogId,
+    workspaceId: ctxB2.workspaceId,
+    activationGeneration: ctxB2.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: loadB2.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+  });
+  assert.equal(loadA2.organization.workspaceId, wsAId, "returned to same workspaceId A");
+  assert.ok(loadA2.organization.activationGeneration > ctxA1.activationGeneration);
+  pauseABA.resolve();
+  await assert.rejects(
+    readDuringABA,
+    (err) => err?.statusCode === 503 && err?.code === "WORKSPACE_SWITCH_IN_PROGRESS" && err?.data?.retryable === true,
+    "completed A->B->A switch during reconciliation await must reject with retryable 503",
+  );
+
+  // 3. Closing or in-place replacing (/clone) a restored tab removes it from workspaceLayout!
+  const restoredTab2Id = loadA2.idMap["orig-2"];
+  const restoredTab1Id = loadA2.idMap["orig-1"];
+  const liveTab1 = h.tabs.get(restoredTab1Id);
+  const capturedClone = h.identity.beginInPlaceReplacement(liveTab1);
+  liveTab1.sessionFile = undefined;
+  liveTab1.sessionId = null;
+  await h.identity.completeInPlaceReplacement(liveTab1, capturedClone, { followUpStateOk: true });
+  h.tabs.delete(restoredTab2Id);
+
+  const snapAfterMutate = await h.workspaceSvc.readConsistentTabsSnapshot(async () => [...h.tabs.values()].map((tab) => ({ id: tab.id })));
+  assert.deepEqual(snapAfterMutate.workspaceLayout.idMap, {}, "closed and in-place replaced tabs must not map to old baseline members");
+  assert.deepEqual(snapAfterMutate.workspaceLayout.groups, []);
+  assert.equal(snapAfterMutate.workspaceLayout.activeTabId, null);
+});
+
+test("coordinator: restart after interrupted switch to selected automatic draft with 0 live tabs retains selected draft and preserves recovered new unsaved member", async (t) => {
+  const h1 = await createCoordinatorHarness(t, {
+    bootIdentity: "boot-crash-1",
+    testHooks: {
+      beforeCommitSwitch: async () => {
+        throw Object.assign(new Error("Simulated crash before commit"), { code: "SIMULATED_CRASH" });
+      },
+    },
+  });
+
+  const sAuto = path.join(h1.sessionsDir, "auto-selected.jsonl");
+  await writeFile(sAuto, sessionLines({ id: "sid-auto-selected", cwd: h1.projectDir, name: "Selected Auto" }));
+  await delay(30);
+
+  // Seed selected existing automatic draft via store switch.
+  const tSeed = h1.addLiveTab({ id: "t-seed", sessionFile: sAuto, sessionId: "sid-auto-selected", title: "Selected Auto" });
+  const seedStage = await h1.store.stageWorkspaceSwitch({
+    targetKind: "new_workspace",
+    outgoingContext: {
+      name: "Selected Auto",
+      openMembers: [{ id: tSeed.id, title: tSeed.title, cwd: h1.projectDir, conversationStarted: true, sessionFile: sAuto, sessionId: "sid-auto-selected" }],
+    },
+  });
+  await h1.store.commitWorkspaceSwitch(seedStage.switchId);
+  h1.tabs.clear();
+  const selectedAutoRev = h1.identity.automaticDraftSummary().revisionId;
+
+  // Create a brand-new unsaved tab in source workspace, pin it, and attempt switch to automatic_draft (crashes after stop, before commit!).
+  const tNew = h1.addLiveTab({ id: "t-new-crash", title: "New Unsaved", conversationStarted: false, verifiedSaved: null });
+  await h1.identity.recordNewLiveTab(tNew);
+  const newTok = h1.identity.targetForTab(tNew).token;
+  const ctxBeforeCrash = h1.identity.publicContext();
+  await h1.store.applyActions({
+    boot: ctxBeforeCrash.boot,
+    catalogId: ctxBeforeCrash.catalogId,
+    workspaceId: ctxBeforeCrash.workspaceId,
+    activationGeneration: ctxBeforeCrash.activationGeneration,
+    actions: [{ action: "pin", target: h1.identity.targetForTab(tNew), expectedRevision: 1 }],
+  });
+
+  await assert.rejects(
+    h1.workspaceSvc.loadWorkspace("automatic_draft", {
+      boot: ctxBeforeCrash.boot,
+      catalogId: ctxBeforeCrash.catalogId,
+      workspaceId: ctxBeforeCrash.workspaceId,
+      activationGeneration: ctxBeforeCrash.activationGeneration,
+      groups: [{ title: "Crash Group", tabIds: ["t-new-crash"] }],
+      activeTabId: "t-new-crash",
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: [{ id: "t-new-crash", actionToken: h1.issueToken(tNew) }],
+    }),
+    (err) => err?.code === "SIMULATED_CRASH",
+  );
+  assert.equal(h1.tabs.size, 0, "outgoing tab stopped before crash");
+
+  // Restart into boot-crash-2 with 0 live tabs!
+  const h2 = await createCoordinatorHarness(t, {
+    existingDir: h1.dir,
+    bootIdentity: "boot-crash-2",
+    renameTabIdOnRestore: true,
+  });
+  assert.equal(h2.identity.publicContext().workspaceId, ctxBeforeCrash.workspaceId, "no phantom destination committed");
+  assert.equal(h2.identity.automaticDraftSummary()?.revisionId, selectedAutoRev, "selected automatic draft retained");
+
+  // Retry loading automatic_draft with 0 open tabs -> loads Selected Auto AND swaps recovered t-new-crash into automaticDraft!
+  const ctxAfterRestart = h2.identity.publicContext();
+  const retryAuto = await h2.workspaceSvc.loadWorkspace("automatic_draft", {
+    boot: ctxAfterRestart.boot,
+    catalogId: ctxAfterRestart.catalogId,
+    workspaceId: ctxAfterRestart.workspaceId,
+    activationGeneration: ctxAfterRestart.activationGeneration,
+    groups: [],
+    activeTabId: null,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+  });
+  assert.equal(retryAuto.tabs.length, 1);
+  assert.equal(retryAuto.tabs[0].organizationTarget?.sessionId, "sid-auto-selected");
+  assert.equal(retryAuto.savedAutomaticDraft, true, "recovered outgoing workspace must be saved into automaticDraft");
+  assert.equal(retryAuto.automaticDraft.tabCount, 1);
+
+  // Switch back to automatic_draft -> restores t-new-crash with liveToken, group, activeTabId, and pin!
+  const ctxInSelected = h2.identity.publicContext();
+  const swapBack = await h2.workspaceSvc.loadWorkspace("automatic_draft", {
+    boot: ctxInSelected.boot,
+    catalogId: ctxInSelected.catalogId,
+    workspaceId: ctxInSelected.workspaceId,
+    activationGeneration: ctxInSelected.activationGeneration,
+    replaceOpenTabs: true,
+    autoSaveCurrent: true,
+    confirmedTabs: retryAuto.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+  });
+  assert.equal(swapBack.tabs.length, 1);
+  assert.equal(swapBack.tabs[0].organizationTarget?.kind, "transient");
+  assert.equal(swapBack.tabs[0].organizationTarget?.token, newTok);
+  assert.deepEqual(swapBack.groups, [{ title: "Crash Group", tabIds: [swapBack.tabs[0].id] }]);
+  assert.equal(swapBack.activeTabId, swapBack.tabs[0].id);
+  assert.ok(h2.store.getSnapshot({ hiddenPathKeys: new Set() }).records.some((r) => r.kind === "transient" && r.token === newTok && r.pinOrder > 0));
+});
+
+test("real HTTP server: exit-flushed save on workspace switch restores verified saved tab with pin/composer continuity, and GET /api/tabs serves authoritative data.workspaceLayout", async (t) => {
+  const root = await makeScratchDir("pi-ws-http-sol-r1-");
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const project = path.join(root, "project");
+  const sessions = path.join(root, "sessions");
+  await mkdir(project, { recursive: true });
+  await mkdir(sessions, { recursive: true });
+
+  const sSaved = path.join(sessions, "saved-layout.jsonl");
+  await writeFile(sSaved, sessionLines({ id: "sid-saved-layout", cwd: project, name: "Saved Layout" }));
+  await delay(40);
+
+  // Deterministic fake-Pi that exit-flushes a real JSONL session file on SIGTERM/SIGINT when FAKE_FLUSH_ON_EXIT=1.
+  const customPi = path.join(root, "sol-r1-fake-pi.mjs");
+  await writeFile(customPi, `#!/usr/bin/env node
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+
+const args = process.argv.slice(2);
+const argVal = (flag) => {
+  const idx = args.indexOf(flag);
+  return idx !== -1 ? args[idx + 1] : undefined;
+};
+const explicitSession = argVal("--session");
+const sessionDir = argVal("--session-dir");
+const noSession = args.includes("--no-session");
+const flushOnExit = process.env.FAKE_FLUSH_ON_EXIT === "1";
+
+let sessionFile = explicitSession || undefined;
+let sessionId = "sess-" + randomUUID().slice(0, 8);
+if (sessionFile && existsSync(sessionFile)) {
+  try {
+    const first = JSON.parse(readFileSync(sessionFile, "utf8").split("\\n", 1)[0]);
+    if (first?.type === "session" && typeof first.id === "string" && first.id) sessionId = first.id;
+  } catch {}
+} else if (!sessionFile && !noSession && sessionDir) {
+  sessionFile = path.join(sessionDir, "exit-flushed-" + sessionId + ".jsonl");
+}
+
+function flushSession() {
+  if (!flushOnExit || noSession || !sessionFile || existsSync(sessionFile)) return;
+  try {
+    mkdirSync(path.dirname(sessionFile), { recursive: true });
+    const now = Date.now();
+    const lines = [
+      { type: "session", version: 3, id: sessionId, timestamp: new Date(now).toISOString(), cwd: process.cwd() },
+      { type: "message", id: sessionId + "-u", parentId: null, timestamp: new Date(now + 1).toISOString(), message: { role: "user", content: "Exit flush prompt", timestamp: now + 1 } },
+      { type: "message", id: sessionId + "-a", parentId: sessionId + "-u", timestamp: new Date(now + 2).toISOString(), message: { role: "assistant", content: [{ type: "text", text: "Flushed on exit." }], timestamp: now + 2 } },
+    ];
+    writeFileSync(sessionFile, lines.map((l) => JSON.stringify(l)).join("\\n") + "\\n", "utf8");
+  } catch {}
+}
+
+let exited = false;
+function finish(code) {
+  if (exited) return;
+  exited = true;
+  flushSession();
+  process.exit(code);
+}
+process.on("SIGTERM", () => finish(0));
+process.on("SIGINT", () => finish(0));
+
+const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+rl.on("close", () => finish(0));
+rl.on("line", (line) => {
+  if (!line.trim()) return;
+  let cmd;
+  try { cmd = JSON.parse(line); } catch { return; }
+  const respond = (data) => {
+    process.stdout.write(JSON.stringify({ id: cmd.id, type: "response", command: cmd.type, success: true, data }) + "\\n");
+  };
+  if (cmd.type === "get_state") {
+    respond({
+      sessionId: noSession ? undefined : sessionId,
+      sessionFile: noSession ? undefined : sessionFile,
+      isStreaming: false,
+      isCompacting: false,
+      pendingMessageCount: 0,
+      messageCount: sessionFile && existsSync(sessionFile) ? 2 : 0,
+      thinkingLevel: "off",
+      model: { provider: "fake", id: "fake-model" },
+    });
+    return;
+  }
+  if (cmd.type === "get_commands") { respond({ commands: [] }); return; }
+  if (cmd.type === "get_messages") { respond({ messages: [] }); return; }
+  respond({});
+});
+`, { mode: 0o755 });
+
+  async function startCustomServer({ noSession = false } = {}) {
+    const port = await freePort();
+    const args = [
+      serverScript,
+      "--cwd", project,
+      "--host", "127.0.0.1",
+      "--port", String(port),
+      "--pi", customPi,
+      ...(noSession ? ["--no-session"] : ["--", "--session-dir", sessions]),
+    ];
+    const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith("PI_") && !k.startsWith("FAKE_")));
+    const child = spawn(process.execPath, args, {
+      detached: !isWindows,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: {
+        ...cleanEnv,
+        NODE_ENV: "test",
+        HOME: path.join(root, "home"),
+        USERPROFILE: path.join(root, "home"),
+        XDG_CONFIG_HOME: path.join(root, "config"),
+        XDG_CACHE_HOME: path.join(root, "cache"),
+        XDG_STATE_HOME: path.join(root, "state"),
+        PI_OFFLINE: "1",
+        PI_CODING_AGENT_DIR: path.join(root, "agent"),
+        PI_SESSION_SUMMARY_CONFIG_FILE: path.join(root, "session-summary.json"),
+        PI_WEBUI_SETTINGS_FILE: path.join(root, "settings.json"),
+        PI_WEBUI_WORKSPACES_FILE: path.join(root, "config", "workspaces.json"),
+        PI_WEBUI_UPDATE_TEST_HOME: path.join(root, "coord"),
+        PI_WEBUI_RPC_SUPERVISOR: "0",
+        FAKE_FLUSH_ON_EXIT: "1",
+      },
+    });
+    for (const dir of [path.join(root, "home"), path.join(root, "agent"), path.join(root, "config"), path.join(root, "cache"), path.join(root, "state"), path.join(root, "coord")]) {
+      await mkdir(dir, { recursive: true });
+    }
+    await writeFile(path.join(root, "settings.json"), "{}\n", { flag: "wx" }).catch(() => {});
+    let logs = "";
+    child.stdout.on("data", (d) => { logs = (logs + d).slice(-12_000); });
+    child.stderr.on("data", (d) => { logs = (logs + d).slice(-12_000); });
+    const baseURL = `http://127.0.0.1:${port}`;
+    const deadline = Date.now() + 20_000;
+    let ready = false;
+    while (Date.now() < deadline && child.exitCode === null) {
+      try {
+        const res = await fetch(`${baseURL}/api/health`, { signal: AbortSignal.timeout(1_500) });
+        if (res.ok && (await res.json())?.data?.startupReady !== false) { ready = true; break; }
+      } catch {}
+      await delay(50);
+    }
+    assert.equal(ready, true, `server did not start:\n${logs}`);
+    return {
+      async jsonFetch(pathname, { method = "GET", body } = {}) {
+        const res = await fetch(`${baseURL}${pathname}`, {
+          method,
+          headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(10_000),
+        });
+        return { status: res.status, json: await res.json().catch(() => null) };
+      },
+      async stop() {
+        if (child.exitCode !== null) return;
+        const exited = new Promise((resolve) => child.once("exit", resolve));
+        try { process.kill(-child.pid, "SIGINT"); } catch { child.kill("SIGINT"); }
+        await Promise.race([exited, delay(5_000)]);
+        if (child.exitCode === null) {
+          try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+          await exited;
+        }
+      },
+    };
+  }
+
+  const srv = await startCustomServer();
+  t.after(() => srv.stop());
+
+  // 1. Open saved session, save Named Target WS with group + activeTabId, then open a fresh blank unsaved tab and pin it.
+  await srv.jsonFetch("/api/tabs/history");
+  const initTabs = await srv.jsonFetch("/api/tabs");
+  assert.equal(initTabs.status, 200);
+  assert.deepEqual(Object.keys(initTabs.json.data.workspaceLayout).sort(), [
+    "activationGeneration",
+    "activeTabId",
+    "groups",
+    "idMap",
+    "workspaceId",
+  ]);
+  const createdBlank = await srv.jsonFetch("/api/tabs", { method: "POST", body: { cwd: project } });
+  assert.equal(createdBlank.status, 201);
+  const initialBlankTab = createdBlank.json.data.tab;
+  assert.equal(initialBlankTab.organizationTarget?.kind, "transient");
+  const initialBlankToken = initialBlankTab.organizationTarget.token;
+
+  const resumedSaved = await srv.jsonFetch("/api/tabs/history", {
+    method: "POST",
+    body: { sessionPath: sSaved, sessionId: "sid-saved-layout" },
+  });
+  assert.equal(resumedSaved.status, 200);
+  const savedTabId = resumedSaved.json.data.tab.id;
+
+  const org0 = (await srv.jsonFetch("/api/tabs")).json.data.organization;
+  const savedTargetWs = await srv.jsonFetch("/api/workspaces", {
+    method: "POST",
+    body: {
+      boot: org0.boot,
+      catalogId: org0.catalogId,
+      workspaceId: org0.workspaceId,
+      activationGeneration: org0.activationGeneration,
+      name: "Saved Layout WS",
+      groups: [{ title: "Saved Group", tabIds: [savedTabId] }],
+      activeTabId: savedTabId,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+    },
+  });
+  assert.equal(savedTargetWs.status, 201);
+
+  // Pin the fresh blank unsaved tab BEFORE switching away (it has place: "top" and will flush its JSONL file on SIGTERM!).
+  const orgBeforePin = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const blankRec = orgBeforePin.records.find((r) => r.kind === "transient" && r.token === initialBlankToken);
+  assert.equal(blankRec?.place, "top", "newly created blank tab starts at top");
+  const pinBlank = await srv.jsonFetch("/api/session-organization", {
+    method: "PUT",
+    body: {
+      boot: orgBeforePin.boot,
+      catalogId: orgBeforePin.catalogId,
+      workspaceId: orgBeforePin.workspaceId,
+      activationGeneration: orgBeforePin.activationGeneration,
+      actions: [{ action: "pin", target: initialBlankTab.organizationTarget, expectedRevision: blankRec.revision }],
+    },
+  });
+  assert.equal(pinBlank.status, 200);
+  assert.equal(pinBlank.json.data.results[0].record.place, "top");
+  assert.ok(pinBlank.json.data.results[0].record.pinOrder > 0);
+
+  // Switch to Saved Layout WS -> initialBlankTab flushes on exit!
+  const tabsPreSwitch = (await srv.jsonFetch("/api/tabs")).json.data;
+  const loadSaved = await srv.jsonFetch(`/api/workspaces/${encodeURIComponent(savedTargetWs.json.data.workspace.id)}/load`, {
+    method: "POST",
+    body: {
+      boot: tabsPreSwitch.organization.boot,
+      catalogId: tabsPreSwitch.organization.catalogId,
+      workspaceId: tabsPreSwitch.organization.workspaceId,
+      activationGeneration: tabsPreSwitch.organization.activationGeneration,
+      groups: [{ title: "Outgoing Group", tabIds: [initialBlankTab.id] }],
+      activeTabId: initialBlankTab.id,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: tabsPreSwitch.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+    },
+  });
+  assert.equal(loadSaved.status, 200, JSON.stringify(loadSaved.json));
+  assert.equal(loadSaved.json.data.savedAutomaticDraft, true);
+  const blankPromo = loadSaved.json.data.outgoingPromotions?.find((p) => p.previousToken === initialBlankToken);
+  assert.ok(blankPromo, `expected exit-flush promotion for ${initialBlankToken}: ${JSON.stringify(loadSaved.json.data.outgoingPromotions)}`);
+  const promotedSessionId = blankPromo.target.sessionId;
+
+  // Check GET /api/tabs returns authoritative data.workspaceLayout matching webui_workspace_loaded!
+  const tabsAfterLoadSaved = await srv.jsonFetch("/api/tabs");
+  assert.equal(tabsAfterLoadSaved.status, 200);
+  assert.deepEqual(tabsAfterLoadSaved.json.data.workspaceLayout, {
+    groups: loadSaved.json.data.groups,
+    idMap: loadSaved.json.data.idMap,
+    activeTabId: loadSaved.json.data.activeTabId,
+    activationGeneration: loadSaved.json.data.organization.activationGeneration,
+    workspaceId: loadSaved.json.data.organization.workspaceId,
+  });
+
+  // 2. Load Automatic draft and verify the exit-flushed saved conversation restores with pin + top + composer continuity!
+  const loadAuto = await srv.jsonFetch("/api/workspaces/automatic_draft/load", {
+    method: "POST",
+    body: {
+      boot: tabsAfterLoadSaved.json.data.organization.boot,
+      catalogId: tabsAfterLoadSaved.json.data.organization.catalogId,
+      workspaceId: tabsAfterLoadSaved.json.data.organization.workspaceId,
+      activationGeneration: tabsAfterLoadSaved.json.data.organization.activationGeneration,
+      groups: loadSaved.json.data.groups,
+      activeTabId: loadSaved.json.data.activeTabId,
+      hasLocalDraftsHint: false,
+      localDraftsDirty: false,
+      replaceOpenTabs: true,
+      autoSaveCurrent: true,
+      confirmedTabs: tabsAfterLoadSaved.json.data.tabs.map((tab) => ({ id: tab.id, actionToken: tab.actionToken })),
+    },
+  });
+  assert.equal(loadAuto.status, 200, JSON.stringify(loadAuto.json));
+
+  const restoredFlushedTab = loadAuto.json.data.tabs.find((tab) => tab.organizationTarget?.kind === "saved" && tab.organizationTarget.sessionId === promotedSessionId);
+  assert.ok(restoredFlushedTab, "exit-flushed conversation must restore as verified saved tab from Automatic draft");
+  assert.equal(restoredFlushedTab.organizationPromotedFromToken, initialBlankToken, "private composer continuity token must survive");
+
+  const orgAfterAuto = (await srv.jsonFetch("/api/session-organization")).json.data;
+  const restoredRec = orgAfterAuto.records.find((r) => r.kind === "saved" && r.sessionId === promotedSessionId);
+  assert.ok(restoredRec && restoredRec.place === "top" && restoredRec.pinOrder > 0, "pin and placement must survive on promoted saved record");
+  assert.equal(orgAfterAuto.records.some((r) => r.kind === "transient" && r.token === initialBlankToken), false, "no dead transient record left");
+
+  // GET /api/tabs matches authoritative workspaceLayout after restoring Automatic draft too!
+  const cleanTabsAfterAuto = await srv.jsonFetch("/api/tabs");
+  assert.equal(cleanTabsAfterAuto.status, 200);
+  assert.deepEqual(cleanTabsAfterAuto.json.data.workspaceLayout, {
+    groups: loadAuto.json.data.groups,
+    idMap: loadAuto.json.data.idMap,
+    activeTabId: loadAuto.json.data.activeTabId,
+    activationGeneration: loadAuto.json.data.organization.activationGeneration,
+    workspaceId: loadAuto.json.data.organization.workspaceId,
+  });
+
+  await srv.stop();
+
+  // 3. --no-session mode omits workspaceLayout from GET /api/tabs.
+  const noSessionSrv = await startCustomServer({ noSession: true });
+  t.after(() => noSessionSrv.stop());
+  const noSessTabs = await noSessionSrv.jsonFetch("/api/tabs");
+  assert.equal(noSessTabs.status, 200);
+  assert.equal(noSessTabs.json.data.organization, undefined);
+  assert.equal(noSessTabs.json.data.workspaceLayout, undefined);
 });
