@@ -819,3 +819,496 @@ test("readable v1 storage including at-cap 48-recovery documents loads cleanly w
   assert.equal(dupActStore.unreadable, true);
   assert.equal(memDupAct.map.get(WORKSPACE_DRAFT_STORAGE_KEY), dupActV2);
 });
+
+test("evicted intermediate activation preserves full originating baseline across missed hint until load (with and without storage merge)", () => {
+  for (const [label, originAct, mergeBeforeEdit] of [
+    ["earliest-merged", 1, true],
+    ["intermediate-merged", 3, true],
+    ["intermediate-unmerged", 3, false],
+    ["recent-merged", 129, true],
+  ]) {
+    let clock = 700_000;
+    const mem = memoryStorage();
+    const createStore = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+    const main = createStore("main");
+    const pane2 = createStore("pane-2");
+    const tab1 = savedTab("t1", "/proj/mid-s1.jsonl", "sess-mid-1");
+    const tab2 = savedTab("t2", "/proj/mid-s2.jsonl", "sess-mid-2");
+    const tabs = [tab1, tab2];
+    const orgNamed = (ws, act) => makeOrg({
+      workspaceId: ws,
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act,
+      sourceNamedWorkspaceId: ws,
+      sourceNamedRevisionId: `rev-${ws}`,
+      loadedRevisionId: `rev-${ws}`,
+    });
+
+    const origT1 = "UNIQUE_MID_MISSED_ORIG_T1";
+    const origT2 = "UNIQUE_MID_MISSED_ORIG_T2";
+    const origStandalone = "UNIQUE_MID_MISSED_STANDALONE";
+
+    main.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+    assert.equal(main.setComposerTextForTab(tab1, origT1), true);
+    assert.equal(main.setComposerTextForTab(tab2, origT2), true);
+    const baseDraftTs = clock;
+    assert.equal(main.saveStandaloneDrafts({
+      activeId: "draft:mid-s1",
+      records: [{ id: "draft:mid-s1", text: origStandalone, cwd: "/proj", title: "Mid S1", pinOrder: 3, revision: 1, updatedAt: baseDraftTs }],
+    }).ok, true);
+    assert.equal(main.snapshotNamedRevision("rev-ws-a", {
+      tabs,
+      composerEntries: [["t1", origT1], ["t2", origT2]],
+      draftSnapshot: {
+        activeId: "draft:mid-s1",
+        records: [{ id: "draft:mid-s1", text: origStandalone, cwd: "/proj", title: "Mid S1", pinOrder: 3, revision: 1, updatedAt: baseDraftTs }],
+      },
+      sourceNamedWorkspaceId: "ws-a",
+    }), true);
+    main.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+    for (let i = 1; i <= 65; i += 1) {
+      if (i * 2 - 1 === originAct) {
+        pane2.adoptContext(orgNamed("ws-a", originAct), { tabs });
+        assert.equal(pane2.getComposerTextForTab(tab1), origT1, `${label}: pane2 initial t1`);
+        assert.equal(pane2.getComposerTextForTab(tab2), origT2, `${label}: pane2 initial t2`);
+      }
+      main.adoptContext(orgNamed("ws-b", i * 2), {
+        previousTabs: tabs,
+        previousComposerEntries: [["t1", origT1], ["t2", origT2]],
+        previousDraftSnapshot: {
+          activeId: "draft:mid-s1",
+          records: [{ id: "draft:mid-s1", text: origStandalone, cwd: "/proj", title: "Mid S1", pinOrder: 3, revision: 1, updatedAt: baseDraftTs }],
+        },
+        tabs: [],
+      });
+      if (i === 1) {
+        main.snapshotNamedRevision("rev-ws-b", { tabs: [], sourceNamedWorkspaceId: "ws-b" });
+      }
+      assert.equal(main.error, "", `${label}: unexpected error on departure ${i}`);
+      main.adoptContext(orgNamed("ws-a", i * 2 + 1), { previousTabs: [], tabs });
+      assert.equal(main.error, "", `${label}: unexpected error on return ${i}`);
+    }
+
+    if (mergeBeforeEdit) {
+      const merged = pane2.mergeExternalStorageChange();
+      assert.ok(merged, `${label}: mergeExternalStorageChange must succeed`);
+      assert.equal(pane2.getComposerTextForTab(tab1), origT1, `${label}: pane2 t1 must remain readable after storage merge`);
+      assert.equal(pane2.getComposerTextForTab(tab2), origT2, `${label}: pane2 t2 must remain readable after storage merge`);
+      assert.equal(merged.drafts.records.find(r => r.id === "draft:mid-s1")?.text, origStandalone, `${label}: pane2 standalone draft must remain readable after merge`);
+    }
+
+    assert.equal(pane2.setComposerTextForTab(tab2, `Late edit (${label})`), true);
+    assert.equal(pane2.error, "");
+
+    // Active Named A working copy at act 131 must stay unpolluted.
+    main.mergeExternalStorageChange();
+    assert.equal(main.getComposerTextForTab(tab1), origT1, `${label}: active act 131 t1 untouched`);
+    assert.equal(main.getComposerTextForTab(tab2), origT2, `${label}: active act 131 t2 untouched`);
+
+    // Unchanged markers stay deduplicated to a single stored copy and caps hold.
+    const raw = mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY);
+    assert.equal(countSubstring(raw, origT1), 1, `${label}: unchanged t1 must stay stored once`);
+    assert.equal(countSubstring(raw, origStandalone), 1, `${label}: unchanged standalone must stay stored once`);
+    const parsedCat = JSON.parse(raw).catalogs["cat-1"];
+    assert.ok(Object.keys(parsedCat.outgoingRecoveries).length <= WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog);
+    for (const rec of Object.values(parsedCat.outgoingRecoveries)) {
+      if (Array.isArray(rec.activations)) {
+        assert.ok(rec.activations.length <= WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog);
+      }
+    }
+
+    const fresh = createStore("fresh");
+    const loadedNamed = fresh.adoptContext(orgNamed("ws-a", 132), { tabs });
+    assert.equal(loadedNamed.composerByTabId.get("t1"), origT1, `${label}: named t1 intact`);
+    assert.equal(loadedNamed.composerByTabId.get("t2"), origT2, `${label}: named t2 intact`);
+    assert.equal(loadedNamed.restoredDrafts.records.find(r => r.id === "draft:mid-s1")?.text, origStandalone, `${label}: named standalone intact`);
+
+    const loadedAuto = fresh.adoptContext(
+      makeOrg({
+        workspaceId: "ws-a",
+        activationGeneration: 133,
+        revision: 133,
+        loadedRevisionId: "rev-auto-missed",
+        loadedOriginActivationGeneration: originAct,
+      }),
+      { tabs },
+    );
+    assert.equal(loadedAuto.composerByTabId.get("t1"), origT1, `${label}: automatic draft must preserve unchanged t1`);
+    assert.equal(loadedAuto.composerByTabId.get("t2"), `Late edit (${label})`, `${label}: automatic draft must include late t2`);
+    assert.equal(loadedAuto.restoredDrafts.records.find(r => r.id === "draft:mid-s1")?.text, origStandalone, `${label}: automatic draft must preserve unchanged standalone draft`);
+  }
+});
+
+test("known exact automaticDraft hint refreshed after intermediate late edits preserves unchanged baseline alongside late edits", () => {
+  for (const [label, originAct, mergeBeforeEdit] of [
+    ["earliest-refreshed", 1, true],
+    ["intermediate-refreshed-merged", 3, true],
+    ["intermediate-refreshed-unmerged", 3, false],
+    ["recent-refreshed", 129, true],
+  ]) {
+    let clock = 800_000;
+    const mem = memoryStorage();
+    const createStore = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+    const main = createStore("main");
+    const pane2 = createStore("pane-2");
+    const tab1 = savedTab("t1", "/proj/known-s1.jsonl", "sess-known-1");
+    const tab2 = savedTab("t2", "/proj/known-s2.jsonl", "sess-known-2");
+    const tabs = [tab1, tab2];
+    const orgNamed = (ws, act) => makeOrg({
+      workspaceId: ws,
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act,
+      sourceNamedWorkspaceId: ws,
+      sourceNamedRevisionId: `rev-${ws}`,
+      loadedRevisionId: `rev-${ws}`,
+    });
+
+    const origT1 = "UNIQUE_MID_KNOWN_ORIG_T1";
+    const origT2 = "UNIQUE_MID_KNOWN_ORIG_T2";
+    const origStandalone = "UNIQUE_MID_KNOWN_STANDALONE";
+    const autoHint = {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      revisionId: "rev-auto-known",
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: originAct,
+    };
+
+    main.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+    assert.equal(main.setComposerTextForTab(tab1, origT1), true);
+    assert.equal(main.setComposerTextForTab(tab2, origT2), true);
+    const baseDraftTs = clock;
+    assert.equal(main.saveStandaloneDrafts({
+      activeId: "draft:known-s1",
+      records: [{ id: "draft:known-s1", text: origStandalone, cwd: "/proj", title: "Known S1", pinOrder: 2, revision: 1, updatedAt: baseDraftTs }],
+    }).ok, true);
+    assert.equal(main.snapshotNamedRevision("rev-ws-a", {
+      tabs,
+      composerEntries: [["t1", origT1], ["t2", origT2]],
+      draftSnapshot: {
+        activeId: "draft:known-s1",
+        records: [{ id: "draft:known-s1", text: origStandalone, cwd: "/proj", title: "Known S1", pinOrder: 2, revision: 1, updatedAt: baseDraftTs }],
+      },
+      sourceNamedWorkspaceId: "ws-a",
+    }), true);
+    main.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+    for (let i = 1; i <= 65; i += 1) {
+      if (i * 2 - 1 === originAct) {
+        pane2.adoptContext(orgNamed("ws-a", originAct), { tabs });
+        assert.equal(pane2.getComposerTextForTab(tab1), origT1);
+        assert.equal(pane2.getComposerTextForTab(tab2), origT2);
+      }
+      main.adoptContext(orgNamed("ws-b", i * 2), {
+        automaticDraft: i * 2 > originAct ? autoHint : null,
+        savedAutomaticDraft: i * 2 - 1 === originAct,
+        previousTabs: tabs,
+        previousComposerEntries: [["t1", origT1], ["t2", origT2]],
+        previousDraftSnapshot: {
+          activeId: "draft:known-s1",
+          records: [{ id: "draft:known-s1", text: origStandalone, cwd: "/proj", title: "Known S1", pinOrder: 2, revision: 1, updatedAt: baseDraftTs }],
+        },
+        tabs: [],
+      });
+      if (i === 1) {
+        main.snapshotNamedRevision("rev-ws-b", { tabs: [], sourceNamedWorkspaceId: "ws-b" });
+      }
+      assert.equal(main.error, "");
+      main.adoptContext(orgNamed("ws-a", i * 2 + 1), {
+        previousTabs: [],
+        tabs,
+        automaticDraft: i * 2 > originAct ? autoHint : null,
+      });
+      assert.equal(main.error, "");
+    }
+
+    if (mergeBeforeEdit) {
+      const merged = pane2.mergeExternalStorageChange();
+      assert.ok(merged);
+      assert.equal(pane2.getComposerTextForTab(tab1), origT1);
+      assert.equal(pane2.getComposerTextForTab(tab2), origT2);
+    }
+
+    // Pane 2 makes both a late composer edit and a late standalone draft edit on originAct.
+    assert.equal(pane2.setComposerTextForTab(tab2, `Late known t2 (${label})`), true);
+    const lateDraftTs = (clock += 10);
+    assert.equal(pane2.saveStandaloneDrafts({
+      activeId: "draft:known-late",
+      records: [
+        { id: "draft:known-s1", text: origStandalone, cwd: "/proj", title: "Known S1", pinOrder: 2, revision: 1, updatedAt: baseDraftTs },
+        { id: "draft:known-late", text: `Late known standalone (${label})`, revision: 1, updatedAt: lateDraftTs },
+      ],
+    }).ok, true);
+
+    // Main pane merges external storage and receives a refreshed same-context snapshot with the exact same automaticDraft hint.
+    main.mergeExternalStorageChange();
+    main.adoptContext(orgNamed("ws-a", 131), { tabs, automaticDraft: autoHint });
+    assert.equal(main.error, "");
+
+    const raw = mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY);
+    assert.equal(countSubstring(raw, origT1), 1, `${label}: unchanged t1 must stay stored once`);
+    assert.equal(countSubstring(raw, origStandalone), 1, `${label}: unchanged standalone must stay stored once`);
+
+    const fresh = createStore("fresh");
+    const loadedNamed = fresh.adoptContext(orgNamed("ws-a", 132), { tabs });
+    assert.equal(loadedNamed.composerByTabId.get("t1"), origT1);
+    assert.equal(loadedNamed.composerByTabId.get("t2"), origT2);
+    assert.deepEqual(loadedNamed.restoredDrafts.records.map(r => r.id), ["draft:known-s1"]);
+
+    const loadedAuto = fresh.adoptContext(
+      makeOrg({
+        workspaceId: "ws-a",
+        activationGeneration: 133,
+        revision: 133,
+        loadedRevisionId: "rev-auto-known",
+        loadedOriginActivationGeneration: originAct,
+      }),
+      { tabs },
+    );
+    assert.equal(loadedAuto.composerByTabId.get("t1"), origT1, `${label}: refreshed automatic revision must retain unchanged t1`);
+    assert.equal(loadedAuto.composerByTabId.get("t2"), `Late known t2 (${label})`, `${label}: refreshed automatic revision must retain late t2`);
+    assert.equal(loadedAuto.restoredDrafts.records.find(r => r.id === "draft:known-s1")?.text, origStandalone, `${label}: refreshed automatic revision must retain original standalone`);
+    assert.equal(loadedAuto.restoredDrafts.records.find(r => r.id === "draft:known-late")?.text, `Late known standalone (${label})`, `${label}: refreshed automatic revision must retain late standalone`);
+  }
+});
+
+test("evicted intermediate baseline never copies newer working copy edits and never resurrects sent or discarded items", () => {
+  // Part 1: Newer working copy edit at act 131 must not leak into act 3's late recovery.
+  {
+    let clock = 900_000;
+    const mem = memoryStorage();
+    const createStore = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+    const main = createStore("main");
+    const pane2 = createStore("pane-2");
+    const tab1 = savedTab("t1", "/proj/iso-s1.jsonl", "sess-iso-1");
+    const tab2 = savedTab("t2", "/proj/iso-s2.jsonl", "sess-iso-2");
+    const tabs = [tab1, tab2];
+    const orgNamed = (ws, act) => makeOrg({
+      workspaceId: ws,
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act,
+      sourceNamedWorkspaceId: ws,
+      sourceNamedRevisionId: `rev-${ws}`,
+      loadedRevisionId: `rev-${ws}`,
+    });
+
+    main.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+    main.setComposerTextForTab(tab1, "Act 3 original t1");
+    main.setComposerTextForTab(tab2, "Act 3 original t2");
+    main.snapshotNamedRevision("rev-ws-a", {
+      tabs,
+      composerEntries: [["t1", "Act 3 original t1"], ["t2", "Act 3 original t2"]],
+      sourceNamedWorkspaceId: "ws-a",
+    });
+    main.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+    for (let i = 1; i <= 65; i += 1) {
+      if (i * 2 - 1 === 3) {
+        pane2.adoptContext(orgNamed("ws-a", 3), { tabs });
+      }
+      main.adoptContext(orgNamed("ws-b", i * 2), {
+        previousTabs: tabs,
+        previousComposerEntries: [["t1", "Act 3 original t1"], ["t2", "Act 3 original t2"]],
+        tabs: [],
+      });
+      if (i === 1) main.snapshotNamedRevision("rev-ws-b", { tabs: [], sourceNamedWorkspaceId: "ws-b" });
+      main.adoptContext(orgNamed("ws-a", i * 2 + 1), { previousTabs: [], tabs });
+    }
+
+    // Main pane edits t1 on newer activation 131 (working copy only).
+    assert.equal(main.setComposerTextForTab(tab1, "Newer act 131 working copy t1"), true);
+
+    // Pane 2 on evicted act 3 merges storage and edits t2; it must see act 3's original t1, never act 131's edit.
+    assert.ok(pane2.mergeExternalStorageChange());
+    assert.equal(pane2.getComposerTextForTab(tab1), "Act 3 original t1");
+    assert.equal(pane2.getComposerTextForTab(tab2), "Act 3 original t2");
+    assert.equal(pane2.setComposerTextForTab(tab2, "Late act 3 t2"), true);
+
+    const fresh = createStore("fresh");
+    const latestWorking = fresh.adoptContext(orgNamed("ws-a", 131), { tabs });
+    assert.equal(latestWorking.composerByTabId.get("t1"), "Newer act 131 working copy t1");
+    assert.equal(latestWorking.composerByTabId.get("t2"), "Act 3 original t2");
+
+    const autoAct3 = fresh.adoptContext(
+      makeOrg({
+        workspaceId: "ws-a",
+        activationGeneration: 132,
+        revision: 132,
+        loadedRevisionId: "rev-auto-iso",
+        loadedOriginActivationGeneration: 3,
+      }),
+      { tabs },
+    );
+    assert.equal(autoAct3.composerByTabId.get("t1"), "Act 3 original t1");
+    assert.equal(autoAct3.composerByTabId.get("t2"), "Late act 3 t2");
+  }
+
+  // Part 2: Sent composer and discarded standalone draft must never resurrect from pane 2's baseline.
+  for (const mergeBeforeEdit of [true, false]) {
+    let clock = 950_000;
+    const mem = memoryStorage();
+    const createStore = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+    const main = createStore("main");
+    const pane2 = createStore("pane-2");
+    const tab1 = savedTab("t1", "/proj/disp-s1.jsonl", "sess-disp-1");
+    const tab2 = savedTab("t2", "/proj/disp-s2.jsonl", "sess-disp-2");
+    const tabs = [tab1, tab2];
+    const orgNamed = (ws, act) => makeOrg({
+      workspaceId: ws,
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act,
+      sourceNamedWorkspaceId: ws,
+      sourceNamedRevisionId: `rev-${ws}`,
+      loadedRevisionId: `rev-${ws}`,
+    });
+
+    main.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+    main.setComposerTextForTab(tab1, "SENT_MID_T1");
+    main.setComposerTextForTab(tab2, "KEPT_MID_T2");
+    const baseDraftTs = clock;
+    main.saveStandaloneDrafts({
+      activeId: "draft:disp-mid",
+      records: [{ id: "draft:disp-mid", text: "DISCARDED_MID_STANDALONE", revision: 1, updatedAt: baseDraftTs }],
+    });
+    main.snapshotNamedRevision("rev-ws-a", {
+      tabs,
+      composerEntries: [["t1", "SENT_MID_T1"], ["t2", "KEPT_MID_T2"]],
+      draftSnapshot: {
+        activeId: "draft:disp-mid",
+        records: [{ id: "draft:disp-mid", text: "DISCARDED_MID_STANDALONE", revision: 1, updatedAt: baseDraftTs }],
+      },
+      sourceNamedWorkspaceId: "ws-a",
+    });
+    main.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+    for (let i = 1; i <= 65; i += 1) {
+      if (i * 2 - 1 === 3) {
+        pane2.adoptContext(orgNamed("ws-a", 3), { tabs });
+      }
+      main.adoptContext(orgNamed("ws-b", i * 2), {
+        previousTabs: tabs,
+        previousComposerEntries: [["t1", "SENT_MID_T1"], ["t2", "KEPT_MID_T2"]],
+        previousDraftSnapshot: {
+          activeId: "draft:disp-mid",
+          records: [{ id: "draft:disp-mid", text: "DISCARDED_MID_STANDALONE", revision: 1, updatedAt: baseDraftTs }],
+        },
+        tabs: [],
+      });
+      if (i === 1) main.snapshotNamedRevision("rev-ws-b", { tabs: [], sourceNamedWorkspaceId: "ws-b" });
+      main.adoptContext(orgNamed("ws-a", i * 2 + 1), { previousTabs: [], tabs });
+    }
+
+    // Main pane explicitly sends t1 and discards the standalone draft.
+    assert.equal(main.markComposerSent(tab1, { reason: "sent" }), true);
+    assert.equal(main.markDraftDisposed("draft:disp-mid", { reason: "discarded", revision: 1 }), true);
+
+    if (mergeBeforeEdit) {
+      const merged = pane2.mergeExternalStorageChange();
+      assert.ok(merged);
+      assert.equal(pane2.getComposerTextForTab(tab1), "", "sent t1 must not resurrect after merge");
+      assert.equal(pane2.getComposerTextForTab(tab2), "KEPT_MID_T2", "unsent t2 must remain readable after merge");
+      assert.equal(merged.drafts.records.some(r => r.id === "draft:disp-mid"), false, "discarded draft must not resurrect");
+    }
+
+    assert.equal(pane2.setComposerTextForTab(tab2, "Late t2 after dispose"), true);
+
+    const raw = mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY);
+    assert.equal(countSubstring(raw, "SENT_MID_T1"), 0, "sent t1 must stay retired from storage");
+    assert.equal(countSubstring(raw, "DISCARDED_MID_STANDALONE"), 0, "discarded standalone must stay retired from storage");
+
+    const fresh = createStore("fresh");
+    const loadedAuto = fresh.adoptContext(
+      makeOrg({
+        workspaceId: "ws-a",
+        activationGeneration: 132,
+        revision: 132,
+        loadedRevisionId: "rev-auto-disp",
+        loadedOriginActivationGeneration: 3,
+      }),
+      { tabs },
+    );
+    assert.equal(loadedAuto.composerByTabId.has("t1"), false, "sent t1 must never resurrect on automatic load");
+    assert.equal(loadedAuto.composerByTabId.get("t2"), "Late t2 after dispose");
+    assert.equal(loadedAuto.restoredDrafts.records.some(r => r.id === "draft:disp-mid"), false, "discarded draft must never resurrect");
+  }
+
+  // Part 3: Originating baseline must never leak across workspace or boot changes, and explicit clear on evicted activation stays cleared.
+  {
+    let clock = 980_000;
+    const mem = memoryStorage();
+    const createStore = (instanceId) =>
+      createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId });
+
+    const main = createStore("main");
+    const pane2 = createStore("pane-2");
+    const tab1 = savedTab("t1", "/proj/leak-s1.jsonl", "sess-leak-1");
+    const tab2 = savedTab("t2", "/proj/leak-s2.jsonl", "sess-leak-2");
+    const tabs = [tab1, tab2];
+    const orgNamed = (ws, act, boot = "boot-1") => makeOrg({
+      boot,
+      workspaceId: ws,
+      initialWorkspaceId: "ws-a",
+      activationGeneration: act,
+      revision: act,
+      sourceNamedWorkspaceId: ws,
+      sourceNamedRevisionId: `rev-${ws}`,
+      loadedRevisionId: `rev-${ws}`,
+    });
+
+    main.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+    main.setComposerTextForTab(tab1, "BOOT1_WSA_T1");
+    main.setComposerTextForTab(tab2, "BOOT1_WSA_T2");
+    main.snapshotNamedRevision("rev-ws-a", {
+      tabs,
+      composerEntries: [["t1", "BOOT1_WSA_T1"], ["t2", "BOOT1_WSA_T2"]],
+      sourceNamedWorkspaceId: "ws-a",
+    });
+    main.adoptContext(orgNamed("ws-a", 1), { tabs });
+
+    for (let i = 1; i <= 65; i += 1) {
+      if (i * 2 - 1 === 3) {
+        pane2.adoptContext(orgNamed("ws-a", 3), { tabs });
+      }
+      main.adoptContext(orgNamed("ws-b", i * 2), {
+        previousTabs: tabs,
+        previousComposerEntries: [["t1", "BOOT1_WSA_T1"], ["t2", "BOOT1_WSA_T2"]],
+        tabs: [],
+      });
+      if (i === 1) main.snapshotNamedRevision("rev-ws-b", { tabs: [], sourceNamedWorkspaceId: "ws-b" });
+      main.adoptContext(orgNamed("ws-a", i * 2 + 1), { previousTabs: [], tabs });
+    }
+
+    // Explicit clear of t1 on evicted act 3 after storage merge must clear t1 locally without dropping t2.
+    assert.ok(pane2.mergeExternalStorageChange());
+    assert.equal(pane2.setComposerTextForTab(tab1, ""), true);
+    assert.equal(pane2.getComposerTextForTab(tab1), "");
+    assert.equal(pane2.getComposerTextForTab(tab2), "BOOT1_WSA_T2");
+
+    // Switching pane2 to a new boot with the same workspaceId and activationGeneration 3 must never leak boot-1's baseline.
+    const nextBootRes = pane2.adoptContext(makeOrg({
+      boot: "boot-2",
+      workspaceId: "ws-a",
+      initialWorkspaceId: "ws-a",
+      activationGeneration: 3,
+      revision: 1,
+      loadedRevisionId: "rev-clean-boot2",
+    }), { tabs });
+    assert.equal(nextBootRes.accepted, true);
+    assert.equal(nextBootRes.composerByTabId.has("t1"), false);
+    assert.equal(nextBootRes.composerByTabId.has("t2"), false);
+    assert.equal(pane2.getComposerTextForTab(tab1), "");
+    assert.equal(pane2.getComposerTextForTab(tab2), "");
+  }
+});
