@@ -766,32 +766,44 @@ export function createSidebarOrganizationHttpService({
     }
   }
 
+  function refreshAuthoritativeActivity(target, activityByKey) {
+    if (!activityByKey || !activityByKey.has(target.key)) return;
+    const liveActivity = identityService.currentActivityForTarget(target);
+    const ref = activityByKey.get(target.key);
+    ref.working = liveActivity.working;
+    ref.pendingInput = liveActivity.pendingInput;
+    ref.completionSerial = liveActivity.completionSerial;
+    ref.activityAt = liveActivity.activityAt;
+  }
+
   /**
    * Bounded single-target verification invoked inside the store lock on every
    * `PUT /api/session-organization` action or migration item. Never runs a full
    * history scan and never trusts cached hits alone.
    */
   async function verifyTargetForMutation(target, activityByKey) {
-    if (activityByKey && activityByKey.has(target.key)) {
-      const liveActivity = identityService.currentActivityForTarget(target);
-      const ref = activityByKey.get(target.key);
-      ref.working = liveActivity.working;
-      ref.pendingInput = liveActivity.pendingInput;
-      ref.completionSerial = liveActivity.completionSerial;
-      ref.activityAt = liveActivity.activityAt;
-    }
-
     if (target.kind === "transient") {
       const check = identityService.verifyLiveTransientTarget(target);
       if (!check.ok) {
+        const code = sanitizeSafeCode(check.code, "STALE_IDENTITY");
         return {
           ok: false,
           statusCode: check.statusCode || 409,
-          code: check.code || "STALE_IDENTITY",
-          message: SAFE_ERROR_MESSAGES.STALE_IDENTITY,
+          code,
+          message: SAFE_ERROR_MESSAGES[code],
         };
       }
+      refreshAuthoritativeActivity(target, activityByKey);
       return { ok: true };
+    }
+
+    if (identityService.hasPendingPromotionForTarget?.(target)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "TARGET_BUSY",
+        message: SAFE_ERROR_MESSAGES.TARGET_BUSY,
+      };
     }
 
     if (sessionHistory.hiddenPathKeys().has(target.pathKey)) {
@@ -824,14 +836,32 @@ export function createSidebarOrganizationHttpService({
         message: SAFE_ERROR_MESSAGES.TARGET_UNAVAILABLE,
       };
     }
+    if (identityService.hasPendingPromotionForTarget?.(target)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        code: "TARGET_BUSY",
+        message: SAFE_ERROR_MESSAGES.TARGET_BUSY,
+      };
+    }
+
+    // Sample live activity immediately after all async verification completes so
+    // Settle and migration marks see work, pending input, or completions that
+    // started while waiting on disk validation under the store lock.
+    refreshAuthoritativeActivity(target, activityByKey);
     return { ok: true };
   }
 
   async function reconcilePendingPromotionsForTargets(targets) {
     const seenTabs = new Set();
     for (const target of targets) {
-      if (target?.kind !== "transient") continue;
-      const liveTab = identityService.findLiveTabByTransientToken(target.token);
+      if (!target) continue;
+      let liveTab = null;
+      if (target.kind === "transient") {
+        liveTab = identityService.findLiveTabByTransientToken(target.token);
+      } else if (target.kind === "saved") {
+        liveTab = identityService.findLiveTabPendingPromotionForSaved?.(target) || null;
+      }
       if (liveTab && !seenTabs.has(liveTab)) {
         seenTabs.add(liveTab);
         await identityService.reconcileTabIdentity(liveTab).catch(() => {});

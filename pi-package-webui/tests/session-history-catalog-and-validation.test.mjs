@@ -1503,3 +1503,83 @@ test("warm scan checks many unique cwds in bounded parallel without deduplicatio
     `maxInFlight (${maxInFlight}) must not exceed FOLDER_CHECK_CONCURRENCY (${FOLDER_CHECK_CONCURRENCY})`,
   );
 });
+
+test("complete scan preserves hiddenPathKeys across malformed-header omissions until positive visibility or verified deletion", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-hidden-malformed-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  const folderVisible = path.join(base, "proj-visible");
+  const folderHiddenA = path.join(base, "proj-hidden-a");
+  const folderHiddenB = path.join(base, "proj-hidden-b");
+  await mkdir(sessDir);
+  await mkdir(folderVisible);
+
+  const fileVisible = path.join(sessDir, "vis.jsonl");
+  const fileHiddenA = path.join(sessDir, "hid-a.jsonl");
+  const fileHiddenB = path.join(sessDir, "hid-b.jsonl");
+  const validHiddenAContent = makeSessionContent({ id: "hid-a", cwd: folderHiddenA, prompt: "Hidden A" });
+  const validHiddenBContent = makeSessionContent({ id: "hid-b", cwd: folderHiddenB, prompt: "Hidden B" });
+  await writeFile(fileVisible, makeSessionContent({ id: "vis", cwd: folderVisible, prompt: "Visible" }));
+  await writeFile(fileHiddenA, validHiddenAContent);
+  await writeFile(fileHiddenB, validHiddenBContent);
+  await delay(40);
+
+  const history = createSessionHistory({
+    root: sessDir,
+    customDir: sessDir,
+    findOpen: () => null,
+    resume: () => null,
+  });
+
+  // 1. Initial complete scan records both hidden keys.
+  const initial = await history.listCatalog();
+  assert.equal(initial.complete, true);
+  const keyA = sessionPathKey(fileHiddenA);
+  const keyB = sessionPathKey(fileHiddenB);
+  assert.equal(history.hiddenPathKeys().has(keyA), true);
+  assert.equal(history.hiddenPathKeys().has(keyB), true);
+
+  // 2. Rewrite both hidden files with malformed headers (intentional omission on a complete scan)
+  //    and run targeted invalidation followed by a complete scan -> hidden evidence MUST remain!
+  await writeFile(fileHiddenA, '{"type":"session","id":"hid-a-truncated');
+  await writeFile(fileHiddenB, "not-valid-json\n");
+  await delay(40);
+  history.invalidate([fileHiddenA, fileHiddenB]);
+  assert.equal(history.hiddenPathKeys().has(keyA), true);
+  assert.equal(history.hiddenPathKeys().has(keyB), true);
+
+  const afterMalformedScan = await history.listCatalog();
+  assert.equal(afterMalformedScan.complete, true, "malformed headers are intentional omissions on a complete scan");
+  assert.deepEqual(afterMalformedScan.sessions.map((s) => s.id), ["vis"]);
+  assert.equal(
+    history.hiddenPathKeys().has(keyA),
+    true,
+    "complete scan omitting malformed-header file must keep previously known hiddenPathKeys",
+  );
+  assert.equal(
+    history.hiddenPathKeys().has(keyB),
+    true,
+    "complete scan omitting malformed-header file must keep previously known hiddenPathKeys",
+  );
+  assert.equal(history.catalogVisibility().hiddenPathKeys.has(keyA), true);
+  assert.equal(history.catalogVisibility().hiddenPathKeys.has(keyB), true);
+
+  // 3. Path A: Positive visibility (restore valid header and working folder) clears keyA only.
+  await mkdir(folderHiddenA);
+  await writeFile(fileHiddenA, validHiddenAContent);
+  await delay(40);
+  history.invalidate([fileHiddenA]);
+  const afterVisibleRecovery = await history.listCatalog();
+  assert.equal(afterVisibleRecovery.complete, true);
+  assert.deepEqual(afterVisibleRecovery.sessions.map((s) => s.id).sort(), ["hid-a", "vis"]);
+  assert.equal(history.hiddenPathKeys().has(keyA), false, "positive visibility clears hiddenPathKeys");
+  assert.equal(history.hiddenPathKeys().has(keyB), true, "unrelated omitted hidden key stays hidden");
+
+  // 4. Path B: Verified deletion clears keyB and subsequent complete scan keeps it cleared.
+  await rm(fileHiddenB);
+  history.invalidate([fileHiddenB], { deleted: true });
+  assert.equal(history.hiddenPathKeys().has(keyB), false, "verified deletion clears hiddenPathKeys");
+  const afterDeletion = await history.listCatalog();
+  assert.equal(afterDeletion.complete, true);
+  assert.equal(history.hiddenPathKeys().size, 0);
+});

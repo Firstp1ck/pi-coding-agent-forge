@@ -474,19 +474,12 @@ export function createSessionHistory({
         catalog = nextCatalog;
         catalogByKey = nextCatalogByKey;
         catalogComplete = Boolean(result.complete);
-        if (result.complete) {
-          const nextHidden = new Set();
-          for (const hiddenPath of result.hiddenPaths) {
-            nextHidden.add(scannedPathKey(hiddenPath));
-          }
-          hiddenPathKeys = nextHidden;
-        } else {
-          // Preserve previously known hidden keys across partial scans unless a
-          // file is confirmed visible, and merge newly observed hidden keys.
-          for (const key of nextCatalogByKey.keys()) hiddenPathKeys.delete(key);
-          for (const hiddenPath of result.hiddenPaths) {
-            hiddenPathKeys.add(scannedPathKey(hiddenPath));
-          }
+        // Preserve previously known hidden keys across both partial and complete
+        // omissions (such as malformed headers); clear a key only on positive
+        // visibility here/in validateTarget or confirmed deletion.
+        for (const key of nextCatalogByKey.keys()) hiddenPathKeys.delete(key);
+        for (const hiddenPath of result.hiddenPaths) {
+          hiddenPathKeys.add(scannedPathKey(hiddenPath));
         }
       }
       const shouldSave = Boolean(cacheFile) && (mutated || (diskCacheDirty && result.complete));
