@@ -83,8 +83,42 @@ const NON_RETRYABLE_ITEM_CODES = new Set([
   "UNKNOWN_ACTION",
 ]);
 
+const MAX_SUPERSEDED_BOOTS = 64;
+
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function rememberBoundedSet(set, value, limit) {
+  if (!value) return;
+  if (set.has(value)) set.delete(value);
+  set.add(value);
+  while (set.size > limit) {
+    set.delete(set.values().next().value);
+  }
+}
+
+function hasResponseContextFields(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
+  return data.boot !== undefined
+    || data.catalogId !== undefined
+    || data.workspaceId !== undefined
+    || data.activationGeneration !== undefined;
+}
+
+function responseMatchesContext(data, expectedContext) {
+  if (!expectedContext) return false;
+  if (!hasResponseContextFields(data)) return true;
+  if (data.boot !== undefined && data.boot !== expectedContext.boot) return false;
+  if (data.catalogId !== undefined && data.catalogId !== expectedContext.catalogId) return false;
+  if (data.workspaceId !== undefined && data.workspaceId !== expectedContext.workspaceId) return false;
+  if (data.activationGeneration !== undefined && data.activationGeneration !== expectedContext.activationGeneration) return false;
+  return true;
+}
+
+function scopeCatalogKey(ctx) {
+  if (!ctx) return "";
+  return `${ctx.boot}\u0000${ctx.catalogId}`;
 }
 
 function isAbortError(error) {
@@ -383,17 +417,23 @@ export function createSessionOrganizationSync({
   let supported = false;
   let context = null;
   let contextEpoch = 0;
+  let writeEpoch = 0;
   let hasFullSnapshot = false;
+  let needsAuthoritativeRecovery = false;
   let loadedRevision = null;
   let highestObservedRevision = 0;
   let readError = null;
 
   const records = new Map();
+  const recordWatermarks = new Map();
   const excludedSavedKeys = new Set();
   const threadQueues = new Map();
+  const inFlightBatches = new Set();
   const conflicts = new Map();
   const conflictIdByTargetKey = new Map();
   const supersededTargetKeys = new Set();
+  const supersededBoots = new Set();
+  const highestActivationByCatalog = new Map();
 
   let nextOpSeq = 1;
   let nextConflictSeq = 1;
@@ -473,9 +513,218 @@ export function createSessionOrganizationSync({
     conflicts.delete(existingId);
   }
 
-  function cancelAllPendingWork(reasonCode = "STALE_CONTEXT") {
+  function settleOp(op, result) {
+    if (!op || op.settled) return;
+    op.settled = true;
+    op.resolve(result);
+  }
+
+  function effectiveTargetGlobalRevision(targetKey) {
+    const wm = recordWatermarks.get(targetKey);
+    const wmGlobal = wm && Number.isSafeInteger(wm.globalRevision) ? wm.globalRevision : -1;
+    const snapGlobal = hasFullSnapshot && Number.isSafeInteger(loadedRevision) ? loadedRevision : -1;
+    return Math.max(wmGlobal, snapGlobal);
+  }
+
+  /**
+   * Single monotonic record-ingestion gate shared across snapshots, action acks,
+   * conflict `currentState`, legacy migration acks, and single-record updates
+   * (such as Undo). Prevents stale records or tombstones from overwriting newer
+   * per-thread state and prevents deleted/superseded identities from resurrecting.
+   */
+  function applyMonotonicRecord({
+    target: rawTarget = null,
+    record = null,
+    globalRevision = null,
+    source = "record",
+    minExpectedRevision = null,
+  } = {}) {
+    const target = record || rawTarget;
+    if (!target || !target.key) return { accepted: false, changed: false, reason: "invalid" };
+    const key = target.key;
+    const incomingExact = exactIdentityKey(target);
+    const hasGlobal = Number.isSafeInteger(globalRevision) && globalRevision >= 0;
+    const existing = records.get(key) || null;
+    const wm = recordWatermarks.get(key) || null;
+    const snapGlobal = hasFullSnapshot && Number.isSafeInteger(loadedRevision) ? loadedRevision : -1;
+    const wmGlobal = wm && Number.isSafeInteger(wm.globalRevision) ? wm.globalRevision : -1;
+    const effectiveGlobal = Math.max(wmGlobal, snapGlobal);
+
+    if (record !== null) {
+      if (supersededTargetKeys.has(incomingExact)) {
+        return { accepted: false, changed: false, reason: "superseded" };
+      }
+      if (record.kind === "transient" && context && record.boot !== context.boot) {
+        return { accepted: false, changed: false, reason: "stale_boot_transient" };
+      }
+
+      let replacingSupersededTransient = false;
+      if (existing && existing.kind === "transient" && record.kind === "transient" && !transientTargetsMatch(existing, record)) {
+        if (record.generation < existing.generation) {
+          return { accepted: false, changed: false, reason: "stale_generation" };
+        }
+        if (record.generation > existing.generation) {
+          if (hasGlobal && wmGlobal >= 0 && globalRevision < wmGlobal) {
+            return { accepted: false, changed: false, reason: "stale_global_revision" };
+          }
+          supersededTargetKeys.add(exactIdentityKey(existing));
+          replacingSupersededTransient = true;
+        } else {
+          if (!hasGlobal || globalRevision <= effectiveGlobal) {
+            return { accepted: false, changed: false, reason: "transient_mismatch" };
+          }
+          supersededTargetKeys.add(exactIdentityKey(existing));
+          replacingSupersededTransient = true;
+        }
+      }
+
+      const incomingRev = record.revision;
+      if (hasGlobal) {
+        if (globalRevision < effectiveGlobal) {
+          return { accepted: false, changed: false, reason: "stale_global_revision" };
+        }
+        if (globalRevision > effectiveGlobal) {
+          // A record revision can only drop across a delete-and-recreate (>= 2 global commits).
+          // Guard against a global-revision-less newer record or impossible single-step regression.
+          if (existing && !replacingSupersededTransient && incomingRev < existing.revision) {
+            if (wmGlobal < 0 || globalRevision < wmGlobal + 2) {
+              return { accepted: false, changed: false, reason: "stale_record_revision" };
+            }
+          }
+        } else {
+          // globalRevision === effectiveGlobal
+          if (existing && !replacingSupersededTransient) {
+            if (incomingRev < existing.revision) {
+              return { accepted: false, changed: false, reason: "stale_record_revision" };
+            }
+            if (incomingRev === existing.revision) {
+              if (source === "snapshot" && wmGlobal < globalRevision) {
+                recordWatermarks.set(key, {
+                  present: true,
+                  recordRevision: existing.revision,
+                  globalRevision,
+                  exactIdentity: exactIdentityKey(existing),
+                });
+              }
+              return { accepted: false, changed: false, reason: "already_current" };
+            }
+          } else if (!existing) {
+            // Only an authoritative full snapshot can reveal a newly-visible record at the same
+            // global revision when no per-key tombstone already exists at that revision.
+            const canRevealInSnapshot = source === "snapshot" && wmGlobal < globalRevision;
+            if (!canRevealInSnapshot) {
+              return { accepted: false, changed: false, reason: "stale_global_revision" };
+            }
+          }
+        }
+      } else {
+        // No global revision supplied (e.g., partial conflict mock or revision-less single record).
+        if (existing && !replacingSupersededTransient) {
+          if (incomingRev <= existing.revision) {
+            return { accepted: false, changed: false, reason: "stale_record_revision" };
+          }
+        } else if (!existing && wm && wm.present === false) {
+          if (incomingRev <= wm.recordRevision) {
+            return { accepted: false, changed: false, reason: "stale_after_tombstone" };
+          }
+        }
+      }
+
+      records.set(key, record);
+      recordWatermarks.set(key, {
+        present: true,
+        recordRevision: incomingRev,
+        globalRevision: hasGlobal ? Math.max(wmGlobal, globalRevision) : (wmGlobal >= 0 ? wmGlobal : null),
+        exactIdentity: incomingExact,
+      });
+      recordPinOrderHighWater(record);
+      return { accepted: true, changed: true, record };
+    }
+
+    // Tombstone / absence ingestion (record === null).
+    if (existing && target.kind === "transient" && !transientTargetsMatch(existing, target)) {
+      return { accepted: false, changed: false, reason: "transient_mismatch" };
+    }
+
+    if (hasGlobal) {
+      if (globalRevision < effectiveGlobal) {
+        return { accepted: false, changed: false, reason: "stale_global_revision" };
+      }
+      if (globalRevision === effectiveGlobal) {
+        if (source === "snapshot") {
+          // A full snapshot at the same global revision does not wipe a revision-less record
+          // applied locally without a global revision, unless the snapshot advances past snapGlobal.
+          if (existing && wmGlobal < 0 && globalRevision <= snapGlobal) {
+            return { accepted: false, changed: false, reason: "preserve_revisionless_record" };
+          }
+        } else if (existing) {
+          return { accepted: false, changed: false, reason: "stale_global_revision" };
+        }
+      }
+    } else if (existing && Number.isSafeInteger(minExpectedRevision) && existing.revision > minExpectedRevision) {
+      return { accepted: false, changed: false, reason: "stale_record_revision" };
+    }
+
+    const existed = records.delete(key);
+    const prevRev = Math.max(existing?.revision ?? 0, wm?.recordRevision ?? 0);
+    recordWatermarks.set(key, {
+      present: false,
+      recordRevision: prevRev,
+      globalRevision: hasGlobal
+        ? Math.max(wmGlobal, globalRevision)
+        : (effectiveGlobal >= 0 ? effectiveGlobal : null),
+      exactIdentity: null,
+    });
+    return { accepted: true, changed: existed, record: null };
+  }
+
+  function retireExactTarget(target, { deleted = false } = {}) {
+    if (!target) return false;
+    const exact = exactIdentityKey(target);
+    supersededTargetKeys.add(exact);
+    const existing = records.get(target.key) || null;
+    let removed = false;
+    if (existing && exactIdentityKey(existing) === exact) {
+      records.delete(target.key);
+      removed = true;
+      const wm = recordWatermarks.get(target.key);
+      const effectiveGlobal = effectiveTargetGlobalRevision(target.key);
+      recordWatermarks.set(target.key, {
+        present: false,
+        recordRevision: Math.max(existing.revision, wm?.recordRevision ?? 0),
+        globalRevision: effectiveGlobal >= 0 ? effectiveGlobal : null,
+        exactIdentity: null,
+      });
+    } else if (deleted) {
+      const wm = recordWatermarks.get(target.key);
+      const effectiveGlobal = effectiveTargetGlobalRevision(target.key);
+      recordWatermarks.set(target.key, {
+        present: false,
+        recordRevision: wm?.recordRevision ?? 0,
+        globalRevision: effectiveGlobal >= 0 ? effectiveGlobal : null,
+        exactIdentity: null,
+      });
+    }
+    if (deleted) {
+      excludedSavedKeys.delete(target.key);
+    }
+    return removed;
+  }
+
+  function abortInFlightBatches() {
+    for (const batch of [...inFlightBatches]) {
+      try {
+        batch.controller.abort();
+      } catch {
+        // Ignore abort listener errors.
+      }
+    }
+    inFlightBatches.clear();
+  }
+
+  function cancelAllPendingWork(reasonCode = "STALE_CONTEXT", { skipAbortRead = null, errorCode = null } = {}) {
     clearReadRetryTimer();
-    if (inFlightRead) {
+    if (inFlightRead && inFlightRead !== skipAbortRead) {
       inFlightRead.controller.abort();
       inFlightRead = null;
     }
@@ -491,14 +740,65 @@ export function createSessionOrganizationSync({
       activeImport = null;
     }
     pendingImportArgs = null;
+    abortInFlightBatches();
     for (const [, queue] of threadQueues) {
       for (const op of queue) {
-        op.resolve({ ok: false, cancelled: true, code: reasonCode, retryable: false });
+        settleOp(op, {
+          ok: false,
+          cancelled: true,
+          ...(op.inFlight && reasonCode === "STORE_READ_ONLY" ? { uncertain: true } : {}),
+          action: op.action,
+          target: op.wireTarget,
+          code: reasonCode,
+          ...(errorCode ? { errorCode } : {}),
+          retryable: false,
+          retry: null,
+        });
       }
     }
     threadQueues.clear();
     conflicts.clear();
     conflictIdByTargetKey.clear();
+  }
+
+  /**
+   * Single degradation handler shared by context updates, snapshots, reads,
+   * mutations, migrations, and single-record updates. Retains the last good
+   * view while settling all queued and in-flight promises and requiring an
+   * authoritative full refresh upon recovery to `ready`.
+   */
+  function enterDegradedMode(degradedErrorCode, {
+    skipAbortRead = null,
+    sourceNamedWorkspaceId,
+    sourceNamedRevisionId,
+    notify = true,
+  } = {}) {
+    if (!context) return;
+    const prevDegraded = Boolean(context.readOnly || context.status === "degraded");
+    const effectiveErrorCode = degradedErrorCode || context.errorCode || "STORE_READ_ONLY";
+    const hadPendingWork = threadQueues.size > 0
+      || inFlightBatches.size > 0
+      || Boolean(activeImport)
+      || Boolean(pendingFollowUp)
+      || Boolean(inFlightRead && inFlightRead !== skipAbortRead)
+      || conflicts.size > 0
+      || readError !== null;
+
+    context = {
+      ...context,
+      status: "degraded",
+      readOnly: true,
+      errorCode: effectiveErrorCode,
+      ...(sourceNamedWorkspaceId !== undefined ? { sourceNamedWorkspaceId } : {}),
+      ...(sourceNamedRevisionId !== undefined ? { sourceNamedRevisionId } : {}),
+    };
+    writeEpoch += 1;
+    needsAuthoritativeRecovery = true;
+    readError = null;
+    cancelAllPendingWork("STORE_READ_ONLY", { skipAbortRead, errorCode: effectiveErrorCode });
+    if (notify && (!prevDegraded || hadPendingWork)) {
+      safeNotifyChange();
+    }
   }
 
   function cancelThreadDependents(targetKey, reasonCode) {
@@ -510,12 +810,15 @@ export function createSessionOrganizationSync({
     const remaining = queue.splice(0, queue.length);
     threadQueues.delete(targetKey);
     for (const op of remaining) {
-      op.resolve({
+      settleOp(op, {
         ok: false,
         cancelled: true,
         reason: "CONFLICT_CANCELLED",
+        action: op.action,
+        target: op.wireTarget,
         code: reasonCode,
         retryable: false,
+        retry: null,
       });
     }
   }
@@ -590,35 +893,41 @@ export function createSessionOrganizationSync({
     return current;
   }
 
-  function applySnapshotPayload(data, epoch) {
+  function applySnapshotPayload(data, epoch, { ownedRead = null } = {}) {
     if (disposed || epoch !== contextEpoch || !context) {
       return { ok: false, stale: true, code: "STALE_CONTEXT" };
     }
     const responseContext = normalizeContext(data);
     if (!responseContext || !sameContextScope(context, responseContext)) {
-      safeNotifyContextDrift({
-        reason: "snapshot_context_mismatch",
-        expected: { ...context },
-        actual: responseContext,
-      });
+      const isOlderOrSuperseded = Boolean(
+        responseContext
+        && (
+          supersededBoots.has(responseContext.boot)
+          || (responseContext.boot === context.boot
+            && responseContext.catalogId === context.catalogId
+            && responseContext.activationGeneration < context.activationGeneration)
+        ),
+      );
+      if (!isOlderOrSuperseded) {
+        safeNotifyContextDrift({
+          reason: "snapshot_context_mismatch",
+          expected: { ...context },
+          actual: responseContext,
+        });
+      }
       return { ok: false, stale: true, code: "STALE_CONTEXT" };
     }
 
     if (responseContext.readOnly || responseContext.status === "degraded") {
-      context = {
-        ...context,
-        status: "degraded",
-        readOnly: true,
-        errorCode: responseContext.errorCode || "STORE_READ_ONLY",
+      enterDegradedMode(responseContext.errorCode || "STORE_READ_ONLY", {
+        skipAbortRead: ownedRead,
         sourceNamedWorkspaceId: responseContext.sourceNamedWorkspaceId,
         sourceNamedRevisionId: responseContext.sourceNamedRevisionId,
-      };
-      clearReadRetryTimer();
-      readError = null;
-      safeNotifyChange();
+      });
       return { ok: true, degraded: true, revision: responseContext.revision };
     }
 
+    const prevDegraded = context.readOnly || context.status === "degraded";
     consecutiveReadFailures = 0;
     readError = null;
     context = {
@@ -632,28 +941,44 @@ export function createSessionOrganizationSync({
     };
 
     if (data.unchanged === true) {
-      if (!hasFullSnapshot) {
+      if (!hasFullSnapshot || needsAuthoritativeRecovery) {
+        if (prevDegraded) safeNotifyChange();
         return { ok: true, unchanged: true, needsFull: true, revision: responseContext.revision };
       }
       if (loadedRevision === null || responseContext.revision >= loadedRevision) {
         loadedRevision = responseContext.revision;
       }
       highestObservedRevision = Math.max(highestObservedRevision, responseContext.revision);
+      if (prevDegraded) safeNotifyChange();
       return { ok: true, unchanged: true, revision: responseContext.revision };
     }
 
     if (hasFullSnapshot && loadedRevision !== null && responseContext.revision < loadedRevision) {
+      if (prevDegraded) safeNotifyChange();
       return { ok: true, stale: true, revision: loadedRevision };
     }
 
-    records.clear();
+    const incomingKeys = new Set();
     if (Array.isArray(data.records)) {
       for (const rawRecord of data.records) {
         const normalized = normalizeServerRecord(rawRecord);
         if (!normalized) continue;
-        records.set(normalized.key, normalized);
-        recordPinOrderHighWater(normalized);
+        incomingKeys.add(normalized.key);
+        applyMonotonicRecord({
+          record: normalized,
+          globalRevision: responseContext.revision,
+          source: "snapshot",
+        });
       }
+    }
+    for (const [key, existing] of [...records.entries()]) {
+      if (incomingKeys.has(key)) continue;
+      applyMonotonicRecord({
+        target: existing,
+        record: null,
+        globalRevision: responseContext.revision,
+        source: "snapshot",
+      });
     }
 
     excludedSavedKeys.clear();
@@ -670,6 +995,7 @@ export function createSessionOrganizationSync({
     loadedRevision = responseContext.revision;
     highestObservedRevision = Math.max(highestObservedRevision, responseContext.revision);
     hasFullSnapshot = true;
+    needsAuthoritativeRecovery = false;
     staleCatchupCount = 0;
     safeNotifyChange();
     return { ok: true, unchanged: false, revision: responseContext.revision };
@@ -682,7 +1008,7 @@ export function createSessionOrganizationSync({
 
     const epoch = contextEpoch;
     const reqContext = { ...context };
-    const useFull = full || !hasFullSnapshot || loadedRevision === null;
+    const useFull = full || !hasFullSnapshot || loadedRevision === null || needsAuthoritativeRecovery;
     const url = useFull ? ORGANIZATION_ENDPOINT : buildConditionalQuery(reqContext, loadedRevision);
     const controller = new AbortController();
 
@@ -700,10 +1026,13 @@ export function createSessionOrganizationSync({
       try {
         const response = await api(url, { scoped: false, signal: controller.signal });
         if (disposed || epoch !== contextEpoch || inFlightRead !== owned) {
-          return { ok: false, cancelled: true, code: "STALE_CONTEXT" };
+          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+            ? "STORE_READ_ONLY"
+            : "STALE_CONTEXT";
+          return { ok: false, cancelled: true, code: cancelCode };
         }
         const data = extractEnvelopeData(response);
-        const applied = applySnapshotPayload(data, epoch);
+        const applied = applySnapshotPayload(data, epoch, { ownedRead: owned });
         if (applied.needsFull) {
           if (!pendingFollowUp) pendingFollowUp = { full: true, reason: "full_required", waiters: [] };
           else pendingFollowUp.full = true;
@@ -711,19 +1040,18 @@ export function createSessionOrganizationSync({
         return applied;
       } catch (error) {
         if (disposed || epoch !== contextEpoch || inFlightRead !== owned || isAbortError(error)) {
-          return { ok: false, cancelled: true, code: "ABORTED" };
+          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+            ? "STORE_READ_ONLY"
+            : "ABORTED";
+          return { ok: false, cancelled: true, code: cancelCode };
         }
         const statusCode = error?.statusCode;
         const code = extractEnvelopeCode(error);
         if (statusCode === 503 && code === "STORE_READ_ONLY") {
-          context = {
-            ...context,
-            status: "degraded",
-            readOnly: true,
-            errorCode: error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
-          };
-          readError = null;
-          safeNotifyChange();
+          enterDegradedMode(
+            error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
+            { skipAbortRead: owned },
+          );
           return { ok: true, degraded: true, code: "STORE_READ_ONLY" };
         }
         if (statusCode === 409 && CONTEXT_CONFLICT_CODES.has(code)) {
@@ -770,7 +1098,10 @@ export function createSessionOrganizationSync({
         } else if (pendingFollowUp) {
           const next = pendingFollowUp;
           pendingFollowUp = null;
-          for (const resolve of next.waiters) resolve({ ok: false, cancelled: true, code: "STALE_CONTEXT" });
+          const cancelCode = (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded"))
+            ? "STORE_READ_ONLY"
+            : "STALE_CONTEXT";
+          for (const resolve of next.waiters) resolve({ ok: false, cancelled: true, code: cancelCode });
         }
       }
     })();
@@ -888,7 +1219,7 @@ export function createSessionOrganizationSync({
     if (queue.length === 0) threadQueues.delete(op.targetKey);
   }
 
-  function handlePerTargetFailure(op, itemResult, epoch) {
+  function handlePerTargetFailure(op, itemResult, epoch, responseRevision = null) {
     const code = itemResult?.code || "REVISION_CONFLICT";
     const message = itemResult?.message || "Sidebar organization conflict";
     removeHeadOp(op);
@@ -896,28 +1227,50 @@ export function createSessionOrganizationSync({
 
     let appliedCurrentState = null;
     if (code === "IDENTITY_PROMOTED") {
-      records.delete(op.targetKey);
-      supersededTargetKeys.add(exactIdentityKey(op.target));
+      retireExactTarget(op.target);
       const promotedRecord = normalizeServerRecord(itemResult?.currentState);
       if (promotedRecord) {
-        records.set(promotedRecord.key, promotedRecord);
-        recordPinOrderHighWater(promotedRecord);
-        appliedCurrentState = promotedRecord;
+        applyMonotonicRecord({
+          record: promotedRecord,
+          globalRevision: responseRevision,
+          source: "conflict",
+        });
+        appliedCurrentState = matchingServerRecord(promotedRecord) || promotedRecord;
       }
     } else if (code === "STALE_IDENTITY") {
-      records.delete(op.targetKey);
-      supersededTargetKeys.add(exactIdentityKey(op.target));
-      void refresh({ full: true, reason: "stale_identity" });
+      retireExactTarget(op.target);
+      if (!context?.readOnly && context?.status !== "degraded") {
+        void refresh({ full: true, reason: "stale_identity" });
+      }
     } else {
       const currentRecord = normalizeServerRecord(itemResult?.currentState);
       if (currentRecord) {
-        records.set(currentRecord.key, currentRecord);
-        recordPinOrderHighWater(currentRecord);
-        appliedCurrentState = currentRecord;
+        applyMonotonicRecord({
+          record: currentRecord,
+          globalRevision: responseRevision,
+          source: "conflict",
+        });
+        appliedCurrentState = matchingServerRecord(op.target);
       } else if (itemResult?.currentState === null && code === "REVISION_CONFLICT") {
-        records.delete(op.targetKey);
+        applyMonotonicRecord({
+          target: op.target,
+          record: null,
+          globalRevision: responseRevision,
+          source: "conflict",
+          minExpectedRevision: op.expectedRevision,
+        });
+        appliedCurrentState = matchingServerRecord(op.target);
+      } else {
+        appliedCurrentState = matchingServerRecord(op.target);
       }
     }
+
+    const reportedRevision = appliedCurrentState
+      ? Math.max(
+          appliedCurrentState.revision,
+          Number.isSafeInteger(itemResult?.currentRevision) ? itemResult.currentRevision : 0,
+        )
+      : (Number.isSafeInteger(itemResult?.currentRevision) ? itemResult.currentRevision : null);
 
     const retryable = !NON_RETRYABLE_ITEM_CODES.has(code);
     const conflict = createConflictEntry({
@@ -926,12 +1279,12 @@ export function createSessionOrganizationSync({
       message,
       currentState: appliedCurrentState,
       promotedTo: itemResult?.promotedTo || null,
-      currentRevision: itemResult?.currentRevision ?? appliedCurrentState?.revision ?? null,
+      currentRevision: reportedRevision,
       retryable,
       epoch,
     });
     safeNotifyConflict(conflict);
-    op.resolve({
+    settleOp(op, {
       ok: false,
       action: op.action,
       target: op.wireTarget,
@@ -942,6 +1295,77 @@ export function createSessionOrganizationSync({
       retryable: conflict.retryable,
       retry: conflict.retry,
     });
+  }
+
+  function reconcileSettledBatchResults(activeOps, responseData, resultsArray) {
+    const committed = responseData?.committed === true;
+    const responseRev = Number.isSafeInteger(responseData?.revision) ? responseData.revision : null;
+    const byIndex = new Map();
+    for (let i = 0; i < resultsArray.length; i += 1) {
+      const item = resultsArray[i];
+      const idx = Number.isSafeInteger(item?.index) ? item.index : i;
+      byIndex.set(idx, item);
+    }
+
+    let changed = false;
+    for (let i = 0; i < activeOps.length; i += 1) {
+      const op = activeOps[i];
+      const itemResult = byIndex.get(i);
+      if (itemResult?.ok === true) {
+        const nextRecord = normalizeServerRecord(itemResult.record);
+        if (nextRecord) {
+          const outcome = applyMonotonicRecord({
+            record: nextRecord,
+            globalRevision: responseRev,
+            source: "action",
+          });
+          if (outcome.changed) changed = true;
+        }
+      } else if (itemResult?.code === "IDENTITY_PROMOTED") {
+        if (retireExactTarget(op.target)) changed = true;
+        const promotedRecord = normalizeServerRecord(itemResult.currentState);
+        if (promotedRecord) {
+          const outcome = applyMonotonicRecord({
+            record: promotedRecord,
+            globalRevision: responseRev,
+            source: "conflict",
+          });
+          if (outcome.changed) changed = true;
+        }
+      } else if (itemResult?.code === "STALE_IDENTITY") {
+        if (retireExactTarget(op.target)) changed = true;
+      } else if (itemResult?.currentState) {
+        const currentRecord = normalizeServerRecord(itemResult.currentState);
+        if (currentRecord) {
+          const outcome = applyMonotonicRecord({
+            record: currentRecord,
+            globalRevision: responseRev,
+            source: "conflict",
+          });
+          if (outcome.changed) changed = true;
+        }
+      } else if (itemResult?.currentState === null && itemResult?.code === "REVISION_CONFLICT") {
+        const outcome = applyMonotonicRecord({
+          target: op.target,
+          record: null,
+          globalRevision: responseRev,
+          source: "conflict",
+          minExpectedRevision: op.expectedRevision,
+        });
+        if (outcome.changed) changed = true;
+      }
+    }
+
+    if (responseRev !== null) {
+      if (committed && loadedRevision !== null && responseRev === loadedRevision + 1) {
+        loadedRevision = responseRev;
+      }
+      highestObservedRevision = Math.max(highestObservedRevision, responseRev);
+    }
+    if (changed) safeNotifyChange();
+    if (!context?.readOnly && context?.status !== "degraded" && loadedRevision !== null && highestObservedRevision > loadedRevision) {
+      void refresh({ full: false, reason: "revision_gap" });
+    }
   }
 
   function drainThreadQueue(targetKey) {
@@ -955,17 +1379,34 @@ export function createSessionOrganizationSync({
 
   async function dispatchBatchOps(ops) {
     const epoch = contextEpoch;
+    const batchWriteEpoch = writeEpoch;
     if (disposed || !supported || !context || ops.length === 0) return;
+    if (context.readOnly || context.status === "degraded") {
+      for (const op of ops) {
+        removeHeadOp(op);
+        settleOp(op, {
+          ok: false,
+          cancelled: true,
+          action: op.action,
+          target: op.wireTarget,
+          code: "STORE_READ_ONLY",
+          errorCode: context.errorCode,
+          retryable: false,
+          retry: null,
+        });
+      }
+      return;
+    }
     const reqContext = { ...context };
     const activeOps = [];
 
     for (const op of ops) {
-      if (op.epoch !== epoch) continue;
+      if (op.epoch !== epoch || op.settled) continue;
       if (threadQueues.get(op.targetKey)?.[0] !== op) continue;
       if (supersededTargetKeys.has(exactIdentityKey(op.target))) {
         removeHeadOp(op);
         cancelThreadDependents(op.targetKey, "STALE_IDENTITY");
-        op.resolve({
+        settleOp(op, {
           ok: false,
           action: op.action,
           target: op.wireTarget,
@@ -980,7 +1421,7 @@ export function createSessionOrganizationSync({
         supersededTargetKeys.add(exactIdentityKey(op.target));
         removeHeadOp(op);
         cancelThreadDependents(op.targetKey, "STALE_IDENTITY");
-        op.resolve({
+        settleOp(op, {
           ok: false,
           action: op.action,
           target: op.wireTarget,
@@ -1014,6 +1455,10 @@ export function createSessionOrganizationSync({
     };
     assertNoDraftFields(body, "organization action batch");
 
+    const controller = new AbortController();
+    const batchEntry = { controller, ops: activeOps, epoch, writeEpoch: batchWriteEpoch };
+    inFlightBatches.add(batchEntry);
+
     let responseData = null;
     let resultsArray = null;
     try {
@@ -1021,12 +1466,24 @@ export function createSessionOrganizationSync({
         method: "PUT",
         body,
         scoped: false,
+        signal: controller.signal,
       });
       if (disposed || epoch !== contextEpoch) return;
       responseData = extractEnvelopeData(response);
       resultsArray = Array.isArray(responseData?.results) ? responseData.results : null;
     } catch (error) {
-      if (disposed || epoch !== contextEpoch || isAbortError(error)) return;
+      if (disposed || epoch !== contextEpoch) return;
+      if (batchWriteEpoch !== writeEpoch) {
+        const statusCode = error?.statusCode;
+        const errorResults = statusCode === 409 ? extractErrorResults(error) : null;
+        if (errorResults) {
+          const errData = extractEnvelopeData(error?.data);
+          if (responseMatchesContext(errData, context)) {
+            reconcileSettledBatchResults(activeOps, errData, errorResults);
+          }
+        }
+        return;
+      }
       const statusCode = error?.statusCode;
       const code = extractEnvelopeCode(error);
       const errorResults = statusCode === 409 ? extractErrorResults(error) : null;
@@ -1035,6 +1492,7 @@ export function createSessionOrganizationSync({
         responseData = extractEnvelopeData(error?.data);
         resultsArray = errorResults;
       } else if (statusCode === 409 && CONTEXT_CONFLICT_CODES.has(code)) {
+        writeEpoch += 1;
         cancelAllPendingWork(code);
         safeNotifyContextDrift({
           reason: "mutation_context_conflict",
@@ -1044,24 +1502,19 @@ export function createSessionOrganizationSync({
         safeNotifyChange();
         return;
       } else if (statusCode === 503 && code === "STORE_READ_ONLY") {
-        context = {
-          ...context,
-          status: "degraded",
-          readOnly: true,
-          errorCode: error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
-        };
-        cancelAllPendingWork("STORE_READ_ONLY");
-        safeNotifyChange();
+        enterDegradedMode(
+          error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
+        );
         return;
-      } else if (isUncertainWriteFailure(error)) {
-        await reconcileUncertainBatch(activeOps, epoch, error);
+      } else if (isUncertainWriteFailure(error) || isAbortError(error)) {
+        await reconcileUncertainBatch(activeOps, epoch, batchWriteEpoch, error);
         return;
       } else {
         const failCode = code || "WRITE_FAILED";
         for (const op of activeOps) {
           removeHeadOp(op);
           cancelThreadDependents(op.targetKey, failCode);
-          op.resolve({
+          settleOp(op, {
             ok: false,
             action: op.action,
             target: op.wireTarget,
@@ -1075,21 +1528,59 @@ export function createSessionOrganizationSync({
         safeNotifyChange();
         return;
       }
+    } finally {
+      inFlightBatches.delete(batchEntry);
+    }
+
+    if (batchWriteEpoch !== writeEpoch) {
+      if (resultsArray && responseMatchesContext(responseData, context)) {
+        reconcileSettledBatchResults(activeOps, responseData, resultsArray);
+      }
+      return;
     }
 
     if (!resultsArray) {
-      await reconcileUncertainBatch(activeOps, epoch, new Error("Malformed organization response"));
+      await reconcileUncertainBatch(activeOps, epoch, batchWriteEpoch, new Error("Malformed organization response"));
+      return;
+    }
+
+    if (!responseMatchesContext(responseData, context)) {
+      const responseCtx = normalizeContext(responseData);
+      const isOlderOrSuperseded = Boolean(
+        responseCtx
+        && (
+          supersededBoots.has(responseCtx.boot)
+          || (responseCtx.boot === context.boot
+            && responseCtx.catalogId === context.catalogId
+            && responseCtx.activationGeneration < context.activationGeneration)
+        ),
+      );
+      if (!isOlderOrSuperseded) {
+        safeNotifyContextDrift({
+          reason: "mutation_response_context_mismatch",
+          expected: { ...context },
+          actual: responseCtx,
+        });
+      }
+      for (const op of activeOps) {
+        removeHeadOp(op);
+        cancelThreadDependents(op.targetKey, "STALE_CONTEXT");
+        settleOp(op, {
+          ok: false,
+          cancelled: true,
+          action: op.action,
+          target: op.wireTarget,
+          code: "STALE_CONTEXT",
+          retryable: false,
+          retry: null,
+        });
+      }
+      safeNotifyChange();
       return;
     }
 
     const committed = responseData?.committed === true;
-    const responseRev = responseData?.revision;
-    if (committed && Number.isSafeInteger(responseRev)) {
-      if (loadedRevision !== null && responseRev === loadedRevision + 1) {
-        loadedRevision = responseRev;
-      }
-      highestObservedRevision = Math.max(highestObservedRevision, responseRev);
-    }
+    const responseRev = Number.isSafeInteger(responseData?.revision) ? responseData.revision : null;
 
     const byIndex = new Map();
     for (let i = 0; i < resultsArray.length; i += 1) {
@@ -1105,38 +1596,50 @@ export function createSessionOrganizationSync({
       if (itemResult?.ok === true) {
         const nextRecord = normalizeServerRecord(itemResult.record);
         if (nextRecord) {
-          records.set(nextRecord.key, nextRecord);
-          recordPinOrderHighWater(nextRecord);
+          applyMonotonicRecord({
+            record: nextRecord,
+            globalRevision: responseRev,
+            source: "action",
+          });
         }
         removeHeadOp(op);
-        op.resolve({
+        const currentLatest = matchingServerRecord(op.target);
+        settleOp(op, {
           ok: true,
           action: op.action,
           target: op.wireTarget,
-          record: clonePublicRecord(nextRecord),
+          record: clonePublicRecord(currentLatest),
         });
         threadsToDrain.push(op.targetKey);
       } else {
-        handlePerTargetFailure(op, itemResult || { code: "REVISION_CONFLICT" }, epoch);
+        handlePerTargetFailure(op, itemResult || { code: "REVISION_CONFLICT" }, epoch, responseRev);
       }
+    }
+
+    if (responseRev !== null) {
+      if (committed && loadedRevision !== null && responseRev === loadedRevision + 1) {
+        loadedRevision = responseRev;
+      }
+      highestObservedRevision = Math.max(highestObservedRevision, responseRev);
     }
 
     safeNotifyChange();
     for (const targetKey of threadsToDrain) {
       drainThreadQueue(targetKey);
     }
-    if (committed && loadedRevision !== null && highestObservedRevision > loadedRevision) {
+    if (loadedRevision !== null && highestObservedRevision > loadedRevision) {
       void refresh({ full: false, reason: "revision_gap" });
     }
   }
 
-  async function reconcileUncertainBatch(activeOps, epoch, originalError) {
+  async function reconcileUncertainBatch(activeOps, epoch, batchWriteEpoch, originalError) {
     // Never blindly replay: read authoritative server state first.
     const readOutcome = await refresh({ full: true, reason: "uncertain_ack" });
-    if (disposed || epoch !== contextEpoch) return;
+    if (disposed || epoch !== contextEpoch || batchWriteEpoch !== writeEpoch) return;
+    if (readOutcome?.degraded || context?.readOnly || context?.status === "degraded") return;
 
     const threadsToDrain = [];
-    if (!readOutcome?.ok) {
+    if (!readOutcome?.ok || readOutcome?.stale) {
       for (const op of activeOps) {
         removeHeadOp(op);
         cancelThreadDependents(op.targetKey, "UNCERTAIN_OUTCOME");
@@ -1144,12 +1647,12 @@ export function createSessionOrganizationSync({
           op,
           code: "UNCERTAIN_OUTCOME",
           message: originalError instanceof Error ? originalError.message : "Could not confirm sidebar change.",
-          currentState: records.get(op.targetKey) || null,
+          currentState: matchingServerRecord(op.target),
           retryable: true,
           epoch,
         });
         safeNotifyConflict(conflict);
-        op.resolve({
+        settleOp(op, {
           ok: false,
           action: op.action,
           target: op.wireTarget,
@@ -1165,14 +1668,33 @@ export function createSessionOrganizationSync({
     }
 
     for (const op of activeOps) {
-      const serverRecord = records.get(op.targetKey) || null;
+      const rawAtKey = records.get(op.targetKey) || null;
+      const transientSuperseded = op.target.kind === "transient"
+        && (supersededTargetKeys.has(exactIdentityKey(op.target))
+          || Boolean(rawAtKey && !transientTargetsMatch(rawAtKey, op.target)));
+      if (transientSuperseded || supersededTargetKeys.has(exactIdentityKey(op.target))) {
+        supersededTargetKeys.add(exactIdentityKey(op.target));
+        removeHeadOp(op);
+        cancelThreadDependents(op.targetKey, "STALE_IDENTITY");
+        settleOp(op, {
+          ok: false,
+          action: op.action,
+          target: op.wireTarget,
+          code: "STALE_IDENTITY",
+          retryable: false,
+          retry: null,
+        });
+        continue;
+      }
+
+      const serverRecord = matchingServerRecord(op.target);
       const baselineRev = op.baselineRecord ? op.baselineRecord.revision : 0;
       const serverRev = serverRecord ? serverRecord.revision : 0;
       const converged = hasActionConverged(op.action, op.baselineRecord, serverRecord);
 
       if (converged) {
         removeHeadOp(op);
-        op.resolve({
+        settleOp(op, {
           ok: true,
           converged: true,
           action: op.action,
@@ -1189,7 +1711,7 @@ export function createSessionOrganizationSync({
         // Server did not commit the lost-ack op, and a queued op already supersedes it
         // (e.g. lost-ack Pin followed by queued Unpin). Advance straight to final intent.
         removeHeadOp(op);
-        op.resolve({
+        settleOp(op, {
           ok: true,
           converged: false,
           superseded: true,
@@ -1215,7 +1737,7 @@ export function createSessionOrganizationSync({
         epoch,
       });
       safeNotifyConflict(conflict);
-      op.resolve({
+      settleOp(op, {
         ok: false,
         action: op.action,
         target: op.wireTarget,
@@ -1275,6 +1797,7 @@ export function createSessionOrganizationSync({
       epoch: contextEpoch,
       optimisticPinOrder: action === "pin" ? allocateOptimisticPinOrder() : null,
       inFlight: false,
+      settled: false,
       expectedRevision: null,
       baselineRecord: null,
       resolve: resolveOp,
@@ -1320,6 +1843,7 @@ export function createSessionOrganizationSync({
     }
 
     const epoch = contextEpoch;
+    const batchWriteEpoch = writeEpoch;
     const readyOps = [];
     const promises = [];
 
@@ -1336,6 +1860,7 @@ export function createSessionOrganizationSync({
         epoch,
         optimisticPinOrder: item.action === "pin" ? allocateOptimisticPinOrder() : null,
         inFlight: false,
+        settled: false,
         expectedRevision: null,
         baselineRecord: null,
         resolve: resolveOp,
@@ -1353,7 +1878,7 @@ export function createSessionOrganizationSync({
       const chunks = chunkActionOps(readyOps, context, { maxItems: maxBatchItems, maxBytes: maxBatchBytes });
       void (async () => {
         for (const chunk of chunks) {
-          if (disposed || epoch !== contextEpoch || context?.readOnly || context?.status === "degraded") break;
+          if (disposed || epoch !== contextEpoch || batchWriteEpoch !== writeEpoch || context?.readOnly || context?.status === "degraded") break;
           await dispatchBatchOps(chunk);
         }
       })();
@@ -1428,6 +1953,7 @@ export function createSessionOrganizationSync({
     }
 
     const epoch = contextEpoch;
+    const importWriteEpoch = writeEpoch;
     const reqContext = { ...context };
     const controller = new AbortController();
 
@@ -1518,7 +2044,7 @@ export function createSessionOrganizationSync({
       let stopError = null;
 
       for (const batch of filteredBatches) {
-        if (disposed || epoch !== contextEpoch || controller.signal.aborted) break;
+        if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || controller.signal.aborted) break;
         const body = {
           boot: reqContext.boot,
           catalogId: reqContext.catalogId,
@@ -1536,19 +2062,25 @@ export function createSessionOrganizationSync({
             scoped: false,
             signal: controller.signal,
           });
-          if (disposed || epoch !== contextEpoch) break;
+          if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || controller.signal.aborted) {
+            if (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded")) {
+              stopError = { code: "STORE_READ_ONLY" };
+            }
+            break;
+          }
           data = extractEnvelopeData(response);
         } catch (error) {
-          if (disposed || epoch !== contextEpoch || isAbortError(error)) break;
+          if (disposed || epoch !== contextEpoch || importWriteEpoch !== writeEpoch || isAbortError(error)) {
+            if (!disposed && epoch === contextEpoch && (context?.readOnly || context?.status === "degraded")) {
+              stopError = { code: "STORE_READ_ONLY" };
+            }
+            break;
+          }
           const code = extractEnvelopeCode(error);
           if (error?.statusCode === 503 && code === "STORE_READ_ONLY") {
-            context = {
-              ...context,
-              status: "degraded",
-              readOnly: true,
-              errorCode: error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
-            };
-            safeNotifyChange();
+            enterDegradedMode(
+              error?.data?.data?.degradedErrorCode || error?.data?.degradedErrorCode || "STORE_READ_ONLY",
+            );
           } else if (error?.statusCode === 409 && CONTEXT_CONFLICT_CODES.has(code)) {
             safeNotifyContextDrift({
               reason: "migration_context_conflict",
@@ -1562,8 +2094,19 @@ export function createSessionOrganizationSync({
           break;
         }
 
+        if (!responseMatchesContext(data, context)) {
+          safeNotifyContextDrift({
+            reason: "migration_response_context_mismatch",
+            expected: { ...context },
+            actual: normalizeContext(data),
+          });
+          stopError = { code: "STALE_CONTEXT" };
+          break;
+        }
+
         sentBatches += 1;
         const results = Array.isArray(data?.results) ? data.results : [];
+        const responseRev = Number.isSafeInteger(data?.revision) ? data.revision : null;
         let batchAcknowledgedAny = false;
         let hitStorageLimit = false;
         let updatedAnyRecord = false;
@@ -1578,9 +2121,12 @@ export function createSessionOrganizationSync({
             else alreadyDecided += 1;
             const updatedRecord = normalizeServerRecord(itemResult.record);
             if (updatedRecord) {
-              records.set(updatedRecord.key, updatedRecord);
-              recordPinOrderHighWater(updatedRecord);
-              updatedAnyRecord = true;
+              const outcome = applyMonotonicRecord({
+                record: updatedRecord,
+                globalRevision: responseRev,
+                source: "migration",
+              });
+              if (outcome.changed) updatedAnyRecord = true;
             }
           } else {
             serverDeferred += 1;
@@ -1597,11 +2143,11 @@ export function createSessionOrganizationSync({
           writeImportProgress(storage, progressState);
         }
 
-        if (data?.committed === true && Number.isSafeInteger(data.revision)) {
-          if (loadedRevision !== null && data.revision === loadedRevision + 1) {
-            loadedRevision = data.revision;
+        if (responseRev !== null) {
+          if (data?.committed === true && loadedRevision !== null && responseRev === loadedRevision + 1) {
+            loadedRevision = responseRev;
           }
-          highestObservedRevision = Math.max(highestObservedRevision, data.revision);
+          highestObservedRevision = Math.max(highestObservedRevision, responseRev);
         }
         if (updatedAnyRecord || data?.committed === true) {
           safeNotifyChange();
@@ -1612,7 +2158,7 @@ export function createSessionOrganizationSync({
         }
       }
 
-      if (loadedRevision !== null && highestObservedRevision > loadedRevision && !disposed && epoch === contextEpoch) {
+      if (loadedRevision !== null && highestObservedRevision > loadedRevision && !disposed && epoch === contextEpoch && !context?.readOnly && context?.status !== "degraded") {
         void refresh({ full: false, reason: "migration_catchup" });
       }
 
@@ -1677,8 +2223,10 @@ export function createSessionOrganizationSync({
       if (!rawContext) {
         const wasSupported = supported;
         contextEpoch += 1;
+        writeEpoch += 1;
         cancelAllPendingWork("UNSUPPORTED");
         records.clear();
+        recordWatermarks.clear();
         excludedSavedKeys.clear();
         supersededTargetKeys.clear();
         deferredTargetKeys.clear();
@@ -1686,6 +2234,7 @@ export function createSessionOrganizationSync({
         supported = false;
         context = null;
         hasFullSnapshot = false;
+        needsAuthoritativeRecovery = false;
         loadedRevision = null;
         highestObservedRevision = 0;
         consecutiveReadFailures = 0;
@@ -1698,17 +2247,52 @@ export function createSessionOrganizationSync({
       const next = normalizeContext(rawContext);
       if (!next) return { supported, changed: false, invalid: true };
 
+      if (supersededBoots.has(next.boot)) {
+        return { supported, changed: false, stale: true };
+      }
+
       if (!sameContextScope(context, next)) {
+        if (context) {
+          if (next.boot === context.boot && next.catalogId === context.catalogId) {
+            if (next.activationGeneration < context.activationGeneration) {
+              return { supported, changed: false, stale: true };
+            }
+            if (next.activationGeneration === context.activationGeneration) {
+              safeNotifyContextDrift({
+                reason: "workspace_activation_mismatch",
+                expected: { ...context },
+                actual: next,
+              });
+              return { supported, changed: false, stale: true };
+            }
+          }
+          const highestSeenForCatalog = highestActivationByCatalog.get(scopeCatalogKey(next)) ?? 0;
+          if (next.activationGeneration < highestSeenForCatalog) {
+            return { supported, changed: false, stale: true };
+          }
+          if (next.boot !== context.boot) {
+            rememberBoundedSet(supersededBoots, context.boot, MAX_SUPERSEDED_BOOTS);
+          }
+        }
+
         contextEpoch += 1;
+        writeEpoch += 1;
         cancelAllPendingWork("STALE_CONTEXT");
         records.clear();
+        recordWatermarks.clear();
         excludedSavedKeys.clear();
         supersededTargetKeys.clear();
         deferredTargetKeys.clear();
         lastDeferredCatalogSignature = null;
         supported = true;
         context = next;
+        const catalogKey = scopeCatalogKey(next);
+        highestActivationByCatalog.set(
+          catalogKey,
+          Math.max(highestActivationByCatalog.get(catalogKey) ?? 0, next.activationGeneration),
+        );
         hasFullSnapshot = false;
+        needsAuthoritativeRecovery = Boolean(next.readOnly || next.status === "degraded");
         loadedRevision = null;
         highestObservedRevision = next.revision;
         consecutiveReadFailures = 0;
@@ -1723,66 +2307,122 @@ export function createSessionOrganizationSync({
         return { supported: true, changed: true };
       }
 
-      const prevDegraded = context.readOnly || context.status === "degraded";
-      const nextDegraded = next.readOnly || next.status === "degraded";
-      context = {
-        ...context,
-        status: next.status,
-        readOnly: next.readOnly,
-        errorCode: next.errorCode,
-        revision: Math.max(context.revision, next.revision),
-        sourceNamedWorkspaceId: next.sourceNamedWorkspaceId,
-        sourceNamedRevisionId: next.sourceNamedRevisionId,
-      };
+      const prevDegraded = Boolean(context.readOnly || context.status === "degraded");
+      const nextDegraded = Boolean(next.readOnly || next.status === "degraded");
+      if (!nextDegraded && next.revision < context.revision) {
+        return { supported: true, changed: false, stale: true };
+      }
       if (next.revision > highestObservedRevision) {
         highestObservedRevision = next.revision;
       }
       if (nextDegraded) {
-        clearReadRetryTimer();
-        if (activeImport) {
-          activeImport.controller.abort();
-          activeImport = null;
-        }
-        if (!prevDegraded) safeNotifyChange();
+        context = {
+          ...context,
+          revision: Math.max(context.revision, next.revision),
+        };
+        enterDegradedMode(next.errorCode || "STORE_READ_ONLY", {
+          sourceNamedWorkspaceId: next.sourceNamedWorkspaceId,
+          sourceNamedRevisionId: next.sourceNamedRevisionId,
+        });
         return { supported: true, changed: false, degraded: true };
       }
+      context = {
+        ...context,
+        status: "ready",
+        readOnly: false,
+        errorCode: null,
+        revision: Math.max(context.revision, next.revision),
+        sourceNamedWorkspaceId: next.sourceNamedWorkspaceId,
+        sourceNamedRevisionId: next.sourceNamedRevisionId,
+      };
       if (prevDegraded) safeNotifyChange();
-      if (fetch && (!hasFullSnapshot || (loadedRevision !== null && highestObservedRevision > loadedRevision))) {
-        void refresh({ full: !hasFullSnapshot, reason: "context_update" });
+      const mustForceFull = !hasFullSnapshot || needsAuthoritativeRecovery || prevDegraded;
+      if (fetch && (mustForceFull || (loadedRevision !== null && highestObservedRevision > loadedRevision))) {
+        void refresh({ full: mustForceFull, reason: prevDegraded ? "degraded_recovery" : "context_update" });
       }
       return { supported: true, changed: false };
     },
 
     applyServerRecord(rawRecord, { target: rawTarget = null, context: rawContext = null, revision = null } = {}) {
-      if (disposed) return false;
-      if (rawContext) {
+      if (disposed || !supported || !context) return false;
+      if (rawContext !== null && rawContext !== undefined) {
         const nextCtx = normalizeContext(rawContext);
-        if (nextCtx && !sameContextScope(context, nextCtx)) {
-          this.applyOrganizationContext(nextCtx, { fetch: false });
+        if (!nextCtx) return false;
+        if (!sameContextScope(context, nextCtx)) {
+          const isAheadSameCatalog = !supersededBoots.has(nextCtx.boot)
+            && nextCtx.boot === context.boot
+            && nextCtx.catalogId === context.catalogId
+            && nextCtx.activationGeneration > context.activationGeneration;
+          if (isAheadSameCatalog) {
+            safeNotifyContextDrift({
+              reason: "record_activation_ahead",
+              expected: { ...context },
+              actual: nextCtx,
+            });
+          }
+          return false;
+        }
+        if (nextCtx.readOnly || nextCtx.status === "degraded") {
+          enterDegradedMode(nextCtx.errorCode || "STORE_READ_ONLY", {
+            sourceNamedWorkspaceId: nextCtx.sourceNamedWorkspaceId,
+            sourceNamedRevisionId: nextCtx.sourceNamedRevisionId,
+          });
+          return false;
         }
       }
-      if (!supported || !context) return false;
-      if (rawRecord === null && rawTarget) {
-        const normalizedTarget = normalizeOrganizationTarget(rawTarget);
+      if (context.readOnly || context.status === "degraded") return false;
+
+      const effectiveRev = Number.isSafeInteger(revision) && revision >= 0
+        ? revision
+        : (rawContext && Number.isSafeInteger(rawContext.revision) && rawContext.revision >= 0
+            ? rawContext.revision
+            : null);
+
+      if (rawRecord === null) {
+        if (!rawTarget) return false;
+        let normalizedTarget = null;
+        try {
+          normalizedTarget = normalizeOrganizationTarget(rawTarget);
+        } catch {
+          return false;
+        }
         if (!normalizedTarget) return false;
-        records.delete(normalizedTarget.key);
+        const outcome = applyMonotonicRecord({
+          target: normalizedTarget,
+          record: null,
+          globalRevision: effectiveRev,
+          source: "single",
+        });
+        if (!outcome.accepted) return false;
         dismissConflictByTargetKey(normalizedTarget.key);
-        if (Number.isSafeInteger(revision) && revision > highestObservedRevision) {
-          highestObservedRevision = revision;
+        if (effectiveRev !== null) {
+          if (loadedRevision !== null && effectiveRev === loadedRevision + 1) loadedRevision = effectiveRev;
+          highestObservedRevision = Math.max(highestObservedRevision, effectiveRev);
         }
         safeNotifyChange();
+        if (loadedRevision !== null && highestObservedRevision > loadedRevision) {
+          void refresh({ full: false, reason: "revision_gap" });
+        }
         return true;
       }
+
       const normalized = normalizeServerRecord(rawRecord);
       if (!normalized) return false;
-      records.set(normalized.key, normalized);
-      recordPinOrderHighWater(normalized);
+      const outcome = applyMonotonicRecord({
+        record: normalized,
+        globalRevision: effectiveRev,
+        source: "single",
+      });
+      if (!outcome.accepted) return false;
       dismissConflictByTargetKey(normalized.key);
-      if (Number.isSafeInteger(revision)) {
-        if (loadedRevision !== null && revision === loadedRevision + 1) loadedRevision = revision;
-        highestObservedRevision = Math.max(highestObservedRevision, revision);
+      if (effectiveRev !== null) {
+        if (loadedRevision !== null && effectiveRev === loadedRevision + 1) loadedRevision = effectiveRev;
+        highestObservedRevision = Math.max(highestObservedRevision, effectiveRev);
       }
       safeNotifyChange();
+      if (loadedRevision !== null && highestObservedRevision > loadedRevision) {
+        void refresh({ full: false, reason: "revision_gap" });
+      }
       return true;
     },
 
@@ -1825,19 +2465,22 @@ export function createSessionOrganizationSync({
     handleStreamOpen({ organization = null } = {}) {
       if (disposed) return Promise.resolve({ ok: false, code: "DISPOSED" });
       if (organization) {
-        this.applyOrganizationContext(organization, { fetch: false });
+        const applied = this.applyOrganizationContext(organization, { fetch: false });
+        if (applied?.stale) {
+          return Promise.resolve({ ok: false, stale: true, code: "STALE_CONTEXT" });
+        }
       }
       if (!supported || !context || context.readOnly || context.status === "degraded") {
         return Promise.resolve({ ok: false, code: supported ? "STORE_READ_ONLY" : "UNSUPPORTED" });
       }
-      return refresh({ full: !hasFullSnapshot, reason: "reconnect" });
+      return refresh({ full: !hasFullSnapshot || needsAuthoritativeRecovery, reason: "reconnect" });
     },
 
     handleForeground() {
       if (disposed || !supported || !context || context.readOnly || context.status === "degraded") {
         return Promise.resolve({ ok: false, code: supported ? "STORE_READ_ONLY" : "UNSUPPORTED" });
       }
-      return refresh({ full: !hasFullSnapshot, reason: "foreground" });
+      return refresh({ full: !hasFullSnapshot || needsAuthoritativeRecovery, reason: "foreground" });
     },
 
     handleVisibilityChange(visible) {
@@ -1847,8 +2490,8 @@ export function createSessionOrganizationSync({
         return;
       }
       if (supported && context && !context.readOnly && context.status !== "degraded") {
-        if (!hasFullSnapshot || (loadedRevision !== null && highestObservedRevision > loadedRevision) || readError) {
-          void refresh({ full: !hasFullSnapshot, reason: "foreground" });
+        if (!hasFullSnapshot || needsAuthoritativeRecovery || (loadedRevision !== null && highestObservedRevision > loadedRevision) || readError) {
+          void refresh({ full: !hasFullSnapshot || needsAuthoritativeRecovery, reason: "foreground" });
         }
       }
     },
@@ -2008,7 +2651,7 @@ export function createSessionOrganizationSync({
         return false;
       }
       if (!target) return false;
-      supersededTargetKeys.add(exactIdentityKey(target));
+      retireExactTarget(target, { deleted: false });
       dismissConflictByTargetKey(target.key);
       const queue = threadQueues.get(target.key);
       if (queue) {
@@ -2017,7 +2660,15 @@ export function createSessionOrganizationSync({
         const cancelled = queue.splice(startIndex);
         if (queue.length === 0) threadQueues.delete(target.key);
         for (const op of cancelled) {
-          op.resolve({ ok: false, cancelled: true, code: "STALE_IDENTITY", retryable: false, retry: null });
+          settleOp(op, {
+            ok: false,
+            cancelled: true,
+            action: op.action,
+            target: op.wireTarget,
+            code: "STALE_IDENTITY",
+            retryable: false,
+            retry: null,
+          });
         }
       }
       safeNotifyChange();
@@ -2032,9 +2683,27 @@ export function createSessionOrganizationSync({
         return false;
       }
       if (!target) return false;
-      records.delete(target.key);
-      excludedSavedKeys.delete(target.key);
-      return this.noteSupersededTarget(target);
+      retireExactTarget(target, { deleted: true });
+      dismissConflictByTargetKey(target.key);
+      const queue = threadQueues.get(target.key);
+      if (queue) {
+        const startIndex = queue[0]?.inFlight ? 1 : 0;
+        const cancelled = queue.splice(startIndex);
+        if (queue.length === 0) threadQueues.delete(target.key);
+        for (const op of cancelled) {
+          settleOp(op, {
+            ok: false,
+            cancelled: true,
+            action: op.action,
+            target: op.wireTarget,
+            code: "STALE_IDENTITY",
+            retryable: false,
+            retry: null,
+          });
+        }
+      }
+      safeNotifyChange();
+      return true;
     },
 
     reconcileLiveTargets(liveTargets = [], { complete = true } = {}) {
@@ -2060,6 +2729,13 @@ export function createSessionOrganizationSync({
         return Boolean(current && !transientTargetsMatch(current, target));
       };
       let changed = false;
+      for (const record of [...records.values()]) {
+        if (record.kind !== "transient") continue;
+        if (isTransientSuperseded(record)) {
+          retireExactTarget(record);
+          changed = true;
+        }
+      }
       for (const conflict of [...conflicts.values()]) {
         if (conflict.target?.kind !== "transient") continue;
         if (isTransientSuperseded(conflict.target)) {
@@ -2080,7 +2756,15 @@ export function createSessionOrganizationSync({
           const cancelled = queue.splice(startIndex);
           if (queue.length === 0) threadQueues.delete(key);
           for (const op of cancelled) {
-            op.resolve({ ok: false, cancelled: true, code: "STALE_IDENTITY", retryable: false, retry: null });
+            settleOp(op, {
+              ok: false,
+              cancelled: true,
+              action: op.action,
+              target: op.wireTarget,
+              code: "STALE_IDENTITY",
+              retryable: false,
+              retry: null,
+            });
           }
           changed = true;
         }
@@ -2106,6 +2790,7 @@ export function createSessionOrganizationSync({
       if (disposed) return;
       disposed = true;
       contextEpoch += 1;
+      writeEpoch += 1;
       cancelAllPendingWork("DISPOSED");
     },
   };

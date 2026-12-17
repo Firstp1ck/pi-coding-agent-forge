@@ -1130,3 +1130,769 @@ test("idle-to-working settle race (CONVERSATION_ACTIVE), live wake projection, c
   assert.equal(staleRetry.code, "STALE_CONTEXT");
   assert.equal(putSizes.length, 3, "context-invalidated retry must send no PUT");
 });
+
+// ---------------------------------------------------------------------------
+// Sol R1 Regressions: monotonic record ingestion, context guards, degraded recovery
+// ---------------------------------------------------------------------------
+
+test("Sol R1 #1: late PUT Pin ack (global/record 1) after SSE 2 + GET 2 Unpin never regresses state and chains queued follow-up from latest", async () => {
+  const putDeferreds = [];
+  const putBodies = [];
+  let getCount = 0;
+  let serverRev = 0;
+  let serverRecords = [];
+
+  const sync = createSessionOrganizationSync({
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        getCount += 1;
+        const parsed = new URL(url, "http://localhost");
+        const sinceRaw = parsed.searchParams.get("sinceRevision");
+        if (sinceRaw !== null && Number(sinceRaw) === serverRev) {
+          return { ok: true, data: { ...makeContext({ revision: serverRev }), unchanged: true } };
+        }
+        return {
+          ok: true,
+          data: {
+            ...makeContext({ revision: serverRev }),
+            unchanged: false,
+            records: structuredClone(serverRecords),
+            excludedSavedIdentities: [],
+          },
+        };
+      }
+      putBodies.push(structuredClone(options.body));
+      const d = makeDeferred();
+      putDeferreds.push(d);
+      return d.promise;
+    },
+  });
+
+  sync.applyOrganizationContext(makeContext({ revision: 0 }), { fetch: false });
+  await sync.refresh();
+  assert.equal(sync.loadedRevision, 0);
+
+  const targetA = savedTarget("a");
+  const rows = [{ key: "saved:a", kind: "saved", session: { id: "a", path: targetA.path } }];
+
+  // Start Pin A (PUT #1, expectedRevision 0) and queue follow-up Unsettle A behind it.
+  const pinPromise = sync.pin(targetA);
+  const unsettlePromise = sync.unsettle(targetA);
+  assert.equal(putBodies.length, 1);
+  assert.equal(putBodies[0].actions[0].action, "pin");
+  assert.equal(putBodies[0].actions[0].expectedRevision, 0);
+
+  // Server commits Pin at global 1 / record 1 (ack still delayed), then remote Unpins at global 2 / record 2.
+  serverRev = 2;
+  serverRecords = [savedRecord("a", { pinOrder: null, revision: 2 })];
+  sync.handleServerEvent({
+    boot: "boot-1",
+    catalogId: "cat1.alpha",
+    workspaceId: "ws-init",
+    activationGeneration: 1,
+    revision: 2,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sync.loadedRevision, 2);
+  assert.equal(sync.recordFor(targetA).pinOrder, null);
+  assert.equal(sync.recordFor(targetA).revision, 2);
+
+  // Late PUT #1 Pin ack arrives with global/record 1 -> MUST NOT regress record A to pinOrder: 1!
+  putDeferreds[0].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 1 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("a", { pinOrder: 1, revision: 1 }) }],
+    },
+  });
+  const pinRes = await pinPromise;
+  assert.equal(pinRes.ok, true);
+  assert.equal(sync.recordFor(targetA).pinOrder, null, "late Pin ack must not replace newer Unpin");
+  assert.equal(sync.recordFor(targetA).revision, 2);
+  assert.equal(sync.loadedRevision, 2);
+
+  // Queued follow-up Unsettle A chains from latest revision 2 (NOT stale 1), with zero silent Pin replay!
+  await Promise.resolve();
+  assert.equal(putBodies.length, 2);
+  assert.equal(putBodies[1].actions[0].action, "unsettle");
+  assert.equal(putBodies[1].actions[0].expectedRevision, 2, "queued follow-up must chain from latest server revision");
+
+  serverRev = 3;
+  serverRecords = [savedRecord("a", { place: "top", pinOrder: null, revision: 3 })];
+  putDeferreds[1].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 3 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: serverRecords[0] }],
+    },
+  });
+  const unsettleRes = await unsettlePromise;
+  assert.equal(unsettleRes.ok, true);
+  assert.equal(sync.recordFor(targetA).place, "top");
+  assert.equal(sync.recordFor(targetA).pinOrder, null);
+  assert.equal(sync.recordFor(targetA).revision, 3);
+  assert.deepEqual(sync.project(rows).pinned, []);
+  assert.deepEqual(sync.project(rows).top.map(i => i.row.key), ["saved:a"]);
+
+  // Subsequent conditional unchanged read preserves the converged state.
+  const unchangedRes = await sync.refresh();
+  assert.equal(unchangedRes.unchanged, true);
+  assert.equal(sync.recordFor(targetA).pinOrder, null);
+  assert.ok(getCount >= 3);
+});
+
+test("Sol R1 #1: monotonic ingestion guards conflict currentState, Undo single records, null/omitted tombstones, and deleted/superseded identities", async () => {
+  const putDeferreds = [];
+  let serverRev = 1;
+  let serverRecords = [savedRecord("a", { place: "top", pinOrder: 1, revision: 1 })];
+
+  const sync = createSessionOrganizationSync({
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        return {
+          ok: true,
+          data: {
+            ...makeContext({ revision: serverRev }),
+            unchanged: false,
+            records: structuredClone(serverRecords),
+            excludedSavedIdentities: [],
+          },
+        };
+      }
+      const d = makeDeferred();
+      putDeferreds.push({ d, body: structuredClone(options.body) });
+      return d.promise;
+    },
+  });
+
+  sync.applyOrganizationContext(makeContext({ revision: 1 }), { fetch: false });
+  await sync.refresh();
+  const targetA = savedTarget("a");
+  const targetB = savedTarget("b");
+  const targetDel = savedTarget("del");
+
+  // 1) Delayed 409 conflict currentState (global 2, rev 2) arriving after SSE 3 + GET 3 (global 3, rev 3).
+  const staleConflictPromise = sync.unpin(targetA);
+  serverRev = 3;
+  serverRecords = [savedRecord("a", { place: "settled", pinOrder: null, revision: 3 })];
+  sync.handleServerEvent({
+    boot: "boot-1",
+    catalogId: "cat1.alpha",
+    workspaceId: "ws-init",
+    activationGeneration: 1,
+    revision: 3,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sync.recordFor(targetA).revision, 3);
+
+  putDeferreds[0].d.reject(makeApiError(409, {
+    ok: false,
+    code: "REVISION_CONFLICT",
+    data: {
+      ...makeContext({ revision: 2 }),
+      committed: false,
+      results: [{
+        ok: false,
+        index: 0,
+        code: "REVISION_CONFLICT",
+        currentRevision: 2,
+        currentState: savedRecord("a", { place: "top", pinOrder: 5, revision: 2 }),
+      }],
+    },
+  }));
+  const conflictRes = await staleConflictPromise;
+  assert.equal(conflictRes.ok, false);
+  assert.equal(sync.recordFor(targetA).place, "settled", "stale conflict currentState must not overwrite newer record");
+  assert.equal(sync.recordFor(targetA).pinOrder, null);
+  assert.equal(sync.recordFor(targetA).revision, 3);
+  assert.equal(conflictRes.currentState.revision, 3, "conflict surfaces latest known state");
+
+  // 2) Delayed Undo single-record applyServerRecord (global 2, rev 2) is rejected; newer Undo (global 4, rev 4) accepted.
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a", { place: "top", pinOrder: 9, revision: 2 }), { revision: 2 }),
+    false,
+    "stale single record must be rejected",
+  );
+  assert.equal(sync.recordFor(targetA).revision, 3);
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a", { place: "top", pinOrder: 9, revision: 4 }), { revision: 4 }),
+    true,
+  );
+  assert.equal(sync.recordFor(targetA).revision, 4);
+  assert.equal(sync.loadedRevision, 4);
+
+  // 3) Null tombstone at global 5 clears A; stale record at global 4 cannot resurrect it; recreate at global 6 CAN!
+  assert.equal(sync.applyServerRecord(null, { target: targetA, revision: 5 }), true);
+  assert.equal(sync.recordFor(targetA), null);
+  assert.equal(sync.loadedRevision, 5);
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a", { place: "top", pinOrder: 9, revision: 4 }), { revision: 4 }),
+    false,
+    "stale record cannot resurrect tombstoned key",
+  );
+  assert.equal(sync.recordFor(targetA), null);
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a", { pinOrder: 10, revision: 1 }), { revision: 6 }),
+    true,
+    "recreated record at newer global revision succeeds after tombstone",
+  );
+  assert.equal(sync.recordFor(targetA).pinOrder, 10);
+  assert.equal(sync.recordFor(targetA).revision, 1);
+
+  // 4) Omitted tombstone in snapshot: PUT Pin B at global 7 (delayed), then SSE 8 + GET 8 omits B -> late PUT ack rejected!
+  const pinBPromise = sync.pin(targetB);
+  serverRev = 8;
+  serverRecords = [savedRecord("a", { pinOrder: 10, revision: 1 })];
+  sync.handleServerEvent({
+    boot: "boot-1",
+    catalogId: "cat1.alpha",
+    workspaceId: "ws-init",
+    activationGeneration: 1,
+    revision: 8,
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sync.loadedRevision, 8);
+  assert.equal(sync.recordFor(targetB), null);
+
+  putDeferreds[1].d.resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 7 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("b", { pinOrder: 11, revision: 1 }) }],
+    },
+  });
+  await pinBPromise;
+  assert.equal(sync.recordFor(targetB), null, "late PUT ack must not resurrect key omitted from newer snapshot");
+
+  // 5) Confirmed deletion / superseded identity cannot be resurrected by late PUT ack, Undo, or stale snapshot.
+  const pinDelPromise = sync.pin(targetDel);
+  sync.noteDeletedTarget(targetDel);
+  putDeferreds[2].d.resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 9 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("del", { pinOrder: 12, revision: 1 }) }],
+    },
+  });
+  await pinDelPromise;
+  assert.equal(sync.recordFor(targetDel), null, "deleted target must not be resurrected by late ack");
+  assert.equal(
+    sync.applyServerRecord(savedRecord("del", { pinOrder: 12, revision: 2 }), { revision: 10 }),
+    false,
+    "deleted target must not be resurrected by applyServerRecord",
+  );
+  assert.equal(sync.recordFor(targetDel), null);
+});
+
+test("Sol R1 #1: concurrent unrelated per-thread writes survive global revision jump and intermediate snapshot while forcing gap catch-up", async () => {
+  const putDeferreds = [];
+  const getDeferreds = [];
+  const getUrls = [];
+
+  const sync = createSessionOrganizationSync({
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        getUrls.push(url);
+        const d = makeDeferred();
+        getDeferreds.push(d);
+        return d.promise;
+      }
+      const d = makeDeferred();
+      putDeferreds.push({ d, body: structuredClone(options.body) });
+      return d.promise;
+    },
+  });
+
+  sync.applyOrganizationContext(makeContext({ revision: 1 }));
+  assert.equal(getDeferreds.length, 1);
+  const initRead = sync.refresh();
+  getDeferreds[0].resolve({
+    ok: true,
+    data: { ...makeContext({ revision: 1 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+  });
+  await initRead;
+  assert.equal(sync.loadedRevision, 1);
+
+  const targetA = savedTarget("a");
+  const targetB = savedTarget("b");
+  const pinA = sync.pin(targetA);
+  const pinB = sync.pin(targetB);
+  assert.equal(putDeferreds.length, 2);
+
+  // PUT B (global 3) acks FIRST -> gap from loadedRevision 1 -> accepts B and triggers catch-up GET #2!
+  putDeferreds[1].d.resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 3 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("b", { pinOrder: 2, revision: 1 }) }],
+    },
+  });
+  await pinB;
+  assert.equal(sync.recordFor(targetB).pinOrder, 2);
+  assert.equal(sync.loadedRevision, 1);
+  assert.equal(sync.highestObservedRevision, 3);
+  assert.equal(getDeferreds.length, 2, "revision gap forces catch-up read");
+
+  // PUT A (global 2) acks SECOND while highestObservedRevision is 3 -> valid unrelated thread A MUST be accepted!
+  putDeferreds[0].d.resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 2 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("a", { pinOrder: 1, revision: 1 }) }],
+    },
+  });
+  await pinA;
+  assert.equal(sync.recordFor(targetA).pinOrder, 1, "valid unrelated thread A at rev 2 must not be discarded");
+  assert.equal(sync.recordFor(targetB).pinOrder, 2, "thread B at rev 3 remains intact");
+
+  // Catch-up GET #2 returns intermediate snapshot at global 2 (omitting B, which committed at global 3!).
+  // Snapshot omission at rev 2 MUST NOT wipe B (watermark rev 3), and MUST chain catch-up GET #3 for rev 3!
+  const catchup2 = sync.refresh();
+  getDeferreds[1].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 2 }),
+      unchanged: false,
+      records: [savedRecord("a", { pinOrder: 1, revision: 1 })],
+      excludedSavedIdentities: [],
+    },
+  });
+  await catchup2;
+  assert.equal(sync.recordFor(targetB).pinOrder, 2, "intermediate snapshot rev 2 must not discard B from rev 3");
+  assert.equal(sync.loadedRevision, 2);
+  assert.equal(getDeferreds.length, 3, "must chain catch-up read until loadedRevision catches up to 3");
+
+  const catchup3 = sync.refresh();
+  getDeferreds[2].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 3 }),
+      unchanged: false,
+      records: [
+        savedRecord("a", { pinOrder: 1, revision: 1 }),
+        savedRecord("b", { pinOrder: 2, revision: 1 }),
+      ],
+      excludedSavedIdentities: [],
+    },
+  });
+  await catchup3;
+  assert.equal(sync.loadedRevision, 3);
+  assert.equal(sync.recordFor(targetA).pinOrder, 1);
+  assert.equal(sync.recordFor(targetB).pinOrder, 2);
+});
+
+test("Sol R1 #2: applyServerRecord rejects mismatched context and authoritative switches guard A→B→A and changed boot while preserving active work", async () => {
+  const putDeferreds = [];
+  const driftEvents = [];
+  let activeSnapshotCtx = makeContext({ workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  let activeSnapshotRecords = [];
+
+  const sync = createSessionOrganizationSync({
+    onContextDrift: info => driftEvents.push(info),
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        return {
+          ok: true,
+          data: {
+            ...activeSnapshotCtx,
+            unchanged: false,
+            records: structuredClone(activeSnapshotRecords),
+            excludedSavedIdentities: [],
+          },
+        };
+      }
+      const d = makeDeferred();
+      putDeferreds.push({ d, body: structuredClone(options.body) });
+      return d.promise;
+    },
+  });
+
+  const ctxA1 = makeContext({ workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const ctxB2 = makeContext({ workspaceId: "ws-b", activationGeneration: 2, revision: 2 });
+  const ctxA3 = makeContext({ workspaceId: "ws-a", activationGeneration: 3, revision: 3 });
+  const ctxBoot2 = makeContext({ boot: "boot-2", workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+
+  // Start in A (activation 1), then switch to B (activation 2).
+  sync.applyOrganizationContext(ctxA1, { fetch: false });
+  await sync.refresh();
+  activeSnapshotCtx = ctxB2;
+  activeSnapshotRecords = [savedRecord("b-existing", { place: "top", revision: 1 })];
+  sync.applyOrganizationContext(ctxB2, { fetch: false });
+  await sync.refresh();
+
+  // Start an active mutation in B (activation 2).
+  const targetB = savedTarget("b-work");
+  const pinBPromise = sync.pin(targetB);
+  assert.equal(putDeferreds.length, 1);
+
+  // Delayed Undo from A (activation 1) calls applyServerRecord with mismatched context -> MUST BE REJECTED!
+  const staleUndoApplied = sync.applyServerRecord(
+    savedRecord("a-undo", { place: "top", pinOrder: 5, revision: 2 }),
+    { context: ctxA1, revision: 2 },
+  );
+  assert.equal(staleUndoApplied, false, "mismatched single-record context must be rejected");
+  assert.equal(sync.context.workspaceId, "ws-b", "must NOT switch back to A");
+  assert.equal(sync.context.activationGeneration, 2);
+  assert.equal(sync.recordFor(savedTarget("a-undo")), null);
+  assert.equal(sync.recordFor(savedTarget("b-existing")).place, "top", "B records must remain intact");
+
+  // Delayed null-tombstone Undo from A (activation 1) is also rejected without affecting B.
+  assert.equal(
+    sync.applyServerRecord(null, { target: savedTarget("b-existing"), context: ctxA1, revision: 9 }),
+    false,
+  );
+  assert.equal(sync.recordFor(savedTarget("b-existing")).place, "top");
+
+  // Delayed authoritative switch or stream open from A (activation 1) MUST be ignored, preserving B's active work!
+  const staleSwitchRes = sync.applyOrganizationContext(ctxA1);
+  assert.equal(staleSwitchRes.changed, false);
+  assert.equal(staleSwitchRes.stale, true);
+  const staleStreamRes = await sync.handleStreamOpen({ organization: ctxA1 });
+  assert.equal(staleStreamRes.ok, false);
+  assert.equal(staleStreamRes.stale, true);
+  assert.equal(sync.context.workspaceId, "ws-b");
+  assert.equal(sync.context.activationGeneration, 2);
+
+  // Active work in B completes cleanly without cancellation!
+  putDeferreds[0].d.resolve({
+    ok: true,
+    data: {
+      ...ctxB2,
+      revision: 3,
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("b-work", { pinOrder: 1, revision: 1 }) }],
+    },
+  });
+  const pinBRes = await pinBPromise;
+  assert.equal(pinBRes.ok, true, "active work in B must survive delayed A responses");
+  assert.equal(sync.recordFor(targetB).pinOrder, 1);
+
+  // Switch B (activation 2) -> A (activation 3): delayed A1 & B2 switches and Undo responses are rejected.
+  activeSnapshotCtx = ctxA3;
+  activeSnapshotRecords = [];
+  sync.applyOrganizationContext(ctxA3, { fetch: false });
+  await sync.refresh();
+  const pinA3Promise = sync.pin(savedTarget("a3-work"));
+  assert.equal(sync.applyOrganizationContext(ctxA1).stale, true);
+  assert.equal(sync.applyOrganizationContext(ctxB2).stale, true);
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a1-late", { pinOrder: 3, revision: 1 }), { context: ctxA1, revision: 5 }),
+    false,
+  );
+  // Contradictory different workspace at the SAME activationGeneration 3 is also rejected with drift notice.
+  const driftBefore = driftEvents.length;
+  assert.equal(
+    sync.applyOrganizationContext(makeContext({ workspaceId: "ws-other", activationGeneration: 3, revision: 4 })).stale,
+    true,
+  );
+  assert.equal(driftEvents.length, driftBefore + 1);
+  assert.equal(sync.context.workspaceId, "ws-a");
+  assert.equal(sync.context.activationGeneration, 3);
+
+  putDeferreds[1].d.resolve({
+    ok: true,
+    data: {
+      ...ctxA3,
+      revision: 4,
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("a3-work", { pinOrder: 2, revision: 1 }) }],
+    },
+  });
+  assert.equal((await pinA3Promise).ok, true);
+
+  // Server restarts -> boot-2 (activationGeneration resets to 1). Delayed boot-1 responses MUST be rejected!
+  activeSnapshotCtx = ctxBoot2;
+  activeSnapshotRecords = [];
+  assert.equal(sync.applyOrganizationContext(ctxBoot2, { fetch: false }).changed, true);
+  await sync.refresh();
+  const pinBoot2Promise = sync.pin(savedTarget("boot2-work"));
+
+  // Even a higher activationGeneration from the superseded boot-1 is strictly rejected.
+  assert.equal(
+    sync.applyOrganizationContext(makeContext({ boot: "boot-1", workspaceId: "ws-a", activationGeneration: 99, revision: 99 })).stale,
+    true,
+  );
+  assert.equal(
+    sync.applyServerRecord(savedRecord("boot1-late", { pinOrder: 7, revision: 1 }), { context: ctxA3, revision: 99 }),
+    false,
+  );
+  assert.equal((await sync.handleStreamOpen({ organization: ctxA3 })).stale, true);
+  assert.equal(sync.context.boot, "boot-2");
+
+  putDeferreds[2].d.resolve({
+    ok: true,
+    data: {
+      ...ctxBoot2,
+      revision: 2,
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("boot2-work", { pinOrder: 1, revision: 1 }) }],
+    },
+  });
+  assert.equal((await pinBoot2Promise).ok, true, "boot-2 active work must survive delayed boot-1 responses");
+  assert.equal(sync.recordFor(savedTarget("boot2-work")).pinOrder, 1);
+});
+
+test("Sol R1 #3: same-context degraded transition settles in-flight and queued actions, avoids blind replay, forces full recovery, and unblocks new actions", async () => {
+  const putDeferreds = [];
+  const putBodies = [];
+  const getUrls = [];
+  let serverRev = 1;
+  let serverRecords = [];
+
+  const sync = createSessionOrganizationSync({
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        getUrls.push(url);
+        return {
+          ok: true,
+          data: {
+            ...makeContext({ revision: serverRev }),
+            unchanged: false,
+            records: structuredClone(serverRecords),
+            excludedSavedIdentities: [],
+          },
+        };
+      }
+      putBodies.push(structuredClone(options.body));
+      const d = makeDeferred();
+      putDeferreds.push(d);
+      return d.promise;
+    },
+  });
+
+  sync.applyOrganizationContext(makeContext({ revision: 1 }), { fetch: false });
+  await sync.refresh();
+  const targetA = savedTarget("a");
+
+  // Exact Sol R1 sequence: delay Pin, queue Unpin, advertise degraded, resolve Pin, then recover ready.
+  const pinPromise = sync.pin(targetA);
+  const unpinPromise = sync.unpin(targetA);
+  assert.equal(putBodies.length, 1);
+  assert.equal(sync.getStatus().pendingCount, 2);
+
+  // Advertise same-context degraded -> immediately settles BOTH Pin and queued Unpin!
+  sync.applyOrganizationContext(makeContext({ revision: 1, status: "degraded", readOnly: true, errorCode: "DISK_FULL" }));
+  assert.equal(sync.readOnly, true);
+  assert.equal(sync.getStatus().pendingCount, 0, "degraded transition must clear all queued actions");
+
+  const [pinRes, unpinRes] = await Promise.all([pinPromise, unpinPromise]);
+  assert.equal(pinRes.ok, false);
+  assert.equal(pinRes.cancelled, true);
+  assert.equal(pinRes.uncertain, true);
+  assert.equal(pinRes.code, "STORE_READ_ONLY");
+  assert.equal(unpinRes.ok, false);
+  assert.equal(unpinRes.cancelled, true);
+  assert.equal(unpinRes.code, "STORE_READ_ONLY");
+
+  // Resolve delayed Pin PUT (server committed Pin before entering degraded) -> updates retained view, NEVER replays Unpin!
+  serverRev = 2;
+  serverRecords = [savedRecord("a", { pinOrder: 1, revision: 1 })];
+  putDeferreds[0].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 2 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: serverRecords[0] }],
+    },
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(putBodies.length, 1, "cancelled queued Unpin must never be sent or replayed");
+  assert.equal(sync.recordFor(targetA).pinOrder, 1, "committed Pin reconciles into retained view");
+
+  // Delayed stale ready context from rev 0 must NOT prematurely clear degraded when degraded was at rev 1.
+  assert.equal(sync.applyOrganizationContext(makeContext({ revision: 0, status: "ready", readOnly: false })).stale, true);
+  assert.equal(sync.readOnly, true);
+
+  // Recover to ready -> MUST force an authoritative full GET (no sinceRevision query param)!
+  const getsBeforeRecovery = getUrls.length;
+  sync.applyOrganizationContext(makeContext({ revision: 1, status: "ready", readOnly: false, errorCode: null }));
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sync.readOnly, false);
+  assert.equal(getUrls.length, getsBeforeRecovery + 1, "recovery must force an authoritative refresh");
+  assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT, "recovery refresh must be a full snapshot read");
+  assert.equal(sync.recordFor(targetA).pinOrder, 1);
+
+  // New action after recovery works cleanly and chains from reconciled revision 1!
+  const settlePromise = sync.settle(targetA);
+  assert.equal(putBodies.length, 2);
+  assert.equal(putBodies[1].actions[0].action, "settle");
+  assert.equal(putBodies[1].actions[0].expectedRevision, 1);
+  putDeferreds[1].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 3 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("a", { place: "settled", pinOrder: null, revision: 2 }) }],
+    },
+  });
+  const settleRes = await settlePromise;
+  assert.equal(settleRes.ok, true);
+  assert.equal(sync.recordFor(targetA).place, "settled");
+  assert.equal(sync.recordFor(targetA).revision, 2);
+});
+
+test("Sol R1 #3: every degradation path (snapshot degraded, uncertain-ack degraded, read 503, mid-batch chunking) settles all promises without hang or blind replay", async () => {
+  // Path A: Uncertain-ack timeout -> reconciliation GET returns status:"degraded" -> settles Pin + queued Unpin, recovers via full GET.
+  {
+    const putDeferreds = [];
+    const getUrls = [];
+    let degradedOnServer = false;
+    let serverRev = 1;
+    let serverRecords = [];
+
+    const sync = createSessionOrganizationSync({
+      api: async (url, options = {}) => {
+        if ((options.method || "GET") === "GET") {
+          getUrls.push(url);
+          if (degradedOnServer) {
+            return {
+              ok: true,
+              data: {
+                ...makeContext({ revision: serverRev, status: "degraded", readOnly: true, errorCode: "IO_ERR" }),
+                unchanged: false,
+                records: [],
+                excludedSavedIdentities: [],
+              },
+            };
+          }
+          return {
+            ok: true,
+            data: {
+              ...makeContext({ revision: serverRev }),
+              unchanged: false,
+              records: structuredClone(serverRecords),
+              excludedSavedIdentities: [],
+            },
+          };
+        }
+        const d = makeDeferred();
+        putDeferreds.push({ d, body: structuredClone(options.body) });
+        return d.promise;
+      },
+    });
+
+    sync.applyOrganizationContext(makeContext({ revision: 1 }), { fetch: false });
+    await sync.refresh();
+
+    const targetA = savedTarget("a");
+    const p1 = sync.pin(targetA);
+    const p2 = sync.unpin(targetA);
+    degradedOnServer = true;
+    // Pin times out while server is now degraded.
+    putDeferreds[0].d.reject(Object.assign(new Error("Timed out"), { isTimeout: true, code: "API_TIMEOUT" }));
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.ok, false);
+    assert.equal(r1.code, "STORE_READ_ONLY");
+    assert.equal(r2.ok, false);
+    assert.equal(r2.code, "STORE_READ_ONLY");
+    assert.equal(sync.readOnly, true);
+    assert.equal(sync.getStatus().pendingCount, 0);
+    assert.equal(putDeferreds.length, 1, "no blind replay on uncertain-ack degradation");
+
+    // Server recovers (and suppose Pin actually never committed).
+    degradedOnServer = false;
+    sync.applyOrganizationContext(makeContext({ revision: 1, status: "ready", readOnly: false }));
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT);
+
+    // New action works immediately!
+    const p3 = sync.pin(targetA);
+    assert.equal(putDeferreds.length, 2);
+    putDeferreds[1].d.resolve({
+      ok: true,
+      data: {
+        ...makeContext({ revision: 2 }),
+        committed: true,
+        partial: false,
+        results: [{ ok: true, index: 0, record: savedRecord("a", { pinOrder: 1, revision: 1 }) }],
+      },
+    });
+    assert.equal((await p3).ok, true);
+  }
+
+  // Path B: Read 503 STORE_READ_ONLY while queued actions exist settles all promises; hung in-flight PUT never blocks.
+  {
+    const putDeferreds = [];
+    let failGet503 = false;
+    const sync = createSessionOrganizationSync({
+      api: async (url, options = {}) => {
+        if ((options.method || "GET") === "GET") {
+          if (failGet503) {
+            throw makeApiError(503, { ok: false, code: "STORE_READ_ONLY", data: { degradedErrorCode: "LOCK_CORRUPT" } });
+          }
+          return {
+            ok: true,
+            data: { ...makeContext({ revision: 1 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+          };
+        }
+        const d = makeDeferred();
+        putDeferreds.push(d);
+        return d.promise;
+      },
+    });
+    sync.applyOrganizationContext(makeContext({ revision: 1 }), { fetch: false });
+    await sync.refresh();
+
+    const t = savedTarget("hung");
+    // In-flight PUT #1 will NEVER resolve (simulates wedged socket).
+    const p1 = sync.pin(t);
+    const p2 = sync.settle(t);
+    failGet503 = true;
+    const readRes = await sync.refresh({ full: true });
+    assert.equal(readRes.degraded, true);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.code, "STORE_READ_ONLY");
+    assert.equal(r2.code, "STORE_READ_ONLY");
+    assert.equal(sync.getStatus().pendingCount, 0);
+  }
+
+  // Path C: Multi-chunk applyBatch (>100 actions) enters degraded during chunk 1 -> all 125 promises settle, chunk 2 never sent!
+  {
+    let putCalls = 0;
+    const sync = createSessionOrganizationSync({
+      api: async (url, options = {}) => {
+        if ((options.method || "GET") === "GET") {
+          return {
+            ok: true,
+            data: { ...makeContext({ revision: 1 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+          };
+        }
+        putCalls += 1;
+        throw makeApiError(503, { ok: false, code: "STORE_READ_ONLY", data: { degradedErrorCode: "DISK_FULL" } });
+      },
+    });
+    sync.applyOrganizationContext(makeContext({ revision: 1 }), { fetch: false });
+    await sync.refresh();
+
+    const actions = Array.from({ length: 125 }, (_, i) => ({ action: "pin", target: savedTarget(`deg-${i}`) }));
+    const batchRes = await sync.applyBatch(actions);
+    assert.equal(batchRes.ok, false);
+    assert.equal(batchRes.results.length, 125);
+    assert.equal(batchRes.results.every(r => r.code === "STORE_READ_ONLY" && r.cancelled === true), true);
+    assert.equal(putCalls, 1, "chunk 2 must never be dispatched after degradation");
+    assert.equal(sync.getStatus().pendingCount, 0);
+  }
+});
