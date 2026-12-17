@@ -57,6 +57,108 @@ function outgoingRecoveryKey(workspaceId, activationGeneration) {
   return `${workspaceId}\u0000${activationGeneration}`;
 }
 
+function normalizeDetachedSettledMap(rawObj) {
+  const out = {};
+  if (!rawObj || typeof rawObj !== "object" || Array.isArray(rawObj)) return out;
+  for (const [key, tsVal] of Object.entries(rawObj)) {
+    const parsedTs = safeNonNegativeInt(tsVal, 0);
+    if (typeof key === "string" && key.trim().length > 0 && key.length <= 4600 && parsedTs > 0) {
+      out[key] = parsedTs;
+    }
+  }
+  return out;
+}
+
+function draftContentKey(draft) {
+  return JSON.stringify([
+    draft.id,
+    draft.text,
+    safeNonNegativeInt(draft.revision, 0),
+    safeNonNegativeInt(draft.updatedAt, 0),
+    draft.cwd || "",
+    draft.title || "",
+    validPinOrder(draft.pinOrder) ? draft.pinOrder : 0,
+  ]);
+}
+
+function composerContentKey(entry) {
+  const id = entry.identity;
+  const idParts = id.kind === "saved"
+    ? ["saved", id.sessionId, id.pathKey, id.path]
+    : ["transient", id.token];
+  return JSON.stringify([
+    idParts,
+    entry.text,
+    safeNonNegativeInt(entry.updatedAt, 0),
+    safeNonNegativeInt(entry.editSeq, 0),
+    entry.lineageId || "",
+    safePositiveInt(entry.version) || 1,
+  ]);
+}
+
+function scopeContentKey(scope) {
+  const drafts = [...(Array.isArray(scope?.drafts) ? scope.drafts : [])]
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(draftContentKey);
+  const composers = Object.entries(scope?.composers || {})
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, entry]) => [key, composerContentKey(entry)]);
+  return JSON.stringify([scope?.activeDraftId || null, drafts, composers]);
+}
+
+function normalizeRecoveryActivations(rawList, primaryBoot, primaryAct, { strict = false } = {}) {
+  const byAct = new Map();
+  const addEntry = (boot, actGen) => {
+    const act = safePositiveInt(actGen);
+    if (!act) return false;
+    const normBoot = isNonEmptyString(boot, 160) ? boot.trim() : null;
+    const prev = byAct.get(act);
+    if (!prev || (!prev.boot && normBoot) || (normBoot && prev.boot !== normBoot)) {
+      byAct.set(act, { boot: normBoot, activationGeneration: act });
+    }
+    return true;
+  };
+
+  if (rawList !== undefined) {
+    if (!Array.isArray(rawList)) {
+      if (strict) throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+    } else {
+      if (strict && rawList.length > WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog) {
+        throw new Error("Scoped workspace drafts exceed this version's outgoing recovery reference limit.");
+      }
+      for (const item of rawList) {
+        if (!item || typeof item !== "object" || Array.isArray(item) || !addEntry(item.boot, item.activationGeneration)) {
+          if (strict) throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+        }
+      }
+    }
+  }
+  if (safePositiveInt(primaryAct)) {
+    const act = safePositiveInt(primaryAct);
+    const normBoot = isNonEmptyString(primaryBoot, 160) ? primaryBoot.trim() : null;
+    if (!byAct.has(act)) {
+      byAct.set(act, { boot: normBoot, activationGeneration: act });
+    }
+  }
+  const sorted = [...byAct.values()].sort((left, right) => {
+    if (left.activationGeneration !== right.activationGeneration) {
+      return left.activationGeneration - right.activationGeneration;
+    }
+    return (left.boot || "").localeCompare(right.boot || "");
+  });
+  const limit = WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog;
+  if (sorted.length <= limit) return sorted;
+  // Retain the earliest activation (for long-lived stale split panes) plus the most recent activations.
+  return [sorted[0], ...sorted.slice(-(limit - 1))];
+}
+
+function getRecoveryActivations(rec) {
+  if (!rec || typeof rec !== "object") return [];
+  if (Array.isArray(rec.activations) && rec.activations.length > 0) return rec.activations;
+  const act = safePositiveInt(rec.activationGeneration);
+  return act ? [{ boot: rec.boot || null, activationGeneration: act }] : [];
+}
+
 function parseTimestampMs(value) {
   if (Number.isSafeInteger(value) && value > 0) return value;
   if (typeof value === "string" && value.trim()) {
@@ -363,12 +465,63 @@ function normalizeScopeComposers(mapObj, fallbackNow, { savedOnly = false, stric
   return out;
 }
 
+function decodeScopeDrafts(rawScope, draftPool, fallbackNow, isV2) {
+  if (isV2 && rawScope.draftRefs !== undefined) {
+    if (!Array.isArray(rawScope.draftRefs)) {
+      throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+    }
+    const out = [];
+    const seen = new Set();
+    for (const refId of rawScope.draftRefs) {
+      if (typeof refId !== "string" || !draftPool.has(refId)) {
+        throw new Error("Scoped workspace drafts have a missing or invalid draft version reference.");
+      }
+      const record = structuredClone(draftPool.get(refId));
+      if (seen.has(record.id)) continue;
+      seen.add(record.id);
+      out.push(record);
+    }
+    if (out.length > WORKSPACE_DRAFT_LIMITS.draftsPerScope) {
+      throw new Error("Scoped workspace drafts exceed this version's draft limit.");
+    }
+    return out;
+  }
+  return normalizeScopeDrafts(rawScope.drafts, fallbackNow, { strictLimits: true });
+}
+
+function decodeScopeComposers(rawScope, composerPool, fallbackNow, isV2) {
+  if (isV2 && rawScope.composerRefs !== undefined) {
+    if (!rawScope.composerRefs || typeof rawScope.composerRefs !== "object" || Array.isArray(rawScope.composerRefs)) {
+      throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+    }
+    const out = {};
+    for (const [key, refId] of Object.entries(rawScope.composerRefs)) {
+      if (typeof refId !== "string" || !composerPool.has(refId)) {
+        throw new Error("Scoped workspace drafts have a missing or invalid composer version reference.");
+      }
+      const entry = structuredClone(composerPool.get(refId));
+      const identity = normalizeStoredIdentity(entry.identity);
+      if (!identity || identity.key !== key) {
+        throw new Error("Scoped workspace drafts have a mismatched composer version reference.");
+      }
+      out[key] = entry;
+    }
+    if (Object.keys(out).length > WORKSPACE_DRAFT_LIMITS.composersPerScope) {
+      throw new Error("Scoped workspace drafts exceed this version's composer limit.");
+    }
+    return out;
+  }
+  return normalizeScopeComposers(rawScope.composers, fallbackNow, { strictLimits: true });
+}
+
 function decodeDocument(raw, fallbackNow) {
   if (raw.length > WORKSPACE_DRAFT_LIMITS.serialized) {
     throw new Error("Scoped workspace drafts exceed this version's storage limit.");
   }
   const parsed = JSON.parse(raw);
-  if (!parsed || typeof parsed !== "object" || parsed.version !== 1 || !parsed.catalogs || typeof parsed.catalogs !== "object" || Array.isArray(parsed.catalogs)) {
+  const isV1 = parsed?.version === 1;
+  const isV2 = parsed?.version === 2;
+  if (!parsed || typeof parsed !== "object" || (!isV1 && !isV2) || !parsed.catalogs || typeof parsed.catalogs !== "object" || Array.isArray(parsed.catalogs)) {
     throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
   }
   const catalogs = {};
@@ -377,23 +530,55 @@ function decodeDocument(raw, fallbackNow) {
     const cat = emptyCatalog(safeNonNegativeInt(rawCat.updatedAt, fallbackNow));
     cat.legacyImported = rawCat.legacyImported === true;
 
+    const draftPool = new Map();
+    const composerPool = new Map();
+    if (isV2) {
+      if (rawCat.draftVersions !== undefined) {
+        if (!rawCat.draftVersions || typeof rawCat.draftVersions !== "object" || Array.isArray(rawCat.draftVersions)) {
+          throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+        }
+        for (const [vid, rawDraft] of Object.entries(rawCat.draftVersions)) {
+          if (!isNonEmptyString(vid, 160)) {
+            throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+          }
+          if (rawDraft && typeof rawDraft.text === "string" && rawDraft.text.length > WORKSPACE_DRAFT_LIMITS.text) {
+            throw new Error("Scoped workspace drafts exceed this version's text limit.");
+          }
+          const normalized = normalizeDraftRecord(rawDraft, fallbackNow);
+          if (!normalized) {
+            throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+          }
+          draftPool.set(vid, normalized);
+        }
+      }
+      if (rawCat.composerVersions !== undefined) {
+        if (!rawCat.composerVersions || typeof rawCat.composerVersions !== "object" || Array.isArray(rawCat.composerVersions)) {
+          throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+        }
+        for (const [vid, rawComp] of Object.entries(rawCat.composerVersions)) {
+          if (!isNonEmptyString(vid, 160)) {
+            throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+          }
+          if (rawComp && typeof rawComp.text === "string" && rawComp.text.length > WORKSPACE_DRAFT_LIMITS.text) {
+            throw new Error("Scoped workspace drafts exceed this version's composer text limit.");
+          }
+          const normalized = normalizeComposerEntry(rawComp, fallbackNow);
+          if (!normalized) {
+            throw new Error("Scoped workspace drafts have an unsupported or invalid format.");
+          }
+          composerPool.set(vid, normalized);
+        }
+      }
+    }
+
     if (rawCat.workingCopies && typeof rawCat.workingCopies === "object" && !Array.isArray(rawCat.workingCopies)) {
       for (const [wsId, rawWc] of Object.entries(rawCat.workingCopies)) {
         if (!isNonEmptyString(wsId, 160) || !rawWc || typeof rawWc !== "object" || Array.isArray(rawWc)) continue;
-        const drafts = normalizeScopeDrafts(rawWc.drafts, fallbackNow, { strictLimits: true });
+        const drafts = decodeScopeDrafts(rawWc, draftPool, fallbackNow, isV2);
         const draftIds = new Set(drafts.map(d => d.id));
         const activeDraftId = rawWc.activeDraftId === "blank" || (typeof rawWc.activeDraftId === "string" && draftIds.has(rawWc.activeDraftId))
           ? rawWc.activeDraftId
           : null;
-        const detachedSettled = {};
-        if (rawWc.detachedSettled && typeof rawWc.detachedSettled === "object" && !Array.isArray(rawWc.detachedSettled)) {
-          for (const [key, tsVal] of Object.entries(rawWc.detachedSettled)) {
-            const parsedTs = safeNonNegativeInt(tsVal, 0);
-            if (typeof key === "string" && key.trim().length > 0 && key.length <= 4600 && parsedTs > 0) {
-              detachedSettled[key] = parsedTs;
-            }
-          }
-        }
         cat.workingCopies[wsId] = {
           workspaceId: wsId,
           boot: isNonEmptyString(rawWc.boot, 160) ? rawWc.boot.trim() : null,
@@ -405,8 +590,8 @@ function decodeDocument(raw, fallbackNow) {
           updatedAt: safeNonNegativeInt(rawWc.updatedAt, fallbackNow),
           activeDraftId,
           drafts,
-          composers: normalizeScopeComposers(rawWc.composers, fallbackNow, { strictLimits: true }),
-          detachedSettled,
+          composers: decodeScopeComposers(rawWc, composerPool, fallbackNow, isV2),
+          detachedSettled: normalizeDetachedSettledMap(rawWc.detachedSettled),
         };
       }
     }
@@ -414,7 +599,7 @@ function decodeDocument(raw, fallbackNow) {
     if (rawCat.revisions && typeof rawCat.revisions === "object" && !Array.isArray(rawCat.revisions)) {
       for (const [revId, rawRev] of Object.entries(rawCat.revisions)) {
         if (!isNonEmptyString(revId, 160) || !rawRev || typeof rawRev !== "object" || Array.isArray(rawRev)) continue;
-        const drafts = normalizeScopeDrafts(rawRev.drafts, fallbackNow, { strictLimits: true });
+        const drafts = decodeScopeDrafts(rawRev, draftPool, fallbackNow, isV2);
         const draftIds = new Set(drafts.map(d => d.id));
         const activeDraftId = rawRev.activeDraftId === "blank" || (typeof rawRev.activeDraftId === "string" && draftIds.has(rawRev.activeDraftId))
           ? rawRev.activeDraftId
@@ -428,30 +613,44 @@ function decodeDocument(raw, fallbackNow) {
           capturedAt: safeNonNegativeInt(rawRev.capturedAt, fallbackNow),
           activeDraftId,
           drafts,
-          composers: normalizeScopeComposers(rawRev.composers, fallbackNow, { strictLimits: true }),
+          composers: decodeScopeComposers(rawRev, composerPool, fallbackNow, isV2),
+          detachedSettled: normalizeDetachedSettledMap(rawRev.detachedSettled),
         };
       }
     }
 
     if (rawCat.outgoingRecoveries && typeof rawCat.outgoingRecoveries === "object" && !Array.isArray(rawCat.outgoingRecoveries)) {
+      const seenRecoveryActivations = new Set();
       for (const [recKey, rawRec] of Object.entries(rawCat.outgoingRecoveries)) {
         if (!rawRec || typeof rawRec !== "object" || Array.isArray(rawRec)) continue;
         const wsId = isNonEmptyString(rawRec.workspaceId, 160) ? rawRec.workspaceId.trim() : "";
         const actGen = safePositiveInt(rawRec.activationGeneration);
         if (!wsId || !actGen || outgoingRecoveryKey(wsId, actGen) !== recKey) continue;
-        const drafts = normalizeScopeDrafts(rawRec.drafts, fallbackNow, { strictLimits: true });
+        const boot = isNonEmptyString(rawRec.boot, 160) ? rawRec.boot.trim() : null;
+        const activations = normalizeRecoveryActivations(rawRec.activations, boot, actGen, { strict: isV2 });
+        if (isV2) {
+          for (const act of activations) {
+            const actKey = outgoingRecoveryKey(wsId, act.activationGeneration);
+            if (seenRecoveryActivations.has(actKey)) {
+              throw new Error("Scoped workspace drafts have duplicate outgoing recovery activation references.");
+            }
+            seenRecoveryActivations.add(actKey);
+          }
+        }
+        const drafts = decodeScopeDrafts(rawRec, draftPool, fallbackNow, isV2);
         const draftIds = new Set(drafts.map(d => d.id));
         const activeDraftId = rawRec.activeDraftId === "blank" || (typeof rawRec.activeDraftId === "string" && draftIds.has(rawRec.activeDraftId))
           ? rawRec.activeDraftId
           : null;
         cat.outgoingRecoveries[recKey] = {
           workspaceId: wsId,
-          boot: isNonEmptyString(rawRec.boot, 160) ? rawRec.boot.trim() : null,
+          boot,
           activationGeneration: actGen,
+          activations,
           capturedAt: safeNonNegativeInt(rawRec.capturedAt, fallbackNow),
           activeDraftId,
           drafts,
-          composers: normalizeScopeComposers(rawRec.composers, fallbackNow, { strictLimits: true }),
+          composers: decodeScopeComposers(rawRec, composerPool, fallbackNow, isV2),
         };
       }
     }
@@ -508,10 +707,129 @@ function decodeDocument(raw, fallbackNow) {
 
     catalogs[catalogId] = cat;
   }
-  const decoded = { version: 1, catalogs };
+  const decoded = { version: 2, catalogs };
   const limitError = checkDocumentLimits(decoded);
   if (limitError) throw new Error(limitError);
   return decoded;
+}
+
+/**
+ * Serializes a validated in-memory document into version 2 with deduplicated
+ * catalog-level draft/composer version pools linked by reference from each
+ * working copy, saved revision, and outgoing recovery.
+ */
+function encodeDocument(sourceDoc) {
+  const catalogs = {};
+  for (const [catalogId, cat] of Object.entries(sourceDoc?.catalogs || {})) {
+    const draftVersions = {};
+    const composerVersions = {};
+    const draftKeyToId = new Map();
+    const composerKeyToId = new Map();
+    let draftSerial = 0;
+    let composerSerial = 0;
+
+    const internDraft = (draft) => {
+      const key = draftContentKey(draft);
+      let vid = draftKeyToId.get(key);
+      if (!vid) {
+        draftSerial += 1;
+        vid = `d${draftSerial}`;
+        draftKeyToId.set(key, vid);
+        draftVersions[vid] = structuredClone(draft);
+      }
+      return vid;
+    };
+
+    const internComposer = (entry) => {
+      const key = composerContentKey(entry);
+      let vid = composerKeyToId.get(key);
+      if (!vid) {
+        composerSerial += 1;
+        vid = `c${composerSerial}`;
+        composerKeyToId.set(key, vid);
+        composerVersions[vid] = structuredClone(entry);
+      }
+      return vid;
+    };
+
+    const encodeComposerRefs = (composersObj) => {
+      const refs = {};
+      for (const [identityKey, entry] of Object.entries(composersObj || {})) {
+        refs[identityKey] = internComposer(entry);
+      }
+      return refs;
+    };
+
+    const workingCopies = {};
+    for (const [wsId, wc] of Object.entries(cat.workingCopies || {})) {
+      workingCopies[wsId] = {
+        workspaceId: wc.workspaceId,
+        boot: wc.boot || null,
+        activationGeneration: wc.activationGeneration ?? null,
+        baseRevisionId: wc.baseRevisionId || null,
+        sourceNamedWorkspaceId: wc.sourceNamedWorkspaceId || null,
+        sourceNamedRevisionId: wc.sourceNamedRevisionId || null,
+        dirty: wc.dirty === true,
+        updatedAt: safeNonNegativeInt(wc.updatedAt, 0),
+        activeDraftId: wc.activeDraftId ?? null,
+        draftRefs: (wc.drafts || []).map(internDraft),
+        composerRefs: encodeComposerRefs(wc.composers),
+        detachedSettled: wc.detachedSettled || {},
+      };
+    }
+
+    const revisions = {};
+    for (const [revId, rev] of Object.entries(cat.revisions || {})) {
+      const encodedRev = {
+        revisionId: rev.revisionId,
+        kind: rev.kind === "automatic" ? "automatic" : "named",
+        workspaceId: rev.workspaceId || null,
+        boot: rev.boot || null,
+        originActivationGeneration: rev.originActivationGeneration ?? null,
+        capturedAt: safeNonNegativeInt(rev.capturedAt, 0),
+        activeDraftId: rev.activeDraftId ?? null,
+        draftRefs: (rev.drafts || []).map(internDraft),
+        composerRefs: encodeComposerRefs(rev.composers),
+      };
+      if (rev.detachedSettled && Object.keys(rev.detachedSettled).length > 0) {
+        encodedRev.detachedSettled = rev.detachedSettled;
+      }
+      revisions[revId] = encodedRev;
+    }
+
+    const outgoingRecoveries = {};
+    for (const [recKey, rec] of Object.entries(cat.outgoingRecoveries || {})) {
+      const activations = normalizeRecoveryActivations(rec.activations, rec.boot, rec.activationGeneration);
+      const encodedRec = {
+        workspaceId: rec.workspaceId,
+        boot: rec.boot || null,
+        activationGeneration: rec.activationGeneration,
+        capturedAt: safeNonNegativeInt(rec.capturedAt, 0),
+        activeDraftId: rec.activeDraftId ?? null,
+        draftRefs: (rec.drafts || []).map(internDraft),
+        composerRefs: encodeComposerRefs(rec.composers),
+      };
+      if (activations.length > 1 || (activations.length === 1 && (activations[0].boot !== (rec.boot || null) || activations[0].activationGeneration !== rec.activationGeneration))) {
+        encodedRec.activations = activations;
+      }
+      outgoingRecoveries[recKey] = encodedRec;
+    }
+
+    catalogs[catalogId] = {
+      legacyImported: cat.legacyImported === true,
+      updatedAt: safeNonNegativeInt(cat.updatedAt, 0),
+      draftVersions,
+      composerVersions,
+      workingCopies,
+      revisions,
+      outgoingRecoveries,
+      settledComposers: cat.settledComposers || {},
+      legacyRecoveryComposers: cat.legacyRecoveryComposers || {},
+      disposedDrafts: cat.disposedDrafts || {},
+      disposedComposers: cat.disposedComposers || {},
+    };
+  }
+  return { version: 2, catalogs };
 }
 
 function checkScopeLimits(scope, label) {
@@ -565,6 +883,9 @@ function checkDocumentLimits(candidateDoc) {
     for (const [recKey, rec] of recoveries) {
       const err = checkScopeLimits(rec, `outgoing recovery ${recKey}`);
       if (err) return err;
+      if (Array.isArray(rec.activations) && rec.activations.length > WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog) {
+        return `The browser workspace draft storage limit was reached (${rec.activations.length}/${WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog} outgoing recovery references).`;
+      }
     }
     const settled = Object.values(cat.settledComposers || {});
     if (settled.length > WORKSPACE_DRAFT_LIMITS.settledComposersPerCatalog) {
@@ -1062,7 +1383,7 @@ export function createWorkspaceDraftStore({
   instanceId = defaultInstanceId(),
 } = {}) {
   let activeContext = null;
-  let doc = { version: 1, catalogs: {} };
+  let doc = { version: 2, catalogs: {} };
   let unreadable = false;
   let error = "";
   let editCounter = 0;
@@ -1201,13 +1522,217 @@ export function createWorkspaceDraftStore({
     return false;
   }
 
-  function matchingOutgoingRecovery(catalog, workspaceId, boot, activationGeneration) {
+  function findOutgoingRecoveryMatch(catalog, workspaceId, boot, activationGeneration) {
     const actGen = safePositiveInt(activationGeneration);
     if (!catalog || !workspaceId || !actGen) return null;
-    const rec = catalog.outgoingRecoveries[outgoingRecoveryKey(workspaceId, actGen)] || null;
-    if (!rec) return null;
-    if (boot && rec.boot && rec.boot !== boot) return null;
-    return rec;
+    const normBoot = isNonEmptyString(boot, 160) ? boot.trim() : null;
+    let best = null;
+    for (const [recKey, rec] of Object.entries(catalog.outgoingRecoveries || {})) {
+      if (!rec || rec.workspaceId !== workspaceId) continue;
+      for (const act of getRecoveryActivations(rec)) {
+        if (act.activationGeneration !== actGen) continue;
+        if (normBoot && act.boot && act.boot !== normBoot) continue;
+        if (!best || (rec.capturedAt || 0) >= (best.rec.capturedAt || 0)) {
+          best = { key: recKey, rec, activation: act };
+        }
+      }
+    }
+    return best;
+  }
+
+  function matchingOutgoingRecovery(catalog, workspaceId, boot, activationGeneration) {
+    return findOutgoingRecoveryMatch(catalog, workspaceId, boot, activationGeneration)?.rec || null;
+  }
+
+  function detachActivationFromRecoveryEntry(targetCat, entryKey, actGen) {
+    const rec = targetCat.outgoingRecoveries[entryKey];
+    if (!rec) return;
+    const remaining = getRecoveryActivations(rec).filter(item => item.activationGeneration !== actGen);
+    if (remaining.length === 0) {
+      delete targetCat.outgoingRecoveries[entryKey];
+      return;
+    }
+    const primary = remaining[remaining.length - 1];
+    rec.activations = remaining;
+    rec.boot = primary.boot || null;
+    rec.activationGeneration = primary.activationGeneration;
+    const nextKey = outgoingRecoveryKey(rec.workspaceId, rec.activationGeneration);
+    if (nextKey !== entryKey) {
+      delete targetCat.outgoingRecoveries[entryKey];
+      targetCat.outgoingRecoveries[nextKey] = rec;
+    }
+  }
+
+  function upsertCoalescedRecovery(targetCat, wsId, boot, actGen, snapshot) {
+    const normBoot = isNonEmptyString(boot, 160) ? boot.trim() : null;
+    const existingMatch = findOutgoingRecoveryMatch(targetCat, wsId, null, actGen);
+    if (existingMatch) {
+      const existingBoot = existingMatch.activation?.boot || existingMatch.rec.boot || null;
+      if (existingBoot && normBoot && existingBoot !== normBoot
+        && isOlderActivation(normBoot, actGen, existingBoot, actGen)) {
+        return existingMatch.rec;
+      }
+      detachActivationFromRecoveryEntry(targetCat, existingMatch.key, actGen);
+    }
+
+    if (!scopeHasText(snapshot)) {
+      return null;
+    }
+
+    const sig = scopeContentKey(snapshot);
+    for (const [dupKey, dupRec] of Object.entries(targetCat.outgoingRecoveries || {})) {
+      if (!dupRec || dupRec.workspaceId !== wsId) continue;
+      if (scopeContentKey(dupRec) !== sig) continue;
+      const mergedActivations = normalizeRecoveryActivations(
+        [...getRecoveryActivations(dupRec), { boot: normBoot, activationGeneration: actGen }],
+        dupRec.boot,
+        dupRec.activationGeneration,
+      );
+      const primary = mergedActivations[mergedActivations.length - 1];
+      dupRec.activations = mergedActivations;
+      dupRec.boot = primary.boot || null;
+      dupRec.activationGeneration = primary.activationGeneration;
+      dupRec.capturedAt = Math.max(dupRec.capturedAt || 0, snapshot.capturedAt || 0);
+      const nextKey = outgoingRecoveryKey(wsId, dupRec.activationGeneration);
+      if (nextKey !== dupKey) {
+        delete targetCat.outgoingRecoveries[dupKey];
+        targetCat.outgoingRecoveries[nextKey] = dupRec;
+      }
+      return dupRec;
+    }
+
+    const newRec = {
+      workspaceId: wsId,
+      boot: normBoot,
+      activationGeneration: actGen,
+      activations: [{ boot: normBoot, activationGeneration: actGen }],
+      capturedAt: snapshot.capturedAt,
+      activeDraftId: snapshot.activeDraftId,
+      drafts: snapshot.drafts,
+      composers: snapshot.composers,
+    };
+    targetCat.outgoingRecoveries[outgoingRecoveryKey(wsId, actGen)] = newRec;
+    return newRec;
+  }
+
+  /**
+   * Returns an isolated single-activation recovery copy for copy-on-write edits
+   * so late edits on one activation never mutate other activations sharing the
+   * same deduplicated snapshot.
+   */
+  function cloneRecoveryForActivationWrite(catalog, wsId, boot, actGen, fallbackTs) {
+    const normBoot = isNonEmptyString(boot, 160) ? boot.trim() : null;
+    const match = findOutgoingRecoveryMatch(catalog, wsId, normBoot, actGen);
+    if (!match) {
+      return {
+        workspaceId: wsId,
+        boot: normBoot,
+        activationGeneration: actGen,
+        activations: [{ boot: normBoot, activationGeneration: actGen }],
+        capturedAt: fallbackTs,
+        activeDraftId: null,
+        drafts: [],
+        composers: {},
+      };
+    }
+    return {
+      workspaceId: wsId,
+      boot: normBoot || match.activation?.boot || match.rec.boot || null,
+      activationGeneration: actGen,
+      activations: [{ boot: normBoot || match.activation?.boot || match.rec.boot || null, activationGeneration: actGen }],
+      capturedAt: Math.max(match.rec.capturedAt || 0, fallbackTs),
+      activeDraftId: match.rec.activeDraftId ?? null,
+      drafts: structuredClone(match.rec.drafts || []),
+      composers: structuredClone(match.rec.composers || {}),
+    };
+  }
+
+  function scrubAndCoalesceCatalog(targetCat, protectedRevisions) {
+    // 1. Retire disposed drafts/composers from saved revisions while preserving detachedSettled markers.
+    for (const rev of Object.values(targetCat.revisions || {})) {
+      if (!rev.detachedSettled || typeof rev.detachedSettled !== "object" || Array.isArray(rev.detachedSettled)) {
+        rev.detachedSettled = {};
+      }
+      rev.drafts = (rev.drafts || []).filter(d => !isDraftDisposed(d, targetCat.disposedDrafts, rev.capturedAt));
+      const validIds = new Set(rev.drafts.map(d => d.id));
+      if (rev.activeDraftId && rev.activeDraftId !== "blank" && !validIds.has(rev.activeDraftId)) {
+        rev.activeDraftId = null;
+      }
+      for (const [key, entry] of Object.entries(rev.composers || {})) {
+        if (isComposerDisposed(key, entry, targetCat.disposedComposers, rev.capturedAt)) {
+          rev.detachedSettled[key] = Math.max(rev.detachedSettled[key] || 0, rev.capturedAt || 0, entry?.updatedAt || 0, 1);
+          delete rev.composers[key];
+        }
+      }
+      pruneMapByTimestamp(rev.detachedSettled, WORKSPACE_DRAFT_LIMITS.composersPerScope, tsVal => tsVal);
+    }
+
+    // 2. Retire disposed drafts/composers from outgoing recoveries, drop emptied recoveries,
+    //    and coalesce any recoveries for the same workspace that now have identical content in O(N).
+    const groupedByContent = new Map();
+    for (const [recKey, rec] of Object.entries(targetCat.outgoingRecoveries || {})) {
+      rec.drafts = (rec.drafts || []).filter(d => !isDraftDisposed(d, targetCat.disposedDrafts));
+      const validIds = new Set(rec.drafts.map(d => d.id));
+      if (rec.activeDraftId && rec.activeDraftId !== "blank" && !validIds.has(rec.activeDraftId)) {
+        rec.activeDraftId = null;
+      }
+      for (const [key, entry] of Object.entries(rec.composers || {})) {
+        if (isComposerDisposed(key, entry, targetCat.disposedComposers)) {
+          delete rec.composers[key];
+        }
+      }
+      delete targetCat.outgoingRecoveries[recKey];
+      if (!scopeHasText(rec)) continue;
+      const groupKey = `${rec.workspaceId}\u0000${scopeContentKey(rec)}`;
+      const existingGroup = groupedByContent.get(groupKey);
+      if (existingGroup) {
+        existingGroup.activations = normalizeRecoveryActivations(
+          [...getRecoveryActivations(existingGroup), ...getRecoveryActivations(rec)],
+          existingGroup.boot,
+          existingGroup.activationGeneration,
+        );
+        const primary = existingGroup.activations[existingGroup.activations.length - 1];
+        existingGroup.boot = primary.boot || null;
+        existingGroup.activationGeneration = primary.activationGeneration;
+        existingGroup.capturedAt = Math.max(existingGroup.capturedAt || 0, rec.capturedAt || 0);
+      } else {
+        const normalizedActs = normalizeRecoveryActivations(getRecoveryActivations(rec), rec.boot, rec.activationGeneration);
+        const primary = normalizedActs[normalizedActs.length - 1];
+        rec.activations = normalizedActs;
+        rec.boot = primary.boot || null;
+        rec.activationGeneration = primary.activationGeneration;
+        groupedByContent.set(groupKey, rec);
+      }
+    }
+    for (const rec of groupedByContent.values()) {
+      targetCat.outgoingRecoveries[outgoingRecoveryKey(rec.workspaceId, rec.activationGeneration)] = rec;
+    }
+
+    // 3. When over the revision cap, reclaim superseded automatic revisions whose content
+    //    is already preserved identically by another remaining revision in the catalog.
+    const revEntries = Object.entries(targetCat.revisions || {});
+    if (revEntries.length > WORKSPACE_DRAFT_LIMITS.revisionsPerCatalog) {
+      const countByKey = new Map();
+      const keyByRevId = new Map();
+      for (const [revId, rev] of revEntries) {
+        const sig = scopeContentKey(rev);
+        keyByRevId.set(revId, sig);
+        countByKey.set(sig, (countByKey.get(sig) || 0) + 1);
+      }
+      const candidates = revEntries
+        .filter(([revId, rev]) => rev.kind === "automatic" && !protectedRevisions.has(revId))
+        .sort((left, right) => (left[1].capturedAt || 0) - (right[1].capturedAt || 0));
+      let excess = revEntries.length - WORKSPACE_DRAFT_LIMITS.revisionsPerCatalog;
+      for (const [revId] of candidates) {
+        if (excess <= 0) break;
+        const sig = keyByRevId.get(revId);
+        if ((countByKey.get(sig) || 0) > 1) {
+          delete targetCat.revisions[revId];
+          countByKey.set(sig, countByKey.get(sig) - 1);
+          excess -= 1;
+        }
+      }
+    }
   }
 
   function readScopeForActiveContext(ctx) {
@@ -1222,9 +1747,11 @@ export function createWorkspaceDraftStore({
     const actGen = safePositiveInt(activationGeneration);
     if (!wsId || !actGen || !source) return null;
     const recKey = outgoingRecoveryKey(wsId, actGen);
-    let existing = targetCat.outgoingRecoveries[recKey] || null;
-    if (existing?.boot && boot && existing.boot !== boot) {
-      if (isOlderActivation(boot, actGen, existing.boot, existing.activationGeneration)) {
+    const existingMatch = findOutgoingRecoveryMatch(targetCat, wsId, null, actGen);
+    let existing = existingMatch?.rec || null;
+    const existingBoot = existingMatch?.activation?.boot || existing?.boot || null;
+    if (existingBoot && boot && existingBoot !== boot) {
+      if (isOlderActivation(boot, actGen, existingBoot, actGen)) {
         return existing;
       }
       existing = null;
@@ -1263,47 +1790,41 @@ export function createWorkspaceDraftStore({
       ? candidateActive
       : null;
 
-    const mergedRec = {
+    const effectiveBoot = boot || existingBoot || null;
+    const mergedSnapshot = {
       workspaceId: wsId,
-      boot: boot || existing?.boot || null,
+      boot: effectiveBoot,
       activationGeneration: actGen,
       capturedAt: ts,
       activeDraftId,
       drafts: nextDrafts,
       composers,
     };
-    targetCat.outgoingRecoveries[recKey] = mergedRec;
+    const storedRec = upsertCoalescedRecovery(targetCat, wsId, effectiveBoot, actGen, mergedSnapshot);
     if (recordTouched) {
-      mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(mergedRec));
+      mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(mergedSnapshot));
     }
-    return mergedRec;
+    return storedRec;
   }
 
   function applyDeltasIntoRecovery(targetCat, wsId, boot, activationGeneration, draftDeltas, composerDeltas, fallbackTs) {
     const actGen = safePositiveInt(activationGeneration);
     if (!wsId || !actGen) return;
-    const recKey = outgoingRecoveryKey(wsId, actGen);
-    let rec = targetCat.outgoingRecoveries[recKey];
-    if (rec?.boot && boot && rec.boot !== boot && isOlderActivation(boot, actGen, rec.boot, rec.activationGeneration)) {
+    const existingMatch = findOutgoingRecoveryMatch(targetCat, wsId, null, actGen);
+    let existing = existingMatch?.rec || null;
+    const existingBoot = existingMatch?.activation?.boot || existing?.boot || null;
+    if (existingBoot && boot && existingBoot !== boot && isOlderActivation(boot, actGen, existingBoot, actGen)) {
       return;
     }
-    if (!rec) {
-      rec = {
-        workspaceId: wsId,
-        boot: boot || null,
-        activationGeneration: actGen,
-        capturedAt: fallbackTs,
-        activeDraftId: null,
-        drafts: [],
-        composers: {},
-      };
+    if (existingBoot && boot && existingBoot !== boot) {
+      existing = null;
     }
-    const draftsById = new Map((rec.drafts || []).map(d => [d.id, d]));
+    const draftsById = new Map((existing?.drafts || []).map(d => [d.id, structuredClone(d)]));
     if (draftDeltas) {
       for (const [draftId, delta] of draftDeltas) {
         if (delta.deleted) {
-          const existing = draftsById.get(draftId);
-          if (!existing || delta.at >= (existing.updatedAt || 0)) {
+          const prev = draftsById.get(draftId);
+          if (!prev || delta.at >= (prev.updatedAt || 0)) {
             draftsById.delete(draftId);
           }
         } else if (delta.record && isNewerDraft(delta.record, draftsById.get(draftId))) {
@@ -1314,28 +1835,39 @@ export function createWorkspaceDraftStore({
     for (const [draftId, draft] of [...draftsById]) {
       if (isDraftDisposed(draft, targetCat.disposedDrafts)) draftsById.delete(draftId);
     }
-    rec.drafts = [...draftsById.values()];
+    const nextDrafts = [...draftsById.values()];
 
+    const composers = existing?.composers ? structuredClone(existing.composers) : {};
     if (composerDeltas) {
       for (const [identityKey, delta] of composerDeltas) {
         if (delta.deleted) {
-          const existing = rec.composers[identityKey];
-          if (deletionDeltaAppliesToComposer(delta, existing)) {
-            delete rec.composers[identityKey];
+          const prev = composers[identityKey];
+          if (deletionDeltaAppliesToComposer(delta, prev)) {
+            delete composers[identityKey];
           }
-        } else if (delta.entry && isNewerComposer(delta.entry, rec.composers[identityKey])) {
-          rec.composers[identityKey] = structuredClone(delta.entry);
+        } else if (delta.entry && isNewerComposer(delta.entry, composers[identityKey])) {
+          composers[identityKey] = structuredClone(delta.entry);
         }
       }
     }
-    for (const [identityKey, entry] of Object.entries(rec.composers)) {
+    for (const [identityKey, entry] of Object.entries(composers)) {
       if (isComposerDisposed(identityKey, entry, targetCat.disposedComposers)) {
-        delete rec.composers[identityKey];
+        delete composers[identityKey];
       }
     }
-    rec.capturedAt = Math.max(rec.capturedAt || 0, fallbackTs);
-    if (rec.drafts.length > 0 || Object.keys(rec.composers).length > 0 || targetCat.outgoingRecoveries[recKey]) {
-      targetCat.outgoingRecoveries[recKey] = rec;
+    const validIds = new Set(nextDrafts.map(d => d.id));
+    const candidateActive = existing?.activeDraftId ?? null;
+    const activeDraftId = candidateActive === "blank" || (typeof candidateActive === "string" && validIds.has(candidateActive))
+      ? candidateActive
+      : null;
+    const effectiveBoot = boot || existingBoot || null;
+    if (nextDrafts.length > 0 || Object.keys(composers).length > 0 || existingMatch) {
+      upsertCoalescedRecovery(targetCat, wsId, effectiveBoot, actGen, {
+        capturedAt: Math.max(existing?.capturedAt || 0, fallbackTs),
+        activeDraftId,
+        drafts: nextDrafts,
+        composers,
+      });
     }
   }
 
@@ -1347,7 +1879,7 @@ export function createWorkspaceDraftStore({
         throw new Error("Browser storage is unavailable.");
       }
       const raw = store.getItem(WORKSPACE_DRAFT_STORAGE_KEY);
-      if (raw === null) return { version: 1, catalogs: {} };
+      if (raw === null) return { version: 2, catalogs: {} };
       return decodeDocument(raw, now());
     } catch (cause) {
       unreadable = true;
@@ -1464,10 +1996,12 @@ export function createWorkspaceDraftStore({
         }
       }
 
-      // Merge outgoing recoveries per (workspaceId, activationGeneration).
-      for (const [recKey, memRec] of Object.entries(memCat.outgoingRecoveries || {})) {
-        if (!targetCat.outgoingRecoveries[recKey]) {
-          mergeScopeSnapshotIntoRecovery(targetCat, catalogId, memRec.workspaceId, memRec.boot, memRec.activationGeneration, memRec);
+      // Merge outgoing recoveries per (workspaceId, activationGeneration), deduplicating unchanged versions.
+      for (const memRec of Object.values(memCat.outgoingRecoveries || {})) {
+        for (const act of getRecoveryActivations(memRec)) {
+          if (!findOutgoingRecoveryMatch(targetCat, memRec.workspaceId, null, act.activationGeneration)) {
+            mergeScopeSnapshotIntoRecovery(targetCat, catalogId, memRec.workspaceId, act.boot, act.activationGeneration, memRec);
+          }
         }
       }
       const recDeltas = touchedOutgoingRecoveries.get(catalogId);
@@ -1678,7 +2212,8 @@ export function createWorkspaceDraftStore({
         }
       }
 
-      // Only prune empty (text-free) containers and tombstones; never silently evict unsent text.
+      // Only prune empty (text-free) containers, duplicate superseded automatic revisions, and tombstones;
+      // never silently evict unique unsent text.
       const protectedWorkspaces = new Set();
       const protectedRevisions = new Set();
       if (activeContext && activeContext.catalogId === catalogId) {
@@ -1686,6 +2221,11 @@ export function createWorkspaceDraftStore({
         if (activeContext.loadedRevisionId) protectedRevisions.add(activeContext.loadedRevisionId);
         if (activeContext.sourceNamedRevisionId) protectedRevisions.add(activeContext.sourceNamedRevisionId);
       }
+      for (const wc of Object.values(targetCat.workingCopies || {})) {
+        if (wc.baseRevisionId) protectedRevisions.add(wc.baseRevisionId);
+        if (wc.sourceNamedRevisionId) protectedRevisions.add(wc.sourceNamedRevisionId);
+      }
+      scrubAndCoalesceCatalog(targetCat, protectedRevisions);
       pruneEmptyEntriesByTimestamp(targetCat.workingCopies, WORKSPACE_DRAFT_LIMITS.workspacesPerCatalog, w => w.updatedAt, scopeHasText, protectedWorkspaces);
       pruneEmptyEntriesByTimestamp(targetCat.revisions, WORKSPACE_DRAFT_LIMITS.revisionsPerCatalog, r => r.capturedAt, scopeHasText, protectedRevisions);
       pruneEmptyEntriesByTimestamp(targetCat.outgoingRecoveries, WORKSPACE_DRAFT_LIMITS.outgoingRecoveriesPerCatalog, r => r.capturedAt, scopeHasText);
@@ -1705,7 +2245,7 @@ export function createWorkspaceDraftStore({
       if (!store || typeof store.setItem !== "function") {
         throw new Error("Browser storage is unavailable.");
       }
-      let baseDoc = { version: 1, catalogs: {} };
+      let baseDoc = { version: 2, catalogs: {} };
       const existingRaw = typeof store.getItem === "function" ? store.getItem(WORKSPACE_DRAFT_STORAGE_KEY) : null;
       if (existingRaw !== null) {
         try {
@@ -1721,7 +2261,7 @@ export function createWorkspaceDraftStore({
       if (limitError) {
         throw new Error(limitError);
       }
-      const serialized = JSON.stringify(merged);
+      const serialized = JSON.stringify(encodeDocument(merged));
       if (serialized.length > WORKSPACE_DRAFT_LIMITS.serialized) {
         throw new Error("The browser workspace draft storage limit was reached.");
       }
@@ -1783,16 +2323,7 @@ export function createWorkspaceDraftStore({
     // route only real late draft edits into this pane's originating activation recovery.
     if (isStaleWorkingCopyEdit(editBoot, editAct, wc)) {
       const recKey = outgoingRecoveryKey(workspaceId, editAct);
-      const existingRec = matchingOutgoingRecovery(catalog, workspaceId, editBoot, editAct);
-      const rec = existingRec || {
-        workspaceId,
-        boot: editBoot || null,
-        activationGeneration: editAct,
-        capturedAt: ts,
-        activeDraftId: null,
-        drafts: [],
-        composers: {},
-      };
+      const rec = cloneRecoveryForActivationWrite(catalog, workspaceId, editBoot, editAct, ts);
       const recById = new Map((rec.drafts || []).map(d => [d.id, d]));
       let recChanged = false;
       if (!captureOnly) {
@@ -1831,7 +2362,7 @@ export function createWorkspaceDraftStore({
       if (recChanged) {
         rec.drafts = [...recById.values()];
         rec.capturedAt = ts;
-        catalog.outgoingRecoveries[recKey] = rec;
+        upsertCoalescedRecovery(catalog, workspaceId, rec.boot, editAct, rec);
         mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(rec));
         catalog.updatedAt = ts;
       }
@@ -1996,16 +2527,7 @@ export function createWorkspaceDraftStore({
     // route this stale pane's real edit directly into its originating activation's outgoing recovery.
     if (isStaleWorkingCopyEdit(editBoot, editAct, wc)) {
       const recKey = outgoingRecoveryKey(workspaceId, editAct);
-      const existingRec = matchingOutgoingRecovery(catalog, workspaceId, editBoot, editAct);
-      const rec = existingRec || {
-        workspaceId,
-        boot: editBoot || null,
-        activationGeneration: editAct,
-        capturedAt: ts,
-        activeDraftId: null,
-        drafts: [],
-        composers: {},
-      };
+      const rec = cloneRecoveryForActivationWrite(catalog, workspaceId, editBoot, editAct, ts);
       const prevRec = rec.composers[identity.key];
       if (hasText) {
         if (prevRec && prevRec.text === trimmed) {
@@ -2041,7 +2563,7 @@ export function createWorkspaceDraftStore({
         return false;
       }
       rec.capturedAt = ts;
-      catalog.outgoingRecoveries[recKey] = rec;
+      upsertCoalescedRecovery(catalog, workspaceId, rec.boot, editAct, rec);
       mapEntry(touchedOutgoingRecoveries, catalogId).set(recKey, structuredClone(rec));
       catalog.updatedAt = ts;
       return true;
@@ -2187,6 +2709,7 @@ export function createWorkspaceDraftStore({
       activeDraftId,
       drafts: filteredDrafts,
       composers: filteredComposers,
+      detachedSettled: normalizeDetachedSettledMap(source.detachedSettled),
     };
     catalog.revisions[revSnapshot.revisionId] = revSnapshot;
     mapEntry(touchedRevisions, catalogId).set(revSnapshot.revisionId, structuredClone(revSnapshot));
@@ -2225,22 +2748,25 @@ export function createWorkspaceDraftStore({
 
     if (originWs && originAct) {
       const recKey = outgoingRecoveryKey(originWs, originAct);
-      const rec = catalog.outgoingRecoveries[recKey];
-      if (!rec) return false;
+      const match = findOutgoingRecoveryMatch(catalog, originWs, null, originAct);
+      if (!match) return false;
+      const rec = match.rec;
+      const matchedBoot = match.activation?.boot || rec.boot || null;
       const existing = catalog.revisions[revId];
       const recWasTouched = Boolean(touchedOutgoingRecoveries.get(catalogId)?.has(recKey));
       if (!existing) {
         createRevisionSnapshotFromSource(catalogId, originWs, revId, "automatic", rec, {
-          boot: rec.boot,
+          boot: matchedBoot,
           originActivationGeneration: originAct,
         });
         return true;
       }
-      const compatibleBoot = !existing.boot || !rec.boot || existing.boot === rec.boot;
+      const compatibleBoot = !existing.boot || !matchedBoot || existing.boot === matchedBoot;
       if (existing.originActivationGeneration === originAct && compatibleBoot
-        && (recWasTouched || (rec.capturedAt || 0) > (existing.capturedAt || 0))) {
+        && (recWasTouched || (rec.capturedAt || 0) > (existing.capturedAt || 0))
+        && scopeContentKey(rec) !== scopeContentKey(existing)) {
         createRevisionSnapshotFromSource(catalogId, originWs, revId, "automatic", rec, {
-          boot: rec.boot,
+          boot: matchedBoot,
           originActivationGeneration: originAct,
         });
         return true;
@@ -2393,10 +2919,10 @@ export function createWorkspaceDraftStore({
     let revSnapshot = nextContext.loadedRevisionId ? catalog.revisions[nextContext.loadedRevisionId] || null : null;
     if (!revSnapshot && !sameActivation && !preserveDirtyWorkingCopyOnRestart
       && nextContext.loadedRevisionId && nextContext.loadedOriginActivationGeneration) {
-      const provenRec = catalog.outgoingRecoveries[outgoingRecoveryKey(nextContext.workspaceId, nextContext.loadedOriginActivationGeneration)] || null;
-      if (provenRec) {
-        revSnapshot = createRevisionSnapshotFromSource(catalogId, nextContext.workspaceId, nextContext.loadedRevisionId, "automatic", provenRec, {
-          boot: provenRec.boot,
+      const provenMatch = findOutgoingRecoveryMatch(catalog, nextContext.workspaceId, null, nextContext.loadedOriginActivationGeneration);
+      if (provenMatch) {
+        revSnapshot = createRevisionSnapshotFromSource(catalogId, nextContext.workspaceId, nextContext.loadedRevisionId, "automatic", provenMatch.rec, {
+          boot: provenMatch.activation?.boot || provenMatch.rec.boot || null,
           originActivationGeneration: nextContext.loadedOriginActivationGeneration,
         });
       }
@@ -2422,8 +2948,9 @@ export function createWorkspaceDraftStore({
       selectedActiveDraftId = revSnapshot.activeDraftId === "blank" || (revSnapshot.activeDraftId && validIds.has(revSnapshot.activeDraftId))
         ? revSnapshot.activeDraftId
         : null;
+      selectedDetachedSettled = { ...(revSnapshot.detachedSettled || {}) };
       for (const [key, entry] of Object.entries(revSnapshot.composers || {})) {
-        selectedDetachedSettled[key] = Math.max(revSnapshot.capturedAt || 0, entry?.updatedAt || 0, ts);
+        selectedDetachedSettled[key] = Math.max(selectedDetachedSettled[key] || 0, revSnapshot.capturedAt || 0, entry?.updatedAt || 0, ts);
         if (!isComposerDisposed(key, entry, catalog.disposedComposers, revSnapshot.capturedAt)) {
           selectedComposers[key] = structuredClone(entry);
         }
@@ -2975,22 +3502,21 @@ export function createWorkspaceDraftStore({
       if (wcMatches && targetAct) {
         mergeScopeSnapshotIntoRecovery(catalog, activeContext.catalogId, targetWorkspaceId, activeContext.boot, targetAct, wc, { recordTouched: true });
       }
-      const rec = targetAct
-        ? matchingOutgoingRecovery(catalog, targetWorkspaceId, activeContext.boot, targetAct)
+      const recMatch = targetAct
+        ? findOutgoingRecoveryMatch(catalog, targetWorkspaceId, activeContext.boot, targetAct)
         : null;
-      const source = rec || (wcMatches ? wc : null);
+      const source = recMatch?.rec || (wcMatches ? wc : null);
       if (source) {
         const trimmedRev = revisionId.trim();
         const existingRev = catalog.revisions[trimmedRev];
         const recKey = targetAct ? outgoingRecoveryKey(targetWorkspaceId, targetAct) : null;
         const recWasTouched = Boolean(recKey && touchedOutgoingRecoveries.get(activeContext.catalogId)?.has(recKey));
         const shouldWrite = !existingRev
-          || wcMatches
-          || recWasTouched
-          || (source.capturedAt || source.updatedAt || 0) > (existingRev.capturedAt || 0);
+          || ((wcMatches || recWasTouched || (source.capturedAt || source.updatedAt || 0) > (existingRev.capturedAt || 0))
+            && scopeContentKey(source) !== scopeContentKey(existingRev));
         if (shouldWrite) {
           createRevisionSnapshotFromSource(activeContext.catalogId, targetWorkspaceId, trimmedRev, "automatic", source, {
-            boot: source.boot || activeContext.boot,
+            boot: recMatch?.activation?.boot || source.boot || activeContext.boot,
             originActivationGeneration: targetAct,
           });
         }
@@ -3158,8 +3684,8 @@ export function createWorkspaceDraftStore({
       );
 
       if (deleteWorking) {
-        delete activeScope.composers[identity.key];
         if (activeIsWorkingCopy) {
+          delete activeScope.composers[identity.key];
           mapEntry(touchedWorkingComposers, sk).set(identity.key, {
             deleted: true,
             at: ts,
@@ -3171,9 +3697,17 @@ export function createWorkspaceDraftStore({
           touchedWorkingMeta.add(sk);
         } else {
           const recKey = outgoingRecoveryKey(ctx.workspaceId, activeContext.activationGeneration);
-          activeScope.capturedAt = ts;
-          ctx.catalog.outgoingRecoveries[recKey] = activeScope;
-          mapEntry(touchedOutgoingRecoveries, ctx.catalogId).set(recKey, structuredClone(activeScope));
+          const forkedRec = cloneRecoveryForActivationWrite(
+            ctx.catalog,
+            ctx.workspaceId,
+            activeContext.boot,
+            activeContext.activationGeneration,
+            ts,
+          );
+          delete forkedRec.composers[identity.key];
+          forkedRec.capturedAt = ts;
+          upsertCoalescedRecovery(ctx.catalog, ctx.workspaceId, forkedRec.boot, activeContext.activationGeneration, forkedRec);
+          mapEntry(touchedOutgoingRecoveries, ctx.catalogId).set(recKey, structuredClone(forkedRec));
         }
       }
       if (activeIsWorkingCopy && (target === "working" || (target === "recent" && !deleteSettled))) {
