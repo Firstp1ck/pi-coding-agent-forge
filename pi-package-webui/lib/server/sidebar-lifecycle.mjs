@@ -775,7 +775,7 @@ export function createSidebarLifecycleService({
     };
   }
 
-  function makeSavedIdentityVerifier() {
+  function makeSavedIdentityVerifier(onVerified = null) {
     return async (identity) => {
       if (!identity || identity.kind !== "saved") return { ok: true };
       if (!sessionHistory) return { ok: true };
@@ -817,8 +817,93 @@ export function createSidebarLifecycleService({
           message: mismatch ? SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH : SAFE_LIFECYCLE_MESSAGES.TARGET_UNAVAILABLE,
         };
       }
+      if (typeof onVerified === "function") {
+        onVerified({
+          path: validation.path,
+          key: validation.key,
+          id: validation.id,
+          cwd: validation.cwd,
+          revision: validation.revision,
+        });
+      }
       return { ok: true };
     };
+  }
+
+  function assertVerifiedLiveUndoOwner(tab, verifiedSaved, { expectedGeneration = null } = {}) {
+    if (!sidebarOrganization || !verifiedSaved) return null;
+    const live = sidebarOrganization.inspectLiveOwnerForResume(verifiedSaved);
+    if (live.status !== "match" || live.tab !== tab) {
+      throw lifecycleHttpError(
+        409,
+        live.code || "IDENTITY_MISMATCH",
+        live.message || SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH,
+        { organization: currentOrganizationContext() },
+      );
+    }
+    if (
+      expectedGeneration !== null
+      && expectedGeneration !== undefined
+      && live.generation !== null
+      && live.generation !== undefined
+      && live.generation !== expectedGeneration
+    ) {
+      throw lifecycleHttpError(409, "STALE_IDENTITY", SAFE_LIFECYCLE_MESSAGES.STALE_IDENTITY, {
+        organization: currentOrganizationContext(),
+      });
+    }
+    return live;
+  }
+
+  async function joinPendingResumeForUndo({ pendingInfo, reservationKey, verifiedSaved }) {
+    const meta = pendingInfo?.meta;
+    if (meta?.kind !== "resume" || !meta.identityReady || !meta.resultPromise) {
+      throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
+    }
+    if (meta.expectedSessionId && meta.expectedSessionId !== verifiedSaved.sessionId) {
+      throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
+    }
+    let pendingIdentity;
+    try {
+      pendingIdentity = await meta.identityReady;
+    } catch {
+      throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
+    }
+    if (
+      !pendingIdentity
+      || (pendingIdentity.key && pendingIdentity.key !== reservationKey)
+      || pendingIdentity.id !== verifiedSaved.sessionId
+    ) {
+      throw lifecycleHttpError(409, "IDENTITY_MISMATCH", SAFE_LIFECYCLE_MESSAGES.IDENTITY_MISMATCH, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
+    }
+    let pendingResult;
+    try {
+      pendingResult = await meta.resultPromise;
+    } catch (error) {
+      if (error?.sessionActionData) throw error;
+      throw lifecycleHttpError(
+        Number.isInteger(error?.statusCode) ? error.statusCode : 409,
+        typeof error?.code === "string" ? error.code : "TARGET_BUSY",
+        error?.message,
+        { ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}) },
+      );
+    }
+    // Only share a genuinely concurrent fresh launch; an in-flight Resume that
+    // reused an unrelated prior open retains ALREADY_OPEN protection.
+    if (!pendingResult?.launched || !pendingResult.tab) {
+      throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+        ...(sidebarOrganization ? { organization: currentOrganizationContext() } : {}),
+      });
+    }
+    return pendingResult.tab;
   }
 
   function assertCapturedActivationMatches(capturedActivation) {
@@ -901,27 +986,21 @@ export function createSidebarLifecycleService({
         const undoTicket = undoState.undoTicket;
         const verifyIdentity = makeSavedIdentityVerifier();
         const getHiddenPathKeys = () => (sessionHistory ? sessionHistory.hiddenPathKeys() : new Set());
-
-        const preCheck = await store.validateUndoReopen({
-          undoTicket,
-          getHiddenPathKeys,
-          verifyIdentity,
-        });
-        if (!preCheck.ok) {
-          throw lifecycleHttpError(
-            preCheck.statusCode || 409,
-            preCheck.code || "UNDO_UNAVAILABLE",
-            preCheck.message,
-            {
-              ...(preCheck.currentState !== undefined ? { currentState: preCheck.currentState } : {}),
-              organization: currentOrganizationContext(),
-            },
-          );
-        }
-
         const isSaved = Boolean(undoState.savedAtClose && undoState.verifiedSaved);
         const reservationPath = isSaved ? undoState.verifiedSaved.path : descriptor.sessionFile;
         const reservationKey = reservationPath ? sessionPathKey(reservationPath) : "";
+
+        const throwTicketError = (check) => {
+          throw lifecycleHttpError(
+            check.statusCode || 409,
+            check.code || "UNDO_UNAVAILABLE",
+            check.message,
+            {
+              ...(check.currentState !== undefined ? { currentState: check.currentState } : {}),
+              organization: currentOrganizationContext(),
+            },
+          );
+        };
 
         const preLaunchGuard = () => {
           if (isShuttingDown()) {
@@ -942,18 +1021,252 @@ export function createSidebarLifecycleService({
               hiddenPathKeys: getHiddenPathKeys(),
             });
             if (!syncCheck.ok) {
-              throw lifecycleHttpError(
-                syncCheck.statusCode || 409,
-                syncCheck.code || "UNDO_UNAVAILABLE",
-                syncCheck.message,
-                {
-                  ...(syncCheck.currentState !== undefined ? { currentState: syncCheck.currentState } : {}),
-                  organization: currentOrganizationContext(),
-                },
-              );
+              throwTicketError(syncCheck);
             }
           }
         };
+
+        if (isSaved && sessionPathReservations && reservationKey) {
+          if (sessionPathReservations.isMutating(reservationKey)) {
+            throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+              organization: currentOrganizationContext(),
+            });
+          }
+
+          // Inspect any in-flight open synchronously BEFORE awaiting disk
+          // verification so concurrent [sidebar, picker, Undo] and
+          // [Undo, sidebar, picker] coordinate under one path reservation.
+          const pendingInfo = sessionPathReservations.pendingOpenInfo(reservationKey);
+          if (pendingInfo) {
+            const preCheck = await store.validateUndoReopen({
+              undoTicket,
+              getHiddenPathKeys,
+              verifyIdentity,
+            });
+            if (!preCheck.ok) throwTicketError(preCheck);
+
+            const sharedTab = await joinPendingResumeForUndo({
+              pendingInfo,
+              reservationKey,
+              verifiedSaved: undoState.verifiedSaved,
+            });
+
+            if (isShuttingDown()) {
+              throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+            }
+            if (isWorkspaceSwitchInProgress()) {
+              throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+            }
+            assertOptionalClientContextMatches(optionalClientCtx);
+            await sidebarOrganization.awaitTabPendingWork(sharedTab).catch(() => {});
+            const ownerBeforeCommit = assertVerifiedLiveUndoOwner(sharedTab, undoState.verifiedSaved);
+            const launchGeneration = ownerBeforeCommit?.generation ?? null;
+
+            const reopenedTarget = {
+              kind: "saved",
+              path: undoState.verifiedSaved.path,
+              sessionId: undoState.verifiedSaved.sessionId,
+            };
+            const rebasedMark = {
+              boot: bootIdentity,
+              serial: Number.isSafeInteger(sharedTab.activity?.completionSerial) && sharedTab.activity.completionSerial >= 0
+                ? sharedTab.activity.completionSerial
+                : 0,
+              at: null,
+            };
+
+            let commitResult;
+            try {
+              commitResult = await sidebarOrganization.withStoreWrite(() => store.commitUndoReopen({
+                undoTicket,
+                reopenedTarget,
+                rebasedMark,
+                getHiddenPathKeys,
+                verifyIdentity,
+              }));
+            } catch (error) {
+              // Never discard a live tab launched by a concurrent Resume caller.
+              if (error?.sessionActionData) throw error;
+              const status = Number.isInteger(error?.statusCode) ? error.statusCode : 409;
+              const code = typeof error?.code === "string" ? error.code : "UNDO_UNAVAILABLE";
+              throw lifecycleHttpError(status, code, error?.message, {
+                ...(error?.currentState !== undefined ? { currentState: error.currentState } : {}),
+                organization: currentOrganizationContext(),
+              });
+            }
+
+            if (commitResult?.committed) {
+              sidebarOrganization.broadcastRevision(commitResult.revision);
+            }
+            if (isShuttingDown()) {
+              throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+            }
+            if (isWorkspaceSwitchInProgress()) {
+              throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+            }
+            assertOptionalClientContextMatches(optionalClientCtx);
+            assertVerifiedLiveUndoOwner(sharedTab, undoState.verifiedSaved, { expectedGeneration: launchGeneration });
+
+            removeDescriptor();
+            undoState.reopened = true;
+            return {
+              tab: sharedTab,
+              organization: currentOrganizationContext(),
+              organizationRecord: commitResult?.record ?? null,
+            };
+          }
+
+          if (liveSessionOwners(reservationKey).length > 0) {
+            const preCheck = await store.validateUndoReopen({
+              undoTicket,
+              getHiddenPathKeys,
+              verifyIdentity,
+            });
+            if (!preCheck.ok) throwTicketError(preCheck);
+            throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+              organization: currentOrganizationContext(),
+            });
+          }
+
+          let resolveIdentity;
+          let rejectIdentity;
+          let identitySettled = false;
+          const identityReady = new Promise((resolve, reject) => {
+            resolveIdentity = resolve;
+            rejectIdentity = reject;
+          });
+          identityReady.catch(() => {});
+
+          let capturedVerified = null;
+          const verifyAndCapture = makeSavedIdentityVerifier((verified) => {
+            capturedVerified = verified;
+          });
+
+          const undoOpenPromise = Promise.resolve().then(async () => {
+            try {
+              const preCheck = await store.validateUndoReopen({
+                undoTicket,
+                getHiddenPathKeys,
+                verifyIdentity: verifyAndCapture,
+              });
+              if (!preCheck.ok) throwTicketError(preCheck);
+
+              const innerCheck = await store.validateUndoReopen({
+                undoTicket,
+                getHiddenPathKeys,
+                verifyIdentity: verifyAndCapture,
+              });
+              if (!innerCheck.ok) throwTicketError(innerCheck);
+
+              preLaunchGuard();
+
+              const verifiedForJoin = capturedVerified || {
+                path: undoState.verifiedSaved.path,
+                key: reservationKey,
+                id: undoState.verifiedSaved.sessionId,
+                cwd: descriptor.cwd,
+              };
+              identitySettled = true;
+              resolveIdentity(verifiedForJoin);
+
+              const tab = await createTab({
+                title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
+                titleSource: descriptor.titleSource,
+                conversationStarted: descriptor.conversationStarted,
+                cwd: descriptor.cwd,
+                workspaceKind: descriptor.workspaceKind,
+                noProjectId: descriptor.noProjectId,
+                sessionFile: verifiedForJoin.path,
+                verifiedSaved: { path: verifiedForJoin.path, sessionId: verifiedForJoin.id },
+                organizationMode: "undo",
+                beforeLaunch: preLaunchGuard,
+              });
+
+              let commitResult = null;
+              let launchGeneration = null;
+              try {
+                await sidebarOrganization.awaitTabPendingWork(tab).catch(() => {});
+                const ownerBeforeCommit = assertVerifiedLiveUndoOwner(tab, undoState.verifiedSaved);
+                launchGeneration = ownerBeforeCommit?.generation ?? null;
+                const reopenedTarget = {
+                  kind: "saved",
+                  path: undoState.verifiedSaved.path,
+                  sessionId: undoState.verifiedSaved.sessionId,
+                };
+                const rebasedMark = {
+                  boot: bootIdentity,
+                  serial: Number.isSafeInteger(tab.activity?.completionSerial) && tab.activity.completionSerial >= 0
+                    ? tab.activity.completionSerial
+                    : 0,
+                  at: null,
+                };
+                commitResult = await sidebarOrganization.withStoreWrite(() => store.commitUndoReopen({
+                  undoTicket,
+                  reopenedTarget,
+                  rebasedMark,
+                  getHiddenPathKeys,
+                  verifyIdentity,
+                }));
+              } catch (error) {
+                const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+                if (!snap || snap.generation === 1) {
+                  await discardTab(tab).catch(() => {});
+                }
+                if (error?.sessionActionData) throw error;
+                const status = Number.isInteger(error?.statusCode) ? error.statusCode : 409;
+                const code = typeof error?.code === "string" ? error.code : "UNDO_UNAVAILABLE";
+                throw lifecycleHttpError(status, code, error?.message, {
+                  ...(error?.currentState !== undefined ? { currentState: error.currentState } : {}),
+                  organization: currentOrganizationContext(),
+                });
+              }
+
+              if (commitResult?.committed) {
+                sidebarOrganization.broadcastRevision(commitResult.revision);
+              }
+              if (isShuttingDown()) {
+                throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+              }
+              if (isWorkspaceSwitchInProgress()) {
+                throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+              }
+              assertOptionalClientContextMatches(optionalClientCtx);
+              assertVerifiedLiveUndoOwner(tab, undoState.verifiedSaved, { expectedGeneration: launchGeneration });
+              return { tab, commitResult };
+            } catch (error) {
+              if (!identitySettled) {
+                identitySettled = true;
+                rejectIdentity(error);
+              }
+              throw error;
+            }
+          });
+
+          const tabPromise = undoOpenPromise.then((res) => res.tab);
+          tabPromise.catch(() => {});
+          sessionPathReservations.trackOpen(reservationKey, tabPromise, {
+            kind: "undo",
+            expectedSessionId: undoState.verifiedSaved.sessionId,
+            identityReady,
+          });
+
+          const { tab: reopenedTab, commitResult } = await undoOpenPromise;
+          assertVerifiedLiveUndoOwner(reopenedTab, undoState.verifiedSaved);
+          removeDescriptor();
+          undoState.reopened = true;
+          return {
+            tab: reopenedTab,
+            organization: currentOrganizationContext(),
+            organizationRecord: commitResult?.record ?? null,
+          };
+        }
+
+        const preCheck = await store.validateUndoReopen({
+          undoTicket,
+          getHiddenPathKeys,
+          verifyIdentity,
+        });
+        if (!preCheck.ok) throwTicketError(preCheck);
 
         if (isSaved) {
           if (sessionPathReservations?.isBusy(reservationKey)) {
@@ -1010,17 +1323,7 @@ export function createSidebarLifecycleService({
             getHiddenPathKeys,
             verifyIdentity,
           });
-          if (!innerCheck.ok) {
-            throw lifecycleHttpError(
-              innerCheck.statusCode || 409,
-              innerCheck.code || "UNDO_UNAVAILABLE",
-              innerCheck.message,
-              {
-                ...(innerCheck.currentState !== undefined ? { currentState: innerCheck.currentState } : {}),
-                organization: currentOrganizationContext(),
-              },
-            );
-          }
+          if (!innerCheck.ok) throwTicketError(innerCheck);
 
           preLaunchGuard();
 
@@ -1065,7 +1368,10 @@ export function createSidebarLifecycleService({
               verifyIdentity,
             }));
           } catch (error) {
-            await discardTab(tab).catch(() => {});
+            const snap = sidebarOrganization.captureTabIdentitySnapshot(tab);
+            if (!snap || snap.generation === 1) {
+              await discardTab(tab).catch(() => {});
+            }
             if (error?.sessionActionData) throw error;
             const status = Number.isInteger(error?.statusCode) ? error.statusCode : 409;
             const code = typeof error?.code === "string" ? error.code : "UNDO_UNAVAILABLE";
@@ -1126,6 +1432,135 @@ export function createSidebarLifecycleService({
         }
       };
 
+      const orgReadOnly = Boolean(store?.getStatus().readOnly);
+
+      if (sidebarOrganization && isVerifiedSaved && sessionPathReservations && fallbackKey) {
+        if (sessionPathReservations.isMutating(fallbackKey)) {
+          throw lifecycleHttpError(409, "TARGET_BUSY", SAFE_LIFECYCLE_MESSAGES.TARGET_BUSY, {
+            organization: currentOrganizationContext(),
+          });
+        }
+        const pendingInfo = sessionPathReservations.pendingOpenInfo(fallbackKey);
+        if (pendingInfo) {
+          if (sessionHistory) {
+            const check = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
+            if (!check.ok) {
+              throw lifecycleHttpError(check.statusCode || 409, check.code, check.message, {
+                organization: currentOrganizationContext(),
+              });
+            }
+          }
+          const sharedTab = await joinPendingResumeForUndo({
+            pendingInfo,
+            reservationKey: fallbackKey,
+            verifiedSaved: undoState.verifiedSaved,
+          });
+          if (isShuttingDown()) throw lifecycleHttpError(503, "STORE_SHUTTING_DOWN");
+          if (isWorkspaceSwitchInProgress()) throw lifecycleHttpError(409, "WORKSPACE_SWITCH_IN_PROGRESS");
+          assertCapturedActivationMatches(capturedActivation);
+          assertOptionalClientContextMatches(optionalClientCtx);
+          assertVerifiedLiveUndoOwner(sharedTab, undoState.verifiedSaved);
+          removeDescriptor();
+          if (undoState) undoState.reopened = true;
+          return {
+            tab: sharedTab,
+            organization: currentOrganizationContext(),
+            organizationRecord: null,
+            ...(orgReadOnly || undoState?.metadataFailed ? { organizationMetadataPartial: true } : {}),
+          };
+        }
+
+        if (liveSessionOwners(fallbackKey).length > 0) {
+          if (sessionHistory) {
+            const check = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
+            if (!check.ok) {
+              throw lifecycleHttpError(check.statusCode || 409, check.code, check.message, {
+                organization: currentOrganizationContext(),
+              });
+            }
+          }
+          throw lifecycleHttpError(409, "ALREADY_OPEN", SAFE_LIFECYCLE_MESSAGES.ALREADY_OPEN, {
+            organization: currentOrganizationContext(),
+          });
+        }
+
+        let resolveIdentity;
+        let rejectIdentity;
+        let identitySettled = false;
+        const identityReady = new Promise((resolve, reject) => {
+          resolveIdentity = resolve;
+          rejectIdentity = reject;
+        });
+        identityReady.catch(() => {});
+
+        let capturedVerified = null;
+        const fallbackVerify = makeSavedIdentityVerifier((verified) => {
+          capturedVerified = verified;
+        });
+
+        const fallbackOpenPromise = Promise.resolve().then(async () => {
+          try {
+            if (sessionHistory) {
+              const check = await fallbackVerify(undoState.verifiedSaved);
+              if (!check.ok) {
+                throw lifecycleHttpError(check.statusCode || 409, check.code, check.message, {
+                  organization: currentOrganizationContext(),
+                });
+              }
+            }
+            fallbackPreLaunchGuard();
+            const verifiedForJoin = capturedVerified || {
+              path: undoState.verifiedSaved.path,
+              key: fallbackKey,
+              id: undoState.verifiedSaved.sessionId,
+              cwd: descriptor.cwd,
+            };
+            identitySettled = true;
+            resolveIdentity(verifiedForJoin);
+
+            const created = await createTab({
+              title: descriptor.titleSource === "explicit" || descriptor.titleSource === "auto" ? descriptor.title : undefined,
+              titleSource: descriptor.titleSource,
+              conversationStarted: descriptor.conversationStarted,
+              cwd: descriptor.cwd,
+              workspaceKind: descriptor.workspaceKind,
+              noProjectId: descriptor.noProjectId,
+              sessionFile: verifiedForJoin.path,
+              verifiedSaved: { path: verifiedForJoin.path, sessionId: verifiedForJoin.id },
+              organizationMode: orgReadOnly ? "undo" : "resume",
+              beforeLaunch: fallbackPreLaunchGuard,
+            });
+            assertCapturedActivationMatches(capturedActivation);
+            assertOptionalClientContextMatches(optionalClientCtx);
+            assertVerifiedLiveUndoOwner(created, undoState.verifiedSaved);
+            return created;
+          } catch (error) {
+            if (!identitySettled) {
+              identitySettled = true;
+              rejectIdentity(error);
+            }
+            throw error;
+          }
+        });
+        fallbackOpenPromise.catch(() => {});
+        sessionPathReservations.trackOpen(fallbackKey, fallbackOpenPromise, {
+          kind: "undo",
+          expectedSessionId: undoState.verifiedSaved.sessionId,
+          identityReady,
+        });
+
+        const tab = await fallbackOpenPromise;
+        assertVerifiedLiveUndoOwner(tab, undoState.verifiedSaved);
+        removeDescriptor();
+        if (undoState) undoState.reopened = true;
+        return {
+          tab,
+          organization: currentOrganizationContext(),
+          organizationRecord: null,
+          ...(orgReadOnly || undoState?.metadataFailed ? { organizationMetadataPartial: true } : {}),
+        };
+      }
+
       if (sessionHistory && isVerifiedSaved) {
         const check = await makeSavedIdentityVerifier()(undoState.verifiedSaved);
         if (!check.ok) {
@@ -1142,7 +1577,6 @@ export function createSidebarLifecycleService({
       }
       fallbackPreLaunchGuard();
 
-      const orgReadOnly = Boolean(store?.getStatus().readOnly);
       const tab = await openSessionOnce(
         fallbackPath,
         async () => {

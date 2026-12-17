@@ -456,6 +456,16 @@ export function createSidebarLiveIdentityService({
     onFirstSave(tab, stripWireTarget(savedTarget));
   }
 
+  function matchesCurrentRpcIdentity(tab, savedTarget) {
+    if (!tab || !savedTarget) return false;
+    const currentFile = tabSessionFile(tab);
+    const currentKey = currentFile ? sessionPathKey(currentFile) : "";
+    if (currentKey && currentKey !== savedTarget.pathKey) return false;
+    const currentRpcId = tabSessionId(tab);
+    if (currentRpcId && currentRpcId !== savedTarget.sessionId) return false;
+    return true;
+  }
+
   function isPendingPromotionCurrent(tab, state, currentActivation = getCurrentActivation()) {
     const pending = state?.pendingPromotion;
     if (!pending) return false;
@@ -465,6 +475,7 @@ export function createSidebarLiveIdentityService({
     if (!transientIdentitiesMatch(state.transient, pending.transient)) return false;
     if (!activationsMatch(state.activation, pending.activation)) return false;
     if (!activationsMatch(currentActivation, pending.activation)) return false;
+    if (!matchesCurrentRpcIdentity(tab, pending.saved)) return false;
     return true;
   }
 
@@ -967,9 +978,12 @@ export function createSidebarLiveIdentityService({
     if (!file || !sessionId) {
       return { ok: true, promoted: false, pending: Boolean(state.pendingPromotion), target: targetForTab(tab) };
     }
-    if (state.saved && !state.pendingPromotion && !forceValidate) {
+    if (state.saved) {
       const currentKey = sessionPathKey(file);
-      if (currentKey && currentKey === state.saved.pathKey && sessionId === state.saved.sessionId) {
+      if (!currentKey || currentKey !== state.saved.pathKey || sessionId !== state.saved.sessionId) {
+        return { ok: false, promoted: false, reason: "identity_mismatch", code: "IDENTITY_MISMATCH" };
+      }
+      if (!state.pendingPromotion && !forceValidate) {
         return { ok: true, promoted: false, target: stripWireTarget(state.saved) };
       }
     }
@@ -1155,6 +1169,12 @@ export function createSidebarLiveIdentityService({
       return { ok: true, promoted, target: stripWireTarget(savedTarget) };
     }
 
+    if (
+      state.saved
+      && (state.saved.pathKey !== savedTarget.pathKey || state.saved.sessionId !== savedTarget.sessionId)
+    ) {
+      return { ok: false, promoted: false, reason: "identity_mismatch", code: "IDENTITY_MISMATCH" };
+    }
     state.saved = savedTarget;
     state.pendingPromotion = null;
     state.unresolved = false;
@@ -1440,6 +1460,16 @@ export function createSidebarLiveIdentityService({
         message: "This conversation is closing. Try again once it has closed.",
       };
     }
+    const registeredTab = getTabById(tab.id);
+    if (registeredTab !== tab) {
+      return {
+        status: "conflict",
+        code: "STALE_IDENTITY",
+        reason: "not_current_tab",
+        tab,
+        message: "This conversation is no longer active. Refresh the sidebar and try again.",
+      };
+    }
 
     const state = identities.get(tab);
     const currentActivation = getCurrentActivation();
@@ -1471,17 +1501,42 @@ export function createSidebarLiveIdentityService({
       };
     }
 
+    // Never bypass a contradictory live RPC identity for existing saved,
+    // pending-promotion, or unpromoted tabs.
+    const currentFile = tabSessionFile(tab);
+    const currentKey = currentFile ? sessionPathKey(currentFile) : "";
+    const currentRpcId = tabSessionId(tab);
+    if (currentRpcId && currentRpcId !== normalized.sessionId) {
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "rpc_identity_mismatch",
+        tab,
+        ownerSessionId: currentRpcId,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+    if (currentKey && currentKey !== normalized.pathKey) {
+      return {
+        status: "mismatch",
+        code: "SESSION_IDENTITY_MISMATCH",
+        reason: "rpc_path_mismatch",
+        tab,
+        ownerSessionId: currentRpcId || state?.saved?.sessionId || state?.pendingPromotion?.saved?.sessionId || null,
+        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+      };
+    }
+
     if (state?.saved) {
-      const currentFile = tabSessionFile(tab);
-      const currentKey = currentFile ? sessionPathKey(currentFile) : "";
       if (
         state.saved.pathKey === normalized.pathKey
         && state.saved.sessionId === normalized.sessionId
-        && (!currentKey || currentKey === normalized.pathKey)
       ) {
         return {
           status: "match",
           tab,
+          generation: state.generation,
+          activation: state.activation,
           verifiedSaved: stripWireTarget(state.saved),
           needsReconcile: false,
         };
@@ -1504,6 +1559,8 @@ export function createSidebarLiveIdentityService({
         return {
           status: "match",
           tab,
+          generation: state.generation,
+          activation: state.activation,
           verifiedSaved: stripWireTarget(state.pendingPromotion.saved),
           needsReconcile: true,
         };
@@ -1518,25 +1575,14 @@ export function createSidebarLiveIdentityService({
       };
     }
 
-    const rpcFile = tabSessionFile(tab);
-    const rpcKey = rpcFile ? sessionPathKey(rpcFile) : "";
-    const rpcId = tabSessionId(tab);
-    if (rpcKey === normalized.pathKey && rpcId) {
-      if (rpcId === normalized.sessionId) {
-        return {
-          status: "match",
-          tab,
-          verifiedSaved: stripWireTarget(normalized),
-          needsReconcile: true,
-        };
-      }
+    if (currentKey === normalized.pathKey && currentRpcId) {
       return {
-        status: "mismatch",
-        code: "SESSION_IDENTITY_MISMATCH",
-        reason: "rpc_identity_mismatch",
+        status: "match",
         tab,
-        ownerSessionId: rpcId,
-        message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+        generation: state?.generation ?? null,
+        activation: state?.activation ?? currentActivation,
+        verifiedSaved: stripWireTarget(normalized),
+        needsReconcile: true,
       };
     }
 
@@ -1552,8 +1598,9 @@ export function createSidebarLiveIdentityService({
   /**
    * Records Resume of a verified saved conversation: preserves latest placement
    * and pin under concurrent edits, defaulting unknown saved rows to Settled.
-   * Refuses to relabel an already-verified live tab to a different conversation
-   * or commit across a stale workspace activation.
+   * Refuses to relabel an already-verified live tab to a different conversation,
+   * bypass a contradictory live RPC identity, or commit across a stale workspace
+   * activation or in-place replacement.
    */
   async function recordResumeTab(tab, { verifiedSaved = null } = {}) {
     if (!tab || typeof tab !== "object" || tabIsClosing(tab)) {
@@ -1563,6 +1610,7 @@ export function createSidebarLiveIdentityService({
     if (existingTab && existingTab !== tab) {
       return { ok: false, committed: false, code: "STALE_IDENTITY" };
     }
+    const wasRegistered = existingTab === tab;
     const state = ensureTabIdentity(tab);
     if (!state) return { ok: false, committed: false };
     if (state.replacementInFlight) {
@@ -1584,6 +1632,9 @@ export function createSidebarLiveIdentityService({
       if (!normalized) {
         return { ok: false, committed: false, code: "UNRESOLVED_SAVED_IDENTITY" };
       }
+      if (!matchesCurrentRpcIdentity(tab, normalized)) {
+        return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+      }
       if (state.saved) {
         if (state.saved.pathKey !== normalized.pathKey || state.saved.sessionId !== normalized.sessionId) {
           return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
@@ -1599,15 +1650,6 @@ export function createSidebarLiveIdentityService({
         ) {
           return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
         }
-        const currentFile = tabSessionFile(tab);
-        const currentKey = currentFile ? sessionPathKey(currentFile) : "";
-        if (currentKey && currentKey !== normalized.pathKey) {
-          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
-        }
-        const currentRpcId = tabSessionId(tab);
-        if (currentRpcId && currentRpcId !== normalized.sessionId) {
-          return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
-        }
         state.saved = normalized;
         state.pendingPromotion = null;
         state.firstSaveNotified = true;
@@ -1616,23 +1658,58 @@ export function createSidebarLiveIdentityService({
     }
     const target = state.saved;
     if (!target) return { ok: false, committed: false, code: "UNRESOLVED_SAVED_IDENTITY" };
+    if (!matchesCurrentRpcIdentity(tab, target)) {
+      return { ok: false, committed: false, code: "IDENTITY_MISMATCH" };
+    }
+    const expectedGeneration = state.generation;
     if (store.getStatus().readOnly) {
       return { ok: true, committed: false, revision: store.getStatus().revision };
     }
+    let res;
     try {
-      const res = await withStoreWrite(() => store.recordResumeSavedConversation({
+      res = await withStoreWrite(() => store.recordResumeSavedConversation({
         target,
         workspaceId: currentActivation.workspaceId,
         activationGeneration: currentActivation.activationGeneration,
       }));
       if (res?.committed) broadcastRevision(res.revision);
-      return res;
     } catch (error) {
       if (isIgnorableLifecycleStoreError(error)) {
         return { ok: false, committed: false, code: error.code };
       }
       throw error;
     }
+
+    const tabNow = getTabById(tab.id);
+    const stateNow = identities.get(tab);
+    const activationNow = getCurrentActivation();
+    if (
+      tabIsClosing(tab)
+      || (wasRegistered ? tabNow !== tab : Boolean(tabNow && tabNow !== tab))
+      || !stateNow
+      || stateNow !== state
+      || stateNow.generation !== expectedGeneration
+    ) {
+      return { ok: false, committed: Boolean(res?.committed), code: "STALE_IDENTITY" };
+    }
+    if (stateNow.replacementInFlight) {
+      return { ok: false, committed: Boolean(res?.committed), code: "TARGET_BUSY" };
+    }
+    if (stateNow.unresolved) {
+      return { ok: false, committed: Boolean(res?.committed), code: "UNRESOLVED_SAVED_IDENTITY" };
+    }
+    if (!activationsMatch(stateNow.activation, activationNow) || !activationsMatch(currentActivation, activationNow)) {
+      return { ok: false, committed: Boolean(res?.committed), code: "STALE_ACTIVATION" };
+    }
+    if (
+      !stateNow.saved
+      || stateNow.saved.pathKey !== target.pathKey
+      || stateNow.saved.sessionId !== target.sessionId
+      || !matchesCurrentRpcIdentity(tab, target)
+    ) {
+      return { ok: false, committed: Boolean(res?.committed), code: "IDENTITY_MISMATCH" };
+    }
+    return res;
   }
 
   /**

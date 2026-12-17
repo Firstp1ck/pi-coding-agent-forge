@@ -610,6 +610,14 @@ export function createSessionHistory({
     return reservations.trackOpen(key, guarded);
   }
 
+  function sameActivation(a, b) {
+    return Boolean(a && b)
+      && a.boot === b.boot
+      && a.catalogId === b.catalogId
+      && a.workspaceId === b.workspaceId
+      && a.activationGeneration === b.activationGeneration;
+  }
+
   function verifyLiveOwner(verified) {
     if (typeof verifyOpenOwner === "function") {
       return verifyOpenOwner(verified);
@@ -625,20 +633,91 @@ export function createSessionHistory({
         message: "This conversation is closing. Try again once it has closed.",
       };
     }
-    const ownerSavedId = tab.organizationTarget?.kind === "saved" ? tab.organizationTarget.sessionId : null;
+    const ownerSavedTarget = tab.organizationTarget?.kind === "saved" ? tab.organizationTarget : null;
+    const ownerSavedId = ownerSavedTarget?.sessionId || null;
+    const ownerSavedKey = ownerSavedTarget?.path ? sessionPathKey(ownerSavedTarget.path) : "";
     const ownerRpcId = typeof tab.sessionId === "string" && tab.sessionId ? tab.sessionId : null;
-    const knownOwnerId = ownerSavedId || ownerRpcId;
-    if (knownOwnerId && knownOwnerId !== verified.id) {
+    if (
+      (ownerSavedId && ownerSavedId !== verified.id)
+      || (ownerSavedKey && ownerSavedKey !== verified.key)
+      || (ownerRpcId && ownerRpcId !== verified.id)
+    ) {
       return {
         status: "mismatch",
         code: "SESSION_IDENTITY_MISMATCH",
         reason: "identity_mismatch",
         tab,
-        ownerSessionId: knownOwnerId,
+        ownerSessionId: ownerRpcId || ownerSavedId,
         message: "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
       };
     }
     return { status: "match", tab, needsReconcile: false };
+  }
+
+  function assertOnResumedOutcome(recorded) {
+    if (!recorded || typeof recorded !== "object" || recorded.ok !== false) return;
+    const code = typeof recorded.code === "string" && recorded.code ? recorded.code : "SESSION_IDENTITY_MISMATCH";
+    if (code === "STORE_READ_ONLY" || code === "LOCK_TIMEOUT" || code === "STORAGE_LIMIT_EXCEEDED") {
+      return;
+    }
+    throw historyError(
+      code === "STORE_SHUTTING_DOWN" ? 503 : 409,
+      recorded.message || "Conversation ownership changed while opening. Refresh the sidebar and try again.",
+      { code },
+    );
+  }
+
+  function assertResumedTabMatches(tab, verified, { expectedGeneration = null, expectedActivation = null } = {}) {
+    if (!tab || typeof tab !== "object" || tab.closing) {
+      throw historyError(409, "Saved session is no longer open. Refresh the sidebar and try again.", { code: "STALE_IDENTITY" });
+    }
+    const strict = typeof verifyOpenOwner === "function";
+    const live = verifyLiveOwner(verified);
+    if (strict) {
+      if (live.status !== "match" || live.tab !== tab) {
+        throw historyError(
+          409,
+          live.message || "Conversation ownership changed while opening. Refresh the sidebar and try again.",
+          { code: live.code || "SESSION_IDENTITY_MISMATCH" },
+        );
+      }
+      if (
+        expectedGeneration !== null
+        && expectedGeneration !== undefined
+        && live.generation !== undefined
+        && live.generation !== null
+        && live.generation !== expectedGeneration
+      ) {
+        throw historyError(409, "Conversation changed while opening. Refresh the sidebar and try again.", { code: "STALE_IDENTITY" });
+      }
+      if (expectedActivation && live.activation && !sameActivation(expectedActivation, live.activation)) {
+        throw historyError(409, "Workspace changed while opening. Refresh the sidebar and try again.", { code: "STALE_ACTIVATION" });
+      }
+      return live;
+    }
+    if (live.status === "mismatch" || live.status === "conflict") {
+      throw historyError(
+        409,
+        live.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.",
+        { code: live.code || "SESSION_IDENTITY_MISMATCH" },
+      );
+    }
+    if (live.status === "match" && live.tab !== tab) {
+      throw historyError(409, "Another conversation now owns this session file path. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+    }
+    if (tab.organizationTarget?.kind === "saved") {
+      const targetKey = tab.organizationTarget.path ? sessionPathKey(tab.organizationTarget.path) : "";
+      if (tab.organizationTarget.sessionId !== verified.id || (targetKey && targetKey !== verified.key)) {
+        throw historyError(409, "Conversation identity changed while opening. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+      }
+    }
+    if (typeof tab.sessionId === "string" && tab.sessionId && tab.sessionId !== verified.id) {
+      throw historyError(409, "Conversation identity changed while opening. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+    }
+    if (typeof tab.sessionFile === "string" && tab.sessionFile && sessionPathKey(tab.sessionFile) !== verified.key) {
+      throw historyError(409, "Conversation path changed while opening. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
+    }
+    return live;
   }
 
   async function inspectResumeFile(targetPath, {
@@ -866,7 +945,7 @@ export function createSessionHistory({
     const pendingInfo = reservations.pendingOpenInfo(key);
     if (pendingInfo) {
       const meta = pendingInfo.meta;
-      if (meta?.kind !== "resume") {
+      if (meta?.kind !== "resume" && meta?.kind !== "undo") {
         throw historyError(409, "This conversation is being opened. Try again when it has opened.", { code: "TARGET_BUSY" });
       }
       if (meta.expectedSessionId && expectedSessionId && meta.expectedSessionId !== expectedSessionId) {
@@ -880,15 +959,16 @@ export function createSessionHistory({
       }
       if (
         !pendingIdentity
+        || (pendingIdentity.key && pendingIdentity.key !== key)
         || (expectedSessionId && pendingIdentity.id !== expectedSessionId)
-        || (expectedCwd && pendingIdentity.cwd !== expectedCwd)
+        || (expectedCwd && pendingIdentity.cwd && pendingIdentity.cwd !== expectedCwd)
       ) {
         throw historyError(409, "Saved session changed. Refresh the sidebar and try again.", { code: "SESSION_IDENTITY_MISMATCH" });
       }
       // Independently verify the current file on disk matches the pending launch's
       // verified identity before joining, so a replacement or legacy path-only caller
       // can never join a stale in-flight launch.
-      await inspectResumeFile(targetPath, {
+      const inspectedJoin = await inspectResumeFile(targetPath, {
         key,
         expectedSessionId: expectedSessionId || pendingIdentity.id,
         expectedCwd: expectedCwd || pendingIdentity.cwd,
@@ -897,16 +977,16 @@ export function createSessionHistory({
         outsideMessage,
       });
       const tab = await pendingInfo.promise;
-      const liveAfter = verifyLiveOwner(pendingIdentity);
-      if (liveAfter.status === "mismatch") {
-        throw historyError(409, liveAfter.message || "Another conversation is already open for this session file path. Refresh the sidebar and try again.", { code: liveAfter.code || "SESSION_IDENTITY_MISMATCH" });
-      }
+      const verifiedJoin = inspectedJoin.verified;
+      const liveAfter = assertResumedTabMatches(tab, verifiedJoin);
       return {
         tab,
         launched: false,
         reused: true,
         joinedPending: true,
-        verifiedSaved: pendingIdentity,
+        verifiedSaved: verifiedJoin,
+        ownerGeneration: liveAfter.generation ?? null,
+        ownerActivation: liveAfter.activation ?? null,
         snapshotMessages: null,
       };
     }
@@ -939,21 +1019,27 @@ export function createSessionHistory({
         try {
           const owner = verifyLiveOwner(verified);
           if (owner.status === "match") {
+            const expectedGeneration = owner.generation ?? null;
+            const expectedActivation = owner.activation ?? null;
             if (closeHandle) await closeHandle();
             if (typeof onResumed === "function") {
-              await onResumed({
+              const recorded = await onResumed({
                 tab: owner.tab,
                 verifiedSaved: { path: verified.path, sessionId: verified.id },
                 launched: false,
                 needsReconcile: Boolean(owner.needsReconcile),
               });
+              assertOnResumedOutcome(recorded);
             }
+            const liveAfter = assertResumedTabMatches(owner.tab, verified, { expectedGeneration, expectedActivation });
             return {
               tab: owner.tab,
               launched: false,
               reused: true,
               joinedPending: false,
               verifiedSaved: verified,
+              ownerGeneration: liveAfter.generation ?? expectedGeneration,
+              ownerActivation: liveAfter.activation ?? expectedActivation,
               snapshotMessages: null,
             };
           }
@@ -999,20 +1085,26 @@ export function createSessionHistory({
           }
           const ownerAfterPrep = verifyLiveOwner(verified);
           if (ownerAfterPrep.status === "match") {
+            const expectedGeneration = ownerAfterPrep.generation ?? null;
+            const expectedActivation = ownerAfterPrep.activation ?? null;
             if (typeof onResumed === "function") {
-              await onResumed({
+              const recorded = await onResumed({
                 tab: ownerAfterPrep.tab,
                 verifiedSaved: { path: verified.path, sessionId: verified.id },
                 launched: false,
                 needsReconcile: Boolean(ownerAfterPrep.needsReconcile),
               });
+              assertOnResumedOutcome(recorded);
             }
+            const liveAfter = assertResumedTabMatches(ownerAfterPrep.tab, verified, { expectedGeneration, expectedActivation });
             return {
               tab: ownerAfterPrep.tab,
               launched: false,
               reused: true,
               joinedPending: false,
               verifiedSaved: verified,
+              ownerGeneration: liveAfter.generation ?? expectedGeneration,
+              ownerActivation: liveAfter.activation ?? expectedActivation,
               snapshotMessages: null,
             };
           }
@@ -1053,12 +1145,15 @@ export function createSessionHistory({
           source,
           beforeLaunch,
         });
+        const liveAfterLaunch = assertResumedTabMatches(tab, verified);
         return {
           tab,
           launched: true,
           reused: false,
           joinedPending: false,
           verifiedSaved: verified,
+          ownerGeneration: liveAfterLaunch.generation ?? null,
+          ownerActivation: liveAfterLaunch.activation ?? null,
           snapshotMessages: hasSnapshot ? snapshotMessages : null,
         };
       } catch (error) {
@@ -1077,8 +1172,14 @@ export function createSessionHistory({
       expectedSessionId,
       expectedCwd,
       identityReady,
+      resultPromise,
     });
-    return await resultPromise;
+    const result = await resultPromise;
+    assertResumedTabMatches(result.tab, result.verifiedSaved, {
+      expectedGeneration: result.ownerGeneration,
+      expectedActivation: result.ownerActivation,
+    });
+    return result;
   }
 
   function findEntry(sessionPath) {

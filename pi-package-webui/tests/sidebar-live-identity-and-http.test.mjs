@@ -1691,3 +1691,199 @@ test("Resume owner inspection and recordResumeTab reject mismatched, unverified,
   assert.equal(matchedRpc.tab, blankTab);
   assert.equal(matchedRpc.needsReconcile, true);
 });
+
+test("contradictory live RPC sessionId is rejected for existing saved and pending-promotion tabs across inspect, recordResumeTab, and reconcileTabIdentity", async (t) => {
+  const h = await createTestHarness(t);
+  const fileA = path.join(h.sessionsDir, "rpc-contradiction-a.jsonl");
+  const fileB = path.join(h.sessionsDir, "rpc-contradiction-b.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "sess-A", cwd: h.projectDir }));
+  await writeFile(fileB, makeSessionContent({ id: "sess-B", cwd: h.projectDir }));
+
+  // 1. Existing state.saved with contradictory current RPC sessionId must NEVER match or record.
+  const tabSaved = h.addTab({
+    id: "tab-saved-rpc",
+    sessionFile: fileA,
+    sessionId: "sess-A",
+    identityOptions: { verifiedSaved: { path: fileA, sessionId: "sess-A" } },
+  });
+  const okRecord = await h.identity.recordResumeTab(tabSaved, {
+    verifiedSaved: { path: fileA, sessionId: "sess-A" },
+  });
+  assert.equal(okRecord.ok, true);
+  const revBefore = h.store.getStatus().revision;
+
+  tabSaved.sessionId = "fake-session-contradictory";
+  const inspectedSaved = h.identity.inspectLiveOwnerForResume({ path: fileA, sessionId: "sess-A" });
+  assert.equal(inspectedSaved.status, "mismatch");
+  assert.equal(inspectedSaved.reason, "rpc_identity_mismatch");
+  assert.equal(inspectedSaved.ownerSessionId, "fake-session-contradictory");
+
+  const recWithTarget = await h.identity.recordResumeTab(tabSaved, {
+    verifiedSaved: { path: fileA, sessionId: "sess-A" },
+  });
+  assert.equal(recWithTarget.ok, false);
+  assert.equal(recWithTarget.code, "IDENTITY_MISMATCH");
+
+  const recWithoutTarget = await h.identity.recordResumeTab(tabSaved);
+  assert.equal(recWithoutTarget.ok, false);
+  assert.equal(recWithoutTarget.code, "IDENTITY_MISMATCH");
+
+  // Reconcile must also refuse to relabel an already-saved tab to a different saved identity.
+  tabSaved.sessionFile = fileB;
+  tabSaved.sessionId = "sess-B";
+  const reconcileMismatch = await h.identity.reconcileTabIdentity(tabSaved, { forceValidate: true });
+  assert.equal(reconcileMismatch.ok, false);
+  assert.equal(reconcileMismatch.code, "IDENTITY_MISMATCH");
+  assert.equal(h.identity.targetForTab(tabSaved).sessionId, "sess-A");
+  assert.equal(h.store.getStatus().revision, revBefore);
+
+  h.tabs.delete(tabSaved.id);
+  h.identity.clearTab(tabSaved);
+
+  // 2. Existing state.pendingPromotion with contradictory current RPC sessionId must NEVER match or promote.
+  const tabPending = h.addTab({
+    id: "tab-pending-rpc",
+    sessionFile: fileA,
+    sessionId: "sess-A",
+  });
+  await h.identity.recordNewLiveTab(tabPending);
+  const origPromote = h.store.promoteTransientToSaved;
+  h.store.promoteTransientToSaved = async () => {
+    throw Object.assign(new Error("Simulated lock timeout"), { code: "LOCK_TIMEOUT", statusCode: 503 });
+  };
+  const pendingRes = await h.identity.reconcileTabIdentity(tabPending);
+  h.store.promoteTransientToSaved = origPromote;
+  assert.equal(pendingRes.pending, true);
+  assert.equal(h.identity.inspectLiveOwnerForResume({ path: fileA, sessionId: "sess-A" }).status, "match");
+
+  tabPending.sessionId = "sess-contradictory-pending";
+  const inspectedPending = h.identity.inspectLiveOwnerForResume({ path: fileA, sessionId: "sess-A" });
+  assert.equal(inspectedPending.status, "mismatch");
+  assert.equal(inspectedPending.reason, "rpc_identity_mismatch");
+
+  const recPending = await h.identity.recordResumeTab(tabPending, {
+    verifiedSaved: { path: fileA, sessionId: "sess-A" },
+  });
+  assert.equal(recPending.ok, false);
+  assert.equal(recPending.code, "IDENTITY_MISMATCH");
+  assert.equal(h.identity.targetForTab(tabPending).kind, "transient", "contradictory RPC must not promote pending tab");
+});
+
+test("paused Resume recording interrupted by A->B in-place replacement rejects both initiator and joiner with 409 and never leaks A snapshot or tab B", async (t) => {
+  const h = await createTestHarness(t);
+  const fileA = path.join(h.sessionsDir, "replace-race-a.jsonl");
+  const fileB = path.join(h.sessionsDir, "replace-race-b.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "sess-A", cwd: h.projectDir, prompt: "Prompt A" }));
+  await writeFile(fileB, makeSessionContent({ id: "sess-B", cwd: h.projectDir, prompt: "Prompt B" }));
+
+  let markRecordingPaused;
+  let releaseRecording;
+  const recordingPaused = new Promise((resolve) => { markRecordingPaused = resolve; });
+  const recordingGate = new Promise((resolve) => { releaseRecording = resolve; });
+
+  const origRecordResume = h.store.recordResumeSavedConversation;
+  let interceptOnce = true;
+  h.store.recordResumeSavedConversation = async (args) => {
+    if (interceptOnce) {
+      interceptOnce = false;
+      markRecordingPaused();
+      await recordingGate;
+    }
+    return origRecordResume(args);
+  };
+
+  let createdTab = null;
+  let resumeCalls = 0;
+  const history = createSessionHistory({
+    root: h.sessionsDir,
+    customDir: h.sessionsDir,
+    verifyOpenOwner: (verified) => h.identity.inspectLiveOwnerForResume(verified),
+    resume: async (entry, { verifiedSaved, beforeLaunch }) => {
+      beforeLaunch?.();
+      resumeCalls += 1;
+      const tab = h.addTab({
+        id: `tab-resume-${resumeCalls}`,
+        sessionFile: entry.path,
+        sessionId: entry.id,
+        identityOptions: { verifiedSaved },
+      });
+      createdTab = tab;
+      const rec = await h.identity.recordResumeTab(tab, { verifiedSaved });
+      if (rec && rec.ok === false) {
+        throw Object.assign(new Error("Resume recording rejected"), { statusCode: 409, code: rec.code });
+      }
+      return tab;
+    },
+    onResumed: async ({ tab, verifiedSaved }) => h.identity.recordResumeTab(tab, { verifiedSaved }),
+  });
+  await history.list();
+
+  // 1. Initiator starts Resume A (with snapshot) and pauses inside recordResumeTab.
+  const firstResume = history.resumeSaved({
+    sessionPath: fileA,
+    sessionId: "sess-A",
+    requireCatalog: true,
+    source: "sidebar",
+    prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Secret snapshot A" }] }),
+  });
+  await recordingPaused;
+  assert.ok(createdTab, "initiator tab should exist while recording is paused");
+
+  // 2. Second caller joins the pending Resume A.
+  const secondResume = history.resumeSaved({
+    sessionPath: fileA,
+    sessionId: "sess-A",
+    requireCatalog: true,
+    source: "sidebar",
+  });
+
+  // 3. Complete an in-place replacement A -> B on the live tab BEFORE recording releases!
+  const captured = h.identity.beginInPlaceReplacement(createdTab);
+  createdTab.sessionFile = fileB;
+  createdTab.sessionId = "sess-B";
+  await h.identity.completeInPlaceReplacement(createdTab, captured, { followUpStateOk: true });
+  assert.equal(h.identity.targetForTab(createdTab)?.sessionId, "sess-B");
+
+  // 4. Release the paused recording -> BOTH initiator and joiner MUST reject 409,
+  //    never return tab B for A, never leak A's snapshot, and leave tab B alive & intact!
+  releaseRecording();
+  const [res1, res2] = await Promise.allSettled([firstResume, secondResume]);
+  assert.equal(res1.status, "rejected", "initiator must reject when tab was replaced during recording");
+  assert.equal(res1.reason?.statusCode, 409);
+  assert.equal(res2.status, "rejected", "joined Resume must reject when tab was replaced during recording");
+  assert.equal(res2.reason?.statusCode, 409);
+  assert.equal(resumeCalls, 1);
+  assert.equal(h.tabs.get(createdTab.id), createdTab, "live tab B must not be discarded");
+  assert.equal(h.identity.targetForTab(createdTab)?.sessionId, "sess-B", "live tab B must not be relabeled to A");
+
+  // 5. Reuse path (onResumed) interrupted by A->B in-place replacement also rejects 409!
+  let markReusePaused;
+  let releaseReuse;
+  const reusePaused = new Promise((resolve) => { markReusePaused = resolve; });
+  const reuseGate = new Promise((resolve) => { releaseReuse = resolve; });
+  interceptOnce = true;
+  h.store.recordResumeSavedConversation = async (args) => {
+    if (interceptOnce) {
+      interceptOnce = false;
+      markReusePaused();
+      await reuseGate;
+    }
+    return origRecordResume(args);
+  };
+  await history.list();
+
+  const reuseB = history.resumeSaved({
+    sessionPath: fileB,
+    sessionId: "sess-B",
+    requireCatalog: true,
+    source: "sidebar",
+  });
+  await reusePaused;
+  const capturedB = h.identity.beginInPlaceReplacement(createdTab);
+  createdTab.sessionFile = fileA;
+  createdTab.sessionId = "sess-A";
+  await h.identity.completeInPlaceReplacement(createdTab, capturedB, { followUpStateOk: true });
+  releaseReuse();
+
+  await assert.rejects(reuseB, (err) => err?.statusCode === 409);
+});
