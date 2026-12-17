@@ -206,11 +206,16 @@ Run focused Node and Playwright checks during development, package and repositor
 
 ## Problems
 
-The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Integrated checks then exposed three more cases to cover before delivery.
+The four architecture checks above passed focused verification before work resumed on thread creation and phone navigation. Two draft recovery cases still need verification before delivery.
 
-- Viewing a saved draft and returning to a live thread marks a named workspace as changed. The next switch can replace the automatic draft. Verify that viewing alone leaves the automatic revision intact and that editing still creates a new revision.
 - Two panes can show the same draft. If one pane sends it and the other edits it before the reply arrives, the reply can erase the newer text from storage. Reopen a fresh page to check the newer text survives. Test both a live composer awaiting a send response and a standalone draft awaiting creation of its first terminal. Keep a control where the sender types the next prompt in the same pane.
-- The optimized warm scan rejects the entire history when one cached session has a malformed working folder. Compare cold and warm results against the earlier scanner with a valid session beside the malformed one. Recheck timing after correcting this.
+- A failed local write can succeed on retry after another pane switches workspaces. Loading the automatic draft then shows the older text. Check edits, additions and explicit clears from the original activation both before and after the other pane returns to the named workspace. Keep the named revision and the newer pane's edits intact.
+
+Focused checks confirmed these corrections.
+
+- Viewing a saved draft and returning to a live thread leaves the automatic revision intact. All four workspace browser scenarios passed, including the control with edits.
+- A malformed working folder in one cached session no longer hides adjacent history. Cold and warm results matched the earlier scanner. Fresh-process warm medians were 19.65 ms for 2,000 synthetic files and 23.55 ms for the read-only profile, with zero file rescans.
+- Starting WebUI with a session selector used to reopen the source conversation through New session or `/new`. Both actions now start distinct conversations and preserve the configured model and session directory. An ahead-of-client workspace response triggers a fresh tab read without applying stale tab data.
 
 The implementation workers resumed automatically after the provider quota reset. A detached test supervisor also recreated files after cleanup. The fixture now waits for shutdown before removing its temporary directory. Both normal teardown and an interruption after the first server stopped left the directory empty.
 
