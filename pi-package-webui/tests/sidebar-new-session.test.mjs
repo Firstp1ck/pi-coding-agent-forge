@@ -41,16 +41,21 @@ async function waitFor(label, predicate, timeoutMs = 15_000) {
   throw new Error(`${label} timed out${lastError ? `: ${lastError.message}` : ""}`);
 }
 
-function buildStubPiSource({ commandLog, failLaunchFile, delayStateFile, compactingFile }) {
+function buildStubPiSource({ commandLog, argvLog, failLaunchFile, delayStateFile, compactingFile }) {
   return `#!/usr/bin/env node
-import { appendFileSync, existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 
 const cmdLog = ${JSON.stringify(commandLog)};
+const launchArgvLog = ${JSON.stringify(argvLog || "")};
 const failFile = ${JSON.stringify(failLaunchFile)};
 const delayFile = ${JSON.stringify(delayStateFile)};
 const compactFile = ${JSON.stringify(compactingFile)};
+
+if (launchArgvLog) {
+  appendFileSync(launchArgvLog, JSON.stringify({ pid: process.pid, cwd: process.cwd(), args: process.argv.slice(2) }) + "\\n");
+}
 
 if (failFile && existsSync(failFile)) {
   process.stderr.write("simulated launch failure\\n");
@@ -59,9 +64,21 @@ if (failFile && existsSync(failFile)) {
 
 const sessDirIdx = process.argv.indexOf("--session-dir");
 const sessDir = sessDirIdx !== -1 ? process.argv[sessDirIdx + 1] : process.cwd();
+const sessionIdx = process.argv.indexOf("--session");
+const explicitSessionFile = sessionIdx !== -1 ? process.argv[sessionIdx + 1] : "";
 let seq = 1;
 let currentId = "sess-" + process.pid + "-" + seq;
 let currentFile = path.join(sessDir, currentId + ".jsonl");
+if (explicitSessionFile) {
+  currentFile = explicitSessionFile;
+  try {
+    const firstLine = readFileSync(explicitSessionFile, "utf8").split("\\n")[0];
+    const header = JSON.parse(firstLine);
+    if (header?.type === "session" && typeof header.id === "string" && header.id.trim()) {
+      currentId = header.id.trim();
+    }
+  } catch {}
+}
 let isStreaming = false;
 let isCompacting = false;
 let selectedModel = { provider: "fake", id: "fake-model" };
@@ -229,6 +246,7 @@ async function startTestServer(t, {
   corruptSidebarStore = false,
   initialSettings = {},
   extraArgs = [],
+  forwardedPiArgs = [],
   setupProject = null,
 } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "webui-new-session-"));
@@ -261,6 +279,7 @@ async function startTestServer(t, {
   const settingsFile = path.join(root, "settings.json");
   const workspacesFile = path.join(configDir, "workspaces.json");
   const commandLog = path.join(root, "commands.jsonl");
+  const argvLog = path.join(root, "argv.jsonl");
   const failLaunchFile = path.join(root, "fail-launch");
   const delayStateFile = path.join(root, "delay-state");
   const compactingFile = path.join(root, "compacting");
@@ -270,7 +289,7 @@ async function startTestServer(t, {
     await mkdir(dir, { recursive: true });
   }
   await writeFile(settingsFile, `${JSON.stringify(initialSettings)}\n`);
-  await writeFile(stubPi, buildStubPiSource({ commandLog, failLaunchFile, delayStateFile, compactingFile }), { mode: 0o755 });
+  await writeFile(stubPi, buildStubPiSource({ commandLog, argvLog, failLaunchFile, delayStateFile, compactingFile }), { mode: 0o755 });
 
   if (corruptSidebarStore) {
     const catalogId = computeCatalogId({
@@ -284,7 +303,10 @@ async function startTestServer(t, {
     await writeFile(storePath, "{corrupt json\n");
   }
 
-  const projectInfo = setupProject ? await setupProject({ root, project }) : {};
+  const projectInfo = setupProject ? await setupProject({ root, project, sessions, agentDir }) : {};
+  const extraForwarded = typeof forwardedPiArgs === "function"
+    ? forwardedPiArgs({ root, project, sessions, agentDir, projectInfo })
+    : forwardedPiArgs;
 
   const port = await freePort();
   const args = [
@@ -295,7 +317,7 @@ async function startTestServer(t, {
     "--pi", stubPi,
     ...(agent !== "pi" ? ["--agent", agent] : []),
     ...extraArgs,
-    ...(agent === "omp" ? [] : ["--", "--session-dir", sessions]),
+    ...(agent === "omp" ? [] : ["--", "--session-dir", sessions, ...extraForwarded]),
   ];
   const cleanEnv = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith("PI_") && !key.startsWith("FAKE_PI_")),
@@ -355,6 +377,11 @@ async function startTestServer(t, {
     return raw.split("\n").filter(Boolean).map((line) => JSON.parse(line));
   }
 
+  async function readArgvLog() {
+    const raw = await readFile(argvLog, "utf8").catch(() => "");
+    return raw.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  }
+
   return {
     root,
     project,
@@ -367,6 +394,7 @@ async function startTestServer(t, {
     projectInfo,
     api,
     readCommands,
+    readArgvLog,
     getLogs: () => logs,
   };
 }
@@ -787,4 +815,92 @@ test("OMP backend preserves in-place replacement semantics for POST /api/new-ses
   const stateAfter2 = (await srv.api(`/api/state?tab=${encodeURIComponent(source.id)}`)).json.data;
   assert.notEqual(stateAfter2.sessionId, stateAfter1.sessionId);
   assert.equal((await srv.api("/api/tabs")).json.data.tabs.length, 1);
+});
+
+test("POST /api/new-session and /new strip forwarded session selectors and initial input while retaining model, extension flags, session dir, and profile", { skip: isWindows, timeout: 45_000 }, async (t) => {
+  let inheritedSessionFile = "";
+  let customExtensionFile = "";
+  const srv = await startTestServer(t, {
+    setupProject: async ({ root, project, sessions }) => {
+      inheritedSessionFile = path.join(sessions, "inherited-startup.jsonl");
+      customExtensionFile = path.join(root, "custom-ext.mjs");
+      await writeFile(customExtensionFile, "export default function () {}\n");
+      await writeFile(
+        inheritedSessionFile,
+        `${JSON.stringify({ type: "session", version: 3, id: "inherited-startup-id", timestamp: new Date().toISOString(), cwd: project })}\n`,
+      );
+      return { inheritedSessionFile, customExtensionFile };
+    },
+    forwardedPiArgs: ({ agentDir }) => [
+      "--session", inheritedSessionFile,
+      "--session-id", "explicit-old-id",
+      "--continue",
+      "--resume",
+      "--fork", "fork-source",
+      "--prompt", "forwarded prompt",
+      "--model", "fake/fake-model",
+      "--thinking", "off",
+      "--extension", customExtensionFile,
+      "--custom-extension-flag", "kept-value",
+      "--agent-dir", agentDir,
+      "initial inherited input",
+      "@inherited.txt",
+    ],
+  });
+
+  const source = (await srv.api("/api/tabs")).json.data.tabs[0];
+  const sourceStateBefore = (await srv.api(`/api/state?tab=${encodeURIComponent(source.id)}`)).json.data;
+  assert.equal(sourceStateBefore.sessionId, "inherited-startup-id", "original startup must retain forwarded --session");
+  assert.equal(sourceStateBefore.sessionFile, inheritedSessionFile);
+
+  const argvEntries = await srv.readArgvLog();
+  const startupLaunch = argvEntries.find((entry) => entry.pid === source.pid);
+  assert.ok(startupLaunch, "original startup launch should be recorded");
+  assert.ok(startupLaunch.args.includes("--session"), "original startup preserves --session");
+  assert.ok(startupLaunch.args.includes("--continue"), "original startup preserves --continue");
+  assert.ok(startupLaunch.args.includes("initial inherited input"), "original startup preserves positional input");
+
+  const viaButton = await srv.api("/api/new-session", {
+    method: "POST",
+    body: { tab: source.id },
+  });
+  assert.equal(viaButton.status, 200, viaButton.text);
+  const buttonTab = viaButton.json.data.tab;
+  const buttonState = (await srv.api(`/api/state?tab=${encodeURIComponent(buttonTab.id)}`)).json.data;
+  const buttonLaunch = (await srv.readArgvLog()).find((entry) => entry.pid === buttonTab.pid);
+  assert.ok(buttonLaunch, "POST /api/new-session launch should be recorded");
+
+  const viaSlash = await srv.api(`/api/prompt?tab=${encodeURIComponent(source.id)}`, {
+    method: "POST",
+    body: { message: "/new" },
+  });
+  assert.equal(viaSlash.status, 200, viaSlash.text);
+  const slashTab = viaSlash.json.data.tab;
+  const slashState = (await srv.api(`/api/state?tab=${encodeURIComponent(slashTab.id)}`)).json.data;
+  const slashLaunch = (await srv.readArgvLog()).find((entry) => entry.pid === slashTab.pid);
+  assert.ok(slashLaunch, "/new launch should be recorded");
+
+  for (const [label, state, launch] of [
+    ["POST /api/new-session", buttonState, buttonLaunch],
+    ["/new", slashState, slashLaunch],
+  ]) {
+    assert.notEqual(state.sessionId, sourceStateBefore.sessionId, `${label} must start with a distinct sessionId`);
+    assert.notEqual(state.sessionFile, sourceStateBefore.sessionFile, `${label} must start with a distinct sessionFile`);
+    assert.equal(launch.cwd, srv.project);
+    for (const removed of ["--session", "--session-id", "--continue", "--resume", "--fork", "--prompt", "initial inherited input", "@inherited.txt"]) {
+      assert.equal(launch.args.includes(removed), false, `${label} must strip ${removed}`);
+    }
+    assert.equal(launch.args[launch.args.indexOf("--model") + 1], "fake/fake-model", `${label} retains --model`);
+    assert.equal(launch.args[launch.args.indexOf("--thinking") + 1], "off", `${label} retains --thinking`);
+    assert.equal(launch.args[launch.args.indexOf("--session-dir") + 1], srv.sessions, `${label} retains --session-dir`);
+    assert.ok(launch.args.includes(customExtensionFile), `${label} retains --extension`);
+    assert.equal(launch.args[launch.args.indexOf("--custom-extension-flag") + 1], "kept-value", `${label} retains custom extension flag`);
+    assert.equal(launch.args[launch.args.indexOf("--agent-dir") + 1], srv.agentDir, `${label} retains --agent-dir`);
+  }
+  assert.notEqual(buttonState.sessionId, slashState.sessionId);
+  assert.notEqual(buttonState.sessionFile, slashState.sessionFile);
+
+  const sourceStateAfter = (await srv.api(`/api/state?tab=${encodeURIComponent(source.id)}`)).json.data;
+  assert.equal(sourceStateAfter.sessionId, sourceStateBefore.sessionId, "source sessionId stays stable");
+  assert.equal(sourceStateAfter.sessionFile, sourceStateBefore.sessionFile, "source sessionFile stays stable");
 });

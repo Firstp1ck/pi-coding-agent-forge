@@ -8,6 +8,9 @@ const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'
 const start = source.indexOf('async function followFreshConversationResponse(');
 assert.ok(start >= 0);
 const follow = source.slice(start, source.indexOf('\n}', start) + 2);
+const driftStart = source.indexOf('function handleSessionOrganizationContextDrift(');
+assert.ok(driftStart >= 0);
+const realDriftHandler = source.slice(driftStart, source.indexOf('\n}', driftStart) + 2);
 
 function fixture({
   current = true,
@@ -238,5 +241,97 @@ test('draft navigation before ack keeps fresh tab metadata without stealing focu
   );
   assert.equal(calls[0], 'metadata');
   assert.equal(calls.some((entry) => Array.isArray(entry) && entry[0] === 'switch'), false);
+  assert.equal(context.activeTabId, 'source');
+});
+
+test('real handleSessionOrganizationContextDrift performs one authoritative refresh on new_session_ahead without applying stale tabs or focus', async () => {
+  const orgA1 = normalizeSidebarOrganizationContext({
+    boot: 'boot-1',
+    catalogId: 'cat-1',
+    workspaceId: 'ws-a',
+    initialWorkspaceId: 'ws-a',
+    activationGeneration: 1,
+    revision: 2,
+  });
+  const orgB2 = normalizeSidebarOrganizationContext({
+    boot: 'boot-1',
+    catalogId: 'cat-1',
+    workspaceId: 'ws-b',
+    initialWorkspaceId: 'ws-a',
+    activationGeneration: 2,
+    revision: 3,
+  });
+
+  let currentOrg = orgA1;
+  let reloads = 0;
+  let synced = 0;
+  let resolveRefresh;
+  const calls = [];
+  const context = {
+    activeWorkspaceSwitchState: null,
+    serverBootIdentity: orgA1.boot,
+    historyBoot: orgA1.boot,
+    tabs: [{ id: 'source' }],
+    activeTabId: 'source',
+    sidebarOrgDriftState: { noProgressCount: 0, noProgressKey: '', inFlight: false, pending: null, waitingForStartup: false },
+    lastSidebarOrgDriftRefreshAt: 0,
+    getWorkspaceOrganizationContext: () => currentOrg,
+    workspaceContextOwnershipKey: (value = currentOrg) => sidebarContextScopeKey(value),
+    isWorkspaceOrganizationSupported: () => true,
+    isSidebarOrganizationShared: () => true,
+    normalizeWorkspaceOrganizationContext: normalizeSidebarOrganizationContext,
+    sameOrganizationContextScope: (left, right) => sidebarContextScopeKey(left) === sidebarContextScopeKey(right),
+    evaluateIncomingBrowserOrganizationContext: (incoming, opts = {}) => evaluateSidebarContextTransition({
+      current: currentOrg,
+      incoming,
+      ...opts,
+    }),
+    syncResponseTabs: () => {
+      synced += 1;
+      calls.push('metadata');
+    },
+    refreshTabs: () => {
+      reloads += 1;
+      calls.push('refresh');
+      return new Promise((resolve) => {
+        resolveRefresh = () => {
+          currentOrg = orgB2;
+          resolve();
+        };
+      });
+    },
+    isCurrentTabContext: () => true,
+    switchTab: async (id) => { calls.push(['switch', id]); context.activeTabId = id; },
+    navigateFocusedShell: (...args) => { calls.push(['navigate', ...args]); },
+    focusPromptInput: () => { calls.push('focus'); },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${realDriftHandler}\n${follow}\nthis.follow = followFreshConversationResponse;`, context);
+
+  const aheadResponse = {
+    data: {
+      nextTabId: 'b2-next',
+      tabs: [{ id: 'b2-next' }],
+      historyBoot: orgA1.boot,
+      organization: orgB2,
+    },
+  };
+  const opts = { expectedScopeKey: sidebarContextScopeKey(orgA1), expectedBoot: orgA1.boot };
+
+  assert.equal(await context.follow(aheadResponse, {}, opts), true);
+  // A second ahead response while the first authoritative refresh is in flight coalesces cleanly.
+  assert.equal(await context.follow(aheadResponse, {}, opts), true);
+  assert.equal(reloads, 1);
+  assert.equal(synced, 0);
+  assert.deepEqual(context.tabs, [{ id: 'source' }]);
+  assert.equal(context.activeTabId, 'source');
+
+  resolveRefresh();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(reloads, 1, 'should run exactly one authoritative refresh when context converges');
+  assert.equal(synced, 0, 'must never apply unverified tabs from an ahead response');
+  assert.deepEqual(calls, ['refresh']);
   assert.equal(context.activeTabId, 'source');
 });

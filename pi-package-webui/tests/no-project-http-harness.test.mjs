@@ -190,6 +190,13 @@ await import(${JSON.stringify(pathToFileURL(fakePi).href)});
     const duplicate = await Promise.all([post("/api/new-session", first), post("/api/new-session", first)]);
     assert.deepEqual(duplicate.map((value) => value.status).sort(), [200, 409]);
     assert.equal((await log(commandLog)).filter((entry) => entry.direction === "command" && entry.type === "new_session").length, 0, "No Project reset never sends new_session to any RPC");
+    const initialStateBefore = (await request(`/api/state?tab=${initial.id}`)).body.data;
+    const initialArgv = (await log(argvLog)).find((entry) => entry.pid === initial.pid);
+    assert.ok(initialArgv, "initial startup launch should be recorded");
+    assert.ok(initialArgv.args.includes("--session"), "original startup preserves forwarded --session");
+    assert.ok(initialArgv.args.includes("--continue"), "original startup preserves forwarded --continue");
+    assert.ok(initialArgv.args.includes("initial inherited input"), "original startup preserves forwarded initial input");
+
     const projectReset = await post("/api/new-session", initial);
     assert.equal(projectReset.status, 200);
     assert.equal(projectReset.body.data.nextTabId, projectReset.body.data.tab.id);
@@ -198,8 +205,46 @@ await import(${JSON.stringify(pathToFileURL(fakePi).href)});
     assert.equal(projectReset.body.data.tab.cwd, project);
     assert.notEqual(projectReset.body.data.tab.workspaceKind, "no-project");
     assert.equal(projectReset.body.tab.cwd, project);
+    const projectResetState = (await request(`/api/state?tab=${projectReset.body.data.tab.id}`)).body.data;
+    assert.notEqual(projectResetState.sessionId, initialStateBefore.sessionId, "fresh project New session must have a distinct sessionId");
+    assert.notEqual(projectResetState.sessionFile, initialStateBefore.sessionFile, "fresh project New session must not reuse inherited sessionFile");
+    const projectResetArgv = (await log(argvLog)).find((entry) => entry.pid === projectReset.body.data.tab.pid);
+    assert.ok(projectResetArgv, "project New session launch should be recorded");
+    assert.equal(projectResetArgv.cwd, project);
+    for (const removed of ["--session", "--continue", "--resume", "initial inherited input", "@inherited.txt"]) {
+      assert.equal(projectResetArgv.args.includes(removed), false, `project New session must strip ${removed}`);
+    }
+    assert.equal(projectResetArgv.args[projectResetArgv.args.indexOf("--model") + 1], "fake/fake-model");
+    assert.equal(projectResetArgv.args[projectResetArgv.args.indexOf("--session-dir") + 1], sessions);
+    assert.equal(projectResetArgv.args.includes("--no-session"), noSession);
+    assert.equal((await request(`/api/state?tab=${initial.id}`)).body.data.sessionId, initialStateBefore.sessionId, "source project session stays stable after New session");
+
+    const projectSlash = await post("/api/prompt", initial, { message: "/new" });
+    assert.equal(projectSlash.status, 200, JSON.stringify(projectSlash));
+    assert.equal(projectSlash.body.command, "native_slash_command");
+    assert.equal(projectSlash.body.data.command, "new");
+    assert.equal(projectSlash.body.data.nextTabId, projectSlash.body.data.tab.id);
+    assert.notEqual(projectSlash.body.data.tab.id, initial.id);
+    assert.equal(projectSlash.body.data.sourceTab.id, initial.id);
+    assert.equal(projectSlash.body.data.tab.cwd, project);
+    assert.notEqual(projectSlash.body.data.tab.workspaceKind, "no-project");
+    const projectSlashState = (await request(`/api/state?tab=${projectSlash.body.data.tab.id}`)).body.data;
+    assert.notEqual(projectSlashState.sessionId, initialStateBefore.sessionId, "fresh project /new must have a distinct sessionId");
+    assert.notEqual(projectSlashState.sessionId, projectResetState.sessionId, "each fresh project thread gets its own sessionId");
+    assert.notEqual(projectSlashState.sessionFile, initialStateBefore.sessionFile, "fresh project /new must not reuse inherited sessionFile");
+    const projectSlashArgv = (await log(argvLog)).find((entry) => entry.pid === projectSlash.body.data.tab.pid);
+    assert.ok(projectSlashArgv, "project /new launch should be recorded");
+    assert.equal(projectSlashArgv.cwd, project);
+    for (const removed of ["--session", "--continue", "--resume", "initial inherited input", "@inherited.txt"]) {
+      assert.equal(projectSlashArgv.args.includes(removed), false, `project /new must strip ${removed}`);
+    }
+    assert.equal(projectSlashArgv.args[projectSlashArgv.args.indexOf("--model") + 1], "fake/fake-model");
+    assert.equal(projectSlashArgv.args[projectSlashArgv.args.indexOf("--session-dir") + 1], sessions);
+    assert.equal(projectSlashArgv.args.includes("--no-session"), noSession);
+    assert.equal((await request(`/api/state?tab=${initial.id}`)).body.data.sessionId, initialStateBefore.sessionId, "source project session stays stable after /new");
+
     assert.equal((await log(commandLog)).filter((entry) => entry.direction === "command" && entry.type === "new_session").length, 0, "separate project New session never sends new_session to any RPC");
-    assert.equal((await request("/api/tabs/close", { ids: [projectReset.body.data.tab.id] })).status, 200);
+    assert.equal((await request("/api/tabs/close", { ids: [projectReset.body.data.tab.id, projectSlash.body.data.tab.id] })).status, 200);
 
     const beforeFailure = (await tabs()).map(identity);
     const leavesBeforeFailure = await readdir(path.dirname(first.cwd));

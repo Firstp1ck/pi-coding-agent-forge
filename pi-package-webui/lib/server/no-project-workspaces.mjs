@@ -79,7 +79,7 @@ export function validateNoProjectCreateIntent(body) {
 
 const SESSION_VALUES = new Set(["--session", "--session-id", "--fork", "--prompt", "--initial-prompt"]);
 const SESSION_FLAGS = new Set(["--continue", "-c", "--resume", "-r", "--print", "-p"]);
-const VALUE_OPTIONS = new Set(["--mode", "--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--models", "--tools", "-t", "--exclude-tools", "-xt", "--thinking", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme", "--use-theme", "--tui-mode"]);
+const VALUE_OPTIONS = new Set(["--mode", "--provider", "--model", "--api-key", "--system-prompt", "--append-system-prompt", "--name", "-n", "--session-dir", "--agent-dir", "--models", "--tools", "-t", "--exclude-tools", "-xt", "--thinking", "--export", "--extension", "-e", "--skill", "--prompt-template", "--theme", "--use-theme", "--tui-mode"]);
 const BOOLEAN_OPTIONS = new Set(["--no-session", "--no-tools", "-nt", "--no-builtin-tools", "-nbt", "--no-extensions", "-ne", "--no-mcp", "--no-skills", "-ns", "--no-prompt-templates", "-np", "--no-themes", "--no-context-files", "-nc", "--verbose", "--approve", "-a", "--no-approve", "-na", "--offline", "--help", "-h", "--version", "-v"]);
 
 /** Drop session selectors and initial input while preserving Pi options and extension flags. */
