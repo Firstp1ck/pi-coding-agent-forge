@@ -5,22 +5,55 @@ import { createHash } from "node:crypto";
 import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
 
 const SCAN_CONCURRENCY = 16;
+const DISCOVER_CONCURRENCY = 64;
 const IO_BUFFER_SIZE = 512 * 1024;
 const HEADER_READ_BYTES = 64 * 1024;
 const MAX_CACHE_ENTRIES = 16_384;
 const RACY_STAT_WINDOW_NS = 25_000_000n;
 const READ_NOFOLLOW_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0);
+const IS_WIN32 = process.platform === "win32";
+const PATH_SEP = path.sep;
 
 function scannedPathKey(file) {
-  return process.platform === "win32" ? file.toLowerCase() : file;
+  return IS_WIN32 ? file.toLowerCase() : file;
+}
+
+export function canonicalRootPrefix(canonicalRoot) {
+  const base = IS_WIN32 ? canonicalRoot.toLowerCase() : canonicalRoot;
+  return base.endsWith(PATH_SEP) ? base : `${base}${PATH_SEP}`;
+}
+
+/**
+ * Verify that an already-canonical absolute path sits strictly inside
+ * `rootPrefix` at exactly `expectedDepth` segments (1 for flat, 2 for
+ * per-project), without per-path `path.relative` or `split` allocations.
+ */
+export function isCanonicalPathAtDepth(rootPrefix, candidatePath, expectedDepth) {
+  const normalized = IS_WIN32 ? candidatePath.toLowerCase() : candidatePath;
+  if (!normalized.startsWith(rootPrefix)) return false;
+  const start = rootPrefix.length;
+  if (start >= normalized.length) return false;
+  if (IS_WIN32 && normalized.indexOf("/", start) !== -1) return false;
+  if (expectedDepth === 1) {
+    if (normalized.indexOf(PATH_SEP, start) !== -1) return false;
+    const seg = normalized.slice(start);
+    return seg !== "." && seg !== "..";
+  }
+  const sepIdx = normalized.indexOf(PATH_SEP, start);
+  if (sepIdx <= start || sepIdx + 1 >= normalized.length) return false;
+  if (normalized.indexOf(PATH_SEP, sepIdx + 1) !== -1) return false;
+  const seg0 = normalized.slice(start, sepIdx);
+  if (seg0 === "." || seg0 === "..") return false;
+  const seg1 = normalized.slice(sepIdx + 1);
+  return seg1 !== "." && seg1 !== "..";
 }
 
 function relativeSegmentsIfInside(baseDir, candidatePath) {
-  const rel = process.platform === "win32"
+  const rel = IS_WIN32
     ? path.relative(baseDir.toLowerCase(), candidatePath.toLowerCase())
     : path.relative(baseDir, candidatePath);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;
-  const parts = rel.split(path.sep).filter(Boolean);
+  const parts = rel.split(PATH_SEP).filter(Boolean);
   return parts.length ? parts : null;
 }
 
@@ -40,7 +73,7 @@ async function mapConcurrent(items, limit, worker) {
   return results;
 }
 
-async function resolveInsideDetailed(root, file, { allowDanglingSymlink = false } = {}) {
+async function resolveInsideAtDepth(rootPrefix, file, expectedDepth, { allowDanglingSymlink = false } = {}) {
   let resolved;
   try {
     resolved = await realpath(file);
@@ -50,8 +83,7 @@ async function resolveInsideDetailed(root, file, { allowDanglingSymlink = false 
     }
     return { status: "error", error };
   }
-  const relative = path.relative(root, resolved);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
+  if (!isCanonicalPathAtDepth(rootPrefix, resolved, expectedDepth)) {
     return { status: "skip" };
   }
   return { status: "ok", path: resolved };
@@ -66,20 +98,31 @@ async function discover(root, flat) {
     return { candidates: [], complete: false };
   }
 
+  const rootPrefix = canonicalRootPrefix(root);
   const expectedDepth = flat ? 1 : 2;
-  let dirs = [{ dir: root, fromSymlink: false }];
-  if (!flat) {
-    const projects = rootEntries.filter(entry => entry.isDirectory() || entry.isSymbolicLink());
+  const fileEntries = [];
+
+  if (flat) {
+    const dirPrefix = root.endsWith(PATH_SEP) ? root : `${root}${PATH_SEP}`;
+    for (const entry of rootEntries) {
+      if (entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink())) {
+        fileEntries.push({ fullPath: `${dirPrefix}${entry.name}`, name: entry.name, isLink: entry.isSymbolicLink() });
+      }
+    }
+  } else {
+    const rootJoinPrefix = root.endsWith(PATH_SEP) ? root : `${root}${PATH_SEP}`;
+    const projects = [];
+    for (const entry of rootEntries) {
+      if (entry.isDirectory() || entry.isSymbolicLink()) projects.push(entry);
+    }
     const resolvedDirs = await mapConcurrent(projects, 32, async entry => {
       const isLink = entry.isSymbolicLink();
-      const res = await resolveInsideDetailed(root, path.join(root, entry.name), { allowDanglingSymlink: isLink });
+      const res = await resolveInsideAtDepth(rootPrefix, `${rootJoinPrefix}${entry.name}`, 1, { allowDanglingSymlink: isLink });
       if (res.status === "error") {
         complete = false;
         return null;
       }
       if (res.status !== "ok") return null;
-      const dirParts = relativeSegmentsIfInside(root, res.path);
-      if (!dirParts || dirParts.length !== 1) return null;
       return { dir: res.path, fromSymlink: isLink };
     });
     const dedupedDirs = new Map();
@@ -90,25 +133,32 @@ async function discover(root, flat) {
         dedupedDirs.set(item.dir, item);
       }
     }
-    dirs = [...dedupedDirs.values()];
+    const dirFileLists = await mapConcurrent([...dedupedDirs.values()], 32, async ({ dir, fromSymlink }) => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch (error) {
+        if (fromSymlink && error?.code === "ENOTDIR") return null;
+        complete = false;
+        return null;
+      }
+      const dirPrefix = dir.endsWith(PATH_SEP) ? dir : `${dir}${PATH_SEP}`;
+      const matched = [];
+      for (const entry of entries) {
+        if (entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink())) {
+          matched.push({ fullPath: `${dirPrefix}${entry.name}`, name: entry.name, isLink: entry.isSymbolicLink() });
+        }
+      }
+      return matched;
+    });
+    for (const list of dirFileLists) {
+      if (!list) continue;
+      for (const item of list) fileEntries.push(item);
+    }
   }
 
-  const files = await mapConcurrent(dirs, 32, async ({ dir, fromSymlink }) => {
-    let entries;
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch (error) {
-      if (fromSymlink && error?.code === "ENOTDIR") return [];
-      complete = false;
-      return [];
-    }
-    return entries
-      .filter(entry => entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink()))
-      .map(entry => ({ dir, name: entry.name, isLink: entry.isSymbolicLink() }));
-  });
-
-  const candidates = await mapConcurrent(files.flat(), 32, async ({ dir, name, isLink }) => {
-    const res = await resolveInsideDetailed(root, path.join(dir, name), { allowDanglingSymlink: isLink });
+  const candidates = await mapConcurrent(fileEntries, DISCOVER_CONCURRENCY, async ({ fullPath, name, isLink }) => {
+    const res = await resolveInsideAtDepth(rootPrefix, fullPath, expectedDepth, { allowDanglingSymlink: isLink });
     if (res.status === "error") {
       complete = false;
       return null;
@@ -116,8 +166,6 @@ async function discover(root, flat) {
     if (res.status !== "ok") return null;
     const file = res.path;
     if (!file.endsWith(".jsonl")) return null;
-    const fileParts = relativeSegmentsIfInside(root, file);
-    if (!fileParts || fileParts.length !== expectedDepth) return null;
     let stats;
     try {
       stats = await lstat(file, { bigint: true });
@@ -134,13 +182,25 @@ async function discover(root, flat) {
     return { file, name, stats };
   });
 
+  const valid = [];
+  for (const item of candidates) {
+    if (item) valid.push(item);
+  }
   // Match Pi's tie order before the stable sort by conversation activity.
-  const ordered = candidates.filter(Boolean).sort((a, b) =>
-    (!flat && Number(b.stats.mtimeNs - a.stats.mtimeNs)) || b.name.localeCompare(a.name));
-  return {
-    candidates: [...new Map(ordered.map(item => [item.file, item])).values()],
-    complete,
-  };
+  valid.sort((a, b) => {
+    if (!flat && a.stats.mtimeNs !== b.stats.mtimeNs) {
+      return b.stats.mtimeNs > a.stats.mtimeNs ? 1 : -1;
+    }
+    return b.name.localeCompare(a.name);
+  });
+  const deduped = [];
+  const seen = new Set();
+  for (const item of valid) {
+    if (seen.has(item.file)) continue;
+    seen.add(item.file);
+    deduped.push(item);
+  }
+  return { candidates: deduped, complete };
 }
 
 function applyLine(state, bytes) {
@@ -278,8 +338,8 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
  */
 export function sessionFileRevision(stats) {
   if (!stats) return "";
-  const parts = [stats.dev, stats.ino, stats.size, stats.mtimeNs, stats.ctimeNs].map((value) => String(value ?? ""));
-  return `r1.${createHash("sha256").update(parts.join(":")).digest("base64url").slice(0, 32)}`;
+  const input = `${stats.dev ?? ""}:${stats.ino ?? ""}:${stats.size ?? ""}:${stats.mtimeNs ?? ""}:${stats.ctimeNs ?? ""}`;
+  return `r1.${createHash("sha256").update(input).digest("base64url").slice(0, 32)}`;
 }
 
 function matches(a, b) {
@@ -385,16 +445,29 @@ export async function validateSavedSessionTarget({
 
   const flat = Boolean(customDir);
   const expectedDepth = flat ? 1 : 2;
+  const lexicalCandidates = [];
   const lexicalFromCanonical = relativeSegmentsIfInside(canonicalRoot, target);
-  const lexicalFromConfigured = relativeSegmentsIfInside(resolvedRoot, target);
-  const lexicalParts = lexicalFromCanonical || lexicalFromConfigured;
-  const matchedBase = lexicalFromCanonical ? canonicalRoot : (lexicalFromConfigured ? resolvedRoot : null);
-  if (!lexicalParts || !matchedBase) {
+  if (lexicalFromCanonical) {
+    lexicalCandidates.push({ base: canonicalRoot, parts: lexicalFromCanonical });
+  }
+  if (scannedPathKey(resolvedRoot) !== scannedPathKey(canonicalRoot)) {
+    const lexicalFromConfigured = relativeSegmentsIfInside(resolvedRoot, target);
+    if (lexicalFromConfigured) {
+      lexicalCandidates.push({ base: resolvedRoot, parts: lexicalFromConfigured });
+    }
+  }
+  if (!lexicalCandidates.length) {
     return unavailable("outside_root");
   }
-  if (lexicalParts.length !== expectedDepth) {
+  // When the configured root is a symlink inside the canonical root (e.g.
+  // sessions/configured -> sessions), alias paths appear deeper relative to
+  // canonicalRoot than resolvedRoot. Pick the base with the expected lexical
+  // depth; canonical containment and realpath checks remain enforced below.
+  const matched = lexicalCandidates.find((candidate) => candidate.parts.length === expectedDepth);
+  if (!matched) {
     return unavailable("invalid_depth");
   }
+  const { base: matchedBase, parts: lexicalParts } = matched;
 
   let expectedCanonicalParent = canonicalRoot;
   if (!flat) {
@@ -612,7 +685,7 @@ export async function scanSessionHistoryCatalog({
         }
         // Folder returned; fall through and read the full file now.
       } else {
-        return withRevision ? { ...cached.meta, revision: sessionFileRevision(stats) } : { ...cached.meta };
+        return { meta: cached.meta, stats, cached };
       }
     }
     const scanCallbackResult = onFileScan?.(file);
@@ -657,10 +730,12 @@ export async function scanSessionHistoryCatalog({
         : readResult.kind === "hidden"
           ? { missingFolderCwd: readResult.missingFolderCwd }
           : readResult.meta;
+      let cacheRecord = null;
       // A same-size rewrite can share the original timestamp on a coarse clock.
       if (cache) {
         if (stats.mtimeNs < stableBefore && stats.ctimeNs < stableBefore) {
-          cache.set(file, { stats, meta: metaToCache });
+          cacheRecord = { stats, meta: metaToCache };
+          cache.set(file, cacheRecord);
           cacheMutated = true;
         } else if (cached) {
           cache.delete(file);
@@ -672,7 +747,7 @@ export async function scanSessionHistoryCatalog({
         hiddenPaths.add(file);
         return null;
       }
-      return withRevision ? { ...readResult.meta, revision: sessionFileRevision(afterHandle) } : { ...readResult.meta };
+      return { meta: readResult.meta, stats: afterHandle, cached: cacheRecord };
     } catch {
       scanComplete = false;
       return null;
@@ -687,8 +762,9 @@ export async function scanSessionHistoryCatalog({
   }
 
   if (cache) {
-    if (scanComplete) {
-      const paths = new Set(files.map(({ file }) => file));
+    if (scanComplete && cache.size > 0) {
+      const paths = new Set();
+      for (const { file } of files) paths.add(file);
       for (const key of cache.keys()) {
         if (!paths.has(key)) {
           cache.delete(key);
@@ -703,27 +779,65 @@ export async function scanSessionHistoryCatalog({
   }
   if (cacheMutated) onCacheMutation?.();
   // Scratch folders can disappear or return independently of cached JSONL files.
-  const sessions = entries.filter(Boolean);
-  const folders = [...new Set(sessions.map(entry => entry.cwd))];
+  const sessions = [];
+  const folderSet = new Set();
+  for (const entry of entries) {
+    if (!entry) continue;
+    sessions.push(entry);
+    folderSet.add(entry.meta.cwd);
+  }
   const missing = new Set();
-  await mapConcurrent(folders, SCAN_CONCURRENCY, async cwd => {
-    if (await isFolderMissing(cwd)) missing.add(cwd);
-  });
+  if (folderSet.size > 0) {
+    await mapConcurrent([...folderSet], SCAN_CONCURRENCY, async cwd => {
+      if (await isFolderMissing(cwd)) missing.add(cwd);
+    });
+  }
   const visible = [];
   for (const entry of sessions) {
-    if (missing.has(entry.cwd)) {
-      hiddenPaths.add(entry.path);
+    if (missing.has(entry.meta.cwd)) {
+      hiddenPaths.add(entry.meta.path);
     } else {
       visible.push(entry);
     }
   }
-  const projected = visible
-    .sort((a, b) => b.sortTime - a.sortTime)
-    .map(({ sortTime, hasMessages, ...entry }) => withRevision ? { ...entry, hasMessages } : entry);
+  visible.sort((a, b) => b.meta.sortTime - a.meta.sortTime);
+  const projected = new Array(visible.length);
+  for (let i = 0; i < visible.length; i += 1) {
+    const { meta, stats, cached } = visible[i];
+    if (withRevision) {
+      let revision;
+      if (cached) {
+        revision = cached.revision;
+        if (!revision) {
+          revision = sessionFileRevision(stats);
+          cached.revision = revision;
+        }
+      } else {
+        revision = sessionFileRevision(stats);
+      }
+      projected[i] = {
+        path: meta.path,
+        id: meta.id,
+        cwd: meta.cwd,
+        title: meta.title,
+        modified: meta.modified,
+        revision,
+        hasMessages: meta.hasMessages,
+      };
+    } else {
+      projected[i] = {
+        path: meta.path,
+        id: meta.id,
+        cwd: meta.cwd,
+        title: meta.title,
+        modified: meta.modified,
+      };
+    }
+  }
   return {
     sessions: projected,
     complete: scanComplete,
-    hiddenPaths: [...hiddenPaths].sort(),
+    hiddenPaths: hiddenPaths.size > 1 ? [...hiddenPaths].sort() : [...hiddenPaths],
   };
 }
 

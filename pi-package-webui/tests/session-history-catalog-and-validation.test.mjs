@@ -903,3 +903,194 @@ test("bounded saved-target validation enforces exact flat and per-project member
   assert.equal(projCatalog.complete, true);
   assert.deepEqual(projCatalog.sessions.map((s) => s.id), ["proj-1"]);
 });
+
+test("validateTarget accepts configured symlink root inside canonical root in flat and per-project modes", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-inner-link-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+
+  const workCwd = path.join(base, "workspace");
+  await mkdir(workCwd);
+
+  // --- Flat mode: sessions/configured -> sessions ---
+  const flatCanonical = path.join(base, "flat-sessions");
+  const flatConfigured = path.join(flatCanonical, "configured");
+  const flatOtherLink = path.join(flatCanonical, "otherlink");
+  const flatNested = path.join(flatCanonical, "nested");
+  await mkdir(flatNested, { recursive: true });
+  await symlink(flatCanonical, flatConfigured, process.platform === "win32" ? "junction" : "dir");
+  await symlink(flatCanonical, flatOtherLink, process.platform === "win32" ? "junction" : "dir");
+
+  const flatFileA = path.join(flatCanonical, "a.jsonl");
+  const flatDeepFile = path.join(flatNested, "deep.jsonl");
+  await writeFile(flatFileA, makeSessionContent({ id: "a", cwd: workCwd, prompt: "Flat A" }));
+  await writeFile(flatDeepFile, makeSessionContent({ id: "deep", cwd: workCwd, prompt: "Flat Deep" }));
+
+  let flatFileLinkCreated = true;
+  const flatFileSymlink = path.join(flatCanonical, "symlink-a.jsonl");
+  try {
+    await symlink(flatFileA, flatFileSymlink, "file");
+  } catch (error) {
+    if (error?.code === "EPERM") flatFileLinkCreated = false;
+    else throw error;
+  }
+
+  const flatHistory = createSessionHistory({
+    root: flatConfigured,
+    customDir: flatConfigured,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  const flatCatalog = await flatHistory.listCatalog();
+  assert.equal(flatCatalog.complete, true);
+  assert.deepEqual(flatCatalog.sessions.map((s) => s.id), ["a"]);
+  assert.equal(flatCatalog.sessions[0].path, canonicalSessionPath(flatFileA));
+
+  // Valid via configured alias inside canonical root AND via canonical path.
+  const flatViaAlias = await flatHistory.validateTarget({
+    sessionPath: path.join(flatConfigured, "a.jsonl"),
+    sessionId: "a",
+    cwd: workCwd,
+  });
+  assert.equal(flatViaAlias.ok, true);
+  assert.equal(flatViaAlias.status, "valid");
+  assert.equal(flatViaAlias.path, canonicalSessionPath(flatFileA));
+  assert.equal(flatViaAlias.key, sessionPathKey(flatFileA));
+  assert.equal(flatViaAlias.id, "a");
+  assert.equal(flatViaAlias.cwd, workCwd);
+
+  const flatViaCanonical = await flatHistory.validateTarget({
+    sessionPath: flatFileA,
+    sessionId: "a",
+    cwd: workCwd,
+  });
+  assert.equal(flatViaCanonical.ok, true);
+  assert.equal(flatViaCanonical.path, canonicalSessionPath(flatFileA));
+
+  // Containment, depth, nofollow, ID and cwd checks remain strict via the alias.
+  assert.deepEqual(
+    await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "configured", "a.jsonl"), sessionId: "a" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  assert.deepEqual(
+    await flatHistory.validateTarget({ sessionPath: path.join(flatOtherLink, "a.jsonl"), sessionId: "a" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  assert.deepEqual(
+    await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "nested", "deep.jsonl"), sessionId: "deep" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  assert.deepEqual(
+    await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "a.jsonl"), sessionId: "wrong-id" }),
+    { ok: false, status: "unavailable", reason: "id_mismatch" },
+  );
+  assert.deepEqual(
+    await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "a.jsonl"), sessionId: "a", cwd: base }),
+    { ok: false, status: "unavailable", reason: "cwd_mismatch" },
+  );
+  if (flatFileLinkCreated) {
+    assert.deepEqual(
+      await flatHistory.validateTarget({ sessionPath: path.join(flatConfigured, "symlink-a.jsonl"), sessionId: "a" }),
+      { ok: false, status: "unavailable", reason: "symlink" },
+    );
+  }
+
+  // --- Per-project (nested) mode: sessions/configured -> sessions ---
+  const projCanonical = path.join(base, "proj-sessions");
+  const projConfigured = path.join(projCanonical, "configured");
+  const projDir = path.join(projCanonical, "proj");
+  const projDeepDir = path.join(projDir, "deep");
+  const projDirAlias = path.join(projCanonical, "proj-alias");
+  await mkdir(projDeepDir, { recursive: true });
+  await symlink(projCanonical, projConfigured, process.platform === "win32" ? "junction" : "dir");
+  await symlink(projDir, projDirAlias, process.platform === "win32" ? "junction" : "dir");
+
+  const projFileA = path.join(projDir, "a.jsonl");
+  const projDeepFile = path.join(projDeepDir, "deep.jsonl");
+  const projStrayFile = path.join(projCanonical, "stray.jsonl");
+  await writeFile(projFileA, makeSessionContent({ id: "a", cwd: workCwd, prompt: "Project A" }));
+  await writeFile(projDeepFile, makeSessionContent({ id: "deep", cwd: workCwd, prompt: "Project Deep" }));
+  await writeFile(projStrayFile, makeSessionContent({ id: "stray", cwd: workCwd, prompt: "Stray" }));
+
+  let projFileLinkCreated = true;
+  const projFileSymlink = path.join(projDir, "symlink-a.jsonl");
+  try {
+    await symlink(projFileA, projFileSymlink, "file");
+  } catch (error) {
+    if (error?.code === "EPERM") projFileLinkCreated = false;
+    else throw error;
+  }
+
+  const projHistory = createSessionHistory({
+    root: projConfigured,
+    customDir: undefined,
+    findOpen: () => null,
+    resume: () => null,
+  });
+  const projCatalog = await projHistory.listCatalog();
+  assert.equal(projCatalog.complete, true);
+  assert.deepEqual(projCatalog.sessions.map((s) => s.id), ["a"]);
+  assert.equal(projCatalog.sessions[0].path, canonicalSessionPath(projFileA));
+
+  // Valid via configured alias inside canonical root, via project-dir alias, and via canonical path.
+  const projViaAlias = await projHistory.validateTarget({
+    sessionPath: path.join(projConfigured, "proj", "a.jsonl"),
+    sessionId: "a",
+    cwd: workCwd,
+  });
+  assert.equal(projViaAlias.ok, true);
+  assert.equal(projViaAlias.status, "valid");
+  assert.equal(projViaAlias.path, canonicalSessionPath(projFileA));
+  assert.equal(projViaAlias.key, sessionPathKey(projFileA));
+  assert.equal(projViaAlias.id, "a");
+  assert.equal(projViaAlias.cwd, workCwd);
+
+  const projViaDirAlias = await projHistory.validateTarget({
+    sessionPath: path.join(projConfigured, "proj-alias", "a.jsonl"),
+    sessionId: "a",
+    cwd: workCwd,
+  });
+  assert.equal(projViaDirAlias.ok, true);
+  assert.equal(projViaDirAlias.path, canonicalSessionPath(projFileA));
+
+  const projViaCanonical = await projHistory.validateTarget({
+    sessionPath: projFileA,
+    sessionId: "a",
+    cwd: workCwd,
+  });
+  assert.equal(projViaCanonical.ok, true);
+  assert.equal(projViaCanonical.path, canonicalSessionPath(projFileA));
+
+  // Double bounce, depth-3 nested, root-level stray, file symlink, ID and cwd mismatches are rejected.
+  assert.deepEqual(
+    await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "configured", "proj", "a.jsonl"), sessionId: "a" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  assert.deepEqual(
+    await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "proj", "deep", "deep.jsonl"), sessionId: "deep" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  const strayViaAlias = await projHistory.validateTarget({
+    sessionPath: path.join(projConfigured, "stray.jsonl"),
+    sessionId: "stray",
+  });
+  assert.equal(strayViaAlias.ok, false);
+  assert.equal(strayViaAlias.status, "unavailable");
+  assert.deepEqual(
+    await projHistory.validateTarget({ sessionPath: projStrayFile, sessionId: "stray" }),
+    { ok: false, status: "unavailable", reason: "invalid_depth" },
+  );
+  assert.deepEqual(
+    await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "proj", "a.jsonl"), sessionId: "wrong-id" }),
+    { ok: false, status: "unavailable", reason: "id_mismatch" },
+  );
+  assert.deepEqual(
+    await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "proj", "a.jsonl"), sessionId: "a", cwd: base }),
+    { ok: false, status: "unavailable", reason: "cwd_mismatch" },
+  );
+  if (projFileLinkCreated) {
+    assert.deepEqual(
+      await projHistory.validateTarget({ sessionPath: path.join(projConfigured, "proj", "symlink-a.jsonl"), sessionId: "a" }),
+      { ok: false, status: "unavailable", reason: "symlink" },
+    );
+  }
+});
