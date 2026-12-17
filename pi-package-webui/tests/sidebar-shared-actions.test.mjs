@@ -30,7 +30,9 @@ function extract(name) {
 }
 
 const extractedFunctions = [
-  'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly', 'sameOrganizationContextScope',
+  'isSidebarOrganizationShared', 'isSidebarOrganizationReadOnly',
+  'currentSidebarOrganizationScopeKey', 'isSidebarOrganizationScopeStale', 'guardSharedSidebarMutation',
+  'sameOrganizationContextScope',
   'sidebarExpansionScopeKey', 'readStoredSidebarExpansionMap', 'writeStoredSidebarExpansionMap',
   'getSidebarExpandedSections', 'setSidebarSectionExpanded',
   'organizationTargetForTab', 'organizationTargetForSaved', 'organizationTargetForRow',
@@ -1389,5 +1391,79 @@ test('retrySidebarMetadata retains handle on transient/network/timeout errors, h
     assert.equal(getPendingMetadataRetries().length, 1);
     assert.equal(getPendingMetadataRetries()[0].retryId, 'close_multi_1');
     assert.equal(getPendingMetadataRetries()[0].retrying, false);
+  `);
+});
+
+test('shared sidebar actions, group actions, menus, and conflict retries are blocked on stale scope', async () => {
+  await createFixture()(`
+    globalThis.splitTabId = null;
+    globalThis.isSidePanelOverlayView = () => false;
+    globalThis.sessionSummaryStateForTab = () => null;
+    globalThis.sessionSummaryControlStatus = () => '';
+    const targetA = { kind: 'saved', path: '/s/a.jsonl', sessionId: 'sa' };
+    const liveTab = {
+      id: 't1', title: 'Live A', cwd: '/w', running: true, createdAt: 'c1',
+      sessionFile: '/s/t1.jsonl', sessionId: 'st1', hasSavedSession: true,
+      organizationTarget: { kind: 'transient', token: 'tok-1', boot: 'b1', tabId: 't1', createdAt: 'c1', generation: 1 },
+    };
+    tabs = [liveTab];
+    server.saved = [{ id: 'sa', path: '/s/a.jsonl', cwd: '/w', title: 'Alpha', revision: 'r1' }];
+    server.records = [{ ...targetA, revision: 1, place: 'top', pinOrder: 1 }];
+    handleWorkspaceOrganizationChanged({ previous: null, current: { ...workspaceOrg }, tabs });
+    await flushMicrotasks();
+    await refreshSavedSessions();
+    await flushMicrotasks();
+    renderTabs();
+
+    const putsBefore = () => apiCalls.filter(c => c.path === '/api/session-organization' && c.method === 'PUT').length;
+    const basePuts = putsBefore();
+
+    // 1. Active workspace switch blocks shared actions and disables menu items.
+    activeWorkspaceSwitchState = { targetId: 'ws-2' };
+    const switchMenu = describeSidebarMenu('saved:/s/a.jsonl');
+    assert.equal(switchMenu.items.find(i => i.id === 'unpin')?.disabled, true);
+    await runSidebarAction('unpin', 'saved:/s/a.jsonl', { focus: false });
+    settleSavedSidebarRow('saved:/s/a.jsonl', { focus: false });
+    unsettleSavedSidebarRow('saved:/s/a.jsonl', { focus: false });
+    await flushMicrotasks();
+    assert.equal(putsBefore(), basePuts, 'active workspace switch must not dispatch shared PUTs');
+    activeWorkspaceSwitchState = null;
+
+    // 2. External newer serverBootIdentity blocks shared actions on the stale boot.
+    globalThis.serverBootIdentity = 'b2';
+    const bootMenu = describeSidebarMenu('saved:/s/a.jsonl');
+    assert.equal(bootMenu.items.find(i => i.id === 'unpin')?.disabled, true);
+    await runSidebarAction('unpin', 'saved:/s/a.jsonl', { focus: false });
+    handleDraftPromotedToTab({ tab: liveTab, pinned: true });
+    await flushMicrotasks();
+    assert.equal(putsBefore(), basePuts, 'newer serverBootIdentity must block actions on old boot');
+    globalThis.serverBootIdentity = 'b1';
+
+    // 3. Stale projection scopeKey (captured before activation changed) blocks actions.
+    sidebarProjection.scopeKey = 'b1\\0cat-1\\0ws-0\\00';
+    await runSidebarAction('unpin', 'saved:/s/a.jsonl', { focus: false });
+    await flushMicrotasks();
+    assert.equal(putsBefore(), basePuts, 'stale projection scopeKey must block shared actions');
+    renderTabs();
+
+    // 4. Stale transient target boot blocks live action even if current context is b1.
+    tabs[0] = { ...liveTab, organizationTarget: { ...liveTab.organizationTarget, boot: 'b0' } };
+    renderTabs();
+    const staleTransientMenu = describeSidebarMenu('tab:t1');
+    assert.equal(staleTransientMenu.items.find(i => i.id === 'pin')?.disabled, true);
+    await runSidebarAction('pin', 'tab:t1', { focus: false });
+    await flushMicrotasks();
+    assert.equal(putsBefore(), basePuts, 'transient target from stale boot must be blocked');
+    tabs[0] = liveTab;
+    renderTabs();
+
+    // 5. Drift refresh in flight blocks shared actions and conflict retries.
+    sidebarOrgDriftState.inFlight = true;
+    await runSidebarAction('unpin', 'saved:/s/a.jsonl', { focus: false });
+    const retryBlocked = await retrySidebarOrganizationConflict('any-id');
+    assert.equal(retryBlocked.code, 'STALE_CONTEXT');
+    await flushMicrotasks();
+    assert.equal(putsBefore(), basePuts, 'in-flight drift reconciliation must block shared writes');
+    sidebarOrgDriftState.inFlight = false;
   `);
 });

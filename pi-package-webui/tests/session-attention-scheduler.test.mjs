@@ -610,3 +610,32 @@ test("failed or hung version checks back off up to two minutes", async (t) => {
   assert.equal(hung.checks.length, 2, "the next check follows the backoff");
   hung.checks[1].resolve();
 });
+
+test("cancelling an in-flight fallback on hide or stream recovery does not inflate later failure backoff", async (t) => {
+  const h = watcherHarness(t);
+  h.watcher.sync();
+  await h.clock.tick(15000);
+  assert.equal(h.checks.length, 1);
+
+  // Stream recovery or page hide cancels the in-flight check; re-enabling before settlement
+  // must wait cleanly and must not treat the deliberate abort as a failure.
+  h.state.wanted = false;
+  h.watcher.sync();
+  assert.equal(h.checks[0].signal.aborted, true);
+  h.state.wanted = true;
+  h.watcher.sync();
+  await flush();
+
+  // Next check starts on the normal 15s cadence, and if it fails, its first retry is 15s (not 30s).
+  await h.clock.tick(14999);
+  assert.equal(h.checks.length, 1);
+  await h.clock.tick(1);
+  assert.equal(h.checks.length, 2);
+  h.checks[1].reject(new Error("transient failure"));
+  await flush();
+  await h.clock.tick(14999);
+  assert.equal(h.checks.length, 2);
+  await h.clock.tick(1);
+  assert.equal(h.checks.length, 3, "first real failure after cancellation keeps the base 15s retry interval");
+  h.checks[2].resolve();
+});
