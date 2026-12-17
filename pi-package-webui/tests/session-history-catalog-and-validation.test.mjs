@@ -2301,3 +2301,181 @@ test("warm() handoff and peek enforce final generation and TTL guards across the
   assert.equal(ttlObservedPending, true, "TTL sweep must exercise expiry before listCatalog() settles");
   assert.equal(ttlObservedSettled, true, "TTL sweep must span past listCatalog() settlement");
 });
+
+test("overlapping disk cache load and discovery waits for cache, honors pre-load invalidation, and prunes deleted entries", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-cache-overlap-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessRoot = path.join(base, "sessions");
+  const projA = path.join(sessRoot, "--proj-a--");
+  const projB = path.join(sessRoot, "--proj-b--");
+  const cacheFile = path.join(base, "cache", "history.v1.json");
+  await mkdir(projA, { recursive: true });
+  await mkdir(projB, { recursive: true });
+
+  const fileA = path.join(projA, "a.jsonl");
+  const fileB = path.join(projA, "b.jsonl");
+  const fileC = path.join(projB, "c.jsonl");
+  await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Alpha", name: "Alpha v1", ts: "2026-03-01T10:00:00.000Z" }));
+  await writeFile(fileB, makeSessionContent({ id: "b", cwd: base, prompt: "Beta", name: "Beta v1", ts: "2026-03-01T11:00:00.000Z" }));
+  await writeFile(fileC, makeSessionContent({ id: "c", cwd: base, prompt: "Gamma", name: "Gamma v1", ts: "2026-03-01T12:00:00.000Z" }));
+  await delay(40);
+
+  // Seed persisted v1 disk cache.
+  const seed = createSessionHistory({ root: sessRoot, cacheFile, findOpen: () => null, resume: () => null });
+  const seeded = await seed.listCatalog();
+  await seed.flushCache();
+  assert.equal(seeded.complete, true);
+  assert.deepEqual(seeded.sessions.map((s) => s.id), ["c", "b", "a"]);
+
+  // 1. Discovery starts concurrently while disk cache load is paused, and the
+  //    scanner waits for cache load before partitioning (zero file rescans).
+  const loadGate1 = createGate();
+  let scanStartedBeforeCacheReleased = false;
+  let cacheReleased = false;
+  const scans1 = [];
+  const h1 = createSessionHistory({
+    root: sessRoot,
+    cacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scans1.push(path.basename(file)),
+    scanHooks: {
+      onBeforeDiskCacheLoad: async () => {
+        await loadGate1.wait();
+        cacheReleased = true;
+      },
+      onScanStart: () => {
+        if (!cacheReleased) scanStartedBeforeCacheReleased = true;
+      },
+    },
+  });
+  const list1Promise = h1.listCatalog();
+  await loadGate1.reached;
+  await delay(10);
+  assert.equal(scanStartedBeforeCacheReleased, true, "discovery should start without waiting serially for disk cache load");
+  loadGate1.release();
+  const list1 = await list1Promise;
+  assert.equal(list1.complete, true);
+  assert.deepEqual(scans1, [], "scanner must await overlapping disk cache load before partitioning so unchanged files warm-hit");
+  assert.deepEqual(list1, seeded);
+
+  // 2. Targeted invalidate([fileA]) arriving while both disk cache load and
+  //    discovery are in flight drops fileA via preLoadInvalidatedKeys +
+  //    mutationGeneration retry, rescans only fileA, and warm-hits B and C.
+  const loadGate2 = createGate();
+  const scanGate2 = createGate();
+  let scanStarts2 = 0;
+  const scans2 = [];
+  const h2 = createSessionHistory({
+    root: sessRoot,
+    cacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scans2.push(path.basename(file)),
+    scanHooks: {
+      onBeforeDiskCacheLoad: async () => {
+        await loadGate2.wait();
+      },
+      onScanStart: async () => {
+        scanStarts2 += 1;
+        if (scanStarts2 === 1) await scanGate2.wait();
+      },
+    },
+  });
+  const list2Promise = h2.listCatalog();
+  await Promise.all([loadGate2.reached, scanGate2.reached]);
+  await writeFile(fileA, makeSessionContent({ id: "a", cwd: base, prompt: "Alpha", name: "Alpha v2", ts: "2026-03-01T10:00:00.000Z" }));
+  await delay(40);
+  h2.invalidate([fileA]);
+  scanGate2.release();
+  loadGate2.release();
+  const list2 = await list2Promise;
+  await h2.flushCache();
+  assert.equal(list2.complete, true);
+  assert.equal(scanStarts2, 2, "superseded overlapping scan must retry at the new generation");
+  assert.deepEqual(scans2, ["a.jsonl"], "only pre-load invalidated fileA is rescanned; B and C warm-hit");
+  assert.equal(list2.sessions.find((s) => s.id === "a")?.title, "Alpha v2");
+
+  // 3. Empty-path invalidate([]) during overlapping cache load + discovery also
+  //    retries cleanly and observes an on-disk edit without rescanning unchanged files.
+  const loadGate3 = createGate();
+  const scans3 = [];
+  const h3 = createSessionHistory({
+    root: sessRoot,
+    cacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scans3.push(path.basename(file)),
+    scanHooks: {
+      onBeforeDiskCacheLoad: async () => {
+        await loadGate3.wait();
+      },
+    },
+  });
+  const list3Promise = h3.listCatalog();
+  await loadGate3.reached;
+  await writeFile(fileB, makeSessionContent({ id: "b", cwd: base, prompt: "Beta", name: "Beta v2", ts: "2026-03-01T11:00:00.000Z" }));
+  await delay(40);
+  h3.invalidate([]);
+  loadGate3.release();
+  const list3 = await list3Promise;
+  await h3.flushCache();
+  assert.equal(list3.complete, true);
+  assert.deepEqual(scans3, ["b.jsonl"]);
+  assert.equal(list3.sessions.find((s) => s.id === "b")?.title, "Beta v2");
+
+  // 4. Offline file deletion prunes the removed entry from the persisted cache
+  //    with zero rescans of surviving files; subsequent fresh restart warm-hits cleanly.
+  await rm(fileC);
+  const scans4 = [];
+  const h4 = createSessionHistory({
+    root: sessRoot,
+    cacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scans4.push(path.basename(file)),
+  });
+  const list4 = await h4.listCatalog();
+  await h4.flushCache();
+  assert.equal(list4.complete, true);
+  assert.deepEqual(scans4, [], "deleting fileC must not rescan surviving cached files");
+  assert.deepEqual(list4.sessions.map((s) => s.id), ["b", "a"]);
+  const persistedAfterPrune = JSON.parse(await readFile(cacheFile, "utf8"));
+  assert.deepEqual(
+    persistedAfterPrune.entries.map((row) => path.basename(row[0])).sort(),
+    ["a.jsonl", "b.jsonl"],
+    "stale disk cache entry for deleted fileC must be pruned",
+  );
+
+  const scans5 = [];
+  const h5 = createSessionHistory({
+    root: sessRoot,
+    cacheFile,
+    findOpen: () => null,
+    resume: () => null,
+    onFileScan: (file) => scans5.push(path.basename(file)),
+  });
+  const list5 = await h5.listCatalog();
+  assert.equal(list5.complete, true);
+  assert.deepEqual(scans5, []);
+  assert.deepEqual(list5, list4);
+});
+
+test("flat discovery preserves localeCompare tie order when sortTime matches", async (t) => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-hist-tie-order-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const sessDir = path.join(base, "sessions");
+  await mkdir(sessDir);
+  const ts = "2026-03-01T10:00:00.000Z";
+  const names = ["alpha.jsonl", "Beta.jsonl", "gamma.jsonl", "10.jsonl", "2.jsonl", "delta.jsonl"];
+  for (const name of names) {
+    const id = name.replace(/\.jsonl$/, "");
+    await writeFile(path.join(sessDir, name), makeSessionContent({ id, cwd: base, prompt: `Prompt ${id}`, ts }));
+  }
+  const catalog = await scanSessionHistoryCatalog({ root: sessDir, customDir: sessDir, withRevision: true });
+  assert.equal(catalog.complete, true);
+  const expectedOrder = [...names]
+    .sort((a, b) => b.localeCompare(a))
+    .map((name) => name.replace(/\.jsonl$/, ""));
+  assert.deepEqual(catalog.sessions.map((s) => s.id), expectedOrder);
+});

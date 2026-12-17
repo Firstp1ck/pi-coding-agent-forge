@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -1119,4 +1120,20 @@ test("resumeSaved with verifyOpenOwner rejects none, conflict, or wrong tab afte
     historyReuse.resumeSaved({ sessionPath: fileA, sessionId: "A", requireCatalog: true }),
     (err) => err?.statusCode === 409 && err?.code === "STALE_IDENTITY",
   );
+});
+
+test("sessionFileRevision matches createHash(sha256) base64url prefix across stat tuples", () => {
+  assert.equal(sessionFileRevision(null), "");
+  assert.equal(sessionFileRevision(undefined), "");
+  const samples = [
+    { dev: 0n, ino: 0n, size: 0n, mtimeNs: 0n, ctimeNs: 0n },
+    { dev: 2049n, ino: 18446744073709551615n, size: 65536n, mtimeNs: 1770000000123456789n, ctimeNs: 1770000000987654321n },
+    { dev: 42n, ino: 99n, size: 128n, mtimeNs: -1000n, ctimeNs: -500n },
+    { dev: 1n, size: 5n },
+  ];
+  for (const stats of samples) {
+    const input = `${stats.dev ?? ""}:${stats.ino ?? ""}:${stats.size ?? ""}:${stats.mtimeNs ?? ""}:${stats.ctimeNs ?? ""}`;
+    const expected = `r1.${createHash("sha256").update(input).digest("base64url").slice(0, 32)}`;
+    assert.equal(sessionFileRevision(stats), expected);
+  }
 });

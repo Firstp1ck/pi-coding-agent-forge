@@ -22,6 +22,7 @@ const MAX_SCAN_ATTEMPTS = 3;
 
 const UNSIGNED_INT_RE = /^(?:0|[1-9]\d*)$/;
 const SIGNED_INT_RE = /^(?:0|-?[1-9]\d*)$/;
+const INVALID_CACHE_META = Symbol("invalidCacheMeta");
 const IS_WIN32 = process.platform === "win32";
 const READ_NOFOLLOW_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0);
 const RESUME_HEADER_READ_BYTES = 64 * 1024;
@@ -178,14 +179,14 @@ function parseCachedStatTuple(statTuple) {
 }
 
 function validateCachedScanMeta(file, meta) {
-  if (meta === null) return { valid: true, value: null };
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return { valid: false };
-  if (Object.prototype.hasOwnProperty.call(meta, "missingFolderCwd")) {
-    if (Object.keys(meta).length !== 1) return { valid: false };
+  if (meta === null) return null;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return INVALID_CACHE_META;
+  if (Object.hasOwn(meta, "missingFolderCwd")) {
+    if (Object.keys(meta).length !== 1) return INVALID_CACHE_META;
     if (typeof meta.missingFolderCwd !== "string" || !meta.missingFolderCwd || !path.isAbsolute(meta.missingFolderCwd)) {
-      return { valid: false };
+      return INVALID_CACHE_META;
     }
-    return { valid: true, value: { missingFolderCwd: meta.missingFolderCwd } };
+    return { missingFolderCwd: meta.missingFolderCwd };
   }
   if (
     meta.path !== file ||
@@ -195,30 +196,30 @@ function validateCachedScanMeta(file, meta) {
     typeof meta.hasMessages !== "boolean" ||
     typeof meta.sortTime !== "number" || !Number.isFinite(meta.sortTime)
   ) {
-    return { valid: false };
+    return INVALID_CACHE_META;
   }
   if (meta.modified !== undefined) {
     if (typeof meta.modified !== "string" || !meta.modified || !Number.isFinite(Date.parse(meta.modified))) {
-      return { valid: false };
+      return INVALID_CACHE_META;
     }
   }
   return {
-    valid: true,
-    value: {
-      path: meta.path,
-      id: meta.id,
-      cwd: meta.cwd,
-      hasMessages: meta.hasMessages,
-      title: meta.title,
-      modified: meta.modified,
-      sortTime: meta.sortTime,
-    },
+    path: meta.path,
+    id: meta.id,
+    cwd: meta.cwd,
+    hasMessages: meta.hasMessages,
+    title: meta.title,
+    modified: meta.modified,
+    sortTime: meta.sortTime,
   };
 }
 
-async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
+async function loadDiskScanCache(cacheFile, expectedRoot, flat, onBeforeDiskCacheLoad) {
   const entries = new Map();
   if (!cacheFile) return { entries, dirty: false };
+  if (onBeforeDiskCacheLoad) {
+    await onBeforeDiskCacheLoad({ cacheFile, root: expectedRoot, flat });
+  }
   let text;
   try {
     text = await readFile(cacheFile, "utf8");
@@ -258,12 +259,14 @@ async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
 
   const rootPrefix = canonicalRootPrefix(expectedCanonicalRoot);
   const expectedDepth = flat ? 1 : 2;
-  for (const row of raw.entries) {
+  const rows = raw.entries;
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
     if (!Array.isArray(row) || row.length !== 3) {
       dirty = true;
       continue;
     }
-    const [file, statTuple, meta] = row;
+    const file = row[0];
     if (
       typeof file !== "string" ||
       !file.endsWith(".jsonl") ||
@@ -272,18 +275,18 @@ async function loadDiskScanCache(cacheFile, expectedRoot, flat) {
       dirty = true;
       continue;
     }
-    const stats = parseCachedStatTuple(statTuple);
+    const stats = parseCachedStatTuple(row[1]);
     if (!stats) {
       dirty = true;
       continue;
     }
-    const validated = validateCachedScanMeta(file, meta);
-    if (!validated.valid) {
+    const validatedMeta = validateCachedScanMeta(file, row[2]);
+    if (validatedMeta === INVALID_CACHE_META) {
       dirty = true;
       continue;
     }
     if (entries.has(file)) dirty = true;
-    entries.set(file, { stats, meta: validated.value });
+    entries.set(file, { stats, meta: validatedMeta });
   }
   return { entries, dirty };
 }
@@ -389,7 +392,7 @@ export function createSessionHistory({
     if (!cacheFile || diskCacheLoaded) return;
     if (!diskCacheLoadPromise) {
       diskCacheLoadPromise = (async () => {
-        const { entries, dirty } = await loadDiskScanCache(cacheFile, root, flat);
+        const { entries, dirty } = await loadDiskScanCache(cacheFile, root, flat, scanHooks?.onBeforeDiskCacheLoad);
         let invalidatedAny = false;
         if (preLoadInvalidatedKeys.size > 0) {
           for (const file of entries.keys()) {
@@ -508,12 +511,12 @@ export function createSessionHistory({
       promise: null,
     };
     const promise = (async () => {
-      await ensureDiskCacheLoaded();
-      if (scanGeneration !== mutationGeneration) {
-        return { stale: true, generation: scanGeneration, result: null };
-      }
-      let workingCache = scanCache;
+      // Overlap disk cache loading with filesystem discovery; the scanner awaits
+      // `prepareCache` right before its first cache lookup.
+      const cacheLoadPromise = cacheFile && !diskCacheLoaded ? ensureDiskCacheLoaded() : null;
+      let workingCache = null;
       let cacheCloned = false;
+      const getReadableCache = () => workingCache ?? scanCache;
       const ensureWritableCache = () => {
         if (!cacheCloned) {
           workingCache = new Map(scanCache);
@@ -522,25 +525,31 @@ export function createSessionHistory({
         return workingCache;
       };
       const cacheView = {
-        get: (key) => workingCache.get(key),
+        get: (key) => getReadableCache().get(key),
         set: (key, value) => ensureWritableCache().set(key, value),
         delete: (key) => ensureWritableCache().delete(key),
-        keys: () => workingCache.keys(),
-        get size() { return workingCache.size; },
+        keys: () => getReadableCache().keys(),
+        get size() { return getReadableCache().size; },
       };
       let mutated = false;
       let discoveryStamp = null;
-      const result = await scanSessionHistoryCatalog({
-        root,
-        customDir,
-        cache: cacheView,
-        onFileScan,
-        withRevision: true,
-        onCacheMutation: () => { mutated = true; },
-        isStale: () => scanGeneration !== mutationGeneration,
-        hooks: scanHooks,
-        onDiscoveryStamp: initiatedByWarm ? (stamp) => { discoveryStamp = stamp; } : undefined,
-      });
+      let result;
+      try {
+        result = await scanSessionHistoryCatalog({
+          root,
+          customDir,
+          cache: cacheView,
+          prepareCache: cacheLoadPromise ? () => cacheLoadPromise : undefined,
+          onFileScan,
+          withRevision: true,
+          onCacheMutation: () => { mutated = true; },
+          isStale: () => scanGeneration !== mutationGeneration,
+          hooks: scanHooks,
+          onDiscoveryStamp: initiatedByWarm ? (stamp) => { discoveryStamp = stamp; } : undefined,
+        });
+      } finally {
+        if (cacheLoadPromise) await cacheLoadPromise;
+      }
       if (scanGeneration !== mutationGeneration) {
         return { stale: true, generation: scanGeneration, result: null };
       }
@@ -561,7 +570,9 @@ export function createSessionHistory({
         // Preserve previously known hidden keys across both partial and complete
         // omissions (such as malformed headers); clear a key only on positive
         // visibility here/in validateTarget or confirmed deletion.
-        for (const key of nextCatalogByKey.keys()) hiddenPathKeys.delete(key);
+        if (hiddenPathKeys.size > 0) {
+          for (const key of nextCatalogByKey.keys()) hiddenPathKeys.delete(key);
+        }
         for (const hiddenPath of result.hiddenPaths) {
           hiddenPathKeys.add(scannedPathKey(hiddenPath));
         }

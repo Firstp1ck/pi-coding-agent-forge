@@ -1,7 +1,13 @@
-import { constants as fsConstants } from "node:fs";
+import {
+  constants as fsConstants,
+  lstat as lstatCb,
+  readdir as readdirCb,
+  realpath as realpathCb,
+  stat as statCb,
+} from "node:fs";
 import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, hash as cryptoHash } from "node:crypto";
 import { normalizeSessionFilePath, sessionPathKey } from "../session-actions.mjs";
 
 const SCAN_CONCURRENCY = 16;
@@ -13,8 +19,15 @@ const HEADER_READ_BYTES = 64 * 1024;
 const MAX_CACHE_ENTRIES = 16_384;
 const RACY_STAT_WINDOW_NS = 25_000_000n;
 const READ_NOFOLLOW_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0);
+const LSTAT_BIGINT_OPTIONS = { bigint: true };
+const READDIR_WITH_TYPES_OPTIONS = { withFileTypes: true };
 const IS_WIN32 = process.platform === "win32";
 const PATH_SEP = path.sep;
+const nativeRealpathCb = realpathCb.native || realpathCb;
+const nameCollator = new Intl.Collator();
+const sha256Base64Url = typeof cryptoHash === "function"
+  ? (input) => cryptoHash("sha256", input, "base64url")
+  : (input) => createHash("sha256").update(input).digest("base64url");
 
 function scannedPathKey(file) {
   return IS_WIN32 ? file.toLowerCase() : file;
@@ -75,20 +88,46 @@ async function mapConcurrent(items, limit, worker) {
   return results;
 }
 
-async function resolveInsideAtDepth(rootPrefix, file, expectedDepth, { allowDanglingSymlink = false } = {}) {
-  let resolved;
-  try {
-    resolved = await realpath(file);
-  } catch (error) {
-    if (allowDanglingSymlink && isDanglingSymlinkError(error)) {
-      return { status: "skip" };
-    }
-    return { status: "error", error };
-  }
-  if (!isCanonicalPathAtDepth(rootPrefix, resolved, expectedDepth)) {
-    return { status: "skip" };
-  }
-  return { status: "ok", path: resolved };
+/**
+ * Run callback-style I/O over `items` with a fixed concurrency cap and no
+ * per-item Promise allocation. Stops dispatching new items if `isStale()`
+ * becomes true and resolves once all in-flight callbacks finish.
+ */
+function runCallbackPool(items, limit, isStale, startItem) {
+  const total = items.length;
+  if (total === 0) return Promise.resolve();
+  const maxActive = Math.min(limit, total);
+  return new Promise((resolve) => {
+    let next = 0;
+    let active = 0;
+    let settled = false;
+    let pumping = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const onItemDone = () => {
+      active -= 1;
+      pump();
+    };
+    const pump = () => {
+      if (pumping) return;
+      pumping = true;
+      try {
+        while (active < maxActive && next < total) {
+          if (isStale?.()) break;
+          const index = next++;
+          active += 1;
+          startItem(items[index], index, onItemDone);
+        }
+      } finally {
+        pumping = false;
+      }
+      if (active === 0) finish();
+    };
+    pump();
+  });
 }
 
 function pickDirStampStats(stats) {
@@ -180,7 +219,7 @@ export async function verifySessionHistoryDiscoveryStamp(stamp, hooks) {
   }
 }
 
-async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, captureStamp = false } = {}) {
+async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, captureStamp = false, isStale } = {}) {
   let complete = true;
   let rootStats = null;
   let stampReusable = captureStamp;
@@ -189,12 +228,12 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
     // Capture root identity/version before enumerating so changes during or
     // after readdir invalidate any cached warm handoff.
     try {
-      rootStats = await lstat(root, { bigint: true });
+      rootStats = await lstat(root, LSTAT_BIGINT_OPTIONS);
     } catch {
-      return { candidates: [], complete: false, discoveryStamp: null };
+      return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
     }
     if (rootStats.isSymbolicLink() || !rootStats.isDirectory()) {
-      return { candidates: [], complete: false, discoveryStamp: null };
+      return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
     }
     if (!isDirStatStable(rootStats, stableBefore)) {
       stampReusable = false;
@@ -202,9 +241,12 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
   }
   let rootEntries;
   try {
-    rootEntries = await readdir(root, { withFileTypes: true });
+    rootEntries = await readdir(root, READDIR_WITH_TYPES_OPTIONS);
   } catch {
-    return { candidates: [], complete: false, discoveryStamp: null };
+    return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
+  }
+  if (isStale?.()) {
+    return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
   }
 
   const rootPrefix = canonicalRootPrefix(root);
@@ -224,16 +266,21 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
     for (const entry of rootEntries) {
       if (entry.isDirectory() || entry.isSymbolicLink()) projects.push(entry);
     }
-    const resolvedDirs = await mapConcurrent(projects, DISCOVER_DIR_CONCURRENCY, async entry => {
+    const resolvedDirs = new Array(projects.length);
+    await runCallbackPool(projects, DISCOVER_DIR_CONCURRENCY, isStale, (entry, index, done) => {
       const isLink = entry.isSymbolicLink();
-      const res = await resolveInsideAtDepth(rootPrefix, `${rootJoinPrefix}${entry.name}`, 1, { allowDanglingSymlink: isLink });
-      if (res.status === "error") {
-        complete = false;
-        return null;
-      }
-      if (res.status !== "ok") return null;
-      return { dir: res.path, fromSymlink: isLink };
+      nativeRealpathCb(`${rootJoinPrefix}${entry.name}`, (error, resolved) => {
+        if (error) {
+          if (!(isLink && isDanglingSymlinkError(error))) complete = false;
+        } else if (isCanonicalPathAtDepth(rootPrefix, resolved, 1)) {
+          resolvedDirs[index] = { dir: resolved, fromSymlink: isLink };
+        }
+        done();
+      });
     });
+    if (isStale?.()) {
+      return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
+    }
     const dedupedDirs = new Map();
     for (const item of resolvedDirs) {
       if (!item) continue;
@@ -242,81 +289,96 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
         dedupedDirs.set(item.dir, item);
       }
     }
-    const dirFileLists = await mapConcurrent([...dedupedDirs.values()], DISCOVER_DIR_CONCURRENCY, async ({ dir, fromSymlink }) => {
-      if (captureStamp) {
-        let dirStats;
-        try {
-          dirStats = await lstat(dir, { bigint: true });
-        } catch {
+    const dedupedDirList = [...dedupedDirs.values()];
+    const dirFileLists = new Array(dedupedDirList.length);
+    await runCallbackPool(dedupedDirList, DISCOVER_DIR_CONCURRENCY, isStale, ({ dir, fromSymlink }, index, done) => {
+      const readDirEntries = () => {
+        readdirCb(dir, READDIR_WITH_TYPES_OPTIONS, (error, entries) => {
+          if (error) {
+            if (!(fromSymlink && error.code === "ENOTDIR")) complete = false;
+          } else {
+            const dirPrefix = dir.endsWith(PATH_SEP) ? dir : `${dir}${PATH_SEP}`;
+            const matched = [];
+            for (let i = 0; i < entries.length; i += 1) {
+              const entry = entries[i];
+              if (entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink())) {
+                matched.push({ fullPath: `${dirPrefix}${entry.name}`, name: entry.name, isLink: entry.isSymbolicLink() });
+              }
+            }
+            dirFileLists[index] = matched;
+          }
+          done();
+        });
+      };
+      if (!captureStamp) {
+        readDirEntries();
+        return;
+      }
+      lstatCb(dir, LSTAT_BIGINT_OPTIONS, (statError, dirStats) => {
+        if (statError) {
           complete = false;
-          return null;
+          done();
+          return;
         }
         if (dirStats.isSymbolicLink()) {
           complete = false;
-          return null;
+          done();
+          return;
         }
         if (!dirStats.isDirectory()) {
           // A symlink at depth 1 targeting a regular file inside root is
           // skipped without marking the scan incomplete, matching ENOTDIR below.
-          if (fromSymlink) return null;
-          complete = false;
-          return null;
+          if (!fromSymlink) complete = false;
+          done();
+          return;
         }
         if (!isDirStatStable(dirStats, stableBefore)) {
           stampReusable = false;
         }
         projectDirStamps.push({ path: dir, stats: pickDirStampStats(dirStats) });
-      }
-      let entries;
-      try {
-        entries = await readdir(dir, { withFileTypes: true });
-      } catch (error) {
-        if (fromSymlink && error?.code === "ENOTDIR") return null;
-        complete = false;
-        return null;
-      }
-      const dirPrefix = dir.endsWith(PATH_SEP) ? dir : `${dir}${PATH_SEP}`;
-      const matched = [];
-      for (const entry of entries) {
-        if (entry.name.endsWith(".jsonl") && (entry.isFile() || entry.isSymbolicLink())) {
-          matched.push({ fullPath: `${dirPrefix}${entry.name}`, name: entry.name, isLink: entry.isSymbolicLink() });
-        }
-      }
-      return matched;
+        readDirEntries();
+      });
     });
+    if (isStale?.()) {
+      return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
+    }
     for (const list of dirFileLists) {
       if (!list) continue;
       for (const item of list) fileEntries.push(item);
     }
   }
 
-  const candidates = await mapConcurrent(fileEntries, DISCOVER_CONCURRENCY, async ({ fullPath, name, isLink }) => {
-    const res = await resolveInsideAtDepth(rootPrefix, fullPath, expectedDepth, { allowDanglingSymlink: isLink });
-    if (res.status === "error") {
-      complete = false;
-      return null;
-    }
-    if (res.status !== "ok") return null;
-    const file = res.path;
-    if (!file.endsWith(".jsonl")) return null;
-    let stats;
-    try {
-      stats = await lstat(file, { bigint: true });
-    } catch (error) {
-      if (isLink && isDanglingSymlinkError(error)) return null;
-      complete = false;
-      return null;
-    }
-    if (stats.isSymbolicLink()) {
-      complete = false;
-      return null;
-    }
-    if (!stats.isFile()) return null;
-    return { file, name, stats };
+  const candidates = new Array(fileEntries.length);
+  await runCallbackPool(fileEntries, DISCOVER_CONCURRENCY, isStale, ({ fullPath, name, isLink }, index, done) => {
+    nativeRealpathCb(fullPath, (rpError, file) => {
+      if (rpError) {
+        if (!(isLink && isDanglingSymlinkError(rpError))) complete = false;
+        done();
+        return;
+      }
+      if (!isCanonicalPathAtDepth(rootPrefix, file, expectedDepth) || !file.endsWith(".jsonl")) {
+        done();
+        return;
+      }
+      lstatCb(file, LSTAT_BIGINT_OPTIONS, (statError, stats) => {
+        if (statError) {
+          if (!(isLink && isDanglingSymlinkError(statError))) complete = false;
+        } else if (stats.isSymbolicLink()) {
+          complete = false;
+        } else if (stats.isFile()) {
+          candidates[index] = { file, name, stats };
+        }
+        done();
+      });
+    });
   });
+  if (isStale?.()) {
+    return { candidates: [], seenPaths: new Set(), complete: false, discoveryStamp: null };
+  }
 
   const valid = [];
-  for (const item of candidates) {
+  for (let i = 0; i < candidates.length; i += 1) {
+    const item = candidates[i];
     if (item) valid.push(item);
   }
   // Match Pi's tie order before the stable sort by conversation activity.
@@ -324,11 +386,12 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
     if (!flat && a.stats.mtimeNs !== b.stats.mtimeNs) {
       return b.stats.mtimeNs > a.stats.mtimeNs ? 1 : -1;
     }
-    return b.name.localeCompare(a.name);
+    return nameCollator.compare(b.name, a.name);
   });
   const deduped = [];
   const seen = new Set();
-  for (const item of valid) {
+  for (let i = 0; i < valid.length; i += 1) {
+    const item = valid[i];
     if (seen.has(item.file)) continue;
     seen.add(item.file);
     deduped.push(item);
@@ -342,7 +405,7 @@ async function discover(root, flat, { configuredRoot = root, stableBefore = 0n, 
         projectDirs: projectDirStamps,
       }
     : null;
-  return { candidates: deduped, complete, discoveryStamp };
+  return { candidates: deduped, seenPaths: seen, complete, discoveryStamp };
 }
 
 function applyLine(state, bytes) {
@@ -481,7 +544,7 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
 export function sessionFileRevision(stats) {
   if (!stats) return "";
   const input = `${stats.dev ?? ""}:${stats.ino ?? ""}:${stats.size ?? ""}:${stats.mtimeNs ?? ""}:${stats.ctimeNs ?? ""}`;
-  return `r1.${createHash("sha256").update(input).digest("base64url").slice(0, 32)}`;
+  return `r1.${sha256Base64Url(input).slice(0, 32)}`;
 }
 
 function matches(a, b) {
@@ -783,6 +846,7 @@ export async function scanSessionHistoryCatalog({
   root,
   customDir,
   cache,
+  prepareCache,
   onFileScan,
   onCacheMutation,
   withRevision = false,
@@ -806,10 +870,18 @@ export async function scanSessionHistoryCatalog({
     configuredRoot: root,
     stableBefore,
     captureStamp: Boolean(onDiscoveryStamp),
+    isStale,
   });
   if (isStale?.()) {
     onDiscoveryStamp?.(null);
     return { sessions: [], complete: false, hiddenPaths: [] };
+  }
+  if (prepareCache) {
+    await prepareCache();
+    if (isStale?.()) {
+      onDiscoveryStamp?.(null);
+      return { sessions: [], complete: false, hiddenPaths: [] };
+    }
   }
   const files = discovery.candidates;
   let scanComplete = discovery.complete;
@@ -829,6 +901,21 @@ export async function scanSessionHistoryCatalog({
     }
     return pending;
   };
+  const checkFoldersBatch = async (cwds) => {
+    if (checkFolder === sessionFolderMissing) {
+      await runCallbackPool(cwds, FOLDER_CHECK_CONCURRENCY, isStale, (cwd, _index, done) => {
+        statCb(cwd, (error, stats) => {
+          const missing = error
+            ? (error.code === "ENOENT" || error.code === "ENOTDIR")
+            : !stats.isDirectory();
+          folderMissingResults.set(cwd, missing);
+          done();
+        });
+      });
+      return;
+    }
+    await mapConcurrent(cwds, FOLDER_CHECK_CONCURRENCY, isFolderMissing);
+  };
   let cacheMutated = false;
 
   // Partition cached entries synchronously so warm scans avoid per-file async
@@ -837,9 +924,11 @@ export async function scanSessionHistoryCatalog({
   const cachedHidden = [];
   const toScan = [];
   const cachedCwds = new Set();
+  let cachedKeyHits = 0;
   for (let i = 0; i < files.length; i += 1) {
     const candidate = files[i];
     const cached = cache?.get(candidate.file);
+    if (cached !== undefined) cachedKeyHits += 1;
     if (cached && matches(cached.stats, candidate.stats)) {
       if (cached.meta === null) {
         entries[i] = null;
@@ -856,7 +945,7 @@ export async function scanSessionHistoryCatalog({
   }
 
   if (cachedCwds.size > 0) {
-    await mapConcurrent([...cachedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
+    await checkFoldersBatch([...cachedCwds]);
     if (isStale?.()) {
       onDiscoveryStamp?.(null);
       return { sessions: [], complete: false, hiddenPaths: [] };
@@ -967,9 +1056,8 @@ export async function scanSessionHistoryCatalog({
   }
 
   if (cache) {
-    if (scanComplete && cache.size > 0) {
-      const paths = new Set();
-      for (const { file } of files) paths.add(file);
+    if (scanComplete && cache.size > 0 && !(toScan.length === 0 && cachedKeyHits === cache.size)) {
+      const paths = discovery.seenPaths;
       for (const key of cache.keys()) {
         if (!paths.has(key)) {
           cache.delete(key);
@@ -994,7 +1082,7 @@ export async function scanSessionHistoryCatalog({
     }
   }
   if (uncheckedCwds.size > 0) {
-    await mapConcurrent([...uncheckedCwds], FOLDER_CHECK_CONCURRENCY, isFolderMissing);
+    await checkFoldersBatch([...uncheckedCwds]);
     if (isStale?.()) {
       onDiscoveryStamp?.(null);
       return { sessions: [], complete: false, hiddenPaths: [] };
