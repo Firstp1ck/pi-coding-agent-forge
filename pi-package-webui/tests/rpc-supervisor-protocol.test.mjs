@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
 import {
   PI_RPC_JSONL_LINE_MAX_BYTES,
   RPC_SUPERVISOR_CHILD_ARG_LIMIT,
@@ -107,4 +108,44 @@ consume('{"type":"event"}\n{"type":"result"');
 consume(',"requestId":"r"}\n');
 assert.deepEqual(frames, [{ type: "event" }, { type: "result", requestId: "r" }]);
 assert.equal(errors.length, 0);
+
+// Multi-megabyte chunked frames with split UTF-8 sequences and CRLF must parse
+// linearly without quadratic Buffer.byteLength rescanning, and oversized frames
+// must still recover cleanly on the next newline.
+{
+  const largeFrames = [];
+  const largeErrors = [];
+  const readLarge = frameReader((frame) => largeFrames.push(frame), (error) => largeErrors.push(error));
+  const utf8Text = "hello-🚀-".repeat(128 * 1024);
+  const rawBuf = Buffer.from(`${JSON.stringify({ type: "result", requestId: "big", ok: true, data: { text: utf8Text } })}\r\n`, "utf8");
+  for (let offset = 0; offset < rawBuf.length; offset += 4099) {
+    readLarge(rawBuf.subarray(offset, Math.min(rawBuf.length, offset + 4099)));
+  }
+  assert.equal(largeErrors.length, 0);
+  assert.equal(largeFrames.length, 1);
+  assert.equal(largeFrames[0].data.text, utf8Text);
+
+  const oversized = Buffer.alloc(RPC_SUPERVISOR_MAX_FRAME_BYTES + 16, 0x61);
+  readLarge(oversized);
+  readLarge(Buffer.from('\n{"type":"ok"}\n', "utf8"));
+  assert.equal(largeErrors.length, 1);
+  assert.ok(largeErrors[0] instanceof RpcSupervisorProtocolError);
+  assert.deepEqual(largeFrames[1], { type: "ok" });
+
+  // Regression guard against O(N^2) prefix rescanning: 4 MiB split into 1 KiB
+  // chunks parses in ~5-15 ms linearly vs >1,000 ms under quadratic rescanning.
+  const scaledFrames = [];
+  const scaledErrors = [];
+  const readScaled = frameReader((frame) => scaledFrames.push(frame), (error) => scaledErrors.push(error));
+  const scaledPayload = Buffer.from(`${JSON.stringify({ type: "result", requestId: "scale", ok: true, data: "x".repeat(4 * 1024 * 1024) })}\n`, "utf8");
+  const startedAt = performance.now();
+  for (let offset = 0; offset < scaledPayload.length; offset += 1024) {
+    readScaled(scaledPayload.subarray(offset, Math.min(scaledPayload.length, offset + 1024)));
+  }
+  const elapsedMs = performance.now() - startedAt;
+  assert.equal(scaledErrors.length, 0);
+  assert.equal(scaledFrames.length, 1);
+  assert.equal(scaledFrames[0].data.length, 4 * 1024 * 1024);
+  assert.ok(elapsedMs < 350, `expected linear chunked frame parsing (<350ms), took ${elapsedMs.toFixed(1)}ms`);
+}
 console.log("rpc-supervisor-protocol.test.mjs passed");

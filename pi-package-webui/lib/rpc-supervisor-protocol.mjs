@@ -136,8 +136,10 @@ export function encodeFrame(frame) {
   return `${line}\n`;
 }
 
-export function parseFrame(line) {
-  if (typeof line !== "string" || Buffer.byteLength(line) > RPC_SUPERVISOR_MAX_FRAME_BYTES) fail(`frame exceeds the ${RPC_SUPERVISOR_MAX_FRAME_BYTES}-byte limit`);
+function parseFrameChecked(line, knownBytes = null) {
+  if (typeof line !== "string") fail(`frame exceeds the ${RPC_SUPERVISOR_MAX_FRAME_BYTES}-byte limit`);
+  const byteLength = knownBytes === null ? Buffer.byteLength(line) : knownBytes;
+  if (byteLength > RPC_SUPERVISOR_MAX_FRAME_BYTES) fail(`frame exceeds the ${RPC_SUPERVISOR_MAX_FRAME_BYTES}-byte limit`);
   let parsed;
   try {
     parsed = JSON.parse(line);
@@ -145,6 +147,10 @@ export function parseFrame(line) {
     fail("frame is not valid JSON");
   }
   return object(parsed, "frame");
+}
+
+export function parseFrame(line) {
+  return parseFrameChecked(line);
 }
 
 export function validateCursor(cursor, { optional = true } = {}) {
@@ -260,7 +266,8 @@ export function validateClientFrame(frame) {
 
 export function frameReader(onFrame, onError) {
   const decoder = new StringDecoder("utf8");
-  let buffer = "";
+  let parts = [];
+  let bufferBytes = 0;
   let discarding = false;
   return (chunk) => {
     let input = Buffer.isBuffer(chunk) ? decoder.write(chunk) : String(chunk);
@@ -274,19 +281,30 @@ export function frameReader(onFrame, onError) {
       }
       const newline = input.indexOf("\n");
       const piece = newline < 0 ? input : input.slice(0, newline);
-      if (Buffer.byteLength(buffer) + Buffer.byteLength(piece) > RPC_SUPERVISOR_MAX_FRAME_BYTES) {
-        buffer = "";
+      const pieceBytes = piece ? Buffer.byteLength(piece) : 0;
+      // Track UTF-8 bytes incrementally so multi-megabyte frames stay O(N)
+      // instead of rescanning the accumulated prefix on every socket chunk.
+      if (bufferBytes + pieceBytes > RPC_SUPERVISOR_MAX_FRAME_BYTES) {
+        parts = [];
+        bufferBytes = 0;
         onError?.(new RpcSupervisorProtocolError(`frame exceeds the ${RPC_SUPERVISOR_MAX_FRAME_BYTES}-byte limit`));
         if (newline < 0) { discarding = true; return; }
         input = input.slice(newline + 1);
         continue;
       }
-      buffer += piece;
+      if (piece) {
+        parts.push(piece);
+        bufferBytes += pieceBytes;
+      }
       if (newline < 0) return;
-      const line = buffer.endsWith("\r") ? buffer.slice(0, -1) : buffer;
-      buffer = "";
+      const raw = parts.length <= 1 ? (parts[0] || "") : parts.join("");
+      const hasCarriageReturn = raw.endsWith("\r");
+      const line = hasCarriageReturn ? raw.slice(0, -1) : raw;
+      const lineBytes = hasCarriageReturn ? bufferBytes - 1 : bufferBytes;
+      parts = [];
+      bufferBytes = 0;
       if (line.trim()) {
-        try { onFrame(parseFrame(line)); } catch (error) { onError?.(error); }
+        try { onFrame(parseFrameChecked(line, lineBytes)); } catch (error) { onError?.(error); }
       }
       input = input.slice(newline + 1);
     }

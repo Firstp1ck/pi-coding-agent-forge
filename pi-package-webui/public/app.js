@@ -16936,7 +16936,7 @@ function applyAuthoritativeTabSnapshot(nextTabs) {
   tabs = nextTabs;
 }
 
-function applyTabMetadata(tab) {
+function applyTabMetadata(tab, { render = true } = {}) {
   if (!tab?.id) return false;
   tabsRefreshSerial += 1;
   const index = tabs.findIndex((item) => item.id === tab.id);
@@ -16948,7 +16948,7 @@ function applyTabMetadata(tab) {
   renderConversationModeControls();
   renderWorkflowModeControls();
   renderSessionSummaryControls();
-  renderTabs();
+  if (render) renderTabs();
   return true;
 }
 
@@ -19491,14 +19491,19 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
       reportSessionShelfResult(sessionShelfState.settle(record));
       reportSessionShelfResult(sessionOrganization.settle(ref, { boot: sidebarBoot(), serial: record.completionSerial, activityAt: parseActivityTime(session.modified), keepPin: true }));
     }
-    applyTabMetadata(tab);
-    if (isCurrentTabContext(context) && revision === draftNavigationRevision) {
+    const staysCurrent = isCurrentTabContext(context) && revision === draftNavigationRevision;
+    const willSwitch = staysCurrent && !unsettle && tab.id !== activeTabId && !themeCustomizerState?.saving;
+    applyTabMetadata(tab, { render: !willSwitch });
+    if (staysCurrent) {
       if (unsettle) focusSidebarDestination(destination, `tab:${tab.id}`);
       else if (response.data.initialSnapshot?.messages?.length) {
         const { messages, digest } = response.data.initialSnapshot;
         provisionalTranscripts.add(messages);
         if (digest) provisionalTranscriptDigests.set(messages, digest);
         cacheMessagesForTab(tab.id, messages, `${tab.id}|${session.id}`);
+        // Clear openingSession before switchTab renders so the happy path runs
+        // a single sidebar projection instead of three back-to-back redraws.
+        if (willSwitch) openingSession = null;
         void switchTab(tab.id).catch(error => {
           addEvent(`Could not refresh saved session: ${error.message || error}`, "error");
         });
@@ -19508,8 +19513,10 @@ async function resumeSavedSession(session, { unsettle = false } = {}) {
     addEvent(`Could not open saved session: ${error.message || error}`, "error");
     void refreshSavedSessions();
   } finally {
-    openingSession = null;
-    scheduleTabsRender();
+    if (openingSession !== null) {
+      openingSession = null;
+      scheduleTabsRender();
+    }
   }
 }
 
@@ -48883,12 +48890,37 @@ function reportRefreshFailures(results, prefix = "") {
 async function refreshAll(tabContext = activeTabContext()) {
   if (!tabContext.tabId) return;
   noteRecentFullRefresh();
+  const hasProvisionalTranscript = provisionalTranscripts.has(latestMessages) && latestMessages.length > 0;
   // Prioritize critical tab state and transcript messages ahead of supplemental
   // catalog/panel refreshes so HTTP/1.1 connection limits do not delay rendering.
-  const criticalResults = await Promise.allSettled([
-    refreshState(tabContext),
-    refreshMessages(tabContext),
-  ]);
+  // When a provisional saved transcript is already displayed, only state needs
+  // to finish before supplemental controls (models, stats, workspace) refresh.
+  const statePromise = refreshState(tabContext);
+  const messagesPromise = refreshMessages(tabContext);
+  if (hasProvisionalTranscript) {
+    // Capture messagesPromise settlement up front so switching tabs before
+    // refreshState completes never leaves an unhandled rejection.
+    const settledMessagesPromise = messagesPromise.then(
+      (value) => ({ status: "fulfilled", value }),
+      (reason) => ({ status: "rejected", reason }),
+    );
+    const [stateResult] = await Promise.allSettled([statePromise]);
+    runDeferredStartupTasksOnce();
+    if (!isCurrentTabContext(tabContext)) return;
+    reportRefreshFailures([stateResult]);
+    const [messagesResult, supplementalResults] = await Promise.all([
+      settledMessagesPromise,
+      Promise.allSettled([
+        activityIntercom.refreshSummaries(projectTargetFromContext(tabContext)),
+        ...supplementalRefreshRequests(tabContext),
+      ]),
+    ]);
+    if (!isCurrentTabContext(tabContext)) return;
+    reportRefreshFailures([messagesResult, ...supplementalResults]);
+    resumeGitWorkflowForActiveTab(tabContext);
+    return;
+  }
+  const criticalResults = await Promise.allSettled([statePromise, messagesPromise]);
   runDeferredStartupTasksOnce();
   if (!isCurrentTabContext(tabContext)) return;
   reportRefreshFailures(criticalResults);

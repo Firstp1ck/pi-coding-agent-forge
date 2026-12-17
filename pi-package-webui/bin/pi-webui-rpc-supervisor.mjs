@@ -97,6 +97,10 @@ function publicError(error) {
   return String(error?.message || error || "Supervisor operation failed").replace(/(?:token|secret|password)=[^\s]+/gi, "$1=[redacted]");
 }
 
+function tabUnavailableError(message) {
+  return Object.assign(new Error(message), { code: "RPC_SUPERVISOR_TAB_UNAVAILABLE" });
+}
+
 function exitPromise(child, timeoutMs = CHILD_STOP_GRACE_MS) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise((resolve) => {
@@ -507,7 +511,7 @@ class SupervisorHost {
     const tab = this.requireTab(tabId);
     const previous = tab.mutationTail || Promise.resolve();
     const result = previous.catch(() => {}).then(async () => {
-      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw new Error(`Managed tab is no longer available: ${tabId}`);
+      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw tabUnavailableError(`Managed tab is no longer available: ${tabId}`);
       if (this.updateParticipant && !updateRestart) await assertEffectAdmission(this.updateStateRoot, this.updateParticipant.canonicalRoots);
       return operation();
     });
@@ -520,7 +524,7 @@ class SupervisorHost {
     const previous = tab.mutationTail || Promise.resolve();
     let response;
     const admission = previous.catch(() => {}).then(async () => {
-      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw new Error(`Managed tab is no longer available: ${tabId}`);
+      if (this.tabs.get(tabId) !== tab || tab.startupOwner?.status === "cancelling") throw tabUnavailableError(`Managed tab is no longer available: ${tabId}`);
       if (this.updateParticipant && !readOnly) await assertEffectAdmission(this.updateStateRoot, this.updateParticipant.canonicalRoots);
       // command() registers the pending response and writes to stdin
       // synchronously before returning its response promise. Release the FIFO
@@ -639,7 +643,7 @@ class SupervisorHost {
 
   requireTab(tabId) {
     const tab = this.tabs.get(tabId);
-    if (!tab) throw new Error(`Managed tab not found: ${tabId}`);
+    if (!tab) throw tabUnavailableError(`Managed tab not found: ${tabId}`);
     return tab;
   }
 

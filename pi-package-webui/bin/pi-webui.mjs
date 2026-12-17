@@ -5814,15 +5814,24 @@ function supervisedTabMetadata(tab, { cwd = tab.cwd, prompt = tab.prompt, worksp
   };
 }
 
+function isExpectedClosedTabMetadataError(tab, error) {
+  if (!tab?.closing && tabs.get(tab?.id) === tab) return false;
+  if (error?.code === "RPC_SUPERVISOR_TAB_UNAVAILABLE") return true;
+  // Keep compatibility with an already-running supervisor from before a restart.
+  return /^Managed tab (?:is no longer available|not found): /.test(String(error?.message || ""));
+}
+
 function scheduleSupervisorMetadataUpdate(tab) {
   if (!(tab?.rpc instanceof SupervisorPiRpcProcess)) return;
   if (tab.cwdChangeInProgress) return;
+  if (tab.closing) return;
   if (tab.supervisorMetadataUpdateQueued) return;
   tab.supervisorMetadataUpdateQueued = true;
   queueMicrotask(() => {
     tab.supervisorMetadataUpdateQueued = false;
-    if (!(tab.rpc instanceof SupervisorPiRpcProcess) || !tabs.has(tab.id)) return;
+    if (!(tab.rpc instanceof SupervisorPiRpcProcess) || tab.closing || tabs.get(tab.id) !== tab) return;
     void tab.rpc.updateMetadata(supervisedTabMetadata(tab)).catch((error) => {
+      if (isExpectedClosedTabMetadataError(tab, error)) return;
       console.warn(`failed to update managed Pi tab metadata: ${sanitizeError(error)}`);
     });
   });
@@ -7034,9 +7043,9 @@ function defaultTabTitle(tabIndex) {
   return `Thread ${tabIndex}`;
 }
 
-async function primeTabRpc(tab, { strict = false } = {}) {
+async function primeTabRpcWithTimeout(tab, { strict = false, timeoutMs = 15_000 } = {}) {
   try {
-    const response = await tab.rpc.send({ type: "get_state" }, strict ? 15_000 : 1500);
+    const response = await tab.rpc.send({ type: "get_state" }, timeoutMs);
     if (strict && response.success === false) throw new Error(response.error || "Pi state is unavailable");
     if (response.success !== false) {
       rememberTabState(tab, response.data);
@@ -7046,6 +7055,10 @@ async function primeTabRpc(tab, { strict = false } = {}) {
   } catch (error) {
     if (strict || !/Timed out waiting for RPC response/i.test(sanitizeError(error))) throw error;
   }
+}
+
+async function primeTabRpc(tab, { strict = false } = {}) {
+  return primeTabRpcWithTimeout(tab, { strict, timeoutMs: strict ? 15_000 : 1500 });
 }
 
 const TAB_MESSAGES_CACHE_MAX_TABS = 8;
@@ -7263,9 +7276,12 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
       await rpc.start();
     }
     tab.prompt = launch.prompt;
-    if (deferPrime && sessionFile && identity.workspaceKind !== "no-project") {
+    if (deferPrime && sessionFile && !freshNoProject) {
       if (!tab.rpc.isRunning()) throw new Error("Pi RPC process exited during startup");
-      tab.startupPrime = primeTabRpc(tab).catch(error => {
+      // Background priming runs off the open-response path, so give real Pi
+      // boots enough headroom for /api/state to reuse this probe instead of
+      // timing out at 1.5 s and issuing a duplicate get_state RPC.
+      tab.startupPrime = primeTabRpcWithTimeout(tab, { timeoutMs: 15_000 }).catch(error => {
         console.warn(`Failed to prime saved session: ${sanitizeError(error)}`);
       }).finally(() => { tab.startupPrime = null; });
     } else {
