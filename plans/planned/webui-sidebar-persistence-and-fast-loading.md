@@ -10,6 +10,20 @@ The remaining costs include starting Pi on Unsettle, serial history requests, un
 
 The user chose to preserve each verified legacy field, accept the first choice for a missing field, show current state and offer retry on a conflict, and open a separate thread for both ways of starting a new conversation. Desktop and authorized remote clients on the same WebUI server share the active workspace's conversation pins, pin order and placement. Each browser keeps its own drafts, draft titles and pins, selection, scroll, composer text and section expansion per workspace. An incoming sidebar edit must never focus a row, switch threads or start Pi.
 
+## Fix identity and recovery before extending the sidebar
+
+The architecture review at `5218853a` found three ways to lose or misplace work. Resume could attach the wrong draft, repeated switches could exhaust browser storage, and a failed switch could block every later Save and Load. Finish the independent changes already in progress, then reproduce these cases on the integrated branch. Pause new callers until the following checks pass and the fixes have independent review.
+
+1. **Verify Resume once.** Both the sidebar and the Resume picker use one operation that holds the canonical path reservation. It verifies the file and conversation ID, checks the identity of any live or pending owner, and decides whether to reuse or launch. It records the verified choice once and returns the tab and any eligible snapshot. A request body, a matching path or a pending launch alone cannot establish identity. Keep the snapshot tied to the verified launch even when priming finishes quickly. Replace open A's file with B at the same path and request B. Reject the mismatch without changing either conversation's choices, exposing its text or rebinding its composer. Also test simultaneous matching and conflicting opens, file replacement during preparation, and fast and slow priming through both entry points.
+
+2. **Keep one copy of each unchanged draft version.** The browser draft store owns retention. Link each working copy, saved revision and recoverable activation to the correct version. Preserve distinct edits, including late writes from a second pane. Sending or discarding a version must still retire its copies. Alternate named A and B beyond 48 departures from A with one unchanged composer. Check that repeated copies no longer consume the recovery allowance, then edit the text and reload from fresh storage. Verify the new text survives, the named snapshot stays intact and a late edit still belongs to the right activation. Keep the existing limits and the visible recovery path for genuinely full storage.
+
+3. **Recover a failed switch before accepting another one.** One coordinator owns staging, commit, recovery and the status reported to clients. On an uncertain write, reconcile the durable switch ID and active revision before deciding which workspace to show. Use the same recovery rules after restart. Preserve the outgoing changes and any selected automatic draft. Never repeat a confirmed stop or launch. If storage is still unavailable, show a recoverable error and prevent destructive retries. Inject a failed rename just before commit with zero tabs and dirty local drafts, then with stopped members. Test a lost success response too. Save and Load must work after recovery, both with and without restarting.
+
+4. **Accept browser context before changing the UI.** Use one decision for boot, catalog, workspace and activation across tab snapshots, stream events, health checks and mutation responses. Apply it before changing selection, retiring tabs, capturing drafts or cancelling queued work. Retain per-record revision checks. Deliver an old health response after a newer boot's tab list, then retry. Deliver late events and replies from the first A after switching A → B → A. The current workspace must remain editable and keep its drafts and selection.
+
+Keep the server sidebar store, history cache, revision events and private browser drafts. Preserve compatibility. Defer broader file moves and replacement of source-sliced tests until these behaviors are stable. Resume the remaining checklist with Neon implementing and Sol reviewing. Leave the pull request unmerged.
+
 ## Workspace boundaries
 
 Each workspace owns its sidebar. Saving or switching captures all Unsettled threads, including saved threads without a running terminal, all pins in order, and the browser's drafts. Include Working and pending input in the outgoing active set. Membership follows the workspace even when two workspaces use the same project folder.
@@ -41,7 +55,7 @@ Derive sidebar eligibility on the server separately from history availability. B
 
 ## Implementation and acceptance checklist
 
-Start with workspace membership, draft recovery and switching (§7a–c), including the identity and persistence work they depend on (§4–5). Establish the workspace boundary before connecting shared sidebar actions. Follow with the history and startup changes (§1–3), server lifecycle and thread creation (§4–7), browser migration and synchronization (§8–10), then integrated verification and delivery (§11–12). Each stage includes its own regression tests.
+Finish the identity and recovery checks above first. Then complete the remaining thread creation, mobile and synchronization work against the same workspace boundaries, followed by integrated verification and delivery (§11–12). Each change includes regression tests.
 
 ### 1. Validate the history cache
 
