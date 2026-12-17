@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, open, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -908,4 +908,146 @@ test("warm() handoff detects externally added and removed sessions in flat and p
   const projAfterRm = await projHistory.list();
   assert.deepEqual(projAfterRm.map((entry) => entry.id), ["proj-1"]);
   assert.deepEqual(projScans, [], "removing a file does not rescan remaining unchanged file");
+});
+
+test("resumeSaved guards pending joins, rechecks disk after awaits and before spawn, and coalesces matching opens", async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "webui-history-resume-race-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "shared.jsonl");
+  const writeSession = async (id, extraLines = []) => {
+    const lines = [
+      { type: "session", version: 3, id, cwd: root, timestamp: new Date().toISOString() },
+      { type: "message", id: `${id}-u1`, parentId: null, timestamp: new Date().toISOString(), message: { role: "user", content: `Prompt ${id}` } },
+      ...extraLines,
+    ];
+    await writeFile(`${file}.tmp`, `${lines.map((item) => JSON.stringify(item)).join("\n")}\n`);
+    await rename(`${file}.tmp`, file);
+  };
+
+  // 1. Mismatched concurrent open during prepareSnapshot + atomic file swap (sidebar-pending-probe scenario).
+  const starts = [];
+  const opened = [];
+  let releasePrep;
+  let prepReached;
+  const history = createSessionHistory({
+    root,
+    customDir: root,
+    findOpen: (p) => opened.find((tab) => tab.sessionFile === p) || null,
+    resume: (entry, { beforeLaunch }) => {
+      beforeLaunch?.();
+      starts.push(entry.id);
+      const tab = { id: `tab-${entry.id}`, sessionFile: entry.path, sessionId: entry.id };
+      opened.push(tab);
+      return tab;
+    },
+  });
+
+  await writeSession("A");
+  await history.list();
+  const prepPromise = new Promise((resolve) => { prepReached = resolve; });
+  const holdPromise = new Promise((resolve) => { releasePrep = resolve; });
+  const openA = history.open({ sessionPath: file, sessionId: "A" }, async () => {
+    prepReached();
+    await holdPromise;
+  });
+  await prepPromise;
+
+  await writeSession("B");
+  history.invalidate([file]);
+  await history.list();
+
+  // Both sidebar request for B and legacy path-only picker request (reads B on disk) must reject 409 without joining A.
+  await assert.rejects(history.open({ sessionPath: file, sessionId: "B" }), { statusCode: 409 });
+  await assert.rejects(history.resumeSaved({ sessionPath: file, requireCatalog: false, source: "picker" }), { statusCode: 409 });
+
+  releasePrep();
+  await assert.rejects(openA, { statusCode: 409 });
+  assert.deepEqual(starts, [], "neither stale A nor conflicting B should launch during replacement race");
+
+  // Once the failed reservation clears, opening B succeeds cleanly.
+  const launchedB = await history.resumeSaved({ sessionPath: file, sessionId: "B", requireCatalog: true, source: "sidebar" });
+  assert.equal(launchedB.launched, true);
+  assert.equal(launchedB.tab.sessionId, "B");
+  assert.deepEqual(starts, ["B"]);
+
+  // Live owner mismatch: B is live, replace disk with C, reject both sidebar C and path-only picker without launching.
+  await writeSession("C");
+  history.invalidate([file]);
+  await history.list();
+  await assert.rejects(history.open({ sessionPath: file, sessionId: "C" }), { statusCode: 409 });
+  await assert.rejects(history.resumeSaved({ sessionPath: file, requireCatalog: false, source: "picker" }), { statusCode: 409 });
+  assert.deepEqual(starts, ["B"]);
+
+  // 2. Matching concurrent opens (sidebar + legacy path-only picker) launch once; only initiator gets snapshot.
+  opened.length = 0;
+  starts.length = 0;
+  let releaseMatch;
+  let matchReached;
+  const matchReady = new Promise((resolve) => { matchReached = resolve; });
+  const matchHold = new Promise((resolve) => { releaseMatch = resolve; });
+  const firstC = history.resumeSaved({
+    sessionPath: file,
+    sessionId: "C",
+    requireCatalog: true,
+    source: "sidebar",
+    prepareSnapshot: async () => {
+      matchReached();
+      await matchHold;
+      return { messages: [{ role: "user", content: "Prompt C" }] };
+    },
+  });
+  await matchReady;
+  const secondC = history.resumeSaved({
+    sessionPath: file,
+    sessionId: "C",
+    requireCatalog: true,
+    source: "sidebar",
+    prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Should not run" }] }),
+  });
+  const thirdPickerC = history.resumeSaved({
+    sessionPath: file,
+    requireCatalog: false,
+    source: "picker",
+    prepareSnapshot: async () => ({ messages: [{ role: "user", content: "Should not run" }] }),
+  });
+  releaseMatch();
+  const [res1, res2, res3] = await Promise.all([firstC, secondC, thirdPickerC]);
+  assert.deepEqual(starts, ["C"], "matching concurrent sidebar and picker opens must launch once");
+  assert.equal(res1.tab, res2.tab);
+  assert.equal(res1.tab, res3.tab);
+  assert.equal(res1.launched, true);
+  assert.equal(res1.snapshotMessages?.length, 1);
+  assert.equal(res2.launched, false);
+  assert.equal(res2.snapshotMessages, null);
+  assert.equal(res3.launched, false);
+  assert.equal(res3.snapshotMessages, null);
+
+  // 3. Generic unverified openOnce holding the reservation blocks verified resumeSaved with 409.
+  opened.length = 0;
+  let releaseGeneric;
+  const genericPromise = history.openOnce(file, () => new Promise((resolve) => { releaseGeneric = resolve; }));
+  await assert.rejects(history.resumeSaved({ sessionPath: file, sessionId: "C", requireCatalog: true }), { statusCode: 409 });
+  releaseGeneric({ id: "generic-tab", sessionFile: file });
+  await genericPromise;
+
+  // 4. Synchronous pre-spawn beforeLaunch guard catches a replacement right before child spawn.
+  opened.length = 0;
+  starts.length = 0;
+  const historyWithLateSwap = createSessionHistory({
+    root,
+    customDir: root,
+    findOpen: () => null,
+    resume: async (entry, { beforeLaunch }) => {
+      await writeSession("D");
+      beforeLaunch();
+      starts.push(entry.id);
+      return { id: `tab-${entry.id}`, sessionFile: entry.path, sessionId: entry.id };
+    },
+  });
+  await historyWithLateSwap.list();
+  await assert.rejects(
+    historyWithLateSwap.resumeSaved({ sessionPath: file, sessionId: "C", requireCatalog: true }),
+    { statusCode: 409 },
+  );
+  assert.deepEqual(starts, [], "synchronous beforeLaunch must abort before spawn when file changes after prep");
 });

@@ -1,0 +1,445 @@
+import assert from "node:assert/strict";
+import { readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+import { startSessionServer } from "./fixtures/settled-session-server.mjs";
+
+const packageRoot = fileURLToPath(new URL("../", import.meta.url));
+const appSource = await readFile(path.join(packageRoot, "public", "app.js"), "utf8");
+
+function extractFunction(source, name) {
+  const match = new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`).exec(source);
+  assert.ok(match, `missing function ${name} in public/app.js`);
+  const start = match.index;
+  // Walk past the parameter list (which may contain destructuring braces) to find the body `{`.
+  let parenDepth = 0;
+  let paramEnd = -1;
+  for (let i = source.indexOf("(", start); i < source.length; i += 1) {
+    if (source[i] === "(") parenDepth += 1;
+    else if (source[i] === ")") {
+      parenDepth -= 1;
+      if (parenDepth === 0) { paramEnd = i; break; }
+    }
+  }
+  assert.ok(paramEnd > start, `unterminated parameter list for ${name}`);
+  const openBrace = source.indexOf("{", paramEnd);
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let escaped = false;
+  for (let i = openBrace; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") { inBlockComment = false; i += 1; }
+      continue;
+    }
+    if (escaped) { escaped = false; continue; }
+    if (inSingle) {
+      if (ch === "\\") escaped = true;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === "\\") escaped = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inTemplate) {
+      if (ch === "\\") escaped = true;
+      else if (ch === "`") inTemplate = false;
+      continue;
+    }
+    if (ch === "/" && next === "/") { inLineComment = true; i += 1; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i += 1; continue; }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === "`") { inTemplate = true; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`unterminated function ${name}`);
+}
+
+function makeSampleSession({ id, cwd, turns = 2, name }) {
+  const baseMs = Date.UTC(2026, 6, 10, 12, 0, 0);
+  const lines = [{ type: "session", version: 3, id, timestamp: new Date(baseMs).toISOString(), cwd }];
+  let parentId = null;
+  for (let i = 0; i < turns; i += 1) {
+    const u = `${id}-u-${i}`;
+    const a = `${id}-a-${i}`;
+    lines.push({
+      type: "message",
+      id: u,
+      parentId,
+      timestamp: new Date(baseMs + i * 60_000).toISOString(),
+      message: { role: "user", content: `${id} prompt ${i + 1}`, timestamp: baseMs + i * 60_000 },
+    });
+    lines.push({
+      type: "message",
+      id: a,
+      parentId: u,
+      timestamp: new Date(baseMs + i * 60_000 + 5_000).toISOString(),
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: `${id} answer ${i + 1}` }],
+        api: "openai-responses",
+        provider: "openai",
+        model: "gpt-5",
+        usage: { input: 5, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 10, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+        stopReason: "stop",
+        timestamp: baseMs + i * 60_000 + 5_000,
+      },
+    });
+    parentId = a;
+  }
+  if (name) {
+    lines.push({
+      type: "session_info",
+      id: `${id}-info`,
+      parentId,
+      timestamp: new Date(baseMs + turns * 60_000).toISOString(),
+      name,
+    });
+  }
+  return `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`;
+}
+
+async function atomicWrite(file, content) {
+  const tmp = `${file}.tmp`;
+  await writeFile(tmp, content, "utf8");
+  await rename(tmp, file);
+}
+
+test("real Pi HTTP Resume rejects replaced file at open path across sidebar, picker with sessionId, and legacy path-only picker without relabeling or mutating choices", { timeout: 120_000 }, async (t) => {
+  const srv = await startSessionServer();
+  t.after(srv.close);
+
+  const getTabs = async () => (await srv.jsonFetch("/api/tabs")).json.data;
+  const sourceTabId = (await getTabs()).tabs[0].id;
+
+  for (const mode of ["sidebar", "picker"]) {
+    const file = path.join(srv.sessions, `${mode}-swap.jsonl`);
+    const idA = `${mode}-A`;
+    const idB = `${mode}-B`;
+    const route = mode === "sidebar"
+      ? "/api/tabs/history"
+      : `/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`;
+
+    const writeAndList = async (id) => {
+      await atomicWrite(file, makeSampleSession({ id, cwd: srv.project, turns: 2, name: `Thread ${id}` }));
+      const listed = (await srv.jsonFetch("/api/tabs/history")).json.data.sessions.find((s) => s.path === file);
+      assert.equal(listed?.id, id);
+    };
+
+    await writeAndList(idA);
+    const initial = await srv.jsonFetch(route, {
+      method: "POST",
+      body: { sessionPath: file, sessionId: idA, includeSnapshot: true },
+    });
+    assert.equal(initial.status, 200, JSON.stringify(initial.json));
+    const liveTabId = initial.json.data.tab.id;
+    assert.equal(initial.json.data.tab.organizationTarget?.sessionId, idA);
+    assert.equal(initial.json.data.initialSnapshot?.messages?.length, 4, `${mode} fresh open must include initialSnapshot`);
+    assert.match(initial.json.data.initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+
+    // Wait for real Pi priming and pin A so we can prove choices survive unchanged.
+    const stateBefore = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(liveTabId)}`);
+    assert.equal(stateBefore.status, 200);
+    assert.equal(stateBefore.json.data.sessionId, idA);
+
+    const tabsBeforePin = await getTabs();
+    const orgBeforePin = tabsBeforePin.organization;
+    const pinRes = await srv.jsonFetch("/api/session-organization", {
+      method: "PUT",
+      body: {
+        boot: orgBeforePin.boot,
+        catalogId: orgBeforePin.catalogId,
+        workspaceId: orgBeforePin.workspaceId,
+        activationGeneration: orgBeforePin.activationGeneration,
+        actions: [{
+          action: "pin",
+          target: { kind: "saved", path: file, sessionId: idA },
+          expectedRevision: 1,
+        }],
+      },
+    });
+    assert.equal(pinRes.status, 200, JSON.stringify(pinRes.json));
+
+    const tabsBeforeSwap = await getTabs();
+    const revBeforeSwap = tabsBeforeSwap.organization.revision;
+    const tabCountBeforeSwap = tabsBeforeSwap.tabs.length;
+
+    // Atomically replace A's file with B and refresh history so catalog advertises B.
+    await writeAndList(idB);
+
+    // 1. Request B on the mode's route with explicit sessionId -> must reject 409.
+    const swappedExplicit = await srv.jsonFetch(route, {
+      method: "POST",
+      body: { sessionPath: file, sessionId: idB, includeSnapshot: true },
+    });
+    assert.equal(swappedExplicit.status, 409, `${mode} explicit B must reject 409, got ${JSON.stringify(swappedExplicit.json)}`);
+    assert.equal(swappedExplicit.json.data?.initialSnapshot, undefined);
+
+    // 2. Legacy path-only picker request (no sessionId) reads disk header B and must also reject 409.
+    const swappedLegacyPicker = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, {
+      method: "POST",
+      body: { sessionPath: file, includeSnapshot: true },
+    });
+    assert.equal(swappedLegacyPicker.status, 409, `${mode} legacy path-only picker must reject 409, got ${JSON.stringify(swappedLegacyPicker.json)}`);
+
+    // Verify live tab A, advertised organizationTarget, org revision, pin/placement, and tab count are all untouched.
+    const stateAfter = await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(liveTabId)}`);
+    assert.equal(stateAfter.json.data.sessionId, idA);
+    const tabsAfterSwap = await getTabs();
+    assert.equal(tabsAfterSwap.tabs.length, tabCountBeforeSwap);
+    assert.equal(tabsAfterSwap.tabs.find((tab) => tab.id === liveTabId)?.organizationTarget?.sessionId, idA);
+    assert.equal(tabsAfterSwap.organization.revision, revBeforeSwap);
+
+    // Restore A on disk -> reusing A succeeds without snapshot and preserves A's pin & revision.
+    await writeAndList(idA);
+    const reusedA = await srv.jsonFetch(route, {
+      method: "POST",
+      body: { sessionPath: file, sessionId: idA, includeSnapshot: true },
+    });
+    assert.equal(reusedA.status, 200, JSON.stringify(reusedA.json));
+    assert.equal(reusedA.json.data.tab.id, liveTabId);
+    assert.equal(reusedA.json.data.initialSnapshot, undefined, "reusing live A must omit initialSnapshot");
+    const orgSnap = (await srv.jsonFetch("/api/session-organization")).json.data;
+    assert.equal(orgSnap.revision, revBeforeSwap);
+    const recA = orgSnap.records.find((r) => r.sessionId === idA);
+    assert.ok(recA?.pinOrder >= 1, "A's pin must remain intact");
+    assert.equal(orgSnap.records.some((r) => r.sessionId === idB), false, "B must never receive organization choices");
+  }
+});
+
+test("real Pi HTTP Resume avoids SessionManager.open on bad files, enforces missing folder/symlink guards, and coalesces concurrent matching opens", { timeout: 120_000 }, async (t) => {
+  const srv = await startSessionServer();
+  t.after(srv.close);
+
+  const getTabs = async () => (await srv.jsonFetch("/api/tabs")).json.data;
+  const sourceTabId = (await getTabs()).tabs[0].id;
+  const initialCount = (await getTabs()).tabs.length;
+
+  // 1. Corrupt/bad session file on /api/switch-session must fail 409 read-only without rewriting disk.
+  const badFile = path.join(srv.sessions, "corrupt-picker.jsonl");
+  const badBytes = "not valid jsonl header\n";
+  await writeFile(badFile, badBytes, "utf8");
+  const badRes = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, {
+    method: "POST",
+    body: { sessionPath: badFile, includeSnapshot: true },
+  });
+  assert.equal(badRes.status, 409, JSON.stringify(badRes.json));
+  assert.equal(await readFile(badFile, "utf8"), badBytes, "bad file must remain untouched (no speculative SessionManager.open)");
+
+  // 2. Missing working folder on /api/switch-session must fail 404 without launching Pi.
+  const missingCwdFile = path.join(srv.sessions, "missing-cwd.jsonl");
+  await writeFile(missingCwdFile, makeSampleSession({ id: "missing-cwd", cwd: path.join(srv.root, "nonexistent-folder"), turns: 1 }));
+  const missingCwdRes = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, {
+    method: "POST",
+    body: { sessionPath: missingCwdFile, sessionId: "missing-cwd", includeSnapshot: true },
+  });
+  assert.equal(missingCwdRes.status, 404, JSON.stringify(missingCwdRes.json));
+  assert.match(missingCwdRes.json.error || "", /working folder/i);
+
+  // 3. Symlinked .jsonl file inside session dir must fail 403 on picker.
+  const realFile = path.join(srv.sessions, "real-target.jsonl");
+  const linkFile = path.join(srv.sessions, "link-target.jsonl");
+  await writeFile(realFile, makeSampleSession({ id: "real-target", cwd: srv.project, turns: 1 }));
+  await symlink(realFile, linkFile);
+  const linkRes = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, {
+    method: "POST",
+    body: { sessionPath: linkFile, sessionId: "real-target", includeSnapshot: true },
+  });
+  assert.equal(linkRes.status, 403, JSON.stringify(linkRes.json));
+
+  // Confirm none of the rejected requests created tabs.
+  assert.equal((await getTabs()).tabs.length, initialCount);
+
+  // 4. Concurrent matching sidebar + picker opens launch ONCE and share one tab.
+  const concurrentFile = path.join(srv.sessions, "concurrent-match.jsonl");
+  await writeFile(concurrentFile, makeSampleSession({ id: "concurrent-match", cwd: srv.project, turns: 2 }));
+  await srv.jsonFetch("/api/tabs/history");
+
+  const [sideRes, pickRes] = await Promise.all([
+    srv.jsonFetch("/api/tabs/history", {
+      method: "POST",
+      body: { sessionPath: concurrentFile, sessionId: "concurrent-match", includeSnapshot: true },
+    }),
+    srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(sourceTabId)}`, {
+      method: "POST",
+      body: { sessionPath: concurrentFile, sessionId: "concurrent-match", includeSnapshot: true },
+    }),
+  ]);
+  assert.equal(sideRes.status, 200, JSON.stringify(sideRes.json));
+  assert.equal(pickRes.status, 200, JSON.stringify(pickRes.json));
+  assert.equal(sideRes.json.data.tab.id, pickRes.json.data.tab.id, "matching concurrent sidebar and picker requests must share one tab");
+  assert.equal((await getTabs()).tabs.length, initialCount + 1, "matching concurrent opens must launch only one Pi tab");
+  const snapshotCount = [sideRes.json.data.initialSnapshot, pickRes.json.data.initialSnapshot].filter(Boolean).length;
+  assert.equal(snapshotCount, 1, "exactly the single fresh launch initiator should receive initialSnapshot");
+  await rm(linkFile, { force: true });
+});
+
+test("app.js Pi picker sends sessionId, OMP picker omits it, and both picker and sidebar reject mismatched organizationTarget before switching or caching", async () => {
+  const pickerSource = extractFunction(appSource, "openNativeResumeSelector");
+  const sidebarSource = extractFunction(appSource, "resumeSavedSession");
+
+  const runPickerCase = async ({ agentBackend, switchResponse, shared = true }) => {
+    const requests = [];
+    const actions = new Map();
+    const errors = [];
+    const switched = [];
+    const synced = [];
+    const cached = [];
+    let closedDialog = false;
+    let orgRefreshes = 0;
+    let onSelectCallback = null;
+
+    const ctx = {
+      agentBackend,
+      elements: {
+        nativeCommandSearch: { value: "", oninput: null },
+        nativeCommandActions: { replaceChildren() { actions.clear(); } },
+        nativeCommandBody: { replaceChildren() {} },
+      },
+      openNativeCommandDialog() {},
+      renderNativeLoading() {},
+      setNativeCommandError(msg) { if (msg) errors.push(msg); },
+      closeNativeCommandDialog() { closedDialog = true; },
+      addNativeCommandAction(label, handler) {
+        const btn = { label, handler, disabled: false };
+        actions.set(label, btn);
+        return btn;
+      },
+      renderNativeSelectorItems(items, opts) {
+        onSelectCallback = () => opts.onSelect(items[0]);
+      },
+      formatRelativeDate: () => "just now",
+      isSidebarOrganizationShared: () => shared,
+      sessionOrganizationSync: { refresh: () => { orgRefreshes += 1; return Promise.resolve(); } },
+      provisionalTranscripts: new Set(),
+      provisionalTranscriptDigests: new WeakMap(),
+      cacheMessagesForTab(tabId, messages, key) { cached.push({ tabId, messages, key }); },
+      syncResponseTabs(res) { synced.push(res); return res.data?.tab || null; },
+      async switchTab(id) { switched.push(id); },
+      async refreshAll() {},
+      addTransientMessage() {},
+      async nativeCommandApi(url, opts) {
+        requests.push({ url, opts });
+        if (url.startsWith("/api/sessions")) {
+          return {
+            ok: true,
+            data: {
+              sessions: [{ path: "/sessions/shared.jsonl", id: "sess-B", name: "Session B", cwd: "/proj", messageCount: 2 }],
+            },
+          };
+        }
+        return switchResponse;
+      },
+    };
+    vm.runInNewContext(`${pickerSource}; this.openNativeResumeSelector = openNativeResumeSelector;`, ctx);
+    await ctx.openNativeResumeSelector("current");
+    onSelectCallback();
+    await actions.get("Resume").handler();
+    return { requests, errors, switched, synced, cached, closedDialog, orgRefreshes };
+  };
+
+  // 1. Pi picker sends selected session.id and switches on matching verified target.
+  const piOk = await runPickerCase({
+    agentBackend: "pi",
+    switchResponse: {
+      ok: true,
+      data: {
+        tab: { id: "tab-B", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-B" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Hi B" }], digest: "d".repeat(64) },
+      },
+    },
+  });
+  const piPost = piOk.requests.find((r) => r.url === "/api/switch-session");
+  assert.deepEqual({ ...piPost.opts.body }, { sessionPath: "/sessions/shared.jsonl", sessionId: "sess-B", includeSnapshot: true });
+  assert.deepEqual(piOk.switched, ["tab-B"]);
+  assert.equal(piOk.cached.length, 1);
+  assert.equal(piOk.orgRefreshes, 1);
+
+  // 2. OMP picker omits sessionId.
+  const ompOk = await runPickerCase({
+    agentBackend: "omp",
+    shared: false,
+    switchResponse: { ok: true, data: { tab: { id: "tab-omp" } } },
+  });
+  const ompPost = ompOk.requests.find((r) => r.url === "/api/switch-session");
+  assert.deepEqual({ ...ompPost.opts.body }, { sessionPath: "/sessions/shared.jsonl", includeSnapshot: true });
+  assert.deepEqual(ompOk.switched, ["tab-omp"]);
+
+  // 3. Pi picker rejects mismatched organizationTarget without syncing, caching snapshot, closing dialog, or switching tabs.
+  const piMismatch = await runPickerCase({
+    agentBackend: "pi",
+    switchResponse: {
+      ok: true,
+      data: {
+        tab: { id: "tab-A", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-A" } },
+        initialSnapshot: { messages: [{ role: "user", content: "Wrong A" }], digest: "a".repeat(64) },
+      },
+    },
+  });
+  assert.equal(piMismatch.switched.length, 0);
+  assert.equal(piMismatch.synced.length, 0);
+  assert.equal(piMismatch.cached.length, 0);
+  assert.equal(piMismatch.closedDialog, false);
+  assert.match(piMismatch.errors[0] || "", /changed/i);
+
+  // 4. Sidebar resumeSavedSession rejects mismatched organizationTarget without applying metadata, caching, or switching tabs.
+  const sideEvents = [];
+  const sideApplied = [];
+  const sideCached = [];
+  const sideSwitched = [];
+  let sideRefreshed = 0;
+  const sideCtx = {
+    openingSession: null,
+    draftNavigationRevision: 1,
+    historyBoot: "boot-1",
+    activeTabId: "tab-other",
+    themeCustomizerState: null,
+    activeTabContext: () => ({ tabId: "tab-other" }),
+    isCurrentTabContext: () => true,
+    isSidebarOrganizationShared: () => true,
+    workspaceContextOwnershipKey: () => "ctx-1",
+    scheduleTabsRender() {},
+    applyTabMetadata(t) { sideApplied.push(t); },
+    sessionOrganizationSync: { refresh: () => Promise.resolve() },
+    provisionalTranscripts: new Set(),
+    provisionalTranscriptDigests: new WeakMap(),
+    cacheMessagesForTab(id, m) { sideCached.push({ id, m }); },
+    async switchTab(id) { sideSwitched.push(id); },
+    addEvent(msg, level) { sideEvents.push({ msg, level }); },
+    refreshSavedSessions() { sideRefreshed += 1; return Promise.resolve(); },
+    async api() {
+      return {
+        ok: true,
+        data: {
+          tab: { id: "tab-A", organizationTarget: { kind: "saved", path: "/sessions/shared.jsonl", sessionId: "sess-A" } },
+          initialSnapshot: { messages: [{ role: "user", content: "Wrong A" }], digest: "a".repeat(64) },
+        },
+      };
+    },
+  };
+  vm.runInNewContext(`${sidebarSource}; this.resumeSavedSession = resumeSavedSession;`, sideCtx);
+  await sideCtx.resumeSavedSession({ path: "/sessions/shared.jsonl", id: "sess-B" });
+  assert.equal(sideApplied.length, 0);
+  assert.equal(sideCached.length, 0);
+  assert.equal(sideSwitched.length, 0);
+  assert.equal(sideRefreshed, 1);
+  assert.match(sideEvents[0]?.msg || "", /changed/i);
+});

@@ -341,3 +341,63 @@ test("saved no-project open, Unsettle, and >1.5s Pi boot defer priming without d
   const addedGetStates = loggedAfter.filter((entry) => entry.direction === "command" && entry.type === "get_state").length - getStatesBefore;
   assert.equal(addedGetStates, 2, `deferred startupPrime must not time out at 1.5s and trigger duplicate get_state (saw ${addedGetStates} for 2 tabs)`);
 });
+
+test("fast and slow priming both preserve initialSnapshot on verified fresh launch for sidebar and picker, and omit it on reuse", async (t) => {
+  for (const startupDelayMs of [0, 220]) {
+    const srv = await startSessionServer({
+      piBin: fakePiCli,
+      startupDelayMs,
+      extraEnv: { FAKE_PI_SESSION_OWNERSHIP: "1", FAKE_PI_CONTINUITY_MODE: "1" },
+    });
+    t.after(srv.close);
+
+    const baseTabId = (await srv.jsonFetch("/api/tabs")).json.data.tabs[0].id;
+    const label = startupDelayMs === 0 ? "fast" : "slow";
+
+    // Exercise repeated fast/slow opens on both routes to catch mutable startupPrime races.
+    for (let i = 0; i < 3; i += 1) {
+      const sidePath = path.join(srv.sessions, `${label}-side-${i}.jsonl`);
+      const pickPath = path.join(srv.sessions, `${label}-pick-${i}.jsonl`);
+      const sideId = `${label}-side-${i}`;
+      const pickId = `${label}-pick-${i}`;
+      await writeFile(sidePath, makeSampleSession({ id: sideId, cwd: srv.project, turns: 2 }));
+      await writeFile(pickPath, makeSampleSession({ id: pickId, cwd: srv.project, turns: 2 }));
+      await srv.jsonFetch("/api/tabs/history");
+
+      const sideOpen = await srv.jsonFetch("/api/tabs/history", {
+        method: "POST",
+        body: { sessionPath: sidePath, sessionId: sideId, includeSnapshot: true },
+      });
+      assert.equal(sideOpen.status, 200);
+      assert.equal(sideOpen.json.data.tab.organizationTarget?.sessionId, sideId);
+      assert.equal(sideOpen.json.data.initialSnapshot?.messages?.length, 4, `${label} sidebar open #${i} must keep initialSnapshot`);
+      assert.match(sideOpen.json.data.initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+
+      // Reopening the same live session must reuse the tab and never return a stale snapshot.
+      const sideReuse = await srv.jsonFetch("/api/tabs/history", {
+        method: "POST",
+        body: { sessionPath: sidePath, sessionId: sideId, includeSnapshot: true },
+      });
+      assert.equal(sideReuse.status, 200);
+      assert.equal(sideReuse.json.data.tab.id, sideOpen.json.data.tab.id);
+      assert.equal(sideReuse.json.data.initialSnapshot, undefined, `${label} sidebar reuse #${i} must omit initialSnapshot`);
+
+      const pickOpen = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(baseTabId)}`, {
+        method: "POST",
+        body: { sessionPath: pickPath, sessionId: pickId, includeSnapshot: true },
+      });
+      assert.equal(pickOpen.status, 200);
+      assert.equal(pickOpen.json.data.tab.organizationTarget?.sessionId, pickId);
+      assert.equal(pickOpen.json.data.initialSnapshot?.messages?.length, 4, `${label} picker open #${i} must keep initialSnapshot`);
+      assert.match(pickOpen.json.data.initialSnapshot?.digest || "", /^[0-9a-f]{64}$/);
+
+      const pickReuse = await srv.jsonFetch(`/api/switch-session?tab=${encodeURIComponent(baseTabId)}`, {
+        method: "POST",
+        body: { sessionPath: pickPath, sessionId: pickId, includeSnapshot: true },
+      });
+      assert.equal(pickReuse.status, 200);
+      assert.equal(pickReuse.json.data.tab.id, pickOpen.json.data.tab.id);
+      assert.equal(pickReuse.json.data.initialSnapshot, undefined, `${label} picker reuse #${i} must omit initialSnapshot`);
+    }
+  }
+});
