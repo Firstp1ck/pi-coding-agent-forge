@@ -1219,10 +1219,12 @@ test("process: workspace_switch propagates close reason with NO settlement/Undo,
       },
     });
 
-    // Save a named workspace (v1) and connect SSE to observe webui_tab_closing reason.
+    // Save a named workspace (v1) and connect SSE to observe webui_tab_closing reason and scope.
     const savedWs = await srv.jsonFetch("/api/workspaces", { method: "POST", body: { name: "Saved WS" } });
     assert.equal(savedWs.status, 201, JSON.stringify(savedWs.json));
     const wsId = savedWs.json.data.workspace.id;
+    const outgoingOrg = savedWs.json.data.organization;
+    assert.ok(outgoingOrg?.boot && outgoingOrg?.catalogId && outgoingOrg?.workspaceId && outgoingOrg?.activationGeneration >= 1);
 
     const sseAbort = new AbortController();
     const sseEvents = [];
@@ -1254,9 +1256,36 @@ test("process: workspace_switch propagates close reason with NO settlement/Undo,
 
     const closingEv = sseEvents.find((ev) => ev?.type === "webui_tab_closing" && ev.tabId === tabW.id);
     assert.equal(closingEv?.reason, "workspace_switch", `expected workspace_switch close reason, got ${JSON.stringify(sseEvents)}`);
+    assert.equal(closingEv?.boot, outgoingOrg.boot, "workspace_switch webui_tab_closing must carry server boot");
+    assert.deepEqual(
+      {
+        boot: closingEv?.organization?.boot,
+        catalogId: closingEv?.organization?.catalogId,
+        workspaceId: closingEv?.organization?.workspaceId,
+        activationGeneration: closingEv?.organization?.activationGeneration,
+        revision: closingEv?.organization?.revision,
+        status: closingEv?.organization?.status,
+        readOnly: closingEv?.organization?.readOnly,
+      },
+      {
+        boot: outgoingOrg.boot,
+        catalogId: outgoingOrg.catalogId,
+        workspaceId: outgoingOrg.workspaceId,
+        activationGeneration: outgoingOrg.activationGeneration,
+        revision: outgoingOrg.revision,
+        status: outgoingOrg.status,
+        readOnly: outgoingOrg.readOnly,
+      },
+      "workspace_switch webui_tab_closing must bind to the verified outgoing organization scope",
+    );
+    const serializedClosing = JSON.stringify(closingEv);
+    assert.equal(serializedClosing.includes(realW), false, "closing event must not leak session file paths");
+    assert.equal(Object.hasOwn(closingEv.organization, "hiddenPaths"), false);
+    assert.equal(Object.hasOwn(closingEv.organization, "storageFile"), false);
 
     // Outgoing thread must NOT be settled/unpinned and must NOT have Undo recorded.
     const orgAfterLoad = (await srv.jsonFetch("/api/session-organization")).json.data;
+    assert.ok(orgAfterLoad.activationGeneration > closingEv.organization.activationGeneration, "closing event must reflect outgoing activation, not post-switch activation");
     assert.ok(orgAfterLoad.records.find((r) => r.sessionId === "sess-w")?.pinOrder > 0, "workspace_switch must NOT unpin or settle");
     const reopenOutgoing = await srv.jsonFetch("/api/tabs/reopen", { method: "POST", body: { id: tabW.id } });
     assert.equal(reopenOutgoing.status, 404, "workspace_switch must NOT record Undo");

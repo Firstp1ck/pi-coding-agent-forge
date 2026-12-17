@@ -8714,14 +8714,23 @@ function scheduleWorkspaceSwitchSnapshotRecovery(delayMs = 800) {
 }
 
 async function handleWorkspaceSwitchTabClosingEvent(event) {
-  if (event?.boot && isBrowserBootRetired(event.boot)) return;
-  if (event?.organization) {
+  const eventBoot = typeof event?.boot === "string" ? event.boot.trim() : "";
+  if (eventBoot && isBrowserBootRetired(eventBoot)) return;
+  const hasOrg = Boolean(event?.organization);
+  if (hasOrg || isWorkspaceOrganizationSupported()) {
+    if (!hasOrg) return;
     const verdict = evaluateIncomingBrowserOrganizationContext(event.organization, {
-      allowBootChange: true,
-      allowCatalogChange: true,
-      allowActivationChange: true,
+      allowBootChange: false,
+      allowCatalogChange: false,
+      allowActivationChange: false,
     });
-    if (verdict.stale) return;
+    if (!verdict.accept) return;
+    if (eventBoot && eventBoot !== verdict.next.boot) return;
+    if (!isWorkspaceOrganizationSupported() && serverBootIdentity && verdict.next.boot !== serverBootIdentity) {
+      return;
+    }
+  } else if (eventBoot && serverBootIdentity && eventBoot !== serverBootIdentity) {
+    return;
   }
   const closingTabId = event?.tabId || activeTabId;
   captureOutgoingWorkspaceDrafts("workspace_switch_closing");
@@ -11857,7 +11866,13 @@ async function api(path, { method = "GET", body, tabId = activeTabId, cwd, scope
   const url = scoped ? scopedApiPath(path, tabId, cwd) : path;
   const normalizedMethod = String(method || "GET").toUpperCase();
   if (normalizedMethod === "GET" && !signal && timeoutMs === undefined) {
-    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}`;
+    const isHealthGet = url === "/api/health" || url.startsWith("/api/health?");
+    // Scope /api/health coalescing by accepted boot and online/context observation
+    // generations so a probe started after a newer boot never joins an older request.
+    const healthScopeSuffix = isHealthGet
+      ? `\u0000health:${typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0}:${typeof serverBootIdentity === "string" ? serverBootIdentity : ""}:${typeof browserOnlineObservationSeq === "number" ? browserOnlineObservationSeq : 0}:${typeof browserContextObservationSeq === "number" ? browserContextObservationSeq : 0}`
+      : "";
+    const requestKey = `${scoped ? `${activeTabGeneration}:${url}` : url}${scopedModelsGetKey(path, scoped ? tabId : null)}${healthScopeSuffix}`;
     const pending = inFlightGetRequests.get(requestKey);
     if (pending) return pending;
     const request = apiUncached(url, { method: normalizedMethod, body, signal, timeoutMs }).finally(() => {
@@ -12091,11 +12106,16 @@ async function refreshWebuiVersion() {
   const force = arguments[0]?.force === true;
   const now = performance.now();
   if (!force && webuiVersionLastFetchedAt > 0 && now - webuiVersionLastFetchedAt < 30_000) return;
-  const currentBootSeq = typeof browserBootObservationSeq === "number" ? browserBootObservationSeq : 0;
-  if (webuiVersionRefreshInflight && webuiVersionRefreshBootSeq === currentBootSeq) {
+  const probeToken = captureBrowserContextRequestToken();
+  const currentBootSeq = probeToken.bootSeq;
+  const probeScopeKey = `${probeToken.bootSeq}:${probeToken.boot}:${probeToken.onlineSeq}:${probeToken.observationSeq}`;
+  if (
+    webuiVersionRefreshInflight
+    && webuiVersionRefreshBootSeq === currentBootSeq
+    && (!webuiVersionRefreshInflight._probeScopeKey || webuiVersionRefreshInflight._probeScopeKey === probeScopeKey)
+  ) {
     return webuiVersionRefreshInflight;
   }
-  const probeToken = captureBrowserContextRequestToken();
   webuiVersionRefreshBootSeq = currentBootSeq;
   const run = (async () => {
     const health = await api("/api/health", { scoped: false });
@@ -12118,6 +12138,7 @@ async function refreshWebuiVersion() {
     setWebuiDevServer(isWebuiDevMetadata(health));
     webuiVersionLastFetchedAt = performance.now();
   })();
+  run._probeScopeKey = probeScopeKey;
   webuiVersionRefreshInflight = run;
   try {
     await run;
