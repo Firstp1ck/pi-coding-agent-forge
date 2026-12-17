@@ -21462,7 +21462,8 @@ function handleSessionOrganizationContextDrift(info) {
     || reason === "workspace_saved_ahead"
     || reason === "workspace_deleted_ahead"
     || reason === "workspaces_list_ahead"
-    || reason === "resume_picker_ahead";
+    || reason === "resume_picker_ahead"
+    || reason === "new_session_ahead";
   if (!isRecognized) return;
   if (activeWorkspaceSwitchState) return;
 

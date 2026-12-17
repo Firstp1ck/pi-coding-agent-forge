@@ -5817,8 +5817,18 @@ async function selectedAppendSystemPromptPath() {
   return null;
 }
 
-async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, workspaceKind) {
-  if (options.agent === "omp") return { args: ompLaunchArgs({ packageRoot, noSession: options.noSession, args: workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs) : options.piArgs }), prompt: null };
+async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, workspaceKind, { freshSession = false } = {}) {
+  const stripStartupSelectors = workspaceKind === "no-project" || freshSession;
+  if (options.agent === "omp") {
+    return {
+      args: ompLaunchArgs({
+        packageRoot,
+        noSession: options.noSession,
+        args: stripStartupSelectors ? noProjectPiArgs(options.piArgs) : options.piArgs,
+      }),
+      prompt: null,
+    };
+  }
   const args = ["--mode", "rpc", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-themes"];
   if (options.noSession) args.push("--no-session");
 
@@ -5844,7 +5854,9 @@ async function buildPiLaunchForTab(tabIndex, title, tabCwd = options.cwd, worksp
   // Keep tab naming inside Web UI metadata. Some bundled Pi CLI versions do not
   // support --name, and passing Web UI-generated tab titles through to child
   // RPC processes makes every tab after the first exit immediately.
-  args.push(...(workspaceKind === "no-project" ? noProjectPiArgs(options.piArgs, options.cwd) : options.piArgs));
+  args.push(...(stripStartupSelectors
+    ? noProjectPiArgs(options.piArgs, workspaceKind === "no-project" ? options.cwd : undefined)
+    : options.piArgs));
   return { args, prompt: appendSystemPromptDescriptor(appendSystemPromptPath) };
 }
 
@@ -7546,7 +7558,7 @@ function createTabRecord({ id, index, title, titleSource, conversationStarted, c
   return tab;
 }
 
-async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, deferPrime = false, strictPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
+async function createTab({ id: requestedId, index, title, titleSource, conversationStarted, cwd, sessionFile, gitWorkspace, workspaceKind, noProjectId, freshNoProject = false, freshSession = false, deferPrime = false, strictPrime = false, verifiedSaved = null, restoredConversationKey = null, organizationMode, beforeLaunch = null, allowDuringWorkspaceSwitch = false } = {}) {
   const releaseAdmittedWork = nativeAdmittedWork.begin();
   try {
   if (!nativeAdmissionState) throw new Error("Update admission is not initialized.");
@@ -7575,7 +7587,9 @@ async function createTab({ id: requestedId, index, title, titleSource, conversat
   const identity = allocation || await resolveNoProjectWorkspace(agentDir, { cwd: requestedCwd, workspaceKind, noProjectId });
   const tabCwd = identity.workspaceKind === "no-project" ? requestedCwd : cwd ? await resolveCwd(cwd, options.cwd) : options.cwd;
   const id = requestedId && !tabs.has(requestedId) ? requestedId : randomUUID();
-  const launch = await buildPiLaunchForTab(tabIndex, tabTitle, tabCwd, identity.workspaceKind);
+  const launch = await buildPiLaunchForTab(tabIndex, tabTitle, tabCwd, identity.workspaceKind, {
+    freshSession: Boolean(freshSession || freshNoProject),
+  });
   const piArgs = launch.args;
   if (sessionFile && !options.noSession) piArgs.push("--session", sessionFile);
   const piCommand = await resolvePiCommand(piArgs);
@@ -9286,6 +9300,7 @@ async function createFreshConversationTab(source) {
             cwd: startCwd,
             gitWorkspace: startGitWorkspace,
           }),
+      freshSession: true,
       organizationMode: "new",
       strictPrime: true,
       beforeLaunch: ({ phase }) => {
