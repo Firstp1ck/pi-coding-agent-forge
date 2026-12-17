@@ -143,6 +143,8 @@ export const ROUTE_POLICIES = Object.freeze([
   // --- Tabs & Workspaces ---
   policy({ method: "GET", path: "/api/tabs", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs", group: "tabs", tab: "none" }),
+  policy({ method: "GET", path: "/api/session-organization", group: "tabs", tab: "none", ompUnsupported: true }),
+  policy({ method: "PUT", path: "/api/session-organization", group: "tabs", tab: "none", ompUnsupported: true }),
   policy({ method: "GET", path: "/api/tabs/history", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/history", group: "tabs", tab: "none" }),
   policy({ method: "POST", path: "/api/tabs/close", group: "tabs", tab: "none" }),
