@@ -705,6 +705,7 @@ export function createSidebarWorkspaceService({
       groups: mergedGroups,
       activeTabId: mergedActiveTabId,
       hasLocalDraftsHint: mergedHasLocalDraftsHint,
+      hasUnmaterializedRecovered: recoveredOnlyEffectiveIds.size > 0,
     };
   }
 
@@ -1352,6 +1353,7 @@ export function createSidebarWorkspaceService({
           groups: Array.isArray(body.groups) ? body.groups : [],
           activeTabId: typeof body.activeTabId === "string" ? body.activeTabId : null,
           hasLocalDraftsHint,
+          hasUnmaterializedRecovered: false,
         };
     const trimmedName = typeof body.name === "string" && body.name.trim()
       ? body.name.trim()
@@ -1366,6 +1368,7 @@ export function createSidebarWorkspaceService({
         activeTabId: mergedSaveOutgoing.activeTabId,
         hasLocalDraftsHint: mergedSaveOutgoing.hasLocalDraftsHint,
         overwrite: body.overwrite === true,
+        preserveRecoveredInterruptedOutgoing: Boolean(mergedSaveOutgoing.hasUnmaterializedRecovered),
         workspaceId: envContext.workspaceId,
         activationGeneration: envContext.activationGeneration,
       }));
@@ -1664,6 +1667,7 @@ export function createSidebarWorkspaceService({
             groups: saveCurrentGroups,
             activeTabId: saveCurrentActiveTabId,
             hasLocalDraftsHint,
+            hasUnmaterializedRecovered: false,
           };
       const saveName = typeof intent.saveCurrent.name === "string" && intent.saveCurrent.name.trim()
         ? intent.saveCurrent.name.trim()
@@ -1679,6 +1683,7 @@ export function createSidebarWorkspaceService({
           activeTabId: mergedSaveCurrent.activeTabId,
           hasLocalDraftsHint: mergedSaveCurrent.hasLocalDraftsHint,
           overwrite: intent.saveCurrent.overwrite === true,
+          preserveRecoveredInterruptedOutgoing: Boolean(mergedSaveCurrent.hasUnmaterializedRecovered),
           workspaceId: outgoingActivation.workspaceId,
           activationGeneration: outgoingActivation.activationGeneration,
         }));
