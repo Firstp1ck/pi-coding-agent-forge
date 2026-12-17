@@ -1896,3 +1896,358 @@ test("Sol R1 #3: every degradation path (snapshot degraded, uncertain-ack degrad
     assert.equal(sync.getStatus().pendingCount, 0);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Sol R2 & Parent R2 Regressions: recovery write gate & same-revision visibility
+// ---------------------------------------------------------------------------
+
+test("Sol R2 #1: same-context degraded → ready gates all writes and public readOnly until current authoritative full snapshot resolves", async (t) => {
+  const clock = fakeTimers();
+  const putDeferreds = [];
+  const putBodies = [];
+  const getDeferreds = [];
+  const getUrls = [];
+  const targetA = savedTarget("a");
+  const targetConflict = savedTarget("c");
+
+  const storage = memoryStorage({
+    [SESSION_ORGANIZATION_STORAGE_KEY]: JSON.stringify({
+      v: 1,
+      pinSerial: 2,
+      entries: [{ sessionId: "mig-1", path: "/sessions/mig-1.jsonl", place: "top", pin: 2 }],
+    }),
+  });
+
+  const sync = createSessionOrganizationSync({
+    storage,
+    setTimeout: clock.setTimeout,
+    clearTimeout: clock.clearTimeout,
+    now: clock.now,
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        getUrls.push(url);
+        const d = makeDeferred();
+        getDeferreds.push(d);
+        return d.promise;
+      }
+      putBodies.push(structuredClone(options.body));
+      const d = makeDeferred();
+      putDeferreds.push(d);
+      return d.promise;
+    },
+  });
+  t.after(() => sync.dispose());
+
+  // Ordinary initial startup (not degraded) keeps readOnly false even while initial GET is held.
+  sync.applyOrganizationContext(makeContext({ revision: 0, status: "ready", readOnly: false }));
+  assert.equal(getDeferreds.length, 1);
+  assert.equal(sync.readOnly, false, "ordinary initial startup must not be marked read-only");
+  assert.equal(sync.context.readOnly, false);
+  assert.equal(sync.getStatus().readOnly, false);
+  const initRead = sync.refresh();
+  getDeferreds[0].resolve({
+    ok: true,
+    data: { ...makeContext({ revision: 0 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+  });
+  await initRead;
+  assert.equal(sync.hasFullSnapshot, true);
+
+  // Capture a retryable conflict callback before degradation so we can verify retry() is also gated during recovery.
+  const conflictAttempt = sync.pin(targetConflict);
+  assert.equal(putBodies.length, 1);
+  putDeferreds[0].reject(makeApiError(409, {
+    ok: false,
+    code: "REVISION_CONFLICT",
+    data: {
+      ...makeContext({ revision: 0 }),
+      committed: false,
+      results: [{
+        ok: false,
+        index: 0,
+        code: "REVISION_CONFLICT",
+        currentRevision: 1,
+        currentState: savedRecord("c", { place: "top", revision: 1 }),
+      }],
+    },
+  }));
+  const conflictRes = await conflictAttempt;
+  assert.equal(conflictRes.ok, false);
+  assert.equal(conflictRes.retryable, true);
+  const capturedRetry = conflictRes.retry;
+
+  // Exact Sol R2 sequence: delay Pin, queue Unpin, degrade (server commits Pin at rev 1 before degrading).
+  const pinPromise = sync.pin(targetA);
+  const unpinPromise = sync.unpin(targetA);
+  assert.equal(putBodies.length, 2);
+  assert.equal(putBodies[1].actions[0].action, "pin");
+  assert.equal(putBodies[1].actions[0].expectedRevision, 0);
+
+  sync.applyOrganizationContext(makeContext({ revision: 0, status: "degraded", readOnly: true, errorCode: "IO_ERR" }));
+  const [pinRes, unpinRes] = await Promise.all([pinPromise, unpinPromise]);
+  assert.equal(pinRes.ok, false);
+  assert.equal(pinRes.cancelled, true);
+  assert.equal(pinRes.uncertain, true);
+  assert.equal(pinRes.code, "STORE_READ_ONLY");
+  assert.equal(unpinRes.ok, false);
+  assert.equal(unpinRes.cancelled, true);
+  assert.equal(unpinRes.code, "STORE_READ_ONLY");
+  assert.equal(sync.readOnly, true);
+
+  // Advertise same-context ready while recovery GET #1 is held!
+  const getsBeforeReady = getDeferreds.length;
+  sync.applyOrganizationContext(makeContext({ revision: 1, status: "ready", readOnly: false, errorCode: null }));
+  assert.equal(getDeferreds.length, getsBeforeReady + 1, "degraded → ready must start forced full recovery GET");
+  assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT);
+
+  // While recovery GET is held: public read-only status stays true and ALL write paths are gated with ZERO new PUTs.
+  assert.equal(sync.readOnly, true, "sync.readOnly must remain true while recovery GET is pending");
+  assert.equal(sync.context.readOnly, true, "sync.context.readOnly must remain true while recovery GET is pending");
+  assert.equal(sync.getStatus().readOnly, true, "getStatus().readOnly must remain true while recovery GET is pending");
+  assert.equal(sync.getStatus().context.readOnly, true, "getStatus().context.readOnly must remain true while recovery GET is pending");
+
+  const blockedUnpin = await sync.unpin(targetA);
+  assert.equal(blockedUnpin.ok, false);
+  assert.equal(blockedUnpin.code, "STORE_READ_ONLY");
+
+  const blockedBatch = await sync.applyBatch([{ action: "unpin", target: targetA }]);
+  assert.equal(blockedBatch.ok, false);
+  assert.equal(blockedBatch.code, "STORE_READ_ONLY");
+
+  const blockedRetry = await capturedRetry();
+  assert.equal(blockedRetry.ok, false);
+  assert.equal(blockedRetry.code, "STORE_READ_ONLY");
+
+  const blockedImport = await sync.maybeRunLegacyImport({
+    savedSessions: [{ id: "mig-1", path: "/sessions/mig-1.jsonl" }],
+    tabs: [],
+  });
+  assert.equal(blockedImport.ran, false);
+  assert.equal(blockedImport.batches, 0);
+
+  assert.equal(
+    sync.applyServerRecord(savedRecord("a", { pinOrder: 9, revision: 2 }), { revision: 2 }),
+    false,
+    "applyServerRecord must stay blocked while authoritative recovery is pending",
+  );
+  assert.equal(putBodies.length, 2, "no PUT may be dispatched while authoritative recovery is pending");
+
+  // Reconnect / foreground reads remain eligible while recovery is pending (coalescing onto in-flight full GET).
+  const coalescedReconnect = sync.handleStreamOpen();
+  assert.equal(getDeferreds.length, getsBeforeReady + 1, "reconnect coalesces onto held recovery full GET");
+
+  // Failed recovery GET #1 -> writes stay gated, reconnect remains eligible to retry!
+  getDeferreds[getsBeforeReady].reject(new Error("recovery network error"));
+  const failedReadRes = await coalescedReconnect;
+  assert.equal(failedReadRes.ok, false);
+  assert.equal(sync.readOnly, true, "failed recovery GET must keep readOnly true");
+  assert.equal(sync.context.readOnly, true);
+  assert.equal((await sync.unpin(targetA)).code, "STORE_READ_ONLY");
+  assert.equal(putBodies.length, 2, "no PUT after failed recovery GET");
+
+  // Stale recovery GET #2 (revision 0 behind observed revision 1) -> writes stay gated and triggers full catchup GET #3!
+  const staleReconnect = sync.handleStreamOpen();
+  assert.equal(getDeferreds.length, getsBeforeReady + 2);
+  assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT);
+  getDeferreds[getsBeforeReady + 1].resolve({
+    ok: true,
+    data: { ...makeContext({ revision: 0 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+  });
+  await staleReconnect;
+  await Promise.resolve();
+  assert.equal(sync.readOnly, true, "behind-revision recovery GET must keep readOnly true");
+  assert.equal(sync.context.readOnly, true);
+  assert.equal((await sync.unpin(targetA)).code, "STORE_READ_ONLY");
+  assert.equal(putBodies.length, 2, "no PUT after behind-revision recovery GET");
+  assert.equal(getDeferreds.length, getsBeforeReady + 3, "behind-revision recovery chains a full catchup GET");
+  assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT);
+
+  // Non-authoritative unchanged reply to recovery GET #3 -> still stays gated!
+  const unchangedRead = sync.refresh({ full: true });
+  getDeferreds[getsBeforeReady + 2].resolve({
+    ok: true,
+    data: { ...makeContext({ revision: 1 }), unchanged: true },
+  });
+  await unchangedRead;
+  assert.equal(sync.readOnly, true, "unchanged reply must never clear authoritative recovery");
+  assert.equal((await sync.unpin(targetA)).code, "STORE_READ_ONLY");
+  assert.equal(putBodies.length, 2);
+
+  // Final authoritative current full snapshot (revision 1 with committed Pin A at record revision 1) -> reopens writes!
+  const finalRecovery = sync.handleForeground();
+  assert.equal(getDeferreds.length, getsBeforeReady + 4);
+  assert.equal(getUrls[getUrls.length - 1], ORGANIZATION_ENDPOINT);
+  getDeferreds[getsBeforeReady + 3].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 1 }),
+      unchanged: false,
+      records: [savedRecord("a", { pinOrder: 1, revision: 1 })],
+      excludedSavedIdentities: [],
+    },
+  });
+  const finalRecoveryRes = await finalRecovery;
+  assert.equal(finalRecoveryRes.ok, true);
+  assert.equal(sync.readOnly, false, "writes reopen after current authoritative full snapshot");
+  assert.equal(sync.context.readOnly, false);
+  assert.equal(sync.getStatus().readOnly, false);
+  assert.equal(sync.getStatus().context.readOnly, false);
+  assert.equal(sync.recordFor(targetA).pinOrder, 1);
+  assert.equal(sync.recordFor(targetA).revision, 1);
+  assert.equal(putBodies.length, 2, "cancelled Unpin must never be blindly replayed on recovery");
+
+  // Fresh subsequent Unpin chains cleanly from committed record revision 1 (never expectedRevision 0)!
+  const freshUnpin = sync.unpin(targetA);
+  assert.equal(putBodies.length, 3);
+  assert.equal(putBodies[2].actions[0].action, "unpin");
+  assert.equal(putBodies[2].actions[0].expectedRevision, 1, "fresh edit after recovery must chain from committed revision 1");
+  putDeferreds[2].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 2 }),
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: savedRecord("a", { pinOrder: null, revision: 2 }) }],
+    },
+  });
+  const freshUnpinRes = await freshUnpin;
+  assert.equal(freshUnpinRes.ok, true);
+  assert.equal(sync.recordFor(targetA).pinOrder, null);
+  assert.equal(sync.recordFor(targetA).revision, 2);
+
+  // Also verify stale snapshot (< loadedRevision) during recovery keeps writes gated until current full snapshot resolves.
+  sync.applyOrganizationContext(makeContext({ revision: 2, status: "degraded", readOnly: true, errorCode: "LOCK_ERR" }));
+  assert.equal(sync.readOnly, true);
+  sync.applyOrganizationContext(makeContext({ revision: 2, status: "ready", readOnly: false, errorCode: null }));
+  const staleRevIdx = getDeferreds.length - 1;
+  const staleRevRead = sync.refresh({ full: true });
+  getDeferreds[staleRevIdx].resolve({
+    ok: true,
+    data: { ...makeContext({ revision: 1 }), unchanged: false, records: [], excludedSavedIdentities: [] },
+  });
+  await staleRevRead;
+  assert.equal(sync.readOnly, true, "snapshot older than loadedRevision must keep readOnly true");
+  assert.equal((await sync.pin(targetA)).code, "STORE_READ_ONLY");
+  assert.equal(putBodies.length, 3);
+
+  const recoverFinal = sync.refresh({ full: true });
+  getDeferreds[getDeferreds.length - 1].resolve({
+    ok: true,
+    data: {
+      ...makeContext({ revision: 2 }),
+      unchanged: false,
+      records: [savedRecord("a", { pinOrder: null, revision: 2 })],
+      excludedSavedIdentities: [],
+    },
+  });
+  await recoverFinal;
+  assert.equal(sync.readOnly, false);
+});
+
+test("Parent R2 #2: same-revision full snapshots restore a temporarily filtered saved identity while keeping stale acks, older snapshots, and explicit retirement blocked", async () => {
+  const ctx = makeContext({ revision: 4, status: "ready", readOnly: false });
+  const targetA = savedTarget("a", "/sessions/a.jsonl");
+  const recA = savedRecord("a", { place: "top", pinOrder: 1, revision: 1 }, "/sessions/a.jsonl");
+  const targetB = savedTarget("b", "/sessions/b.jsonl");
+  const recB = savedRecord("b", { place: "top", pinOrder: 2, revision: 1 }, "/sessions/b.jsonl");
+  const targetC = savedTarget("c", "/sessions/c.jsonl");
+  const recC = savedRecord("c", { place: "top", pinOrder: 3, revision: 1 }, "/sessions/c.jsonl");
+  const targetD = savedTarget("d", "/sessions/d.jsonl");
+  const recD = savedRecord("d", { place: "top", pinOrder: 4, revision: 1 }, "/sessions/d.jsonl");
+
+  const getQueue = [];
+  const putDeferreds = [];
+
+  const ctrl = createSessionOrganizationSync({
+    api: async (url, options = {}) => {
+      if ((options.method || "GET") === "GET") {
+        assert.ok(getQueue.length > 0, `unexpected GET ${url}`);
+        return getQueue.shift();
+      }
+      const d = makeDeferred();
+      putDeferreds.push(d);
+      return d.promise;
+    },
+  });
+
+  ctrl.applyOrganizationContext(ctx, { fetch: false });
+
+  // Exact parent R2 sequence: three sequential awaited full snapshots at identical revision 4:
+  // [pinned saved A], [], [pinned saved A] (folder temporarily unavailable then comes back without org edits).
+  getQueue.push(
+    { ok: true, data: { ...ctx, unchanged: false, records: [recA], excludedSavedIdentities: [] } },
+    { ok: true, data: { ...ctx, unchanged: false, records: [], excludedSavedIdentities: [] } },
+    { ok: true, data: { ...ctx, unchanged: false, records: [recA], excludedSavedIdentities: [] } },
+  );
+
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA)?.pinOrder, 1);
+
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA), null);
+
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA)?.pinOrder, 1, "latest authoritative full snapshot at same revision must restore temporarily filtered saved identity");
+  assert.equal(ctrl.recordFor(targetA)?.place, "top");
+
+  // Hide A again at rev 4 and verify stale acks, older snapshots, and explicit tombstones cannot resurrect absent identities.
+  const pinBPromise = ctrl.pin(targetB);
+  assert.equal(putDeferreds.length, 1);
+
+  getQueue.push({ ok: true, data: { ...ctx, unchanged: false, records: [recC, recD], excludedSavedIdentities: [] } });
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA), null);
+  assert.equal(ctrl.recordFor(targetB), null);
+  assert.equal(ctrl.recordFor(targetC)?.pinOrder, 3);
+  assert.equal(ctrl.recordFor(targetD)?.pinOrder, 4);
+
+  // 1) Older snapshot (revision 3) containing A must NOT resurrect A.
+  getQueue.push({ ok: true, data: { ...makeContext({ revision: 3 }), unchanged: false, records: [recA], excludedSavedIdentities: [] } });
+  const olderSnapRes = await ctrl.refresh({ full: true });
+  assert.equal(olderSnapRes.stale, true);
+  assert.equal(ctrl.recordFor(targetA), null, "older snapshot must not resurrect hidden saved identity");
+
+  // 2) Stale single-record updates at rev 3 or rev 4 must NOT resurrect A.
+  assert.equal(ctrl.applyServerRecord(recA, { revision: 3 }), false);
+  assert.equal(ctrl.applyServerRecord(recA, { revision: 4 }), false);
+  assert.equal(ctrl.recordFor(targetA), null, "non-snapshot single record at same/older revision must not resurrect A");
+
+  // 3) Delayed PUT ack at rev 4 for B (after rev 4 snapshot omitted B) must NOT resurrect B.
+  putDeferreds[0].resolve({
+    ok: true,
+    data: {
+      ...ctx,
+      committed: true,
+      partial: false,
+      results: [{ ok: true, index: 0, record: recB }],
+    },
+  });
+  await pinBPromise;
+  assert.equal(ctrl.recordFor(targetB), null, "stale PUT ack at same revision must not resurrect omitted identity");
+
+  // 4) Explicit deletion on A and explicit supersession on D must NEVER be resurrected by rev 4 snapshot.
+  ctrl.noteDeletedTarget(targetA);
+  ctrl.noteSupersededTarget(targetD);
+
+  getQueue.push({
+    ok: true,
+    data: { ...ctx, unchanged: false, records: [recA, recC, recD], excludedSavedIdentities: [] },
+  });
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA), null, "explicitly deleted identity must never be resurrected by full snapshot");
+  assert.equal(ctrl.recordFor(targetC)?.pinOrder, 3);
+  assert.equal(ctrl.recordFor(targetD), null, "explicitly superseded identity must never be resurrected by full snapshot");
+
+  // 5) Explicit null tombstone at rev 5 on C must NOT be resurrected by a same-revision rev 5 snapshot,
+  // and deleted A / superseded D stay retired even at newer global revision 5.
+  assert.equal(ctrl.applyServerRecord(null, { target: targetC, revision: 5 }), true);
+  assert.equal(ctrl.recordFor(targetC), null);
+
+  getQueue.push({
+    ok: true,
+    data: { ...makeContext({ revision: 5 }), unchanged: false, records: [recA, recC, recD], excludedSavedIdentities: [] },
+  });
+  await ctrl.refresh({ full: true });
+  assert.equal(ctrl.recordFor(targetA), null, "deleted identity stays retired at newer revision");
+  assert.equal(ctrl.recordFor(targetC), null, "explicitly tombstoned identity must not be resurrected at same revision");
+  assert.equal(ctrl.recordFor(targetD), null, "superseded identity stays retired at newer revision");
+});
