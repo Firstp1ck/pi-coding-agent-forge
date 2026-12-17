@@ -115,7 +115,7 @@ export function createDraftConversations({ storage = () => globalThis.localStora
     };
   }
 
-  function persist({ markDirty = true } = {}) {
+  function persist({ markDirty = true, deletedIds = [] } = {}) {
     const saved = savedRecordsSnapshot();
     if (scopeAdapter) {
       if (saved.length > DRAFT_LIMITS.records || saved.some(record => record.text.length > DRAFT_LIMITS.text)) {
@@ -126,7 +126,10 @@ export function createDraftConversations({ storage = () => globalThis.localStora
         activeId: activeId ? (saved.some(record => record.id === activeId) ? activeId : "blank") : null,
         records: saved,
       };
-      const result = scopeAdapter.writeSnapshot(snapshot, { markDirty });
+      const result = scopeAdapter.writeSnapshot(snapshot, {
+        markDirty,
+        deletedIds: Array.isArray(deletedIds) ? deletedIds : [],
+      });
       error = result?.error || "";
       return result?.ok !== false;
     }
@@ -262,33 +265,39 @@ export function createDraftConversations({ storage = () => globalThis.localStora
       const record = records.get(id);
       if (!record) return false;
       const next = String(text);
+      const hadText = Boolean(record.text.trim());
       if (record.text !== next) {
         record.text = next;
         record.revision += 1;
         record.updatedAt = now();
       }
-      if (record.saved) persist({ markDirty: true });
+      if (record.saved) {
+        const emptied = hadText && !next.trim();
+        persist({ markDirty: true, deletedIds: emptied ? [id] : [] });
+      }
       return true;
     },
     save(id) {
       const record = records.get(id);
+      const wasSaved = Boolean(record?.saved && record.text.trim());
       if (record) record.saved = Boolean(record.text.trim());
-      return persist({ markDirty: true });
+      return persist({ markDirty: true, deletedIds: wasSaved && !record?.saved ? [id] : [] });
     },
     select(id) {
       if (id !== null && !records.has(id)) return false;
       activeId = id;
-      persist({ markDirty: false });
+      persist({ markDirty: false, deletedIds: [] });
       return true;
     },
     remove(id, { reason = null } = {}) {
       const existing = records.get(id);
       const removed = records.delete(id);
       if (activeId === id) activeId = null;
-      if (removed && existing?.saved && reason && scopeAdapter?.onDispose) {
+      const removedSaved = Boolean(removed && existing?.saved);
+      if (removedSaved && reason && scopeAdapter?.onDispose) {
         scopeAdapter.onDispose(id, { reason, revision: existing.revision });
       }
-      persist({ markDirty: Boolean(removed && existing?.saved) });
+      persist({ markDirty: removedSaved, deletedIds: removedSaved ? [id] : [] });
       return removed;
     },
     persist,

@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 import { createDraftConversations, DRAFT_STORAGE_KEY } from "../public/draft-conversations.mjs";
+import { createSessionComposerStore } from "../public/session-composer-store.mjs";
 import { SESSION_ORGANIZATION_STORAGE_KEY } from "../public/session-organization.mjs";
+import { SESSION_SHELF_STORAGE_KEY } from "../public/session-shelf-state.mjs";
 import {
   AUTOMATIC_WORKSPACE_SLOT_ID,
+  WORKSPACE_DRAFT_LIMITS,
   WORKSPACE_DRAFT_STORAGE_KEY,
   buildWorkspaceLoadBody,
   buildWorkspaceSaveBody,
@@ -445,7 +452,8 @@ test("legacy drafts import into initial workspace only, preserve legacy records 
   assert.equal(nonInit.legacyImported, false);
   assert.deepEqual(nonInit.restoredDrafts.records, []);
 
-  // Initial workspace imports legacy standalone drafts (with title/pin) and verified live composer drafts once.
+  // Initial workspace imports legacy standalone drafts (with title/pin) once,
+  // while bare tabId composer text without continuity evidence stays in manual recovery.
   const init = store.adoptContext(
     makeOrg({ catalogId: "cat-main", workspaceId: "ws-init", initialWorkspaceId: "ws-init", activationGeneration: 1 }),
     { tabs: [liveTab], legacySources },
@@ -455,7 +463,13 @@ test("legacy drafts import into initial workspace only, preserve legacy records 
   assert.equal(init.restoredDrafts.records[0].text, "Pre-upgrade standalone");
   assert.equal(init.restoredDrafts.records[0].title, "Legacy Title");
   assert.equal(init.restoredDrafts.records[0].pinOrder, 3);
-  assert.equal(init.composerByTabId.get("tab-1"), "Legacy desktop composer");
+  assert.equal(init.composerByTabId.has("tab-1"), false, "bare tabId legacy composer text must not attach without continuity evidence");
+  assert.equal(store.getComposerTextForTab(liveTab), "");
+  assert.ok(
+    store.getRecoverableTextSnapshot().some(item => item.kind === "legacy-composer" && item.text === "Legacy desktop composer"),
+    "unverified legacy composer text must remain accessible for manual recovery",
+  );
+  assert.ok(store.recoveryNotice && store.recoveryNotice.length > 0, "unverified legacy composer text must surface a recovery notice");
 
   // Bind draftConversations in scoped mode and edit: legacy keys remain completely untouched for rollback!
   const drafts = createDraftConversations({ storage: () => mem.storage });
@@ -659,4 +673,959 @@ test("unreadable or future-version scoped storage stays untouched while keeping 
     assert.equal(store.getComposerTextForTab(tab), "Keep me recoverable");
     assert.equal(store.getRecoverableTextSnapshot()[0].text, "Keep me recoverable");
   }
+});
+
+// ---- Sol R1 Regressions (Findings 1-7) ------------------------------------
+
+const APP_JS_SOURCE = readFileSync(
+  path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public/app.js"),
+  "utf8",
+);
+
+function extractAppFunction(source, signature) {
+  const start = source.indexOf(signature);
+  assert.ok(start >= 0, `Could not find ${signature} in public/app.js`);
+  const parenStart = source.indexOf("(", start);
+  assert.ok(parenStart >= 0, `Could not find parameter list for ${signature}`);
+  let parenDepth = 0;
+  let paramEnd = -1;
+  for (let i = parenStart; i < source.length; i += 1) {
+    if (source[i] === "(") parenDepth += 1;
+    else if (source[i] === ")") {
+      parenDepth -= 1;
+      if (parenDepth === 0) {
+        paramEnd = i;
+        break;
+      }
+    }
+  }
+  assert.ok(paramEnd > parenStart, `Unterminated parameter list for ${signature}`);
+  const braceStart = source.indexOf("{", paramEnd);
+  assert.ok(braceStart >= 0, `Could not find opening brace for ${signature}`);
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+  let escape = false;
+  for (let i = braceStart; i < source.length; i += 1) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (inLineComment) {
+      if (ch === "\n") inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        i += 1;
+      }
+      continue;
+    }
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "\\") escape = true;
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === "\\") escape = true;
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inTemplate) {
+      if (ch === "\\") escape = true;
+      else if (ch === "`") inTemplate = false;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      inLineComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      inBlockComment = true;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === "`") { inTemplate = true; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return source.slice(start, i + 1);
+    }
+  }
+  throw new Error(`Unterminated function ${signature}`);
+}
+
+function createAppUiHarness({ mem, apiHandler, now = () => 1000, mobile = false } = {}) {
+  const promptInput = { value: "" };
+  const elements = { promptInput, composer: { append() {} } };
+  const workspaceDraftStore = createWorkspaceDraftStore({ storage: () => mem.storage, now });
+  const draftConversations = createDraftConversations({ storage: () => mem.storage, now });
+  const composerStore = createSessionComposerStore();
+
+  const fnSources = [
+    "function readDesktopDrafts(",
+    "function persistDesktopDrafts(",
+    "function restoreDesktopDrafts(",
+    "function readMobileContinuityState(",
+    "function persistMobileContinuityState(",
+    "function restoreMobileContinuityState(",
+    "function getWorkspaceOrganizationContext(",
+    "function isWorkspaceOrganizationSupported(",
+    "function isWorkspaceOrganizationDegraded(",
+    "function currentExcludedSettledTabIds(",
+    "function currentPinnedTabIds(",
+    "function flushActiveInputIntoLocalStores(",
+    "function flushScopedComposerDrafts(",
+    "function restoreScopedComposerDraftsForTabs(",
+    "function reconcileLiveTabIdentityPromotions(",
+    "function bindDraftConversationsToWorkspaceStore(",
+    "function getWorkspaceDraftSignals(",
+    "function captureOutgoingWorkspaceDrafts(",
+    "function adoptWorkspaceOrganizationContext(",
+    "function setSavedWorkspaces(",
+    "async function hydrateLoadedWorkspaceActiveTab(",
+    "function retireClosedWorkspaceTabContexts(",
+    "async function handleWorkspaceLoadedEvent(",
+    "async function loadWebuiWorkspace(",
+    "function restoreActiveDraft(",
+    "async function refreshTabs(",
+  ].map((sig) => extractAppFunction(APP_JS_SOURCE, sig));
+
+  // Include any helper functions added in app.js for prompt ownership / workspace load tracking.
+  for (const optionalSig of [
+    "function workspaceContextOwnershipKey(",
+    "function workspaceActivationKey(",
+    "function currentPromptInputOwner(",
+    "function syncPromptInputOwner(",
+    "function promptInputMatchesCurrentOwner(",
+    "function clearLegacyHydratedComposerCache(",
+    "function clearPendingDraftPersistTimers(",
+    "function markWorkspaceLoadActivationHandled(",
+    "function hasHandledWorkspaceLoadActivation(",
+    "function rememberLegacyHydratedComposerDraft(",
+    "function clearLegacyHydratedComposerDraft(",
+  ]) {
+    if (APP_JS_SOURCE.indexOf(optionalSig) >= 0) {
+      fnSources.unshift(extractAppFunction(APP_JS_SOURCE, optionalSig));
+    }
+  }
+
+  const sandbox = {
+    console,
+    Map,
+    Set,
+    Promise,
+    Date,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Math,
+    Error,
+    setTimeout,
+    clearTimeout,
+    encodeURIComponent,
+    structuredClone,
+    localStorage: mem.storage,
+    browserStorage: mem.storage,
+    elements,
+    workspaceDraftStore,
+    draftConversations,
+    composerStore,
+    AUTOMATIC_WORKSPACE_SLOT_ID,
+    WORKSPACE_DRAFT_STORAGE_KEY,
+    DESKTOP_DRAFT_STORAGE_KEY: "pi-webui-composer-drafts-v1",
+    MOBILE_CONTINUITY_STORAGE_KEY: "pi-webui-mobile-continuity-v1",
+    MOBILE_CONTINUITY_MAX_SESSIONS: 20,
+    MOBILE_FAILED_SEND_RECOVERY_TTL_MS: 600_000,
+    ATTACHMENT_MAX_FILES: 10,
+    DESKTOP_DRAFT_MAX_TABS: 24,
+    HISTORY_PAGE_SIZE: 50,
+    buildWorkspaceLoadBody,
+    buildWorkspaceSaveBody,
+    normalizeWorkspaceOrganizationContext,
+    readLegacyBrowserDraftSources,
+    resolveTabConversationIdentity,
+    tabs: [],
+    activeTabId: null,
+    startupViewReady: true,
+    savedWorkspaces: [],
+    automaticWorkspaceDraft: null,
+    savedWorkspacesLoaded: false,
+    savedWorkspacesError: "",
+    workspaceOrganizationContext: null,
+    retiredWorkspaceOrganizationBoots: new Set(),
+    workspaceOrganizationListeners: new Set(),
+    reportedDegradedWorkspaceKey: "",
+    workspaceSaveRequestSerial: 0,
+    workspaceLoadRequestSerial: 0,
+    activeWorkspaceSwitchState: null,
+    workspaceSwitchRecoveryTimer: null,
+    lastObservedTabById: new Map(),
+    draftSubmissions: new Set(),
+    settledSessionIds: new Set(),
+    sidebarProjection: { pinned: [], top: [], working: [], settled: [], byKey: new Map() },
+    desktopDraftPersistTimer: null,
+    mobileContinuityPersistTimer: null,
+    lastDesktopDrafts: new Map(),
+    mobileShellState: { route: "chat" },
+    mobileFailedSend: null,
+    reloadView: null,
+    initialUrlParams: new URLSearchParams(),
+    pendingMobileNavigationTarget: null,
+    tabsRefreshSerial: 0,
+    historyBoot: null,
+    historyVersion: null,
+    savedHistoryVersion: null,
+    historyRequest: 0,
+    historyStatus: "initial",
+    savedSessions: [],
+    savedCanDelete: null,
+    remoteTitleSupport: { rename: null, suggest: null },
+    historyLimit: 50,
+    btwWidgetDismissedIdsByTab: new Set(),
+    subagentTerminalViews: new Map(),
+    promptInputOwner: null,
+    legacyHydratedComposerDrafts: new Map(),
+    handledWorkspaceLoadActivations: new Set(),
+    handledWorkspaceGroupActivations: new Set(),
+    eventsLog: [],
+    renderCount: 0,
+    hydratedCalls: [],
+    api: apiHandler,
+    isMobileShellV2Active: () => mobile,
+    sidebarItem: () => null,
+    attachmentsForTab: () => [],
+    mobileAttachmentMetadata: (item) => item,
+    recordMobileDiagnostic: () => {},
+    reduceMobileShellState: (state) => state,
+    reportDraftStorageError: () => {},
+    reportWorkspaceOrganizationDegradedNotice: () => {},
+    invalidatePendingCloseUndo: () => {},
+    clearAttachments: () => {},
+    sessionContext: { invalidate() {}, activate(id) { return { tabId: id, generation: 1 }; } },
+    projectFiles: { forgetTab() {} },
+    removeSubagentTerminalViewsForParent: () => {},
+    syncTerminalCustomGroupsWithTabs: () => {},
+    clearOpenTerminalTabGroup: () => {},
+    applyAuthoritativeTabSnapshot: (next) => { sandbox.tabs = [...next]; },
+    syncTabMetadata: () => {},
+    tabsSnapshotSignature: (list) => JSON.stringify((list || []).map(t => [t.id, t.organizationTarget || null])),
+    tabsRenderSnapshotSignature: (list) => JSON.stringify((list || []).map(t => t.id)),
+    activityIntercom: { prune() {} },
+    syncBlockedTabNotificationsFromTabs: () => {},
+    syncAgentDoneNotificationsFromTabs: () => {},
+    newerHistoryVersion: () => false,
+    reconcileSessionShelves: () => {},
+    initialTabId: () => null,
+    restoreStoredTabId: () => null,
+    rememberServerStartCwd: () => {},
+    setWorkspaceDashboardCollapsed: () => {},
+    refreshSavedWorkspaces: async () => [],
+    renderSessionSkillTags: () => {},
+    renderTabs: () => { sandbox.renderCount += 1; },
+    syncTabPolling: () => {},
+    refreshSavedSessions: async () => {},
+    prefetchInactiveTabCommandCatalogs: () => {},
+    resetPromptHistoryNavigation: () => {},
+    resizePromptInput: () => {},
+    renderCommandSuggestions: () => {},
+    renderAttachmentTray: () => {},
+    resetActiveTabUi: () => {},
+    restoreActiveTabTranscript: () => {},
+    refreshDraftContext: async () => {},
+    focusPromptInput: () => {},
+    connectEvents: () => {},
+    refreshAll: async () => {},
+    markTabOutputSeen: () => {},
+    isCurrentTabContext: () => true,
+    activeTabContext: () => ({ tabId: sandbox.activeTabId, generation: 1 }),
+    setActiveTabId: (id) => {
+      const nextTabId = id || null;
+      if (nextTabId && draftConversations.activeId) draftConversations.select(null);
+      sandbox.activeTabId = nextTabId;
+      return { tabId: nextTabId, generation: 1 };
+    },
+    switchTab: async (id) => {
+      sandbox.hydratedCalls.push(id);
+      sandbox.setActiveTabId(id);
+      sandbox.restoreActiveDraft();
+    },
+    installLoadedWorkspaceGroups: () => {},
+    addEvent: (msg, level) => { sandbox.eventsLog.push({ msg, level }); },
+    settleUndoToast: () => {},
+    workspaceRestoreSummary: (count) => `${count} threads restored`,
+    chooseWorkspaceReplacement: async () => ({ replaceOpenTabs: true, autoSaveCurrent: true }),
+    refreshTabsForClose: async () => {},
+    closeConfirmationSnapshot: () => ({}),
+    closeWarningLines: () => [],
+    closeTargetForTab: (tab) => tab,
+    closeSnapshotConflict: () => false,
+    workspaceGroupsForSave: () => [],
+    hasSharedWorkspaceChoices: () => false,
+    extractApiErrorCode: (err) => String(err?.data?.code || err?.code || ""),
+    isWorkspaceContextConflictCode: () => false,
+    appConfirm: async () => false,
+    workspaceDefaultName: () => "ws",
+  };
+
+  vm.createContext(sandbox);
+  vm.runInContext(fnSources.join("\n\n"), sandbox);
+  return sandbox;
+}
+
+test("Finding 1: SSE, direct load, and snapshot switches from live A to zero-tab B preserve B's draft and resist late/duplicate replies", async () => {
+  let clock = 20_000;
+  const mem = memoryStorage();
+  const tabA1 = savedTab("t-a1", "/proj/a1.jsonl", "sess-a1");
+  const orgA = makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  const orgB = makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 2, revision: 2 });
+
+  // Seed persisted storage with Workspace B having a saved standalone draft and Workspace A having live tab A.
+  {
+    const seed = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+    seed.adoptContext(makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 }), { tabs: [] });
+    seed.saveStandaloneDrafts({
+      activeId: "draft:b1",
+      records: [{ id: "draft:b1", text: "B untouched draft", revision: 1, updatedAt: clock }],
+    });
+  }
+
+  // (1a) SSE switch A (live tab with visible input) -> B (zero tabs with saved draft)
+  let serverTabs = [tabA1];
+  let serverOrg = orgA;
+  const ui = createAppUiHarness({
+    mem,
+    now: () => (clock += 10),
+    apiHandler: async (url) => {
+      if (url === "/api/tabs") return { ok: true, data: { tabs: serverTabs, organization: serverOrg, complete: true, startupReady: true } };
+      throw new Error(`Unexpected api call: ${url}`);
+    },
+  });
+
+  await ui.refreshTabs();
+  assert.equal(ui.activeTabId, "t-a1");
+  ui.elements.promptInput.value = "Still visible A input";
+  ui.composerStore.setDraft("t-a1", "Still visible A input");
+
+  // Server switches to B (zero tabs) and delivers SSE webui_workspace_loaded before refreshTabs.
+  serverTabs = [];
+  serverOrg = orgB;
+  await ui.handleWorkspaceLoadedEvent({
+    type: "webui_workspace_loaded",
+    organization: orgB,
+    closedIds: ["t-a1"],
+    tabs: [],
+    activeTabId: null,
+    savedAutomaticDraft: true,
+    automaticDraft: { slotId: AUTOMATIC_WORKSPACE_SLOT_ID, revisionId: "rev-auto-sse", originWorkspaceId: "ws-a", originActivationGeneration: 1 },
+  });
+
+  assert.equal(ui.activeTabId, null);
+  assert.equal(ui.elements.promptInput.value, "B untouched draft", "visible input must immediately show B's draft, not A's");
+  assert.equal(ui.draftConversations.get("draft:b1")?.text, "B untouched draft", "refreshTabs re-adoption must not overwrite B's draft with A's visible input");
+
+  // True persisted reload verifies B's draft and A's captured outgoing composer both survived on disk.
+  const reloadedAfterSse = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const reloadedB = reloadedAfterSse.adoptContext(orgB, { tabs: [] });
+  assert.equal(reloadedB.restoredDrafts.records.find(r => r.id === "draft:b1")?.text, "B untouched draft");
+  const reloadedAutoA = reloadedAfterSse.adoptContext(
+    makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3, loadedRevisionId: "rev-auto-sse", loadedOriginActivationGeneration: 1 }),
+    { tabs: [savedTab("t-a1-new", "/proj/a1.jsonl", "sess-a1")] },
+  );
+  assert.equal(reloadedAutoA.composerByTabId.get("t-a1-new"), "Still visible A input");
+
+  // (1b) Direct loadWebuiWorkspace response path A (live) -> B (zero tabs with draft)
+  const memDirect = memoryStorage();
+  {
+    const seed = createWorkspaceDraftStore({ storage: () => memDirect.storage, now: () => (clock += 10) });
+    seed.adoptContext(makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 }), { tabs: [] });
+    seed.saveStandaloneDrafts({
+      activeId: "draft:b2",
+      records: [{ id: "draft:b2", text: "B direct draft", revision: 1, updatedAt: clock }],
+    });
+  }
+  let directTabs = [tabA1];
+  let directOrg = orgA;
+  const uiDirect = createAppUiHarness({
+    mem: memDirect,
+    now: () => (clock += 10),
+    apiHandler: async (url) => {
+      if (url === "/api/tabs") return { ok: true, data: { tabs: directTabs, organization: directOrg, complete: true, startupReady: true } };
+      if (url === "/api/workspaces/ws-b/load") {
+        directTabs = [];
+        directOrg = orgB;
+        return {
+          ok: true,
+          data: {
+            organization: orgB,
+            closedIds: ["t-a1"],
+            tabs: [],
+            activeTabId: null,
+            groups: [],
+            warnings: [],
+            savedAutomaticDraft: true,
+            automaticDraft: { slotId: AUTOMATIC_WORKSPACE_SLOT_ID, revisionId: "rev-auto-direct", originWorkspaceId: "ws-a", originActivationGeneration: 1 },
+          },
+        };
+      }
+      throw new Error(`Unexpected api call: ${url}`);
+    },
+  });
+  await uiDirect.refreshTabs();
+  uiDirect.elements.promptInput.value = "Direct A visible input";
+  uiDirect.composerStore.setDraft("t-a1", "Direct A visible input");
+  const loadOutcome = await uiDirect.loadWebuiWorkspace("ws-b");
+  assert.equal(loadOutcome, "loaded");
+  assert.equal(uiDirect.elements.promptInput.value, "B direct draft");
+  assert.equal(uiDirect.draftConversations.get("draft:b2")?.text, "B direct draft");
+
+  // User now edits B's draft; a late duplicate SSE webui_workspace_loaded for orgB and a stale /api/tabs from orgA must NOT clobber it!
+  uiDirect.draftConversations.edit("draft:b2", "User typed in B");
+  uiDirect.elements.promptInput.value = "User typed in B";
+  await uiDirect.handleWorkspaceLoadedEvent({
+    type: "webui_workspace_loaded",
+    organization: orgB,
+    closedIds: ["t-a1"],
+    tabs: [],
+    activeTabId: null,
+  });
+  assert.equal(uiDirect.elements.promptInput.value, "User typed in B");
+  assert.equal(uiDirect.draftConversations.get("draft:b2")?.text, "User typed in B");
+
+  // Late stale /api/tabs reply from orgA (activation 1 < 2) must be ignored without restoring A's tab or clobbering B's draft!
+  directTabs = [tabA1];
+  directOrg = orgA;
+  await uiDirect.refreshTabs();
+  assert.equal(uiDirect.tabs.length, 0, "stale /api/tabs reply from older activation must not overwrite tabs");
+  assert.equal(uiDirect.activeTabId, null);
+  assert.equal(uiDirect.elements.promptInput.value, "User typed in B");
+
+  // (1c) Snapshot switch path (missed SSE event discovered via GET /api/tabs with automaticDraft hint):
+  const memSnap = memoryStorage();
+  {
+    const seed = createWorkspaceDraftStore({ storage: () => memSnap.storage, now: () => (clock += 10) });
+    seed.adoptContext(makeOrg({ workspaceId: "ws-b", initialWorkspaceId: "ws-a", activationGeneration: 1, revision: 1 }), { tabs: [] });
+    seed.saveStandaloneDrafts({
+      activeId: "draft:b3",
+      records: [{ id: "draft:b3", text: "B snapshot draft", revision: 1, updatedAt: clock }],
+    });
+  }
+  let snapTabs = [tabA1];
+  let snapOrg = orgA;
+  let snapAutoDraft = null;
+  const uiSnap = createAppUiHarness({
+    mem: memSnap,
+    now: () => (clock += 10),
+    apiHandler: async (url) => {
+      if (url === "/api/tabs") {
+        return {
+          ok: true,
+          data: {
+            tabs: snapTabs,
+            organization: snapOrg,
+            automaticDraft: snapAutoDraft,
+            complete: true,
+            startupReady: true,
+          },
+        };
+      }
+      throw new Error(`Unexpected api call: ${url}`);
+    },
+  });
+  await uiSnap.refreshTabs();
+  uiSnap.elements.promptInput.value = "Snapshot A visible input";
+  uiSnap.composerStore.setDraft("t-a1", "Snapshot A visible input");
+
+  // Switch A -> B discovered solely via GET /api/tabs with data.automaticDraft hint!
+  snapTabs = [];
+  snapOrg = orgB;
+  snapAutoDraft = {
+    slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+    originWorkspaceId: "ws-a",
+    originActivationGeneration: 1,
+    revisionId: "rev-auto-snap",
+  };
+  await uiSnap.refreshTabs();
+  assert.equal(uiSnap.activeTabId, null);
+  assert.equal(uiSnap.elements.promptInput.value, "B snapshot draft");
+  assert.equal(uiSnap.draftConversations.get("draft:b3")?.text, "B snapshot draft");
+
+  // Reload from disk and load rev-auto-snap: proves GET /api/tabs automaticDraft reconciled A's outgoing text!
+  const reloadedSnap = createWorkspaceDraftStore({ storage: () => memSnap.storage, now: () => (clock += 10) });
+  const restoredSnapAuto = reloadedSnap.adoptContext(
+    makeOrg({ workspaceId: "ws-a", initialWorkspaceId: "ws-a", activationGeneration: 3, revision: 3, loadedRevisionId: "rev-auto-snap", loadedOriginActivationGeneration: 1 }),
+    { tabs: [savedTab("t-a1-back", "/proj/a1.jsonl", "sess-a1")] },
+  );
+  assert.equal(restoredSnapAuto.composerByTabId.get("t-a1-back"), "Snapshot A visible input");
+});
+
+test("Finding 2: explicit named revision restore is authoritative for working copy, preserves outgoing recovery, and protects same-activation edits", () => {
+  let clock = 30_000;
+  const mem = memoryStorage();
+  const tab = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  store.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs: [tab] });
+  store.saveStandaloneDrafts({
+    activeId: "draft:a1",
+    records: [{ id: "draft:a1", text: "Named A draft", revision: 1, updatedAt: clock }],
+  });
+  store.setComposerTextForTab(tab, "Named A composer");
+  store.snapshotNamedRevision("rev-A1", {
+    tabs: [tab],
+    composerEntries: [["t1", "Named A composer"]],
+    draftSnapshot: { activeId: "draft:a1", records: [{ id: "draft:a1", text: "Named A draft", revision: 1, updatedAt: clock }] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  store.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1, revision: 2, sourceNamedWorkspaceId: "ws-a", sourceNamedRevisionId: "rev-A1", loadedRevisionId: "rev-A1" }), { tabs: [tab] });
+
+  // Edit working copy at activation 1 (newer timestamp on disk than rev-A1!).
+  store.saveStandaloneDrafts({
+    activeId: "draft:a1",
+    records: [{ id: "draft:a1", text: "Dirty A draft", revision: 2, updatedAt: clock }],
+  });
+  store.setComposerTextForTab(tab, "Dirty A composer");
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, true);
+
+  // Switch A -> B creating rev-auto-1, then load Named A (rev-A1, activation 3).
+  store.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 3 }), {
+    tabs: [],
+    previousTabs: [tab],
+    previousComposerEntries: [["t1", "Dirty A composer"]],
+    previousDraftSnapshot: { activeId: "draft:a1", records: [{ id: "draft:a1", text: "Dirty A draft", revision: 2, updatedAt: clock }] },
+    savedAutomaticDraft: true,
+    automaticDraft: { slotId: AUTOMATIC_WORKSPACE_SLOT_ID, revisionId: "rev-auto-1", originWorkspaceId: "ws-a", originActivationGeneration: 1 },
+  });
+
+  const orgNamedA3 = makeOrg({ workspaceId: "ws-a", activationGeneration: 3, revision: 4, sourceNamedWorkspaceId: "ws-a", sourceNamedRevisionId: "rev-A1", loadedRevisionId: "rev-A1" });
+  const restored = store.adoptContext(orgNamedA3, { tabs: [tab] });
+  assert.equal(restored.composerByTabId.get("t1"), "Named A composer");
+  assert.equal(restored.restoredDrafts.records[0].text, "Named A draft");
+
+  // CRITICAL: live getters and persisted state must NOT revert to Dirty A due to higher timestamp!
+  assert.equal(store.getComposerTextForTab(tab), "Named A composer", "getComposerTextForTab must reflect authoritative named restore, not older-activation dirty text");
+  assert.equal(store.getWorkspaceDraftSignals().localDraftsDirty, false, "named restore must start clean");
+
+  // True persisted reload at same activation 3 must also restore Named A cleanly.
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const reloadedNamed = reloaded.adoptContext(orgNamedA3, { tabs: [tab] });
+  assert.equal(reloadedNamed.composerByTabId.get("t1"), "Named A composer");
+  assert.equal(reloadedNamed.restoredDrafts.records[0].text, "Named A draft");
+  assert.equal(reloaded.getComposerTextForTab(tab), "Named A composer");
+  assert.equal(reloaded.getWorkspaceDraftSignals().localDraftsDirty, false);
+
+  // Outgoing dirty A from activation 1 remains independently recoverable!
+  assert.ok(reloaded.getRecoverableTextSnapshot().some(item => item.text === "Dirty A composer"));
+
+  // Protect edits made in the SAME activation (activation 3) against another pane adopting activation 3!
+  reloaded.setComposerTextForTab(tab, "Fresh edit in activation 3");
+  const pane2 = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-2" });
+  const pane2Adopted = pane2.adoptContext(orgNamedA3, { tabs: [tab] });
+  assert.equal(pane2Adopted.composerByTabId.get("t1"), "Fresh edit in activation 3");
+  assert.equal(pane2.getComposerTextForTab(tab), "Fresh edit in activation 3");
+});
+
+test("Finding 3: stale split pane empty capture must not delete another pane's new draft, unseen edit, or unseen send", () => {
+  let clock = 40_000;
+  const mem = memoryStorage();
+  const tab1 = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+  const orgA = makeOrg({ workspaceId: "ws-a", activationGeneration: 1 });
+
+  const paneA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-a" });
+  const paneB = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-b" });
+  paneA.adoptContext(orgA, { tabs: [tab1] });
+  paneB.adoptContext(orgA, { tabs: [tab1] });
+
+  // Pane B creates a brand-new standalone draft and edits t1 composer.
+  const draftsB = createDraftConversations({ storage: () => mem.storage, randomId: () => "b-new", now: () => (clock += 10) });
+  draftsB.bindScopeAdapter({
+    writeSnapshot: (snapshot, opts) => paneB.saveStandaloneDrafts(snapshot, opts),
+    onDispose: (id, opts) => paneB.markDraftDisposed(id, opts),
+  }, { activeId: null, records: [] });
+  const bDraftId = draftsB.create();
+  draftsB.edit(bDraftId, "Pane B brand new draft");
+  draftsB.save(bDraftId);
+  paneB.setComposerTextForTab(tab1, "Pane B composer text");
+
+  // Pane A is stale (still sees empty drafts [] and empty composer "") and captures working copy!
+  paneA.captureWorkingCopy({
+    tabs: [tab1],
+    composerEntries: [["t1", ""]],
+    draftSnapshot: { activeId: null, records: [] },
+    markDirty: false,
+  });
+
+  // Reload from disk: Pane B's new standalone draft and composer MUST survive!
+  const check1 = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const r1 = check1.adoptContext(orgA, { tabs: [tab1] });
+  assert.equal(r1.restoredDrafts.records.find(r => r.id === bDraftId)?.text, "Pane B brand new draft");
+  assert.equal(r1.composerByTabId.get("t1"), "Pane B composer text");
+
+  // Now Pane A loads the shared state, then Pane B edits the draft AND sends t1.
+  const syncedA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-a-2" });
+  const syncedInit = syncedA.adoptContext(orgA, { tabs: [tab1] });
+  const staleDraftSnapFromA = structuredClone(syncedInit.restoredDrafts);
+
+  draftsB.edit(bDraftId, "Pane B edited draft v2");
+  paneB.markComposerSent(tab1, { reason: "sent" });
+
+  // Pane A captures with its stale snapshot (v1 draft + pre-send composer text) -> must not downgrade draft or resurrect sent composer!
+  syncedA.captureWorkingCopy({
+    tabs: [tab1],
+    composerEntries: [["t1", "Pane B composer text"]],
+    draftSnapshot: staleDraftSnapFromA,
+    markDirty: false,
+  });
+
+  const check2 = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const r2 = check2.adoptContext(orgA, { tabs: [tab1] });
+  assert.equal(r2.restoredDrafts.records.find(r => r.id === bDraftId)?.text, "Pane B edited draft v2");
+  assert.equal(r2.composerByTabId.has("t1"), false, "stale pane must not resurrect composer sent by another pane");
+
+  // Explicit removal by Pane B removes ONLY the explicitly removed draft while preserving a second draft from Pane A.
+  const draftsA = createDraftConversations({ storage: () => mem.storage, randomId: () => "a-new", now: () => (clock += 10) });
+  draftsA.bindScopeAdapter({
+    writeSnapshot: (snapshot, opts) => syncedA.saveStandaloneDrafts(snapshot, opts),
+    onDispose: (id, opts) => syncedA.markDraftDisposed(id, opts),
+  }, { activeId: null, records: [] });
+  const aDraftId = draftsA.create();
+  draftsA.edit(aDraftId, "Pane A concurrent draft");
+  draftsA.save(aDraftId);
+
+  // Pane B explicitly deletes bDraftId without ever seeing aDraftId.
+  draftsB.remove(bDraftId);
+  const check3 = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const r3 = check3.adoptContext(orgA, { tabs: [tab1] });
+  assert.equal(r3.restoredDrafts.records.some(r => r.id === bDraftId), false, "explicit removal deletes target draft");
+  assert.equal(r3.restoredDrafts.records.find(r => r.id === aDraftId)?.text, "Pane A concurrent draft", "explicit removal must preserve unseen draft from other pane");
+});
+
+test("Finding 4: sending composer in workspace A does not erase different unsent text for same conversation in workspace B while preventing resurrection", () => {
+  let clock = 50_000;
+  const mem = memoryStorage();
+  const sharedTabA = savedTab("t-a", "/proj/shared.jsonl", "sess-shared");
+  const sharedTabB = savedTab("t-b", "/proj/shared.jsonl", "sess-shared");
+
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+
+  // 1. Workspace B writes an independent prompt on sess-shared.
+  store.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 1 }), { tabs: [sharedTabB] });
+  store.setComposerTextForTab(sharedTabB, "Workspace B independent prompt");
+
+  // 2. Switch to Workspace A, write a different prompt on sess-shared, and save Named A (rev-A1).
+  store.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 2 }), {
+    tabs: [sharedTabA],
+    previousTabs: [sharedTabB],
+    previousComposerEntries: [["t-b", "Workspace B independent prompt"]],
+  });
+  store.setComposerTextForTab(sharedTabA, "Workspace A prompt");
+  store.snapshotNamedRevision("rev-A1", {
+    tabs: [sharedTabA],
+    composerEntries: [["t-a", "Workspace A prompt"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+
+  // 3. Send Workspace A's prompt!
+  store.markComposerSent(sharedTabA, { reason: "sent" });
+
+  // 4. Reload Named A: A's sent prompt must NOT resurrect!
+  store.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 3 }), { tabs: [sharedTabB] });
+  const backToNamedA = store.adoptContext(
+    makeOrg({ workspaceId: "ws-a", activationGeneration: 4, loadedRevisionId: "rev-A1" }),
+    { tabs: [sharedTabA] },
+  );
+  assert.equal(backToNamedA.composerByTabId.has("t-a"), false, "sent copy in rev-A1 must not resurrect");
+
+  // 5. Switch to Workspace B after a true persisted reload: B's independent prompt MUST STILL BE THERE!
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const backToB = reloaded.adoptContext(
+    makeOrg({ workspaceId: "ws-b", activationGeneration: 5 }),
+    { tabs: [sharedTabB] },
+  );
+  assert.equal(backToB.composerByTabId.get("t-b"), "Workspace B independent prompt", "sending A must never erase B's independent prompt on the same conversation");
+  assert.equal(reloaded.getComposerTextForTab(sharedTabB), "Workspace B independent prompt");
+});
+
+test("Finding 5: missed event A->B via tabs, load Named A, edit, then load original automatic A preserves original without leaking Named A edits", () => {
+  let clock = 60_000;
+  const mem = memoryStorage();
+  const tab1 = savedTab("t1", "/proj/s1.jsonl", "sess-1");
+  const tab2 = savedTab("t2", "/proj/s2.jsonl", "sess-2");
+
+  // (5a) Full server hints (GET /api/tabs automaticDraft + loadedOriginActivationGeneration) + late split-pane edit scoping
+  const paneA = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-a" });
+  const paneB = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10), instanceId: "pane-b" });
+  const orgA1 = makeOrg({ workspaceId: "ws-a", activationGeneration: 1, revision: 1 });
+  paneA.adoptContext(orgA1, { tabs: [tab1, tab2] });
+  paneB.adoptContext(orgA1, { tabs: [tab1, tab2] });
+
+  paneA.setComposerTextForTab(tab1, "Named A base text");
+  paneA.snapshotNamedRevision("rev-A1", {
+    tabs: [tab1, tab2],
+    composerEntries: [["t1", "Named A base text"]],
+    draftSnapshot: { activeId: null, records: [] },
+    sourceNamedWorkspaceId: "ws-a",
+  });
+  paneA.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1, revision: 2, sourceNamedWorkspaceId: "ws-a", sourceNamedRevisionId: "rev-A1", loadedRevisionId: "rev-A1" }), { tabs: [tab1, tab2] });
+
+  // Edit A at activation 1 before switching away.
+  paneA.setComposerTextForTab(tab1, "Original dirty A (act 1)");
+
+  // Missed SSE event! Pane A discovers switch A -> B via GET /api/tabs (savedAutomaticDraft is false, automaticDraft hint provided).
+  paneA.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2, revision: 3 }), {
+    tabs: [],
+    previousTabs: [tab1, tab2],
+    previousComposerEntries: [["t1", "Original dirty A (act 1)"]],
+    savedAutomaticDraft: false,
+    automaticDraft: {
+      slotId: AUTOMATIC_WORKSPACE_SLOT_ID,
+      originWorkspaceId: "ws-a",
+      originActivationGeneration: 1,
+      revisionId: "rev-auto-1",
+    },
+  });
+
+  // Load Named A (act 3) and edit it!
+  const namedA3 = paneA.adoptContext(
+    makeOrg({ workspaceId: "ws-a", activationGeneration: 3, revision: 4, sourceNamedWorkspaceId: "ws-a", sourceNamedRevisionId: "rev-A1", loadedRevisionId: "rev-A1" }),
+    { tabs: [tab1, tab2] },
+  );
+  assert.equal(namedA3.composerByTabId.get("t1"), "Named A base text");
+  paneA.setComposerTextForTab(tab1, "Later edit on Named A (act 3)");
+
+  // Meanwhile, stale Pane B (still on act 1!) flushes a late edit on tab 2.
+  // It must NOT pollute Named A (act 3), and MUST attach to act 1's outgoing recovery / automatic draft!
+  paneB.setComposerTextForTab(tab2, "Late split-pane edit from act 1");
+  paneA.mergeExternalStorageChange();
+  assert.equal(paneA.getComposerTextForTab(tab1), "Later edit on Named A (act 3)");
+  assert.equal(paneA.getComposerTextForTab(tab2), "", "late act 1 split-pane edit must not leak into act 3 Named A");
+
+  // Reload fresh and load original automatic draft rev-auto-1 (act 4, loadedOriginActivationGeneration: 1)!
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const loadedOrigAuto = reloaded.adoptContext(
+    makeOrg({
+      workspaceId: "ws-a",
+      activationGeneration: 4,
+      revision: 5,
+      loadedRevisionId: "rev-auto-1",
+      loadedOriginActivationGeneration: 1,
+    }),
+    { tabs: [tab1, tab2] },
+  );
+  assert.equal(loadedOrigAuto.composerByTabId.get("t1"), "Original dirty A (act 1)", "must restore original act 1 automatic draft, never later act 3 Named A edit");
+  assert.equal(loadedOrigAuto.composerByTabId.get("t2"), "Late split-pane edit from act 1", "must include late split-pane edit scoped to originating act 1");
+
+  // (5b) Missing ALL server hints: must NOT erroneously serve act 3's later edit as unmapped rev-auto-missing, and must keep both recoverable!
+  const memNoHint = memoryStorage();
+  const noHintStore = createWorkspaceDraftStore({ storage: () => memNoHint.storage, now: () => (clock += 10) });
+  noHintStore.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs: [tab1] });
+  noHintStore.setComposerTextForTab(tab1, "Named A clean");
+  noHintStore.snapshotNamedRevision("rev-A1", { tabs: [tab1], composerEntries: [["t1", "Named A clean"]], draftSnapshot: { activeId: null, records: [] } });
+  noHintStore.setComposerTextForTab(tab1, "Original dirty A no-hint (act 1)");
+  // Missed event to B with NO automaticDraft hint at all.
+  noHintStore.adoptContext(makeOrg({ workspaceId: "ws-b", activationGeneration: 2 }), {
+    tabs: [],
+    previousTabs: [tab1],
+    previousComposerEntries: [["t1", "Original dirty A no-hint (act 1)"]],
+  });
+  // Load Named A (act 3) and edit it.
+  noHintStore.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 3, loadedRevisionId: "rev-A1" }), { tabs: [tab1] });
+  noHintStore.setComposerTextForTab(tab1, "Later Named A edit no-hint (act 3)");
+  // Load original automatic draft with NO loadedOriginActivationGeneration hint and NO revision snapshot.
+  const loadedNoHint = noHintStore.adoptContext(
+    makeOrg({ workspaceId: "ws-a", activationGeneration: 4, loadedRevisionId: "rev-auto-unmapped" }),
+    { tabs: [tab1] },
+  );
+  assert.notEqual(loadedNoHint.composerByTabId.get("t1"), "Later Named A edit no-hint (act 3)", "must never serve later act 3 edit as an unmapped automatic draft");
+  const recoverable = noHintStore.getRecoverableTextSnapshot().map(item => item.text);
+  assert.ok(recoverable.includes("Original dirty A no-hint (act 1)"), "original act 1 text must stay safely recoverable");
+  assert.ok(recoverable.includes("Later Named A edit no-hint (act 3)"), "act 3 text must also stay safely recoverable");
+});
+
+test("Finding 6: 121st text-bearing identity is never silently pruned; rejects overflow with warning, recovery, and intact disk storage", () => {
+  let clock = 70_000;
+  const mem = memoryStorage();
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const tabs = Array.from({ length: WORKSPACE_DRAFT_LIMITS.composersPerScope + 1 }, (_, i) =>
+    savedTab(`t-${i}`, `/proj/s-${i}.jsonl`, `sess-${i}`),
+  );
+  store.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+
+  // Persist up to the exact limit (120).
+  for (let i = 0; i < WORKSPACE_DRAFT_LIMITS.composersPerScope; i += 1) {
+    assert.equal(store.setComposerTextForTab(tabs[i], `Prompt ${i}`), true);
+  }
+  const diskBeforeOverflow = mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY);
+  assert.ok(diskBeforeOverflow);
+  assert.equal(store.error, "");
+
+  // Adding the 121st text-bearing identity must reject persistence with warning, keep disk unchanged, and keep ALL 121 in memory!
+  const overflowTab = tabs[WORKSPACE_DRAFT_LIMITS.composersPerScope];
+  const overflowOk = store.setComposerTextForTab(overflowTab, "Prompt 120 overflow");
+  assert.equal(overflowOk, false, "121st composer must be rejected instead of silently evicting #0");
+  assert.match(store.error, /limit/i, "overflow must expose a visible warning");
+  assert.equal(mem.map.get(WORKSPACE_DRAFT_STORAGE_KEY), diskBeforeOverflow, "previous disk data must remain untouched on overflow");
+  assert.equal(store.getComposerTextForTab(tabs[0]), "Prompt 0", "oldest entry must not be silently evicted from memory");
+  assert.equal(store.getComposerTextForTab(overflowTab), "Prompt 120 overflow", "121st entry must stay accessible in memory");
+  const recoverable = store.getRecoverableTextSnapshot();
+  assert.equal(recoverable.length, WORKSPACE_DRAFT_LIMITS.composersPerScope + 1, "all 121 text-bearing identities must be recoverable");
+
+  // Reloading from disk still has all 120 previously saved entries intact.
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  reloaded.adoptContext(makeOrg({ workspaceId: "ws-a", activationGeneration: 1 }), { tabs });
+  assert.equal(reloaded.getComposerTextForTab(tabs[0]), "Prompt 0");
+  assert.equal(reloaded.getComposerTextForTab(tabs[WORKSPACE_DRAFT_LIMITS.composersPerScope - 1]), `Prompt ${WORKSPACE_DRAFT_LIMITS.composersPerScope - 1}`);
+
+  // Clearing one item brings count back to 120 so persistence recovers cleanly.
+  assert.equal(store.setComposerTextForTab(tabs[0], ""), true);
+  assert.equal(store.error, "");
+  assert.equal(store.getComposerTextForTab(overflowTab), "Prompt 120 overflow");
+
+  // Over-limit disk storage on load must fail cleanly as unreadable without silently pruning or overwriting disk.
+  const overLimitComposers = {};
+  for (let i = 0; i < WORKSPACE_DRAFT_LIMITS.composersPerScope + 1; i += 1) {
+    const id = resolveTabConversationIdentity(tabs[i]);
+    overLimitComposers[id.key] = {
+      identity: { kind: "saved", path: id.path, pathKey: id.pathKey, sessionId: id.sessionId },
+      text: `Disk prompt ${i}`,
+      updatedAt: 100 + i,
+      editSeq: i + 1,
+      lineageId: `cl:disk:${i}`,
+      version: 1,
+    };
+  }
+  const overLimitRaw = JSON.stringify({
+    version: 1,
+    catalogs: {
+      "cat-1": {
+        legacyImported: true,
+        updatedAt: 1000,
+        workingCopies: {
+          "ws-a": {
+            workspaceId: "ws-a",
+            boot: "boot-1",
+            activationGeneration: 1,
+            dirty: true,
+            updatedAt: 1000,
+            activeDraftId: null,
+            drafts: [],
+            composers: overLimitComposers,
+          },
+        },
+        revisions: {},
+        outgoingRecoveries: {},
+        settledComposers: {},
+        legacyRecoveryComposers: {},
+        disposedDrafts: {},
+        disposedComposers: {},
+      },
+    },
+  });
+  const memOver = memoryStorage({ [WORKSPACE_DRAFT_STORAGE_KEY]: overLimitRaw });
+  const overStore = createWorkspaceDraftStore({ storage: () => memOver.storage, now: () => 5000 });
+  assert.equal(overStore.unreadable, true);
+  assert.match(overStore.error, /limit/i);
+  assert.equal(memOver.map.get(WORKSPACE_DRAFT_STORAGE_KEY), overLimitRaw, "over-limit disk storage must remain untouched");
+});
+
+test("Finding 7: legacy composer text requires continuity evidence, protects legacy data on missed binding, and blocks hydrated tab-keyed cache bypass", async () => {
+  let clock = 80_000;
+  const createdAt = "2026-01-01T10:00:00.000Z";
+  const savedAt = Date.parse("2026-01-01T10:05:00.000Z");
+  const legacyDesktopRaw = JSON.stringify({
+    v: 1,
+    drafts: { "tab-1": "Legacy verified prompt", "tab-2": "Legacy unverified prompt" },
+    savedAt,
+  });
+  const legacyOrgRaw = JSON.stringify({
+    version: 1,
+    entries: [
+      { tabId: `tab-1@${createdAt}`, boot: "boot-1", sessionId: "sess-1", path: "/proj/s1.jsonl", place: "top" },
+      { tabId: `tab-2@${createdAt}`, boot: "boot-1", sessionId: "sess-old", path: "/proj/old.jsonl", place: "top" },
+    ],
+  });
+  const mem = memoryStorage({
+    "pi-webui-composer-drafts-v1": legacyDesktopRaw,
+    [SESSION_ORGANIZATION_STORAGE_KEY]: legacyOrgRaw,
+  });
+
+  // tab-1 matches continuity evidence; tab-2 was recycled to a DIFFERENT conversation (sess-new)!
+  const tab1Verified = savedTab("tab-1", "/proj/s1.jsonl", "sess-1", { createdAt });
+  const tab2Different = savedTab("tab-2", "/proj/new.jsonl", "sess-new", { createdAt: "2026-01-01T11:00:00.000Z" });
+
+  const store = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  const legacySources = readLegacyBrowserDraftSources({ storage: () => mem.storage });
+  const init = store.adoptContext(
+    makeOrg({ boot: "boot-1", catalogId: "cat-1", workspaceId: "ws-init", initialWorkspaceId: "ws-init", activationGeneration: 1 }),
+    { tabs: [tab1Verified, tab2Different], legacySources },
+  );
+
+  assert.equal(init.composerByTabId.get("tab-1"), "Legacy verified prompt", "verified continuity evidence binds legacy composer text");
+  assert.equal(init.composerByTabId.has("tab-2"), false, "different conversation on recycled tab-2 must NOT receive legacy text");
+  assert.equal(store.getComposerTextForTab(tab2Different), "");
+  assert.ok(
+    store.getRecoverableTextSnapshot().some(item => item.kind === "legacy-composer" && item.text === "Legacy unverified prompt"),
+    "unverified legacy text must stay accessible for manual recovery",
+  );
+  assert.equal(mem.map.get("pi-webui-composer-drafts-v1"), legacyDesktopRaw, "legacy desktop key must stay untouched");
+
+  // Reloading preserves unverified legacy recovery even after missed binding!
+  const reloaded = createWorkspaceDraftStore({ storage: () => mem.storage, now: () => (clock += 10) });
+  reloaded.adoptContext(
+    makeOrg({ boot: "boot-1", catalogId: "cat-1", workspaceId: "ws-init", initialWorkspaceId: "ws-init", activationGeneration: 1 }),
+    { tabs: [tab1Verified, tab2Different] },
+  );
+  assert.ok(
+    reloaded.getRecoverableTextSnapshot().some(item => item.kind === "legacy-composer" && item.text === "Legacy unverified prompt"),
+    "unverified legacy recovery must survive reload",
+  );
+
+  // UI boundary check: previously hydrated tab-keyed composer cache in app.js MUST NOT bypass continuity checks!
+  const memUi = memoryStorage({
+    "pi-webui-composer-drafts-v1": JSON.stringify({ v: 1, drafts: { "tab-1": "Legacy bare tab text" }, savedAt }),
+  });
+  const differentTab1 = savedTab("tab-1", "/proj/different.jsonl", "sess-different", { createdAt: "2026-01-01T12:00:00.000Z" });
+  const ui = createAppUiHarness({
+    mem: memUi,
+    now: () => (clock += 10),
+    apiHandler: async () => ({
+      ok: true,
+      data: {
+        tabs: [differentTab1],
+        organization: makeOrg({ boot: "boot-1", catalogId: "cat-ui", workspaceId: "ws-init", initialWorkspaceId: "ws-init", activationGeneration: 1 }),
+        complete: true,
+        startupReady: true,
+      },
+    }),
+  });
+  // Hydrate composerStore from legacy tab-keyed storage BEFORE data.organization is adopted (legacy mode / pre-org hydration).
+  ui.tabs = [differentTab1];
+  ui.activeTabId = "tab-1";
+  ui.restoreDesktopDrafts();
+  ui.restoreActiveDraft();
+  assert.equal(ui.composerStore.getDraft("tab-1"), "Legacy bare tab text");
+  assert.equal(ui.elements.promptInput.value, "Legacy bare tab text");
+
+  // Now server advertises data.organization via refreshTabs -> bare tab-keyed cache must NOT leak into differentTab1!
+  await ui.refreshTabs();
+  assert.equal(ui.composerStore.getDraft("tab-1"), "", "previously hydrated legacy tab-keyed composer cache must be cleared on initial org adoption");
+  assert.equal(ui.elements.promptInput.value, "", "visible composer must not retain unverified legacy bare-tab text");
+  assert.equal(ui.workspaceDraftStore.getComposerTextForTab(differentTab1), "", "unverified legacy text must never be persisted under different conversation");
+  assert.ok(
+    ui.workspaceDraftStore.getRecoverableTextSnapshot().some(item => item.kind === "legacy-composer" && item.text === "Legacy bare tab text"),
+    "legacy text remains accessible for manual recovery",
+  );
 });
