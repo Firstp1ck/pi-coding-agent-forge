@@ -172,9 +172,11 @@ Run `node --test tests/session-shelf-state.test.mjs` and the Chromium `session-s
 
 The sidebar owns presentation and browser-local organization. The server owns session identity, launch, stop, file mutation and catalog consistency. The title suggestion path returns text only and never mutates anything.
 
-**Organization persistence.** The browser stores pins, placement and draft titles in `pi-webui-session-organization-v1`. The original `pi-webui-session-shelves-v1` record stays readable by older clients. Saved choices follow the canonical session path and session ID across tab replacement, first save and server restart. Completion serials apply within a server boot. Across boots the browser compares activity times. Reconciliation combines live tabs, local drafts and the saved catalog without starting closed conversations. Only a complete catalog can establish that a conversation disappeared. If storage is unreadable or belongs to a newer client, the browser reports the problem and leaves the record intact.
+**Organization persistence.** The browser stores pins, placement and draft titles in `pi-webui-session-organization-v1`. The original `pi-webui-session-shelves-v1` record stays readable by older clients. Saved choices follow the canonical session path and session ID across tab replacement, first save and server restart. Completion serials apply within a server boot. Across boots the browser compares activity times. A successful history scan can omit a temporarily missing project folder, so the browser keeps saved choices through scan gaps. Confirmed deletion removes the matching choice. Undo transfers the previous choice to the reopened identity before rendering. If storage is unreadable or belongs to a newer client, the browser reports the problem and leaves the record intact.
 
-**Identity and invalidation.** `GET /api/tabs` and history responses carry `historyVersion` so clients can detect changes even with zero open tabs. Live tab metadata includes the session ID when known and an opaque `actionToken` bound to boot, tab, conversation and activity. The history response exposes `data.canDelete` for the requesting connection. Each entry has a `revision` derived from the scanner's dev, ino, size, mtimeNs and ctimeNs.
+**Identity and invalidation.** `GET /api/tabs` and history responses carry `historyVersion`. A live stream reports changes through `webui_session_history_changed`. With a draft selected and at most one idle terminal, the visible compact sidebar checks the version every 15 seconds. Failures back off to a maximum of two minutes. These checks reload history only when the version advances or the server restarts.
+
+Live tab metadata includes the session ID when known and an opaque `actionToken` bound to boot, tab, conversation and activity. The history response exposes `data.canDelete` for the requesting connection. Each entry reports whether the scanner found user text in `hasMessages` and carries a `revision` derived from dev, ino, size, mtimeNs and ctimeNs.
 
 **Routes.** All three routes are registered in `lib/server/route-policy.mjs` with explicit local access, bounded JSON bodies and request admission, and enforce the existing Host, origin and fetch-metadata checks. Remote requests are denied.
 
@@ -1460,7 +1462,7 @@ Web UI settings are stored under `~/.pi/webui/` by default. Private runtime stat
 
 ### Session owners during the compact workspace migration
 
-The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is maintained in [the overhaul capability ledger](docs/overhaul/capability-ledger.md#w2-ownership-under-integration). HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
+The browser uses flat native modules for session identity, composer state, attention reconciliation, EventSource lifetime and extension request queuing. Their adapter contract is maintained in [the overhaul capability ledger](docs/overhaul/capability-ledger.md#accepted-session-ownership). HTTP/SSE shapes, supervisor ownership and settings storage are unchanged.
 
 A captured tab context becomes stale when that tab replaces its session, as well as when the active tab changes. Replacement clears conversation projections, reconnects the single stream and schedules authoritative refresh. It preserves drafts, attachment objects and project editor buffers. Scoped GET deduplication cannot share a request across context generations. Extension responses continue to use the originating tab and request ID. Per-tab lifetime captures protect prompt preparation, completion and dialog responders across replacement without cancelling valid source-tab sends during navigation. Replacement retires old dialogs locally; successful sends release only their captured attachment objects.
 
@@ -1488,5 +1490,7 @@ The shared path-fast-pick and directory-creation routes allow absent tab context
 
 
 ### Thread start flow
+
+The interface calls conversations threads. Code, element IDs, `/api/tabs` and storage keys retain the term tab for compatibility.
 
 `public/workspace-choices.mjs` is the pure list builder for the New thread palette and the draft folder dropdown (`tests/workspace-choices.test.mjs`). `tests/browser/thread-start-flow.spec.mjs` covers palette and dropdown choices with zero `POST /api/tabs`, first-prompt creation in the chosen folder, a dropdown change during a pending first send, keyboard navigation and Branch worktree. `#newTabButton` keeps its ID for existing hooks; the old `+ Tab` menu items are gone.

@@ -9,6 +9,19 @@ const HISTORY_CACHE_VERSION = 1;
 // file before the mutation. Bound the retries so a busy writer cannot stall it.
 const MAX_SCAN_ATTEMPTS = 3;
 
+/**
+ * Comparison key for a path the scanner produced (scan cache and catalog keys).
+ * The scanner already resolved it with the native realpath, so applying
+ * `sessionPathKey`'s case fold gives the same key without touching the file
+ * system. Invalidation runs on every close; a realpath per cached file made it
+ * scale with the whole history. A disk-cache path that is no longer canonical
+ * may miss here, but the scanner never looks it up and prunes it on the next
+ * scan.
+ */
+function scannedPathKey(file) {
+  return process.platform === "win32" ? file.toLowerCase() : file;
+}
+
 function historyError(statusCode, message) {
   return Object.assign(new Error(message), { statusCode });
 }
@@ -162,7 +175,7 @@ async function saveDiskScanCache(cacheFile, expectedRoot, flat, scanCache) {
  * forces any overlapping scan to repeat, and orders the corrected disk-cache
  * write after older writes.
  */
-export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations() }) {
+export function createSessionHistory({ root, customDir, cacheFile, findOpen, resume, reservations = createSessionPathReservations(), onFileScan }) {
   const scanCache = new Map();
   const flat = Boolean(customDir);
   let catalog = new Map();
@@ -259,11 +272,11 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
       mutationGeneration += 1;
       const keys = new Set(sessionPaths.filter(Boolean).map((item) => sessionPathKey(item)));
       if (!keys.size) return;
-      for (const [file] of catalog) if (keys.has(sessionPathKey(file))) catalog.delete(file);
+      for (const [file] of catalog) if (keys.has(scannedPathKey(file))) catalog.delete(file);
       for (const key of keys) catalogByKey.delete(key);
       let removed = false;
       for (const file of [...scanCache.keys()]) {
-        if (keys.has(sessionPathKey(file))) {
+        if (keys.has(scannedPathKey(file))) {
           scanCache.delete(file);
           removed = true;
         }
@@ -285,6 +298,7 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
             root,
             customDir,
             cache: scanCache,
+            onFileScan,
             withRevision: true,
             onCacheMutation: () => { mutated = true; },
           });
@@ -293,7 +307,7 @@ export function createSessionHistory({ root, customDir, cacheFile, findOpen, res
             throw historyError(503, "Saved sessions changed while loading. Refresh the sidebar.");
           }
           catalog = new Map(entries.map(entry => [entry.path, entry]));
-          catalogByKey = new Map(entries.map(entry => [sessionPathKey(entry.path), entry]));
+          catalogByKey = new Map(entries.map(entry => [scannedPathKey(entry.path), entry]));
           if (mutated && cacheFile) scheduleDiskCacheSave();
           return entries;
         }

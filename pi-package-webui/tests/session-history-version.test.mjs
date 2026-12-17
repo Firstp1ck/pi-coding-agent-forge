@@ -7,8 +7,12 @@ import { test } from 'node:test';
 // version skew between GET /api/tabs and GET /api/tabs/history is exercised in
 // the wiring and not only in the comparison helper.
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-const functions = ['newerHistoryVersion', 'refreshSavedSessions', 'renderSavedSessions', 'refreshTabs'].map(name => {
+const required = ['newerHistoryVersion', 'refreshSavedSessions', 'renderSavedSessions', 'refreshTabs', 'closeVisibilityNote'];
+// Helpers that refreshSavedSessions may delegate to; absent in older versions.
+const optional = ['loadSavedSessions', 'latestHistoryRead'];
+const functions = [...required, ...optional].map(name => {
   const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
+  if (start < 0 && optional.includes(name)) return '';
   assert.ok(start >= 0, name);
   return source.slice(start, source.indexOf('\n}', start) + 2);
 }).join('\n');
@@ -19,6 +23,8 @@ function fixture() {
 let tabs = [], activeTabId = null, tabsRefreshSerial = 0, savedWorkspacesLoaded = true, savedWorkspacesError = '';
 let historyBoot = null, historyRequest = 0, historyStatus = 'initial', savedSessions = [], savedCanDelete = null;
 let historyVersion = null, savedHistoryVersion = null, previousLiveFiles = new Set(), draftConversations = { activeId: null };
+let pendingHistoryRead = null;
+const visibleSavedSessions = () => savedSessions;
 const HISTORY_PAGE_SIZE = 50; let historyLimit = HISTORY_PAGE_SIZE;
 const remoteTitleSupport = { rename: null, suggest: null }, deletedSessionPaths = new Set();
 const server = { boot: 'b1', version: 0 }, historyReads = [], pendingHistory = [], events = [];
@@ -36,7 +42,8 @@ let renders = 0;
 function renderTabs() { renders++; renderSavedSessions(null, false); }
 function scheduleTabsRender() { renders++; renderSavedSessions(null, false); }
 function historyResponse(snapshot) {
-  return { data: { sessions: [], historyBoot: snapshot.boot, historyVersion: snapshot.version, canDelete: true } };
+  const sessions = snapshot.sessions || [];
+  return { data: { sessions, historyBoot: snapshot.boot, historyVersion: snapshot.version, canDelete: true } };
 }
 async function api(path) {
   if (path === '/api/tabs') return { data: { tabs, historyBoot: server.boot, historyVersion: server.version } };
@@ -176,4 +183,50 @@ test('a server restart resets the version even though the new count is lower', a
   await settleAll(context);
   assert.equal(run(context, 'savedHistoryVersion'), 1);
   assert.deepEqual([...run(context, 'historyReads')], [0, 1]);
+});
+
+test('closing a thread reads history once, and the close sees the loaded catalog instead of a failure', async () => {
+  const context = fixture();
+  run(context, "tabs = [{ id: 'a', path: '/s/a.jsonl' }]");
+  await boot(context);
+  assert.deepEqual([...run(context, 'previousLiveFiles')], ['/s/a.jsonl']);
+  // The close removes the tab, starts its forced read, then the tab list redraws
+  // while that read is still in flight.
+  run(context, "holdHistory = true; historyReads.length = 0; server.sessions = [{ path: '/s/a.jsonl' }]; tabs = []");
+  run(context, 'globalThis.closeRefresh = refreshSavedSessions({ force: true })');
+  run(context, 'renderTabs()');
+  assert.deepEqual([...run(context, 'historyReads')], [0]);
+  run(context, 'holdHistory = false; while (pendingHistory.length) pendingHistory.shift()()');
+  assert.equal(await run(context, 'closeRefresh'), true);
+  assert.equal(run(context, 'historyStatus'), 'ready');
+  assert.equal(run(context, "closeVisibilityNote({ path: '/s/a.jsonl' })"), ' It is in Settled.');
+  await settleAll(context);
+  assert.deepEqual([...run(context, 'historyReads')], [0]);
+});
+
+test('a superseded history read resolves with the newer read, and only that read applies', async () => {
+  const context = fixture();
+  await boot(context);
+  run(context, "holdHistory = true; historyReads.length = 0; server.version = 1; server.sessions = [{ path: '/old' }]");
+  run(context, 'globalThis.first = refreshSavedSessions({ force: true })');
+  run(context, "server.version = 2; server.sessions = [{ path: '/new' }]");
+  run(context, 'globalThis.second = refreshSavedSessions({ force: true })');
+  // The newer read answers first; the older answer must not replace it.
+  run(context, 'pendingHistory.pop()()');
+  assert.equal(await run(context, 'second'), true);
+  run(context, 'pendingHistory.pop()()');
+  assert.equal(await run(context, 'first'), true);
+  assert.equal(run(context, 'savedHistoryVersion'), 2);
+  assert.deepEqual([...run(context, 'savedSessions.map(item => item.path)')], ['/new']);
+  assert.deepEqual([...run(context, 'historyReads')], [1, 2]);
+});
+
+test('a close reports a failed history read, but not one that is still loading', async () => {
+  const context = fixture();
+  await boot(context);
+  const ref = "({ path: '/s/a.jsonl' })";
+  run(context, "historyStatus = 'loading'");
+  assert.doesNotMatch(run(context, `closeVisibilityNote(${ref})`), /could not be refreshed/);
+  run(context, "historyStatus = 'failed'");
+  assert.match(run(context, `closeVisibilityNote(${ref})`), /could not be refreshed/);
 });

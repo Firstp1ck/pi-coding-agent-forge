@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, open, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -7,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { referenceListSessionHistory } from "./fixtures/reference-session-history.mjs";
 import { canonicalSessionPath } from "../lib/session-actions.mjs";
 import { MAX_SNAPSHOT_BYTES, createSessionHistory, listSessionHistory, readSavedSessionSnapshot } from "../lib/server/session-history.mjs";
-import { scanSessionHistory } from "../lib/server/session-history-scanner.mjs";
+import { scanSessionHistory, sessionFileRevision } from "../lib/server/session-history-scanner.mjs";
 import { SessionManager, buildSessionContext, migrateSessionEntries, parseSessionEntries } from "@earendil-works/pi-coding-agent";
 
 async function fixture(t) {
@@ -42,7 +43,7 @@ test("history is read-only, scoped, and can be rebuilt without a WebUI tab", asy
   await symlink(file, path.join(header.cwd, "alias.jsonl"));
   const entries = await history.list();
   assert.match(entries[0]?.revision || "", /^r1\./);
-  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString(), revision: entries[0].revision }]);
+  assert.deepEqual(entries, [{ path: file, id: header.id, cwd: header.cwd, title: "Expenses", modified: new Date(header.timestamp).toISOString(), revision: entries[0].revision, hasMessages: true }]);
   assert.deepEqual(opened, []);
   await assert.rejects(history.open({ sessionPath: secret, sessionId: header.id }), { statusCode: 409 });
 });
@@ -288,6 +289,10 @@ test("default per-project directory layout matches SessionManager.listAll and de
   await symlink(path.join(sessionsRoot, "--missing-dir--"), path.join(sessionsRoot, "--broken-link--"));
 
   const expected = await referenceListSessionHistory({ root: sessionsRoot, customDir: undefined });
+  for (const entry of expected) {
+    entry.hasMessages = true;
+    entry.revision = sessionFileRevision(await stat(entry.path, { bigint: true }));
+  }
   const history = createSessionHistory({ root: sessionsRoot, customDir: undefined, findOpen: () => null, resume: () => null });
   const cold = await history.list();
   const warm = await history.list();
@@ -535,9 +540,11 @@ test("createSessionHistory persists scan cache to disk and invalidates on change
   assert.equal(rawCache.entries.length, 2);
 
   // Fresh history instance loads the persisted cache and matches exactly.
-  const second = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
+  const rescanned = [];
+  const second = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null, onFileScan: file => rescanned.push(file) });
   const secondList = await second.list();
   assert.deepEqual(secondList, firstList);
+  assert.deepEqual(rescanned, [], "unchanged conversations load from disk after restart");
 
   // Updating fileA and deleting fileB invalidates the persisted cache cleanly.
   await writeFile(fileA, [
@@ -557,6 +564,15 @@ test("createSessionHistory persists scan cache to disk and invalidates on change
   const fourth = createSessionHistory({ root: sessDir, customDir: sessDir, cacheFile, findOpen: () => null, resume: () => null });
   const fourthList = await fourth.list();
   assert.deepEqual(fourthList.map((entry) => entry.title), ["Alpha Renamed"]);
+});
+
+test("a named conversation needs user text before it can suggest a title", async t => {
+  const { history, file, header } = await fixture(t);
+  const empty = [header, { type: "session_info", name: "New" }, { type: "message", message: { role: "assistant", content: "Welcome" } }];
+  await writeFile(file, empty.map(item => JSON.stringify(item)).join("\n"));
+  assert.equal((await history.list())[0].hasMessages, false);
+  await writeFile(file, [...empty, { type: "message", message: { role: "user", content: "Start here" } }].map(item => JSON.stringify(item)).join("\n"));
+  assert.equal((await history.list())[0].hasMessages, true);
 });
 
 test("history entries carry a stat revision that changes when the file changes", async t => {
@@ -605,4 +621,53 @@ test("a mutation reservation blocks launches, and a deleted path never relaunche
   await delay(0);
   finish({ id: "other" });
   assert.deepEqual(await pending, { id: "other" });
+});
+
+test("invalidate matches linked and aliased paths without a realpath per cached file", async t => {
+  const base = await mkdtemp(path.join(tmpdir(), "webui-history-invalidate-"));
+  t.after(() => rm(base, { recursive: true, force: true }));
+  const realDir = path.join(base, "real");
+  const linkedDir = path.join(base, "linked");
+  await mkdir(realDir);
+  // A junction needs no symlink privilege on Windows and models a linked profile root.
+  await symlink(realDir, linkedDir, process.platform === "win32" ? "junction" : "dir");
+  const ts = "2026-02-15T10:00:00.000Z";
+  const count = 24;
+  for (let index = 0; index < count; index += 1) {
+    await writeFile(path.join(realDir, `s${index}.jsonl`), [
+      { type: "session", version: 3, id: `s${index}`, timestamp: ts, cwd: base },
+      { type: "message", message: { role: "user", content: `Prompt ${index}` } },
+    ].map(item => JSON.stringify(item)).join("\n"));
+  }
+  // Leave the racy-stat window so every file enters the scan cache.
+  await delay(40);
+  const rescanned = [];
+  const history = createSessionHistory({
+    root: linkedDir, customDir: linkedDir, findOpen: () => null, resume: () => null,
+    onFileScan: file => rescanned.push(path.basename(file)),
+  });
+  assert.equal((await history.list()).length, count);
+  rescanned.length = 0;
+  assert.equal((await history.list()).length, count);
+  assert.deepEqual(rescanned, [], "warm list serves every file from the scan cache");
+
+  const target = path.join(linkedDir, "s3.jsonl");
+  const alias = process.platform === "win32" ? target.toUpperCase() : target;
+  const nativeRealpath = realpathSync.native;
+  let calls = 0;
+  realpathSync.native = function countedRealpath(...args) {
+    calls += 1;
+    return nativeRealpath.apply(this, args);
+  };
+  try {
+    history.invalidate([alias]);
+  } finally {
+    realpathSync.native = nativeRealpath;
+  }
+  assert.ok(calls <= 1, `invalidation resolved only its own argument, not ${calls - 1} cached files`);
+  assert.equal(history.findEntry(target), null, "the catalog drops the linked alias");
+  assert.equal(history.findEntry(path.join(realDir, "s4.jsonl"))?.id, "s4", "other entries stay");
+  const entries = await history.list();
+  assert.equal(entries.length, count);
+  assert.deepEqual(rescanned, ["s3.jsonl"], "only the invalidated file leaves the scan cache");
 });

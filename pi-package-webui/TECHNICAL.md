@@ -13,9 +13,9 @@ Before the first message, the footer shows the Git footer chips for the draft: t
 
 ## Starting threads
 
-The sidebar **New thread** button opens a folder palette built by `public/workspace-choices.mjs`: Current folder, No project, pinned folders, recent thread folders (deduplicated, at most 12), then Browse… and Branch worktree…. Folder and No project choices only open or reuse a blank client draft with that cwd. On a draft's empty screen, the Workspace value opens the same list as a dropdown and changes only that draft's cwd; No project clears it. Neither path calls `POST /api/tabs`; the first nonempty prompt creates exactly one thread. Branch worktree keeps creating its thread immediately.
+Choose **New thread** to start a draft in the current folder, a pinned folder, or one of up to 12 recent folders. Use **Browse…** to find another folder or **No project** to leave the folder unset. On an empty draft, **Workspace** opens the same choices and changes only that draft. Pi starts the thread when you send the first nonempty prompt. **Branch worktree…** starts a thread immediately.
 
-Visible text calls Pi conversations threads. Code, element IDs, `/api/tabs` and storage keys still say tab. New threads default to `Thread N`, and stored `Terminal N` titles display as `Thread N` without being rewritten.
+New threads default to `Thread N`. Older `Terminal N` titles appear as `Thread N` without changing the saved title.
 ## Compact desktop preview
 
 The desktop chooser appears until you select a screenshot, even if you previously set a layout in Settings. Select either preview to save your choice. You can select the layout you already use. Closing the chooser or pressing Escape keeps your current layout and defers the decision until your next desktop visit. Phone and tablet views have their own settings.
@@ -108,7 +108,9 @@ A group can appear in more than one section. Its membership is unchanged; closin
 
 ### Rename a thread
 
-**Rename…** opens an editor with the current title. Type a title and choose **Save**. Blank titles are rejected. Draft titles stay in this browser. Live and saved thread titles are written to the conversation, and a draft keeps its title and pin when its first message starts the thread.
+**Rename…** opens an editor with the current title. Type a title and choose **Save**. Blank titles are rejected. Draft titles stay in this browser. With persistent Pi sessions, the first message carries the draft title and pin over to the thread. Renaming a live or saved thread updates the conversation.
+
+With `--no-session` or OMP, you can name a draft locally. Its pin carries over when you send the first message. Its local title stays with the draft. The sidebar does not offer AI suggestions or server-side rename in these modes.
 
 **Suggest with AI** asks the summary model chosen in `/summary-setup` for a title. It runs only when you choose it, also when automatic summaries are turned off. The editor explains what will be sent before the request:
 

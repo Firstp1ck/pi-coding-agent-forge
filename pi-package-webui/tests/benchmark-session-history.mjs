@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { setTimeout as delay } from "node:timers/promises";
 import { referenceListSessionHistory } from "./fixtures/reference-session-history.mjs";
 import { createSessionHistory } from "../lib/server/session-history.mjs";
+import { sessionFileRevision } from "../lib/server/session-history-scanner.mjs";
 
 async function runScenario(label, { root, customDir }) {
   await delay(40); // Let newly written files age past the racy-clean window for warm benchmarking.
@@ -18,6 +19,11 @@ async function runScenario(label, { root, customDir }) {
     baseTimes.push(performance.now() - t0);
   }
 
+  // The benchmark fixtures all include user text. Pi's own list omits WebUI action metadata.
+  for (const entry of baseline) {
+    entry.hasMessages = true;
+    entry.revision = sessionFileRevision(await stat(entry.path, { bigint: true }));
+  }
   const history = createSessionHistory({ root, customDir, findOpen: () => null, resume: () => null });
   const tCold0 = performance.now();
   const cold = await history.list();

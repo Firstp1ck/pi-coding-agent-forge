@@ -18,14 +18,23 @@ function validSerial(value) {
   return Number.isSafeInteger(value) && value >= 0;
 }
 
+const WINDOWS_PATH = /^[a-z]:[\\/]|^\\\\/i;
+
+function windowsPathKey(value) {
+  return value.replace(/\//g, "\\").toLowerCase();
+}
+
 /** Drive-letter paths are case-insensitive and accept either separator. */
 export function sameSessionPath(left, right) {
   if (!left || !right) return false;
   if (left === right) return true;
-  const windows = /^[a-z]:[\\/]|^\\\\/i;
-  if (!windows.test(left) || !windows.test(right)) return false;
-  const normalize = value => value.replace(/\//g, "\\").toLowerCase();
-  return normalize(left) === normalize(right);
+  if (!WINDOWS_PATH.test(left) || !WINDOWS_PATH.test(right)) return false;
+  return windowsPathKey(left) === windowsPathKey(right);
+}
+
+/** Equal for every pair of paths `sameSessionPath` accepts. */
+function pathKey(value) {
+  return WINDOWS_PATH.test(value) ? windowsPathKey(value) : value;
 }
 
 function normalizeRef(ref) {
@@ -58,6 +67,58 @@ export function sessionRefsMatch(entry, ref) {
   if (entry.path && ref.path) return sameSessionPath(entry.path, ref.path);
   if (entry.tabId && ref.tabId) return entry.tabId === ref.tabId && entry.boot === ref.boot;
   return false;
+}
+
+/**
+ * Lookup keys for every field `sessionRefsMatch` can match on. Two references
+ * that match always share at least one key, so a bucket lookup never misses a
+ * match. It may return extra candidates, which `sessionRefsMatch` then rejects.
+ */
+function identityKeys(ref) {
+  if (ref.draftId) return [`d\u0000${ref.draftId}`];
+  const keys = [];
+  if (ref.sessionId) keys.push(`s\u0000${ref.sessionId}`);
+  if (ref.path) keys.push(`p\u0000${pathKey(ref.path)}`);
+  if (ref.tabId) keys.push(`t\u0000${ref.tabId}\u0000${ref.boot}`);
+  return keys;
+}
+
+/**
+ * A transient index for one pass over many references, so a redraw does not
+ * compare every row with every remembered entry. `find` returns the earliest
+ * added item that matches, the same one a linear `findIndex` would return.
+ * Call `add` again after an item learns new identity fields: stale keys only
+ * yield candidates that `sessionRefsMatch` checks against the current fields.
+ */
+function createRefIndex(items = []) {
+  const buckets = new Map();
+  const order = new Map();
+  const index = {
+    add(item) {
+      if (!order.has(item)) order.set(item, order.size);
+      for (const key of identityKeys(item)) {
+        let bucket = buckets.get(key);
+        if (!bucket) buckets.set(key, bucket = new Set());
+        bucket.add(item);
+      }
+    },
+    find(ref) {
+      let found = null;
+      let position = Infinity;
+      for (const key of identityKeys(ref)) {
+        for (const item of buckets.get(key) || []) {
+          const itemPosition = order.get(item);
+          if (itemPosition < position && sessionRefsMatch(item, ref)) {
+            found = item;
+            position = itemPosition;
+          }
+        }
+      }
+      return found;
+    },
+  };
+  for (const item of items) index.add(item);
+  return index;
 }
 
 function normalizeMark(value) {
@@ -285,6 +346,31 @@ export function createSessionOrganization({ storage } = {}) {
       }
       return persist();
     },
+    /**
+     * Undo of a close. The reopened terminal has a new tab ID and may have a new
+     * session ID, so the choice recorded at close (`closedRef`) is forgotten and
+     * `snapshot`, taken before the close, goes to `reopenedRef` alone. The
+     * snapshot's own identity fields are dropped, so the restored entry never
+     * claims the closed tab or a conversation that was never saved. A null
+     * snapshot leaves the reopened conversation without a remembered choice.
+     */
+    reopen(closedRef, snapshot, reopenedRef) {
+      const target = normalizeRef(reopenedRef);
+      if (!target || target.draftId) return result(false, "invalid-ref");
+      const closed = indexOf(closedRef);
+      if (closed >= 0) entries.splice(closed, 1);
+      const current = indexOf(target);
+      if (current >= 0) entries.splice(current, 1);
+      if (snapshot) {
+        const { draftId: _draftId, sessionId: _sessionId, path: _path, tabId: _tabId, boot: _boot, ...choice } = snapshot;
+        const entry = decodeEntry({ ...choice, ...target });
+        if (!isEmptyEntry(entry)) {
+          entries.push(entry);
+          if (entry.pin) pinSerial = Math.max(pinSerial, entry.pin);
+        }
+      }
+      return persist();
+    },
     /** Delete or discard: forget only the target. */
     remove(ref) {
       const index = indexOf(ref);
@@ -309,23 +395,25 @@ export function createSessionOrganization({ storage } = {}) {
     },
     /**
      * Forgets choices whose conversation no longer exists. Each source can only
-     * prove absence for its own kind, and only from a complete catalog.
+     * prove absence for its own kind, and only from a complete snapshot.
+     *
+     * A saved conversation is never forgotten for being absent: the history scan
+     * silently skips folders it cannot read and files it fails to parse, so a
+     * missing entry may be back on the next scan. Only `remove()` after a
+     * confirmed delete, discard or replacement forgets it. `savedComplete` is
+     * accepted for older callers and ignored.
      */
-    prune({ refs = [], liveComplete = false, savedComplete = false, draftsComplete = false } = {}) {
-      const present = Array.from(refs, normalizeRef).filter(Boolean);
-      let changed = false;
-      for (let index = entries.length - 1; index >= 0; index -= 1) {
-        const entry = entries[index];
-        if (present.some(ref => sessionRefsMatch(entry, ref))) continue;
-        // A tab-only identity belongs to an unsaved terminal, so only live tabs can hold it.
-        const removable = entry.draftId ? draftsComplete
-          : entry.sessionId || entry.path ? liveComplete && savedComplete
-            : liveComplete;
-        if (!removable) continue;
-        entries.splice(index, 1);
-        changed = true;
-      }
-      return changed ? persist() : { ...persistence };
+    prune({ refs = [], liveComplete = false, draftsComplete = false } = {}) {
+      // A tab-only identity belongs to an unsaved terminal, so only live tabs can hold it.
+      const removable = entry => entry.draftId ? draftsComplete
+        : entry.sessionId || entry.path ? false
+          : liveComplete;
+      if (!entries.some(removable)) return { ...persistence };
+      const present = createRefIndex(Array.from(refs, normalizeRef).filter(Boolean));
+      const kept = entries.filter(entry => !removable(entry) || present.find(entry));
+      if (kept.length === entries.length) return { ...persistence };
+      entries.splice(0, entries.length, ...kept);
+      return persist();
     },
     /**
      * Assigns rows to the pinned, top, working and settled lists. Wakes stale
@@ -334,14 +422,20 @@ export function createSessionOrganization({ storage } = {}) {
     reconcile(rows = [], { boot = null } = {}) {
       const output = { pinned: [], top: [], working: [], settled: [] };
       batch(() => {
+        // Entries only grow or learn fields during this pass, so the index stays valid.
+        const known = createRefIndex(entries);
         for (const row of Array.isArray(rows) ? rows : []) {
           const ref = normalizeRef(row?.ref);
-          const index = ref ? entries.findIndex(entry => sessionRefsMatch(entry, ref)) : -1;
-          let entry = index >= 0 ? entries[index] : null;
-          if (entry && row.kind !== "draft" && learn(entry, ref)) dirty = true;
+          let entry = ref ? known.find(ref) : null;
+          if (entry && row.kind !== "draft" && learn(entry, ref)) {
+            known.add(entry);
+            dirty = true;
+          }
           let section;
           if (row.kind === "draft") section = "top";
-          else if (row.kind === "saved") section = "settled";
+          // A closed conversation keeps a remembered top placement, for example
+          // after a restart dropped its terminal. Unknown saved rows default to Settled.
+          else if (row.kind === "saved") section = entry?.place === "top" ? "top" : "settled";
           else if (row.state === "input") section = "top";
           else if (row.state === "working") section = "working";
           else if (entry?.place === "settled") section = "settled";
@@ -357,7 +451,11 @@ export function createSessionOrganization({ storage } = {}) {
           // Remember where each stable live conversation sits, so a restart or
           // a new tab ID does not apply first-visit defaults to it again.
           if (row.kind === "live" && ref?.sessionId && boot && !entry?.place && (section === "top" || section === "settled")) {
-            entry = ensure(ref);
+            if (!entry && entries.length < SESSION_ORGANIZATION_LIMITS.entries) {
+              entry = { ...ref };
+              entries.push(entry);
+              known.add(entry);
+            }
             if (entry) {
               entry.place = section;
               if (section === "settled") entry.mark = { boot, serial: validSerial(row.serial) ? row.serial : 0, at: Number.isSafeInteger(row.activityAt) ? row.activityAt : null };

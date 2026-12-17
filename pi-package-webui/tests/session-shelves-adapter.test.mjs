@@ -24,7 +24,8 @@ function fixture() {
     const tabIndicator=tab=>({state:tab.state}), tabPendingBlockerCount=tab=>tab.input||0;
     const tabAppRunnerRunningRun=tab=>tab.runner, workflowRunningCountForTab=id=>tabs.find(tab=>tab.id===id)?.workflows||0;
     const activityForTab=tab=>({completionSerial:tab.completionSerial});
-    const make=()=>({dataset:{},addEventListener(type,fn){this[type]=fn;}});
+    const make=()=>({dataset:{},children:[],append(...nodes){this.children.push(...nodes);},addEventListener(type,fn){this[type]=fn;}});
+    const document={}, sessionMenuIcon=(doc,name)=>({icon:name});
     const applyStyledTooltip=()=>{}, addEvent=message=>errors.push(message);
     const renderTabs=()=>{renders++;reconcileSessionShelves();};
     const sessionOrganization = createSessionOrganization({storage:{getItem:()=>null,setItem(){}}});
@@ -94,6 +95,18 @@ test('inline Settle records the placement in the organization store and clears a
     assert.equal(sessionOrganization.entry(ref).pin,undefined);
     assert.equal(focused.at(-1),'settled');
     assert.equal(errors.length,0);
+  `);
+});
+
+test('compact settlement controls are single icons with accessible names', () => {
+  fixture()(`
+    const settle=createTerminalTabSettlementButton(tabs[0]);
+    assert.deepEqual(settle.children.map(node=>node.icon),['settle']);
+    assert.equal(settle.dataset.settlementAction,'settle');
+    settleSidebarTab(tabs[0]);reconcileSessionShelves();
+    const restore=createTerminalTabSettlementButton(tabs[0]);
+    assert.deepEqual(restore.children.map(node=>node.icon),['unsettle']);
+    assert.equal(restore.dataset.settlementAction,'restore');
   `);
 });
 

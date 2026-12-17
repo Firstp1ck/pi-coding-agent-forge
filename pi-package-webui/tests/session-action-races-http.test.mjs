@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, appendFile, lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import { runInNewContext } from "node:vm";
+import { createRestoreFile } from "../lib/update/supervisor.mjs";
 import { fakePiCli, startSessionServer } from "./fixtures/settled-session-server.mjs";
 
 // Controlled races against one disposable server and the lightweight fake Pi.
@@ -30,6 +32,12 @@ function take(name, sessionFile) {
   return value;
 }
 const sessionArg = process.argv[process.argv.indexOf("--session") + 1] || "";
+// Let a test reach the server while it is still starting (before /api/health
+// is ready) and see which saved conversations were launched.
+if (process.env.PI_WEBUI_RECOVERY_URL) {
+  try { writeFileSync(join(control, "server-origin"), new URL(process.env.PI_WEBUI_RECOVERY_URL).origin); } catch {}
+}
+if (sessionArg) writeFileSync(join(control, "started-" + sessionArg.split(/[\\\\/]/).pop()), "");
 process.stdout.write = (chunk, ...rest) => {
   let parsed = null;
   try { parsed = JSON.parse(String(chunk)); } catch {}
@@ -39,6 +47,13 @@ process.stdout.write = (chunk, ...rest) => {
       line({ type: "agent_start" });
       line({ type: "extension_ui_request", id: "race-question-" + Date.now(), method: "confirm", title: "Race", message: "Late question" });
     }
+    // Natural Conversation Mode starts or ends just before the answer.
+    if (take("talk-before-state", file) !== null) {
+      line({ type: "extension_ui_request", id: "race-talk-" + Date.now(), method: "setStatus", statusKey: "natural-conversation", statusText: "voice: listening" });
+    }
+    if (take("talk-off-before-state", file) !== null) {
+      line({ type: "extension_ui_request", id: "race-talk-off-" + Date.now(), method: "setStatus", statusKey: "natural-conversation", statusText: "" });
+    }
     if (take("message-end-before-state", file) !== null) {
       line({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "saved" }], stopReason: "stop", timestamp: Date.now() } });
     }
@@ -46,6 +61,13 @@ process.stdout.write = (chunk, ...rest) => {
     if (hold !== null) {
       writeFileSync(join(control, "state-held"), file);
       setTimeout(() => write(chunk, ...rest), Number(hold) || 3000);
+      return true;
+    }
+    // Not one-shot: while this flag exists every get_state answer is late.
+    const holdAll = join(control, "hold-all-state");
+    if (existsSync(holdAll)) {
+      writeFileSync(join(control, "state-held"), String(file || ""));
+      setTimeout(() => write(chunk, ...rest), Number(readFileSync(holdAll, "utf8")) || 2500);
       return true;
     }
   }
@@ -66,10 +88,26 @@ await import(pathToFileURL(fakePi).href);
 
 // Server preload: while the flag file exists, process-tree kills are swallowed,
 // so the real direct transport's stop() resolves { ok: false } after its
-// bounded grace and kill timeouts.
+// bounded grace and kill timeouts. A one-shot "hold-scan" flag pauses the
+// history scanner at its folder check, after it has read every file's state,
+// until "release-scan" appears.
 const STUCK_STOP_PRELOAD = `import childProcess from "node:child_process";
-import { existsSync } from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
+import { existsSync, unlinkSync, writeFileSync } from "node:fs";
+import { createRequire, syncBuiltinESMExports } from "node:module";
+import { join } from "node:path";
+const control = process.env.RACE_CONTROL_DIR;
+const fsp = createRequire(import.meta.url)("node:fs/promises");
+const realStat = fsp.stat;
+fsp.stat = async function (target, ...rest) {
+  const hold = control ? join(control, "hold-scan") : "";
+  if (hold && !String(target).endsWith(".jsonl") && existsSync(hold) && /session-history-scanner/.test(new Error().stack || "")) {
+    try { unlinkSync(hold); } catch { return realStat(target, ...rest); }
+    writeFileSync(join(control, "scan-held"), "");
+    const deadline = Date.now() + 30000;
+    while (!existsSync(join(control, "release-scan")) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return realStat(target, ...rest);
+};
 const flag = process.env.RACE_STUCK_STOP_FLAG;
 const stuck = () => Boolean(flag) && existsSync(flag);
 const kill = process.kill.bind(process);
@@ -103,7 +141,12 @@ async function waitFor(check, { timeoutMs = 20_000, message = "condition" } = {}
   throw new Error(`Timed out waiting for ${message}`);
 }
 
-async function startRaceServer(t) {
+/**
+ * `prepare({ project, agent, sessions, control, extraEnv })` runs before the
+ * server starts and may add environment (for example a restore file) to
+ * `extraEnv`. With `keepInitial` the tabs present at startup stay open.
+ */
+async function startRaceServer(t, { prepare, keepInitial = false } = {}) {
   const stub = { requests: 0 };
   const stubServer = createServer((request, response) => {
     request.resume();
@@ -128,26 +171,31 @@ async function startRaceServer(t) {
   const preload = path.join(scratch, "stuck-stop-preload.mjs");
   await writeFile(wrapper, WRAPPER);
   await writeFile(preload, STUCK_STOP_PRELOAD);
+  const extraEnv = {
+    RACE_CONTROL_DIR: control,
+    RACE_FAKE_PI: fakePiCli,
+    RACE_STUCK_STOP_FLAG: path.join(control, "stuck-stop"),
+    FAKE_PI_SESSION_OWNERSHIP: "1",
+    PI_WEBUI_TRASH_COMMAND: JSON.stringify([process.execPath, "-e", "require('node:fs').rmSync(process.argv.at(-1))"]),
+  };
   const srv = await startSessionServer({
     piBin: wrapper,
     nodeArgs: ["--import", pathToFileURL(preload).href],
-    extraEnv: {
-      RACE_CONTROL_DIR: control,
-      RACE_FAKE_PI: fakePiCli,
-      RACE_STUCK_STOP_FLAG: path.join(control, "stuck-stop"),
-      FAKE_PI_SESSION_OWNERSHIP: "1",
-      PI_WEBUI_TRASH_COMMAND: JSON.stringify([process.execPath, "-e", "require('node:fs').rmSync(process.argv.at(-1))"]),
-    },
-    setup: ({ agent }) => writeFile(path.join(agent, "models.json"), JSON.stringify({
-      providers: {
-        stub: {
-          baseUrl: `http://127.0.0.1:${stubServer.address().port}/v1`,
-          api: "openai-completions",
-          apiKey: "stub-test-key",
-          models: [{ id: "stub-model" }],
+    // The fixture reads extraEnv when it spawns the server, after setup.
+    extraEnv,
+    setup: async (dirs) => {
+      await writeFile(path.join(dirs.agent, "models.json"), JSON.stringify({
+        providers: {
+          stub: {
+            baseUrl: `http://127.0.0.1:${stubServer.address().port}/v1`,
+            api: "openai-completions",
+            apiKey: "stub-test-key",
+            models: [{ id: "stub-model" }],
+          },
         },
-      },
-    })),
+      }));
+      await prepare?.({ ...dirs, control, extraEnv });
+    },
   });
   t.after(async () => {
     await rm(path.join(control, "stuck-stop"), { force: true });
@@ -156,8 +204,10 @@ async function startRaceServer(t) {
     if (ids.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids, allowEmpty: true } }).catch(() => {});
     await srv.close();
   });
-  const initial = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
-  if (initial.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids: initial, allowEmpty: true } });
+  if (!keepInitial) {
+    const initial = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
+    if (initial.length) await srv.jsonFetch("/api/tabs/close", { method: "POST", body: { ids: initial, allowEmpty: true } });
+  }
 
   const flag = (name, sessionPath, value = "") => writeFile(path.join(control, name), `${path.basename(sessionPath)}\n${value}`);
   const post = (pathname, body) => srv.jsonFetch(pathname, { method: "POST", body });
@@ -218,6 +268,83 @@ test("session actions hold under controlled races, stop failures and title-servi
     // The stale confirmation stays refused; a confirmation of the working, waiting state deletes.
     assert.equal((await liveDelete(entry, tab)).status, 409);
     const deleted = await liveDelete(entry, kept);
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+    assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
+    await assert.rejects(stat(file), { code: "ENOENT" });
+  });
+
+  await t.test("closing with confirmations rechecks each tab right before its stop", async () => {
+    const stateHeld = path.join(control, "state-held");
+    // Single close: work and a question arrive while the close waits for get_state.
+    const { file: singleFile, entry: single } = await savedSession("close-late-input");
+    const singleTab = await openLive(single);
+    await flag("work-before-state", single.path);
+    const refused = await post("/api/tabs/close", { ids: [singleTab.id], allowEmpty: true, actionTokens: { [singleTab.id]: singleTab.actionToken } });
+    assert.equal(refused.status, 409, JSON.stringify(refused.json));
+    assert.match(refused.json.error, /changed since you confirmed/);
+    assert.deepEqual(refused.json.closedIds, []);
+    assert.deepEqual(refused.json.failed.map((item) => item.id), [singleTab.id]);
+    const kept = await liveTab(singleTab.id);
+    assert.ok(kept, "the terminal stays open");
+    assert.equal(kept.pendingExtensionUiRequestCount, 1);
+    assert.ok((await stat(singleFile)).isFile());
+
+    // Group close: the second tab changes while the first one's close is held.
+    const { entry: first } = await savedSession("group-first");
+    const { entry: second } = await savedSession("group-second");
+    const firstTab = await openLive(first);
+    const secondTab = await openLive(second);
+    await rm(stateHeld, { force: true });
+    await flag("hold-state", first.path, "3000");
+    const closing = post("/api/tabs/close", {
+      ids: [firstTab.id, secondTab.id],
+      allowEmpty: true,
+      actionTokens: { [firstTab.id]: firstTab.actionToken, [secondTab.id]: secondTab.actionToken },
+    });
+    await waitFor(() => access(stateHeld).then(() => true, () => false), { message: "the first close to reach get_state" });
+    await flag("work-before-state", second.path);
+    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(secondTab.id)}`);
+    assert.notEqual((await liveTab(secondTab.id)).actionToken, secondTab.actionToken, "the second confirmation is stale");
+    const partial = await closing;
+    assert.equal(partial.status, 200, JSON.stringify(partial.json));
+    assert.deepEqual(partial.json.data.closedIds, [firstTab.id], "the unchanged tab still closes");
+    assert.deepEqual(partial.json.data.failed.map((item) => item.id), [secondTab.id]);
+    assert.match(partial.json.data.failed[0].message, /changed since you confirmed/);
+    assert.ok(partial.json.data.tabs.some((item) => item.id === secondTab.id), "the changed tab stays open");
+
+    // A close without confirmations keeps the legacy behaviour and closes busy tabs.
+    await flag("work-before-state", second.path);
+    const legacy = await post("/api/tabs/close", { ids: [secondTab.id, singleTab.id], allowEmpty: true });
+    assert.equal(legacy.status, 200, JSON.stringify(legacy.json));
+    assert.deepEqual(legacy.json.data.closedIds.sort(), [secondTab.id, singleTab.id].sort());
+  });
+
+  await t.test("an append while the delete waits for get_state keeps the terminal and the file", async () => {
+    const stateHeld = path.join(control, "state-held");
+    const { file, entry } = await savedSession("append-during-state");
+    const tab = await openLive(entry);
+    await rm(stateHeld, { force: true });
+    await flag("hold-state", entry.path, "3000");
+    const pending = liveDelete(entry, tab);
+    await waitFor(() => access(stateHeld).then(() => true, () => false), { message: "the delete to reach get_state" });
+    // Pi writes without any change the activity fingerprint can see.
+    const line = JSON.stringify({ type: "custom", id: "late-append", parentId: null, timestamp: new Date().toISOString() });
+    await appendFile(file, `${line}\n`);
+    const appended = await readFile(file);
+    const raced = await pending;
+    assert.equal(raced.status, 409, JSON.stringify(raced.json));
+    assert.equal(raced.json.code, "changed_before_stop");
+    assert.match(raced.json.error, /Nothing was stopped or deleted/);
+    assert.deepEqual(raced.json.closedIds, []);
+    const kept = await liveTab(tab.id);
+    assert.ok(kept, "the terminal stays open");
+    assert.equal(kept.actionToken, tab.actionToken, "the append did not change the confirmed activity");
+    assert.deepEqual(await readFile(file), appended, "the file is untouched");
+
+    // A confirmation of the new revision deletes.
+    const fresh = (await history()).sessions.find((item) => item.id === entry.id);
+    assert.notEqual(fresh.revision, entry.revision);
+    const deleted = await liveDelete(fresh, kept);
     assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
     assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
     await assert.rejects(stat(file), { code: "ENOENT" });
@@ -300,6 +427,194 @@ test("session actions hold under controlled races, stop failures and title-servi
     // The workspace's saved file was deleted above: it opens fresh with a warning, never recreated.
     assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
     await assert.rejects(stat(file), { code: "ENOENT" });
+    const ids = loaded.json.data.tabs.map((item) => item.id);
+    if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
+  });
+
+  await t.test("Natural Conversation Mode blocks a live delete, also when it starts right before the stop", async () => {
+    const { file, entry } = await savedSession("talk-delete");
+    const tab = await openLive(entry);
+    const bytes = await readFile(file);
+    // Starts while the delete waits for get_state: the final check refuses before the stop.
+    await flag("talk-before-state", entry.path);
+    const raced = await liveDelete(entry, tab);
+    assert.equal(raced.status, 409, JSON.stringify(raced.json));
+    assert.equal(raced.json.code, "changed_before_stop");
+    assert.match(raced.json.error, /Natural Conversation Mode is active; session deletion is blocked/);
+    assert.match(raced.json.error, /Nothing was stopped or deleted/);
+    assert.deepEqual(raced.json.closedIds, []);
+    assert.ok(await liveTab(tab.id), "the terminal stays open");
+    assert.deepEqual(await readFile(file), bytes);
+
+    // Already active when the request arrives: refused before anything else happens.
+    const active = await liveDelete(entry, await liveTab(tab.id));
+    assert.equal(active.status, 409, JSON.stringify(active.json));
+    assert.match(active.json.error, /Natural Conversation Mode is active/);
+    assert.ok(await liveTab(tab.id));
+    assert.deepEqual(await readFile(file), bytes);
+
+    // Leaving the mode lets the same confirmation delete.
+    await flag("talk-off-before-state", entry.path);
+    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(tab.id)}`);
+    const deleted = await liveDelete(entry, await liveTab(tab.id));
+    assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+    assert.deepEqual(deleted.json.data.closedIds, [tab.id]);
+    await assert.rejects(stat(file), { code: "ENOENT" });
+  });
+
+  await t.test("closing a terminal invalidates history before announcing it, so an overlapping scan repeats", async () => {
+    const scanHeld = path.join(control, "scan-held");
+    const release = path.join(control, "release-scan");
+    await rm(scanHeld, { force: true });
+    await rm(release, { force: true });
+    const { file, entry } = await savedSession("scan-during-close");
+    const tab = await openLive(entry);
+    await writeFile(path.join(control, "hold-scan"), "");
+    const listing = srv.jsonFetch("/api/tabs/history");
+    try {
+      await waitFor(() => access(scanHeld).then(() => true, () => false), { message: "the history scan to pause" });
+      // Pi's last write while it shuts down lands after the scan read the file's state.
+      await appendFile(file, `${JSON.stringify({ type: "custom", id: "shutdown-write", parentId: null, timestamp: new Date().toISOString() })}\n`);
+      const closed = await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
+      assert.equal(closed.status, 200, JSON.stringify(closed.json));
+      assert.deepEqual(closed.json.data.closedIds, [tab.id]);
+    } finally {
+      await writeFile(release, "");
+    }
+    const overlapping = await listing;
+    await rm(release, { force: true });
+    assert.equal(overlapping.status, 200, JSON.stringify(overlapping.json));
+    const fresh = (await history()).sessions.find((item) => item.id === entry.id);
+    assert.notEqual(fresh.revision, entry.revision, "the shutdown write changed the revision");
+    const reported = overlapping.json.data.sessions.find((item) => item.id === entry.id);
+    assert.equal(reported?.revision, fresh.revision, "the overlapping scan repeated instead of reporting the old revision");
+  });
+
+  await t.test("the legacy delete route keeps its rules and refuses stale, linked and workspace-racing requests", async () => {
+    const legacyDelete = (requester, sessionPath) => post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath, confirmed: true });
+    const { entry: requesterEntry } = await savedSession("legacy-requester");
+    const requester = await openLive(requesterEntry);
+
+    // Unchanged: confirmation, the requester's own conversation and any open conversation are refused.
+    const { file: openFile, entry: openEntry } = await savedSession("legacy-open");
+    const openTab = await openLive(openEntry);
+    const unconfirmed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: openEntry.path });
+    assert.equal(unconfirmed.status, 409, JSON.stringify(unconfirmed.json));
+    const own = await legacyDelete(requester, requesterEntry.path);
+    assert.equal(own.status, 400, JSON.stringify(own.json));
+    const open = await legacyDelete(requester, openEntry.path);
+    assert.equal(open.status, 400, JSON.stringify(open.json));
+    assert.match(open.json.error, /open in a Web UI tab/);
+    assert.ok((await stat(openFile)).isFile());
+    await post("/api/tabs/close", { ids: [openTab.id], allowEmpty: true });
+
+    // Natural Conversation Mode on the requesting tab blocks it.
+    const { file: talkFile, entry: talkEntry } = await savedSession("legacy-talk");
+    await flag("talk-before-state", requesterEntry.path);
+    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
+    const talking = await legacyDelete(requester, talkEntry.path);
+    assert.equal(talking.status, 409, JSON.stringify(talking.json));
+    assert.match(talking.json.error, /session deletion is blocked/);
+    assert.ok((await stat(talkFile)).isFile());
+    await flag("talk-off-before-state", requesterEntry.path);
+    await srv.jsonFetch(`/api/state?tab=${encodeURIComponent(requester.id)}`);
+
+    // A request that goes stale while it waits (its tab closes) changes nothing.
+    const { file: staleFile, entry: staleEntry } = await savedSession("legacy-stale");
+    const { entry: closingEntry } = await savedSession("legacy-closing");
+    const closing = await openLive(closingEntry);
+    await rm(path.join(control, "state-held"), { force: true });
+    await flag("hold-state", closingEntry.path, "3000");
+    const stale = legacyDelete(closing, staleEntry.path);
+    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the legacy delete to wait for get_state" });
+    assert.equal((await post("/api/tabs/close", { ids: [closing.id], allowEmpty: true })).status, 200);
+    const staleResult = await stale;
+    assert.equal(staleResult.status, 409, JSON.stringify(staleResult.json));
+    assert.match(staleResult.json.error, /closed/);
+    assert.ok((await stat(staleFile)).isFile(), "the stale request removed nothing");
+
+    // A file symlink inside the session folder is refused, and so is its target's alias.
+    const { file: targetFile, entry: targetEntry } = await savedSession("legacy-link-target");
+    const linkPath = path.join(srv.sessions, "legacy-link.jsonl");
+    let linked = true;
+    try {
+      await symlink(targetFile, linkPath, "file");
+    } catch (error) {
+      if (error.code !== "EPERM") throw error;
+      linked = false;
+      t.diagnostic("file symlinks need privileges on this Windows host; the legacy link case was not exercised");
+    }
+    if (linked) {
+      const viaLink = await legacyDelete(requester, linkPath);
+      assert.equal(viaLink.status, 403, JSON.stringify(viaLink.json));
+      assert.match(viaLink.json.error, /symbolic links/);
+      assert.ok((await stat(targetFile)).isFile());
+      assert.ok((await lstat(linkPath)).isSymbolicLink());
+      await rm(linkPath);
+    }
+
+    // Deleting a saved workspace's file: the workspace opens fresh with missing_session_file and never recreates it.
+    const { file: workspaceFile, entry: workspaceEntry } = await savedSession("legacy-workspace");
+    const workspaceTab = await openLive(workspaceEntry);
+    const saved = await post("/api/workspaces", { name: "Legacy workspace" });
+    assert.equal(saved.status, 201, JSON.stringify(saved.json));
+    const workspaceId = saved.json.data.workspace.id;
+    await post("/api/tabs/close", { ids: [workspaceTab.id], allowEmpty: true });
+    const removed = await legacyDelete(requester, workspaceEntry.path);
+    assert.equal(removed.status, 200, JSON.stringify(removed.json));
+    await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
+    assert.equal((await history()).sessions.some((item) => item.id === workspaceEntry.id), false);
+
+    // While that workspace loads, the legacy route refuses before touching anything.
+    const { file: duringLoadFile, entry: duringLoadEntry } = await savedSession("legacy-during-load");
+    await rm(path.join(control, "state-held"), { force: true });
+    await flag("hold-state", requesterEntry.path, "4000");
+    const loading = post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
+    await waitFor(() => access(path.join(control, "state-held")).then(() => true, () => false), { message: "the workspace load to close tabs" });
+    const duringLoad = await legacyDelete(requester, duringLoadEntry.path);
+    assert.equal(duringLoad.status, 409, JSON.stringify(duringLoad.json));
+    assert.match(duringLoad.json.error, /workspace is loading/i);
+    const loaded = await loading;
+    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+    assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), JSON.stringify(loaded.json.data.warnings));
+    await assert.rejects(stat(workspaceFile), { code: "ENOENT" });
+    assert.ok((await stat(duringLoadFile)).isFile());
+    const loadedIds = loaded.json.data.tabs.map((item) => item.id);
+    if (loadedIds.length) await post("/api/tabs/close", { ids: loadedIds, allowEmpty: true });
+  });
+
+  await t.test("a No Project workspace whose file the legacy route deleted reports its own error and keeps the folder", async () => {
+    const created = await srv.jsonFetch("/api/tabs", { method: "POST", body: { workspaceKind: "no-project" } });
+    assert.equal(created.status, 201, JSON.stringify(created.json));
+    const scratchTab = created.json.data.tab;
+    assert.equal(scratchTab.workspaceKind, "no-project");
+    const noProjectCwd = scratchTab.cwd;
+    await post("/api/tabs/close", { ids: [scratchTab.id], allowEmpty: true });
+
+    const file = path.join(srv.sessions, "legacy-no-project.jsonl");
+    await writeFile(file, sessionLines(fakeSessionId(file), noProjectCwd, "Scratch question"));
+    const entry = (await history()).sessions.find((item) => path.basename(item.path) === "legacy-no-project.jsonl");
+    assert.ok(entry, "the No Project conversation is in the catalog");
+    const tab = await openLive(entry);
+    assert.equal(tab.workspaceKind, "no-project");
+    const saved = await post("/api/workspaces", { name: "Legacy scratch" });
+    assert.equal(saved.status, 201, JSON.stringify(saved.json));
+    const workspaceId = saved.json.data.workspace.id;
+    await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
+
+    const { entry: requesterEntry } = await savedSession("legacy-no-project-requester");
+    const requester = await openLive(requesterEntry);
+    const removed = await post(`/api/session-delete?tab=${encodeURIComponent(requester.id)}`, { sessionPath: entry.path, confirmed: true });
+    assert.equal(removed.status, 200, JSON.stringify(removed.json));
+    await assert.rejects(stat(file), { code: "ENOENT" });
+
+    const loaded = await post(`/api/workspaces/${encodeURIComponent(workspaceId)}/load`, { replaceOpenTabs: true, discardCurrent: true });
+    assert.equal(loaded.status, 200, JSON.stringify(loaded.json));
+    assert.ok(loaded.json.data.warnings.some((warning) => warning.code === "tab_create_failed" && /No Project saved session file is unavailable/.test(warning.message)), JSON.stringify(loaded.json.data.warnings));
+    assert.equal(loaded.json.data.warnings.some((warning) => warning.code === "missing_session_file"), false, "No Project keeps its separate error");
+    assert.equal(loaded.json.data.tabs.some((item) => item.cwd === noProjectCwd), false);
+    await assert.rejects(stat(file), { code: "ENOENT" });
+    assert.ok((await stat(noProjectCwd)).isDirectory(), "the No Project folder is preserved");
     const ids = loaded.json.data.tabs.map((item) => item.id);
     if (ids.length) await post("/api/tabs/close", { ids, allowEmpty: true });
   });
@@ -395,4 +710,108 @@ test("session actions hold under controlled races, stop failures and title-servi
     assert.equal(stub.requests, 2);
     await post("/api/tabs/close", { ids: [tab.id], allowEmpty: true });
   });
+});
+
+test("legacy session mutations wait for managed tab hydration and supervisor readiness", async () => {
+  const source = await readFile(new URL("../bin/pi-webui.mjs", import.meta.url), "utf8");
+  const functions = ["createInitialTabs", "requireStartupRestoreFinished", "deleteSessionData", "renameSessionData"].map(name => {
+    const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, "m"));
+    assert.notEqual(start, -1);
+    return source.slice(start, source.indexOf("\n}", start) + 2);
+  });
+  const hydration = Promise.withResolvers();
+  const context = {
+    rpcSupervisorSnapshot: { tabs: [{ id: "first" }, { id: "pending" }] },
+    hydrateManagedTabs: () => hydration.promise,
+    startupProbeReady: false, workspaceLoadInProgress: false,
+    options: { agent: "pi" }, requirePersistentSessions() {},
+    makeHttpError: (statusCode, message) => Object.assign(new Error(message), { statusCode }),
+  };
+  runInNewContext(functions.join("\n"), context);
+  const startup = context.createInitialTabs();
+  const checkBlocked = async () => {
+    for (const mutate of [context.deleteSessionData, context.renameSessionData]) {
+      await assert.rejects(mutate({ id: "first" }, { sessionPath: "pending.jsonl" }), { statusCode: 503 });
+    }
+  };
+  await checkBlocked();
+  hydration.resolve(context.rpcSupervisorSnapshot.tabs);
+  await startup;
+  await checkBlocked();
+  context.startupProbeReady = true;
+  assert.doesNotThrow(() => context.requireStartupRestoreFinished());
+});
+
+test("startup restore launches saved tabs through the shared reservation", { timeout: 300_000 }, async (t) => {
+  // Startup primes each restored tab with a get_state that it abandons after
+  // 1.5 s. Holding every answer makes each restore take that long, so the
+  // padding keeps "restore-legacy" and "restore-removed" pending while the test acts.
+  const names = ["restore-first", "restore-pad-1", "restore-pad-2", "restore-legacy", "restore-removed", "restore-unsaved"];
+  const files = {};
+  let controlDir;
+  // /api/health turns ready only after restoration, so act before the fixture returns.
+  const starting = startRaceServer(t, {
+    keepInitial: true,
+    prepare: async ({ project, agent, sessions, control, extraEnv }) => {
+      controlDir = control;
+      for (const name of names) files[name] = path.join(sessions, `${name}.jsonl`);
+      // The unsaved descriptor names a path Pi has not written yet.
+      for (const name of names.filter((item) => item !== "restore-unsaved")) {
+        await writeFile(files[name], sessionLines(fakeSessionId(files[name]), project, `Question about ${name}`));
+      }
+      await writeFile(path.join(control, "hold-all-state"), "2500");
+      const restore = await createRestoreFile(agent, names.map((name) => ({
+        id: `tab-${name}`, title: name, cwd: project, sessionFile: files[name], conversationStarted: true,
+      })));
+      extraEnv.PI_WEBUI_RESTORE_FILE = restore.file;
+    },
+  });
+  starting.catch(() => {});
+  const exists = (file) => access(file).then(() => true, () => false);
+  const launched = (name) => exists(path.join(controlDir, `started-${name}.jsonl`));
+  try {
+    await waitFor(async () => controlDir && await exists(path.join(controlDir, "state-held")), { timeoutMs: 120_000, message: "the first restore to prime" });
+    const origin = (await readFile(path.join(controlDir, "server-origin"), "utf8")).trim();
+    const early = async (pathname, body) => {
+      const response = await fetch(`${origin}${pathname}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(20_000),
+      });
+      return { status: response.status, json: await response.json() };
+    };
+    assert.equal(await launched("restore-legacy"), false, "later restores are still pending");
+    const legacyBytes = await readFile(files["restore-legacy"]);
+
+    // Legacy routes must not change a conversation while restoration is pending.
+    const tabQuery = `?tab=${encodeURIComponent("tab-restore-first")}`;
+    const legacyDelete = await early(`/api/session-delete${tabQuery}`, { sessionPath: files["restore-legacy"], confirmed: true });
+    assert.equal(legacyDelete.status, 503, JSON.stringify(legacyDelete.json));
+    const legacyRename = await early(`/api/session-rename${tabQuery}`, { sessionPath: files["restore-legacy"], name: "Raced rename" });
+    assert.equal(legacyRename.status, 503, JSON.stringify(legacyRename.json));
+    // Opening a pending restore from history waits for restoration, so it cannot launch a second tab with another ID.
+    const earlyOpen = await early("/api/tabs/history", { sessionPath: files["restore-legacy"], sessionId: fakeSessionId(files["restore-legacy"]) });
+    assert.equal(earlyOpen.status, 503, JSON.stringify(earlyOpen.json));
+    // A file that existed when restoration began and disappears before its turn is not relaunched.
+    await rm(files["restore-removed"]);
+
+    const { srv } = await starting;
+    await rm(path.join(controlDir, "hold-all-state"), { force: true });
+    const restored = (await srv.jsonFetch("/api/tabs")).json.data.tabs.map((tab) => tab.id);
+    assert.deepEqual(restored.sort(), ["tab-restore-first", "tab-restore-legacy", "tab-restore-pad-1", "tab-restore-pad-2", "tab-restore-unsaved"]);
+    assert.equal(await launched("restore-removed"), false, "Pi never received the removed conversation");
+    assert.equal(await launched("restore-unsaved"), true, "an unsaved conversation is still restored");
+    assert.deepEqual(await readFile(files["restore-legacy"]), legacyBytes, "the pending restore's file is untouched");
+    await assert.rejects(stat(files["restore-removed"]), { code: "ENOENT" });
+
+    // After restoration the legacy route applies its usual rules again: an open conversation is refused.
+    const afterRestore = await srv.jsonFetch(`/api/session-delete${tabQuery}`, { method: "POST", body: { sessionPath: files["restore-legacy"], confirmed: true } });
+    assert.equal(afterRestore.status, 400, JSON.stringify(afterRestore.json));
+    assert.match(afterRestore.json.error, /open in a Web UI tab/);
+    assert.deepEqual(await readFile(files["restore-legacy"]), legacyBytes);
+  } finally {
+    // The fixture registers its cleanup only once startup returns.
+    await starting.catch(() => {});
+  }
 });

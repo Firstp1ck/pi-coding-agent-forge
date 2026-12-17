@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
-import { closeWarningLines } from '../public/session-sidebar-actions.mjs';
+import { closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines } from '../public/session-sidebar-actions.mjs';
 import { createSessionOrganization } from '../public/session-organization.mjs';
 
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 // The close path is run for real, including its cleanup, fallback and warning helpers.
-const names = ['refreshTabs', 'closeTerminalTabs', 'applyClosedTabs', 'activateFallbackAfterClose', 'confirmCloseTerminalTabs',
-  'closeTargetForTab', 'tabHasCloseWarning', 'closeIdentity', 'closeVisibilityNote', 'deleteFailureClosures',
+const names = ['refreshTabs', 'newerHistoryVersion', 'closeTerminalTabs', 'applyClosedTabs', 'activateFallbackAfterClose', 'confirmCloseTerminalTabs',
+  'closeTargetForTab', 'tabHasCloseWarning', 'closeVisibilityNote', 'deleteFailureClosures',
   'sessionRefForTab', 'tabSessionPath', 'sidebarBoot', 'applyAuthoritativeTabSnapshot', 'applyTabMetadata', 'syncResponseTabs'];
 const functions = names.map(name => {
   const start = source.search(new RegExp(`^(?:async )?function ${name}\\(`, 'm'));
@@ -23,7 +23,7 @@ function memoryStorage() {
 
 function fixture() {
   const sessionOrganization = createSessionOrganization({ storage: memoryStorage() });
-  const context = vm.createContext({ assert, AbortController, closeWarningLines, sessionOrganization });
+  const context = vm.createContext({ assert, AbortController, closeActionTokens, closeConfirmationSnapshot, closeSnapshotConflict, closeWarningLines, sessionOrganization });
   vm.runInContext(`
 let tabs=[{id:'a',title:'A',running:true,activity:{isWorking:false}},{id:'b',title:'B',running:true,activity:{isWorking:false}}];
 let activeTabId='a',tabsRefreshSerial=0,historyBoot=null,historyRequest=0,historyStatus='initial',savedSessions=[],historyLimit=0;
@@ -33,7 +33,7 @@ let confirmAnswer=true, closeResponse=null;
 const record=(name)=>(...args)=>calls.push([name,...args]);
 const reconcileSessionShelves=(items, options)=>seeded.push([items.map(tab=>tab.id),options.initialBoot]);
 const oldSnapshot=tabs.map(tab=>({...tab,activity:{isWorking:true}}));
-const closingTerminalTabIds=new Set(), activityIntercom={prune(){}},subagentTerminalViews=new Map();
+const closingTerminalTabIds=new Set(), settledSessionIds=new Set(), activityIntercom={prune(){}},subagentTerminalViews=new Map();
 const commandCatalogsByTab=new Map([['a',1],['b',1]]),tabMessagesCache=new Map([['a',1],['b',1]]),tabTranscriptDomCache=new Map([['a',1],['b',1]]),btwWidgetDismissedIdsByTab=new Map([['a',1],['b',1]]);
 const composerStore={clearTab:record('composer')},sessionContext={invalidate:record('context')},sessionEvents={close(){foregroundCloses.push(activeTabId)}};
 const projectRunners={forgetTab:record('runners')},projectFiles={forgetTab:record('files')};
@@ -51,6 +51,9 @@ const setActiveTabId=(id)=>{activeTabId=id;calls.push(['active',id]);return {tab
 const initialTabId=()=>null,restoreStoredTabId=()=>null,resetActiveTabUi=noop,restoreActiveDraft=noop,focusPromptInput=record('focus'),connectEvents=noop,refreshDraftContext=async()=>{},refreshAll=async()=>{},isCurrentTabContext=()=>true,markTabOutputSeen=noop,activeTabContext=()=>({tabId:activeTabId});
 const tabsSnapshotSignature=JSON.stringify,tabsRenderSnapshotSignature=JSON.stringify;
 const polls=[];
+// These cases control every /api/tabs poll by hand. session-sidebar-confirmation.test.mjs runs the real pre-close refresh.
+const refreshTabsForClose=async()=>{};
+const remoteTitleSupport={rename:null,suggest:null};
 const api=(path,options)=>{
   if (path==='/api/tabs') return new Promise(resolve=>polls.push(resolve));
   requests.push({path,body:options.body,marked:[...closingTerminalTabIds]});
@@ -215,15 +218,18 @@ test('runner-only and workflow-only work suppresses quick close and uses stop wo
   })()`);
 });
 
-test('a group close asks again when another member became busy while confirming', async () => {
+test('a group close aborts when another member became busy while confirming', async () => {
   await fixture()(`(async()=>{
     closeResponse=body=>Promise.resolve({data:{closedIds:body.ids,tabs:[]}});
-    confirmQueue.push(()=>{tabs[1]={...tabs[1],pending:true};return true;},()=>false);
+    confirmQueue.push(()=>{tabs[1]={...tabs[1],pending:true};return true;},()=>{throw new Error('no second confirmation');});
     await closeTerminalTabs(['a','b'],{label:'Project group'});
-    assert.equal(confirms.length,2,'newly busy members need a second confirmation');
-    assert.equal(confirms[1].confirmLabel,'Close and stop work');
-    assert.match(confirms[1].summary,/B: waiting for your answer/);
-    assert.equal(requests.length,0,'declining the second confirmation closes nothing');
+    assert.equal(confirms.length,1,'changed work aborts instead of asking a second time');
+    assert.equal(requests.length,0,'nothing is closed when the confirmed warning no longer matches');
+    assert.ok(events.some(([level,message])=>level==='error'&&/changed while you were confirming/.test(message)),'the abort is explained');
+    assert.deepEqual([...closingTerminalTabIds],[],'an aborted close never marks a terminal as closing');
+    events.length=0;
+    confirmQueue.length=0;
+    tabs[1]={...tabs[1],pending:false};
     confirmQueue.push(()=>{tabs[0]={...tabs[0],sessionId:'replaced'};return true;});
     await closeTerminalTabs(['a','b'],{label:'Project group'});
     assert.equal(requests.length,0,'a replaced conversation is not closed');

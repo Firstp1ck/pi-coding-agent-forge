@@ -151,41 +151,46 @@
 
 .session-shelves .terminal-tab-pin-marker svg { width: 0.8rem; height: 0.8rem; }
 
-/* Reserve each action independently, including the optional Settle/Unsettle control. */
+/* Compact rows hold a single Settle or Unsettle icon beside the title, as in the approved design. */
 #focusedWorkspace .session-shelves .terminal-tab-actions,
 #focusedWorkspace #tabBar .session-shelves .terminal-tab-actions {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(26px, max-content);
+  grid-auto-columns: 28px;
   flex: 0 0 auto;
   min-width: max-content;
+  min-height: 0;
+  background: transparent;
 }
 
-#focusedWorkspace .session-shelves .terminal-tab-actions > button { flex: 0 0 26px; min-width: 26px; }
-
-#focusedWorkspace #tabBar .session-shelves [data-settlement-action="restore"] {
-  width: auto;
-  padding-inline: 7px;
-  color: var(--accent);
-  font: inherit;
-  font-size: var(--text-xs, 0.75rem);
-  font-weight: 600;
+#focusedWorkspace .session-shelves .terminal-tab-actions > button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
 }
+
+#focusedWorkspace #tabBar .session-shelves [data-settlement-action="restore"] { color: var(--accent); }
 
 @media (forced-colors: active) {
   .session-shelves .session-shelf-header:focus-visible { outline-color: Highlight; }
   .session-shelves .session-context-target { outline-color: Highlight; }
 }
 
-/* Compact rows have no close button: Close lives in the context menu. */
+/* Compact rows have no close button: Close, Split and Summary live in the context menu. */
 #focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
 }
-#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1; }
+#focusedWorkspace #tabBar .session-shelves :is(.terminal-tab:not(.terminal-tab-group):not(.terminal-tab-subagent), .terminal-tab-group-item:not(.terminal-tab-subagent)) > .terminal-tab-button { grid-column: 1; grid-row: 1; min-width: 0; }
 #focusedWorkspace #tabBar .session-shelves .terminal-tab-actions {
-  grid-column: 1;
-  justify-self: end;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
   margin-inline-end: 4px;
   border-left: 0;
 }
@@ -193,7 +198,8 @@
 #tabBar .terminal-tab-draft > .terminal-tab-button {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  /* Stretch, not flex-start: a start-aligned title row sizes to its text and pushes long titles and the pin marker past the button. */
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -279,7 +285,7 @@
   padding: 1.3rem;
   border: 1px solid var(--border);
   border-radius: 0.9rem;
-  background: var(--panel);
+  background: var(--ctp-base);
   color: var(--text);
   box-shadow: var(--shadow, 0 20px 50px rgb(0 0 0 / 0.2));
 }

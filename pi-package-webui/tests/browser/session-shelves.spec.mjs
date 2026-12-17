@@ -60,7 +60,7 @@ window.shelves = createSessionShelves({ document, onToggle(section, nextExpanded
 window.detachedAtConstruction = !shelves.element.isConnected;
 document.getElementById('tabBar').append(shelves.element);
 
-window.makeRow = (id, title, state = 'idle', groupItem = false) => {
+window.makeRow = (id, title, state = 'idle', groupItem = false, settled = false) => {
   const row = document.createElement('div');
   row.className = (groupItem ? 'terminal-tab-group-item' : 'terminal-tab') + ' activity-' + state;
   row.dataset.tabId = id;
@@ -76,12 +76,14 @@ window.makeRow = (id, title, state = 'idle', groupItem = false) => {
   meta.textContent = '/workspace/npm-packages · ' + state; button.append(titleRow, meta);
   button.addEventListener('click', () => actions.push(['select', id]));
   const actionHost = document.createElement('div'); actionHost.className = 'terminal-tab-actions';
-  for (const action of ['Split', 'Summary']) {
-    const control = document.createElement('button'); control.type = 'button';
-    control.className = 'terminal-tab-' + action.toLowerCase() + '-button';
-    control.textContent = action === 'Split' ? '◫' : '≡'; control.setAttribute('aria-label', action + ' ' + title);
-    control.addEventListener('click', () => actions.push([action, id])); actionHost.append(control);
-  }
+  // Compact rows carry one inline Settle or Unsettle icon, as app.js renders them.
+  const action = settled ? 'Unsettle' : 'Settle';
+  const control = document.createElement('button'); control.type = 'button';
+  control.className = 'terminal-tab-settlement-button';
+  control.dataset.settlementAction = settled ? 'restore' : 'settle';
+  control.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  control.setAttribute('aria-label', action + ' ' + title);
+  control.addEventListener('click', () => actions.push([action, id])); actionHost.append(control);
   row.append(button, actionHost);
   return row;
 };
@@ -95,7 +97,7 @@ for (const [section, titles] of Object.entries({
   slot.setAttribute('role', 'tablist'); slot.setAttribute('aria-label', section + ' sessions');
   for (const [index, title] of titles.entries()) {
     const state = section === 'working' ? 'working' : section === 'top' && index === 1 ? 'blocked' : 'done';
-    const row = makeRow(section + '-' + index, title, state); rows.push(row); slot.append(row);
+    const row = makeRow(section + '-' + index, title, state, false, section === 'settled'); rows.push(row); slot.append(row);
   }
 }
 window.counts = { working: 2, settled: 2 };
@@ -211,7 +213,7 @@ test('moves focus out of collapsed rows and otherwise preserves focused controls
   await expect(page.locator('#outside')).toBeFocused();
   await page.evaluate(() => shelves.update({ expanded: { working: true, settled: true } }));
   await expect(page.locator('#outside')).toBeFocused();
-  await body(page, 'settled').getByRole('button', { name: 'Summary Previous release', exact: true }).focus();
+  await body(page, 'settled').getByRole('button', { name: 'Unsettle Previous release', exact: true }).focus();
   await page.evaluate(() => shelves.update({ expanded: { settled: false } }));
   await expect(header(page, 'settled')).toBeFocused();
 });
@@ -244,8 +246,8 @@ test('retains canonical rows, groups, slots, headers and row listeners across up
     observedRowChanges,
   }))).toEqual({ stableHeaders: true, stableSlots: true, stableRows: true, stableGroup: true, observedRowChanges: [] });
   await body(page, 'working').getByRole('tab').first().click();
-  await body(page, 'working').getByRole('button', { name: 'Summary Implement session shelves', exact: true }).click();
-  expect(await page.evaluate(() => actions)).toEqual([['select', 'working-0'], ['Summary', 'working-0']]);
+  await body(page, 'working').getByRole('button', { name: 'Settle Implement session shelves', exact: true }).click();
+  expect(await page.evaluate(() => actions)).toEqual([['select', 'working-0'], ['Settle', 'working-0']]);
   await page.evaluate(() => rowObserver.disconnect());
 });
 
@@ -326,6 +328,14 @@ for (const sidebarWidth of [280, 192]) {
           return rect.left >= bounds.left && rect.right <= bounds.right + 1;
         });
       })).toBe(true);
+      // Each row is one line: the settlement icon sits beside the title, never on a row of its own.
+      for (const row of await page.locator('.session-shelves .terminal-tab').all()) {
+        const [rowBox, buttonBox, controlBox] = await Promise.all([row.boundingBox(), row.locator('.terminal-tab-button').boundingBox(), row.locator('[data-settlement-action]').boundingBox()]);
+        expect(rowBox.height).toBeLessThan(56);
+        expect(controlBox.x).toBeGreaterThanOrEqual(buttonBox.x + buttonBox.width - 1);
+        expect(controlBox.y).toBeGreaterThanOrEqual(rowBox.y);
+        expect(controlBox.y + controlBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height + 1);
+      }
     }
   });
 }

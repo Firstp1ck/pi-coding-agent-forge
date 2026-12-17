@@ -741,6 +741,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
     const sentPrompts = [];
     let nextOptimisticId = 0;
     let activeOptimisticCounts = [];
+    const promotedDrafts = [];
 
     const sessionContext = createSessionContext();
     const context = vm.createContext({
@@ -803,6 +804,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       addEvent: (msg, level) => events.push({ msg, level }),
       addTransientMessage: (msg) => transient.push(msg),
       createTerminalTab: async () => ({ id: "tab-promoted", title: "Thread 1" }),
+      promoteDraftOrganization: (draftId, tab) => promotedDrafts.push({ draftId, tabId: tab.id }),
       switchTab: async (tabId) => {
         context.activeTabId = tabId;
         sessionContext.activate(tabId);
@@ -831,6 +833,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       events,
       apiCalls,
       sentPrompts,
+      promotedDrafts,
       maxConcurrentOptimistic: Math.max(0, ...activeOptimisticCounts),
     }));
   }
@@ -839,6 +842,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
   const modelFailed = await runScenario({ failModel: true });
   assert.equal(modelFailed.activeTabId, "tab-promoted");
   assert.equal(modelFailed.sourceDraftExists, false, "source draft was already retired before /api/model");
+  assert.deepEqual(modelFailed.promotedDrafts, [{ draftId: "draft-1", tabId: "tab-promoted" }], "the draft's sidebar organization must move to the new thread exactly once");
   assert.equal(modelFailed.sentPrompts.length, 0, "prompt must NOT dispatch after /api/model failure");
   assert.equal(modelFailed.promotedDraft, "My important prompt");
   assert.equal(modelFailed.promptInputValue, "My important prompt");
@@ -866,6 +870,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
   // 3. Happy path with model + thinking renders at most 1 optimistic user bubble at any point.
   const happy = await runScenario();
   assert.equal(happy.sentPrompts.length, 1);
+  assert.deepEqual(happy.promotedDrafts, [{ draftId: "draft-1", tabId: "tab-promoted" }]);
   assert.equal(happy.maxConcurrentOptimistic, 1, "must never render duplicate optimistic user bubbles");
 
   // 4. W3A-02 regression: switch A -> B -> A while /api/model is in flight, type a newer edit,
@@ -880,6 +885,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
     let releaseModel;
     const modelEntered = new Promise((r) => { releaseModel = { entered: r }; });
     const modelGate = new Promise((r) => { releaseModel.reject = r; });
+    const promotedDrafts = [];
 
     const context = vm.createContext({
       Promise,
@@ -927,6 +933,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
       addEvent: (msg, level) => events.push({ msg, level }),
       addTransientMessage: (msg) => transient.push(msg),
       createTerminalTab: async () => ({ id: "tab-promoted", title: "Thread 1" }),
+      promoteDraftOrganization: (draftId, tab) => promotedDrafts.push({ draftId, tabId: tab.id }),
       switchTab: async (tabId) => {
         context.activeTabId = tabId;
         sessionContext.activate(tabId);
@@ -955,6 +962,7 @@ test("app.js sendEmptyStartPrompt aborts on /api/model error, retains text in pr
     releaseModel.reject();
     await pending;
 
+    assert.deepEqual(promotedDrafts, [{ draftId: "draft-1", tabId: "tab-promoted" }], "the draft's sidebar organization must move before /api/model fails");
     assert.equal(
       context.elements.promptInput.value,
       "Original submitted prompt\n\nNewer follow-up note",

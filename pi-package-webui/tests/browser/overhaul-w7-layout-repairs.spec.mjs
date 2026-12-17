@@ -59,16 +59,20 @@ for (const [layout, navigation] of [['focused', 'left'], ['focused', 'top'], ['c
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, ownership, { layout, navigation });
     await expect(page.locator('#focusedWorkspace'))[layout === 'focused' ? 'toBeVisible' : 'toBeHidden']();
-    const controls = page.locator('#tabBar .terminal-tab-split-button, #tabBar .terminal-tab-summary-button, #tabBar .terminal-tab-close');
-    // Compact left-navigation rows move Close into the context menu.
-    await expect(controls).toHaveCount(layout === 'focused' && navigation === 'left' ? 4 : 6);
+    const compact = layout === 'focused' && navigation === 'left';
+    // Compact left-navigation rows keep one inline Settle control; Split, Summary and Close move into the context menu.
+    const controls = page.locator(compact ? '#tabBar [data-settlement-action]' : '#tabBar .terminal-tab-split-button, #tabBar .terminal-tab-summary-button, #tabBar .terminal-tab-close');
+    await expect(controls).toHaveCount(compact ? 2 : 6);
+    if (compact) await expect(page.locator('#tabBar .terminal-tab-split-button, #tabBar .terminal-tab-summary-button, #tabBar .terminal-tab-close')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath(`terminal-${layout}-${navigation}.png`), animations: 'disabled' });
     expectUsable(await measureTargets(controls, info, 'terminal-actions'));
     for (const button of await controls.all()) await button.click({ trial: true });
     await targetAudit(page, layout === 'classic' ? 'body' : '#tabBar', info);
     if (layout === 'classic') expectUsable(await measureTargets(page.locator('#busyPromptBehaviorTag'), info, 'busy-prompt-target'));
-    const summary = page.locator('#tabBar .terminal-tab-summary-button').first();
-    await summary.click();
+    if (compact) {
+      await page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] [role="tab"]`).click({ button: 'right' });
+      await page.getByRole('menu').getByRole('menuitem', { name: 'Session summary', exact: true }).click();
+    } else await page.locator('#tabBar .terminal-tab-summary-button').first().click();
     await expect(page.locator('#nativeCommandDialog')).toBeVisible();
     await expect(page.locator('#nativeCommandTitle')).toHaveText('/summary-setup');
     await page.locator('#nativeCommandActions').getByRole('button', { name: 'Cancel', exact: true }).click();

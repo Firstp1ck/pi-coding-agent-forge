@@ -25,6 +25,10 @@ vm.runInContext(`
   function pendingExtensionUiRequests() { return []; }
   function patchTabState(tab, patch) { tab.lastState = { ...(tab.lastState || {}), ...patch }; }
   function rememberTabState(tab, state) { tab.lastState = state; }
+  // Saved-session discovery touches disk and history caches; the contract
+  // only needs to prove assistant message ends request it.
+  const savedSessionProbes = [];
+  function noteTabSessionMaybeSaved(tab) { savedSessionProbes.push(tab); }
 
   ${functionSource(server, "createTabActivity")}
   ${functionSource(server, "tabActivitySnapshot")}
@@ -43,6 +47,7 @@ vm.runInContext(`
     submit(tab, timestamp) { markTabWorking(tab, timestamp); return tabActivitySnapshot(tab); },
     start(tab, timestamp) { markTabWorking(tab, timestamp, { runStarted: true }); return tabActivitySnapshot(tab); },
     reconcile(tab, state, timestamp) { return reconcileTabActivityFromState(tab, state, timestamp); },
+    savedSessionProbes,
   };
 `, context);
 
@@ -94,6 +99,13 @@ contract.event(failedTurnTab, { type: "message_end", message: { role: "assistant
 contract.event(failedTurnTab, { type: "agent_settled" });
 assert.equal(failedTurnTab.activity.status, "failed", "a terminal assistant error must remain distinct from successful completion");
 assert.equal(failedTurnTab.activity.completionSerial, 1);
+assert.equal(contract.savedSessionProbes.filter((probed) => probed === failedTurnTab).length, 1, "an assistant message end should check once whether the session was saved");
+
+const savedProbeTab = contract.createTab();
+contract.event(savedProbeTab, { type: "message_end", message: { role: "user" } });
+assert.equal(contract.savedSessionProbes.includes(savedProbeTab), false, "a user message end must not probe for a saved session");
+contract.event(savedProbeTab, { type: "message_end", message: { role: "assistant", stopReason: "stop" } });
+assert.equal(contract.savedSessionProbes.filter((probed) => probed === savedProbeTab).length, 1, "a successful assistant message end should probe for a saved session");
 
 const failedProcessTab = contract.createTab();
 contract.event(failedProcessTab, { type: "agent_start" });

@@ -68,7 +68,10 @@ function applyLine(state, bytes) {
   const time = typeof timestamp === "number" ? timestamp : new Date(entry.timestamp).getTime();
   if (time > state.activity) state.activity = time;
   const text = typeof content === "string" ? content : content.filter(block => block.type === "text").map(block => block.text).join(" ");
-  if (role === "user" && !state.firstMessage) state.firstMessage = text;
+  if (role === "user") {
+    if (!state.firstMessage) state.firstMessage = text;
+    if (!state.hasMessages && text.trim()) state.hasMessages = true;
+  }
 }
 
 // Only skip compact Pi records that cannot affect title, activity, or validity.
@@ -158,6 +161,7 @@ async function readMetadata(handle, { file, stats }, buffer, isFolderMissing) {
   const modified = new Date(state.activity || (Number.isFinite(headerTime) ? headerTime : Math.round(Number(stats.mtimeNs) / 1e6)));
   return {
     path: file, id, cwd,
+    hasMessages: Boolean(state.hasMessages),
     title: (state.name || state.firstMessage || "(no messages)").replace(/\s+/g, " ").trim().slice(0, 160),
     modified: [modified, created].find(date => Number.isFinite(date.getTime()))?.toISOString(),
     sortTime: modified.getTime(),
@@ -192,9 +196,9 @@ export async function sessionFolderMissing(cwd) {
 /**
  * List saved Pi sessions under `root`, newest activity first.
  *
- * With `withRevision`, each entry also carries `revision`, the opaque stat
- * revision (see `sessionFileRevision`) of the file version its metadata came
- * from. Mutations compare it against a fresh stat before changing the file.
+ * With `withRevision`, each entry also reports whether it has user text for
+ * title suggestions and the revision of the file its metadata came from.
+ * Mutations compare the revision against a fresh stat before changing the file.
  */
 export async function scanSessionHistory({ root, customDir, cache, onFileScan, onCacheMutation, withRevision = false }) {
   const directory = await realpath(root).catch(() => null);
@@ -279,5 +283,5 @@ export async function scanSessionHistory({ root, customDir, cache, onFileScan, o
   });
   return sessions.filter(entry => !missing.has(entry.cwd))
     .sort((a, b) => b.sortTime - a.sortTime)
-    .map(({ sortTime, ...entry }) => entry);
+    .map(({ sortTime, hasMessages, ...entry }) => withRevision ? { ...entry, hasMessages } : entry);
 }

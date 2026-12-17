@@ -8,6 +8,7 @@ import {
   createActionTokens,
   createSessionPathReservations,
   inspectSessionFile,
+  sessionFileMatchesRevisionSync,
   sessionFileRevision,
 } from "../lib/server/session-file-actions.mjs";
 
@@ -53,6 +54,17 @@ test("revision changes on append and inspection validates header, root and revis
   const appended = sessionFileRevision(await stat(file, { bigint: true }));
   assert.notEqual(appended, revision);
   await assert.rejects(inspectSessionFile(file, { roots: [root], sessionId: header.id, revision }), { statusCode: 409, code: "changed" });
+});
+
+test("the synchronous revision check agrees with inspection and fails closed", async (t) => {
+  const { root, file, header, revision } = await sessionRoot(t);
+  const inspected = await inspectSessionFile(file, { roots: [root], sessionId: header.id, revision });
+  assert.equal(sessionFileMatchesRevisionSync(file, inspected.revision), true);
+  assert.equal(sessionFileMatchesRevisionSync(file, ""), false);
+  assert.equal(sessionFileMatchesRevisionSync(path.join(root, "missing.jsonl"), revision), false);
+  assert.equal(sessionFileMatchesRevisionSync(root, revision), false, "a directory is never a saved file");
+  await appendFile(file, `${JSON.stringify({ type: "custom", id: "late" })}\n`);
+  assert.equal(sessionFileMatchesRevisionSync(file, revision), false, "an append makes the confirmed revision stale");
 });
 
 test("inspection accepts a linked profile root but rejects symlinked session files", async (t) => {
@@ -167,4 +179,51 @@ test("the legacy delete helper keeps a file when the trash helper fails", async 
   assert.ok((await stat(file)).isFile());
   const result = await deleteSessionFile(file, { allowedDirs: [root], trash: { command: path.join(root, "bin", "absent") } });
   assert.equal(result.method, "unlink");
+});
+
+test("the legacy delete helper permits a linked root but refuses file symlinks and a late refusal", async (t) => {
+  const { root, file } = await sessionRoot(t);
+  const absent = { command: path.join(root, "no-such-trash-helper") };
+  const original = await readFile(file);
+
+  // A refusal right before removal keeps the file and never runs the trash helper.
+  let confirmed = 0;
+  await assert.rejects(deleteSessionFile(file, {
+    allowedDirs: [root],
+    trash: await trashHelper(root, "ok"),
+    confirm: () => { confirmed += 1; throw Object.assign(new Error("stale"), { statusCode: 409 }); },
+  }), { statusCode: 409 });
+  assert.equal(confirmed, 1);
+  assert.deepEqual(await readFile(file), original);
+
+  // A file symlink is refused before canonicalization, even when it points inside the root.
+  const fileLink = path.join(root, "alias.jsonl");
+  let linked = true;
+  try {
+    await symlink(file, fileLink, "file");
+  } catch (error) {
+    if (error.code !== "EPERM") throw error;
+    linked = false;
+    t.diagnostic("file symlinks need privileges on this Windows host; the file-link case was skipped");
+  }
+  if (linked) {
+    await assert.rejects(deleteSessionFile(fileLink, { allowedDirs: [root], trash: absent }), { code: "symlink", statusCode: 403 });
+    assert.deepEqual(await readFile(file), original, "the link target is kept");
+    await rm(fileLink);
+  }
+
+  // A linked profile root is allowed; the removal goes through the link.
+  const linkParent = await mkdtemp(path.join(tmpdir(), "webui-session-link-"));
+  t.after(() => rm(linkParent, { recursive: true, force: true }));
+  const linkedRoot = path.join(linkParent, "profile");
+  await symlink(root, linkedRoot, process.platform === "win32" ? "junction" : "dir");
+  let rechecked = 0;
+  const result = await deleteSessionFile(path.join(linkedRoot, "saved.jsonl"), {
+    allowedDirs: [linkedRoot],
+    trash: absent,
+    confirm: () => { rechecked += 1; },
+  });
+  assert.equal(result.method, "unlink");
+  assert.equal(rechecked, 2, "checked before the trash attempt and again before the permanent removal");
+  await assert.rejects(stat(file), { code: "ENOENT" });
 });

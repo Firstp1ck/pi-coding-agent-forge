@@ -7,6 +7,8 @@ import path, { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createSseDelivery } from "../lib/server/sse-delivery.mjs";
+import { createSessionPathReservations } from "../lib/server/session-file-actions.mjs";
+import { sessionPathKey } from "../lib/session-actions.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const serverScript = join(root, "bin", "pi-webui.mjs");
@@ -178,8 +180,10 @@ function pidAlive(pid) {
       piRpcEnvironment, attachRpcToTab, resetTabActivity, gitLiveWatcher,
       workspaceFilesLiveWatcher, primeTabRpc, tabActivitySnapshot,
       rememberTabState, writeNativeRestartMarker, assertRestoredPiState,
-      supervisedChild,
+      supervisedChild, sessionPathReservations, sessionPathKey,
     } = deps;
+    ${extractFn("tabSessionPathKeys")}
+    ${extractFn("tabSessionBeingMutated")}
     ${extractFn("beginTabTransition")}
     ${extractFn("directStopFailureDetail")}
     ${extractFn("performTabCwdUpdate")}
@@ -198,6 +202,7 @@ function pidAlive(pid) {
   const emittedEvents = [];
   const tabsMap = new Map();
   const makeHttpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+  const sessionPathReservations = createSessionPathReservations();
   const { performTabCwdUpdate, restartTabRpc } = factory({
     tabs: tabsMap,
     makeHttpError,
@@ -236,15 +241,18 @@ function pidAlive(pid) {
     rememberTabState: () => {},
     writeNativeRestartMarker: async () => {},
     assertRestoredPiState: () => {},
+    sessionPathReservations,
+    sessionPathKey,
   });
 
   // Direct stop failure refuses replacement on BOTH restartTabRpc and performTabCwdUpdate,
   // preserves tab.rpcUnsubscribe, spawns zero replacement children, and emits webui_cwd_change_failed.
   let listenerUnsubscribed = 0;
+  let directStopCalls = 0;
   const failingDirectRpc = {
     isRunning: () => true,
     send: async () => ({ success: true, data: { isStreaming: false, isCompacting: false, sessionFile: "/tmp/s.jsonl" } }),
-    stop: async () => ({ ok: false, exited: false, groupEmpty: false, timedOut: true, error: Object.assign(new Error("process tree stuck"), { code: "PROCESS_TREE_STOP_INCOMPLETE" }) }),
+    stop: async () => (directStopCalls += 1, { ok: false, exited: false, groupEmpty: false, timedOut: true, error: Object.assign(new Error("process tree stuck"), { code: "PROCESS_TREE_STOP_INCOMPLETE" }) }),
   };
   const directTab = {
     id: "tab-direct-fail",
@@ -261,6 +269,24 @@ function pidAlive(pid) {
     rpcUnsubscribe: () => { listenerUnsubscribed += 1; },
   };
   tabsMap.set(directTab.id, directTab);
+
+  // While a delete or offline rename holds this tab's session path, a reload must refuse
+  // before stopping the old child or spawning a replacement.
+  const releaseMutation = sessionPathReservations.reserveMutation([sessionPathKey(directTab.sessionFile)]);
+  try {
+    await assert.rejects(
+      () => restartTabRpc(directTab, "reload"),
+      (error) => error.statusCode === 409 && /being changed/i.test(error.message),
+      "restartTabRpc must refuse with 409 while the tab's session is being mutated",
+    );
+  } finally {
+    releaseMutation();
+  }
+  assert.equal(directStopCalls, 0, "restartTabRpc must not stop the old child while the session is being mutated");
+  assert.equal(spawnedDirectCount, 0, "restartTabRpc must not spawn a replacement while the session is being mutated");
+  assert.equal(listenerUnsubscribed, 0, "restartTabRpc must retain tab.rpcUnsubscribe while the session is being mutated");
+  assert.equal(directTab.transitionInFlight, null, "a refused reload must not hold the transition lock");
+  assert.equal(directTab.transitionGeneration, 0, "a refused reload must not advance the transition generation");
 
   await assert.rejects(
     () => restartTabRpc(directTab, "reload"),
@@ -325,7 +351,9 @@ function pidAlive(pid) {
   const buildCloseHarness = new Function(
     "deps",
     `
-      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab, sessionPathReservations, tabSessionPathKey, tabRestorableSessionFile, sanitizeError } = deps;
+      const { tabs, makeHttpError, options, safeRpcData, STATUS_RPC_TIMEOUT_MS, rememberClosedRestorableTab, gitLiveWatcher, workspaceFilesLiveWatcher, recordEvent, sendSseToClient, evictSlowSseClient, rejectTabBashQueue, stopAppRunnerForTab, attachRpcToTab, sessionPathReservations, sessionPathKey, tabSessionPathKey, tabRestorableSessionFile, sanitizeError } = deps;
+      ${extractFn("tabSessionPathKeys")}
+      ${extractFn("tabSessionBeingMutated")}
       ${beginTransitionFn}
       ${invalidateFn}
       ${extractFn("directStopFailureDetail")}
@@ -353,6 +381,7 @@ function pidAlive(pid) {
       tab.rpcUnsubscribe = () => {};
     },
     sessionPathReservations: { isMutating: () => false },
+    sessionPathKey,
     tabSessionPathKey: () => "",
     tabRestorableSessionFile: () => undefined,
     sanitizeError: (error) => error?.message || String(error),

@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from './session-fixture.mjs';
 
-test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', launchOptions: { executablePath: '/usr/bin/chromium' } });
+test.use({ video: 'off', serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 test.setTimeout(45000);
 
 async function ready(page, ownership, extra = '') {
@@ -109,7 +109,9 @@ test('focused split keeps Compact controls and preserves source and split sessio
   }));
   await page.route('**/api/update-status*', route => route.fulfill({ json: { ok: true, data: { updateAvailable: false } } }));
   await ready(page, ownership);
-  await page.locator(`[data-tab-id="${ownership.tabs[0].id}"] .terminal-tab-split-button`).click();
+  // Compact left navigation offers Split from the row's context menu.
+  await page.locator(`#tabBar [data-tab-id="${ownership.tabs[0].id}"] [role="tab"]`).click({ button: 'right' });
+  await page.getByRole('menu').getByRole('menuitem', { name: 'Open in split view', exact: true }).click();
   await expect(page.locator('#terminalSplitShell')).toBeVisible();
   const splitId = await page.locator('#terminalSplitFrame').getAttribute('data-tab-id');
   const split = page.frameLocator('#terminalSplitFrame');
