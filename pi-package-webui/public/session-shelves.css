@@ -328,3 +328,71 @@
   font-size: var(--text-xs, 0.75rem);
   overflow-wrap: anywhere;
 }
+
+.sidebar-organization-notices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 0.45rem;
+}
+
+.sidebar-organization-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--panel-2, var(--panel));
+  color: var(--text);
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.sidebar-organization-notice-conflict {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.sidebar-organization-notice-warn {
+  border-color: color-mix(in srgb, var(--warn, #d97706) 55%, var(--border));
+}
+
+.sidebar-organization-notice-text {
+  margin: 0;
+}
+
+.sidebar-organization-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.sidebar-organization-notice-actions button {
+  padding: 0.28rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 0.375rem;
+  background: var(--panel, transparent);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-xs, 0.75rem);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sidebar-organization-notice-actions .sidebar-organization-notice-retry {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sidebar-organization-notice-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.sidebar-organization-notice-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
