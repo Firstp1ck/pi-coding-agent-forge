@@ -1,16 +1,24 @@
 import { performance } from "node:perf_hooks";
 import { expect, newReturningContext, test } from "./returning-browser-fixture.mjs";
 import {
+  AUTHORITATIVE_FAKE_PI_MARKER,
+  HISTORY_PAGE_SIZE,
   LOOPBACK_REMOTE_LIMITATION,
+  SESSION_SELECTOR_LIMIT,
   SIDEBAR_PERF_OPT_IN_ENV,
+  assertHistoryCatalogPayload,
+  assertProvisionalPaintBoundary,
+  assertResumePickerPayload,
+  createApiRecorderCore,
   createDisposablePerfServer,
+  expectedSettledBadge,
+  isResumedTabAuthoritativeResponse,
   parsePerfConfig,
   roundMs,
   summarizeTiming,
 } from "./sidebar-performance-fixture.mjs";
 
 const perfConfig = parsePerfConfig();
-const HISTORY_PAGE_SIZE = 50;
 
 test.use({
   video: "off",
@@ -26,11 +34,11 @@ test.use({
 /**
  * Records completed `/api/*` HTTP responses with monotonic sequence markers so
  * reconnect and resume assertions cannot accidentally match pre-action traffic.
+ * Metadata is stored synchronously on `response` (independent of async JSON
+ * body parsing) so paint-boundary checks avoid body-parsing races.
  */
 function installApiRecorder(page) {
-  const entries = [];
-  const waiters = new Set();
-  let seq = 0;
+  const recorder = createApiRecorderCore();
 
   const interestingPaths = new Set([
     "/api/tabs",
@@ -43,12 +51,6 @@ function installApiRecorder(page) {
     "/api/remote-auth",
   ]);
 
-  const notifyWaiters = () => {
-    for (const waiter of [...waiters]) {
-      waiter();
-    }
-  };
-
   page.on("response", (response) => {
     let parsedUrl;
     try {
@@ -57,52 +59,17 @@ function installApiRecorder(page) {
       return;
     }
     if (!interestingPaths.has(parsedUrl.pathname)) return;
-    const record = {
-      seq: ++seq,
+    recorder.recordResponse({
       pathname: parsedUrl.pathname,
       method: response.request().method(),
       status: response.status(),
       tabParam: parsedUrl.searchParams.get("tab") || "",
       receivedAt: performance.now(),
-      payload: null,
-      payloadDone: false,
-    };
-    entries.push(record);
-    response.json()
-      .then((json) => { record.payload = json; })
-      .catch(() => { record.payload = null; })
-      .finally(() => {
-        record.payloadDone = true;
-        notifyWaiters();
-      });
+      payloadPromise: response.json(),
+    });
   });
 
-  return {
-    mark: () => seq,
-    waitFor(predicate, { after = 0, timeoutMs = 30_000, description = "API response" } = {}) {
-      const findMatch = () => entries.find((entry) => entry.seq > after && entry.payloadDone && predicate(entry));
-      const existing = findMatch();
-      if (existing) return Promise.resolve(existing);
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiters.delete(check);
-          const recent = entries
-            .filter((entry) => entry.seq > after)
-            .slice(-8)
-            .map((entry) => `${entry.method} ${entry.pathname} -> ${entry.status}`);
-          reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${description}. Recent traffic: ${JSON.stringify(recent)}`));
-        }, timeoutMs);
-        const check = () => {
-          const match = findMatch();
-          if (!match) return;
-          clearTimeout(timer);
-          waiters.delete(check);
-          resolve(match);
-        };
-        waiters.add(check);
-      });
-    },
-  };
+  return recorder;
 }
 
 async function seedPerfContext(context) {
@@ -124,17 +91,18 @@ async function seedPerfContext(context) {
     const origFetch = window.fetch.bind(window);
     window.__sidebarPerfFetchLog = [];
     window.fetch = async (input, init) => {
-      const url = typeof input === "string" ? input : input.url;
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const method = (init?.method || (typeof input === "object" && input?.method) || "GET").toUpperCase();
       const t0 = performance.now();
       const response = await origFetch(input, init);
       const t1 = performance.now();
       try {
-        const pathname = new URL(url, window.location.href).pathname;
-        if (pathname.startsWith("/api/")) {
+        const parsed = new URL(url, window.location.href);
+        if (parsed.pathname.startsWith("/api/")) {
           window.__sidebarPerfFetchLog.push({
             method,
-            pathname,
+            pathname: parsed.pathname,
+            tabParam: parsed.searchParams.get("tab") || "",
             status: response.status,
             durationMs: +(t1 - t0).toFixed(1),
             endMs: +t1.toFixed(1),
@@ -164,14 +132,12 @@ async function latestFetchDuration(page, pathname, method = "GET") {
   }, { targetPath: pathname, targetMethod: method });
 }
 
-function expectedSettledBadge(count) {
-  return count > 999 ? "999+" : String(count);
-}
-
-async function waitForSidebarSavedRowsUsable(page, { expectedCount, expectedTopTitle, timeoutMs = 30_000 }) {
+async function waitForSidebarSavedRowsUsable(page, { expectedCount, expectedTop, timeoutMs = 30_000 }) {
   const settledToggle = page.locator('[data-session-shelf-toggle="settled"]');
+  const settledCount = settledToggle.locator(".session-shelf-count");
   const settledBody = page.locator('[data-session-shelf-body="settled"]');
   const savedRows = settledBody.locator("[data-saved-session]");
+  const moreButton = settledBody.locator('[data-history-more="true"]');
 
   await expect(page.locator("#tabBar .session-shelves")).toBeVisible({ timeout: timeoutMs });
   await expect(settledToggle).toBeVisible({ timeout: timeoutMs });
@@ -179,20 +145,29 @@ async function waitForSidebarSavedRowsUsable(page, { expectedCount, expectedTopT
     await settledToggle.click();
   }
   await expect(settledToggle).toHaveAttribute("aria-expanded", "true", { timeout: timeoutMs });
-  await expect(settledToggle).toContainText(expectedSettledBadge(expectedCount), { timeout: timeoutMs });
+  await expect(settledCount).toHaveText(expectedSettledBadge(expectedCount), { timeout: timeoutMs });
   await expect(settledToggle).not.toContainText("…");
   await expect(settledToggle).not.toContainText("!");
   await expect(settledBody).toBeVisible({ timeout: timeoutMs });
   await expect(savedRows).toHaveCount(Math.min(HISTORY_PAGE_SIZE, expectedCount), { timeout: timeoutMs });
+  await expect(moreButton).toHaveCount(expectedCount > HISTORY_PAGE_SIZE ? 1 : 0, { timeout: timeoutMs });
+  if (expectedCount > HISTORY_PAGE_SIZE) {
+    await expect(moreButton).toBeVisible({ timeout: timeoutMs });
+  }
 
   const firstRow = savedRows.first();
   await expect(firstRow).toBeVisible({ timeout: timeoutMs });
   await expect(firstRow).toBeEnabled({ timeout: timeoutMs });
-  await expect(firstRow).toContainText(expectedTopTitle, { timeout: timeoutMs });
+  await expect(firstRow).toHaveAttribute("data-saved-session", expectedTop.path, { timeout: timeoutMs });
+  await expect(firstRow).toContainText(expectedTop.title, { timeout: timeoutMs });
   await waitForTwoAnimationFrames(page);
 }
 
-async function openPhoneResumePickerToUsableRows(page, recorder, { afterMark, expectedTopTitle, timeoutMs = 30_000 }) {
+async function openPhoneResumePickerToUsableRows(
+  page,
+  recorder,
+  { afterMark, expectedCount, expectedProjectCwd, expectedTop, timeoutMs = 30_000, stage = "phone /remote GET /api/sessions" },
+) {
   const actionsPanel = page.locator("#composerActionsPanel");
   if (await actionsPanel.isHidden()) {
     await page.locator("#composerActionsButton").click();
@@ -205,21 +180,47 @@ async function openPhoneResumePickerToUsableRows(page, recorder, { afterMark, ex
   await page.locator("#optionsResumeButton").click();
 
   const sessionsRes = await recorder.waitFor(
-    (entry) => entry.pathname === "/api/sessions" && entry.method === "GET" && entry.status === 200
-      && Array.isArray(entry.payload?.data?.sessions) && entry.payload.data.sessions.length > 0,
+    (entry) => entry.pathname === "/api/sessions" && entry.method === "GET" && entry.status === 200,
     { after: afterMark, timeoutMs, description: "GET /api/sessions (phone /resume picker)" },
   );
+
+  const pickerCheck = assertResumePickerPayload(sessionsRes.payload, {
+    expectedCount,
+    expectedProjectCwd,
+    expectedTop,
+    limit: SESSION_SELECTOR_LIMIT,
+    stage,
+  });
 
   const dialog = page.locator("#nativeCommandDialog");
   const options = page.locator('#nativeSelectorList [role="option"].native-selector-item');
   await expect(dialog).toBeVisible({ timeout: timeoutMs });
+  await expect(options).toHaveCount(pickerCheck.expectedPickerCount, { timeout: timeoutMs });
   const firstOption = options.first();
   await expect(firstOption).toBeVisible({ timeout: timeoutMs });
   await expect(firstOption).toBeEnabled({ timeout: timeoutMs });
-  await expect(firstOption).toContainText(expectedTopTitle, { timeout: timeoutMs });
+  await expect(firstOption).toContainText(expectedTop.title, { timeout: timeoutMs });
   await waitForTwoAnimationFrames(page);
 
-  return { returnedSessionCount: sessionsRes.payload.data.sessions.length };
+  return pickerCheck;
+}
+
+async function verifyPhoneRemoteFullHistory(
+  phoneContext,
+  remoteOrigin,
+  { expectedBootIdentity, expectedCount, expectedProjectCwd, expectedTop, requiredIds, stage, timeoutMs = 30_000 },
+) {
+  const response = await phoneContext.request.get(`${remoteOrigin}/api/tabs/history`, { timeout: timeoutMs });
+  expect(response.status(), `${stage}: expected HTTP 200 from GET /api/tabs/history`).toBe(200);
+  const payload = await response.json();
+  return assertHistoryCatalogPayload(payload, {
+    expectedBootIdentity,
+    expectedCount,
+    expectedProjectCwd,
+    expectedTop,
+    requiredIds,
+    stage,
+  });
 }
 
 async function closePhoneResumePickerIfOpen(page) {
@@ -236,6 +237,7 @@ async function measureResumeProvisionalAndReconcile(
   { target, primingDelayMs, triggerResume, expectedResumePath, expectDialogClosed = false, timeoutMs = 30_000 },
 ) {
   const resumeMark = recorder.mark();
+  const fetchLogMark = await page.evaluate(() => (Array.isArray(window.__sidebarPerfFetchLog) ? window.__sidebarPerfFetchLog.length : 0));
   const t0 = performance.now();
   await triggerResume();
 
@@ -252,32 +254,157 @@ async function measureResumeProvisionalAndReconcile(
   const chat = page.locator("#chat");
   await page.waitForFunction(
     ({ userMarker, replyMarker, checkDialogClosed }) => {
+      const isElementVisible = (el) => {
+        if (!el || !el.isConnected) return false;
+        if (typeof el.checkVisibility === "function" && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+          return false;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+          if (node.hidden || node.inert || node.getAttribute("aria-hidden") === "true") return false;
+          const style = window.getComputedStyle(node);
+          if (
+            style.display === "none"
+            || style.visibility === "hidden"
+            || style.visibility === "collapse"
+            || Number.parseFloat(style.opacity) === 0
+          ) {
+            return false;
+          }
+        }
+        return true;
+      };
+      const hasVisibleMarker = (chatNode, marker) => {
+        if (!isElementVisible(chatNode)) return false;
+        const chatRect = chatNode.getBoundingClientRect();
+        const bubbles = [...chatNode.querySelectorAll(".message")];
+        if (bubbles.length > 0) {
+          return bubbles.some((bubble) => {
+            if (!isElementVisible(bubble)) return false;
+            const rect = bubble.getBoundingClientRect();
+            const intersectsChat = rect.bottom > chatRect.top
+              && rect.top < chatRect.bottom
+              && rect.right > chatRect.left
+              && rect.left < chatRect.right;
+            return intersectsChat && (bubble.innerText || "").includes(marker);
+          });
+        }
+        return (chatNode.innerText || "").includes(marker);
+      };
+
       const chatNode = document.getElementById("chat");
       const promptNode = document.getElementById("promptInput");
       const dialog = document.getElementById("nativeCommandDialog");
-      const text = chatNode?.textContent || "";
       return Boolean(
-        chatNode
-        && text.includes(userMarker)
-        && text.includes(replyMarker)
-        && promptNode
+        hasVisibleMarker(chatNode, userMarker)
+        && hasVisibleMarker(chatNode, replyMarker)
+        && isElementVisible(promptNode)
         && !promptNode.disabled
-        && (!checkDialogClosed || !dialog?.open),
+        && (!checkDialogClosed || (!dialog?.open && !isElementVisible(dialog))),
       );
     },
     { userMarker: target.userMarker, replyMarker: target.replyMarker, checkDialogClosed: expectDialogClosed },
     { timeout: timeoutMs },
   );
 
-  const busyAtProvisionalPaint = await chat.getAttribute("aria-busy");
-  await waitForTwoAnimationFrames(page);
+  // Wait two animation frames and sample all provisional paint-boundary assertions
+  // atomically inside the second frame callback so reconciliation by paint cannot hide.
+  const paintBoundary = await page.evaluate(
+    ({ userMarker, replyMarker, authoritativeMarker, checkDialogClosed, tabId, sinceFetchIndex }) => {
+      const isElementVisible = (el) => {
+        if (!el || !el.isConnected) return false;
+        if (typeof el.checkVisibility === "function" && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+          return false;
+        }
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return false;
+        for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+          if (node.hidden || node.inert || node.getAttribute("aria-hidden") === "true") return false;
+          const style = window.getComputedStyle(node);
+          if (
+            style.display === "none"
+            || style.visibility === "hidden"
+            || style.visibility === "collapse"
+            || Number.parseFloat(style.opacity) === 0
+          ) {
+            return false;
+          }
+        }
+        return true;
+      };
+      const hasVisibleMarker = (chatNode, marker) => {
+        if (!isElementVisible(chatNode)) return false;
+        const chatRect = chatNode.getBoundingClientRect();
+        const bubbles = [...chatNode.querySelectorAll(".message")];
+        if (bubbles.length > 0) {
+          return bubbles.some((bubble) => {
+            if (!isElementVisible(bubble)) return false;
+            const rect = bubble.getBoundingClientRect();
+            const intersectsChat = rect.bottom > chatRect.top
+              && rect.top < chatRect.bottom
+              && rect.right > chatRect.left
+              && rect.left < chatRect.right;
+            return intersectsChat && (bubble.innerText || "").includes(marker);
+          });
+        }
+        return (chatNode.innerText || "").includes(marker);
+      };
+
+      return new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const chatNode = document.getElementById("chat");
+            const promptNode = document.getElementById("promptInput");
+            const dialog = document.getElementById("nativeCommandDialog");
+            const fetchLog = Array.isArray(window.__sidebarPerfFetchLog) ? window.__sidebarPerfFetchLog : [];
+            const completedResumedFetches = fetchLog
+              .slice(sinceFetchIndex)
+              .filter((entry) => entry.method === "GET"
+                && (entry.pathname === "/api/state" || entry.pathname === "/api/messages")
+                && entry.tabParam === tabId
+                && entry.status >= 200
+                && entry.status < 300);
+            resolve({
+              chatVisible: isElementVisible(chatNode),
+              userMarkerVisible: hasVisibleMarker(chatNode, userMarker),
+              replyMarkerVisible: hasVisibleMarker(chatNode, replyMarker),
+              promptVisible: isElementVisible(promptNode),
+              promptEnabled: Boolean(promptNode && !promptNode.disabled),
+              dialogClosed: !checkDialogClosed || (!dialog?.open && !isElementVisible(dialog)),
+              ariaBusy: chatNode?.getAttribute("aria-busy") ?? null,
+              hasAuthoritativeText: (chatNode?.textContent || "").includes(authoritativeMarker),
+              completedResumedFetches,
+            });
+          });
+        });
+      });
+    },
+    {
+      userMarker: target.userMarker,
+      replyMarker: target.replyMarker,
+      authoritativeMarker: AUTHORITATIVE_FAKE_PI_MARKER,
+      checkDialogClosed: expectDialogClosed,
+      tabId: resumedTabId,
+      sinceFetchIndex: fetchLogMark,
+    },
+  );
   const provisionalPaintMs = performance.now() - t0;
 
-  // Delayed priming must still be pending when the provisional transcript paints.
-  expect(
-    busyAtProvisionalPaint,
-    `Expected #chat[aria-busy="true"] during provisional paint before delayed priming (${primingDelayMs} ms)`,
-  ).toBe("true");
+  // Independently check Playwright's response recorder without waiting for async JSON
+  // body parsing so already-completed state/messages responses cannot hide behind payloadDone.
+  const completedResumedNetworkResponses = recorder.completedResponses(
+    (entry) => isResumedTabAuthoritativeResponse(entry, resumedTabId),
+    { after: resumeMark },
+  );
+
+  assertProvisionalPaintBoundary(paintBoundary, {
+    resumedTabId,
+    primingDelayMs,
+    expectDialogClosed,
+    networkResponses: completedResumedNetworkResponses,
+    stage: `${expectedResumePath} provisional paint boundary`,
+  });
 
   await Promise.all([
     recorder.waitFor(
@@ -291,7 +418,9 @@ async function measureResumeProvisionalAndReconcile(
   ]);
 
   await expect(chat).toHaveAttribute("aria-busy", "false", { timeout: timeoutMs });
-  await expect(chat).toContainText("fake answer", { timeout: timeoutMs });
+  await expect(chat).toContainText(AUTHORITATIVE_FAKE_PI_MARKER, { timeout: timeoutMs });
+  await expect(chat).not.toContainText(target.userMarker, { timeout: timeoutMs });
+  await expect(chat).not.toContainText(target.replyMarker, { timeout: timeoutMs });
   const reconciledMs = performance.now() - t0;
 
   expect(
@@ -368,7 +497,7 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
         const desktopNavMark = desktopRecorder.mark();
         const tDesktopNav0 = performance.now();
         await desktopPage.goto(`${server.desktopOrigin}/`, { waitUntil: "domcontentloaded" });
-        await Promise.all([
+        const [, desktopInitialHistoryRes] = await Promise.all([
           desktopRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs" && entry.method === "GET" && entry.status === 200
               && entry.payload?.data?.historyBoot === coldBoot.bootIdentity,
@@ -376,14 +505,26 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
           ),
           desktopRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs/history" && entry.method === "GET" && entry.status === 200
-              && entry.payload?.data?.historyBoot === coldBoot.bootIdentity
-              && entry.payload?.data?.sessions?.length === perfConfig.sessionCount,
+              && entry.payload?.data?.historyBoot === coldBoot.bootIdentity,
             { after: desktopNavMark, description: `desktop initial GET /api/tabs/history (${perfConfig.sessionCount} sessions)` },
           ),
         ]);
+        const initialRequiredIds = [
+          server.fixture.newest.id,
+          server.fixture.desktopResumeTarget.id,
+          server.fixture.phoneResumeTarget.id,
+        ];
+        assertHistoryCatalogPayload(desktopInitialHistoryRes.payload, {
+          expectedBootIdentity: coldBoot.bootIdentity,
+          expectedCount: perfConfig.sessionCount,
+          expectedProjectCwd: server.fixture.projectCwd,
+          expectedTop: server.fixture.newest,
+          requiredIds: initialRequiredIds,
+          stage: "desktop initial GET /api/tabs/history",
+        });
         await waitForSidebarSavedRowsUsable(desktopPage, {
           expectedCount: perfConfig.sessionCount,
-          expectedTopTitle: server.fixture.newest.title,
+          expectedTop: server.fixture.newest,
         });
         const desktopInitialNavMs = performance.now() - tDesktopNav0;
         const desktopInitialHistoryApiMs = await latestFetchDuration(desktopPage, "/api/tabs/history", "GET");
@@ -423,30 +564,41 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
         observedPhoneSurfaces.add(phoneSurface);
 
         if (phoneUsesShelves) {
-          await phoneRecorder.waitFor(
+          const phoneInitialHistoryRes = await phoneRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs/history" && entry.method === "GET" && entry.status === 200
-              && entry.payload?.data?.historyBoot === coldBoot.bootIdentity
-              && entry.payload?.data?.sessions?.length === perfConfig.sessionCount,
+              && entry.payload?.data?.historyBoot === coldBoot.bootIdentity,
             { after: phoneNavMark, description: "phone /remote initial GET /api/tabs/history" },
           );
+          assertHistoryCatalogPayload(phoneInitialHistoryRes.payload, {
+            expectedBootIdentity: coldBoot.bootIdentity,
+            expectedCount: perfConfig.sessionCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: server.fixture.newest,
+            requiredIds: initialRequiredIds,
+            stage: "phone /remote initial GET /api/tabs/history",
+          });
           if (await phonePage.locator("#terminalTabsDrawerContent").isHidden()) {
             await phonePage.locator("#terminalTabsToggleButton").click();
             await expect(phonePage.locator("#terminalTabsDrawerContent")).toBeVisible({ timeout: 15_000 });
           }
           await waitForSidebarSavedRowsUsable(phonePage, {
             expectedCount: perfConfig.sessionCount,
-            expectedTopTitle: server.fixture.newest.title,
+            expectedTop: server.fixture.newest,
           });
         } else {
-          // On baseline 36d3fdf6, usesSessionShelves() is false at 390x844 so the real
-          // phone saved-session path is the /resume selector backed by GET /api/sessions.
+          // On baseline 2dba8ca0, usesSessionShelves() is false at 390x844 so the real
+          // phone saved-session path is the /resume selector backed by GET /api/sessions
+          // (capped at SESSION_SELECTOR_LIMIT = 200 with limited=true above 200).
           await phoneRecorder.waitFor(
             (entry) => entry.pathname === "/api/commands" && entry.method === "GET" && entry.status === 200,
             { after: phoneNavMark, description: "phone /remote initial GET /api/commands" },
           );
           await openPhoneResumePickerToUsableRows(phonePage, phoneRecorder, {
             afterMark: phoneNavMark,
-            expectedTopTitle: server.fixture.newest.title,
+            expectedCount: perfConfig.sessionCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: server.fixture.newest,
+            stage: "phone /remote initial GET /api/sessions",
           });
         }
         const phoneInitialNavMs = performance.now() - tPhoneNav0;
@@ -457,6 +609,18 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
         series.phoneInitialHistoryApiMs.push(phoneInitialHistoryApiMs);
 
         await closePhoneResumePickerIfOpen(phonePage);
+        if (!phoneUsesShelves) {
+          // Verify exact full history count outside the timed interval when the capped
+          // /resume picker fallback was exercised.
+          await verifyPhoneRemoteFullHistory(phoneContext, server.remoteOrigin, {
+            expectedBootIdentity: coldBoot.bootIdentity,
+            expectedCount: perfConfig.sessionCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: server.fixture.newest,
+            requiredIds: initialRequiredIds,
+            stage: "phone /remote initial fallback full history verification",
+          });
+        }
 
         // 4. Warm server restart + Reconnect -> usable saved rows (fresh marker proves non-stale DOM).
         await desktopContext.setOffline(true);
@@ -471,13 +635,19 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
         series.serverWarmTabsReadyMs.push(warmBoot.tabsReadyMs);
 
         const expectedAfterReconnectCount = perfConfig.sessionCount + 1;
+        const reconnectRequiredIds = [
+          reconnectMarker.id,
+          server.fixture.newest.id,
+          server.fixture.desktopResumeTarget.id,
+          server.fixture.phoneResumeTarget.id,
+        ];
 
         // 4a. Desktop reconnect -> usable fresh saved rows.
         const desktopReconnMark = desktopRecorder.mark();
         const tDesktopReconn0 = performance.now();
         await desktopContext.setOffline(false);
         await desktopPage.evaluate(() => window.dispatchEvent(new Event("online")));
-        await Promise.all([
+        const [, desktopReconnHistoryRes] = await Promise.all([
           desktopRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs" && entry.method === "GET" && entry.status === 200
               && entry.payload?.data?.historyBoot === warmBoot.bootIdentity,
@@ -485,15 +655,22 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
           ),
           desktopRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs/history" && entry.method === "GET" && entry.status === 200
-              && entry.payload?.data?.historyBoot === warmBoot.bootIdentity
-              && entry.payload?.data?.sessions?.length === expectedAfterReconnectCount,
+              && entry.payload?.data?.historyBoot === warmBoot.bootIdentity,
             { after: desktopReconnMark, description: "desktop reconnect GET /api/tabs/history (new boot + fresh marker)" },
           ),
         ]);
+        assertHistoryCatalogPayload(desktopReconnHistoryRes.payload, {
+          expectedBootIdentity: warmBoot.bootIdentity,
+          expectedCount: expectedAfterReconnectCount,
+          expectedProjectCwd: server.fixture.projectCwd,
+          expectedTop: reconnectMarker,
+          requiredIds: reconnectRequiredIds,
+          stage: "desktop reconnect GET /api/tabs/history",
+        });
         await expect(desktopPage.locator("#serverOfflinePanel")).toBeHidden({ timeout: 15_000 });
         await waitForSidebarSavedRowsUsable(desktopPage, {
           expectedCount: expectedAfterReconnectCount,
-          expectedTopTitle: reconnectMarker.title,
+          expectedTop: reconnectMarker,
         });
         series.desktopReconnectMs.push(performance.now() - tDesktopReconn0);
 
@@ -510,19 +687,26 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
         await expect(phonePage.locator("#serverOfflinePanel")).toBeHidden({ timeout: 15_000 });
 
         if (phoneUsesShelves) {
-          await phoneRecorder.waitFor(
+          const phoneReconnHistoryRes = await phoneRecorder.waitFor(
             (entry) => entry.pathname === "/api/tabs/history" && entry.method === "GET" && entry.status === 200
-              && entry.payload?.data?.historyBoot === warmBoot.bootIdentity
-              && entry.payload?.data?.sessions?.length === expectedAfterReconnectCount,
+              && entry.payload?.data?.historyBoot === warmBoot.bootIdentity,
             { after: phoneReconnMark, description: "phone /remote reconnect GET /api/tabs/history" },
           );
+          assertHistoryCatalogPayload(phoneReconnHistoryRes.payload, {
+            expectedBootIdentity: warmBoot.bootIdentity,
+            expectedCount: expectedAfterReconnectCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: reconnectMarker,
+            requiredIds: reconnectRequiredIds,
+            stage: "phone /remote reconnect GET /api/tabs/history",
+          });
           if (await phonePage.locator("#terminalTabsDrawerContent").isHidden()) {
             await phonePage.locator("#terminalTabsToggleButton").click();
             await expect(phonePage.locator("#terminalTabsDrawerContent")).toBeVisible({ timeout: 15_000 });
           }
           await waitForSidebarSavedRowsUsable(phonePage, {
             expectedCount: expectedAfterReconnectCount,
-            expectedTopTitle: reconnectMarker.title,
+            expectedTop: reconnectMarker,
           });
         } else {
           await phoneRecorder.waitFor(
@@ -531,10 +715,24 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
           );
           await openPhoneResumePickerToUsableRows(phonePage, phoneRecorder, {
             afterMark: phoneReconnMark,
-            expectedTopTitle: reconnectMarker.title,
+            expectedCount: expectedAfterReconnectCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: reconnectMarker,
+            stage: "phone /remote reconnect GET /api/sessions",
           });
         }
         series.phoneReconnectMs.push(performance.now() - tPhoneReconn0);
+
+        if (!phoneUsesShelves) {
+          await verifyPhoneRemoteFullHistory(phoneContext, server.remoteOrigin, {
+            expectedBootIdentity: warmBoot.bootIdentity,
+            expectedCount: expectedAfterReconnectCount,
+            expectedProjectCwd: server.fixture.projectCwd,
+            expectedTop: reconnectMarker,
+            requiredIds: reconnectRequiredIds,
+            stage: "phone /remote reconnect fallback full history verification",
+          });
+        }
 
         // 5a. Desktop Resume click -> rendered provisional transcript before delayed priming.
         const desktopTarget = server.fixture.desktopResumeTarget;
@@ -638,8 +836,8 @@ test.describe.serial("sidebar performance gates (§11, opt-in)", () => {
       limitations: {
         loopbackRemoteBoundary: LOOPBACK_REMOTE_LIMITATION,
         phoneSavedRowsSurfaceNote: phoneSurfaces.includes("sidebar-shelves")
-          ? "Phone 390x844 rendered .session-shelves directly."
-          : "On baseline 36d3fdf6, usesSessionShelves() is false at 390x844 (phone viewport resolves to classic/mobile shell), so phone saved rows were measured through the real /resume picker (GET /api/sessions + POST /api/switch-session).",
+          ? "Phone 390x844 rendered .session-shelves directly with full history counts verified."
+          : `On baseline 2dba8ca0, usesSessionShelves() is false at 390x844 (phone viewport resolves to classic/mobile shell), so phone saved rows were measured through the real /resume picker (GET /api/sessions capped at SESSION_SELECTOR_LIMIT=${SESSION_SELECTOR_LIMIT} with limited flag verified + POST /api/switch-session), and full history counts were verified separately via GET /api/tabs/history outside timed intervals.`,
       },
     };
 

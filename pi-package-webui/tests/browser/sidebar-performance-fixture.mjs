@@ -15,6 +15,10 @@ export const SIDEBAR_PERF_OPT_IN_ENV = "PI_WEBUI_SIDEBAR_PERF";
 export const DEFAULT_SESSION_COUNT = 2000;
 export const DEFAULT_REPETITIONS = 3;
 export const DEFAULT_PRIMING_DELAY_MS = 1500;
+export const HISTORY_PAGE_SIZE = 50;
+// Matches bin/pi-webui.mjs SESSION_SELECTOR_LIMIT (baseline 2dba8ca0 and candidate).
+export const SESSION_SELECTOR_LIMIT = 200;
+export const AUTHORITATIVE_FAKE_PI_MARKER = "fake answer";
 
 const WRITE_CONCURRENCY = 32;
 // Exceeds scanner RACY_STAT_WINDOW_NS (25 ms) so fixture files are cache-eligible.
@@ -74,6 +78,323 @@ export function summarizeTiming(samples) {
     maxMs: sorted.at(-1),
     samplesMs: rounded,
   };
+}
+
+export function expectedSettledBadge(count) {
+  if (!Number.isSafeInteger(count) || count < 0) {
+    throw new Error(`Expected non-negative integer settled count; got ${count}`);
+  }
+  return count > 999 ? "999+" : String(count);
+}
+
+export function expectedResumePickerExpectation(expectedCount, { limit = SESSION_SELECTOR_LIMIT } = {}) {
+  if (!Number.isSafeInteger(expectedCount) || expectedCount < 1) {
+    throw new Error(`Expected positive integer session count; got ${expectedCount}`);
+  }
+  if (!Number.isSafeInteger(limit) || limit < 1) {
+    throw new Error(`Expected positive integer picker limit; got ${limit}`);
+  }
+  return {
+    expectedPickerCount: Math.min(expectedCount, limit),
+    expectedLimited: expectedCount > limit,
+    limit,
+  };
+}
+
+export function isResumedTabAuthoritativeResponse(entry, resumedTabId) {
+  if (!entry || typeof entry !== "object") return false;
+  if (typeof resumedTabId !== "string" || resumedTabId.length === 0) return false;
+  const method = String(entry.method || "").toUpperCase();
+  const pathname = String(entry.pathname || "");
+  const status = Number(entry.status);
+  const tabParam = String(entry.tabParam || "");
+  return (
+    method === "GET"
+    && (pathname === "/api/state" || pathname === "/api/messages")
+    && tabParam === resumedTabId
+    && Number.isFinite(status)
+    && status >= 200
+    && status < 300
+  );
+}
+
+/**
+ * Finds successful resumed-tab `GET /api/state` or `GET /api/messages` responses
+ * without requiring `payloadDone`, preventing asynchronous JSON body parsing from
+ * masking a response that had already arrived by the paint boundary.
+ */
+export function findCompletedResumedTabResponses(entries, { resumedTabId, afterSeq = 0 } = {}) {
+  if (!Array.isArray(entries) || typeof resumedTabId !== "string" || resumedTabId.length === 0) {
+    return [];
+  }
+  return entries.filter((entry) => {
+    const seqOk = entry?.seq === undefined || entry.seq > afterSeq;
+    return seqOk && isResumedTabAuthoritativeResponse(entry, resumedTabId);
+  });
+}
+
+/**
+ * Pure response recorder core shared by Playwright's `page.on("response")` hook
+ * and unit tests. `completedResponses()` reads entries synchronously as soon as
+ * response metadata arrives (independent of async body parsing), while `waitFor()`
+ * waits until `payloadDone` so callers can inspect parsed JSON bodies.
+ */
+export function createApiRecorderCore() {
+  const entries = [];
+  const waiters = new Set();
+  let seq = 0;
+
+  const notifyWaiters = () => {
+    for (const waiter of [...waiters]) {
+      waiter();
+    }
+  };
+
+  return {
+    mark: () => seq,
+    recordResponse({ pathname, method, status, tabParam = "", receivedAt = performance.now(), payloadPromise = Promise.resolve(null) }) {
+      const record = {
+        seq: ++seq,
+        pathname: String(pathname || ""),
+        method: String(method || "").toUpperCase(),
+        status: Number(status),
+        tabParam: String(tabParam || ""),
+        receivedAt,
+        payload: null,
+        payloadDone: false,
+      };
+      entries.push(record);
+      Promise.resolve(payloadPromise)
+        .then((json) => { record.payload = json; })
+        .catch(() => { record.payload = null; })
+        .finally(() => {
+          record.payloadDone = true;
+          notifyWaiters();
+        });
+      return record;
+    },
+    completedResponses(predicate = () => true, { after = 0 } = {}) {
+      return entries.filter((entry) => entry.seq > after && predicate(entry));
+    },
+    waitFor(predicate, { after = 0, timeoutMs = 30_000, description = "API response" } = {}) {
+      const findMatch = () => entries.find((entry) => entry.seq > after && entry.payloadDone && predicate(entry));
+      const existing = findMatch();
+      if (existing) return Promise.resolve(existing);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiters.delete(check);
+          const recent = entries
+            .filter((entry) => entry.seq > after)
+            .slice(-8)
+            .map((entry) => `${entry.method} ${entry.pathname} -> ${entry.status}${entry.tabParam ? ` [tab=${entry.tabParam}]` : ""}${entry.payloadDone ? "" : " (body pending)"}`);
+          reject(new Error(`Timed out after ${timeoutMs} ms waiting for ${description}. Recent traffic: ${JSON.stringify(recent)}`));
+        }, timeoutMs);
+        const check = () => {
+          const match = findMatch();
+          if (!match) return;
+          clearTimeout(timer);
+          waiters.delete(check);
+          resolve(match);
+        };
+        waiters.add(check);
+      });
+    },
+  };
+}
+
+function formatResponseSummary(responses) {
+  return responses.map((entry) => `${entry.method} ${entry.pathname}?tab=${entry.tabParam} -> ${entry.status}`).join(", ");
+}
+
+/**
+ * Validates the atomic paint-boundary snapshot captured inside the second
+ * animation frame after provisional Resume rendering, plus independent
+ * browser-fetch and Playwright-network proof that no successful resumed-tab
+ * `GET /api/state` or `GET /api/messages` response had completed yet.
+ */
+export function assertProvisionalPaintBoundary(
+  snapshot,
+  {
+    resumedTabId,
+    primingDelayMs,
+    expectDialogClosed = false,
+    networkResponses = [],
+    stage = "Resume provisional paint boundary",
+  } = {},
+) {
+  if (!snapshot || typeof snapshot !== "object") {
+    throw new Error(`${stage}: expected paint-boundary snapshot object; got ${JSON.stringify(snapshot)}`);
+  }
+  if (typeof resumedTabId !== "string" || resumedTabId.length === 0) {
+    throw new Error(`${stage}: expected non-empty resumedTabId; got ${JSON.stringify(resumedTabId)}`);
+  }
+
+  const failures = [];
+  if (snapshot.chatVisible !== true) failures.push("#chat was not visible at paint boundary");
+  if (snapshot.userMarkerVisible !== true) failures.push("provisional user marker was not visibly rendered at paint boundary");
+  if (snapshot.replyMarkerVisible !== true) failures.push("provisional reply marker was not visibly rendered at paint boundary");
+  if (snapshot.promptVisible !== true) failures.push("#promptInput was not visible at paint boundary");
+  if (snapshot.promptEnabled !== true) failures.push("#promptInput was not enabled at paint boundary");
+  if (expectDialogClosed && snapshot.dialogClosed !== true) {
+    failures.push("#nativeCommandDialog was not closed at paint boundary");
+  }
+  if (snapshot.ariaBusy !== "true") {
+    failures.push(`#chat[aria-busy] was ${JSON.stringify(snapshot.ariaBusy)} at paint boundary (expected "true" while delayed priming of ${primingDelayMs} ms is pending)`);
+  }
+  if (snapshot.hasAuthoritativeText !== false) {
+    failures.push(`authoritative marker ${JSON.stringify(AUTHORITATIVE_FAKE_PI_MARKER)} was already present in #chat at paint boundary`);
+  }
+
+  const completedBrowserFetches = findCompletedResumedTabResponses(snapshot.completedResumedFetches, { resumedTabId });
+  if (completedBrowserFetches.length > 0) {
+    failures.push(`browser fetch already completed resumed-tab authoritative response(s) by paint boundary: ${formatResponseSummary(completedBrowserFetches)}`);
+  }
+
+  const completedNetwork = findCompletedResumedTabResponses(networkResponses, { resumedTabId });
+  if (completedNetwork.length > 0) {
+    failures.push(`network recorder observed completed resumed-tab authoritative response(s) by paint boundary: ${formatResponseSummary(completedNetwork)}`);
+  }
+
+  if (failures.length > 0) {
+    throw new Error(`${stage} failed for tab ${resumedTabId}:\n- ${failures.join("\n- ")}`);
+  }
+}
+
+/**
+ * Validates a `GET /api/sessions` payload from the mobile `/resume` picker
+ * against the single-project fixture's exact expected count and baseline
+ * `SESSION_SELECTOR_LIMIT` cap + `limited` flag.
+ */
+export function assertResumePickerPayload(
+  payload,
+  {
+    expectedCount,
+    expectedProjectCwd,
+    expectedTop,
+    limit = SESSION_SELECTOR_LIMIT,
+    stage = "GET /api/sessions",
+  } = {},
+) {
+  const { expectedPickerCount, expectedLimited } = expectedResumePickerExpectation(expectedCount, { limit });
+  if (payload?.ok !== true) {
+    throw new Error(`${stage}: expected ok===true; got ${JSON.stringify(payload?.ok)}`);
+  }
+  const data = payload?.data;
+  const sessions = data?.sessions;
+  if (!Array.isArray(sessions)) {
+    throw new Error(`${stage}: expected data.sessions array; got ${typeof sessions}`);
+  }
+  if (sessions.length !== expectedPickerCount) {
+    throw new Error(
+      `${stage}: expected exact min(${expectedCount}, ${limit}) = ${expectedPickerCount} picker sessions; got ${sessions.length}`,
+    );
+  }
+  if (typeof data.limited !== "boolean" || data.limited !== expectedLimited) {
+    throw new Error(
+      `${stage}: expected data.limited===${expectedLimited} for ${expectedCount} total sessions (limit ${limit}); got ${JSON.stringify(data.limited)}`,
+    );
+  }
+
+  const uniqueIds = new Set(sessions.map((session) => session?.id).filter((id) => typeof id === "string" && id.length > 0));
+  if (uniqueIds.size !== expectedPickerCount) {
+    throw new Error(`${stage}: expected ${expectedPickerCount} unique session IDs; got ${uniqueIds.size}`);
+  }
+
+  if (expectedProjectCwd) {
+    const resolvedExpectedCwd = path.resolve(expectedProjectCwd);
+    const foreign = sessions.find((session) => !session?.cwd || path.resolve(session.cwd) !== resolvedExpectedCwd);
+    if (foreign) {
+      throw new Error(`${stage}: expected single-project cwd ${resolvedExpectedCwd}; found session ${foreign.id || foreign.path} with cwd ${JSON.stringify(foreign.cwd)}`);
+    }
+  }
+
+  if (expectedTop) {
+    const top = sessions[0];
+    if (!top || top.id !== expectedTop.id) {
+      throw new Error(`${stage}: expected newest session id ${JSON.stringify(expectedTop.id)} at index 0; got ${JSON.stringify(top?.id)}`);
+    }
+    const topLabel = top.name || top.firstMessage || "";
+    if (topLabel !== expectedTop.title) {
+      throw new Error(`${stage}: expected newest session title ${JSON.stringify(expectedTop.title)} at index 0; got ${JSON.stringify(topLabel)}`);
+    }
+  }
+
+  return {
+    returnedSessionCount: sessions.length,
+    limited: data.limited,
+    expectedPickerCount,
+    expectedLimited,
+  };
+}
+
+/**
+ * Validates a full `GET /api/tabs/history` catalog payload for desktop sidebar,
+ * future mobile sidebar, and out-of-band fallback verification on phone `/remote`.
+ */
+export function assertHistoryCatalogPayload(
+  payload,
+  {
+    expectedBootIdentity,
+    expectedCount,
+    expectedProjectCwd,
+    expectedTop,
+    requiredIds = [],
+    stage = "GET /api/tabs/history",
+  } = {},
+) {
+  if (!Number.isSafeInteger(expectedCount) || expectedCount < 1) {
+    throw new Error(`${stage}: expected positive integer expectedCount; got ${expectedCount}`);
+  }
+  if (payload?.ok !== true) {
+    throw new Error(`${stage}: expected ok===true; got ${JSON.stringify(payload?.ok)}`);
+  }
+  const data = payload?.data;
+  if (expectedBootIdentity && data?.historyBoot !== expectedBootIdentity) {
+    throw new Error(`${stage}: expected historyBoot ${JSON.stringify(expectedBootIdentity)}; got ${JSON.stringify(data?.historyBoot)}`);
+  }
+  const sessions = data?.sessions;
+  if (!Array.isArray(sessions)) {
+    throw new Error(`${stage}: expected data.sessions array; got ${typeof sessions}`);
+  }
+  if (sessions.length !== expectedCount) {
+    throw new Error(`${stage}: expected exact ${expectedCount} history sessions; got ${sessions.length}`);
+  }
+
+  const uniquePaths = new Set(sessions.map((session) => session?.path).filter((value) => typeof value === "string" && value.length > 0));
+  if (uniquePaths.size !== expectedCount) {
+    throw new Error(`${stage}: expected ${expectedCount} unique canonical session paths; got ${uniquePaths.size}`);
+  }
+
+  const uniqueIds = new Set(sessions.map((session) => session?.id).filter((value) => typeof value === "string" && value.length > 0));
+  if (uniqueIds.size !== expectedCount) {
+    throw new Error(`${stage}: expected ${expectedCount} unique session IDs; got ${uniqueIds.size}`);
+  }
+
+  if (expectedProjectCwd) {
+    const resolvedExpectedCwd = path.resolve(expectedProjectCwd);
+    const foreign = sessions.find((session) => !session?.cwd || path.resolve(session.cwd) !== resolvedExpectedCwd);
+    if (foreign) {
+      throw new Error(`${stage}: expected single-project cwd ${resolvedExpectedCwd}; found session ${foreign.id || foreign.path} with cwd ${JSON.stringify(foreign.cwd)}`);
+    }
+  }
+
+  if (expectedTop) {
+    const top = sessions[0];
+    if (!top || top.id !== expectedTop.id || top.path !== expectedTop.path || top.title !== expectedTop.title) {
+      throw new Error(
+        `${stage}: expected newest session ${JSON.stringify({ id: expectedTop.id, path: expectedTop.path, title: expectedTop.title })} at index 0; `
+        + `got ${JSON.stringify(top ? { id: top.id, path: top.path, title: top.title } : null)}`,
+      );
+    }
+  }
+
+  for (const requiredId of requiredIds) {
+    if (!uniqueIds.has(requiredId)) {
+      throw new Error(`${stage}: expected session id ${JSON.stringify(requiredId)} to be present in full history catalog`);
+    }
+  }
+
+  return { count: sessions.length, historyBoot: data.historyBoot };
 }
 
 async function freeLoopbackPort() {
@@ -206,6 +527,7 @@ export async function populateSavedSessionsFixture({ sessionsDir, projectDir, co
 
   return {
     count,
+    projectCwd: canonicalProject,
     newestTimestampMs: specs.at(-1).timestampMs,
     newest: await canonicalizeSpec(specs.at(-1)),
     desktopResumeTarget: await canonicalizeSpec(specs.at(-2)),
@@ -253,6 +575,7 @@ export async function createDisposablePerfServer({ sessionCount = DEFAULT_SESSIO
     for (const dir of dirs) {
       await mkdir(dir, { recursive: true });
     }
+    const canonicalProject = await realpath(project);
     await writeFile(path.join(root, "settings.json"), "{}\n", "utf8");
 
     // Delay only resumed saved sessions (`--session`) so server startup and initial
@@ -323,7 +646,7 @@ await import(${JSON.stringify(pathToFileURL(fakePiCli).href)});
         process.execPath,
         [
           serverScript,
-          "--cwd", project,
+          "--cwd", canonicalProject,
           "--host", "127.0.0.1",
           "--port", String(port),
           "--remote-auth",
